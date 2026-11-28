@@ -135,9 +135,12 @@ public sealed class RunsHeadingListItemGoldenTests
     public void EmbeddedHeadings_pinTheBytes() =>
         Pin("A14298A33695CED45DF1E66B0640444280DAF3F210C17497B5E63C8EF866EF33", Hash(EmbeddedHeadings(), fold: true));
 
+    // Two inputs of this document moved on purpose: the grandchild under "Child three" is drawn
+    // (#483), and the nested marker of the unordered lists is the en dash where it was a question
+    // mark (#545). The value before both is 02A7120D5C7D66218CAA14961943FDDE37DDC79FEFA015C9D13EE22ECCA8E000.
     [Fact]
     public void Lists_pinTheBytes() =>
-        Pin("02A7120D5C7D66218CAA14961943FDDE37DDC79FEFA015C9D13EE22ECCA8E000", Hash(Lists()));
+        Pin("FA4FE7E1C998B9895802E5B1DD00A8DCFA9D3A58D8F75E0937E2C3BC738803AA", Hash(Lists()));
 
     // Includes the same font program change as EmbeddedHeadings_pinTheBytes above.
     [Fact]

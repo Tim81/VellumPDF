@@ -113,6 +113,8 @@ public sealed class Document : IDisposable
     /// it lies beyond the width a custom renderer laid the paragraph out at),
     /// <see cref="LayoutDiagnosticCode.NullGrandchildText"/> and
     /// <see cref="LayoutDiagnosticCode.NullGrandchild"/> (a null below the second level of a list),
+    /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/> (an item below the second level of a
+    /// list that the layout cannot lay out),
     /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/> (an indent that left list text no
     /// width),
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> (a list laid out without that

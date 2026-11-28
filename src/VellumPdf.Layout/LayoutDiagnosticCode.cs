@@ -138,18 +138,18 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// A list item that is a child of a child, or deeper, holds a null text, and the save drew
-    /// nothing of it. <see cref="LayoutDiagnostic.Count"/> is the number of such items the list's
-    /// element reached first. An item is counted once in the whole save, under the first list the
+    /// nothing of it or of the items under it. <see cref="LayoutDiagnostic.Count"/> is the number
+    /// of such items the list's element reached first. An item is counted once in the whole save, under the first list the
     /// document draws, in drawing order, that reaches it, however many second-level items or lists
     /// reach it.
     /// </summary>
     /// <remarks>
-    /// Items below the second level are not laid out or drawn, so this saves. Strict mode refuses
-    /// it. Only a list the document draws from its first item takes part. A
-    /// <see cref="Rendering.ListRenderer"/> you build to start at an item other than the first, or
-    /// that a renderer of yours lays out and does not draw, reports nothing and leaves its items
-    /// for a list that does. Among the lists that take part, the total does not depend on their
-    /// order.
+    /// An item below the second level with a null text is skipped, so this saves, where the same
+    /// item in the first two levels makes the save throw. Strict mode refuses it. Only a list the
+    /// document draws from its first item takes part. A <see cref="Rendering.ListRenderer"/> you
+    /// build to start at an item other than the first, or that a renderer of yours lays out and
+    /// does not draw, reports nothing and leaves its items for a list that does. Among the lists
+    /// that take part, the total does not depend on their order.
     /// </remarks>
     NullGrandchildText = 201,
 
@@ -161,11 +161,12 @@ public enum LayoutDiagnosticCode
     /// <see cref="NullGrandchildText"/>.
     /// </summary>
     /// <remarks>
-    /// Items below the second level are not laid out or drawn, so this saves. Strict mode refuses
-    /// it. Only a list the document draws from its first item takes part. A
-    /// <see cref="Rendering.ListRenderer"/> you build to start at an item other than the first, or
-    /// that a renderer of yours lays out and does not draw, reports nothing and leaves its items
-    /// for a list that does, as for <see cref="NullGrandchildText"/>.
+    /// The null is skipped and the item is drawn, so this saves, where a null child of an item in
+    /// the first level makes the save throw. Strict mode refuses it. Only a list the document draws
+    /// from its first item takes part. A <see cref="Rendering.ListRenderer"/> you build to start
+    /// at an item other than the first, or that a renderer of yours lays out and does not draw,
+    /// reports nothing and leaves its items for a list that does, as for
+    /// <see cref="NullGrandchildText"/>.
     /// </remarks>
     NullGrandchild = 202,
 
@@ -191,18 +192,21 @@ public enum LayoutDiagnosticCode
     ListIndentClamped = 203,
 
     /// <summary>
-    /// A list the document laid out without two changes, the clamp described at
-    /// <see cref="ListIndentClamped"/> and the moving of entries that do not fit what is left of a
-    /// page to the next page, and that left as it was at least one entry those changes would have
-    /// altered. <see cref="LayoutDiagnostic.Count"/> is the number of such entries: those whose
-    /// gutter the clamp would have narrowed, and those whose marker or text does not fit what is
-    /// left of a page, which the list placed where they fall and the new layout would have moved
-    /// to the next page. An entry is counted once. A list with no such entry does not report this
+    /// A list the document laid out without three changes, the clamp described at
+    /// <see cref="ListIndentClamped"/>, the moving of entries that do not fit what is left of a
+    /// page to the next page, and the drawing of items below the second level, and that left as it
+    /// was at least one entry those changes would have altered.
+    /// <see cref="LayoutDiagnostic.Count"/> is the number of such entries: those whose gutter the
+    /// clamp would have narrowed, those whose marker or text does not fit what is left of a page,
+    /// which the list placed where they fall and the new layout would have moved to the next
+    /// page, and the items below the second level that the new layout would have drawn. An entry
+    /// is counted once. A list with no such entry does not report this
     /// code; the remarks give the exceptions.
     /// </summary>
     /// <remarks>
     /// <b>The text of the entries the clamp would have narrowed is discarded, and only their
-    /// markers are drawn.</b> An entry that does not fit what is left of a page is placed there
+    /// markers are drawn, and the items below the second level are not drawn at all.</b> An entry
+    /// that does not fit what is left of a page is placed there
     /// with the part that fits, as it was, and <see cref="ListEntryPartDropped"/> reports it. The
     /// list then saves, or throws <see cref="InvalidOperationException"/> for the continuation
     /// limit, as a list with every gutter left as <see cref="Elements.ListElement.Indent"/> and the
@@ -222,7 +226,8 @@ public enum LayoutDiagnosticCode
     /// applied, so strict mode does not refuse a document on account of such a list: the save
     /// writes the bytes, or throws the exception, it does without strict mode. That covers an
     /// empty list and a list none of whose entries the clamp would have narrowed or the new layout
-    /// would have moved. An entry counts unless drawing it in the new layout would draw text in a
+    /// would have moved, and none of whose items below the second level the new layout would have
+    /// drawn. An entry counts unless drawing it in the new layout would draw text in a
     /// font the document cannot draw: that makes the save throw, so leaving it as it was gives
     /// nothing up.</para>
     /// <para>Three lists depart from the definition above: two do not report this code although
@@ -235,10 +240,11 @@ public enum LayoutDiagnosticCode
     /// this code, although it can report <see cref="ListEntryPartDropped"/>, so such a list can
     /// save under strict mode although it differs from the new layout.</item>
     /// <item>A list that holds an entry no page holds is placed where each entry falls by the new
-    /// layout too. On its own it reports <see cref="ListEntryPartDropped"/> and not this code.
-    /// When the continuation limit or a document-wide cause also lays it out as its twin, it
-    /// reports this code, because the twin does not look for such an entry and counts that list's
-    /// entries as it counts any other's. It reports <see cref="ListEntryPartDropped"/> only for a
+    /// layout too. On its own it reports <see cref="ListEntryPartDropped"/>, and this code only
+    /// for the items below its second level that it did not draw. When the continuation limit or
+    /// a document-wide cause also lays it out as its twin, it reports this code for every entry,
+    /// because the twin does not look for such an entry and counts that list's entries as it
+    /// counts any other's. It reports <see cref="ListEntryPartDropped"/> only for a
     /// part it placed and could not draw. An entry whose text the clamp would have narrowed is
     /// counted here instead, so the same entries can report 208 alone, and 207 alone once a
     /// renderer of yours is added to the document.</item>
@@ -274,6 +280,32 @@ public enum LayoutDiagnosticCode
     /// does not fit is not drawn.
     /// </remarks>
     ListEntryPartDropped = 208,
+
+    /// <summary>
+    /// A list item below the second level was not drawn, because the layout cannot lay it out, or
+    /// because the list holds more items below its second level than one list draws.
+    /// <see cref="LayoutDiagnostic.Count"/> is the number of items skipped in the list, not the
+    /// items under them.
+    /// </summary>
+    /// <remarks>
+    /// <b>The item and everything under it are missing from the page.</b> An item is skipped when
+    /// its marker would start at or beyond the right edge of the list's area, so that it has no
+    /// width; when its style has a font size or a text colour channel that is not finite; when its
+    /// text holds an unpaired surrogate and is measured in an embedded font; or when its marker or
+    /// a run that draws text is in a font the document cannot draw, which is a handle another
+    /// document returned or a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does
+    /// not name. The same fault in an item of the first two levels makes the save throw, as
+    /// <see cref="Elements.ListItem"/> describes. Below them such a list saved before those levels
+    /// were drawn, so the item is skipped and reported. A null text is
+    /// <see cref="NullGrandchildText"/> and a null child is <see cref="NullGrandchild"/>. A list
+    /// draws at most 100,000 items below its second level, and an item past that number counts
+    /// here.
+    /// <para>Strict mode refuses it. Only a list the document draws from its first item reports.
+    /// A list laid out as it was before the changes <see cref="Elements.ListElement"/> names draws
+    /// two levels, so it skips nothing: <see cref="ListIndentClampSkipped"/> reports the items it
+    /// left out. <b>Do not pass</b> an item below the second level that cannot be drawn.</para>
+    /// </remarks>
+    NestedListItemSkipped = 209,
 
     /// <summary>
     /// A running band's resolved text was cut to fit the content box. It mirrors

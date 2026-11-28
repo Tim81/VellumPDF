@@ -55,9 +55,8 @@ internal sealed class NavigationPlan
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
     /// reference, and refuses before any layout what the elements alone decide: a link under a
-    /// PDF/UA-1 claim, a style that sets two links, a name no element holds, and a name only an
-    /// item below the second level of a list holds. The running bands are read through
-    /// <paramref name="header"/> and <paramref name="footer"/>.
+    /// PDF/UA-1 claim, a style that sets two links and a name no element holds. The running bands
+    /// are read through <paramref name="header"/> and <paramref name="footer"/>.
     /// </summary>
     internal static NavigationPlan Build(
         IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer)
@@ -222,11 +221,6 @@ internal sealed class NavigationPlan
                     $"{site} links to the anchor \"{name}\", but no element holds an anchor of that name. " +
                     "Nothing has been laid out, so the document can be saved once the name is fixed or an element " +
                     "is given that Anchor.");
-            if (_anchors[found].Site.Deeper)
-                throw new InvalidOperationException(
-                    $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
-                    "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
-                    "the document can be saved once the anchor is on an item of the first two levels.");
         }
     }
 
@@ -249,10 +243,9 @@ internal sealed class NavigationPlan
                 NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child));
                 if (second.Children is null) continue;
 
-                // Below the second level nothing is drawn, so these items matter only for the
-                // anchors they hold and the styles they set, which are read like any other. The
-                // visited set ends a cycle and keeps a subtree reached from many parents to
-                // one visit.
+                // The items below the second level hold anchors and set styles, which are read like
+                // any other. The visited set keeps a subtree reached from many parents to one
+                // visit.
                 deep ??= new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
                 var pending = new Stack<ListItem>();
                 foreach (var next in second.Children)
@@ -302,7 +295,8 @@ internal sealed class NavigationPlan
             if (_registered is not null && _registered.Contains(name)) continue;
             throw new InvalidOperationException(
                 $"The anchor \"{name}\" on {site} was never placed, because the layout does not draw that element " +
-                "(an item of a list below the second level, for example, is neither laid out nor drawn). " +
+                "(an item of a list below the second level, for example, is skipped when its text or style cannot " +
+                "be laid out, and is not drawn in a list laid out as it was before the changes ListElement names). " +
                 "The layout has already run, so this document cannot be saved again; create a new Document " +
                 "and anchor an element that is drawn.");
         }

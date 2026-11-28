@@ -913,7 +913,8 @@ public sealed partial class DocumentRenderer
     //    at least per line, so the lines are at most the characters plus one. A tab stop only
     //    places text; a line is committed only before a word or a break, which are characters.
     //  - A list: each entry is its text's lines in a paragraph of that kind, and a marker that
-    //    wraps moves the entry whole, so an entry adds at most max(1, its characters).
+    //    wraps moves the entry whole, so an entry adds at most max(1, its characters). An entry is
+    //    an item of any level.
     //  - A table: a cell reads its line ends (#679) and wraps each line at spaces, cutting a word
     //    at one scalar at least per line. A line end is a character and ends one line, so the
     //    cell holds at most one line more than its characters, and a cell built from runs is its
@@ -967,13 +968,28 @@ public sealed partial class DocumentRenderer
                 return total;
 
             case ListRenderer list:
+                // Every level, because the list's own layout draws them all. An item reached by
+                // two parents is counted under each, as the layout draws it; the count stops at
+                // the cap, so a graph that shares subtrees cannot make this walk long.
                 var items = list.Element.Items;
+                Stack<ListItem>? pending = null;
                 for (var i = 0; i < items.Count && total <= cap; i++)
                 {
-                    total += Math.Max(1, items[i].Text.Length + PageReferences.Count(items[i].OwnRuns) * ReferenceBound);
-                    if (items[i].Children is not { } children) continue;
-                    for (var c = 0; c < children.Count && total <= cap; c++)
-                        total += Math.Max(1, children[c].Text.Length + PageReferences.Count(children[c].OwnRuns) * ReferenceBound);
+                    var top = items[i];
+                    total += Math.Max(1, top.Text.Length + PageReferences.Count(top.OwnRuns) * ReferenceBound);
+                    if (top.Children is null) continue;
+
+                    pending ??= new Stack<ListItem>();
+                    for (var c = top.Children.Count - 1; c >= 0; c--) pending.Push(top.Children[c]);
+                    while (pending.Count > 0 && total <= cap)
+                    {
+                        var below = pending.Pop();
+                        total += Math.Max(1, below.Text.Length + PageReferences.Count(below.OwnRuns) * ReferenceBound);
+                        if (below.Children is not { } kids) continue;
+                        for (var c = kids.Count - 1; c >= 0; c--) pending.Push(kids[c]);
+                    }
+
+                    pending.Clear();
                 }
 
                 return total;

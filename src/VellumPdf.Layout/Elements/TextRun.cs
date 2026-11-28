@@ -116,7 +116,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// fifth pass when they are still changing.</para>
     /// <para><b>A label that is empty or only white space is refused</b> once the labels settle,
     /// because it prints nothing. A reference in an item below the second level of a list is
-    /// checked and never drawn.</para>
+    /// checked, and never drawn where the save skips the item.</para>
     /// <para>The document decides before any layout whether an element after a list can need about
     /// as many page continuations as one element may take, and no label is known then. It counts
     /// each reference as the longest prefix of the document's label ranges plus 16 characters,

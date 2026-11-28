@@ -380,7 +380,7 @@ public sealed class PageReferenceTests
     }
 
     [Fact]
-    public void ALinkToAnAnchorOnAnItemBelowTheSecondLevel_isRefusedBeforeAnyLayout()
+    public void ALinkToAnAnchorOnAnItemBelowTheSecondLevel_isResolved()
     {
         var doc = ShortPage();
         var leaf = new ListItem("deep") { Anchor = "d" };
@@ -391,8 +391,8 @@ public sealed class PageReferenceTests
         doc.Add(new ListElement().Add(top));
         doc.Add(new Paragraph([TextRun.PageReference("d", S)]));
 
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("neither lays out nor draws", ex.Message, StringComparison.Ordinal);
+        // The item is drawn, so the reference prints its page and does not refuse the save.
+        Save(doc);
     }
 
     [Fact]

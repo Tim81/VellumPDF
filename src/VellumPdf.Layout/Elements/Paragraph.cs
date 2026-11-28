@@ -296,7 +296,8 @@ public sealed class Paragraph
     /// instance added twice holds its anchor twice.</para>
     /// <para><b>An anchor on content the renderer never draws is refused after the layout.</b> The
     /// save throws <see cref="InvalidOperationException"/> naming the anchor, for example for an
-    /// item of a list below the second level, which is neither laid out nor drawn (see
+    /// item of a list below the second level that the save skips, or that a list laid out as it was
+    /// before the changes <see cref="ListElement"/> names does not draw (see
     /// <see cref="ListItem.Children"/>). The layout had started, so the document cannot be saved
     /// again.</para>
     /// <para>The destination is written whether or not a link refers to it, so a reader can open

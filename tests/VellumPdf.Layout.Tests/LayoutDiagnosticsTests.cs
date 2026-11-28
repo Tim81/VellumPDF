@@ -302,7 +302,7 @@ public sealed class LayoutDiagnosticsTests
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, text.Code);
         Assert.Equal(2, text.Count);
         Assert.Equal(
-            "Error NullGrandchildText List[0] page 1: A list item below the second level has a null text and is not drawn.",
+            "Error NullGrandchildText List[0] page 1: A list item below the second level has a null text and is not drawn, and neither are the items under it.",
             text.ToString());
         var nullChild = doc.Diagnostics[1];
         Assert.Equal(LayoutDiagnosticCode.NullGrandchild, nullChild.Code);
@@ -332,21 +332,15 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Fact]
-    public void ASecondLevelHolderThatIsItsOwnChild_countsOnce()
+    public void ASecondLevelHolderThatIsItsOwnChild_isRefusedWhereItIsAdded()
     {
         var holder = new ListItem("holder");
         holder.AddChild((ListItem)null!);
-        holder.AddChild(holder);
-        var top = new ListItem("top");
-        top.AddChild(holder);
-        using var doc = new Document();
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
 
-        doc.Save(new MemoryStream());
+        var ex = Assert.Throws<ArgumentException>(() => holder.AddChild(holder));
 
-        var item = Assert.Single(doc.Diagnostics);
-        Assert.Equal(LayoutDiagnosticCode.NullGrandchild, item.Code);
-        Assert.Equal(1, item.Count);
+        Assert.Equal("child", ex.ParamName);
+        Assert.Null(holder.Children);
     }
 
     [Fact]
@@ -370,28 +364,25 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Fact]
-    public void AnItemThatIsItsOwnChild_savesAndTerminates()
+    public void AnItemThatWouldBeItsOwnAncestor_isRefusedWhereItIsAdded()
     {
         var a = new ListItem("a");
-        a.AddChild(a);
         var b = new ListItem("b");
-        b.AddChild(b);
-        b.AddChild(new ListItem(null!));
-        var top = new ListItem("top");
-        top.AddChild(b);
-        using var doc = new Document();
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [a, top]));
+        a.AddChild(b);
 
-        doc.Save(new MemoryStream());
+        var ex = Assert.Throws<ArgumentException>(() => b.AddChild(a));
 
-        var item = Assert.Single(doc.Diagnostics);
-        Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
-        Assert.Equal(1, item.Count);
+        Assert.Equal("child", ex.ParamName);
+        Assert.Null(b.Children);
+        Assert.Single(a.Children!);
     }
 
     [Fact]
     public void AGraphWithTwoToTheFortyPaths_savesAndCountsEachDistinctItemOnce()
     {
+        // The walk that reports nulls visits an item once however many paths reach it. The indent
+        // leaves the third level no room, so the layout skips that level and what the paths below
+        // it would draw is never built; the skipped item is reported on its own.
         var levels = Enumerable.Range(0, 41).Select(i => new ListItem(i == 40 ? null! : "level " + i)).ToArray();
         for (var i = 0; i < 40; i++)
         {
@@ -400,13 +391,15 @@ public sealed class LayoutDiagnosticsTests
         }
 
         using var doc = new Document();
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [levels[0]]));
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [levels[0]]) { Indent = 300 });
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
-        Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NullGrandchildText);
         Assert.Equal(1, item.Count);
+        var skipped = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped);
+        // The second level is reached twice, and each of its two links to the third is skipped.
+        Assert.Equal(4, skipped.Count);
     }
 
     // ── Library-written text is not the caller's ─────────────────────────────
@@ -426,9 +419,10 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
+        // The white bullet gives way to the en dash, which WinAnsiEncoding has, so nothing is
+        // substituted and nothing is recorded (#545).
         Assert.Empty(doc.Diagnostics);
-        // The older list still records the substitution, as before.
-        Assert.Equal(new System.Text.Rune(0x25E6), Assert.Single(doc.TextEncodingWarnings).Character);
+        Assert.Empty(doc.TextEncodingWarnings);
     }
 
     [Fact]
@@ -443,7 +437,7 @@ public sealed class LayoutDiagnosticsTests
         Assert.Equal(LayoutDiagnosticCode.UnencodableCharacter, item.Code);
         Assert.Equal(StarMessage, item.Message);
         Assert.Equal(1, item.Count);
-        Assert.Equal(2, doc.TextEncodingWarnings.Count);
+        Assert.Equal(new System.Text.Rune('★'), Assert.Single(doc.TextEncodingWarnings).Character);
     }
 
     // ── Where each kind of item is attributed ────────────────────────────────
@@ -863,6 +857,7 @@ public sealed class LayoutDiagnosticsTests
     /// </summary>
     private static ListItem Chain(int length)
     {
+        // A chain deeper than ListItem.MaxNestingDepth is refused where it is built.
         var items = Enumerable.Range(0, length).Select(i => new ListItem("link " + i)).ToArray();
         for (var i = 0; i + 1 < length; i++) items[i].AddChild(items[i + 1]);
         return items[0];
@@ -881,10 +876,10 @@ public sealed class LayoutDiagnosticsTests
     [InlineData(20)]
     public void OneListAddedManyTimes_walksItsChainOnce(int times)
     {
-        const int length = 1000;
+        const int length = 90;
         var top = new ListItem("top");
         top.AddChild(Chain(length));
-        var list = new ListElement(ListStyle.OrderedDecimal, [top]);
+        var list = new ListElement(ListStyle.OrderedDecimal, [top]) { Indent = 1 };
 
         var renderer = LayOutLists(Enumerable.Repeat(list, times));
 
@@ -901,7 +896,8 @@ public sealed class LayoutDiagnosticsTests
         return head;
     }
 
-    private static ListElement Ordered(ListItem top) => new(ListStyle.OrderedDecimal, [top]);
+    // An indent of one point keeps every level of the chains below on the page.
+    private static ListElement Ordered(ListItem top) => new(ListStyle.OrderedDecimal, [top]) { Indent = 1 };
 
     /// <summary>
     /// The five shapes the cost of the walk was measured on, with their distinct item counts.
@@ -950,16 +946,16 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Theory]
-    [InlineData("same-list", 5, 500)]
-    [InlineData("same-list", 40, 500)]
-    [InlineData("lists-share-chain", 5, 500)]
-    [InlineData("lists-share-chain", 40, 500)]
-    [InlineData("holders-share-chain", 5, 500)]
-    [InlineData("holders-share-chain", 40, 500)]
-    [InlineData("holders-chained", 50, 0)]
-    [InlineData("holders-chained", 400, 0)]
-    [InlineData("lists-own-holder-share-chain", 5, 500)]
-    [InlineData("lists-own-holder-share-chain", 40, 500)]
+    [InlineData("same-list", 5, 90)]
+    [InlineData("same-list", 40, 90)]
+    [InlineData("lists-share-chain", 5, 90)]
+    [InlineData("lists-share-chain", 40, 90)]
+    [InlineData("holders-share-chain", 5, 90)]
+    [InlineData("holders-share-chain", 40, 90)]
+    [InlineData("holders-chained", 30, 0)]
+    [InlineData("holders-chained", 97, 0)]
+    [InlineData("lists-own-holder-share-chain", 5, 90)]
+    [InlineData("lists-own-holder-share-chain", 40, 90)]
     public void TheWalk_visitsEachDistinctItemOnce_andCountsTheNullOnce(string shape, int a, int b)
     {
         var (lists, distinct) = Shape(shape, a, b);

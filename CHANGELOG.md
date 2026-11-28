@@ -8,6 +8,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A list nests to `ListItem.MaxNestingDepth` (100) levels (#483).** `ListItem.AddChild` took
+  any depth and the layout drew two levels, dropping the rest without a word. Every level is now
+  laid out, drawn, tagged and counted, as one `LI` of its own under the list's single `L`, in the
+  order the list reads. An ordered list marks each level with its own style and restarts at 1 under
+  each parent. An unordered list cycles bullet, white bullet and black small square, so level 4 is
+  a bullet again. The marker of level n starts n - 1 indents in and its text n indents in, and the
+  gutter rules of `ListElement.Indent` apply at each level. `AddChild` refuses, with an
+  `ArgumentException`, a child that would put an item below level 100 or would make an item its
+  own ancestor; the nested items of two parents are checked against the deeper one. A chain built
+  deeper than that, or looped back, saved before with two levels drawn, so it now throws where it
+  is built. An item below the second level that cannot be laid out is skipped with the items under
+  it and the save reports it, and does not throw: a null text and a null child keep
+  `NullGrandchildText` and `NullGrandchild`, and the new `NestedListItemSkipped` (209) covers a
+  marker that has no room, a font size or colour that is not finite, an unpaired surrogate in an
+  embedded font, a font the document cannot draw, and any item past 100,000 below the second level
+  in one list. The same fault in the first two levels still throws. A list that the document lays
+  out as it was before the clamp and the moving of entries (`ListIndentClampSkipped`, 207) draws
+  two levels, as before, and reports the items it left out; strict mode refuses that report. An
+  anchor or a page reference on an item below the second level is placed where the item is drawn,
+  and a link to it no longer throws before the layout. `ListRenderer`'s start item counts every
+  level. **Deliberate output change:** a document with an item below the second level now draws
+  it. A list of one or two levels keeps its bytes, except for the nested marker of #545.
+  `docs/layout-guide.md` and the Layout README state the depth.
+
 - **A running header or footer holds a left, a centre and a right zone (#365).** A book-style band
   puts a title at the left, a chapter at the centre and a page number at the right on one line.
   `new RunningBand(left, center, right)` takes three `BandZone` values, each one holding styled
@@ -778,6 +802,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
+  white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
+  recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
+  characters that the item's font encodes: the white bullet gives way to the en dash and the black
+  small square to the bullet, and a character that no stand-in encodes keeps the level's own. An
+  embedded font is asked for a glyph, so one that has the white bullet draws it as before.
+  **Deliberate output change:** a document with an item nested under an unordered list writes the
+  en dash (0x96) where it wrote `?` (0x3F) in a Standard 14 font, and in an embedded font that has
+  no glyph for U+25E6 it writes the en dash where it wrote .notdef. Every position is unchanged. A
+  list whose font has the white bullet, and every ordered list, keep their bytes.
 
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
   save built each page's parent-tree array with a walk over every element, so the time grew with

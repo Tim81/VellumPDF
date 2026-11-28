@@ -840,7 +840,7 @@ public sealed class PageLabelAnchorTests
     }
 
     [Fact]
-    public void AnchorOnAnItemBelowTheSecondLevel_isRefusedAfterLayout_andTheDocumentCannotBeSavedAgain()
+    public void AnchorOnAnItemBelowTheSecondLevel_isANamedDestinationAtItsOwnLine()
     {
         using var doc = NewDocument();
         var top = new ListItem("top", Body);
@@ -851,6 +851,29 @@ public sealed class PageLabelAnchorTests
         list.Add(top);
         doc.Add(list);
 
+        var dests = Dests(Save(doc));
+
+        // The list starts at the top of the page; the third entry is two lines of 14.4 pt down.
+        var destination = dests["deep"];
+        Assert.Equal(0, destination.Page);
+        Assert.Equal(TopOfPage - 2 * Body.EffectiveLeading, destination.Top, precision: 3);
+    }
+
+    [Fact]
+    public void AnchorOnAnItemBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedAfterLayout_andTheDocumentCannotBeSavedAgain()
+    {
+        // A document that holds a renderer of the caller's lays every list out as it was before
+        // the third level was drawn, so the item holding the anchor is never placed.
+        using var doc = NewDocument();
+        var top = new ListItem("top", Body);
+        var child = new ListItem("child", Body);
+        child.AddChild(new ListItem("grandchild", Body) { Anchor = "deep" });
+        top.AddChild(child);
+        var list = new ListElement();
+        list.Add(top);
+        doc.Add(list);
+        doc.Add(new CallerRenderer());
+
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
@@ -858,6 +881,15 @@ public sealed class PageLabelAnchorTests
         Assert.Contains("cannot be saved again", ex.Message, StringComparison.Ordinal);
         var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class CallerRenderer : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(1));
+
+        public void Draw(DrawContext ctx)
+        {
+        }
     }
 
     [Fact]
@@ -884,22 +916,18 @@ public sealed class PageLabelAnchorTests
     }
 
     [Fact]
-    public void ListItemTreeThatLoopsBack_isWalkedOnce_andItsDeepAnchorIsRefused()
+    public void ListItemTreeThatLoopsBack_isRefusedWhereTheLoopIsClosed()
     {
-        using var doc = NewDocument();
         var a = new ListItem("a", Body);
         var b = new ListItem("b", Body);
         var c = new ListItem("c", Body) { Anchor = "cycle" };
         a.AddChild(b);
         b.AddChild(c);
-        c.AddChild(b);
-        var list = new ListElement();
-        list.Add(a);
-        doc.Add(list);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        var ex = Assert.Throws<ArgumentException>(() => c.AddChild(b));
 
-        Assert.Contains("never placed", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("child", ex.ParamName);
+        Assert.Null(c.Children);
     }
 
     // ── Oracles ──────────────────────────────────────────────────────────────
