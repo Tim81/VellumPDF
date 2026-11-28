@@ -3,6 +3,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.IO;
 
@@ -151,16 +152,68 @@ public sealed class NoBreakSpaceSyntheticFontTests
         Assert.DoesNotContain(entries, e => e.CodePoint == NarrowNoBreakSpace);
     }
 
+    // ── ToUnicode values a claim forbids (#752) ──────────────────────────────
+
+    private const int ZeroWidthSpace = 0x200B;
+    private const int ByteOrderMark = 0xFEFF;
+
+    /// <summary>
+    /// The code point that keeps a shared glyph's entry is one the document uses, not one the font's cmap maps: a font
+    /// that maps U+200B and U+FEFF to one glyph, in a document that draws only U+FEFF, names the glyph U+2060 and
+    /// reports it.
+    /// </summary>
+    [Fact]
+    public void AByteOrderMarkSharingAGlyphWithAnUnusedCodePoint_isStillNamedAsAWordJoiner_andReported()
+    {
+        var font = Embedder((ZeroWidthSpace, SpaceGlyph), (ByteOrderMark, SpaceGlyph), (Space, NoBreakGlyph));
+        font.GetGlyphId(ByteOrderMark);
+        font.GetGlyphId(Space);
+
+        Assert.Equal([(0xFEFF, 0x2060)], font.ToUnicodeSubstitutions(PdfConformance.PdfA2u));
+        Assert.Contains((SpaceGlyph, 0x2060), ToUnicodeEntries(font, PdfConformance.PdfA2u));
+        Assert.DoesNotContain(ToUnicodeEntries(font, PdfConformance.PdfA2u), e => e.CodePoint is 0xFEFF or ZeroWidthSpace);
+    }
+
+    /// <summary>The contrast: when the document also uses U+200B, that code point keeps the glyph and nothing is reported.</summary>
+    [Fact]
+    public void AByteOrderMarkSharingAGlyphWithAUsedCodePoint_keepsTheOtherCodePointsEntry_andIsNotReported()
+    {
+        var font = Embedder((ZeroWidthSpace, SpaceGlyph), (ByteOrderMark, SpaceGlyph), (Space, NoBreakGlyph));
+        font.GetGlyphId(ByteOrderMark);
+        font.GetGlyphId(ZeroWidthSpace);
+
+        Assert.Empty(font.ToUnicodeSubstitutions(PdfConformance.PdfA2u));
+        var entries = ToUnicodeEntries(font, PdfConformance.PdfA2u);
+        Assert.Contains((SpaceGlyph, ZeroWidthSpace), entries);
+        Assert.DoesNotContain(entries, e => e.CodePoint is 0xFEFF or 0x2060);
+    }
+
+    /// <summary>
+    /// U+0000 and U+FEFF on one glyph give one entry, for the lowest code point: U+FFFD, and only U+0000 is reported.
+    /// A U+FEFF in the text then extracts as U+FFFD.
+    /// </summary>
+    [Fact]
+    public void ANullAndAByteOrderMarkOnOneGlyph_getOneEntryForTheLowest_soU_FFFDWinsAndOnlyTheNullIsReported()
+    {
+        var font = Embedder((0, SpaceGlyph), (ByteOrderMark, SpaceGlyph));
+        font.GetGlyphId(0);
+        font.GetGlyphId(ByteOrderMark);
+
+        Assert.Equal([(0, 0xFFFD)], font.ToUnicodeSubstitutions(PdfConformance.PdfUA1));
+        Assert.Equal([(SpaceGlyph, 0xFFFD)], ToUnicodeEntries(font, PdfConformance.PdfUA1).Where(e => e.CodePoint != 0xFFFF));
+    }
+
     // ── A font built for the case ────────────────────────────────────────────
 
     /// <summary>
     /// The glyph-to-text entries of the font's /ToUnicode CMap as written: each <c>&lt;gid&gt; &lt;utf16be&gt;</c> line
     /// of its beginbfchar sets, as (glyph id, code point).
     /// </summary>
-    private static List<(int Gid, int CodePoint)> ToUnicodeEntries(TrueTypeFontEmbedder font)
+    private static List<(int Gid, int CodePoint)> ToUnicodeEntries(
+        TrueTypeFontEmbedder font, PdfConformance claim = PdfConformance.None)
     {
         using var ms = new MemoryStream();
-        font.BuildToUnicodeCMap().WriteTo(new PdfWriter(ms));
+        font.BuildToUnicodeCMap(claim).WriteTo(new PdfWriter(ms));
         var raw = ms.ToArray();
 
         var latin = Encoding.Latin1.GetString(raw);
@@ -207,13 +260,15 @@ public sealed class NoBreakSpaceSyntheticFontTests
 
     private static byte[] Cmap((int CodePoint, ushort Glyph)[] mapped)
     {
-        const int first = Space;
-        const int last = NarrowNoBreakSpace;
+        // The range reaches the lowest and highest code point given, so a case can map U+0000 or U+FEFF; the
+        // subtable length field wraps for such a font, which the parser does not read.
+        var first = mapped.Select(m => m.CodePoint).Append(Space).Min();
+        var last = mapped.Select(m => m.CodePoint).Append(NarrowNoBreakSpace).Max();
         var count = last - first + 1;
         var subtable = new byte[10 + (count * 2)];
         U16(subtable, 0, 6);
         U16(subtable, 2, (ushort)subtable.Length);
-        U16(subtable, 6, first);
+        U16(subtable, 6, (ushort)first);
         U16(subtable, 8, (ushort)count);
         foreach (var (codePoint, glyph) in mapped) U16(subtable, 10 + ((codePoint - first) * 2), glyph);
 
