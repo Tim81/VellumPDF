@@ -332,15 +332,20 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Fact]
-    public void ASecondLevelHolderThatIsItsOwnChild_isRefusedWhereItIsAdded()
+    public void ASecondLevelHolderThatIsItsOwnChild_countsOnce_andIsSkippedWhereItIsMetAgain()
     {
         var holder = new ListItem("holder");
         holder.AddChild((ListItem)null!);
+        holder.AddChild(holder);
+        var top = new ListItem("top");
+        top.AddChild(holder);
+        using var doc = new Document();
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
 
-        var ex = Assert.Throws<ArgumentException>(() => holder.AddChild(holder));
+        doc.Save(new MemoryStream());
 
-        Assert.Equal("child", ex.ParamName);
-        Assert.Null(holder.Children);
+        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NullGrandchild).Count);
+        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped).Count);
     }
 
     [Fact]
@@ -364,17 +369,22 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Fact]
-    public void AnItemThatWouldBeItsOwnAncestor_isRefusedWhereItIsAdded()
+    public void AnItemThatIsItsOwnChild_savesAndTerminates()
     {
         var a = new ListItem("a");
+        a.AddChild(a);
         var b = new ListItem("b");
-        a.AddChild(b);
+        b.AddChild(b);
+        b.AddChild(new ListItem(null!));
+        var top = new ListItem("top");
+        top.AddChild(b);
+        using var doc = new Document();
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [a, top]));
 
-        var ex = Assert.Throws<ArgumentException>(() => b.AddChild(a));
+        doc.Save(new MemoryStream());
 
-        Assert.Equal("child", ex.ParamName);
-        Assert.Null(b.Children);
-        Assert.Single(a.Children!);
+        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NullGrandchildText).Count);
+        Assert.Equal(2, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped).Count);
     }
 
     [Fact]

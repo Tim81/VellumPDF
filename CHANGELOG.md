@@ -14,16 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   order the list reads. An ordered list marks each level with its own style and restarts at 1 under
   each parent. An unordered list cycles bullet, white bullet and black small square, so level 4 is
   a bullet again. The marker of level n starts n - 1 indents in and its text n indents in, and the
-  gutter rules of `ListElement.Indent` apply at each level. `AddChild` refuses, with an
-  `ArgumentException`, a child that would put an item below level 100 or would make an item its
-  own ancestor; the nested items of two parents are checked against the deeper one. A chain built
-  deeper than that, or looped back, saved before with two levels drawn, so it now throws where it
-  is built. An item below the second level that cannot be laid out is skipped with the items under
-  it and the save reports it, and does not throw: a null text and a null child keep
-  `NullGrandchildText` and `NullGrandchild`, and the new `NestedListItemSkipped` (209) covers a
-  marker that has no room, a font size or colour that is not finite, an unpaired surrogate in an
-  embedded font, a font the document cannot draw, and any item past 100,000 below the second level
-  in one list. The same fault in the first two levels still throws. A list that the document lays
+  gutter rules of `ListElement.Indent` apply at each level. `AddChild` still throws nothing for
+  where a child sits, and the layout cuts what it cannot lay out: an item below level 100, and an
+  item met again under itself (a loop), are drawn where they first appear and skipped, with the
+  items under them, where they are met again. An item below the second level that cannot be laid
+  out is skipped the same way and the save reports it, and does not throw: a null text and a null
+  child keep `NullGrandchildText` and `NullGrandchild`, and the new `NestedListItemSkipped` (209)
+  names each reason, which is a depth past 100, a loop, a marker that has no room, a font size or
+  colour that is not finite, an unpaired surrogate in an embedded font, a font the document cannot
+  draw, or an item past 100,000 below the second level in one list. Strict mode refuses every 209.
+  The same fault in the first two levels still throws. A list that the document lays
   out as it was before the clamp and the moving of entries (`ListIndentClampSkipped`, 207) draws
   two levels, as before, and reports the items it left out; strict mode refuses that report. An
   anchor or a page reference on an item below the second level is placed where the item is drawn,

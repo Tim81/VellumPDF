@@ -118,67 +118,123 @@ public sealed class ListNestingTests
     // ── The bound ────────────────────────────────────────────────────────────
 
     [Fact]
-    public void OneLevelPastTheBound_isRefusedWhereTheChildIsAdded()
+    public void AddChild_takesAnyChain_andAnyLoop_asItAlwaysDid()
     {
-        var chain = Chain(ListItem.MaxNestingDepth);
-        var last = chain;
-        while (last.Children is { Count: > 0 } kids) last = kids[0];
+        var chain = Chain(ListItem.MaxNestingDepth + 50);
+        var loop = new ListItem("loop");
+        loop.AddChild(loop);
 
-        var ex = Assert.Throws<ArgumentException>(() => last.AddChild("one too many"));
-
-        Assert.Equal("child", ex.ParamName);
-        Assert.Null(last.Children);
+        Assert.Single(chain.Children!);
+        Assert.Same(loop, Assert.Single(loop.Children!));
     }
 
     [Fact]
-    public void ASubtreeBuiltFirst_isCheckedAsAWholeWhenItIsAttached()
+    public void OneLevelPastTheBound_isDrawnToTheBound_withOneReport_andStrictModeRefusesIt()
     {
-        var chain = Chain(ListItem.MaxNestingDepth);
-        var parent = new ListItem("parent");
+        using var doc = NewDoc();
+        doc.Add(Single(Chain(ListItem.MaxNestingDepth + 1)));
 
-        var ex = Assert.Throws<ArgumentException>(() => parent.AddChild(chain));
+        var shown = Shown(Save(doc));
 
-        Assert.Equal("child", ex.ParamName);
-        Assert.Null(parent.Children);
-        // A chain one level shorter is accepted.
-        parent.AddChild(Chain(ListItem.MaxNestingDepth - 1));
-        Assert.Single(parent.Children!);
+        Assert.Equal(
+            Enumerable.Range(0, ListItem.MaxNestingDepth).Select(l => $"L{l:00}"),
+            shown.Where(p => p.Text.StartsWith('L')).Select(p => p.Text));
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(1, report.Count);
+        Assert.Contains("levels a list lays out", report.Message, StringComparison.Ordinal);
+
+        using var strict = NewDoc();
+        strict.StrictDiagnostics = true;
+        strict.Add(Single(Chain(ListItem.MaxNestingDepth + 1)));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(strict));
+        Assert.Contains(nameof(LayoutDiagnosticCode.NestedListItemSkipped), ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnItemUnderTwoParents_isCheckedAgainstTheDeeperOne()
+    public void AChainFarPastTheBound_costsOneReport_notOnePerItem()
     {
-        var chain = Chain(ListItem.MaxNestingDepth);
-        var spine = new List<ListItem> { chain };
-        while (spine[^1].Children is { Count: > 0 } kids) spine.Add(kids[0]);
-        var shared = new ListItem("shared");
-        spine[0].AddChild(shared);
+        using var doc = NewDoc();
+        doc.Add(Single(Chain(ListItem.MaxNestingDepth + 400)));
 
-        // Level 99 holds the item at 100, and level 100 would put it at 101.
-        spine[ListItem.MaxNestingDepth - 2].AddChild(shared);
-        Assert.Throws<ArgumentException>(() => spine[ListItem.MaxNestingDepth - 1].AddChild(shared));
+        Save(doc);
 
-        // Below the shared item a child would be at 101 through the deeper parent, so it is refused
-        // although the shorter parent would hold it.
-        Assert.Throws<ArgumentException>(() => shared.AddChild("below"));
+        Assert.Equal(1, Assert.Single(doc.Diagnostics).Count);
     }
 
     [Fact]
-    public void AnItemThatWouldBeItsOwnAncestor_isRefused_andNothingIsAdded()
+    public void ASelfLoop_isDrawnOnce_withOneReport_andStrictModeRefusesIt()
     {
-        var top = new ListItem("top");
-        var middle = new ListItem("middle");
-        var leaf = new ListItem("leaf");
-        top.AddChild(middle);
-        middle.AddChild(leaf);
+        ListItem Build()
+        {
+            var a = new ListItem("alpha");
+            a.AddChild(a);
+            return a;
+        }
 
-        Assert.Throws<ArgumentException>(() => top.AddChild(top));
-        Assert.Throws<ArgumentException>(() => leaf.AddChild(top));
-        Assert.Throws<ArgumentException>(() => leaf.AddChild(middle));
+        using var doc = NewDoc();
+        doc.Add(Single(Build()));
 
-        Assert.Null(leaf.Children);
-        Assert.Single(top.Children!);
-        Assert.Single(middle.Children!);
+        var shown = Shown(Save(doc));
+
+        Assert.Equal(["alpha"], shown.Where(p => p.Text.Length > 1 && char.IsLetter(p.Text[0])).Select(p => p.Text));
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(1, report.Count);
+        Assert.Contains("its own ancestor", report.Message, StringComparison.Ordinal);
+
+        using var strict = NewDoc();
+        strict.StrictDiagnostics = true;
+        strict.Add(Single(Build()));
+        Assert.Throws<InvalidOperationException>(() => Save(strict));
+    }
+
+    [Fact]
+    public void ATwoItemLoop_isDrawnOnce_withOneReport_andStrictModeRefusesIt()
+    {
+        ListItem Build()
+        {
+            var a = new ListItem("alpha");
+            var b = new ListItem("bravo");
+            a.AddChild(b);
+            b.AddChild(a);
+            return a;
+        }
+
+        using var doc = NewDoc();
+        doc.Add(Single(Build()));
+
+        var shown = Shown(Save(doc));
+
+        Assert.Equal(
+            ["alpha", "bravo"],
+            shown.Where(p => p.Text.Length > 1 && char.IsLetter(p.Text[0])).Select(p => p.Text));
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(1, report.Count);
+
+        using var strict = NewDoc();
+        strict.StrictDiagnostics = true;
+        strict.Add(Single(Build()));
+        Assert.Throws<InvalidOperationException>(() => Save(strict));
+    }
+
+    [Fact]
+    public void ALoopThatTheTwinWalks_endsToo()
+    {
+        var a = new ListItem("alpha");
+        var b = new ListItem("bravo");
+        var c = new ListItem("charlie");
+        a.AddChild(b);
+        b.AddChild(c);
+        c.AddChild(a);
+        using var doc = NewDoc();
+        doc.Add(Single(a));
+        doc.Add(new CallerRenderer());
+
+        Save(doc);
+
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.ListIndentClampSkipped && d.Count > 1);
     }
 
     [Fact]

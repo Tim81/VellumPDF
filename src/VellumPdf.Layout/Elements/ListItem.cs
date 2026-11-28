@@ -10,7 +10,8 @@ namespace VellumPdf.Layout.Elements;
 /// A single item in a <see cref="ListElement"/>, with optional nested children.
 /// </summary>
 /// <remarks>
-/// Items nest to <see cref="MaxNestingDepth"/> levels, through <see cref="AddChild(ListItem)"/>.
+/// Items nest to <see cref="MaxNestingDepth"/> levels laid out, through
+/// <see cref="AddChild(ListItem)"/>.
 /// The markers, the indent and the way a list is laid out at each level are on
 /// <see cref="ListElement"/>; what the save does with an item below the second level that it
 /// cannot lay out is on <see cref="Children"/>.
@@ -23,22 +24,19 @@ public sealed class ListItem
 {
     private List<ListItem>? _children;
 
-    // The items that hold this one as a child. The first is in _parent and the rest in _moreParents,
-    // which a shared item needs and an ordinary one never allocates. AddChild reads them to find
-    // the deepest level this item sits at and whether a new child would be its own ancestor.
-    private ListItem? _parent;
-    private List<ListItem>? _moreParents;
-
     /// <summary>
-    /// The deepest nesting a list holds: an item at the top of a list is level 1, and an item at
-    /// level <c>MaxNestingDepth</c> can hold no child. The value is 100.
+    /// The deepest nesting a list lays out: an item at the top of a list is level 1, and an item
+    /// below level <c>MaxNestingDepth</c> is skipped. The value is 100.
     /// </summary>
     /// <remarks>
-    /// <b>A child that would put an item below this level is refused when it is added.</b>
-    /// <see cref="AddChild(ListItem)"/> throws <see cref="ArgumentException"/>, so a list never
-    /// holds a level it cannot lay out, and the save has no depth to refuse. The level of an item
-    /// is the longest chain of items above it, so a child added to an item that sits in two places
-    /// is checked against the deeper one.
+    /// <b>An item below this level is skipped with the items under it, and reported.</b> The save
+    /// does not throw, because a chain this deep saved before the levels were drawn. It reports
+    /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, and
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save. An item that is its own
+    /// ancestor, which <see cref="AddChild(ListItem)"/> accepts, is laid out where it first
+    /// appears and skipped where it is met again, with the same report and the same refusal.
+    /// <para><b>Do not pass</b> a chain deeper than this or a loop. 3.0 will throw
+    /// <see cref="ArgumentException"/> from <see cref="AddChild(ListItem)"/>.</para>
     /// </remarks>
     public const int MaxNestingDepth = 100;
 
@@ -159,7 +157,9 @@ public sealed class ListItem
     /// <see cref="LayoutDiagnosticCode.NullGrandchild"/>. A style whose size or text colour is
     /// refused, text with an unpaired surrogate in an embedded font and a font the document cannot
     /// draw are reported as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, as is an item
-    /// past the number a list draws below its second level, which is 100,000.
+    /// past the number a list draws below its second level, which is 100,000, an item below
+    /// <see cref="MaxNestingDepth"/> levels, and an item met again under itself, which is skipped
+    /// at any level.
     /// <see cref="Document.StrictDiagnostics"/> refuses all of them. An item of the first two levels
     /// with the same fault throws from the save, as <see cref="ListItem(string, TextStyle?)"/>
     /// describes.</para>
@@ -328,13 +328,9 @@ public sealed class ListItem
 
     /// <summary>Adds a nested child item. Returns this item.</summary>
     /// <remarks>
-    /// <b>A child that would make an item its own ancestor, or put an item below
-    /// <see cref="MaxNestingDepth"/> levels, is refused.</b> The call throws
-    /// <see cref="ArgumentException"/> and adds nothing. The depth counted is the longest chain of
-    /// items from a list's top level to the deepest item under <paramref name="child"/> that this
-    /// item and its ancestors allow, so a subtree built before it is attached is checked as a
-    /// whole, and an item added to two parents is checked against the deeper. An item that is
-    /// already in a list is a top-level item there and a child here, which is not refused.
+    /// Nothing is refused for where the child sits. A child that is this item, or holds this item
+    /// below it, or a chain deeper than <see cref="MaxNestingDepth"/>, is accepted here and cut
+    /// when the list is laid out; see <see cref="MaxNestingDepth"/>.
     /// <para>A null <paramref name="child"/> is not refused by this call, because the call cannot
     /// know where this item will sit in the list. It is not added: <see cref="Children"/> never holds
     /// a null. When this item is top-level the save throws <see cref="ArgumentNullException"/>
@@ -344,11 +340,11 @@ public sealed class ListItem
     /// as <see cref="LayoutDiagnosticCode.NullGrandchild"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses. 3.0 will throw
     /// <see cref="ArgumentNullException"/> from this call whatever the position.</para>
+    /// <para><b>Do not pass</b> a child that makes a loop, or that puts an item below
+    /// <see cref="MaxNestingDepth"/> levels. The save reports
+    /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/> and strict mode refuses it. 3.0
+    /// will throw <see cref="ArgumentException"/> from this call.</para>
     /// </remarks>
-    /// <exception cref="ArgumentException">
-    /// <paramref name="child"/> is this item or holds this item below it, or adding it would put
-    /// an item deeper than <see cref="MaxNestingDepth"/>. <c>ParamName</c> is <c>child</c>.
-    /// </exception>
     /// <exception cref="ArgumentNullException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this call, when <paramref name="child"/> is <see langword="null"/> and this item is laid
@@ -358,7 +354,8 @@ public sealed class ListItem
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this call, when <see cref="Document.StrictDiagnostics"/> is
     /// set and <paramref name="child"/> is <see langword="null"/> on an item that is another
-    /// item's child, or deeper; see <see cref="LayoutDiagnosticCode.NullGrandchild"/>.
+    /// item's child, or deeper; see <see cref="LayoutDiagnosticCode.NullGrandchild"/>. It is also
+    /// raised, with that setting, for a loop or a chain deeper than <see cref="MaxNestingDepth"/>.
     /// </exception>
     public ListItem AddChild(ListItem child)
     {
@@ -368,82 +365,9 @@ public sealed class ListItem
             return this;
         }
 
-        // The levels of every item stay within MaxNestingDepth, and no item is its own ancestor,
-        // because each link is checked as it is made: the deepest chain above this item, this
-        // link and the deepest chain below the child must fit, and the child must not already be
-        // above this item. The layout then needs neither a depth test nor a cycle test.
-        if (LevelOfThis(child) + 1 + HeightBelow(child) > MaxNestingDepth)
-            throw new ArgumentException(
-                $"Adding this child would nest list items more than {MaxNestingDepth} levels deep.", nameof(child));
-
         _children ??= [];
         _children.Add(child);
-
-        // A parent is remembered once, however many times it holds the child.
-        if (child._parent is null) child._parent = this;
-        else if (!ReferenceEquals(child._parent, this) && child._moreParents?.Contains(this) != true)
-            (child._moreParents ??= []).Add(this);
         return this;
-    }
-
-    // The number of items from a list's top level down to this one, counting this one: 1 for an
-    // item no item holds. Of several chains it is the longest. Throws when the child is this item
-    // or is above it, which would be a cycle. An explicit stack, and the deepest level seen for
-    // each item, so an item reached by many chains is expanded once per new depth.
-    private int LevelOfThis(ListItem child)
-    {
-        if (ReferenceEquals(child, this))
-            throw new ArgumentException("A list item cannot be its own child.", nameof(child));
-        if (_parent is null) return 1;
-
-        var deepest = 1;
-        Dictionary<ListItem, int>? seen = null;
-        var pending = new Stack<(ListItem Item, int Level)>();
-        pending.Push((this, 1));
-        while (pending.Count > 0)
-        {
-            var (item, level) = pending.Pop();
-            if (ReferenceEquals(item, child))
-                throw new ArgumentException("Adding this child would make a list item its own ancestor.", nameof(child));
-            if (level > deepest) deepest = level;
-            if (item._parent is null) continue;
-
-            seen ??= new Dictionary<ListItem, int>(ReferenceEqualityComparer.Instance);
-            if (seen.TryGetValue(item, out var known) && known >= level) continue;
-            seen[item] = level;
-            pending.Push((item._parent, level + 1));
-            if (item._moreParents is { } more)
-                foreach (var parent in more)
-                    pending.Push((parent, level + 1));
-        }
-
-        return deepest;
-    }
-
-    // The number of links on the longest chain below an item: 0 for an item with no children.
-    // An explicit stack, and the deepest level seen for each item, as for LevelOfThis.
-    private static int HeightBelow(ListItem root)
-    {
-        if (root._children is null) return 0;
-
-        var deepest = 0;
-        Dictionary<ListItem, int>? seen = null;
-        var pending = new Stack<(ListItem Item, int Depth)>();
-        pending.Push((root, 0));
-        while (pending.Count > 0)
-        {
-            var (item, depth) = pending.Pop();
-            if (depth > deepest) deepest = depth;
-            if (item._children is not { } kids) continue;
-
-            seen ??= new Dictionary<ListItem, int>(ReferenceEqualityComparer.Instance);
-            if (seen.TryGetValue(item, out var known) && known >= depth) continue;
-            seen[item] = depth;
-            foreach (var kid in kids)
-                pending.Push((kid, depth + 1));
-        }
-
-        return deepest;
     }
 
     /// <summary>True when <see cref="AddChild(ListItem)"/> was given a null.</summary>
@@ -466,9 +390,7 @@ public sealed class ListItem
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this call, when the text holds an unpaired surrogate and is measured in an embedded
     /// font; see <see cref="TextStyle.FontRef"/>.
-    /// It is raised only when this item is laid out as a top-level item. It is also raised from
-    /// this call, as <see cref="AddChild(ListItem)"/> describes, when the new item would be nested
-    /// too deep.
+    /// It is raised only when this item is laid out as a top-level item.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

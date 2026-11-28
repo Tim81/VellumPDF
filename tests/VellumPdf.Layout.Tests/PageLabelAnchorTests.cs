@@ -916,18 +916,24 @@ public sealed class PageLabelAnchorTests
     }
 
     [Fact]
-    public void ListItemTreeThatLoopsBack_isRefusedWhereTheLoopIsClosed()
+    public void ListItemTreeThatLoopsBack_isWalkedOnce_andItsAnchorIsPlacedWhereItIsDrawn()
     {
+        using var doc = NewDocument();
         var a = new ListItem("a", Body);
         var b = new ListItem("b", Body);
         var c = new ListItem("c", Body) { Anchor = "cycle" };
         a.AddChild(b);
         b.AddChild(c);
+        c.AddChild(b);
+        var list = new ListElement();
+        list.Add(a);
+        doc.Add(list);
 
-        var ex = Assert.Throws<ArgumentException>(() => c.AddChild(b));
+        var dests = Dests(Save(doc));
 
-        Assert.Equal("child", ex.ParamName);
-        Assert.Null(c.Children);
+        // The third entry is two lines down, and the loop back to b is skipped.
+        Assert.Equal(TopOfPage - 2 * Body.EffectiveLeading, dests["cycle"].Top, precision: 3);
+        Assert.Equal(1, Assert.Single(doc.Diagnostics).Count);
     }
 
     // ── Oracles ──────────────────────────────────────────────────────────────

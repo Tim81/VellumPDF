@@ -81,7 +81,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // finds the entries built in another save replaces the whole object, and never changes the
     // one it replaces, because the pieces an earlier layout returned still hold it.
     private sealed class Built(
-        long save, List<Entry> items, int indentClamped, int clampSkipped, ReferenceReads? reads, int belowSkipped, int belowDropped)
+        long save, List<Entry> items, int indentClamped, int clampSkipped, ReferenceReads? reads, int belowSkipped, int belowDropped, int belowReasons)
     {
         // The labels of the page references the entries were built from, or null when they hold
         // none. A layout that finds one of them changed builds the entries again, so the gutter and
@@ -107,6 +107,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // The items below the second level the new layout skipped because it cannot lay them out,
         // which Draw reports when it draws the list from its first entry. Zero on the twin.
         internal int BelowSkipped { get; } = belowSkipped;
+
+        // Why they were skipped, as the SkipDepth, SkipLoop, SkipCap and SkipOther bits, so the
+        // report names each reason that applied.
+        internal int BelowReasons { get; } = belowReasons;
 
         // On the twin, the items below the second level the new layout would have drawn and the
         // twin does not. The piece that starts the list reports them with ClampSkipped. Zero on
@@ -847,7 +851,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 sink.Report(
                     LayoutDiagnosticCode.NestedListItemSkipped,
                     0,
-                    "A list item below the second level was not drawn, because its marker has no room, its text or its style cannot be laid out, or the list holds more items below its second level than one list draws.",
+                    SkippedMessage(built.BelowReasons),
                     built.BelowSkipped,
                     perElement: true);
             if (built.IndentClamped > 0)
@@ -1275,8 +1279,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // The children of one item and where the walk has got to in them, for the levels below the
     // first. The walk uses a stack of these and not a call per level, so no depth is a stack
     // hazard.
-    private sealed class NestedFrame(IReadOnlyList<ListItem> children, TextStyle parentStyle, int level)
+    private sealed class NestedFrame(ListItem parent, IReadOnlyList<ListItem> children, TextStyle parentStyle, int level)
     {
+        // The item whose children these are, which stays on the path of ancestors while the walk
+        // is in them.
+        internal ListItem Parent { get; } = parent;
+
         internal IReadOnlyList<ListItem> Children { get; } = children;
 
         // The style the children inherit: their parent's own, or the one that parent inherited.
@@ -1285,6 +1293,27 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         internal int Level { get; } = level;
 
         internal int Next { get; set; }
+    }
+
+    private const int SkipDepth = 1;
+    private const int SkipLoop = 2;
+    private const int SkipCap = 4;
+    private const int SkipOther = 8;
+
+    // The report of the items the new layout skipped below the first level, naming each reason
+    // that applied.
+    private static string SkippedMessage(int reasons)
+    {
+        var causes = new List<string>(4);
+        if ((reasons & SkipDepth) != 0)
+            causes.Add($"it is below the {ListItem.MaxNestingDepth} levels a list lays out");
+        if ((reasons & SkipLoop) != 0) causes.Add("it is its own ancestor");
+        if ((reasons & SkipCap) != 0)
+            causes.Add($"the list holds more than {MaxItemsBelowSecondLevel} items below its second level");
+        if ((reasons & SkipOther) != 0)
+            causes.Add("its marker has no room, or its text or its style cannot be laid out");
+        return "A list item below the first level was not drawn, with the items under it: "
+            + string.Join("; ", causes) + ".";
     }
 
     // Whether an item below the second level can be laid out: it has text, its marker starts inside
@@ -1334,6 +1363,18 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var indent = _list.Indent;
         var defaultStyle = _list.DefaultStyle ?? TextStyle.Default;
         var frames = new Stack<NestedFrame>();
+
+        // The items from the top of the list to the one whose children the walk is in. An item met
+        // again on it is its own ancestor, and is skipped, so a loop ends at once and the walk
+        // visits each path to an item at most to the depth bound.
+        var path = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
+        var skipReasons = 0;
+
+        void Descend(ListItem parent, TextStyle style, int level)
+        {
+            path.Add(parent);
+            frames.Push(new NestedFrame(parent, parent.Children!, style, level));
+        }
 
         for (var i = 0; i < _list.Items.Count; i++)
         {
@@ -1430,13 +1471,15 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
             // The levels below the first, in order: an item, then everything under it, then its
             // next sibling.
-            frames.Push(new NestedFrame(item.Children, itemStyle, 2));
+            path.Clear();
+            Descend(item, itemStyle, 2);
             while (frames.Count > 0)
             {
                 var frame = frames.Peek();
                 if (frame.Next >= frame.Children.Count)
                 {
                     frames.Pop();
+                    path.Remove(frame.Parent);
                     continue;
                 }
 
@@ -1445,15 +1488,38 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var level = frame.Level;
                 var childStyle = child.Style ?? frame.ParentStyle;
 
+                // A loop and a chain past the bound are cut where they are met, with what is under
+                // them. An item below the bound can only be reached through one at the bound.
+                if (path.Contains(child))
+                {
+                    belowSkipped++;
+                    skipReasons |= SkipLoop;
+                    continue;
+                }
+
+                if (level > ListItem.MaxNestingDepth)
+                {
+                    belowSkipped++;
+                    skipReasons |= SkipDepth;
+                    continue;
+                }
+
                 if (level >= 3)
                 {
                     // A null text is counted by the walk of ReportBelowSecondLevel, so it is
                     // skipped without a count here.
                     if (child.HasNullText) continue;
-                    if (belowDrawn + belowSkipped >= MaxItemsBelowSecondLevel
-                        || !CanLayOutBelowSecondLevel(child, childStyle, level, areaWidth))
+                    if (belowDrawn + belowSkipped >= MaxItemsBelowSecondLevel)
                     {
                         belowSkipped++;
+                        skipReasons |= SkipCap;
+                        continue;
+                    }
+
+                    if (!CanLayOutBelowSecondLevel(child, childStyle, level, areaWidth))
+                    {
+                        belowSkipped++;
+                        skipReasons |= SkipOther;
                         continue;
                     }
 
@@ -1462,8 +1528,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     if (_unclamped)
                     {
                         belowDrawn++;
-                        if (child.Children is not null)
-                            frames.Push(new NestedFrame(child.Children, childStyle, level + 1));
+                        if (child.Children is not null) Descend(child, childStyle, level + 1);
                         continue;
                     }
                 }
@@ -1485,6 +1550,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     // A fault the first two levels would have thrown for, which a list that was
                     // saved with deeper levels never reached.
                     belowSkipped++;
+                    skipReasons |= SkipOther;
                     continue;
                 }
 
@@ -1492,14 +1558,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 indentClamped += entryClamped;
                 clampSkipped += entryClampSkipped;
                 if (level >= 3) belowDrawn++;
-                if (child.Children is not null)
-                    frames.Push(new NestedFrame(child.Children, childStyle, level + 1));
+                if (child.Children is not null) Descend(child, childStyle, level + 1);
             }
         }
 
         return new Built(
             ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads,
-            _unclamped ? 0 : belowSkipped, _unclamped ? belowDrawn : 0);
+            _unclamped ? 0 : belowSkipped, _unclamped ? belowDrawn : 0, _unclamped ? 0 : skipReasons);
     }
 
     // The marker and the text of one item below the first level. The marker starts at the level's

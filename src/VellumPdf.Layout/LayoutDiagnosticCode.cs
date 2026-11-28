@@ -282,21 +282,27 @@ public enum LayoutDiagnosticCode
     ListEntryPartDropped = 208,
 
     /// <summary>
-    /// A list item below the second level was not drawn, because the layout cannot lay it out, or
-    /// because the list holds more items below its second level than one list draws.
+    /// A list item was not drawn, because the layout cannot lay it out, because it is below
+    /// <see cref="Elements.ListItem.MaxNestingDepth"/> levels, because it is met again under
+    /// itself, or because the list holds more items below its second level than one list draws.
     /// <see cref="LayoutDiagnostic.Count"/> is the number of items skipped in the list, not the
     /// items under them.
     /// </summary>
     /// <remarks>
-    /// <b>The item and everything under it are missing from the page.</b> An item is skipped when
-    /// its marker would start at or beyond the right edge of the list's area, so that it has no
+    /// <b>The item and everything under it are missing from the page.</b> The message names each
+    /// reason that applied. An item is skipped when it is below
+    /// <see cref="Elements.ListItem.MaxNestingDepth"/> levels; when it is an ancestor of itself,
+    /// which an <see cref="Elements.ListItem.AddChild(Elements.ListItem)"/> loop makes, so it is
+    /// drawn where it first appears and skipped where it is met again, at any level; when its
+    /// marker would start at or beyond the right edge of the list's area, so that it has no
     /// width; when its style has a font size or a text colour channel that is not finite; when its
     /// text holds an unpaired surrogate and is measured in an embedded font; or when its marker or
     /// a run that draws text is in a font the document cannot draw, which is a handle another
     /// document returned or a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does
     /// not name. The same fault in an item of the first two levels makes the save throw, as
     /// <see cref="Elements.ListItem"/> describes. Below them such a list saved before those levels
-    /// were drawn, so the item is skipped and reported. A null text is
+    /// were drawn, so the item is skipped and reported; a loop and a chain past the depth saved
+    /// before as well, and are skipped and reported at any level. A null text is
     /// <see cref="NullGrandchildText"/> and a null child is <see cref="NullGrandchild"/>. A list
     /// draws at most 100,000 items below its second level, and an item past that number counts
     /// here.
