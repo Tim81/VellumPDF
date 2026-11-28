@@ -84,7 +84,8 @@ public sealed class EmbeddedFontHandle
     /// claim.</para>
     /// <para>A font with a glyph for U+FEFF, U+FFFE or U+0000 gives it a non-zero id like any other
     /// character. Under PDF/A-2u, PDF/A-2a and PDF/UA-1 the save names that glyph U+2060 (for
-    /// U+FEFF) or U+FFFD (for the other two) in the ToUnicode CMap, as
+    /// U+FEFF) or U+FFFD (for the other two) in the ToUnicode CMap, unless another character used
+    /// in the document reaches the same glyph, as
     /// <see cref="VellumPdf.Document.PdfDocument.Conformance"/> describes; text extraction reads
     /// that value. <b>Do not pass</b> U+FEFF under those claims.</para>
     /// </remarks>

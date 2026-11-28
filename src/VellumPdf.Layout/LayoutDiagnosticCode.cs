@@ -332,10 +332,12 @@ public enum LayoutDiagnosticCode
     /// word joiner, for U+FEFF, and U+FFFD for the other two, so text extraction returns that value
     /// where the text held the character. The drawing is unchanged. The clause is
     /// <c>ISO 14289-1:2014, 7.21.7</c> under PDF/UA-1 and <c>ISO 19005-2:2011, 6.2.11.7.2</c>
-    /// otherwise. A character whose glyph another character of the same font also maps keeps that
-    /// character's entry and is not reported. It is a warning, so strict mode saves, and a PDF/A-2b
-    /// or unclaimed document is not reported and keeps the font's own mapping. It is reported after
-    /// the save has written the font, so <see cref="Document.Diagnostics"/> lists it once a save
+    /// otherwise. A character whose glyph another character that the document drew or measured in
+    /// the same font also maps keeps that character's entry and is not reported; a font that maps
+    /// an unused character to the same glyph does not prevent the report. When U+0000 and U+FEFF
+    /// share a glyph the entry is for the lower, U+FFFD, and only U+0000 is reported. It is a
+    /// warning, so strict mode saves, and a PDF/A-2b or unclaimed document is not reported and
+    /// keeps the font's own mapping. It is reported after the save has written the font, so <see cref="Document.Diagnostics"/> lists it once a save
     /// has succeeded. <b>Do not pass</b> U+FEFF, a byte order mark, as text under these claims;
     /// remove it, or expect extraction to read U+2060. A <see cref="Elements.Preformatted"/> block
     /// refuses the character instead.

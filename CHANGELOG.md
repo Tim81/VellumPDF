@@ -786,7 +786,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   claims a glyph that only U+FEFF reaches is now named U+2060, the word joiner, which UAX #14 puts in
   the same line-break class and calls the preferred character for invisible glue, and a glyph that
   only U+FFFE or U+0000 reaches is named U+FFFD, as glyph 0 already is. A glyph that another
-  character of the same font also maps keeps that character's entry. Drawing is unchanged;
+  character used in the document also reaches keeps that character's entry, a character the font
+  maps but the document never uses does not count, and when several of the three characters share
+  a glyph it gets one entry, for the lowest, so U+0000 with U+FEFF gives U+FFFD. Drawing is unchanged;
   **text extraction now returns U+2060** where the text held U+FEFF. A Layout save lists each such
   character as the new `LayoutDiagnosticCode.ToUnicodeValueSubstituted` (602), a warning that
   `StrictDiagnostics` saves. **Deliberate output change:** the ToUnicode stream of a PDF/A-2u,

@@ -74,6 +74,20 @@ public sealed class ToUnicodeSubstitutionReportTests
     }
 
     [Fact]
+    public void OneFontUsedByTwoStyles_isCountedOnce()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2u);
+        var first = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 };
+        var second = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 14 };
+        doc.Add(new Paragraph("a\uFEFFb", first));
+        doc.Add(new Paragraph("c\uFEFFd", second));
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.ToUnicodeValueSubstituted);
+        Assert.Equal(1, item.Count);
+    }
+
+    [Fact]
     public void AWarning_doesNotStopAStrictSave()
     {
         var doc = WithText(PdfConformance.PdfA2u, "a﻿b");

@@ -682,7 +682,7 @@ public sealed partial class ConformanceAuditG2Tests
 
         Assert.Contains(map.Entries, e => e.Value.Contains(Feff));
         Assert.Contains("<14F7> <FEFF>", Encoding.ASCII.GetString(font.ToUnicodeBytes));
-        Assert.Contains(Feff, string.Concat(ShownText(pdf)));
+        Assert.Contains(Feff, string.Concat(ShownText(pdf)), StringComparison.Ordinal);
     }
 
     private static byte[] WithFeff(Element element, PdfConformance claim) =>
@@ -730,7 +730,7 @@ public sealed partial class ConformanceAuditG2Tests
         // the clause allows. A refusal would be another way to meet the clause, so none is caught.
         var bytes = WithFeff(layout ? Element.Paragraph : Element.Kernel, claim);
         using var pdf = new Pdf(bytes);
-        Assert.Contains(Feff, string.Concat(ShownText(pdf)));
+        Assert.Contains(DejaVuFeffGlyph, ShownStrings(Content(pdf)).SelectMany(s => Codes(s.Codes)));
         var map = ParseToUnicode(Assert.Single(EmbeddedFonts(pdf)).ToUnicodeBytes);
         Assert.DoesNotContain(map.Entries, e => e.Value.Any(v => v.Contains(Feff) || v.Contains('\uFFFE')
             || v.Contains('\0')));
@@ -751,7 +751,7 @@ public sealed partial class ConformanceAuditG2Tests
         var cmap = Encoding.ASCII.GetString(font.ToUnicodeBytes);
         Assert.Contains("<14F7> <2060>", cmap);
         Assert.DoesNotContain("<14F7> <FEFF>", cmap);
-        Assert.Contains(Feff, string.Concat(ShownText(pdf)));
+        Assert.Contains("A\u2060B", string.Concat(ShownText(pdf)), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -782,6 +782,34 @@ public sealed partial class ConformanceAuditG2Tests
     {
         var bytes = WithText(element, claim, dejaVu ? DejaVu : SourceSans, "A" + Feff + "B");
         Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2u)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void Issue752_AFilePreparedForSigningNamesAZeroWidthNoBreakSpaceAsAWordJoinerToo(PdfConformance claim)
+    {
+        // PrepareForSigning writes the fonts through its own loop, not Save's.
+        using var doc = KernelDocument(claim, (DejaVu, "A" + Feff + "B"));
+        using var pdf = new Pdf(doc.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned }));
+
+        var cmap = Encoding.ASCII.GetString(Assert.Single(EmbeddedFonts(pdf)).ToUnicodeBytes);
+        Assert.Contains("<14F7> <2060>", cmap, StringComparison.Ordinal);
+        Assert.DoesNotContain("<14F7> <FEFF>", cmap, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Issue752_TwoFontsThatTakeTheSubstitutionAreOneReportedItemCountedTwice()
+    {
+        // Count is the number of embedded fonts, so a second font that holds the character adds
+        // one to the item and does not add an item.
+        var doc = LayoutDocument(PdfConformance.PdfA2u);
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph("a\uFEFFb", Style(doc, DejaVu)));
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph("c\uFEFFd", Style(doc, SourceSans)));
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.ToUnicodeValueSubstituted);
+        Assert.Equal(2, item.Count);
     }
 
     [Fact]
