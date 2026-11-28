@@ -709,6 +709,44 @@ public sealed class ListNestingTests
         Assert.Equal(over, report.Count);
     }
 
+    // ── The continuation bound ───────────────────────────────────────────────
+
+    [Fact]
+    public void TheSizeTheDocumentReadsOfAList_countsEveryLevel()
+    {
+        var list = new ListElement(ListStyle.Unordered, [
+            new ListItem("aaaa").AddChild(new ListItem("bb").AddChild("cccccc").AddChild("")),
+            new ListItem("d")]);
+        var renderer = new DocumentRenderer(new PdfDocument());
+
+        var bound = renderer.ContinuationBoundOf(new ListRenderer(list));
+
+        // 2 for the element, then each item adds its characters, and one for an empty item.
+        Assert.Equal(2 + 4 + 2 + 6 + 1 + 1, bound);
+    }
+
+    // ── A cut of a long word at its places (#594) ────────────────────────────
+
+    [Theory]
+    [InlineData(false, new[] { "aa/bb/ccccccccc", "c" })]
+    [InlineData(true, new[] { "aa/bb/", "cccccccccc" })]
+    public void AnItemBelowTheSecondLevel_isCutLikeAFirstLevelOne(bool atPlaces, string[] expected)
+    {
+        // 120 points of content, an indent of 10: the text of the third level has 90 points, and
+        // the word is 96 wide in Courier 10.
+        var courier = new TextStyle { FontRef = Standard14.Courier, FontSize = 10 };
+        var third = new ListItem("aa/bb/cccccccccc", courier);
+        var chain = new ListItem("one", courier).AddChild(new ListItem("two", courier).AddChild(third));
+        using var doc = NewDoc(width: 160, height: 300);
+        doc.Margins = new EdgeInsets(20);
+        doc.BreakLongWordsAtPlaces = atPlaces;
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [chain]) { DefaultStyle = courier, Indent = 10 });
+
+        var shown = Shown(Save(doc)).Select(p => p.Text).ToArray();
+
+        Assert.Equal(expected, shown[^2..]);
+    }
+
     // ── Anchors, links and tags ──────────────────────────────────────────────
 
     [Fact]
