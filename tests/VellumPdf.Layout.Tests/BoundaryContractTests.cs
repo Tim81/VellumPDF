@@ -176,7 +176,7 @@ public sealed class BoundaryContractTests
     /// What the save refuses for an outline entry is the Y it writes, not the layoutY passed.
     /// <c>AddOutlineEntry</c> flips the Y through <see cref="DrawContext.PageBounds"/>, so a finite
     /// argument is refused when that height is not finite or the subtraction overflows. The tags
-    /// blamed the caller's argument until round 21.
+    /// blamed the caller's argument in an earlier version of this test.
     /// </summary>
     [Theory]
     [InlineData(double.NaN, 10.0)]
@@ -229,10 +229,9 @@ public sealed class BoundaryContractTests
     /// <summary>
     /// None of the five overloads below checks the style it is given, so a style the layout refuses
     /// surfaces at the save. A null element is a different matter and is not covered here: some
-    /// overloads refuse it from the call itself. Round 7 gave
-    /// <see cref="LayoutDocument.Add(string, TextStyle)"/> these tags, round 9's sweep of the
-    /// style-taking members did not reach the four sibling <c>Add</c> overloads, and round 21 found
-    /// them still tagging only the null case.
+    /// overloads refuse it from the call itself. <see cref="LayoutDocument.Add(string, TextStyle)"/> got
+    /// these tags first, a later sweep of the style-taking members did not reach the four sibling
+    /// <c>Add</c> overloads, and they were then found still tagging only the null case.
     /// </summary>
     [Theory]
     [MemberData(nameof(StyleBearingElementsAtEachNonFiniteSize))]
@@ -309,7 +308,7 @@ public sealed class BoundaryContractTests
     /// when there is none. So consecutive levels nest and a jump does not: after a level 0
     /// heading, level 5 and level 500 both land beside it.
     /// <see cref="Heading.Level"/> claimed the outline "still nests on the number you gave" until
-    /// round 21 measured it.
+    /// a measurement showed otherwise.
     /// </summary>
     [Theory]
     [InlineData(new[] { 0, 1, 2 }, 3)] // a chain: three distinct parents

@@ -21,8 +21,8 @@ namespace VellumPdf.Kernel.Tests;
 /// the assertion is ready for the fix.
 /// </summary>
 /// <remarks>
-/// ISO 19005-2 is not held in the repository: its clause numbers come from the maintainer's NEN
-/// Connect reading, and the test names use them as written there. The other standards are the
+/// ISO 19005-2 is not held in the repository: its clause numbers come from a reading of the
+/// standard, and the test names use them as written there. The other standards are the
 /// copies in <c>docs/iso</c>. veraPDF has no rule for several requirements below (the consistency
 /// of an image dictionary with its data, a soft-mask image's restrictions, a colour-key range, the
 /// word spacing of a composite font), so the tests assert the written keys, operands and bytes

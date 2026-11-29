@@ -212,7 +212,7 @@ public sealed class PaginationDepthTests
     // check deleted, the loops used to spin until a short Timeout cancelled them, and pass 2
     // (PlaceRenderer) creates a real page per turn: measured working set reached 2.0-2.6GB within
     // 10 seconds under a cap-removed mutation, so a longer Timeout alone would have let an OOM beat
-    // it with no test name attached (review round 2, #459). A renderer that stops itself at
+    // it with no test name attached (found in review, #459). A renderer that stops itself at
     // 4 x 50,001 calls (a bound on both passes together, with room for the Nothing branch's
     // retries) stays small: with the cap check replaced by one that never fires, the three tests
     // that use these renderers failed by name in 1.4 s at a polled peak working set of 155 MiB
@@ -650,7 +650,7 @@ public sealed class PaginationDepthTests
     [Fact]
     public void MeasuringPass_splittingElement_pagesTokenMatchesActualCount()
     {
-        // Regresses two lines on the measuring pass's Partial branch (#460 review round 2):
+        // Regresses two lines on the measuring pass's Partial branch (#460):
         //   - pages++: without it, pass 1 never advances past page 1, so every footer resolves
         //     {pages} to 1 no matter how many pages pass 2 actually draws.
         //   - currentY = contentArea.Y: without it, pass 1's continuation pages measure from
@@ -693,7 +693,7 @@ public sealed class PaginationDepthTests
     [Fact]
     public void PlaceRenderer_headerOnlyDocument_resolvesPagesToken()
     {
-        // Regresses RunLayout's two-pass gate (#460 review round 2): no other test in this file
+        // Regresses RunLayout's two-pass gate (#460): no other test in this file
         // sets Header, so narrowing "Header is not null || Footer is not null" to just
         // "Footer is not null" still passes all of them — the footer tests are unaffected by that
         // narrowing, and the band-less ones already skip CountPages(). A header-only document would then skip

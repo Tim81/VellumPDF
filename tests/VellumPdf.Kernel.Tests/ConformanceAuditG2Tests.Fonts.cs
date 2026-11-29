@@ -22,8 +22,8 @@ namespace VellumPdf.Kernel.Tests;
 /// that is skipped, with the gap's label in the reason, so the assertion is ready for the fix.
 /// </summary>
 /// <remarks>
-/// ISO 19005-2 is not held in the repository: its clause numbers come from the maintainer's NEN
-/// Connect reading, and the test names use them as written there. The other standards are the
+/// ISO 19005-2 is not held in the repository: its clause numbers come from a reading of the
+/// standard, and the test names use them as written there. The other standards are the
 /// copies in <c>docs/iso</c>. veraPDF has no rule for several requirements below, and it does not
 /// see glyph 0 in an OpenType CFF font, so the tests assert the written keys, codes and bytes
 /// directly and use the oracles as a second reading.
@@ -1235,7 +1235,7 @@ public sealed partial class ConformanceAuditG2Tests
     [Fact]
     public void Iso19005_2_6_2_11_4_1_ASymbolOrZapfDingbatsSubstituteIsNotBundledAndTheCallThrows()
     {
-        // #708 and R4: the new call refuses what it cannot substitute, with NotSupportedException.
+        // #708: the new call refuses what it cannot substitute, with NotSupportedException.
         Assert.Throws<NotSupportedException>(() => Standard14Substitutes.GetFontProgram(Standard14.Symbol));
         Assert.Throws<NotSupportedException>(() => Standard14Substitutes.GetFontProgram(Standard14.ZapfDingbats));
         Assert.Throws<NotSupportedException>(() => Standard14Substitutes.GetFontProgram((Standard14)99));
