@@ -311,10 +311,11 @@ public sealed class Paragraph
     /// been laid out then, so the document can be saved once the elements are replaced. The same
     /// instance added twice holds its anchor twice.</para>
     /// <para><b>An anchor on content the renderer never draws is refused after the layout.</b> The
-    /// save throws <see cref="InvalidOperationException"/> naming the anchor. The layout had
-    /// started, so the document cannot be saved again. An anchor on a list item the layout will not
-    /// draw is refused before the layout when the document can tell, and after it otherwise; see
-    /// <see cref="ListItem.Anchor"/>.</para>
+    /// save throws <see cref="InvalidOperationException"/> naming the anchor, for example for an
+    /// item of a list below the second level, which is neither laid out nor drawn unless
+    /// <see cref="Document.DrawNestedListLevels"/> is on (see
+    /// <see cref="ListItem.Children"/>). The layout had started, so the document cannot be saved
+    /// again.</para>
     /// <para>The destination is written whether or not a link refers to it, so a reader can open
     /// the file at it by name (<c>file.pdf#nameddest=name</c>). Its position is the top edge of the
     /// first placed line, at the left edge of the page, with the viewer's zoom unchanged. When the

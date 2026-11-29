@@ -12,13 +12,12 @@ namespace VellumPdf.Layout.Rendering;
 /// Renders a <see cref="ListElement"/> by expanding each item into a marker paragraph
 /// and a content paragraph, then paginating item-by-item.
 /// The marker is drawn in the gutter (left of the indent); the content is indented.
-/// Each nested level gets an additional indent.
+/// Nested items get an additional indent level.
 /// </summary>
 /// <remarks>
-/// Every level of <see cref="ListItem.Children"/> is laid out, to
-/// <see cref="ListItem.MaxNestingDepth"/>, as <see cref="ListElement"/> describes.
+/// Grandchildren are ignored; see <see cref="ListItem.Children"/>.
 /// </remarks>
-public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, IDeepSource, ISpaceAfterSource
+public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, ISpaceAfterSource
 {
     private readonly ListElement _list;
 
@@ -64,8 +63,6 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     IRenderer IContinuationTwin.Twin() => Unclamped();
 
-    IDeepLayer? IDeepSource.DeepLayer => _built;
-
     // One entry of the flattened list: the marker and the text paragraph of an item or a child.
     // Clamped is set when BuildItems narrowed the gutter. MarkerStyle is the style the entry's
     // marker is set in, which the entry's drawability reads together with its runs. ClampCounted is
@@ -84,52 +81,27 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // finds the entries built in another save replaces the whole object, and never changes the
     // one it replaces, because the pieces an earlier layout returned still hold it.
     private sealed class Built(
-        long save, List<Entry> items, int indentClamped, int clampSkipped, ReferenceReads? reads, int belowSkipped, int belowDropped, int belowReasons)
-        : IDeepLayer
+        long save,
+        List<Entry> items,
+        int indentClamped,
+        int clampSkipped,
+        ReferenceReads? reads,
+        bool nested = false,
+        int belowDropped = 0,
+        int levelsNotDrawn = 0)
     {
-        // Every entry in reading order, and the entries of the first two levels alone, which are
-        // what the list's decisions read (the twin choice, the continuation bound, the entries
-        // that fit no page). The entries below the second level are a layer the document adds once
-        // those decisions are made: Items is the layer that is on.
-        internal List<Entry> Full { get; set; } = items;
+        // The value of LayoutContext.DrawNestedListLevels the entries were built under, which every
+        // later layout of this build, and of the pieces that share it, must carry.
+        internal bool Nested { get; } = nested;
 
-        internal List<Entry> Core { get; } = items.Exists(e => e.Level >= 3) ? items.FindAll(e => e.Level < 3) : items;
+        // On the twin, the items below the second level that DrawNestedListLevels would have
+        // drawn and the twin does not. The piece that starts the list reports them with
+        // ClampSkipped. Zero on the new layout and with the setting off.
+        internal int BelowDropped { get; } = belowDropped;
 
-        // Whether the entries below the second level are laid out and drawn. It is off until the
-        // document decides, so the first call of a placement lays out what the list always laid
-        // out.
-        internal bool DeepActive { get; private set; }
-
-        internal List<Entry> Items => DeepActive ? Full : Core;
-
-        // Items the layout skipped after the walk had taken them, and why: entries that fit no
-        // page, and the entries of a list whose deep layer would take it past the continuation
-        // limit.
-        internal int ExtraSkipped { get; set; }
-
-        internal int ExtraReasons { get; set; }
-
-        private bool _droppedForLimit;
-
-        bool IDeepLayer.HasDeepEntries => Full.Count > Core.Count;
-
-        // The units the deep entries add to the bound of the list, read where the list reported.
-        internal long DeepUnits { get; set; }
-
-        long IDeepLayer.DeepUnits => DeepUnits;
-
-        void IDeepLayer.SetActive(bool active) => DeepActive = active && !_droppedForLimit && Full.Count > Core.Count;
-
-        void IDeepLayer.DropForLimit(bool fault)
-        {
-            if (_droppedForLimit) return;
-            _droppedForLimit = true;
-            DeepActive = false;
-            ExtraSkipped += Full.Count - Core.Count;
-            ExtraReasons |= fault ? ListItemWalk.SkipOther : ListItemWalk.SkipLimit;
-        }
-
-        internal void Deactivate() => DeepActive = false;
+        // With the setting off, the number of items of the second level that hold children, which
+        // are not drawn. The piece that starts the list reports it once.
+        internal int LevelsNotDrawn { get; } = levelsNotDrawn;
 
         // The labels of the page references the entries were built from, or null when they hold
         // none. A layout that finds one of them changed builds the entries again, so the gutter and
@@ -140,6 +112,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // keeps does not keep the document of that save alive.
         internal long Save { get; } = save;
 
+        internal List<Entry> Items { get; } = items;
+
         // The number of entries whose gutter BuildItems clamped, which Draw reports when it draws
         // the list from its first entry.
         internal int IndentClamped { get; } = indentClamped;
@@ -149,19 +123,6 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // where the new layout would have moved them, as ListIndentClampSkipped when the document
         // chose the twin for a reason that gives the twin's placement a report.
         internal int ClampSkipped { get; } = clampSkipped;
-
-        // The items below the second level the walk skipped, which Draw reports when it draws the
-        // list from its first entry. The twin counts them too, because it reads the same walk.
-        internal int BelowSkipped { get; } = belowSkipped;
-
-        // Why they were skipped, as the SkipDepth, SkipLoop, SkipCap and SkipOther bits, so the
-        // report names each reason that applied.
-        internal int BelowReasons { get; } = belowReasons;
-
-        // On the twin, the items below the second level the new layout would have drawn and the
-        // twin does not. The piece that starts the list reports them with ClampSkipped. Zero on
-        // the new layout.
-        internal int BelowDropped { get; } = belowDropped;
 
         // Whether the entries have been tried on an empty page, and what that found. When any
         // entry fits no page the list lays out as its twin (WholeAsMain). Unplaceable marks the
@@ -280,10 +241,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     /// <summary>Creates a renderer for the list, optionally starting at <paramref name="startItem"/> for pagination.</summary>
     /// <remarks>
-    /// <paramref name="startItem"/> counts each nested item as an entry after its parent, at every
-    /// level and in the order the list draws them, so a start of 1 on a list whose first item has
-    /// children begins at that item's first child. The twin of this list, which draws two levels,
-    /// counts those two levels only. A negative start
+    /// <paramref name="startItem"/> counts each child as an entry after its parent, so a start of 1
+    /// on a list whose first item has children begins at that item's first child. With
+    /// <see cref="LayoutContext.DrawNestedListLevels"/> on it counts every level, in the order the
+    /// list draws them; the twin counts two. A negative start
     /// throws <see cref="ArgumentOutOfRangeException"/> from <see cref="Layout"/> only when the
     /// area is not empty and the list has items. An empty area returns
     /// <see cref="LayoutResult.Nothing()"/> first. A start past the last entry returns
@@ -295,8 +256,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. When the document lays it out as its
     /// twin it reports no skipped clamp or move either, see
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>.
-    /// <para>Do not pass a start outside the list's entries, which count each nested item after
-    /// its parent. 3.0 will throw from this constructor.</para>
+    /// <para>Do not pass a start outside the list's entries, which count each child after its
+    /// parent. 3.0 will throw from this constructor.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="list"/> is <see langword="null"/>.
@@ -483,24 +444,22 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var named = causes.Count == 1
             ? causes[0]
             : string.Join(", ", causes.GetRange(0, causes.Count - 1)) + " and " + causes[^1];
-        return "The document holds " + named + ", so this list was laid out as it was before three changes, and "
+        return "The document holds " + named + ", so this list was laid out as it was before two fixes, and "
             + "an entry of it that they would have changed was left as it was: the text of an entry was not "
-            + "given a width, an entry that does not fit what is left of a page was not moved to the next page, "
-            + "or an item below the second level was not drawn.";
+            + "given a width, or an entry that does not fit what is left of a page was not moved to the next page.";
     }
 
-    // A list that holds an entry no page holds is laid out as its twin, which reports the items
-    // below its second level that it left out and nothing else, because the entries it left as they
-    // were are the ones ListEntryPartDropped reports.
-    private const string DocumentMessage =
-        "A list entry fits no page, so this list was laid out as it was before three changes, which "
-        + "does not draw items below the second level, and those items were not drawn.";
+    // What a twin reports of the items below its second level when DrawNestedListLevels is on: it
+    // draws two levels, and the items the list would have drawn are the ones it leaves out.
+    private const string DeepLevelsMessage =
+        "This list was laid out as it was before three changes, which draws two levels, so the items "
+        + "below the second level that Document.DrawNestedListLevels asks for were not drawn.";
 
     private const string LimitMessage =
-        "Laying the list out with the text of its entries given a width, with the entries that do not fit "
-        + "moved to the next page, or with its items below the second level drawn, would have taken more page "
-        + "continuations than one element may use, so the list was laid out as it was before all three, and an "
-        + "entry of it that they would have changed was left as it was.";
+        "Laying the list out with the text of its entries given a width, or with the entries that do not fit "
+        + "moved to the next page, would have taken more page continuations than one element may use, so the "
+        + "list was laid out as it was before both, and an entry of it that they would have changed was left "
+        + "as it was.";
 
     // The twin lays the list out and this instance answers for it afterwards: the document draws
     // and asks for placements on the instance it called, and a Full result names no renderer. The
@@ -558,20 +517,20 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // entries of the layout that made it.
         if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
             || (_built.Reads is { } reads && !reads.IsCurrent())))
-            _built = BuildItems(area.Width);
+            _built = BuildItems(area.Width, context.DrawNestedListLevels);
 
         var built = _built!;
-
-        // The call that reports lays out what the list always laid out, the first two levels: the
-        // decisions of the document, and the list's own below, read nothing else. The layer below
-        // them is turned on after the decision, and the call is made again.
-        if (!_unclamped && context.Session is { Mode: ContinuationMode.Undecided, Probing: false })
-            built.Deactivate();
+        if (built.Nested != context.DrawNestedListLevels)
+            throw new InvalidOperationException(
+                "A list renderer, or a piece it was split into, was first laid out with "
+                + "LayoutContext.DrawNestedListLevels = " + (built.Nested ? "true" : "false")
+                + " in this save and cannot be laid out with the other value, because its entries belong "
+                + "to one setting. Lay the list out under contexts that carry one value.");
         var items = built.Items;
 
         // Every entry wraps under the value this layout carries, whatever asks for its line count
         // before it is laid out. An entry that an earlier layout bound to the other value refuses.
-        foreach (var entry in built.Full)
+        foreach (var entry in items)
         {
             entry.Marker.Bind(context.BreakLongWordsAtPlaces);
             entry.Content.Bind(context.BreakLongWordsAtPlaces);
@@ -595,19 +554,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // An entry no page holds is placed where it falls, as it always was, and moving the
             // entries around it would change what is drawn of it. So the whole list keeps that
             // layout, and the twin reports the entry.
-            if (!built.PlaceabilityKnown)
-            {
-                TryEntriesOnAnEmptyPage(context, area, built);
-                if (!built.WholeAsMain) TryDeepEntriesOnAnEmptyPage(context, area, built);
-            }
-
+            if (!built.PlaceabilityKnown) TryEntriesOnAnEmptyPage(context, area, built);
             if (built.WholeAsMain) return LayOutAsTwin(context, TwinPlacement.Document);
 
             // The list lays out its new way, which can differ from its twin's, so the document
-            // decides before it uses this result (#686). The bound covers both layouts, and it
-            // reads the first two levels: the layer below them has a bound of its own.
+            // decides before it uses this result (#686). The bound covers both layouts.
             if (context.Session is { Mode: ContinuationMode.Undecided, Probing: false } session)
-                session.Report(this, UnitBound(area.Width, built.Core));
+                session.Report(this, UnitBound(area.Width, items));
         }
 
         // Walk items and accumulate height, handling overflow.
@@ -821,111 +774,45 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         var page = fresh.Deflate(_list.Margins);
         var freshArea = new LayoutBox(area.X, page.Y, area.Width, page.Height);
-
-        // The entries of the first two levels only: an entry below them that fits no page is
-        // dropped by the next step, and never turns the list into its twin.
-        var core = built.Core;
+        var level = 1;
         try
         {
-            for (var i = built.DeepActive ? 0 : _startItem; i < core.Count; i++)
+            for (var i = _startItem; i < built.Items.Count; i++)
             {
-                if (EntryFitsAPage(context, core[i], freshArea, area.Width)) continue;
+                var entry = built.Items[i];
+                level = entry.Level;
 
-                (built.Unplaceable ??= new bool[core.Count])[i] = true;
+                // A paragraph keeps where its last layout put it, and Draw reads that when the
+                // layout it makes for itself answers Nothing. An entry that is not placed where
+                // the list lays it out must be drawn as it was, so the page of its own that is
+                // tried here leaves no trace.
+                var markerWas = entry.Marker.Placement;
+                var contentWas = entry.Content.Placement;
+                var markerFits = entry.Marker.Layout(ChildContext(context, entry.Marker, freshArea)).Status
+                    == LayoutResult.Outcome.Full;
+
+                // Text with no width is discarded, not unplaced, as PartUnplaced reads it.
+                var contentFits = entry.Content.Layout(ChildContext(context, entry.Content, freshArea)).Status
+                    != LayoutResult.Outcome.Nothing
+                    || entry.Content.LineCountAt(area.Width) == 0;
+                entry.Marker.RestorePlacement(markerWas);
+                entry.Content.RestorePlacement(contentWas);
+                if (markerFits && contentFits) continue;
+
+                (built.Unplaceable ??= new bool[built.Items.Count])[i] = true;
                 built.WholeAsMain = true;
             }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException
+            && (level < 3 || !built.Nested))
         {
+            // A refusal in the first two levels is left to the twin, which raises it where it
+            // always
+            // did. An entry below them is drawn only by a layout that refuses it, so its refusal
+            // is raised from here.
             built.Unplaceable = null;
             built.WholeAsMain = true;
         }
-    }
-
-    private bool EntryFitsAPage(LayoutContext context, Entry entry, LayoutBox freshArea, double areaWidth)
-    {
-        // A paragraph keeps where its last layout put it, and Draw reads that when the
-        // layout it makes for itself answers Nothing. An entry that is not placed where
-        // the list lays it out must be drawn as it was, so the page of its own that is
-        // tried here leaves no trace.
-        var markerWas = entry.Marker.Placement;
-        var contentWas = entry.Content.Placement;
-        var markerFits = entry.Marker.Layout(ChildContext(context, entry.Marker, freshArea)).Status
-            == LayoutResult.Outcome.Full;
-
-        // Text with no width is discarded, not unplaced, as PartUnplaced reads it.
-        var contentFits = entry.Content.Layout(ChildContext(context, entry.Content, freshArea)).Status
-            != LayoutResult.Outcome.Nothing
-            || entry.Content.LineCountAt(areaWidth) == 0;
-        entry.Marker.RestorePlacement(markerWas);
-        entry.Content.RestorePlacement(contentWas);
-        return markerFits && contentFits;
-    }
-
-    // The same test for the entries below the second level, which the list lays out after the
-    // document has decided the rest. An entry that fits no page is skipped with the items under
-    // it and reported, where the first two levels would hand the whole list to its twin: a list
-    // that saved before these levels were drawn must still save.
-    private void TryDeepEntriesOnAnEmptyPage(LayoutContext context, LayoutBox area, Built built)
-    {
-        var full = built.Full;
-        if (full.Count == built.Core.Count) return;
-
-        if (context.FreshPageArea is { } fresh)
-        {
-            var page = fresh.Deflate(_list.Margins);
-            var freshArea = new LayoutBox(area.X, page.Y, area.Width, page.Height);
-            List<Entry>? kept = null;
-            var dropUnder = int.MaxValue;
-            var dropped = 0;
-            for (var i = 0; i < full.Count; i++)
-            {
-                var entry = full[i];
-                if (entry.Level >= 3)
-                {
-                    // What is under a dropped entry goes with it.
-                    if (entry.Level > dropUnder) continue;
-                    dropUnder = int.MaxValue;
-
-                    bool fits;
-                    try
-                    {
-                        fits = EntryFitsAPage(context, entry, freshArea, area.Width);
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-                    {
-                        fits = false;
-                    }
-
-                    if (!fits)
-                    {
-                        kept ??= full.GetRange(0, i);
-                        dropUnder = entry.Level;
-                        dropped++;
-                        continue;
-                    }
-                }
-                else
-                {
-                    dropUnder = int.MaxValue;
-                }
-
-                kept?.Add(entry);
-            }
-
-            if (kept is not null)
-            {
-                built.Full = kept;
-                built.ExtraSkipped += dropped;
-                built.ExtraReasons |= ListItemWalk.SkipNoPage;
-            }
-        }
-
-        // What the layer adds to the bound of the list, from the entries it keeps.
-        long units = 0;
-        foreach (var entry in built.Full)
-            if (entry.Level >= 3) units += Math.Max(1, entry.Content.LineCountAt(area.Width));
-        built.DeepUnits = units;
     }
 
     // True when exactly one side of an entry is not placed: the marker did not get all its lines,
@@ -978,12 +865,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         if (_startItem == 0 && _partialContentOverrideAtStart is null && ctx.Diagnostics is { } sink)
         {
             ReportBelowSecondLevel(sink);
-            if (built.BelowSkipped + built.ExtraSkipped > 0)
+            if (built.LevelsNotDrawn > 0)
                 sink.Report(
-                    LayoutDiagnosticCode.NestedListItemSkipped,
+                    LayoutDiagnosticCode.NestedListLevelsNotDrawn,
                     0,
-                    SkippedMessage(built.BelowReasons | built.ExtraReasons),
-                    built.BelowSkipped + built.ExtraSkipped,
+                    "A list holds items below its second level, which are not drawn because "
+                    + "Document.DrawNestedListLevels is off.",
+                    built.LevelsNotDrawn,
                     perElement: true);
             if (built.IndentClamped > 0)
                 sink.Report(
@@ -998,25 +886,29 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // something up: the piece that starts the list holds the entries whose gutter the clamp
         // would have narrowed, and a piece holds the entries it begins that the new layout would
         // have moved. The document adds the counts of one list's pieces together.
-        // A list the document placed as its twin also reports the items below its second level that
-        // it does not draw, including a list that holds an entry no page holds, whose other
-        // entries are the ones ListEntryPartDropped reports.
-        if (_placement != TwinPlacement.Held && ctx.Diagnostics is { } skipSink)
+        if (_placement is not (TwinPlacement.Held or TwinPlacement.Document) && ctx.Diagnostics is { } skipSink)
         {
             var startsList = _startItem == 0 && _partialContentOverrideAtStart is null;
-            var reportsMoves = _placement != TwinPlacement.Document;
-            var skipped = (reportsMoves && _fromFirstEntry ? _moveSites : 0)
-                + (startsList ? (reportsMoves ? built.ClampSkipped : 0) + built.BelowDropped : 0);
+            var skipped = (_fromFirstEntry ? _moveSites : 0) + (startsList ? built.ClampSkipped : 0);
             if (skipped > 0)
                 skipSink.Report(
                     LayoutDiagnosticCode.ListIndentClampSkipped,
                     0,
-                    _placement == TwinPlacement.Limit ? LimitMessage
-                        : _placement == TwinPlacement.Document ? DocumentMessage
-                        : AllListsMessage(_placement),
+                    _placement == TwinPlacement.Limit ? LimitMessage : AllListsMessage(_placement),
                     skipped,
                     perElement: true);
         }
+
+        // With DrawNestedListLevels on, a twin of a list the document placed, for whatever reason
+        // (the entry no page holds included), reports the items it did not draw.
+        if (_placement != TwinPlacement.Held && ctx.Diagnostics is { } deepSink
+            && _startItem == 0 && _partialContentOverrideAtStart is null && built.BelowDropped > 0)
+            deepSink.Report(
+                LayoutDiagnosticCode.ListIndentClampSkipped,
+                0,
+                DeepLevelsMessage,
+                built.BelowDropped,
+                perElement: true);
 
         // _occupied is already the margin-deflated area from Layout; do not deflate again.
         var area = _occupied;
@@ -1142,10 +1034,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         ctx.Diagnostics?.SyncEncodingWarnings(ctx.Canvas, report: false);
     }
 
-    // An item below the second level with a null text, or one that holds a null child, is skipped
-    // and not refused, because such a list saved before the levels were drawn. The walk visits each
-    // item below the first level once per save, so this list reports only the nulls that no list
-    // drawn before it, and no earlier child of this one, already reached.
+    // A child's own children are neither laid out nor drawn, so a defect in them saves. The walk
+    // visits each item below the first level once per save, so this list reports only the nulls
+    // that no list drawn before it, and no earlier child of this one, already reached.
     private void ReportBelowSecondLevel(LayoutDiagnosticSink sink)
     {
         long nullText = 0, nullChild = 0;
@@ -1165,7 +1056,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             sink.Report(
                 LayoutDiagnosticCode.NullGrandchildText,
                 0,
-                "A list item below the second level has a null text and is not drawn, and neither are the items under it.",
+                "A list item below the second level has a null text and is not drawn.",
                 (int)Math.Min(nullText, int.MaxValue),
                 perElement: true);
         if (nullChild > 0)
@@ -1332,16 +1223,30 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// A null text stops nothing here: the layout refuses it where it reaches it, and a list that
     /// is refused is refused whatever this says. Removed in 3.0 (#688).
     /// </remarks>
-    internal static bool HoldsUndrawableEntry(ListElement list, ListLayoutRun run)
+    internal static bool HoldsUndrawableEntry(ListElement list, ListLayoutRun run, bool everyLevel = false)
     {
         var defaultStyle = list.DefaultStyle ?? TextStyle.Default;
         var items = list.Items;
+        var walk = everyLevel ? new ListItemWalk() : null;
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
             var itemStyle = item.Style ?? defaultStyle;
             if (!CanDrawEntry(run, itemStyle, item)) return true;
             if (item.Children is not { } children) continue;
+            if (walk is not null)
+            {
+                // With every level drawn, an entry of any level counts.
+                walk.Begin(item, itemStyle);
+                while (walk.Next(out var node))
+                {
+                    if (!CanDrawEntry(run, node.Style, node.Item)) return true;
+                    walk.Accept(node);
+                }
+
+                continue;
+            }
+
             for (var c = 0; c < children.Count; c++)
             {
                 if (!CanDrawEntry(run, children[c].Style ?? itemStyle, children[c])) return true;
@@ -1411,39 +1316,20 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
-    // The report of the items the new layout skipped below the first level, naming each reason
-    // that applied.
-    private static string SkippedMessage(int reasons)
-    {
-        var causes = new List<string>(4);
-        if ((reasons & ListItemWalk.SkipDepth) != 0)
-            causes.Add($"it is below the {ListItem.MaxNestingDepth} levels a list lays out");
-        if ((reasons & ListItemWalk.SkipLoop) != 0) causes.Add("it is its own ancestor");
-        if ((reasons & ListItemWalk.SkipCap) != 0)
-            causes.Add($"the list holds more than {MaxItemsBelowSecondLevel} items below its second level");
-        if ((reasons & ListItemWalk.SkipOther) != 0)
-            causes.Add("its marker has no room, or its text or its style cannot be laid out");
-        if ((reasons & ListItemWalk.SkipNoPage) != 0) causes.Add("it fits no page");
-        if ((reasons & ListItemWalk.SkipLimit) != 0)
-            causes.Add("laying the list out with its items below the second level would take more page continuations than one element may use");
-        return "A list item below the first level was not drawn, with the items under it: "
-            + string.Join("; ", causes) + ".";
-    }
-
-    private Built BuildItems(double areaWidth)
+    private Built BuildItems(double areaWidth, bool nested)
     {
         BuildCalls++;
         var result = new List<Entry>();
         ReferenceReads? reads = null;
         int indentClamped = 0, clampSkipped = 0;
-
+        int levelsNotDrawn = 0, belowDropped = 0;
         var indent = _list.Indent;
         var defaultStyle = _list.DefaultStyle ?? TextStyle.Default;
 
-        // The items below the first level come from the one walk, which the size bound and the
-        // check of anchors read too. The twin draws two levels and builds nothing below them, but
-        // it takes the same items from the walk, so it counts and reports what the list draws.
-        var walk = new ListItemWalk(indent, areaWidth, ListLayoutRun.Current);
+        // With every level drawn the items below the first come from one walk. The twin, and the
+        // list with the setting off, expand two levels below, as the list always did.
+        var every = nested && !_unclamped;
+        var walk = every || nested ? new ListItemWalk() : null;
 
         for (var i = 0; i < _list.Items.Count; i++)
         {
@@ -1463,7 +1349,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // the whole list to its widest marker would move items 1 through 26, which already
             // render correctly, and leave only a ragged left edge from item 27 on as the cost of
             // the fix.
-            var gutter = WidenedGutter(1, indent, markerWidth);
+            var gutter = Math.Max(indent, markerWidth);
 
             // The bound is the point where ParagraphRenderer stops wrapping and starts
             // hard-breaking words, because a gutter that leaves too little does not overprint,
@@ -1478,7 +1364,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             var widest = WidestWord(contentRuns);
             if (areaWidth - gutter < widest)
             {
-                gutter = UnwidenedGutter(1, indent);
+                gutter = indent;
             }
 
             // An indent that leaves the content no width at all discards the text and keeps the
@@ -1531,65 +1417,137 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             result.Add(new Entry(markerRenderer, contentRenderer, item, clamped, itemStyle, clampCounted));
 
             // A null child of a top-level item is refused here, where the position is known. The
-            // same null on an item below it is counted when the list is drawn instead, because
-            // those items are skipped, not refused.
+            // same null on a grandchild is counted when the list is drawn instead, because
+            // grandchildren are neither laid out nor drawn.
             if (item.HasNullChild)
                 throw new ArgumentNullException("child", "A list item has a null child.");
 
-            if (item.Children is null) continue;
-
-            // The levels below the first, in order: an item, then everything under it, then its
-            // next sibling.
-            walk.Begin(item, itemStyle);
-            while (walk.Next(out var node))
+            if (every && item.Children is not null)
             {
-                var child = node.Item;
-                var level = node.Level;
-                if (level < 3 && child.HasNullText)
-                    throw new ArgumentNullException("text", "A list item has a null text.");
+                ExpandEveryLevel(walk!, item, itemStyle, areaWidth, result, ref reads, ref indentClamped, ref clampSkipped);
+                continue;
+            }
 
-                // The twin lays out two levels. It counts what the new layout would draw below
-                // them, for the report of what it left out, and builds nothing.
-                if (level >= 3 && _unclamped)
+            // The twin draws two levels. With every level asked for it counts what it leaves out.
+            if (nested && _unclamped && item.Children is not null)
+            {
+                walk!.Begin(item, itemStyle);
+                while (walk.Next(out var below))
                 {
-                    walk.Accept(node);
-                    continue;
+                    if (below.Level >= 3) belowDropped++;
+                    walk.Accept(below);
                 }
+            }
 
-                Entry entry;
-                int entryClamped, entryClampSkipped;
-                try
+            // Nested children
+            if (item.Children is not null)
+            {
+                var seq = 1;
+                foreach (var child in item.Children)
                 {
-                    entry = BuildNestedEntry(
-                        child, level, node.Seq, node.Style, areaWidth, ref reads, out entryClamped, out entryClampSkipped);
-                }
-                catch (Exception ex) when (level >= 3
-                    && ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException)
-                {
-                    // A fault the first two levels would have thrown for, which a list that was
-                    // saved with deeper levels never reached.
-                    walk.Fault();
-                    continue;
-                }
+                    if (child.HasNullText)
+                        throw new ArgumentNullException("text", "A list item has a null text.");
+                    var childStyle = child.Style ?? itemStyle;
+                    var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
+                    // Nested unordered items use an open-bullet "◦"; nested ordered items
+                    // route through ListElement.FormatMarker so OrderedAlpha/OrderedRoman
+                    // are honoured (the default was decimal regardless of the scheme).
+                    var childMarker = _list.Style == ListStyle.Unordered
+                        ? UnorderedMarker(2, childStyle)
+                        : _list.FormatMarker(seq);
+                    seq++;
+                    if (child.Children is not null) levelsNotDrawn++;
 
-                result.Add(entry);
+                    // The nested marker is indented by `indent` and the nested content by
+                    // `indent * 2`, so the nested gutter is also exactly `indent` and has the
+                    // same defect as the top-level one. The form differs because the nested
+                    // marker does not start at zero: it starts at `indent`, so its right edge is
+                    // `indent + markerWidth` and that is what has to clear the content's left
+                    // edge. Math.Max(indent * 2, markerWidth) would compare the wrong pair of
+                    // numbers, measuring a width against a position. Reaching this needs a parent
+                    // with 27 or more children, since nested ordered markers restart at 1 per
+                    // parent rather than continuing the top-level sequence.
+                    var childMarkerWidth = childStyle.MeasureString(childMarker);
+                    var childGutter = Math.Max(indent * 2, indent + childMarkerWidth);
+                    var childWidest = WidestWord(childRuns);
+                    if (areaWidth - childGutter < childWidest)
+                        childGutter = indent * 2;
 
-                // What the list reports of its clamp and of the entries its twin leaves as they
-                // were is about the first two levels, which is all that existed before; an entry
-                // below them is clamped as the others are and counted nowhere.
-                if (level < 3)
-                {
-                    indentClamped += entryClamped;
-                    clampSkipped += entryClampSkipped;
+                    // The child's marker starts at `indent`, so that is the leftmost the clamped
+                    // content may start.
+                    var childWouldClamp = TryClampGutter(
+                            areaWidth, childGutter, indent, childWidest, out var clampedChildGutter)
+                        && LayoutValidation.AreRunStylesAccepted(childRuns);
+                    var childClamped = !_unclamped && childWouldClamp;
+                    var childClampCounted = false;
+                    if (childClamped)
+                    {
+                        childGutter = clampedChildGutter;
+                        indentClamped++;
+                    }
+                    else if (childWouldClamp && !DrawingWouldThrow(ListLayoutRun.Current, childStyle, child))
+                    {
+                        // Not counted for an undrawable entry, for the reason at the item above.
+                        clampSkipped++;
+                        childClampCounted = true;
+                    }
+
+                    var childMarkerPara = new Paragraph(childMarker, childStyle)
+                    {
+                        Margins = new EdgeInsets(0, 0, 0, indent),
+                    };
+                    var childContentPara = new Paragraph(childRuns)
+                    {
+                        Margins = new EdgeInsets(0, 0, 0, childGutter),
+                    };
+
+                    result.Add(new Entry(
+                        new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
+                        new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+                        child,
+                        childClamped,
+                        childStyle,
+                        childClampCounted));
                 }
-
-                walk.Accept(node);
             }
         }
 
         return new Built(
-            ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads,
-            walk.Skipped, _unclamped ? walk.Drawn : 0, walk.Reasons);
+            ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads, nested,
+            nested ? belowDropped : 0, nested ? 0 : levelsNotDrawn);
+    }
+
+    // With every level drawn: the levels below the first, in order, an item, then everything under
+    // it, then its next sibling. A loop, a chain past the depth bound and a list with too many
+    // items
+    // are refused, with the item named. Whatever an item of the first two levels would be refused
+    // for is refused here too: nothing below the first level is skipped.
+    private void ExpandEveryLevel(
+        ListItemWalk walk,
+        ListItem top,
+        TextStyle topStyle,
+        double areaWidth,
+        List<Entry> result,
+        ref ReferenceReads? reads,
+        ref int indentClamped,
+        ref int clampSkipped)
+    {
+        walk.Begin(top, topStyle);
+        while (walk.Next(out var node))
+        {
+            if (node.Item.HasNullText)
+                throw new ArgumentNullException("text", "A list item has a null text.");
+            if (node.Item.HasNullChild)
+                throw new ArgumentNullException("child", "A list item has a null child.");
+
+            result.Add(BuildNestedEntry(
+                node.Item, node.Level, node.Seq, node.Style, areaWidth, ref reads, out var clamped, out var skipped));
+            indentClamped += clamped;
+            clampSkipped += skipped;
+            walk.Accept(node);
+        }
+
+        walk.ThrowIfRefused();
     }
 
     // The marker and the text of one item below the first level. The marker starts at the level's

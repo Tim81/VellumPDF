@@ -75,6 +75,46 @@ public sealed class LayoutContext
     public bool BreakLongWordsAtPlaces { get; init; }
 
     /// <summary>
+    /// Whether a list draws every level of <see cref="Elements.ListItem.Children"/>, to
+    /// <see cref="Elements.ListItem.MaxNestingDepth"/> levels, in the list renderers this context
+    /// is
+    /// handed to. False unless the document sets
+    /// <see cref="VellumPdf.Layout.Document.DrawNestedListLevels"/> or you set this.
+    /// </summary>
+    /// <remarks>
+    /// <b>This is the one place the setting is explained.</b> With it false a list lays out and
+    /// draws two levels, as it always did, and reports the items it leaves out as
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. With it true every decision the
+    /// list takes (its size, whether it is laid out as it was before the fixes
+    /// <see cref="Elements.ListElement"/> names, which entries fit a page, anchors, pagination)
+    /// sees
+    /// every level, and a list that cannot be drawn is refused instead of cut: a loop, an item
+    /// below <see cref="Elements.ListItem.MaxNestingDepth"/> levels, more than 100,000 items below
+    /// the second level, and any fault an item of the first two levels would be refused for.
+    /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> takes the value of each
+    /// save
+    /// and refuses a second value within one save.</b> It builds its entries again whenever a new
+    /// save lays it out, so the same list instance laid out by two documents with different values
+    /// follows each document. Its pieces share the entries of the layout that cut them, so a piece
+    /// is refused under the other value, as a second layout of the same instance under another
+    /// value inside one save is.</para>
+    /// <para><b>A renderer of yours that lays a built-in renderer out must pass the value on.</b>
+    /// <see cref="WithArea"/> copies it. A context made with <c>new LayoutContext(area)</c> has it
+    /// false, so a list laid out under it draws two levels.</para>
+    /// <para><b>Do not</b> lay one list renderer out under contexts with different values within a
+    /// save. The value is read when a renderer first lays the list out in a save and never
+    /// after.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="IRenderer.Layout"/> of a <see
+    /// cref="VellumPdf.Layout.Rendering.ListRenderer"/>,
+    /// and so from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>, the other save
+    /// overloads and the signing saves of <c>VellumPdf.Signing</c>, when the renderer or a piece of
+    /// it was first laid out in this save with the other value.
+    /// </exception>
+    public bool DrawNestedListLevels { get; init; }
+
+    /// <summary>
     /// The content area of the page a <see cref="LayoutResult.Outcome.Nothing"/> answer is retried
     /// on, which is what the document offers that retry. Null on a context built through the
     /// public constructor.
@@ -181,6 +221,7 @@ public sealed class LayoutContext
             AtPageTop = atTop,
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+            DrawNestedListLevels = DrawNestedListLevels,
             Session = ModeFor(parent) == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, ModeFor(parent), Session),
         };
 
@@ -221,9 +262,11 @@ public sealed class LayoutContext
 
     /// <summary>Returns a copy of this context with the available area replaced.</summary>
     /// <remarks>
-    /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/> is copied, so a renderer of yours that
-    /// derives the context of a built-in renderer it lays out with this passes the value on, on any
-    /// thread. <see cref="ContentTop"/> is copied unchanged, and so is the content area
+    /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/> and <see
+    /// cref="DrawNestedListLevels"/>
+    /// are copied, so a renderer of yours that derives the context of a built-in renderer it lays
+    /// out with this passes the values on, on any thread. <see cref="ContentTop"/> is copied
+    /// unchanged, and so is the content area
     /// a fresh page offers, which this package reads and which is null on a context built through
     /// the public constructor. The two flags the document sets for its own paragraphs, that the area
     /// is a page top and that a paragraph reads its line counts, are not copied: a smaller area is
@@ -235,5 +278,10 @@ public sealed class LayoutContext
     /// gutter and moves no entry to the next page (#476, #685); see <see cref="IRenderer.Layout"/>.
     /// </remarks>
     public LayoutContext WithArea(LayoutBox area) =>
-        new(area, ContentTop) { FreshPageArea = FreshPageArea, BreakLongWordsAtPlaces = BreakLongWordsAtPlaces };
+        new(area, ContentTop)
+        {
+            FreshPageArea = FreshPageArea,
+            BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+            DrawNestedListLevels = DrawNestedListLevels,
+        };
 }

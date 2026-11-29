@@ -8,46 +8,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **A list nests to `ListItem.MaxNestingDepth` (100) levels (#483).** `ListItem.AddChild` took
-  any depth and the layout drew two levels, dropping the rest without a word. Every level is now
-  laid out, drawn, tagged and counted, as one `LI` of its own under the `L` of the list (a list
-  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
-  marks each level with its own style and restarts at 1 under
-  each parent. An unordered list cycles bullet, white bullet and black small square, so level 4 is
-  a bullet again. The marker of level n starts n - 1 indents in and its text n indents in, and the
-  gutter rules of `ListElement.Indent` apply at each level. `AddChild` still throws nothing for
-  where a child sits, and the layout cuts what it cannot lay out. An item below level 100 is never
-  drawn. An item met again under itself (a loop) is drawn where it first appears and skipped, with
-  the items under it, where it is met again at level 3 or below; levels 1 and 2 are never cut, so
-  an item that is its own child is drawn at both, as before. An item below the second level that
-  cannot be laid out is skipped the same way and the save reports it, and does not throw: a null
-  text and a null child keep `NullGrandchildText` and `NullGrandchild`, and the new
-  `NestedListItemSkipped` (209) names each reason, which is a depth past 100, a loop, a marker
-  that has no room, a position that is not finite (a very large negative indent overflows at a
-  deep level), a font size or colour that is not finite, an unpaired surrogate in an embedded
-  font, a font the document cannot draw, an entry that fits no page, an item past 100,000 below
-  the second level in one list, or a list whose items below the second level would take it past
-  the continuation limit. Strict mode refuses every 209. The same fault in the first two levels
-  still throws. The items below the second level are a layer the list adds after every decision
-  the document made without them: the continuation bound, which lists are laid out as before
-  the clamp and the moving of entries (their twin), and which entries fit no page read the first
-  two levels only, so the layer never changes them or what is reported for the first two levels,
-  and a list whose first two levels equal another's is decided the same way (where an entry falls
-  on a page still depends on what is drawn above it). A list that the document lays out as its
-  twin draws two levels, as before, and reports the items the layout would draw as
-  `ListIndentClampSkipped` (207) and the items it skips as 209, each once; strict mode refuses both. **Deliberate change:** an anchor on
-  an item below the second level that the layout draws is placed there and a link to it resolves,
-  where 2.3.3 refused the anchor after the layout and the link before it. An anchor on an item
-  the layout does not draw, and a link to it, are still refused with `InvalidOperationException`:
-  before any layout, so the document stays saveable, when the document can tell (every list a
-  twin, a loop, a depth past 100, a style or font the walk refuses), and after it otherwise (a
-  marker with no room, a fault only the build finds, an entry that fits no page, a list that is
-  its own twin, the continuation limit), when the document cannot be saved again. 2.3.3 refused
-  every one of these inputs. A page reference on a deep item is drawn where the item is.
-  `ListRenderer`'s start item counts every level. **Deliberate output change:** a document with
-  an item below the second level now draws it. A list of one or two levels keeps its bytes,
-  loops included, except for the nested marker and the text it moves in #545.
-  `docs/layout-guide.md` and the Layout README state the depth.
+- **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
+  draws two levels as 2.3 does, and drops the items below them without a word. With it set, a list
+  draws every level of `ListItem.Children` to `ListItem.MaxNestingDepth` (100), each as one `LI` of
+  its own under the `L` of the list (a list split over pages has one `L` per page, as before), in
+  the order the list reads. An ordered list marks each level with its own style and restarts at 1
+  under each parent. An unordered list cycles bullet, white bullet and black small square, so
+  level 4 is a bullet again. The marker of level n starts n - 1 indents in and its text n indents
+  in, and the gutter rules of `ListElement.Indent` apply at each level. Every decision a list
+  takes sees every level: its size, whether it is laid out as it was before the clamp and the
+  moving of entries (`ListIndentClampSkipped`, 207), which entries fit a page, anchors and
+  pagination. A list that the document lays out that way still draws two levels, and reports the
+  items it leaves out in the same 207. The setting travels on the new
+  `LayoutContext.DrawNestedListLevels`, which `WithArea` copies. A list renderer takes the value of
+  each save and refuses a second one within it.
+  - **What the setting refuses.** `AddChild` still throws nothing. With the setting on, the save
+    refuses a list it cannot draw, with `InvalidOperationException` naming the item and its level:
+    an item that is its own ancestor, a chain below level 100, and more than 100,000 items below
+    the second level of one list. An item below the second level with a null text or a null child,
+    a size or colour that is not finite, an unpaired surrogate in an embedded font, or a position
+    that is not finite is refused with the exception it gets at the first two levels. A page
+    reference below the second level prints a label that can move its target, and a pagination that
+    then does not settle is refused as it is at the first level; with the setting off the same
+    document saves. The setting is off by default, and a 3.0 release makes it the default.
+  - **With the setting off**, a list lays out and draws as it did, and a list whose second-level
+    items hold children reports them once as the new `NestedListLevelsNotDrawn` (209), which strict
+    mode refuses. The save looks one level below the second for it and no deeper, so a loop or a
+    deep chain is not read. An anchor on an item below the second level is refused after the layout
+    and a link to it before it, as before. With the setting on, such an anchor is placed where the
+    item is and a link to it resolves, except in a list laid out as its twin, where it is refused
+    after the layout.
+  - `ListRenderer`'s start item counts every level when the setting is on. `docs/layout-guide.md`
+    and the Layout README state the depth.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
@@ -868,7 +860,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   marker's width, so when the indent is smaller than the wider of the two markers, and the two
   differ in width (Helvetica-Bold at 9 pt and an indent of 5 points is one such case), the text
   of the item starts at the other marker's right edge. A list whose font has the white bullet,
-  Symbol and ZapfDingbats, and every ordered list, keep their bytes.
+  Symbol and ZapfDingbats, and every ordered list, keep their bytes. This is the only change to a
+  document that leaves `Document.DrawNestedListLevels` off, besides the report above.
 
 - **A text with U+FEFF no longer gets a ToUnicode value that PDF/A-2u, PDF/A-2a and PDF/UA-1
   forbid (#752).** ISO 19005-2, 6.2.11.7.2, and ISO 14289-1, 7.21.7, allow no ToUnicode value of

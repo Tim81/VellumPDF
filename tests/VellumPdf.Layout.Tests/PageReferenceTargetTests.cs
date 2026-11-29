@@ -100,7 +100,7 @@ public sealed class PageReferenceTargetTests
     }
 
     [Fact]
-    public void AReferenceInAnItemBelowTheSecondLevel_isDrawnWithItsLabel()
+    public void AReferenceInAnItemBelowTheSecondLevel_isNotDrawn_andIsIgnored()
     {
         var doc = ShortPage();
         var leaf = new ListItem([new TextRun("deep ", S), TextRun.PageReference("t", S)]);
@@ -113,8 +113,7 @@ public sealed class PageReferenceTargetTests
 
         var shown = Shown(Save(doc));
 
-        Assert.Contains(shown, t => t.Contains("deep", StringComparison.Ordinal));
-        Assert.Contains("1", shown);
+        Assert.DoesNotContain(shown, t => t.Contains("deep", StringComparison.Ordinal));
     }
 
     [Fact]

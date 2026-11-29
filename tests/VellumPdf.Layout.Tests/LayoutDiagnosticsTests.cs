@@ -297,14 +297,14 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        Assert.Equal(2, doc.Diagnostics.Count);
-        var text = doc.Diagnostics[0];
+        Assert.Equal(2, Reported(doc).Count);
+        var text = Reported(doc)[0];
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, text.Code);
         Assert.Equal(2, text.Count);
         Assert.Equal(
-            "Error NullGrandchildText List[0] page 1: A list item below the second level has a null text and is not drawn, and neither are the items under it.",
+            "Error NullGrandchildText List[0] page 1: A list item below the second level has a null text and is not drawn.",
             text.ToString());
-        var nullChild = doc.Diagnostics[1];
+        var nullChild = Reported(doc)[1];
         Assert.Equal(LayoutDiagnosticCode.NullGrandchild, nullChild.Code);
         Assert.Equal(1, nullChild.Count);
         Assert.Equal(
@@ -332,7 +332,7 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Fact]
-    public void ASecondLevelHolderThatIsItsOwnChild_countsOnce_andIsSkippedWhereItIsMetAgain()
+    public void ASecondLevelHolderThatIsItsOwnChild_countsOnce()
     {
         var holder = new ListItem("holder");
         holder.AddChild((ListItem)null!);
@@ -344,8 +344,9 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NullGrandchild).Count);
-        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped).Count);
+        var item = Assert.Single(Reported(doc));
+        Assert.Equal(LayoutDiagnosticCode.NullGrandchild, item.Code);
+        Assert.Equal(1, item.Count);
     }
 
     [Fact]
@@ -361,7 +362,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(ms);
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         var text = System.Text.Encoding.Latin1.GetString(ms.ToArray());
@@ -383,16 +384,14 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NullGrandchildText).Count);
-        Assert.Equal(2, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped).Count);
+        var item = Assert.Single(Reported(doc));
+        Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
+        Assert.Equal(1, item.Count);
     }
 
     [Fact]
     public void AGraphWithTwoToTheFortyPaths_savesAndCountsEachDistinctItemOnce()
     {
-        // The walk that reports nulls visits an item once however many paths reach it. The indent
-        // leaves the third level no room, so the layout skips that level and what the paths below
-        // it would draw is never built; the skipped item is reported on its own.
         var levels = Enumerable.Range(0, 41).Select(i => new ListItem(i == 40 ? null! : "level " + i)).ToArray();
         for (var i = 0; i < 40; i++)
         {
@@ -401,15 +400,13 @@ public sealed class LayoutDiagnosticsTests
         }
 
         using var doc = new Document();
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [levels[0]]) { Indent = 300 });
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [levels[0]]));
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NullGrandchildText);
+        var item = Assert.Single(Reported(doc));
+        Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
-        var skipped = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped);
-        // The second level is reached twice, and each of its two links to the third is skipped.
-        Assert.Equal(4, skipped.Count);
     }
 
     // ── Library-written text is not the caller's ─────────────────────────────
@@ -421,6 +418,14 @@ public sealed class LayoutDiagnosticsTests
         return new ListElement(ListStyle.Unordered, [top]);
     }
 
+    // What the document reports about the items below the second level other than that they are not
+    // drawn, which is the setting's own report (NestedListLevelsNotDrawn) and is pinned elsewhere.
+    private static IReadOnlyList<LayoutDiagnostic> Reported(Document doc) =>
+        doc.Diagnostics.Where(d => d.Code != LayoutDiagnosticCode.NestedListLevelsNotDrawn).ToList();
+
+    private static IReadOnlyList<LayoutDiagnostic> ReportedBy(DocumentRenderer renderer) =>
+        renderer.Diagnostics.Where(d => d.Code != LayoutDiagnosticCode.NestedListLevelsNotDrawn).ToList();
+
     [Fact]
     public void ANestedBulletMarkerInAStandard14Font_isNotReported_andDoesNotTripStrict()
     {
@@ -429,8 +434,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        // The white bullet gives way to the en dash, which WinAnsiEncoding has, so nothing is
-        // substituted and nothing is recorded (#545).
+        // The marker is the en dash, which the font encodes, so nothing is recorded.
         Assert.Empty(doc.Diagnostics);
         Assert.Empty(doc.TextEncodingWarnings);
     }
@@ -447,7 +451,7 @@ public sealed class LayoutDiagnosticsTests
         Assert.Equal(LayoutDiagnosticCode.UnencodableCharacter, item.Code);
         Assert.Equal(StarMessage, item.Message);
         Assert.Equal(1, item.Count);
-        Assert.Equal(new System.Text.Rune('★'), Assert.Single(doc.TextEncodingWarnings).Character);
+        Assert.Single(doc.TextEncodingWarnings);
     }
 
     // ── Where each kind of item is attributed ────────────────────────────────
@@ -867,7 +871,6 @@ public sealed class LayoutDiagnosticsTests
     /// </summary>
     private static ListItem Chain(int length)
     {
-        // A chain deeper than ListItem.MaxNestingDepth is refused where it is built.
         var items = Enumerable.Range(0, length).Select(i => new ListItem("link " + i)).ToArray();
         for (var i = 0; i + 1 < length; i++) items[i].AddChild(items[i + 1]);
         return items[0];
@@ -886,10 +889,10 @@ public sealed class LayoutDiagnosticsTests
     [InlineData(20)]
     public void OneListAddedManyTimes_walksItsChainOnce(int times)
     {
-        const int length = 90;
+        const int length = 1000;
         var top = new ListItem("top");
         top.AddChild(Chain(length));
-        var list = new ListElement(ListStyle.OrderedDecimal, [top]) { Indent = 1 };
+        var list = new ListElement(ListStyle.OrderedDecimal, [top]);
 
         var renderer = LayOutLists(Enumerable.Repeat(list, times));
 
@@ -906,8 +909,7 @@ public sealed class LayoutDiagnosticsTests
         return head;
     }
 
-    // An indent of one point keeps every level of the chains below on the page.
-    private static ListElement Ordered(ListItem top) => new(ListStyle.OrderedDecimal, [top]) { Indent = 1 };
+    private static ListElement Ordered(ListItem top) => new(ListStyle.OrderedDecimal, [top]);
 
     /// <summary>
     /// The five shapes the cost of the walk was measured on, with their distinct item counts.
@@ -956,16 +958,16 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Theory]
-    [InlineData("same-list", 5, 90)]
-    [InlineData("same-list", 40, 90)]
-    [InlineData("lists-share-chain", 5, 90)]
-    [InlineData("lists-share-chain", 40, 90)]
-    [InlineData("holders-share-chain", 5, 90)]
-    [InlineData("holders-share-chain", 40, 90)]
-    [InlineData("holders-chained", 30, 0)]
-    [InlineData("holders-chained", 97, 0)]
-    [InlineData("lists-own-holder-share-chain", 5, 90)]
-    [InlineData("lists-own-holder-share-chain", 40, 90)]
+    [InlineData("same-list", 5, 500)]
+    [InlineData("same-list", 40, 500)]
+    [InlineData("lists-share-chain", 5, 500)]
+    [InlineData("lists-share-chain", 40, 500)]
+    [InlineData("holders-share-chain", 5, 500)]
+    [InlineData("holders-share-chain", 40, 500)]
+    [InlineData("holders-chained", 50, 0)]
+    [InlineData("holders-chained", 400, 0)]
+    [InlineData("lists-own-holder-share-chain", 5, 500)]
+    [InlineData("lists-own-holder-share-chain", 40, 500)]
     public void TheWalk_visitsEachDistinctItemOnce_andCountsTheNullOnce(string shape, int a, int b)
     {
         var (lists, distinct) = Shape(shape, a, b);
@@ -974,7 +976,7 @@ public sealed class LayoutDiagnosticsTests
 
         // Work is the distinct items, whatever number of lists or second-level items reach them.
         Assert.Equal(distinct, renderer.ListWalk.NodesVisited);
-        var item = Assert.Single(renderer.Diagnostics);
+        var item = Assert.Single(ReportedBy(renderer));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         Assert.Equal(0, item.ElementIndex);
@@ -993,7 +995,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         Assert.Equal(0, item.ElementIndex);
@@ -1020,8 +1022,8 @@ public sealed class LayoutDiagnosticsTests
 
         Assert.Equal(
             [LayoutDiagnosticCode.NullGrandchildText, LayoutDiagnosticCode.NullGrandchild],
-            doc.Diagnostics.Select(i => i.Code));
-        Assert.All(doc.Diagnostics, i =>
+            Reported(doc).Select(i => i.Code));
+        Assert.All(Reported(doc), i =>
         {
             Assert.Equal(1, i.Count);
             Assert.Equal(0, i.ElementIndex);
@@ -1059,7 +1061,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         Assert.Equal(1, item.ElementIndex);

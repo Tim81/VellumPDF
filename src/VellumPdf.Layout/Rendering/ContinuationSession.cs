@@ -46,37 +46,6 @@ internal interface IContinuationTwin
 }
 
 /// <summary>
-/// A renderer whose placement has a layer the document decides after it has made the decision
-/// between the new layout and the twin: the entries of a list below its second level. The
-/// decision reads the renderer without the layer, as it read it before the layer existed, so the
-/// layer never changes which lists are twins or which entries move.
-/// </summary>
-internal interface IDeepSource
-{
-    /// <summary>The layer of the renderer's current build, or null before one.</summary>
-    IDeepLayer? DeepLayer { get; }
-}
-
-/// <summary>The layer of one build. Removed in 3.0 (#688), with the decision.</summary>
-internal interface IDeepLayer
-{
-    /// <summary>Whether the layer holds anything.</summary>
-    bool HasDeepEntries { get; }
-
-    /// <summary>An upper bound on the continuations the layer adds.</summary>
-    long DeepUnits { get; }
-
-    /// <summary>Turns the layer on or off for the calls that follow.</summary>
-    void SetActive(bool active);
-
-    /// <summary>
-    /// Drops the layer for the rest of the save, because laying it out would take the placement
-    /// to the continuation limit, or (<paramref name="fault"/>) throw.
-    /// </summary>
-    void DropForLimit(bool fault);
-}
-
-/// <summary>
 /// The state of one placement loop's decision between a renderer's new layout and its twin
 /// (#686). The document keeps one for its own placements and resets it for each element, so an
 /// element whose renderer never reports costs only the reference each context carries. A probe has

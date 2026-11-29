@@ -366,12 +366,11 @@ public sealed class TextStyle
     /// any layout runs, so the document can still be saved once the name is fixed. So does a style
     /// that sets both this and <see cref="LinkUri"/>, and any style with this set when the
     /// document's <c>Conformance</c> is PDF/UA-1, whose links need a Link structure element the
-    /// library does not write for them; PDF/A-2a and PDF/A-2u accept the link. A link to an anchor on
-    /// a list item the layout will not draw is refused, before any layout when the document can
-    /// tell and after it when only the layout finds out; <see cref="Elements.ListItem.Anchor"/>
-    /// says which.
-    /// An anchor on another element the layout does not draw is refused after the layout, and the
-    /// document cannot be saved again.
+    /// library does not write for them; PDF/A-2a and PDF/A-2u accept the link. A name only an item
+    /// below the second level of a list holds is refused too when that item is not drawn, which is
+    /// so unless <see cref="VellumPdf.Layout.Document.DrawNestedListLevels"/> is on. An
+    /// anchor whose element the layout does not draw is refused after the layout, and the document
+    /// cannot be saved again.
     /// <para><b>The save checks every style an element of the document holds</b>, wherever it sits
     /// and whether or not the layout draws it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such

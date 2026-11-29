@@ -5,7 +5,7 @@ using VellumPdf.Layout.Core;
 
 namespace VellumPdf.Layout.Elements;
 
-/// <summary>Ordered or unordered list, nested to <see cref="ListItem.MaxNestingDepth"/> levels.</summary>
+/// <summary>Ordered or unordered list with optional nesting, two levels deep by default.</summary>
 /// <remarks>
 /// A value this enumeration does not name is stored. <see cref="ListElement.FormatMarker"/> then
 /// emits the bullet.
@@ -14,8 +14,8 @@ public enum ListStyle
 {
     /// <summary>Unordered list rendered with a bullet marker.</summary>
     /// <remarks>
-    /// Every index gives the bullet, zero and negative included. A nested item is marked with the
-    /// character its level gives; see <see cref="ListElement"/>.
+    /// Every index gives the bullet, zero and negative included. A nested child is marked with a
+    /// different character; see <see cref="ListItem.Children"/>.
     /// </remarks>
     Unordered,
 
@@ -43,50 +43,48 @@ public enum ListStyle
 /// (bullet or sequence number) followed by indented paragraph content.
 /// </summary>
 /// <remarks>
-/// <b>Every level of <see cref="ListItem.Children"/> is laid out and drawn, to
-/// <see cref="ListItem.MaxNestingDepth"/> levels.</b> The items of the list are level 1 and each
-/// child is one level further in. Marker formatting of zero and negative indices is on
-/// <see cref="FormatMarker"/>.
+/// Nesting is through <see cref="ListItem.Children"/>. <b>A list draws two levels, and every level
+/// to <see cref="ListItem.MaxNestingDepth"/> with <see cref="Document.DrawNestedListLevels"/>
+/// on.</b> The items of the list are level 1 and each child is one level further in. With the
+/// setting off the items below the second level are not drawn and are reported as
+/// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. Marker formatting of zero and
+/// negative indices is on <see cref="FormatMarker"/>.
 /// <para>The marker of a level is the list's own <see cref="Style"/> in an ordered list, numbered
 /// from 1 under each parent whatever the level, and in an unordered list one of three characters
 /// that repeat down the levels: U+2022 bullet at levels 1, 4, 7 and so on, U+25E6 white bullet at
-/// 2, 5, 8, and U+25AA black small square at 3, 6, 9. A font that cannot encode the character
-/// does not draw it as <c>?</c>: the white bullet gives way to U+2013 en dash and the small square
-/// to the bullet. Twelve of the Standard 14 fonts encode what WinAnsiEncoding has, and an embedded
-/// font what it holds a glyph for, so the white bullet is drawn as itself in an embedded font that
-/// has it. A character none of its stand-ins encodes either is kept as the level's own, so a font
-/// that holds none of them draws what it draws for any character it lacks. <b>Symbol and
-/// ZapfDingbats keep the level's own character</b>, which they draw as <c>?</c> with a
-/// <see cref="Document.TextEncodingWarnings"/> entry for each, as before nested markers were
-/// chosen by font: they read a byte through their own encoding and not WinAnsiEncoding, so no
-/// other character is one they draw as itself.</para>
-/// <para>The marker of level <c>n</c> starts <c>(n - 1)</c> times <see cref="Indent"/> from the
-/// list's left edge, and its text starts at the larger of <c>n</c> times <see cref="Indent"/> and
-/// the marker's right edge. The gutter rules of <see cref="Indent"/> apply to each level in the
-/// same way, with that start as the left edge a clamped text keeps clear of. <b>An item below the
-/// second level whose marker would start at or beyond the right edge of the list's area is
-/// skipped</b>, with everything under it, and reported as
-/// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, because a marker with no width fits
-/// no page. The two levels above it are drawn in the same list. A tagged document gives every
-/// item of every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that
-/// page, so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the
-/// text of its parent.</para>
+/// 2, 5, 8, and U+25AA black small square at 3, 6, 9. Only the first two levels exist with the
+/// setting off. A font that cannot encode the character does not draw it as <c>?</c>: the white
+/// bullet gives way to U+2013 en dash and the small square to the bullet. Twelve of the Standard
+/// 14 fonts encode what WinAnsiEncoding has, and an embedded font what it holds a glyph for, so the
+/// white bullet is drawn as itself in an embedded font that has it. A character none of its
+/// stand-ins encodes either is kept as the level's own, so a font that holds none of them draws
+/// what it draws for any character it lacks. <b>Symbol and ZapfDingbats keep the level's own
+/// character</b>, which they draw as <c>?</c> with a <see cref="Document.TextEncodingWarnings"/>
+/// entry for each, as before nested markers were chosen by font: they read a byte through their own
+/// encoding and not WinAnsiEncoding, so no other character is one they draw as itself.</para>
+/// <para>With the setting on, the marker of level <c>n</c> starts <c>(n - 1)</c> times
+/// <see cref="Indent"/> from the list's left edge, and its text starts at the larger of <c>n</c>
+/// times <see cref="Indent"/> and the marker's right edge. The gutter rules of
+/// <see cref="Indent"/> apply to each level in the same way, with that start as the left edge a
+/// clamped text keeps clear of, and a clamped entry of any level is counted by
+/// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. A tagged document gives every item of
+/// every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that page,
+/// so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the text of
+/// its parent. Everything the list decides (its size, whether it is laid out as it was before the
+/// fixes below, which entries fit a page, anchors, pagination) sees every level.</para>
 /// <para>The last item a list draws on a page keeps all of its lines: the draw pass offers each
 /// item the height the layout pass did.</para>
 /// <para>An item is placed when its marker and its text are both placed. When only one of them
 /// fits what is left of a page, or a marker that wraps gets only some of its lines, the item moves
 /// whole to the next page, as it does when neither fits. Text that has no width is not a line that
 /// did not fit: it is discarded, as <see cref="Indent"/> describes, and is not reported.</para>
-/// <para><b>A list is laid out as it was before the clamp of <see cref="Indent"/> (#476), this
-/// moving of items (#685) and the drawing of items below its second level (#483) in six cases, and
-/// then none of its items is clamped or moved and none below the second level is drawn.</b> Each
+/// <para><b>A list is laid out as it was before the clamp of <see cref="Indent"/> (#476) and this
+/// moving of items (#685) in six cases, and then none of its items is clamped or moved.</b> Each
 /// item stays where it falls, with the part that fits drawn and the other part not.
 /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/> reports each such item the document
 /// placed, and <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> reports the list in the
 /// last four cases when it left as it was an entry that the new layout would have changed, as that
-/// code describes, and in every case but the first it also reports the items below the second
-/// level as <see cref="ListItem.MaxNestingDepth"/> says. A list a renderer of yours holds reports
-/// none of this, nor do its pieces. First, a
+/// code describes. A list a renderer of yours holds reports neither, nor do its pieces. First, a
 /// renderer of yours lays the list out, whatever context it passes on; see
 /// <see cref="Rendering.ListRenderer.Layout"/>, which also says which items a layout of a
 /// reused renderer reads. Second, no page holds one of its items,
@@ -143,12 +141,9 @@ public sealed class ListElement
     /// own left edge. At the top level that gutter is the larger of this value and that item's own
     /// marker width. One level in, the marker itself starts at this value, so what has to be
     /// cleared is a position rather than a width, and the gutter is the larger of twice this value
-    /// and this value plus the child's marker width. At level <c>n</c> the marker starts at
-    /// <c>n - 1</c> times this value and the gutter is the larger of <c>n</c> times this value and
-    /// that start plus the marker width. Two cases override both. Where the widened
+    /// and this value plus the child's marker width. Two cases override both. Where the widened
     /// gutter would leave less room than the item's longest word, the gutter reverts to the
-    /// unwidened figure, which is this value at the top level and <c>n</c> times it at level
-    /// <c>n</c>. Where that
+    /// unwidened figure, which is this value at the top level and twice it when nested. Where that
     /// gutter leaves the text no width at all, the clamp described below replaces it. Neither
     /// rewrites a marker's own inset, so no marker moves with them.
     /// <para>Every boundary below is measured against the list's own area width, which is the
@@ -178,7 +173,7 @@ public sealed class ListElement
     /// of a page is refused as before. A nested list throws at the area width, as the exception
     /// records. Below that, from half the area width, a child's text is clamped in the same way,
     /// because the nested gutter reaches the area width at half the indent a top-level gutter
-    /// needs, and the text of an item at level <c>n</c> from one <c>n</c>th of it.</para>
+    /// needs.</para>
     /// <para>One element may take at most 50,000 page continuations; see
     /// <see cref="Rendering.DocumentRenderer"/>. Drawing the text of a clamped entry adds lines,
     /// and moving an entry adds pages, so a list the document lays out, and whose layout could

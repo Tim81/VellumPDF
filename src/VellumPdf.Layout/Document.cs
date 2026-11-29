@@ -113,8 +113,8 @@ public sealed class Document : IDisposable
     /// it lies beyond the width a custom renderer laid the paragraph out at),
     /// <see cref="LayoutDiagnosticCode.NullGrandchildText"/> and
     /// <see cref="LayoutDiagnosticCode.NullGrandchild"/> (a null below the second level of a list),
-    /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/> (an item below the second level of a
-    /// list that the layout cannot lay out),
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/> (a list holds items below its
+    /// second level and <see cref="DrawNestedListLevels"/> is off),
     /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/> (an indent that left list text no
     /// width),
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> (a list laid out without that
@@ -576,6 +576,67 @@ public sealed class Document : IDisposable
     /// layout has started.
     /// </exception>
     public bool BreakLongWordsAtPlaces { get; set; }
+
+    /// <summary>
+    /// When true, a list draws every level of <see cref="ListItem.Children"/>, to
+    /// <see cref="ListItem.MaxNestingDepth"/> levels. Off by default, which draws two levels, as
+    /// 2.3
+    /// does, and reports the items it leaves out as
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>With it on, the list is laid out with every level, and a save can be refused that
+    /// succeeded without it.</b> Every level takes lines and pages, so the pages after the list
+    /// move,
+    /// a page reference inside a deep item prints a label that can move its target, and a single
+    /// element can need more page continuations than the limit allows. Each of these is refused
+    /// from
+    /// the save as the same fault is at the first two levels: <see
+    /// cref="InvalidOperationException"/>
+    /// for a pagination that does not settle and for the continuation limit. The list itself
+    /// refuses
+    /// an item that is its own ancestor, a chain of more than <see
+    /// cref="ListItem.MaxNestingDepth"/>
+    /// levels and more than 100,000 items below the second level, with
+    /// <see cref="InvalidOperationException"/> naming the item and its level, and any fault an item
+    /// of the first two levels is refused for with the exception it gets there: a null text or a
+    /// null child is <see cref="ArgumentNullException"/>, a size or colour that is not finite is
+    /// <see cref="InvalidOperationException"/>, an unpaired surrogate in an embedded font is
+    /// <see cref="ArgumentException"/>. The markers, indents and numbering of each level are on
+    /// <see cref="ListElement"/>. <see cref="LayoutContext.DrawNestedListLevels"/> says how a
+    /// renderer of yours passes the value on and what a list renderer keeps.
+    /// <para>A list that the document lays out as it was before the fixes <see cref="ListElement"/>
+    /// names draws two levels even with this on, and reports the items it leaves out as
+    /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>. A list is not drawn at all by
+    /// this setting when it has no item below its second level, so a document without one is
+    /// unchanged by it.</para>
+    /// <para><b>The document reads this property when a save lays the document out, and at no other
+    /// time.</b> A value set after the document has saved is stored and never used. A refused save
+    /// that failed before layout started leaves the document usable, and a value set before the
+    /// retry is the one used.</para>
+    /// <para><b>Do not rely on the default.</b> A 3.0 release makes this the default.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="Save(string)"/>,
+    /// <see cref="SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/>,
+    /// <see cref="SaveAsync(string, System.Threading.CancellationToken)"/> and the
+    /// <c>Sign</c> and <c>SignAsync</c> extension methods of <c>VellumPdf.Signing</c> for this
+    /// document, not from this setter, for the refusals above that are an
+    /// <see cref="InvalidOperationException"/>, and when a list renderer was first laid out in the
+    /// save with the other value. The document is not usable for another save once the layout has
+    /// started.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Raised from the same saves, with the setting on, for an item below the second level of a
+    /// list that has a null text (<c>ParamName</c> is <c>text</c>) or a null child
+    /// (<c>child</c>), which it reports and skips with the setting off.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from the same saves, with the setting on, for an item below the second level whose
+    /// text holds an unpaired surrogate and is measured in an embedded font, or whose position is
+    /// not finite (an indent so large that a deep level overflows).
+    /// </exception>
+    public bool DrawNestedListLevels { get; set; }
 
     /// <summary>
     /// Optional header band drawn at the top of every page.
@@ -1657,6 +1718,7 @@ public sealed class Document : IDisposable
             Footer = Footer,
             MirrorMargins = MirrorMargins,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+            DrawNestedListLevels = DrawNestedListLevels,
             DocumentPageLabel = PageLabel,
         };
         foreach (var r in _content) renderer.Add(r);

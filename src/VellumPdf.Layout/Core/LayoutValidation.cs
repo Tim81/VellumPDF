@@ -198,16 +198,6 @@ internal static class LayoutValidation
     }
 
     /// <summary>
-    /// True when <see cref="ValidateStyle"/> would accept <paramref name="style"/>, answered
-    /// without throwing: a finite font size and a finite colour channel.
-    /// </summary>
-    internal static bool IsStyleAccepted(TextStyle style) =>
-        double.IsFinite(style.FontSize)
-        && double.IsFinite(style.Color.R)
-        && double.IsFinite(style.Color.G)
-        && double.IsFinite(style.Color.B);
-
-    /// <summary>
     /// The font-size half of <see cref="ValidateStyle"/>, for the callers that check a colour only
     /// where it is written: a running band and a table cell.
     /// </summary>

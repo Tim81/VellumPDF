@@ -43,6 +43,7 @@ public sealed class ListNestingOracleTests : IDisposable
         var doc = new Document
         {
             Conformance = claim,
+            DrawNestedListLevels = true,
             Language = "en-US",
             Tagged = true,
             PageSize = new PdfRectangle(0, 0, 400, 300),

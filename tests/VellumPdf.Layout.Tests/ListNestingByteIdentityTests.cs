@@ -211,7 +211,7 @@ public sealed class ListNestingByteIdentityTests
         var shown = ContentStreamReadback.TextPlacements(PdfTestUtil.DecompressAllFlatStreams(pdf));
         Assert.Equal("1. P 1. child of the first list 1. T 1. S", string.Join(' ', shown.Select(p => p.Text)));
         Assert.True("901469903AF1A2A122D1A5E0F269EA7E2ACF4CD8DE78137333735F479427B6E8" == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
-        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped).Count);
+        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn).Count);
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.ListIndentClampSkipped);
     }
 
@@ -246,7 +246,7 @@ public sealed class ListNestingByteIdentityTests
 
         Assert.True(expected == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
         var report = Assert.Single(doc.Diagnostics);
-        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(LayoutDiagnosticCode.NestedListLevelsNotDrawn, report.Code);
         Assert.Equal(1, report.Count);
     }
 

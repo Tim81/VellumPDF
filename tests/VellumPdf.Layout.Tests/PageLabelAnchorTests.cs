@@ -840,7 +840,7 @@ public sealed class PageLabelAnchorTests
     }
 
     [Fact]
-    public void AnchorOnAnItemBelowTheSecondLevel_isANamedDestinationAtItsOwnLine()
+    public void AnchorOnAnItemBelowTheSecondLevel_isRefusedAfterLayout_andTheDocumentCannotBeSavedAgain()
     {
         using var doc = NewDocument();
         var top = new ListItem("top", Body);
@@ -851,190 +851,13 @@ public sealed class PageLabelAnchorTests
         list.Add(top);
         doc.Add(list);
 
-        var dests = Dests(Save(doc));
-
-        // The list starts at the top of the page; the third entry is two lines of 14.4 pt down.
-        var destination = dests["deep"];
-        Assert.Equal(0, destination.Page);
-        Assert.Equal(TopOfPage - 2 * Body.EffectiveLeading, destination.Top, precision: 3);
-    }
-
-    // A list whose third level holds the anchor "deep", with a link to it in a paragraph.
-    private static ListElement DeepAnchorList(TextStyle? grandchildStyle = null)
-    {
-        var top = new ListItem("top", Body);
-        var child = new ListItem("child", Body);
-        child.AddChild(new ListItem("grandchild", grandchildStyle ?? Body) { Anchor = "deep" });
-        top.AddChild(child);
-        var list = new ListElement();
-        list.Add(top);
-        return list;
-    }
-
-    private static TextStyle LinkToDeep() => new() { FontRef = Body.FontRef, FontSize = 9, LinkAnchor = "deep" };
-
-    [Fact]
-    public void ALinkToAnItemBelowTheSecondLevel_thatTheLayoutDraws_resolvesAndSaves()
-    {
-        using var doc = NewDocument();
-        doc.Add(DeepAnchorList());
-        doc.Add(new Paragraph("see below", LinkToDeep()));
-
-        var pdf = Save(doc);
-
-        Assert.True(Dests(pdf).ContainsKey("deep"));
-        Assert.Contains("/Subtype /Link", Flat(pdf), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AnAnchorOnAnItemBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedBeforeLayout_andTheDocumentStaysUsable()
-    {
-        // A document that holds a renderer of the caller's lays every list out as it was before
-        // the third level was drawn, so the item holding the anchor is not drawn.
-        using var doc = NewDocument();
-        doc.Add(DeepAnchorList());
-        doc.Add(new CallerRenderer());
-
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
         Assert.Contains("List 0 (item 0, child 0, below the second level)", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("cannot be saved again", ex.Message, StringComparison.Ordinal);
-
-        // No layout ran, so a retry meets the same refusal and not the one a started layout leaves.
+        Assert.Contains("cannot be saved again", ex.Message, StringComparison.Ordinal);
         var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Equal(ex.Message, again.Message);
-    }
-
-    [Fact]
-    public void ALinkToAnItemBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedBeforeLayout()
-    {
-        using var doc = NewDocument();
-        doc.Add(DeepAnchorList());
-        doc.Add(new Paragraph("see below", LinkToDeep()));
-        doc.Add(new CallerRenderer());
-
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-        Assert.Contains("links to the anchor \"deep\"", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(ex.Message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
-    }
-
-    private static readonly string DejaVu = Path.Combine(AppContext.BaseDirectory, "Fonts", "DejaVuSans.ttf");
-
-    [Fact]
-    public void ALinkToAnItemWhoseFaultOnlyTheBuildFinds_isRefusedAfterLayout_andTheDocumentCannotBeSavedAgain()
-    {
-        // An unpaired surrogate in an embedded font is found where the text is measured, so the
-        // item is skipped when the layout runs, and its anchor is refused after it.
-        using var doc = NewDocument();
-        var broken = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVu), FontSize = 9 };
-        var top = new ListItem("top", Body).AddChild(new ListItem("child", Body).AddChild(new ListItem("broken \uD800 text", broken) { Anchor = "deep" }));
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
-        doc.Add(new Paragraph("see below", LinkToDeep()));
-
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-        Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("was never placed", ex.Message, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => Save(doc));
-    }
-
-    [Fact]
-    public void ALinkToAnItemUnderOneWhoseFaultOnlyTheBuildFinds_isRefusedAfterLayout()
-    {
-        // The item with the surrogate is skipped with what is under it, so the anchor four levels
-        // down is not placed.
-        using var doc = NewDocument();
-        var broken = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVu), FontSize = 9 };
-        var under = new ListItem("under", Body) { Anchor = "deep" };
-        var top = new ListItem("top", Body).AddChild(new ListItem("child", Body).AddChild(new ListItem("broken \uD800 text", broken).AddChild(under)));
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
-        doc.Add(new Paragraph("see below", LinkToDeep()));
-
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-        Assert.Contains("was never placed", ex.Message, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => Save(doc));
-    }
-
-    [Fact]
-    public void AnAnchorOnAnItemADrawnSiblingFollows_isNotRefused_whenTheItemBeforeItIsSkippedWithItsChildren()
-    {
-        // C holds A, whose marker has no room at level 4 and which holds 100,000 children. The layout
-        // skips A with all of them and draws B, the next sibling of C. A walk that took A's children
-        // would reach the limit on the items a list draws, and call B skipped.
-        using var doc = NewDocument();
-        doc.PageSize = new PdfRectangle(0, 0, 400, 400);
-        var a = new ListItem("A", Body);
-        for (var i = 0; i < 100_000; i++) a.AddChild(new ListItem("c", Body));
-        var c = new ListItem("C", Body).AddChild(a);
-        var b = new ListItem("B", Body) { Anchor = "bee" };
-        var top = new ListItem("top", Body).AddChild(new ListItem("S", Body).AddChild(c).AddChild(b));
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]) { Indent = 130 });
-        doc.Add(new Paragraph("see below", new TextStyle { FontRef = Body.FontRef, FontSize = 9, LinkAnchor = "bee" }));
-
-        var pdf = Save(doc);
-
-        Assert.True(Dests(pdf).ContainsKey("bee"));
-    }
-
-    [Fact]
-    public void AnAnchorOnAnItemInAFontOfAnotherDocument_isRefusedBeforeLayout_andTheRetryMeetsTheSameRefusal()
-    {
-        // The walk asks the document whether a font can be drawn in it. A font that another
-        // document returned cannot, so the item is skipped and its anchor is refused first.
-        using var other = new Document();
-        var foreign = new TextStyle { FontRef = other.LoadTrueTypeFont(DejaVu), FontSize = 9 };
-        using var doc = NewDocument();
-        var top = new ListItem("top", Body).AddChild(new ListItem("child", Body).AddChild(new ListItem("foreign", foreign) { Anchor = "deep" }));
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
-        doc.Add(new Paragraph("see below", LinkToDeep()));
-
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(ex.Message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
-    }
-
-    [Fact]
-    public void AnAnchorOnAnItemTheWalkSkips_isRefusedBeforeLayout()
-    {
-        // A third-level item whose size is not a number is skipped, with the anchor it holds.
-        using var doc = NewDocument();
-        doc.Add(DeepAnchorList(new TextStyle { FontRef = Body.FontRef, FontSize = double.NaN }));
-
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-        Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AnAnchorBelowTheDepthTheListLaysOut_isRefusedBeforeLayout()
-    {
-        ListItem? below = new("deepest", Body) { Anchor = "deep" };
-        for (var level = ListItem.MaxNestingDepth - 1; level >= 1; level--)
-            below = new ListItem("L" + level, Body).AddChild(below);
-        var top = new ListItem("top", Body).AddChild(below);
-        using var doc = NewDocument();
-        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
-
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-        Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
-    }
-
-    private sealed class CallerRenderer : IRenderer
-    {
-        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(1));
-
-        public void Draw(DrawContext ctx)
-        {
-        }
+        Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1061,7 +884,7 @@ public sealed class PageLabelAnchorTests
     }
 
     [Fact]
-    public void ListItemTreeThatLoopsBack_isWalkedOnce_andItsAnchorIsPlacedWhereItIsDrawn()
+    public void ListItemTreeThatLoopsBack_isWalkedOnce_andItsDeepAnchorIsRefused()
     {
         using var doc = NewDocument();
         var a = new ListItem("a", Body);
@@ -1074,11 +897,9 @@ public sealed class PageLabelAnchorTests
         list.Add(a);
         doc.Add(list);
 
-        var dests = Dests(Save(doc));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
-        // The third entry is two lines down, and the loop back to b is skipped.
-        Assert.Equal(TopOfPage - 2 * Body.EffectiveLeading, dests["cycle"].Top, precision: 3);
-        Assert.Equal(1, Assert.Single(doc.Diagnostics).Count);
+        Assert.Contains("never placed", ex.Message, StringComparison.Ordinal);
     }
 
     // ── Oracles ──────────────────────────────────────────────────────────────
