@@ -211,6 +211,7 @@ public sealed partial class DocumentRenderer
             if (zones[z].Image is { } logo)
             {
                 var resName = ctx.RendererContext.RegisterImageXObject(logo.Image);
+                ImageDiagnostics.ReportJpxUnderPdfA(ctx.Diagnostics, logo.Image, null);
                 canvas
                     .SaveState()
                     .Concat(band.LogoWidth(z), 0, 0, regionHeight, x[z], ctx.ToPdfY(regionTop + regionHeight))

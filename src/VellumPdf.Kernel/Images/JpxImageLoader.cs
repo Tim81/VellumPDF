@@ -59,9 +59,15 @@ namespace VellumPdf.Images;
 ///   nothing else to use.</description></item>
 /// </list>
 /// An ICC profile is counted by the presence of a <c>colr</c> box of method 2 or 3; the profile is
-/// not read or checked. Indexed colour spaces are not handled. A JP2 file whose channels have
-/// different bit depths (a <c>bpcc</c> box), or whose <c>ihdr</c> counts two channels beside a
-/// greyscale <c>colr</c>, is passed through under the colour space above.
+/// not read or checked. Indexed colour spaces are not handled.
+/// <para><b>A JP2 file with a channel count other than 1, 3 or 4, or with channels of different bit
+/// depths (a <c>bpcc</c> box), is passed through.</b> ISO 32000-2, 7.4.9, allows both, and
+/// ISO 19005-2, 6.2.8.3, allows neither. This loader neither refuses nor reports them. A
+/// <c>VellumPdf.Layout</c> save reports each, under a PDF/A-2 claim, as
+/// <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and strict mode refuses it. A document
+/// built on this loader and <c>VellumPdf.Kernel</c> alone has no such report. <b>Do not pass</b>
+/// such a file to a PDF/A document: 3.0 will refuse it where the image is created, and #474 tracks
+/// the report from the loaders.</para>
 /// </summary>
 public static class JpxImageLoader
 {
@@ -75,6 +81,7 @@ public static class JpxImageLoader
     private const uint BoxTypeFtyp = 0x66747970; // "ftyp"
     private const uint BoxTypeIhdr = 0x69686472; // "ihdr"
     private const uint BoxTypeColr = 0x636F6C72; // "colr"
+    private const uint BoxTypeBpcc = 0x62706363; // "bpcc"
     private const uint BoxTypeJp2c = 0x6A703263; // "jp2c" (contiguous codestream)
 
     // JPEG 2000 SOC marker (start of codestream).
@@ -318,7 +325,13 @@ public static class JpxImageLoader
             jp2 = BuildMinimalJp2(width, height, nc, bpc, colrEnum ?? EnumCsForComponents(nc), jp2cBox);
         }
 
-        return new PdfImageXObject(width, height, jp2, PdfName.JPXDecode, cs, bpc);
+        // What the loader passes through but PDF/A-2 6.2.8.3 does not allow is recorded for the Layout
+        // package, which reports it under a PDF/A claim; the Kernel writes the image either way.
+        return new PdfImageXObject(width, height, jp2, PdfName.JPXDecode, cs, bpc)
+        {
+            Jp2ChannelCount = nc,
+            Jp2DepthsDiffer = colr.DepthsDiffer,
+        };
     }
 
     // ── Box reading ───────────────────────────────────────────────────────────
@@ -450,6 +463,13 @@ public static class JpxImageLoader
                 case BoxTypeColr:
                     TryParseColr(data, subPayloadOffset, subPayloadLength, ref colrEnum, colr);
                     break;
+
+                case BoxTypeBpcc:
+                    // One byte per channel: the depth less one, and the sign in the top bit.
+                    for (var i = 1; i < subPayloadLength; i++)
+                        if (data[subPayloadOffset + i] != data[subPayloadOffset])
+                            colr.DepthsDiffer = true;
+                    break;
             }
 
             pos += (int)subTotal;
@@ -499,6 +519,7 @@ public static class JpxImageLoader
     {
         public List<int> Enumerated { get; } = [];
         public bool HasIccProfile { get; set; }
+        public bool DepthsDiffer { get; set; }
     }
 
     // ── SIZ marker parsing ────────────────────────────────────────────────────

@@ -865,11 +865,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   specification is enumerated colour space 19 (CIEJab), which 7.4.9 excludes. A JP2 file whose
   colour specifications include no sRGB, greyscale or CMYK space (an ICC profile, sYCC, or
   another enumerated space) is written with no `ColorSpace`, so the file's own specification
-  decides. **Deliberate output changes and new refusals:** those inputs; every other JPEG
-  (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every JP2 file with an sRGB, greyscale or CMYK
-  `colr` box or no readable one writes the same bytes as before. A JP2 file of two channels
-  beside a greyscale `colr` box, and one whose channels have different depths, still pass
-  through unchanged.
+  decides, which includes a JP2 file with only an ICC profile. A JP2 file of two channels, or
+  with channels of different depths (a `bpcc` box), is valid under ISO 32000-2 and fails ISO
+  19005-2, 6.2.8.3, so the loader still passes it through, and a Layout save under a PDF/A-2
+  claim reports it as the new `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA` (501), an error
+  that `StrictDiagnostics` refuses, naming the image and the clause; without a claim nothing
+  changes. **Deliberate output changes and new refusals:** those inputs, and the new diagnostic
+  under a PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every
+  JP2 file with an sRGB, greyscale or CMYK `colr` box or no readable one writes the same bytes
+  as before.
 
 - **A JPEG 2000 codestream that sets the Part 2 bit of Rsiz is refused (#770).** ISO 32000-2,
   7.4.9, limits the data of an image XObject to the JPX baseline set of features, and
@@ -900,6 +904,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   change:** the `Mask` array of a PNG whose `tRNS` word has bits above the depth (for example grey
   8-bit with `01 10`, now `[16 16]`); a PNG whose key bits above the depth are zero, a 16-bit PNG
   and a PNG with no key write the same bytes as before.
+
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's

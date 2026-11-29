@@ -9,6 +9,10 @@ using VellumPdf.Layout.Elements;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG4Support;
+using LayoutDiagnosticCode = VellumPdf.Layout.LayoutDiagnosticCode;
+using LayoutDiagnosticSeverity = VellumPdf.Layout.LayoutDiagnosticSeverity;
+using LayoutDocumentType = VellumPdf.Layout.Document;
+using LayoutElementKind = VellumPdf.Layout.LayoutElementKind;
 
 namespace VellumPdf.Kernel.Tests;
 
@@ -891,13 +895,100 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
 
-    [Fact(Skip = "Gap #763, held for a ruling: a JP2 file of two channels is passed through with /ColorSpace /DeviceGray, and veraPDF " +
-        "fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, 7.4.9: the number of channels shall match the " +
-        "colour space. The test accepts a refusal or a file veraPDF passes, as #763 asks.")]
-    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure()
+    /// <summary>A JP2 file of two channels beside a greyscale colr box.</summary>
+    private static Kind TwoChannelKind() => new("jp2-2", Jp2File(JpxCodestream(16, 16, 2), 2, 17), 16, 16, "DeviceGray", 8,
+        "JPXDecode");
+
+    private static LayoutDocumentType DocumentWith(PdfConformance claim, Kind kind, string? alt = "scan")
     {
-        AssertRefusedOrAcceptedByVeraPdf(new Kind("jp2-2", Jp2File(JpxCodestream(16, 16, 2), 2, 17), 16, 16, "DeviceGray",
-            8, "JPXDecode"));
+        var doc = NewDocument(claim);
+        doc.Add(new LayoutImage(Load(kind)) { Width = 40, Height = 20, AltText = alt });
+        return doc;
+    }
+
+    public static TheoryData<string, string> PdfAImagesNotAllowed() => new()
+    {
+        { "two", "has 2 channels" },
+        { "depths", "channels of different bit depths" },
+    };
+
+    private static Kind PdfAImage(string which) => which == "two" ? TwoChannelKind() : DifferentDepthsKind();
+
+    [Theory]
+    [MemberData(nameof(PdfAImagesNotAllowed))]
+    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure(string which, string text)
+    {
+        // ISO 32000-2, 7.4.9, allows both inputs, so the Kernel loader keeps them and the Layout save reports them under
+        // a PDF/A claim: the clause is 19005-2, 6.2.8.3, and the code is an error, so strict mode refuses the save.
+        foreach (var claim in new[] { PdfConformance.PdfA2b, PdfConformance.PdfA2u, PdfConformance.PdfA2a })
+        {
+            using var doc = DocumentWith(claim, PdfAImage(which));
+            var file = Save(doc);
+            var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA);
+            Assert.Equal(LayoutDiagnosticSeverity.Error, item.Severity);
+            Assert.Equal("ISO 19005-2:2011, 6.2.8.3", item.Clause);
+            Assert.Equal(LayoutElementKind.Image, item.ElementKind);
+            Assert.Equal(1, item.Count);
+            Assert.Contains(text, item.Message);
+            Assert.Contains("\"scan\"", item.Message);
+            Assert.Contains("16 by 16 pixels", item.Message);
+
+            // The file is written as the loader writes it, so the report is what stands between it and PDF/A.
+            Assert.Equal("JPXDecode", Written(file).Name("Filter"));
+        }
+
+        using var strict = DocumentWith(PdfConformance.PdfA2b, PdfAImage(which));
+        strict.StrictDiagnostics = true;
+        var e = Assert.Throws<InvalidOperationException>(() => strict.Save(new MemoryStream()));
+        Assert.Contains("JpxImageNotAllowedByPdfA", e.Message);
+        Assert.Contains("ISO 19005-2", e.Message + string.Join("", strict.Diagnostics.Select(d => d.Clause)));
+    }
+
+    [Theory]
+    [MemberData(nameof(PdfAImagesNotAllowed))]
+    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsOrDifferentDepthsIsNotReportedWithoutAPdfAClaim(string which, string text)
+    {
+        Assert.NotEmpty(text);
+        foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfUA1 })
+        {
+            using var doc = DocumentWith(claim, PdfAImage(which));
+            doc.StrictDiagnostics = true;
+            Assert.NotEmpty(Save(doc));
+            Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA);
+        }
+    }
+
+    [Fact]
+    public void Iso19005_2_6_2_8_3_AJp2FileOfOneThreeOrFourChannelsOfOneDepthIsNotReported()
+    {
+        foreach (var (channels, space) in new[] { (1, 17), (3, 16), (4, 12) })
+        {
+            var kind = new Kind("jp2-ok", Jp2File(JpxCodestream(16, 16, channels), channels, space), 16, 16, "DeviceRGB", 8,
+                "JPXDecode");
+            using var doc = DocumentWith(PdfConformance.PdfA2b, kind);
+            Assert.NotEmpty(Save(doc));
+            Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA);
+        }
+
+        // A bpcc box whose channels all have one depth is not a difference.
+        var same = new Kind("jp2-same", Jp2File(JpxCodestream(16, 16, 3, 7, 0, [8, 8, 8]), 3, 16, [7, 7, 7]), 16, 16,
+            "DeviceRGB", 8, "JPXDecode");
+        using var sameDoc = DocumentWith(PdfConformance.PdfA2b, same);
+        Assert.NotEmpty(Save(sameDoc));
+        Assert.DoesNotContain(sameDoc.Diagnostics, d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA);
+    }
+
+    [Fact]
+    public void Iso19005_2_6_2_8_3_AJp2FileWithBothFindingsGivesOneItemForEach()
+    {
+        var kind = new Kind("jp2-both", Jp2File(JpxCodestream(16, 16, 2, 7, 0, [8, 4]), 2, 17, [7, 3]), 16, 16, "DeviceGray",
+            8, "JPXDecode");
+        using var doc = DocumentWith(PdfConformance.PdfA2b, kind, alt: null);
+        Save(doc);
+        var items = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA).ToArray();
+        Assert.Equal(2, items.Length);
+        Assert.Contains("The JPEG 2000 image of 16 by 16 pixels has 2 channels", items[0].Message);
+        Assert.Contains("different bit depths", items[1].Message);
     }
 
     [Fact]
@@ -910,13 +1001,6 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(["6.2.8.3-5"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
 
-    [Fact(Skip = "Gap #763, held for a ruling: a JP2 file whose channels have depths of 8, 8 and 4 bits (ihdr 0xFF and a bpcc box) is passed " +
-        "through as /DeviceRGB with /BitsPerComponent 8, and veraPDF fails the PDF/A-2b file on 6.2.8.3-5. ISO 19005-2, " +
-        "6.2.8.3: every channel has the same bit depth. The test accepts a refusal or a file veraPDF passes, as #763 asks.")]
-    public void Iso19005_2_6_2_8_3_AJp2FileWithChannelsOfDifferentDepthsIsRefusedOrWrittenWithoutAVeraPdfFailure()
-    {
-        AssertRefusedOrAcceptedByVeraPdf(DifferentDepthsKind());
-    }
 
     /// <summary>A JP2 file of three channels whose depths are 8, 8 and 4 bits, given by a bpcc box.</summary>
     private static Kind DifferentDepthsKind() => new("jp2-depths", Jp2File(JpxCodestream(16, 16, 3, 7, 0, [8, 8, 4]), 3, 16,

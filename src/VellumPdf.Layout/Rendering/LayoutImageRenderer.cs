@@ -224,6 +224,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
 
         // Register the XObject via the per-page RendererContext carried on DrawContext.
         var resName = ctx.RendererContext.RegisterImageXObject(_img.Image);
+        ImageDiagnostics.ReportJpxUnderPdfA(ctx.Diagnostics, _img.Image, _img.AltText);
         var (areaX, y, _, _) = ctx.ToPdfRect(area);
         var (boxX, _, _, _) = ctx.ToPdfRect(_occupied);
 

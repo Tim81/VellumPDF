@@ -313,7 +313,10 @@ public sealed class LayoutImage
     /// whose channel count is not 1, 3 or 4, and a JP2 file whose only colour specification is
     /// CIEJab (<see cref="JpxImageLoader.Load(byte[])"/>). A JP2 file with an ICC profile or an
     /// enumerated colour space that is not sRGB, greyscale or CMYK, such as sYCC, is not refused;
-    /// it is written with no <c>/ColorSpace</c>, so the colour specification in the file decides.</para>
+    /// it is written with no <c>/ColorSpace</c>, so the colour specification in the file decides.
+    /// A JP2 file whose channel count is not 1, 3 or 4, or whose channels have different bit depths,
+    /// is not refused either; the save reports it as
+    /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> under a PDF/A-2 claim.</para>
     /// <para>Two kinds of data have no signature to read and are not loaded here. A JBIG2 stream in
     /// the embedded form used inside a PDF starts straight at its first segment, and CCITT Group 3
     /// and Group 4 data carries no header and needs its width, height and coding parameters. Load

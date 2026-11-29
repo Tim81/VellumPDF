@@ -313,6 +313,25 @@ public enum LayoutDiagnosticCode
     BandTruncated = 401,
 
     /// <summary>
+    /// A JPEG 2000 image of a JP2 file was drawn in a document whose conformance is PDF/A-2b,
+    /// PDF/A-2u or PDF/A-2a, and the file has a channel count other than 1, 3 or 4, or channels of
+    /// different bit depths. Each distinct element and finding is one item, and the message names
+    /// the image by its alternative text, when it has one, and its size in pixels.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> ISO 19005-2:2011, 6.2.8.3, the item's
+    /// <see cref="LayoutDiagnostic.Clause"/>, allows a JPEG 2000 image only one, three or four
+    /// colour channels, with one bit depth for all of them. ISO 32000-2, 7.4.9, allows both, so the
+    /// image is written as it is and the file is a valid PDF that PDF/A validation fails. Without a
+    /// PDF/A claim, and under PDF/UA-1, nothing is reported. The channel count is the one in the
+    /// file's <c>ihdr</c> box and the depths are those of its <c>bpcc</c> box. <b>Do not pass</b> such
+    /// a file to a PDF/A document: <see cref="VellumPdf.Images.JpxImageLoader"/> alone passes it
+    /// through unreported, 3.0 will refuse it where the image is created, and #474 tracks the
+    /// loaders' own report. An image that a custom renderer registers itself is not reported.
+    /// </remarks>
+    JpxImageNotAllowedByPdfA = 501,
+
+    /// <summary>
     /// An element wrote a font selection for a named Standard 14 font while
     /// <see cref="Document.Conformance"/> is not
     /// <see cref="VellumPdf.Document.PdfConformance.None"/>, so the file refers to a font that is

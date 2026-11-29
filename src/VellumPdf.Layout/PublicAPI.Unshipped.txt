@@ -256,3 +256,4 @@ VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.init -> void
 VellumPdf.Layout.Document.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Document.DrawNestedListLevels.set -> void
+VellumPdf.Layout.LayoutDiagnosticCode.JpxImageNotAllowedByPdfA = 501 -> VellumPdf.Layout.LayoutDiagnosticCode
