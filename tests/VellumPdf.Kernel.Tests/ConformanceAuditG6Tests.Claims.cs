@@ -135,7 +135,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("S") == "Form");
     }
 
-    [Fact(Skip = "Gap G6-06: a form field under a PDF/UA-1 claim is written with no TU, no Contents and no structure element with an alternative description (ISO 14289-1, 7.18.1; veraPDF 7.18.1-3; Matterhorn 28-005).")]
+    [Fact(Skip = "Gap #777: a form field under a PDF/UA-1 claim is written with no TU, no Contents and no structure element with an alternative description (ISO 14289-1, 7.18.1; veraPDF 7.18.1-3; Matterhorn 28-005).")]
     public void Iso14289_1_7_18_1_AFormFieldHasAnAlternativeDescription()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
@@ -146,7 +146,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.True(w.Has("TU") || w.Has("Contents"), "no TU and no Contents");
     }
 
-    [Fact(Skip = "Gap G6-06: a widget under a PDF/UA-1 claim is in no structure element: it has no StructParent and no Form element holds an object reference to it (ISO 14289-1, 7.18.4; veraPDF 7.18.4-1; Matterhorn 28-010).")]
+    [Fact(Skip = "Gap #777: a widget under a PDF/UA-1 claim is in no structure element: it has no StructParent and no Form element holds an object reference to it (ISO 14289-1, 7.18.4; veraPDF 7.18.4-1; Matterhorn 28-010).")]
     public void Iso14289_1_7_18_4_AWidgetIsNestedInAFormElementThatHoldsOneObjectReference()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);

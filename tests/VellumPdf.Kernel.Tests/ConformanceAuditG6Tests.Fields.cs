@@ -383,7 +383,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("a.b", Decode(t));
     }
 
-    [Fact(Skip = "Gap G6-01: a partial field name holding a period is written (ISO 32000-1, 12.7.3.2: a partial name shall not contain a PERIOD).")]
+    [Fact(Skip = "Gap #772: a partial field name holding a period is written (ISO 32000-1, 12.7.3.2: a partial name shall not contain a PERIOD).")]
     public void Iso32000_1_12_7_3_2_APartialFieldNameHasNoPeriod()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "a.b", Box(700), "v"));
@@ -408,7 +408,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.All(kids, k => Assert.DoesNotContain("Z", p.Dict(p.Dict(k["AP"])["N"]).Entries.Select(e => e.Key)));
     }
 
-    [Fact(Skip = "Gap G6-02: a radio group whose selected export value names no button is written with V naming a state no button has (ISO 32000-1, 12.7.4.2.4: the parent's V corresponds to the on state of the child that is on).")]
+    [Fact(Skip = "Gap #773: a radio group whose selected export value names no button is written with V naming a state no button has (ISO 32000-1, 12.7.4.2.4: the parent's V corresponds to the on state of the child that is on).")]
     public void Iso32000_1_12_7_4_2_4_ARadioValueNamesTheButtonThatIsOn()
     {
         var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
@@ -438,7 +438,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.All(kids, k => Assert.Equal("Off", Assert.IsType<Scan.PName>(k["AS"]).Text));
     }
 
-    [Fact(Skip = "Gap G6-02: a radio group with no selection is written with NoToggleToOff set and every button off (ISO 32000-1, Table 226: if NoToggleToOff is set, exactly one button shall be selected at all times).")]
+    [Fact(Skip = "Gap #773: a radio group with no selection is written with NoToggleToOff set and every button off (ISO 32000-1, Table 226: if NoToggleToOff is set, exactly one button shall be selected at all times).")]
     public void Iso32000_1_12_7_4_2_4_NoToggleToOffNeedsExactlyOneButtonOn()
     {
         var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
@@ -464,7 +464,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("a\nb", Decode(Assert.IsType<Scan.PStr>(w["V"])));
     }
 
-    [Fact(Skip = "Gap G6-03: a text field whose Multiline flag is clear is written with a line break in its value (ISO 32000-1, Table 228: if Multiline is clear the text shall be restricted to a single line).")]
+    [Fact(Skip = "Gap #774: a text field whose Multiline flag is clear is written with a line break in its value (ISO 32000-1, Table 228: if Multiline is clear the text shall be restricted to a single line).")]
     public void Iso32000_1_12_7_4_3_ASingleLineFieldHoldsNoLineBreak()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a\nb"));
@@ -494,7 +494,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(string.Empty, Decode(Assert.IsType<Scan.PStr>(w2["V"])));
     }
 
-    [Fact(Skip = "Gap G6-04: a choice field is written with a V that is not one of its options, and with V () when it has no options (ISO 32000-1, 12.7.4.4: V is the name of the selected item as given in Opt; the default is null).")]
+    [Fact(Skip = "Gap #775: a choice field is written with a V that is not one of its options, and with V () when it has no options (ISO 32000-1, 12.7.4.4: V is the name of the selected item as given in Opt; the default is null).")]
     public void Iso32000_1_12_7_4_4_AChoiceValueIsAnItemOfTheOptionArrayOrAbsent()
     {
         foreach (var build in new Action<PdfDocument, PdfPage>[]

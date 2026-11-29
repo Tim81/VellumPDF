@@ -208,7 +208,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.True(IsStream(p, n));
     }
 
-    [Fact(Skip = "Gap G6-05: the normal appearance of a push button is one stream, and ISO 19005-2, 6.3.3 requires an appearance subdictionary for a widget whose FT is Btn (veraPDF 6.3.3-3).")]
+    [Fact(Skip = "Gap #776: the normal appearance of a push button is one stream, and ISO 19005-2, 6.3.3 requires an appearance subdictionary for a widget whose FT is Btn (veraPDF 6.3.3-3).")]
     public void Iso19005_2_6_3_3_TheNormalAppearanceOfAButtonWidgetIsASubdictionary()
     {
         var p = SaveOrRefusal((d, page) => d.AddPushButton(page, "pb", Box(700), "Go"), PdfConformance.PdfA2b);

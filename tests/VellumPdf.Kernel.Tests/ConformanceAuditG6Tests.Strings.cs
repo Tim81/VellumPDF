@@ -169,7 +169,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("610162", Convert.ToHexString(Assert.IsType<Scan.PStr>(p.RootFields().Single().Dict!["T"]).Bytes));
     }
 
-    [Fact(Skip = "Gap G6-07: a text string with one of the control codes PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) is written as one byte (ISO 32000-1, 7.9.2.2: a text string is encoded in PDFDocEncoding or UTF-16BE; Annex D.3 marks those codes undefined).")]
+    [Fact(Skip = "Gap #778: a text string with one of the control codes PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) is written as one byte (ISO 32000-1, 7.9.2.2: a text string is encoded in PDFDocEncoding or UTF-16BE; Annex D.3 marks those codes undefined).")]
     public void Iso32000_1_7_9_2_2_ATextStringHoldsNoCodePDFDocEncodingLeavesUndefined()
     {
         var undefined = new HashSet<byte>(Enumerable.Range(0, 9).Concat([0x0B, 0x0C]).Concat(Enumerable.Range(0x0E, 10)).Concat([0x7F, 0x9F, 0xAD]).Select(i => (byte)i));
