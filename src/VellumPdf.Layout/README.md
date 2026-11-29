@@ -50,7 +50,7 @@ walkthrough this table summarizes.
 | --- | --- | --- |
 | Paragraph flow: wrapping, alignment (left/center/right/justify), mixed-style inline runs | ✅ Supported | — |
 | Tables: rows, columns, row spanning, borders | ✅ Supported | — |
-| Lists: ordered (decimal/alpha/roman), unordered, nested | ✅ Supported | — |
+| Lists: ordered (decimal/alpha/roman), unordered, nested two levels deep, or up to 100 with `Document.DrawNestedListLevels` | ✅ Supported | — |
 | Preformatted text: spaces and tabs kept, wrap marked | ✅ Supported | — |
 | Note block: a fill, a border and padding around paragraphs, split across pages, tagged Div | ✅ Supported | — |
 | Keep with next, keep together, and a minimum of lines at a page break; a request the pages cannot hold is reported | ✅ Supported | — |

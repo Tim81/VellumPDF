@@ -135,9 +135,13 @@ public sealed class RunsHeadingListItemGoldenTests
     public void EmbeddedHeadings_pinTheBytes() =>
         Pin("A14298A33695CED45DF1E66B0640444280DAF3F210C17497B5E63C8EF866EF33", Hash(EmbeddedHeadings(), fold: true));
 
+    // One input of this document moved on purpose: the nested marker of the unordered lists is the
+    // en dash where it was a question mark (#545). Items below the second level are not drawn with
+    // Document.DrawNestedListLevels off, as before. The value before it is
+    // 02A7120D5C7D66218CAA14961943FDDE37DDC79FEFA015C9D13EE22ECCA8E000.
     [Fact]
     public void Lists_pinTheBytes() =>
-        Pin("02A7120D5C7D66218CAA14961943FDDE37DDC79FEFA015C9D13EE22ECCA8E000", Hash(Lists()));
+        Pin("BF5D9D83BCF2CDC436F893C9B8B250FAF7D3E77F77F111E532684BFC895F527A", Hash(Lists()));
 
     // Includes the same font program change as EmbeddedHeadings_pinTheBytes above.
     [Fact]

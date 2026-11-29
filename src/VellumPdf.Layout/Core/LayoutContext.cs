@@ -75,6 +75,58 @@ public sealed class LayoutContext
     public bool BreakLongWordsAtPlaces { get; init; }
 
     /// <summary>
+    /// Whether a list that the document lays out itself draws every level of
+    /// <see cref="Elements.ListItem.Children"/>, to <see cref="Elements.ListItem.MaxNestingDepth"/>
+    /// levels. False unless the document sets
+    /// <see cref="VellumPdf.Layout.Document.DrawNestedListLevels"/> or you set this.
+    /// </summary>
+    /// <remarks>
+    /// <b>This is the one place the setting is explained.</b>
+    /// <para><b>A list the document lays out with the new layout draws every level when this is
+    /// true, and refuses what it cannot draw.</b> Every decision it takes (its size, which entries
+    /// fit a page, anchors, pagination) sees every level, and the save is refused for a loop, an
+    /// item below <see cref="Elements.ListItem.MaxNestingDepth"/> levels, more than 100,000 items
+    /// below the second level, and any fault an item of the first two levels would be refused for.
+    /// Where in the list the fault sits does not change what is refused. With it false the list
+    /// draws two levels, as it always did.</para>
+    /// <para><b>A list laid out as it was before the fixes <see cref="Elements.ListElement"/> names
+    /// (its twin) draws two levels whatever this says, and refuses nothing below them.</b> That
+    /// is a list a renderer of yours lays out; a list that holds an entry no page holds, at any
+    /// level; a list whose layout with every level would take it past the continuation limit; and
+    /// every list of a document that holds a renderer of yours, an entry in a font it cannot draw,
+    /// or an element near the continuation limit. It looks one level below the second for items
+    /// that hold children and reports them once as
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, with this true or false; the
+    /// message says which. So a renderer of yours that passes the value on changes the report, and
+    /// whether levels are drawn depends on whether the list is laid out with the new layout.
+    /// A document is refused for an anchor or a link below the second level of a twin with this
+    /// true and with it false; when, and with which message, is on
+    /// <see cref="Elements.ListItem.Anchor"/>.</para>
+    /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> keeps the value it was
+    /// first
+    /// laid out with and refuses the other.</b> In a save it takes the value of that save: it
+    /// builds
+    /// its entries again whenever a new save lays it out, so the same list instance laid out by two
+    /// documents with different values follows each document. Outside a save it keeps the first
+    /// value for good. Its pieces share the entries of the layout that cut them, so a piece is
+    /// refused under the other value, as a second layout of the same instance under another value
+    /// is.</para>
+    /// <para><b>A renderer of yours that lays a built-in renderer out should pass the value on.</b>
+    /// <see cref="WithArea"/> copies it. A context made with <c>new LayoutContext(area)</c> has it
+    /// false. <b>Do not</b> lay one list renderer out under contexts with different values, and do
+    /// not give a piece that one save returned to a document or context with the other
+    /// value.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="IRenderer.Layout"/> of a <see
+    /// cref="VellumPdf.Layout.Rendering.ListRenderer"/>,
+    /// and so from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>, the other save
+    /// overloads and the signing saves of <c>VellumPdf.Signing</c>, when the renderer or a piece of
+    /// it was first laid out in this save with the other value.
+    /// </exception>
+    public bool DrawNestedListLevels { get; init; }
+
+    /// <summary>
     /// The content area of the page a <see cref="LayoutResult.Outcome.Nothing"/> answer is retried
     /// on, which is what the document offers that retry. Null on a context built through the
     /// public constructor.
@@ -181,6 +233,7 @@ public sealed class LayoutContext
             AtPageTop = atTop,
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+            DrawNestedListLevels = DrawNestedListLevels,
             Session = ModeFor(parent) == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, ModeFor(parent), Session),
         };
 
@@ -221,9 +274,11 @@ public sealed class LayoutContext
 
     /// <summary>Returns a copy of this context with the available area replaced.</summary>
     /// <remarks>
-    /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/> is copied, so a renderer of yours that
-    /// derives the context of a built-in renderer it lays out with this passes the value on, on any
-    /// thread. <see cref="ContentTop"/> is copied unchanged, and so is the content area
+    /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/> and <see
+    /// cref="DrawNestedListLevels"/>
+    /// are copied, so a renderer of yours that derives the context of a built-in renderer it lays
+    /// out with this passes the values on, on any thread. <see cref="ContentTop"/> is copied
+    /// unchanged, and so is the content area
     /// a fresh page offers, which this package reads and which is null on a context built through
     /// the public constructor. The two flags the document sets for its own paragraphs, that the area
     /// is a page top and that a paragraph reads its line counts, are not copied: a smaller area is
@@ -235,5 +290,10 @@ public sealed class LayoutContext
     /// gutter and moves no entry to the next page (#476, #685); see <see cref="IRenderer.Layout"/>.
     /// </remarks>
     public LayoutContext WithArea(LayoutBox area) =>
-        new(area, ContentTop) { FreshPageArea = FreshPageArea, BreakLongWordsAtPlaces = BreakLongWordsAtPlaces };
+        new(area, ContentTop)
+        {
+            FreshPageArea = FreshPageArea,
+            BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+            DrawNestedListLevels = DrawNestedListLevels,
+        };
 }

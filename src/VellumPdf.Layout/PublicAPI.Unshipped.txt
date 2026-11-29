@@ -15,6 +15,7 @@ VellumPdf.Layout.LayoutDiagnostic.Severity.get -> VellumPdf.Layout.LayoutDiagnos
 VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.BandTruncated = 401 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.DiagnosticsDropped = 901 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.NestedListLevelsNotDrawn = 209 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.NullGrandchild = 202 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.ListIndentClamped = 203 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.ListIndentClampSkipped = 207 -> VellumPdf.Layout.LayoutDiagnosticCode
@@ -248,5 +249,10 @@ VellumPdf.Layout.Elements.RunningBand.ZoneGap.get -> double
 VellumPdf.Layout.Elements.RunningBand.ZoneGap.init -> void
 static VellumPdf.Layout.Elements.BandZone.Empty.get -> VellumPdf.Layout.Elements.BandZone!
 static VellumPdf.Layout.Elements.BandZone.Logo(VellumPdf.Layout.Elements.LayoutImage! image) -> VellumPdf.Layout.Elements.BandZone!
+const VellumPdf.Layout.Elements.ListItem.MaxNestingDepth = 100 -> int
 VellumPdf.Layout.Core.LayoutContext.BreakLongWordsAtPlaces.get -> bool
 VellumPdf.Layout.Core.LayoutContext.BreakLongWordsAtPlaces.init -> void
+VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.get -> bool
+VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.init -> void
+VellumPdf.Layout.Document.DrawNestedListLevels.get -> bool
+VellumPdf.Layout.Document.DrawNestedListLevels.set -> void
