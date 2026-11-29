@@ -67,6 +67,10 @@ public enum LayoutDiagnosticCode
     /// <para>What is drawn is whatever the font's <c>.notdef</c> glyph holds. <b>Do not pass</b>
     /// text the font cannot draw to a PDF/A or PDF/UA document; give the element a font that covers
     /// it.</para>
+    /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> draws a
+    /// character with the first font of its chain that covers it, so the report is for a character
+    /// no font of the chain covers, and its message names the fallback fonts that were tried. Under
+    /// a claim that character is refused by the save, not reported.</para>
     /// </remarks>
     NotdefGlyph = 102,
 
@@ -84,6 +88,8 @@ public enum LayoutDiagnosticCode
     /// marks. Text is substituted, so strict mode refuses it. Text the library wrote itself, such
     /// as a list marker, is not listed when the document draws the list; a list drawn through a
     /// <see cref="Core.DrawContext"/> you built can list it.
+    /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> reports only a
+    /// character no font of its chain covers, and the message names the fallback fonts tried.</para>
     /// </remarks>
     UnencodableCharacter = 103,
 

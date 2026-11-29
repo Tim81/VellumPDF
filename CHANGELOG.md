@@ -8,6 +8,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
+  (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
+  covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
+  follow each other on the line without a repositioning, a word that mixes fonts is one word for the
+  line breaks, and every width is the sum of the pieces' widths, so alignment, justification, column
+  widths and link rectangles follow it. It works in paragraphs, headings, list items and markers,
+  table cells, running bands and page references. Each font writes its own ToUnicode map, so text
+  extraction returns the characters. A style with no list measures and draws as before and saves to
+  the same bytes.
+  - **The accessor refuses a null list (`ArgumentNullException`), a null entry and more than 64
+    entries (`ArgumentException`)**, with `ParamName` `value`, and keeps a copy.
+  - **The save refuses, before any layout, what the elements alone decide**, so the document can be
+    saved once the style is changed: an entry another document embedded (`ArgumentException`,
+    `ParamName` `FallbackFonts`), a `FontRef` that is Symbol, ZapfDingbats or a Standard-14 value the
+    enumeration does not name, and under a PDF/A or PDF/UA claim a Standard 14 `FontRef`, a character
+    no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
+    U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
+    under PDF/A-2a (6.2.11.7.3). Running-band text and the label of a page reference are checked as
+    they are drawn, after which the document cannot be saved again. Without a claim, a character no
+    font covers is drawn as before and reported as `NotdefGlyph` or `UnencodableCharacter`, with the
+    fallback fonts named in the message.
+  - **`new Preformatted(text, style)` refuses a style that holds a list** with `ArgumentException`,
+    `ParamName` `style`, because the block draws in the style's own font.
+  - **`TextStyle.MeasureString` follows the list** and keeps its two exceptions: a null text throws
+    `NullReferenceException`, and an unpaired surrogate on an embedded `FontRef` throws
+    `ArgumentException` with `ParamName` `s`.
+  - **Not covered:** a combining mark whose base comes from another font is placed for that base;
+    the list takes embedded fonts only, because a Standard 14 font cannot be embedded; the fonts'
+    embedding permissions are not read.
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
   2.3 does. With it set, such a word is cut after the last `/`, `\` or `-` that leaves the line no

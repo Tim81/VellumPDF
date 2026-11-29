@@ -389,7 +389,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1, or the
     /// layout in progress for it holds no element with that anchor. <b>A link to an anchor is
     /// checked where it is registered</b>, so a renderer of yours that the walk over the added
-    /// elements cannot see is refused here, after the layout started.
+    /// elements cannot see is refused here, after the layout started. A style with
+    /// <see cref="TextStyle.FallbackFonts"/> is refused here for what only drawing can check: a font
+    /// no chain can extend, and under a claim a character the chain cannot draw correctly; see
+    /// <see cref="TextStyle.FallbackFonts"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     /// A linked run is drawn through a <see cref="DrawContext"/> built with a null page;

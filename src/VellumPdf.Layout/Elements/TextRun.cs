@@ -133,6 +133,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// naming a change of pagination, and after any layout refusal the document cannot be saved
     /// again. <b>Do not pass</b> one renderer that holds a reference to two documents at the same
     /// time: a renderer keeps the wrap it made from the labels it read.</para>
+    /// <para>A style with <see cref="TextStyle.FallbackFonts"/> measures and draws the label through
+    /// its chain. The label is not known before the layout, so under a claim its characters are
+    /// checked as it is drawn, and a label the chain cannot draw correctly is refused after the
+    /// layout started, which leaves the document unsaveable a second time.</para>
     /// </remarks>
     /// <param name="anchor">The anchor to print the page of.</param>
     /// <param name="style">The style of the label.</param>

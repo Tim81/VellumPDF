@@ -429,7 +429,7 @@ public sealed class TextStyle
     /// or PDF/UA-1 (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7), and a private-use character
     /// under PDF/A-2a (ISO 19005-2, 6.2.11.7.3, which asks for <c>/ActualText</c> the library does
     /// not write). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
-    /// U+10FFFD, which is wider than the validator tests.</para>
+    /// U+10FFFD.</para>
     /// <para>Each Unicode scalar of the text is drawn by the first font of <see cref="FontRef"/>
     /// then this list whose cmap holds it, and by <see cref="FontRef"/> when none does. A scalar
     /// the primary reaches only through the stand-in glyph for U+202F or U+2007 does not count as

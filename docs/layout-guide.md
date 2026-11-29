@@ -71,6 +71,26 @@ a guard test keeps the two copies byte-identical.
 
 ---
 
+## Fallback fonts
+
+`TextStyle.FallbackFonts` lists embedded fonts for the characters `FontRef` has no glyph for. Each
+character is drawn by the first font of `FontRef`, then the list, whose cmap holds it; a character
+no font holds is drawn by `FontRef` as glyph 0, or as `?` for a Standard 14 font.
+
+```csharp
+var text = doc.UseTrueTypeFont(File.ReadAllBytes("LiberationSans-Regular.ttf"));
+var symbols = doc.UseTrueTypeFont(File.ReadAllBytes("DejaVuSans.ttf"));
+var style = new TextStyle { FontRef = text, FallbackFonts = [symbols] };
+doc.Add(new Paragraph("Sun ☉ and moon ☽", style));
+```
+
+Under a PDF/A or PDF/UA claim the save refuses a character no font of the chain covers, so a
+document that claims conformance cannot silently write glyph 0. Every font in the list must come
+from the document that saves the page, and a block of `Preformatted` text does not take a list. See
+the remarks of `TextStyle.FallbackFonts` for each refusal and for when it is raised.
+
+---
+
 ## See also
 
 - [Kernel guide](kernel-guide.md) — the lower-level API this package builds on.

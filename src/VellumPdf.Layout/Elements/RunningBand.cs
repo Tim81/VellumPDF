@@ -208,6 +208,14 @@ public sealed class RunningBand
     /// raises it too, when the band is drawn and writes a colour (see the remarks), because the
     /// canvas refuses the value.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this property, when the style has
+    /// <see cref="TextStyle.FallbackFonts"/> and the band cannot be drawn with them. A font no chain
+    /// can extend is refused before any layout. A character of the band's text that the chain cannot
+    /// draw correctly under a claim is refused where the band is drawn, because the text is resolved
+    /// for each page and cut to the width, after which the document cannot be saved again; see
+    /// <see cref="TextStyle.FallbackFonts"/>.
+    /// </exception>
     public TextStyle Style { get; }
 
     /// <summary>Horizontal alignment of the band text.</summary>

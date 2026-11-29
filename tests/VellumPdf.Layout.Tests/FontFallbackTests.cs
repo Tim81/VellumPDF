@@ -367,6 +367,33 @@ public sealed class FontFallbackTests
         Assert.Contains("U+EF00", e.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void APrivateUseCharacterNoFontCovers_IsRefusedAsPrivateUse_BeforeItIsRefusedAsMissing()
+    {
+        var f = Setup(PdfConformance.PdfA2a);
+        f.Doc.Add(new Paragraph("a􏿽b", Chain(f.Sans, f.Dejavu)));
+        var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.Contains("6.2.11.7.3", e.Message, StringComparison.Ordinal);
+        Assert.Contains("U+10FFFD", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AForeignHandleOnABandStyle_IsRefusedBeforeLayout_AndTheDocumentStaysSaveable()
+    {
+        var f = Setup();
+        using var other = NewDocument(PdfConformance.None);
+        var foreign = other.UseTrueTypeFont(DejaVuBytes);
+        f.Doc.Add(new Paragraph("body"));
+        f.Doc.SetFooter("foot", new TextStyle { FontRef = f.Sans, FallbackFonts = [foreign] });
+
+        var e = Assert.Throws<ArgumentException>(() => Save(f.Doc));
+        Assert.Equal("FallbackFonts", e.ParamName);
+        Assert.Contains("the footer band", e.Message, StringComparison.Ordinal);
+
+        f.Doc.SetFooter("foot");
+        Assert.NotEmpty(ShowLines(Save(f.Doc)));
+    }
+
     [Theory]
     [InlineData(0xF0000)]
     [InlineData(0x10FFFD)]
