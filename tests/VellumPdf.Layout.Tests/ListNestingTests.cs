@@ -955,9 +955,34 @@ public sealed class ListNestingTests
 
         Save(doc);
 
+        // The walk refuses the colour, so the reason is the style. A walk that let it through would
+        // leave the build to find an entry that cannot be laid out, and the reason would be a page.
         var report = Assert.Single(doc.Diagnostics);
         Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
         Assert.Equal(1, report.Count);
+        Assert.Contains("style cannot be laid out", report.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("fits no page", report.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemsAWalkSkips_doNotUseUpTheNumberItTakes()
+    {
+        // 60,000 children with a size that is not a number, then 90,000 good ones: the walk takes
+        // all of the good ones, because the cap is on the items taken.
+        var faulty = new TextStyle { FontRef = Standard14.Helvetica, FontSize = double.NaN };
+        var parent = new ListItem("parent");
+        for (var i = 0; i < 60_000; i++) parent.AddChild(new ListItem("f", faulty));
+        for (var i = 0; i < 90_000; i++) parent.AddChild(new ListItem("g", Nine));
+        var top = new ListItem("top").AddChild(new ListItem("S").AddChild(parent));
+        var walk = new ListItemWalk(Indent, 1000, null);
+
+        walk.Begin(top, Nine);
+        while (walk.Next(out var node)) walk.Accept(node);
+
+        // The parent itself is at level 3.
+        Assert.Equal(90_001, walk.Drawn);
+        Assert.Equal(60_000, walk.Skipped);
+        Assert.False(walk.HitCap);
     }
 
     // ── A cut of a long word at its places (#594) ────────────────────────────
