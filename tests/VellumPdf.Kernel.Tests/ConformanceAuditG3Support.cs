@@ -259,32 +259,32 @@ internal static class ConformanceAuditG3Support
                                 double.Parse(op.Operands[5], CultureInfo.InvariantCulture));
                             break;
                         case "BMC" or "BDC":
-                        {
-                            var tag = op.Operands[0][1..];
-                            var props = "";
-                            int? mcid = null;
-                            if (op.Name == "BDC")
                             {
-                                props = string.Join(' ', op.Operands.Skip(1));
-                                var at = op.Operands.IndexOf("/MCID");
-                                if (at >= 0)
-                                    mcid = int.Parse(op.Operands[at + 1], CultureInfo.InvariantCulture);
-                            }
+                                var tag = op.Operands[0][1..];
+                                var props = "";
+                                int? mcid = null;
+                                if (op.Name == "BDC")
+                                {
+                                    props = string.Join(' ', op.Operands.Skip(1));
+                                    var at = op.Operands.IndexOf("/MCID");
+                                    if (at >= 0)
+                                        mcid = int.Parse(op.Operands[at + 1], CultureInfo.InvariantCulture);
+                                }
 
-                            var seq = new Seq
-                            {
-                                Page = page,
-                                Tag = tag,
-                                IsBdc = op.Name == "BDC",
-                                Properties = props,
-                                Mcid = mcid,
-                                Depth = open.Count,
-                                Parent = open.Count > 0 ? open.Peek().Seq : null,
-                            };
-                            sequences.Add(seq);
-                            open.Push((seq, inText));
-                            break;
-                        }
+                                var seq = new Seq
+                                {
+                                    Page = page,
+                                    Tag = tag,
+                                    IsBdc = op.Name == "BDC",
+                                    Properties = props,
+                                    Mcid = mcid,
+                                    Depth = open.Count,
+                                    Parent = open.Count > 0 ? open.Peek().Seq : null,
+                                };
+                                sequences.Add(seq);
+                                open.Push((seq, inText));
+                                break;
+                            }
 
                         case "EMC":
                             if (open.Count == 0)

@@ -321,7 +321,7 @@ public sealed partial class ConformanceAuditG3Tests
     // ── ISO/TS 32005 Table 5: which element holds which ─────────────────────────────────────────
 
     // Table 5 children, read from ISO/TS 32005:2023 in pdftotext's layout mode and again in its plain
-    // mode, keeping what agrees. Div takes the containment of its parent (ISO 32000-2, 14.8.4.3). H1 to
+    // mode, keeping what agrees. Div takes the containment of its parent (ISO 32000-2, 14.8.4.4, Table 365). H1 to
     // H6 are Hn. A leaf element holds content items directly (Hn, P and Lbl list them).
     private static readonly Dictionary<string, string[]> Table5 = new()
     {

@@ -246,7 +246,8 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a chain of 20,000 grouping elements with a paragraph every 150 levels, content on
         // two pages and an artifact alone on a third. The tree saves with no depth bound (#645), and reads
         // back through a walk with no recursion.
-        Assert.True(leaves > 100, $"{leaves} leaves");
+        // Every third level is an LBody, and every 50th of those holds a paragraph: 134 of the 6,666.
+        Assert.Equal(134, leaves);
         Assert.Equal(DeepLevels, structure.All.Max(e => e.Depth));
         Assert.Equal(leaves, Leaves(structure).Count);
         Assert.Equal(DeepLevels + leaves + 1, structure.All.Count);

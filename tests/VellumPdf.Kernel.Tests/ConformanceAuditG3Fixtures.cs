@@ -173,7 +173,8 @@ internal static class G3Fixtures
 
         doc.Add(new Heading([new TextRun("Chapter one", Plain())]) { Level = 0 });
         doc.Add(new Heading([new TextRun("A heading with ", Plain()), new TextRun("bold", Strong()),
-            new TextRun(" and a link", ToUri())]) { Level = 1 });
+            new TextRun(" and a link", ToUri())])
+        { Level = 1 });
         var list = new ListElement { DefaultStyle = Plain() };
         list.Add(new ListItem([new TextRun("Item with ", Plain()), new TextRun("bold", Strong()),
             new TextRun(" and a link", ToUri())]));

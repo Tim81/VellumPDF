@@ -96,6 +96,73 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(2, scan.Sequences.Count(s => s.Artifact && s.Ops.SequenceEqual(["f", "f"])));
     }
 
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void Iso14289_1_7_2_AnEmptyParagraphOrHeadingWritesAnEmptyElementWithAMarkedContentSequence(
+        PdfConformance claim)
+    {
+        using var pdf = new Pdf(G3Fixtures.File("empties", claim));
+        var (scan, structure) = Read(pdf);
+
+        // The construct: a paragraph and a heading of the empty string, then a paragraph of one letter.
+        var leaves = Leaves(structure);
+        Assert.Equal(["P", "H1", "P"], leaves.Select(e => e.Type));
+        Assert.Equal(["", "", "x"], leaves.Select(e => TextOfElem(pdf, scan, e)));
+
+        // A pin of the output, not a clause: the first two sequences paint nothing, so a P and an H1 stand
+        // for no content (the shape of #589 for an empty cell). 14.6.3 allows an empty marked-content
+        // sequence and no shall of ISO 14289-1 or ISO 19005-2 forbids the elements, so veraPDF passes.
+        var sequences = scan.Sequences.Where(s => !s.Artifact).ToList();
+        Assert.Equal([0, 0, 1], sequences.Select(s => s.Ops.Count));
+    }
+
+    [Fact(Skip = "Gap, filed from this audit (class of #589): an empty paragraph, heading or note-block paragraph " +
+        "is written as an empty P or Hn with a marked-content sequence that paints nothing; a heading that is " +
+        "empty is a heading a reader can land on and hear nothing.")]
+    public void Iso14289_1_7_2_AnEmptyParagraphOrHeadingWritesNoStructureElement()
+    {
+        using var pdf = new Pdf(G3Fixtures.File("empties", PdfConformance.PdfUA1));
+        var (scan, structure) = Read(pdf);
+        Assert.All(Leaves(structure), e => Assert.NotEqual("", TextOfElem(pdf, scan, e)));
+        Assert.DoesNotContain(scan.Sequences, s => !s.Artifact && s.Ops.Count == 0);
+    }
+
+    private static readonly string[] WrappingFixtures = ["split-heading", "split-list", "split-note"];
+
+    /// <summary>The text of every tagged sequence of a wrapping fixture that holds the words of its filler, joined.</summary>
+    private static List<string> WordsText(string name)
+    {
+        using var pdf = new Pdf(G3Fixtures.File(name, PdfConformance.PdfUA1));
+        var (scan, _) = Read(pdf);
+        return [.. scan.Sequences.Where(s => !s.Artifact).Select(s => Text(pdf, s)).Where(t => t.Contains("word1"))];
+    }
+
+    [Fact]
+    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphJoinsTheNextLineWithoutASpace()
+    {
+        // The construct: a heading, a list item and a note-block paragraph of words "wordN" that wrap over lines.
+        foreach (var name in WrappingFixtures)
+        {
+            var texts = WordsText(name);
+            Assert.NotEmpty(texts);
+
+            // The pin of #588: the last show string of each wrapped line has no trailing space, so the
+            // words of two lines read as one, which 14.8.2.5 and ISO 19005-2 6.7.3.2 do not allow.
+            Assert.Contains(texts, t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
+        }
+    }
+
+    [Fact(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, in a " +
+        "heading, a list item and a note-block paragraph as in a paragraph.")]
+    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString()
+    {
+        foreach (var name in WrappingFixtures)
+        {
+            Assert.DoesNotContain(WordsText(name),
+                t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
+        }
+    }
+
     // ── Heading and ListItem from runs: one element and one sequence (#654, #367) ───────────────────
 
     [Theory]
