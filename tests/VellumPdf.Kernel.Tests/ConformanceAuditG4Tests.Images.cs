@@ -865,7 +865,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal([0x80, 0x00], codestream[6..8]);
     }
 
-    [Fact(Skip = "Gap G4-03: JpxImageLoader reads no Rsiz, so a codestream that uses Part 2 extensions is wrapped and " +
+    [Fact(Skip = "Gap #770: JpxImageLoader reads no Rsiz, so a codestream that uses Part 2 extensions is wrapped and " +
         "written. ISO 32000-1 and -2, 7.4.9: data used in PDF image XObjects shall be limited to the JPX baseline set of " +
         "features.")]
     public void Iso32000_2_7_4_9_AJpxCodestreamOutsideTheBaselineFeatureSetIsRefused()
