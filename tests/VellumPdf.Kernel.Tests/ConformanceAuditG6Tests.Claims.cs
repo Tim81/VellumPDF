@@ -100,7 +100,21 @@ public sealed partial class ConformanceAuditG6Tests
     [InlineData(PdfConformance.PdfUA1)]
     public void Iso19005_2_6_2_11_7_2_AFormFileHasAToUnicodeMapForTheFontsItDrawsWith(PdfConformance claim)
     {
-        var failed = Failed(claim, FileBytes(claim, Kind.CheckOn));
+        byte[] bytes;
+        try
+        {
+            bytes = FileBytes(claim, Kind.CheckOn);
+        }
+        catch (InvalidOperationException)
+        {
+            return; // a refusal meets the clause
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        var failed = Failed(claim, bytes);
         Assert.DoesNotContain(failed, f => f is "6.2.11.7.2-1" or "7.21.7-1");
     }
 

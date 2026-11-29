@@ -393,11 +393,38 @@ public sealed partial class ConformanceAuditG6Tests
     [Fact(Skip = "Gap #772: a partial field name holding a period is written (ISO 32000-1, 12.7.3.2: a partial name shall not contain a PERIOD).")]
     public void Iso32000_1_12_7_3_2_APartialFieldNameHasNoPeriod()
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "a.b", Box(700), "v"));
-        if (p is null)
-            return; // a refusal meets the clause
+        var failures = new List<string>();
+        foreach (var kind in new[] { "text", "check", "choice", "push", "radio" })
+        {
+            var p = SaveOrRefusal((d, page) =>
+            {
+                switch (kind)
+                {
+                    case "text":
+                        d.AddTextField(page, "a.b", Box(700), "v");
+                        break;
+                    case "check":
+                        d.AddCheckBox(page, "a.b", Box(700));
+                        break;
+                    case "choice":
+                        d.AddChoiceField(page, "a.b", Box(700), ["x"], "x");
+                        break;
+                    case "push":
+                        d.AddPushButton(page, "a.b", Box(700), "Go");
+                        break;
+                    default:
+                        d.AddRadioButtonGroup("a.b", [new RadioOption(page, Box(700), "A")], "A");
+                        break;
+                }
+            });
+            if (p is null)
+                continue; // a refusal meets the clause
 
-        Assert.DoesNotContain('.', Decode(Assert.IsType<Scan.PStr>(p.Widgets().Single().Dict!["T"])));
+            if (p.RootFields().Any(f => Decode(Assert.IsType<Scan.PStr>(f.Dict!["T"])).Contains('.')))
+                failures.Add(kind);
+        }
+
+        Assert.Empty(failures);
     }
 
     [Fact]
