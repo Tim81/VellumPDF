@@ -499,7 +499,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.ThrowsAny<Exception>(() => Save(doc));
     }
 
-    [Fact(Skip = "Gap, filed from this audit: Preformatted has no Language member, so its text cannot be declared " +
+    [Fact(Skip = "Gap #759: Preformatted has no Language member, so its text cannot be declared " +
         "to be in another language than the document's (ISO 14289-1 7.2, ISO 19005-2 6.7.4).")]
     public void Iso14289_1_7_2_APreformattedBlockCanDeclareItsLanguage()
     {

@@ -116,7 +116,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal([0, 0, 1], sequences.Select(s => s.Ops.Count));
     }
 
-    [Fact(Skip = "Gap, filed from this audit (class of #589): an empty paragraph, heading or note-block paragraph " +
+    [Fact(Skip = "Gap #760 (class of #589): an empty paragraph, heading or note-block paragraph " +
         "is written as an empty P or Hn with a marked-content sequence that paints nothing; a heading that is " +
         "empty is a heading a reader can land on and hear nothing.")]
     public void Iso14289_1_7_2_AnEmptyParagraphOrHeadingWritesNoStructureElement()
