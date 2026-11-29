@@ -78,7 +78,10 @@ internal sealed class NavigationPlan
     {
         var plan = new NavigationPlan
         {
-            _underUa = conformance == PdfConformance.PdfUA1, _deepDrawn = deepDrawn, _claim = conformance, _pdf = pdf,
+            _underUa = conformance == PdfConformance.PdfUA1,
+            _deepDrawn = deepDrawn,
+            _claim = conformance,
+            _pdf = pdf,
         };
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
