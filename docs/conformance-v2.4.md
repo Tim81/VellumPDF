@@ -212,7 +212,7 @@ fixture runs veraPDF 2a only, the no-claim tagged file runs qpdf only, and the h
 oracle (the first-heading pin runs veraPDF UA-1 on its own file). pdftotext and `pdfinfo -struct-text` read the text
 back for the bands.
 
-68 rows: 34 compliant, 18 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
+68 rows: 33 compliant, 19 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
 for one construct is counted as a gap. Four gaps have issues
 from this audit (#759, #760, #766, and #767, which splits #474); the others cite the issue that already tracks them.
 Behaviour that no clause requires
@@ -284,7 +284,7 @@ logo and a rule (#735). TBL stands for both table features, and "all" for every 
 | ISO 14289-1 7.10; Matterhorn 20-001 to 20-003 | An optional content configuration has a Name and no AS | all | not applicable: `git grep -n OCProperties HEAD -- src/VellumPdf.Kernel src/VellumPdf.Layout src/VellumPdf.Barcodes src/VellumPdf.Signing` finds nothing, so no optional content is written | none |
 | ISO 32000-1 14.8.2.2.3 | A hyphen added at a line end is a soft hyphen, distinct from a hard hyphen | all | not applicable: Layout has no hyphenation (`git grep -n -i 'hyphen' HEAD -- src/VellumPdf.Layout` finds 24 lines: two README lines that list it as planned, and XML docs and comments about breaking after a hyphen already in the text, which say no hyphen is added at a break) | none |
 | ISO 14289-1 7.5; veraPDF 7.2-15 | Table cells do not intersect | TBL-H, TBL-R | compliant: veraPDF passes every table fixture (no span is written in them) | `Iso19005_2_6_7_AndIso14289_1_7_VeraPdfAndQpdfAcceptEveryFixtureExceptTheLinksOfPdfUa1` |
-| Matterhorn 1.1, Checkpoint 06 | Metadata (XMP, dc:title) is present | all | compliant by reference: the metadata rows (dc:title, XMP) are judged in G5 | none |
+| Matterhorn 1.1, Checkpoint 06 | Metadata (XMP, dc:title) is present | all | gap #748 by reference: judged in G5, where a dc:title is written when the caller sets a title, and a claim saved without one carries none (#748) | none |
 | Matterhorn 1.1, 01-001, 01-002 | A person judges that no artifact is real content and no real content is an artifact | BAND, ZONE, NOTE, PRE, TBL | human-only: 01-001, 01-002; evidence: the bands, the logo, the note-block box, the wrap marker and the borders are the artifacts, and every paragraph, heading, label, cell and Preformatted piece is tagged | `Iso14289_1_7_1_ABandItsRuleAndItsLogoAreOneArtifactOutsideTheStructureTree` |
 | Matterhorn 1.1, 01-006, 09-002, 09-003 | A person judges that each structure type and its nesting are semantically appropriate | all | human-only: 01-006, 09-002, 09-003; evidence: the Div of a note block, the H1 and H2 of the headings, the L of a bulleted list, the Table of the all-header table and the P of a code block (#663) | `IsoTS32005_7_2_EveryParentAndChildPairWrittenIsInTable5ExceptALabelHoldingAP` |
 | Matterhorn 1.1, 09-001 | A person judges that the tags are in logical reading order | all | human-only: 09-001; evidence: tree order equals content order equals top to bottom of one column, in the order test | `Iso14289_1_7_2_TheStructureOrderIsTheContentOrderAndItRunsDownThePage` |
@@ -343,14 +343,12 @@ Not done in this audit:
   descend into them; no fixture here writes one.
 - A table that splits was not probed for BBox (#587 states its own open point for a multi-page table).
 - Figures (images, charts, barcodes) and their alternative text (#583) belong to G4; the logo of a band is the only
-  image
-  in these fixtures and is an artifact.
+  image in these fixtures and is an artifact.
 - A link in a band, a note-block paragraph or a list marker was not run (G1 holds the link rows).
 - No screen reader or viewer was run: the order, the Scope and the artifact tests read the file, and a person is needed
   for the human-only rows.
 - ISO 19005-2 6.7.5 to 6.7.8 (Alt, Contents, ActualText, E) are shoulds that none of these constructs writes, so they
-  have
-  no row except the link row for 6.7.6.
+  have no row except the link row for 6.7.6.
 
 ISO 19005-2 rows that need the maintainer's NEN check before their test is acceptance (the notes record these as
 paraphrased or read in part): the exact exemption in 6.7.3.2 for a word followed by punctuation (the rows rest on the
