@@ -403,6 +403,7 @@ public sealed partial class ConformanceAuditG6Tests
     [Fact]
     public void Iso32000_1_12_7_4_2_4_PinsTodayARadioValueThatNamesNoButtonIsWrittenAndNoButtonIsOn()
     {
+        // No skipped test follows: 2.x documents the input as one not to pass and 3.0 refuses it (#783, #484), so the output does not change.
         var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
             "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "Z"));
 
@@ -413,21 +414,6 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("Z", Assert.IsType<Scan.PName>(group["V"]).Text);
         Assert.All(kids, k => Assert.Equal("Off", Assert.IsType<Scan.PName>(k["AS"]).Text));
         Assert.All(kids, k => Assert.DoesNotContain("Z", p.Dict(p.Dict(k["AP"])["N"]).Entries.Select(e => e.Key)));
-    }
-
-    [Fact(Skip = "Gap #773: a radio group whose selected export value names no button is written with V naming a state no button has (ISO 32000-1, 12.7.4.2.4: the parent's V corresponds to the on state of the child that is on).")]
-    public void Iso32000_1_12_7_4_2_4_ARadioValueNamesTheButtonThatIsOn()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "Z"));
-        if (p is null)
-            return;
-
-        var group = p.FieldNamed("rg").Dict!;
-        var v = Assert.IsType<Scan.PName>(group["V"]).Text;
-        var states = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => Assert.IsType<Scan.PName>(p.Get(r.Number).Dict!["AS"]).Text).ToList();
-        // V is Off with every button off, or names the one button that is on.
-        Assert.True(v == "Off" ? states.All(s => s == "Off") : states.Count(s => s == v) == 1, $"V /{v}, AS {string.Join(",", states)}");
     }
 
     [Fact]
