@@ -72,15 +72,26 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Contains("6.2.11.4.1-1", Failed(claim, FileBytes(claim, kind)));
     }
 
-    [Theory(Skip = "Gap #671: the field's /DR font and every appearance use the unembedded Helvetica (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
+    [Theory(Skip = "Gap #671: the field's /DR font and every appearance use the unembedded Helvetica or ZapfDingbats (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
     [MemberData(nameof(OracleClaimData))]
     public void Iso19005_2_6_2_11_4_1_AFormFieldUsesAnEmbeddedFontOrTheSaveRefusesIt(PdfConformance claim)
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), claim);
-        if (p is null)
+        // One file holds every kind, so the Helvetica path and the ZapfDingbats path are both checked, on the bytes saved here.
+        byte[] bytes;
+        try
+        {
+            bytes = Save(FormDocument(claim, AllKinds));
+        }
+        catch (ArgumentException)
+        {
             return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
 
-        Assert.DoesNotContain(Failed(claim, FileBytes(claim, Kind.Text)), f => f is "6.2.11.4.1-1" or "7.21.4.1-1");
+        Assert.DoesNotContain(Failed(claim, bytes), f => f is "6.2.11.4.1-1" or "7.21.4.1-1");
     }
 
     [Theory(Skip = "Gap #671: the check box and radio button appearances use ZapfDingbats, which has no ToUnicode map and no embedded program (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7; veraPDF 6.2.11.7.2-1, 7.21.7-1); the font is the Standard 14 class of #711.")]
@@ -135,18 +146,33 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("S") == "Form");
     }
 
-    [Fact(Skip = "Gap #777: a form field under a PDF/UA-1 claim is written with no TU, no Contents and no structure element with an alternative description (ISO 14289-1, 7.18.1; veraPDF 7.18.1-3; Matterhorn 28-005).")]
+    /// <summary>The structure elements of type Form that hold an object reference to <paramref name="widget"/>, directly or in an array.</summary>
+    private static List<Scan.Obj> FormElementsHolding(Scan.Parsed p, Scan.Obj widget)
+    {
+        bool Refers(object? kid) => p.Resolve(kid) is Scan.PDict d && d.Name("Type") == "OBJR"
+            && d["Obj"] is Scan.PRef r && r.Number == widget.Number;
+        return [.. p.Objects.Where(o => o.Dict?.Name("S") == "Form" && o.Dict["K"] switch
+        {
+            List<object?> kids => kids.Any(Refers),
+            var k => Refers(k),
+        })];
+    }
+
+    [Fact(Skip = "Gap #777: a form field under a PDF/UA-1 claim is written with no TU and no structure element with an alternative description (ISO 14289-1, 7.18.1; veraPDF 7.18.1-3; Matterhorn 28-005).")]
     public void Iso14289_1_7_18_1_AFormFieldHasAnAlternativeDescription()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
         if (p is null)
             return;
 
-        var w = p.Widgets().Single().Dict!;
-        Assert.True(w.Has("TU") || w.Has("Contents"), "no TU and no Contents");
+        // 28-005 and veraPDF 7.18.1-3: a TU, or an Alt on the enclosing structure element (a Contents entry is not enough).
+        var widget = p.Widgets().Single();
+        var hasTu = widget.Dict!["TU"] is Scan.PStr { Bytes.Length: > 0 };
+        var hasAlt = FormElementsHolding(p, widget).Any(e => e.Dict!["Alt"] is Scan.PStr { Bytes.Length: > 0 });
+        Assert.True(hasTu || hasAlt, "no TU, and no Form element with an Alt holds the widget");
     }
 
-    [Fact(Skip = "Gap #777: a widget under a PDF/UA-1 claim is in no structure element: it has no StructParent and no Form element holds an object reference to it (ISO 14289-1, 7.18.4; veraPDF 7.18.4-1; Matterhorn 28-010).")]
+    [Fact(Skip = "Gap #777: a widget under a PDF/UA-1 claim is in no structure element: it has no StructParent and no Form element holds an object reference to it (ISO 14289-1, 7.18.1, 7.18.3 and 7.18.4; veraPDF 7.18.4-1; Matterhorn 28-010).")]
     public void Iso14289_1_7_18_4_AWidgetIsNestedInAFormElementThatHoldsOneObjectReference()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
@@ -155,22 +181,31 @@ public sealed partial class ConformanceAuditG6Tests
 
         var widget = p.Widgets().Single();
         Assert.True(widget.Dict!.Has("StructParent"), "the widget has no StructParent");
-        var objr = Assert.Single(p.Objects, o => o.Dict?.Name("Type") == "OBJR");
-        Assert.Equal(widget.Number, Assert.IsType<Scan.PRef>(objr.Dict!["Obj"]).Number);
-        var form = Assert.Single(p.Objects, o => o.Dict?.Name("S") == "Form");
-        Assert.Equal("OBJR", p.Dict(form.Dict!["K"]).Name("Type"));
+        Assert.NotEmpty(FormElementsHolding(p, widget));
+    }
+
+    [Fact(Skip = "Gap #777: a widget under PDF/A-2a is in no structure element, so its position in the page content order cannot be determined from the logical structure (ISO 32000-1, 14.8.2.3.2; 14.8.4.5, Table 340: a widget is a Form element); the maintainer's reading of ISO 19005-2 6.7 decides it.")]
+    public void Iso32000_1_14_8_2_3_2_AWidgetIsInTheLogicalStructureUnderPdfA2a()
+    {
+        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfA2a);
+        if (p is null)
+            return;
+
+        var widget = p.Widgets().Single();
+        Assert.True(widget.Dict!.Has("StructParent"), "the widget has no StructParent");
+        Assert.NotEmpty(FormElementsHolding(p, widget));
     }
 
     [Fact]
-    public void Iso32000_1_14_8_4_4_3_PinsTodayAWidgetIsNotInTheStructureTreeUnderPdfA2a()
+    public void Iso32000_1_14_8_2_3_2_PinsTodayAWidgetIsNotInTheStructureTreeUnderPdfA2a()
     {
         var p = Parsed(PdfConformance.PdfA2a, AllKinds);
 
         // The construct: a level A file with a structure tree and eight widgets.
         Assert.True(p.Catalog.Has("StructTreeRoot"));
         Assert.Equal(8, p.Widgets().Count);
-        // 14.8.2.3.1 treats an annotation as page content only when it is in the logical structure, and 14.7.4.4
-        // asks for a StructParent only on an annotation that is a structural content item. Here none is.
+        // 14.8.2.3.2: the position of an annotation in the content order is determined from the logical structure, and
+        // 14.7.4.4 asks for a StructParent on an annotation that is a structural content item. Here none is.
         Assert.All(p.Widgets(), w => Assert.False(w.Dict!.Has("StructParent")));
         Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("Type") == "OBJR");
         // veraPDF 2a has no rule for it: the only structure-related failures of the file are none.
@@ -220,6 +255,9 @@ public sealed partial class ConformanceAuditG6Tests
         var range = p.Nums(p.Dict(field.Dict!["V"])["ByteRange"]);
         Assert.Equal(0, range[0]);
         Assert.Equal(p.Bytes.Length, range[2] + range[3]);
+        // The gap is exactly the Contents string: it opens with < and closes with >.
+        Assert.Equal((byte)'<', p.Bytes[(int)range[1]]);
+        Assert.Equal((byte)'>', p.Bytes[(int)range[2] - 1]);
     }
 
     [Theory]
@@ -335,10 +373,11 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: the appearances set DeviceGray and DeviceRGB colours, and use only these operators of ISO 32000-1.
         var used = p.Widgets().SelectMany(w => NormalAppearances(p, w.Dict!).Values).SelectMany(Operators).ToHashSet();
-        Assert.Superset(new HashSet<string> { "g", "rg", "RG" }, new HashSet<string>(used.Intersect(["g", "rg", "RG"])));
         string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "f", "S", "w", "BMC", "EMC"];
         Assert.Empty(used.Except(allowed));
         Assert.Contains("rg", used);
+        Assert.Contains("RG", used);
+        Assert.Contains("g", used);
 
         // 6.2.4.3: the file has an output intent with an ICC profile, and veraPDF reports no 6.2.2, 6.2.4 or 6.2.9 rule.
         var intent = p.Dict(p.Arr(p.Catalog["OutputIntents"])[0]);

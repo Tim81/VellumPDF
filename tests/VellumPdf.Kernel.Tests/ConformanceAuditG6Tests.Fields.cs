@@ -108,6 +108,9 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: the key is written, as the boolean false.
         Assert.False(Assert.IsType<bool>(p.AcroForm()["NeedAppearances"]));
+        // Without a claim the file is PDF 2.0, where Table 224 deprecates the key: it is written as false, which PDF/A-2 needs.
+        // Absent would meet both (a "should"), and the row records it.
+        Assert.StartsWith(claim == PdfConformance.None ? "%PDF-2.0" : "%PDF-1.7", p.Header, StringComparison.Ordinal);
 
         // 32000-2 12.7.3: a writer that has not given every visible widget an appearance shall write true. Here every
         // widget has an AP with an N, so false is the value the clause allows; ISO 19005-2 6.4.1 needs false or absent.
@@ -159,8 +162,12 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("ZapfDingbats", p.Dict(fonts["ZaDb"]).Name("BaseFont"));
 
         // Every font name a DA selects is in DR (12.7.3.3), and so is every font the appearance streams select.
-        var daStrings = new List<byte[]> { Assert.IsType<Scan.PStr>(acro["DA"]).Bytes };
-        daStrings.AddRange(p.Widgets().Select(w => w.Dict!["DA"]).OfType<Scan.PStr>().Select(s => s.Bytes));
+        var daStrings = new List<byte[]>();
+        // Every field dictionary's DA, a radio group's (on the parent, which is not a widget) included.
+        daStrings.AddRange(p.Objects.Select(o => o.Dict?["DA"]).OfType<Scan.PStr>().Select(s => s.Bytes));
+        // The text field's, the two choice fields' and the radio parent's, then the form's own.
+        Assert.Equal(4, daStrings.Count);
+        daStrings.Add(Assert.IsType<Scan.PStr>(acro["DA"]).Bytes);
         foreach (var da in daStrings)
         {
             var font = Encoding.Latin1.GetString(da).Split(' ')[0].TrimStart('/');
@@ -464,17 +471,22 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("a\nb", Decode(Assert.IsType<Scan.PStr>(w["V"])));
     }
 
-    [Fact(Skip = "Gap #774: a text field whose Multiline flag is clear is written with a line break in its value (ISO 32000-1, Table 228: if Multiline is clear the text shall be restricted to a single line).")]
+    [Fact(Skip = "Gap #774: a text field whose Multiline flag is clear is written with a line break in its value (ISO 32000-1, Table 228: if Multiline is clear the text shall be restricted to a single line, and 12.7.4.3: a conforming file shall obey the usage guidelines in Table 228). The test names LF, VT, FF, CR, NEL, LS and PS.")]
     public void Iso32000_1_12_7_4_3_ASingleLineFieldHoldsNoLineBreak()
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a\nb"));
-        if (p is null)
-            return;
+        var failures = new List<string>();
+        foreach (var c in new[] { '\n', '\u000B', '\u000C', '\r', '\u0085', '\u2028', '\u2029' })
+        {
+            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a" + c + "b"));
+            if (p is null)
+                continue;
+            var w = p.Widgets().Single().Dict!;
+            var multiline = (long.Parse(Assert.IsType<Scan.PNum>(w["Ff"]).Raw) & (1 << 12)) != 0;
+            if (!multiline && Decode(Assert.IsType<Scan.PStr>(w["V"])).Contains(c))
+                failures.Add($"U+{(int)c:X4}");
+        }
 
-        var w = p.Widgets().Single().Dict!;
-        var multiline = (long.Parse(Assert.IsType<Scan.PNum>(w["Ff"]).Raw) & (1 << 12)) != 0;
-        var value = Decode(Assert.IsType<Scan.PStr>(w["V"]));
-        Assert.True(multiline || value.IndexOfAny(['\n', '\r']) < 0, "a line break in a single-line field");
+        Assert.Empty(failures);
     }
 
     [Fact]

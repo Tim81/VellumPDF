@@ -47,7 +47,17 @@ public sealed partial class ConformanceAuditG6Tests
     };
 
     private static string WinAnsiDecode(byte[] bytes) =>
-        string.Concat(bytes.Select(b => b is >= 0x80 and <= 0x9F ? WinAnsiC1.GetValueOrDefault(b, '�') : (char)b));
+        string.Concat(bytes.Select(WinAnsiChar));
+
+    // ISO 32000-1 Annex D.2, note 3: in WinAnsiEncoding all unused codes above octal 40 map to the bullet, and a code
+    // below octal 40 has no character, which U+FFFD stands for here.
+    private static char WinAnsiChar(byte b) => b switch
+    {
+        < 0x20 => '\uFFFD',
+        0x7F => '\u2022',
+        >= 0x80 and <= 0x9F => WinAnsiC1.GetValueOrDefault(b, '\u2022'),
+        _ => (char)b,
+    };
 
     private static Scan.Parsed TwoPageFile(PdfConformance claim)
     {
@@ -337,16 +347,40 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("a€b•c", WinAnsiDecode(shown));
     }
 
-    [Fact(Skip = "Gap #648: a value with a character from U+0080 to U+009F is drawn as the WinAnsi glyph of the same byte, so the appearance and /V differ (ISO 32000-1, 12.7.1: the appearance shall be consistent with the current value).")]
+    [Fact]
+    public void Iso32000_1_12_7_1_PinsTodayAC0ControlAndDelInTheValueAreDrawnAsNothingThatReadsAsTheCharacter()
+    {
+        // U+0001 and U+0009 are written as their byte in /V (PDFDocEncoding) and in the appearance; U+001F and U+007F take
+        // the UTF-16BE form in /V and the byte in the appearance. WinAnsiEncoding has no character for a code below
+        // octal 40 and draws the bullet for 0x7F.
+        foreach (var (input, byteShown, decoded) in new[] { ('\u0001', (byte)1, '\uFFFD'), ('\u0009', (byte)9, '\uFFFD'), ('\u001F', (byte)0x1F, '\uFFFD'), ('\u007F', (byte)0x7F, '\u2022') })
+        {
+            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a" + input + "b"));
+            Assert.NotNull(p);
+            var w = p.Widgets().Single().Dict!;
+            Assert.Equal("a" + input + "b", Decode(Assert.IsType<Scan.PStr>(w["V"])));
+            var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
+            Assert.Equal([(byte)'a', byteShown, (byte)'b'], shown);
+            Assert.Equal("a" + decoded + "b", WinAnsiDecode(shown));
+        }
+    }
+
+    [Fact(Skip = "Gap #782: a value or caption with a C0 control, DEL or a C1 control is written with the byte WinAnsiEncoding draws as nothing or as another character (a bullet for DEL, the euro sign for U+0080), so the appearance differs from /V (ISO 32000-1, 12.7.1: the appearance shall be consistent with the current value).")]
     public void Iso32000_1_12_7_1_TheAppearanceOfAControlCharacterValueIsConsistentWithTheValue()
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a\u0080b\u0095c"));
-        if (p is null)
-            return;
+        var failures = new List<string>();
+        foreach (var c in new[] { '\u0001', '\u0009', '\u001F', '\u007F', '\u0080', '\u0095', '\u009F' })
+        {
+            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a" + c + "b"));
+            if (p is null)
+                continue; // a refusal meets the clause
+            var w = p.Widgets().Single().Dict!;
+            var shown = WinAnsiDecode(Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value)));
+            if (shown != Decode(Assert.IsType<Scan.PStr>(w["V"])))
+                failures.Add($"U+{(int)c:X4} drawn as U+{(int)shown[1]:X4}");
+        }
 
-        var w = p.Widgets().Single().Dict!;
-        var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
-        Assert.Equal(Decode(Assert.IsType<Scan.PStr>(w["V"])), WinAnsiDecode(shown));
+        Assert.Empty(failures);
     }
 
     [Theory]
@@ -418,6 +452,50 @@ public sealed partial class ConformanceAuditG6Tests
         var tokens = Content(stream);
         var td = tokens.FindIndex(t => t is Scan.PKeyword { Text: "Td" });
         Assert.Equal(2, Num(tokens[td - 2]));
+    }
+
+    [Fact(Skip = "Gap #780: a rectangle given with its corners reversed is written with a BBox of negative width and height and the appearance content at positive coordinates, outside it, so the appearance is clipped away (ISO 32000-1, 7.9.5 allows any two opposite corners; 12.7.3.3 sets the BBox from the rectangle's dimensions; 12.5.5 draws the appearance inside the rectangle).")]
+    public void Iso32000_1_12_7_3_3_TheAppearanceOfAFieldWithReversedCornersIsDrawnInsideItsBox()
+    {
+        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", new PdfRectangle(272, 720, 72, 700), "v"));
+        if (p is null)
+            return;
+
+        var stream = NormalAppearances(p, p.Widgets().Single().Dict!).Single().Value;
+        var box = p.Nums(stream.Dict!["BBox"]);
+        // The box has positive width and height from the origin, and the text is positioned inside it.
+        Assert.Equal([0, 0], box[..2]);
+        Assert.True(box[2] > 0 && box[3] > 0, "the BBox has a negative extent");
+        var tokens = Content(stream);
+        var td = tokens.FindIndex(t => t is Scan.PKeyword { Text: "Td" });
+        Assert.InRange(Num(tokens[td - 2]), 0, box[2]);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-12.0)]
+    public void Iso32000_2_9_3_1_PinsTodayAFontSizeAtOrBelowZeroIsWrittenAsGiven(double size)
+    {
+        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = size }));
+
+        Assert.NotNull(p);
+        var w = p.Widgets().Single().Dict!;
+        var expected = size == 0 ? "0" : "-12";
+        Assert.Equal($"/Helv {expected} Tf 0 g", Encoding.Latin1.GetString(Assert.IsType<Scan.PStr>(w["DA"]).Bytes));
+        Assert.Equal(size, Assert.Single(FontsSelected(NormalAppearances(p, w).Single().Value)).Size);
+    }
+
+    [Fact(Skip = "Gap #781: a form font size of 0 or below is written to the appearance as given, and ISO 32000-2, 9.3.1 (Table 103) says zero-size text marks no pixel and a negative size draws the text mirrored, so the appearance does not show the value (12.7.1).")]
+    public void Iso32000_2_9_3_1_ATextFieldAppearanceShowsTheValueAtAPositiveSize()
+    {
+        foreach (var size in new[] { 0.0, -12.0 })
+        {
+            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = size }));
+            if (p is null)
+                continue;
+            var stream = NormalAppearances(p, p.Widgets().Single().Dict!).Single().Value;
+            Assert.True(FontsSelected(stream).Single().Size > 0, $"size {size} reaches the Tf operand");
+        }
     }
 
     [Fact]
