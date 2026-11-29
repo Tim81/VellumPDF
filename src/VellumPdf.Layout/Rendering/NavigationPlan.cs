@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
@@ -35,6 +36,13 @@ internal sealed class NavigationPlan
     private List<(string Name, ElementSite Site)>? _uses;
     private bool _underUa;
 
+    // What the fallback-chain checks read: the claim and the document the chain's fonts must
+    // belong to, and the styles already checked, null until the first chained style so a document
+    // with none allocates nothing.
+    private PdfConformance _claim;
+    private PdfDocument? _pdf;
+    private HashSet<TextStyle>? _chainChecked;
+
     /// <summary>The page references the walk found, or null when the elements hold none.</summary>
     internal PageReferenceTable? References { get; private set; }
 
@@ -50,7 +58,7 @@ internal sealed class NavigationPlan
     /// anchor two elements hold, and for a labelled break no element follows.
     /// </summary>
     internal static NavigationPlan Build(IReadOnlyList<IRenderer> renderers) =>
-        Build(renderers, PdfConformance.None, null, null);
+        Build(renderers, PdfConformance.None, null, null, null);
 
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
@@ -60,9 +68,10 @@ internal sealed class NavigationPlan
     /// <paramref name="header"/> and <paramref name="footer"/>.
     /// </summary>
     internal static NavigationPlan Build(
-        IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer)
+        IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer,
+        PdfDocument? pdf = null)
     {
-        var plan = new NavigationPlan { _underUa = conformance == PdfConformance.PdfUA1 };
+        var plan = new NavigationPlan { _underUa = conformance == PdfConformance.PdfUA1, _claim = conformance, _pdf = pdf };
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
 
@@ -78,11 +87,11 @@ internal sealed class NavigationPlan
                     continue;
                 case ParagraphRenderer paragraph:
                     plan.Add(paragraph.Paragraph.Anchor, LayoutElementKind.Paragraph, i);
-                    plan.NoteRuns(paragraph.Paragraph.Runs, new ElementSite(LayoutElementKind.Paragraph, i));
+                    plan.NoteRuns(paragraph.Paragraph.Runs, new ElementSite(LayoutElementKind.Paragraph, i), FallbackTextRule.Paragraph);
                     break;
                 case HeadingRenderer heading:
                     plan.Add(heading.Element.Anchor, LayoutElementKind.Heading, i);
-                    plan.NoteRuns(heading.Element.BackingRuns, new ElementSite(LayoutElementKind.Heading, i));
+                    plan.NoteRuns(heading.Element.BackingRuns, new ElementSite(LayoutElementKind.Heading, i), FallbackTextRule.Paragraph);
                     break;
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
@@ -97,7 +106,7 @@ internal sealed class NavigationPlan
                     for (var item = 0; item < held.Count; item++)
                     {
                         plan.Add(held[item].Anchor, LayoutElementKind.NoteBlock, i, item);
-                        plan.NoteRuns(held[item].Runs, new ElementSite(LayoutElementKind.NoteBlock, i, item));
+                        plan.NoteRuns(held[item].Runs, new ElementSite(LayoutElementKind.NoteBlock, i, item), FallbackTextRule.Paragraph);
                     }
 
                     break;
@@ -123,6 +132,11 @@ internal sealed class NavigationPlan
         if (header is not null) plan.NoteStyle(header.Style, new ElementSite(LayoutElementKind.Header, 0));
         if (footer is not null) plan.NoteStyle(footer.Style, new ElementSite(LayoutElementKind.Footer, 0));
 
+        // A band's text is cut to the width and resolved per page, so only the style can be
+        // checked here; the text is checked as it is drawn.
+        if (header is not null) plan.NoteChain(header.Style, null, FallbackTextRule.Drawn, "the header band");
+        if (footer is not null) plan.NoteChain(footer.Style, null, FallbackTextRule.Drawn, "the footer band");
+
         plan.RefuseUnknownLinks();
         return plan;
     }
@@ -147,7 +161,8 @@ internal sealed class NavigationPlan
     [ThreadStatic]
     internal static int StylesRead;
 
-    private void NoteRuns(IReadOnlyList<TextRun>? runs, ElementSite site)
+    private void NoteRuns(
+        IReadOnlyList<TextRun>? runs, ElementSite site, FallbackTextRule rule, bool chain = true)
     {
         if (runs is null) return;
         for (var i = 0; i < runs.Count; i++)
@@ -157,7 +172,25 @@ internal sealed class NavigationPlan
             if (run is null || run.Style is null) continue;
             if (run.IsReference) NoteReference(run, site);
             else NoteStyle(run.Style, site);
+
+            // A page reference's label is not known yet; its style is checked, its text is
+            // checked as it is drawn.
+            if (chain && run.Style.HasChain)
+                NoteChain(run.Style, run.IsReference ? null : run.Text, rule, $"{site}, run {i}");
         }
+    }
+
+    /// <summary>
+    /// The fallback-chain checks for one style and, when given, the text drawn in it: the
+    /// document's own fonts, the primary font, and under a claim the characters. A style without a
+    /// chain returns at once, so a document without one reads nothing beyond the style.
+    /// </summary>
+    private void NoteChain(TextStyle? style, string? text, FallbackTextRule rule, string site)
+    {
+        if (style is null || !style.HasChain) return;
+        _chainChecked ??= new HashSet<TextStyle>(ReferenceEqualityComparer.Instance);
+        if (_chainChecked.Add(style)) FallbackChecks.CheckStyle(style, _pdf, _claim, site);
+        if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site);
     }
 
     private void NoteReference(TextRun run, ElementSite site)
@@ -183,6 +216,8 @@ internal sealed class NavigationPlan
     {
         var rows = table.Rows;
         NoteStyle(table.DefaultCellStyle, new ElementSite(LayoutElementKind.Table, index));
+        if (table.DefaultCellStyle is { HasChain: true })
+            NoteChain(table.DefaultCellStyle, null, FallbackTextRule.Cell, $"Table {index}, the table's default cell style");
         for (var r = 0; r < rows.Count; r++)
         {
             var cells = rows[r].Cells;
@@ -196,18 +231,41 @@ internal sealed class NavigationPlan
                 // nothing, and so is each run's.
                 StylesRead++;
                 NoteStyle(cell.Style, site);
-                if (cell.Runs is { } runs) NoteRuns(runs, site);
+                if (cell.Runs is { } runs)
+                {
+                    NoteRuns(runs, site, FallbackTextRule.Cell);
+                }
+                else
+                {
+                    // A string cell draws in its own style, else the table's, else the default.
+                    var style = cell.Style ?? table.DefaultCellStyle;
+                    if (style is { HasChain: true })
+                        NoteChain(style, cell.Content, FallbackTextRule.Cell, site.ToString());
+                }
             }
         }
     }
 
     // The style of an item is checked whatever its text. An item with a null text has no runs, and
     // is refused where its text is read, with its own exception.
-    private void NoteItem(ListItem item, ElementSite site)
+    //
+    // The fallback-chain checks read the first two levels only, the ones that are drawn: a
+    // style no item draws in would be refused for nothing, and a graph below them can be cyclic.
+    // They read the text and the marker only for an item whose resolved style holds a chain, so
+    // an item without one costs a style read.
+    private void NoteItem(ListItem item, ElementSite site, TextStyle? inherited, ListElement? list, int ordinal, bool nested)
     {
         NoteStyle(item.Style, site);
         if (item.HasNullText) return;
-        NoteRuns(item.OwnRuns, site);
+        NoteRuns(item.OwnRuns, site, FallbackTextRule.Paragraph, chain: list is not null);
+        if (list is null) return;
+
+        var resolved = item.Style ?? inherited ?? TextStyle.Default;
+        if (!resolved.HasChain) return;
+        if (item.OwnRuns is null)
+            NoteChain(resolved, item.Text, FallbackTextRule.Paragraph, site.ToString());
+        var marker = nested && list.Style == ListStyle.Unordered ? "◦" : list.FormatMarker(ordinal);
+        NoteChain(resolved, marker, FallbackTextRule.Paragraph, $"{site}, marker");
     }
 
     // A name that no element holds, or that only an item the layout never draws holds, is refused
@@ -235,18 +293,22 @@ internal sealed class NavigationPlan
         Add(list.Anchor, LayoutElementKind.List, index);
         var items = list.Items;
         NoteStyle(list.DefaultStyle, new ElementSite(LayoutElementKind.List, index));
+        if (list.DefaultStyle is { HasChain: true })
+            NoteChain(list.DefaultStyle, null, FallbackTextRule.Paragraph, $"List {index}, the list's default style");
+        var listStyle = list.DefaultStyle ?? TextStyle.Default;
         for (var item = 0; item < items.Count; item++)
         {
             var top = items[item];
             Add(top.Anchor, LayoutElementKind.List, index, item);
-            NoteItem(top, new ElementSite(LayoutElementKind.List, index, item));
+            NoteItem(top, new ElementSite(LayoutElementKind.List, index, item), listStyle, list, item + 1, nested: false);
             if (top.Children is not { } children) continue;
 
+            var itemStyle = top.Style ?? listStyle;
             for (var child = 0; child < children.Count; child++)
             {
                 var second = children[child];
                 Add(second.Anchor, LayoutElementKind.List, index, item, child);
-                NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child));
+                NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child), itemStyle, list, child + 1, nested: true);
                 if (second.Children is null) continue;
 
                 // Below the second level nothing is drawn, so these items matter only for the
@@ -261,7 +323,7 @@ internal sealed class NavigationPlan
                 {
                     var below = pending.Pop();
                     Add(below.Anchor, LayoutElementKind.List, index, item, child, deeper: true);
-                    NoteItem(below, new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true));
+                    NoteItem(below, new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true), null, null, 0, nested: true);
                     if (below.Children is null) continue;
                     foreach (var next in below.Children)
                         if (deep.Add(next)) pending.Push(next);

@@ -184,8 +184,47 @@ internal sealed class ListLayoutRun
     internal static bool CanDraw(ListLayoutRun? run, TextStyle style)
     {
         var font = style.FontRef;
-        if (font.IsEmbedded) return run is not null && run.CanDrawEmbedded(font.Embedded);
-        return run is null ? Enum.IsDefined(font.Standard14) : run.IsStandardDefined(font.Standard14);
+        var drawable = font.IsEmbedded
+            ? run is not null && run.CanDrawEmbedded(font.Embedded)
+            : run is null ? Enum.IsDefined(font.Standard14) : run.IsStandardDefined(font.Standard14);
+
+        // A fallback chain adds what the emitter refuses for it: an entry the saving document did
+        // not embed, a primary font it cannot extend, and under a claim a Standard 14 primary.
+        return drawable && (!style.HasChain || (run is not null && run.CanDrawChain(style)));
+    }
+
+    private bool CanDrawChain(TextStyle style)
+    {
+        try
+        {
+            FallbackChecks.CheckStyle(style, Pdf, Pdf.Conformance, "A list");
+            return true;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="text"/> drawn in <paramref name="style"/> passes the character
+    /// checks the emitter makes for a chain under the document's claim. True for a style with no
+    /// chain and for a document with no claim.
+    /// </summary>
+    internal static bool CanDrawText(ListLayoutRun? run, TextStyle style, string text)
+    {
+        if (!style.HasChain || run is null) return true;
+        var claim = run.Pdf.Conformance;
+        if (claim == VellumPdf.Document.PdfConformance.None) return true;
+        try
+        {
+            FallbackChecks.CheckText(style, text, 0, text.Length, FallbackTextRule.Paragraph, claim, "A list");
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     // How many times the document was asked whether an embedded font can be drawn, for a test to

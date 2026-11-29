@@ -1129,13 +1129,14 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private static bool CanDrawEntry(ListLayoutRun? run, TextStyle markerStyle, ListItem item)
     {
         if (!ListLayoutRun.CanDraw(run, markerStyle)) return false;
-        if (item.OwnRuns is not { } runs) return true;
+        if (item.OwnRuns is not { } runs) return item.HasNullText || ListLayoutRun.CanDrawText(run, markerStyle, item.Text);
 
         for (var i = 0; i < runs.Count; i++)
         {
             // A reference draws its label, whatever the label turns out to be.
             if (!runs[i].HoldsText) continue;
             if (runs[i].Style is not { } style || !ListLayoutRun.CanDraw(run, style)) return false;
+            if (!runs[i].IsReference && !ListLayoutRun.CanDrawText(run, style, runs[i].Text)) return false;
         }
 
         return true;

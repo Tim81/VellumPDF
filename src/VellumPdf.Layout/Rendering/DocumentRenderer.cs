@@ -545,7 +545,7 @@ public sealed partial class DocumentRenderer
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
         // element holds, and a link under a PDF/UA-1 claim, are refused here too.
-        _navigation = NavigationPlan.Build(_renderers, _pdf.Conformance, Header, Footer);
+        _navigation = NavigationPlan.Build(_renderers, _pdf.Conformance, Header, Footer, _pdf);
         listRun.Navigation = _navigation;
         if (_navigation.References is { } references)
         {
@@ -2060,10 +2060,10 @@ public sealed partial class DocumentRenderer
         if (ctx.Tagged) canvas.BeginArtifactMarkedContent();
         canvas.BeginText();
         TextEmitter.SelectedFont? bandFont = null;
-        TextEmitter.SelectFont(ctx, canvas, style, ref bandFont);
+        TextEmitter.SelectFont(ctx, canvas, style, drawn, ref bandFont);
         canvas.SetFillColorRgb(style.Color.R, style.Color.G, style.Color.B);
         canvas.SetTextMatrix(1, 0, 0, 1, x, pdfY);
-        TextEmitter.Show(canvas, style, drawn);
+        TextEmitter.Show(ctx, canvas, style, drawn, ref bandFont);
         canvas.EndText();
         if (ctx.Tagged) canvas.EndMarkedContent();
 

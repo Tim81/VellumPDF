@@ -399,7 +399,7 @@ internal sealed class CellRunText
             var segEnd = seg + 1 < _starts.Length ? _starts[seg + 1] : Text.Length;
             var stop = Math.Min(end, segEnd);
             var style = _styles[seg];
-            total += style.FontRef.MeasureString(d.Substring(start, stop - start), style.FontSize);
+            total += style.MeasureString(d.Substring(start, stop - start));
             start = stop;
             seg++;
         }
@@ -413,7 +413,7 @@ internal sealed class CellRunText
         if (!double.IsNaN(cached)) return cached;
 
         var style = _styles[seg];
-        var measured = style.FontRef.MeasureString(" ", style.FontSize);
+        var measured = style.MeasureString(" ");
         // A NaN width is never cached, so a NaN font size measures again, as the string cell does.
         _spaceWidths[seg] = measured;
         return measured;

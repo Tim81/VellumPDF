@@ -586,11 +586,11 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // A fragment with no text exists only to carry a leader.
                     if (frag.Text.Length > 0)
                     {
-                        TextEmitter.SelectFont(ctx, canvas, frag.Style, ref currentFont);
+                        TextEmitter.SelectFont(ctx, canvas, frag.Style, frag.Text, ref currentFont);
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                        TextEmitter.Show(canvas, frag.Style, frag.Text);
+                        TextEmitter.Show(ctx, canvas, frag.Style, frag.Text, ref currentFont);
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -736,10 +736,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 open = owner;
             }
 
-            TextEmitter.SelectFont(ctx, canvas, style, ref currentFont);
+            TextEmitter.SelectFont(ctx, canvas, style, text, ref currentFont);
             SwitchColor(canvas, style, ref currentColor);
             canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-            TextEmitter.Show(canvas, style, text);
+            TextEmitter.Show(ctx, canvas, style, text, ref currentFont);
             curX += width;
 
             // A fragment ends where its last glyph ends, until a later fragment starts.
@@ -785,7 +785,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 var part = parts[i];
                 if (part.Length > 0)
                 {
-                    var w = frag.Style.FontRef.MeasureString(part, frag.Style.FontSize);
+                    var w = frag.Style.MeasureString(part);
                     tokens.Add((part, frag.Style, w));
                     owners?.Add(f);
                 }
@@ -803,7 +803,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 // each space of a run of spaces is a token, drawn and advanced like any other.
                 if (i < parts.Length - 1)
                 {
-                    var sw = frag.Style.FontRef.MeasureString(" ", frag.Style.FontSize);
+                    var sw = frag.Style.MeasureString(" ");
                     tokens.Add((" ", frag.Style, sw));
                     owners?.Add(f);
                 }
@@ -1151,8 +1151,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 // measured, so this keeps the space in the font's subset (its /W and ToUnicode
                 // entries) as the wrap has always done, and a document with no glued boundary
                 // keeps its bytes.
-                _ = pieceStyle!.FontRef.MeasureString(" ", pieceStyle.FontSize);
-                var w = pieceStyle.FontRef.MeasureString(pieceText, pieceStyle.FontSize);
+                _ = pieceStyle!.MeasureString(" ");
+                var w = pieceStyle.MeasureString(pieceText);
                 pieceWidths.Add(w);
                 wordW = k == ti ? w : wordW + w;
             }
@@ -1180,7 +1180,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 // Check if adding a space + this word still fits
                 // Space belongs to the style of the PRECEDING word's last piece for measurement
                 var prevStyle = lineFrags[^1].Style;
-                var prevSpaceW = prevStyle.FontRef.MeasureString(" ", prevStyle.FontSize);
+                var prevSpaceW = prevStyle.MeasureString(" ");
 
                 if (lineWidth + prevSpaceW + wordW <= maxWidth)
                 {
@@ -1290,7 +1290,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             foreach (var rune in tokens[k].Text.EnumerateRunes())
             {
                 var ch = rune.ToString();
-                var charW = style.FontRef.MeasureString(ch, style.FontSize);
+                var charW = style.MeasureString(ch);
                 if ((fragment.Length > 0 || lineFragments.Count > 0) && lineW + charW > maxWidth)
                 {
                     CloseFragment();
@@ -1345,7 +1345,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             var style = tokens[k].Style!;
             foreach (var rune in tokens[k].Text.EnumerateRunes())
-                word.Add(rune, style.FontRef.MeasureString(LongWordBreaks.RuneText(rune), style.FontSize));
+                word.Add(rune, style.MeasureString(LongWordBreaks.RuneText(rune)));
             pieceEnds[k - first] = word.Count;
         }
 

@@ -393,8 +393,8 @@ internal sealed class TableGridResolver
         for (var l = 0; l < lines.Length; l++)
         {
             var words = lines[l].Split(' ');
-            var lineLongest = words.Max(w => style.FontRef.MeasureString(w, style.FontSize));
-            var lineWidth = style.FontRef.MeasureString(lines[l], style.FontSize);
+            var lineLongest = words.Max(w => style.MeasureString(w));
+            var lineWidth = style.MeasureString(lines[l]);
             longest = l == 0 ? lineLongest : Math.Max(longest, lineLongest);
             widest = l == 0 ? lineWidth : Math.Max(widest, lineWidth);
         }
