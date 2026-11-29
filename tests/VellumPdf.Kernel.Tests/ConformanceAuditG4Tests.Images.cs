@@ -777,6 +777,29 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(2, (header[0].Payload[8] << 8) | header[0].Payload[9]);
         Assert.Equal(16, header[1].Payload[6]);
         Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
+
+        // veraPDF's 6.2.8.3-1 fails the file under a PDF/A claim: the image has two colour channels.
+        var claimed = ImageFile(PdfConformance.PdfA2b, new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16, "DeviceRGB",
+            8, "JPXDecode"));
+        Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", claimed));
+    }
+
+    [Fact(Skip = "Gap G4-01: JpxImageLoader wraps a bare codestream of two channels in a JP2 file whose colr box says " +
+        "sRGB and whose ihdr says two channels, and veraPDF fails the PDF/A-2b file on 6.2.8.3-1.")]
+    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsDoesNotMakeAFileVeraPdfFails()
+    {
+        byte[] file;
+        try
+        {
+            file = ImageFile(PdfConformance.PdfA2b, new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16, "DeviceRGB", 8,
+                "JPXDecode"));
+        }
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
+        {
+            return;
+        }
+
+        Assert.Empty(VeraFailures("2b", file));
     }
 
     // ── The same source through a loader and through the factory ─────────────────────────────────
