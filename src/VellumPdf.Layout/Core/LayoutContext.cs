@@ -75,35 +75,44 @@ public sealed class LayoutContext
     public bool BreakLongWordsAtPlaces { get; init; }
 
     /// <summary>
-    /// Whether a list draws every level of <see cref="Elements.ListItem.Children"/>, to
-    /// <see cref="Elements.ListItem.MaxNestingDepth"/> levels, in the list renderers this context
-    /// is
-    /// handed to. False unless the document sets
+    /// Whether a list that the document lays out itself draws every level of
+    /// <see cref="Elements.ListItem.Children"/>, to <see cref="Elements.ListItem.MaxNestingDepth"/>
+    /// levels. False unless the document sets
     /// <see cref="VellumPdf.Layout.Document.DrawNestedListLevels"/> or you set this.
     /// </summary>
     /// <remarks>
-    /// <b>This is the one place the setting is explained.</b> With it false a list lays out and
-    /// draws two levels, as it always did, and reports the items it leaves out as
-    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. With it true every decision the
-    /// list takes (its size, whether it is laid out as it was before the fixes
-    /// <see cref="Elements.ListElement"/> names, which entries fit a page, anchors, pagination)
-    /// sees
-    /// every level, and a list that cannot be drawn is refused instead of cut: a loop, an item
-    /// below <see cref="Elements.ListItem.MaxNestingDepth"/> levels, more than 100,000 items below
-    /// the second level, and any fault an item of the first two levels would be refused for.
-    /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> takes the value of each
-    /// save
-    /// and refuses a second value within one save.</b> It builds its entries again whenever a new
-    /// save lays it out, so the same list instance laid out by two documents with different values
-    /// follows each document. Its pieces share the entries of the layout that cut them, so a piece
-    /// is refused under the other value, as a second layout of the same instance under another
-    /// value inside one save is.</para>
-    /// <para><b>A renderer of yours that lays a built-in renderer out must pass the value on.</b>
+    /// <b>This is the one place the setting is explained.</b>
+    /// <para><b>A list the document lays out with the new layout draws every level when this is
+    /// true, and refuses what it cannot draw.</b> Every decision it takes (its size, which entries
+    /// fit a page, anchors, pagination) sees every level, and the save is refused for a loop, an
+    /// item below <see cref="Elements.ListItem.MaxNestingDepth"/> levels, more than 100,000 items
+    /// below the second level, and any fault an item of the first two levels would be refused for.
+    /// With it false the list draws two levels, as it always did.</para>
+    /// <para><b>A list laid out as it was before the fixes <see cref="Elements.ListElement"/> names
+    /// draws two levels whatever this says, and refuses nothing below them.</b> That is a list a
+    /// renderer of yours lays out, a list that holds an entry no page holds, and every list of a
+    /// document that holds a renderer of yours, an entry in a font it cannot draw, or an element
+    /// near the continuation limit. It looks one level below the second for items that hold
+    /// children and reports them once as <see
+    /// cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>,
+    /// with this true or false; the message says which. So a renderer of yours that passes the
+    /// value
+    /// on changes the report, and whether levels are drawn depends on whether the list is laid out
+    /// with the new layout.</para>
+    /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> keeps the value it was
+    /// first
+    /// laid out with and refuses the other.</b> In a save it takes the value of that save: it
+    /// builds
+    /// its entries again whenever a new save lays it out, so the same list instance laid out by two
+    /// documents with different values follows each document. Outside a save it keeps the first
+    /// value for good. Its pieces share the entries of the layout that cut them, so a piece is
+    /// refused under the other value, as a second layout of the same instance under another value
+    /// is.</para>
+    /// <para><b>A renderer of yours that lays a built-in renderer out should pass the value on.</b>
     /// <see cref="WithArea"/> copies it. A context made with <c>new LayoutContext(area)</c> has it
-    /// false, so a list laid out under it draws two levels.</para>
-    /// <para><b>Do not</b> lay one list renderer out under contexts with different values within a
-    /// save. The value is read when a renderer first lays the list out in a save and never
-    /// after.</para>
+    /// false. <b>Do not</b> lay one list renderer out under contexts with different values, and do
+    /// not give a piece that one save returned to a document or context with the other
+    /// value.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="IRenderer.Layout"/> of a <see

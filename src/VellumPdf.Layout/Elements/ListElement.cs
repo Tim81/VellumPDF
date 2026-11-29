@@ -70,8 +70,10 @@ public enum ListStyle
 /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. A tagged document gives every item of
 /// every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that page,
 /// so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the text of
-/// its parent. Everything the list decides (its size, whether it is laid out as it was before the
-/// fixes below, which entries fit a page, anchors, pagination) sees every level.</para>
+/// its parent. Everything a list laid out with every level decides (its size, which entries fit a
+/// page, anchors, pagination) sees every level. A list laid out as it was before the fixes below
+/// draws two levels whatever the setting, refuses nothing below them, and reports the items it
+/// leaves out as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>.</para>
 /// <para>The last item a list draws on a page keeps all of its lines: the draw pass offers each
 /// item the height the layout pass did.</para>
 /// <para>An item is placed when its marker and its text are both placed. When only one of them

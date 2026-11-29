@@ -287,7 +287,8 @@ public sealed class ListNestingTests
 
         Save(doc);
 
-        Assert.Single(Of(doc, LayoutDiagnosticCode.ListIndentClampSkipped));
+        var report = Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListLevelsNotDrawn));
+        Assert.Contains("font", report.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -382,6 +383,62 @@ public sealed class ListNestingTests
 
         Assert.Contains("Pagination did not settle", ex.Message, StringComparison.Ordinal);
         Assert.Contains("'t'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnItemWithAnAnchor_thatAListDrawsTwice_isRefusedBeforeLayout_whenEveryLevelIsDrawn()
+    {
+        var shared = new ListItem("shared") { Anchor = "g" };
+        var top = new ListItem("top").AddChild(new ListItem("m1").AddChild(shared)).AddChild(new ListItem("m2").AddChild(shared));
+        using var doc = NewDoc();
+        doc.Add(Single(top));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("held by two elements", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePathsToAnItemWithAnAnchor_areCountedUpToWhatAListDraws()
+    {
+        // 2^14 paths through a chain of diamonds are refused at the first repeat, long before the
+        // number of paths matters.
+        var anchored = new ListItem("end") { Anchor = "g" };
+        var next = anchored;
+        for (var d = 0; d < 14; d++)
+        {
+            var l = new ListItem("l" + d).AddChild(next);
+            var r = new ListItem("r" + d).AddChild(next);
+            next = new ListItem("t" + d).AddChild(l).AddChild(r);
+        }
+
+        using var doc = NewDoc();
+        doc.Add(Single(next));
+
+        Assert.Contains("held by two elements", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+    }
+
+    // ── The gutter of a level below the second ───────────────────────────────
+
+    [Fact]
+    public void AWideMarkerBelowTheSecondLevel_pushesItsTextPastItsRightEdge()
+    {
+        var parent = new ListItem("mid");
+        for (var i = 0; i < 28; i++) parent.AddChild(new ListItem("q" + i));
+        using var doc = NewDoc();
+        doc.Add(new ListElement(ListStyle.OrderedRoman, [new ListItem("top").AddChild(parent)]) { DefaultStyle = Nine, Indent = 10 });
+
+        var shown = Shown(Save(doc));
+
+        // "xxviii." is the 28th marker, "i." the first, both at level 3: the marker starts two
+        // indents in, and the text at three indents, or at the marker's right edge when that is
+        // further.
+        var wide = shown.IndexOf(shown.First(p => p.Text == "xxviii."));
+        var narrow = shown.IndexOf(shown.First(p => p.Text == "i." && p.X > 25));
+        Assert.Equal("q27", shown[wide + 1].Text);
+        Assert.Equal(shown[wide].X + Nine.MeasureString("xxviii."), shown[wide + 1].X, precision: 2);
+        Assert.Equal(Margin + (3 * 10), shown[narrow + 1].X, precision: 2);
     }
 
     // ── Depth ────────────────────────────────────────────────────────────────
@@ -797,6 +854,20 @@ public sealed class ListNestingTests
 
     // ── A list laid out as its twin ──────────────────────────────────────────
 
+    // A list laid out as its twin draws two levels, looks one level below the second for items that
+    // hold children, reports them once as 209 and refuses nothing there, whatever the setting says
+    // and whatever the reason the document chose that layout.
+
+    private sealed class Holder(IRenderer inner, bool withArea, bool plainContext) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(
+            plainContext ? new LayoutContext(context.Area) { DrawNestedListLevels = true }
+            : withArea ? context.WithArea(context.Area)
+            : context);
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
     [Fact]
     public void ADocumentThatHoldsARendererOfTheCaller_laysTheListOutAsItWas_andReportsTheLevelsItDidNotDraw()
     {
@@ -806,12 +877,12 @@ public sealed class ListNestingTests
 
         var shown = Shown(Save(doc));
 
-        // Two levels, as before the levels below them were drawn, and three items left out.
         Assert.Equal(["L00", "L01"], shown.Where(p => p.Text.StartsWith('L')).Select(p => p.Text));
         var report = Assert.Single(doc.Diagnostics);
-        Assert.Equal(LayoutDiagnosticCode.ListIndentClampSkipped, report.Code);
-        Assert.Equal(3, report.Count);
-        Assert.Contains("below the second level", report.Message, StringComparison.Ordinal);
+        Assert.Equal(LayoutDiagnosticCode.NestedListLevelsNotDrawn, report.Code);
+        Assert.Equal(1, report.Count);
+        Assert.Contains("renderer of yours", report.Message, StringComparison.Ordinal);
+        Assert.Contains("laid out as it was before", report.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -824,24 +895,121 @@ public sealed class ListNestingTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
-        Assert.Contains(nameof(LayoutDiagnosticCode.ListIndentClampSkipped), ex.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(LayoutDiagnosticCode.NestedListLevelsNotDrawn), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public void AListARendererOfYoursHolds_drawsTwoLevelsAndReportsTheRest_underEveryContextItPassesOn(
+        bool setting, bool withArea, bool plainContext)
+    {
+        var list = new ListRenderer(Single(Chain(4)));
+        using var doc = NewDoc(every: setting);
+        doc.StrictDiagnostics = true;
+        doc.Add(new Holder(list, withArea, plainContext));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains(nameof(LayoutDiagnosticCode.NestedListLevelsNotDrawn), ex.Message, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string> TwinReasons() => ["renderer", "entry no page holds"];
+
+    private static Document TwinDocument(string reason, ListItem top, bool setting = true)
+    {
+        var doc = NewDoc(width: 400, height: 200, every: setting);
+        if (reason == "renderer")
+        {
+            doc.Add(Single(top));
+            doc.Add(new CallerRenderer());
+        }
+        else
+        {
+            var huge = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 500 };
+            doc.Add(new ListElement(ListStyle.OrderedDecimal, [top, new ListItem([new TextRun("big", huge)]) { Style = Nine }]) { DefaultStyle = Nine, Indent = Indent });
+        }
+
+        return doc;
+    }
+
+    [Theory]
+    [MemberData(nameof(TwinReasons))]
+    public void ATwin_refusesNothingBelowTheSecondLevel_whateverTheReasonItIsATwin(string reason)
+    {
+        var loop = new ListItem("alpha");
+        loop.AddChild(loop);
+        var cases = new Dictionary<string, ListItem>
+        {
+            ["a self-loop"] = new ListItem("top").AddChild(new ListItem("mid").AddChild(loop)),
+            ["a chain past the bound"] = Chain(ListItem.MaxNestingDepth + 3),
+            ["a null text"] = new ListItem("top").AddChild(new ListItem("mid").AddChild(new ListItem(null!))),
+            ["a null child"] = new ListItem("top").AddChild(new ListItem("mid").AddChild(new ListItem("x").AddChild(null!))),
+            ["a size that is not finite"] = new ListItem("top").AddChild(new ListItem("mid").AddChild(
+                new ListItem("x", new TextStyle { FontRef = Standard14.Helvetica, FontSize = double.NaN }))),
+        };
+
+        foreach (var (name, top) in cases)
+        {
+            using var doc = TwinDocument(reason, top);
+
+            var ex = Record.Exception(() => Save(doc));
+
+            Assert.True(ex is null, $"{name} under {reason}: {ex}");
+            Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListLevelsNotDrawn));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(TwinReasons))]
+    public void ATwin_withALoopBelowTheSecondLevel_reportsIt_andStrictModeRefusesIt(string reason)
+    {
+        var alpha = new ListItem("alpha");
+        alpha.AddChild(alpha);
+        using var doc = TwinDocument(reason, alpha);
+        doc.StrictDiagnostics = true;
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains(nameof(LayoutDiagnosticCode.NestedListLevelsNotDrawn), ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ATwin_countsTheLevelsUpToTheBound_andDoesNotRefuseTheChainPastIt()
+    public void ATwinWithTheSettingOff_reportsTheLevelsItDidNotDraw_asTheSettingOffDoes()
     {
-        using var doc = NewDoc();
-        doc.Add(Single(Chain(ListItem.MaxNestingDepth + 3)));
+        using var doc = NewDoc(every: false);
+        doc.Add(Single(Chain(5)));
         doc.Add(new CallerRenderer());
 
         Save(doc);
 
-        // Levels 3 to 100 are the ones the layout would draw; the twin does not read what is past them.
-        Assert.Equal(ListItem.MaxNestingDepth - 2, Assert.Single(Of(doc, LayoutDiagnosticCode.ListIndentClampSkipped)).Count);
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListLevelsNotDrawn, report.Code);
+        Assert.Contains("DrawNestedListLevels is off", report.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AListThatHoldsAnEntryNoPageHolds_isLaidOutAsItsTwin_andReportsItsItemsBelowTheSecondLevel()
+    public void TheCountOfTheLevelsNotDrawn_isTheNumberOfSecondLevelItemsThatHoldChildren()
+    {
+        var one = new ListItem("one").AddChild(new ListItem("a").AddChild("a1")).AddChild(new ListItem("b").AddChild("b1").AddChild("b2"));
+        var two = new ListItem("two").AddChild("c").AddChild(new ListItem("d").AddChild("d1"));
+        foreach (var setting in new[] { false, true })
+        {
+            using var doc = NewDoc(every: setting);
+            doc.Add(new ListElement(ListStyle.OrderedDecimal, [one, two]) { DefaultStyle = Nine, Indent = Indent });
+            doc.Add(new CallerRenderer());
+
+            Save(doc);
+
+            Assert.Equal(3, Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListLevelsNotDrawn)).Count);
+        }
+    }
+
+    [Fact]
+    public void AListThatHoldsAnEntryNoPageHolds_isLaidOutAsItsTwin_andSaysWhy()
     {
         using var doc = NewDoc(width: 400, height: 200);
         var huge = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 500 };
@@ -849,9 +1017,9 @@ public sealed class ListNestingTests
 
         Save(doc);
 
-        // The two items of levels 3 and 4 the new layout would draw, and the entry that fits no page.
-        Assert.Equal(2, Assert.Single(Of(doc, LayoutDiagnosticCode.ListIndentClampSkipped)).Count);
         Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.ListEntryPartDropped)).Count);
+        var report = Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListLevelsNotDrawn));
+        Assert.Contains("fits no page", report.Message, StringComparison.Ordinal);
     }
 
     [Fact]

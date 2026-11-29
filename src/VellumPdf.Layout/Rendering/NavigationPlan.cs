@@ -241,6 +241,11 @@ internal sealed class NavigationPlan
         Add(list.Anchor, LayoutElementKind.List, index);
         var items = list.Items;
         NoteStyle(list.DefaultStyle, new ElementSite(LayoutElementKind.List, index));
+
+        // With every level drawn, an item below the second level is drawn once for each path to it,
+        // so an anchor it holds is placed once for each, and is refused as it is at the first two
+        // levels. The items are counted up to the most a list draws.
+        var every = _deepDrawn ? new ListItemWalk() : null;
         for (var item = 0; item < items.Count; item++)
         {
             var top = items[item];
@@ -254,6 +259,19 @@ internal sealed class NavigationPlan
                 Add(second.Anchor, LayoutElementKind.List, index, item, child);
                 NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child));
                 if (second.Children is null) continue;
+
+                if (every is not null)
+                {
+                    every.Begin(second, TextStyle.Default, 3);
+                    while (every.Next(out var below))
+                    {
+                        Add(below.Item.Anchor, LayoutElementKind.List, index, item, child, deeper: true);
+                        NoteItem(below.Item, new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true));
+                        every.Accept(below);
+                    }
+
+                    continue;
+                }
 
                 // Below the second level nothing is drawn, so these items matter only for the
                 // anchors they hold and the styles they set, which are read like any other. The

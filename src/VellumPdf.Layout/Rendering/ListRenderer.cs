@@ -15,7 +15,9 @@ namespace VellumPdf.Layout.Rendering;
 /// Nested items get an additional indent level.
 /// </summary>
 /// <remarks>
-/// Grandchildren are ignored; see <see cref="ListItem.Children"/>.
+/// A list draws two levels, and every level when <see cref="Document.DrawNestedListLevels"/> is
+/// on and the document lays the list out with the new layout; see
+/// <see cref="LayoutContext.DrawNestedListLevels"/> and <see cref="ListItem.Children"/>.
 /// </remarks>
 public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, ISpaceAfterSource
 {
@@ -87,21 +89,21 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         int clampSkipped,
         ReferenceReads? reads,
         bool nested = false,
-        int belowDropped = 0,
-        int levelsNotDrawn = 0)
+        int levelsNotDrawn = 0,
+        Exception? deepRefusal = null)
     {
         // The value of LayoutContext.DrawNestedListLevels the entries were built under, which every
         // later layout of this build, and of the pieces that share it, must carry.
         internal bool Nested { get; } = nested;
 
-        // On the twin, the items below the second level that DrawNestedListLevels would have
-        // drawn and the twin does not. The piece that starts the list reports them with
-        // ClampSkipped. Zero on the new layout and with the setting off.
-        internal int BelowDropped { get; } = belowDropped;
-
-        // With the setting off, the number of items of the second level that hold children, which
-        // are not drawn. The piece that starts the list reports it once.
+        // The number of items of the second level that hold children, in a list that draws two
+        // levels: with the setting off, and a twin whatever the setting. The piece that starts the
+        // list reports it once. Zero in a list drawn with every level.
         internal int LevelsNotDrawn { get; } = levelsNotDrawn;
+
+        // What the build of the levels below the second refused, kept until the list is known not
+        // to be laid out as its twin: the twin reads two levels and refuses nothing below them.
+        internal Exception? DeepRefusal { get; } = deepRefusal;
 
         // The labels of the page references the entries were built from, or null when they hold
         // none. A layout that finds one of them changed builds the entries again, so the gutter and
@@ -449,11 +451,35 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             + "given a width, or an entry that does not fit what is left of a page was not moved to the next page.";
     }
 
-    // What a twin reports of the items below its second level when DrawNestedListLevels is on: it
-    // draws two levels, and the items the list would have drawn are the ones it leaves out.
-    private const string DeepLevelsMessage =
-        "This list was laid out as it was before three changes, which draws two levels, so the items "
-        + "below the second level that Document.DrawNestedListLevels asks for were not drawn.";
+    // The 209 of a list that draws two levels. With the setting off that is the reason. With it on
+    // the list was laid out as its twin, and the message names why where the document knows.
+    private string LevelsNotDrawnMessage(bool setting)
+    {
+        if (!setting)
+            return "A list holds items below its second level, which are not drawn because "
+                + "Document.DrawNestedListLevels is off.";
+
+        var why = _placement switch
+        {
+            TwinPlacement.Limit => "the continuation limit chose that layout",
+            TwinPlacement.Document => "an entry of the list fits no page",
+            TwinPlacement.Held => "a renderer of yours lays the list out",
+            _ => AllListsReasons(_placement),
+        };
+        return "A list holds items below its second level, which are not drawn: it was laid out as it was "
+            + "before the fixes ListElement names, which draws two levels, because " + why + ".";
+    }
+
+    private static string AllListsReasons(TwinPlacement placement)
+    {
+        var causes = new List<string>(3);
+        var bits = (byte)placement & ~(byte)TwinPlacement.AllLists;
+        if ((bits & AllListsFont) != 0) causes.Add("a list entry is in a font the document cannot draw");
+        if ((bits & AllListsNearLimit) != 0)
+            causes.Add("an element after a list can need about as many page continuations as one element may use");
+        if ((bits & AllListsRenderer) != 0) causes.Add("the document holds a renderer of yours");
+        return causes.Count == 0 ? "the document chose that layout" : string.Join(" and ", causes);
+    }
 
     private const string LimitMessage =
         "Laying the list out with the text of its entries given a width, or with the entries that do not fit "
@@ -556,6 +582,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // layout, and the twin reports the entry.
             if (!built.PlaceabilityKnown) TryEntriesOnAnEmptyPage(context, area, built);
             if (built.WholeAsMain) return LayOutAsTwin(context, TwinPlacement.Document);
+
+            // A list laid out with every level is refused for what it cannot draw below the second.
+            // A list laid out as its twin, for whatever reason, reads two levels and is not.
+            if (built.DeepRefusal is { } refusal)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(refusal).Throw();
 
             // The list lays out its new way, which can differ from its twin's, so the document
             // decides before it uses this result (#686). The bound covers both layouts.
@@ -774,44 +805,69 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         var page = fresh.Deflate(_list.Margins);
         var freshArea = new LayoutBox(area.X, page.Y, area.Width, page.Height);
-        var level = 1;
+        var items = built.Items;
+
+        // The twin's entries are the first two levels, so what it is told of the entries no page
+        // holds is indexed by them.
+        var coreBefore = 0;
+        for (var i = 0; i < _startItem && i < items.Count; i++)
+            if (items[i].Level < 3) coreBefore++;
+
+        bool EntryFits(Entry entry)
+        {
+            // A paragraph keeps where its last layout put it, and Draw reads that when the
+            // layout it makes for itself answers Nothing. An entry that is not placed where
+            // the list lays it out must be drawn as it was, so the page of its own that is
+            // tried here leaves no trace.
+            var markerWas = entry.Marker.Placement;
+            var contentWas = entry.Content.Placement;
+            var markerFits = entry.Marker.Layout(ChildContext(context, entry.Marker, freshArea)).Status
+                == LayoutResult.Outcome.Full;
+
+            // Text with no width is discarded, not unplaced, as PartUnplaced reads it.
+            var contentFits = entry.Content.Layout(ChildContext(context, entry.Content, freshArea)).Status
+                != LayoutResult.Outcome.Nothing
+                || entry.Content.LineCountAt(area.Width) == 0;
+            entry.Marker.RestorePlacement(markerWas);
+            entry.Content.RestorePlacement(contentWas);
+            return markerFits && contentFits;
+        }
+
+        // The first two levels decide whether the list is the twin, whatever is below them. A
+        // refusal there is left to the twin, which raises it where it always did.
         try
         {
-            for (var i = _startItem; i < built.Items.Count; i++)
+            var core = coreBefore;
+            var coreCount = 0;
+            foreach (var e in items)
+                if (e.Level < 3) coreCount++;
+            for (var i = _startItem; i < items.Count; i++)
             {
-                var entry = built.Items[i];
-                level = entry.Level;
+                if (items[i].Level >= 3) continue;
+                if (!EntryFits(items[i]))
+                {
+                    (built.Unplaceable ??= new bool[coreCount])[core] = true;
+                    built.WholeAsMain = true;
+                }
 
-                // A paragraph keeps where its last layout put it, and Draw reads that when the
-                // layout it makes for itself answers Nothing. An entry that is not placed where
-                // the list lays it out must be drawn as it was, so the page of its own that is
-                // tried here leaves no trace.
-                var markerWas = entry.Marker.Placement;
-                var contentWas = entry.Content.Placement;
-                var markerFits = entry.Marker.Layout(ChildContext(context, entry.Marker, freshArea)).Status
-                    == LayoutResult.Outcome.Full;
-
-                // Text with no width is discarded, not unplaced, as PartUnplaced reads it.
-                var contentFits = entry.Content.Layout(ChildContext(context, entry.Content, freshArea)).Status
-                    != LayoutResult.Outcome.Nothing
-                    || entry.Content.LineCountAt(area.Width) == 0;
-                entry.Marker.RestorePlacement(markerWas);
-                entry.Content.RestorePlacement(contentWas);
-                if (markerFits && contentFits) continue;
-
-                (built.Unplaceable ??= new bool[built.Items.Count])[i] = true;
-                built.WholeAsMain = true;
+                core++;
             }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException
-            && (level < 3 || !built.Nested))
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
         {
-            // A refusal in the first two levels is left to the twin, which raises it where it
-            // always
-            // did. An entry below them is drawn only by a layout that refuses it, so its refusal
-            // is raised from here.
             built.Unplaceable = null;
             built.WholeAsMain = true;
+        }
+
+        if (built.WholeAsMain) return;
+
+        // An entry below them that fits no page makes the list the twin too. A refusal in one is
+        // raised from here: the layout draws it, so it refuses what it cannot draw.
+        for (var i = _startItem; i < items.Count; i++)
+        {
+            if (items[i].Level < 3 || EntryFits(items[i])) continue;
+            built.WholeAsMain = true;
+            return;
         }
     }
 
@@ -869,8 +925,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 sink.Report(
                     LayoutDiagnosticCode.NestedListLevelsNotDrawn,
                     0,
-                    "A list holds items below its second level, which are not drawn because "
-                    + "Document.DrawNestedListLevels is off.",
+                    LevelsNotDrawnMessage(built.Nested),
                     built.LevelsNotDrawn,
                     perElement: true);
             if (built.IndentClamped > 0)
@@ -898,17 +953,6 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     skipped,
                     perElement: true);
         }
-
-        // With DrawNestedListLevels on, a twin of a list the document placed, for whatever reason
-        // (the entry no page holds included), reports the items it did not draw.
-        if (_placement != TwinPlacement.Held && ctx.Diagnostics is { } deepSink
-            && _startItem == 0 && _partialContentOverrideAtStart is null && built.BelowDropped > 0)
-            deepSink.Report(
-                LayoutDiagnosticCode.ListIndentClampSkipped,
-                0,
-                DeepLevelsMessage,
-                built.BelowDropped,
-                perElement: true);
 
         // _occupied is already the margin-deflated area from Layout; do not deflate again.
         var area = _occupied;
@@ -1322,14 +1366,15 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var result = new List<Entry>();
         ReferenceReads? reads = null;
         int indentClamped = 0, clampSkipped = 0;
-        int levelsNotDrawn = 0, belowDropped = 0;
+        int levelsNotDrawn = 0;
+        Exception? deepRefusal = null;
         var indent = _list.Indent;
         var defaultStyle = _list.DefaultStyle ?? TextStyle.Default;
 
         // With every level drawn the items below the first come from one walk. The twin, and the
         // list with the setting off, expand two levels below, as the list always did.
         var every = nested && !_unclamped;
-        var walk = every || nested ? new ListItemWalk() : null;
+        var walk = every ? new ListItemWalk() : null;
 
         for (var i = 0; i < _list.Items.Count; i++)
         {
@@ -1422,21 +1467,28 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             if (item.HasNullChild)
                 throw new ArgumentNullException("child", "A list item has a null child.");
 
-            if (every && item.Children is not null)
+            // What the levels below the second refuse is kept, and raised once the list is known
+            // not to be laid out as its twin; the entries after it are built as the twin builds
+            // them, so the decision of the twin reads the first two levels of every item.
+            if (every && deepRefusal is null && item.Children is not null)
             {
-                ExpandEveryLevel(walk!, item, itemStyle, areaWidth, result, ref reads, ref indentClamped, ref clampSkipped);
-                continue;
-            }
-
-            // The twin draws two levels. With every level asked for it counts what it leaves out.
-            if (nested && _unclamped && item.Children is not null)
-            {
-                walk!.Begin(item, itemStyle);
-                while (walk.Next(out var below))
+                var before = result.Count;
+                int clampedBefore = indentClamped, skippedBefore = clampSkipped;
+                var readsBefore = reads;
+                try
                 {
-                    if (below.Level >= 3) belowDropped++;
-                    walk.Accept(below);
+                    ExpandEveryLevel(walk!, item, itemStyle, areaWidth, result, ref reads, ref indentClamped, ref clampSkipped);
                 }
+                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    deepRefusal = ex;
+                    result.RemoveRange(before, result.Count - before);
+                    indentClamped = clampedBefore;
+                    clampSkipped = skippedBefore;
+                    reads = readsBefore;
+                }
+
+                if (deepRefusal is null) continue;
             }
 
             // Nested children
@@ -1514,7 +1566,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         return new Built(
             ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads, nested,
-            nested ? belowDropped : 0, nested ? 0 : levelsNotDrawn);
+            every && deepRefusal is null ? 0 : levelsNotDrawn, deepRefusal);
     }
 
     // With every level drawn: the levels below the first, in order, an item, then everything under

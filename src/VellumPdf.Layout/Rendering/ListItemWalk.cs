@@ -53,14 +53,15 @@ internal sealed class ListItemWalk
 
     /// <summary>
     /// Starts the walk under <paramref name="top"/>, a top-level item laid out in
-    /// <paramref name="topStyle"/>. What an earlier walk left unfinished is dropped.
+    /// <paramref name="topStyle"/>, whose children are at <paramref name="firstLevel"/>. What an
+    /// earlier walk left unfinished is dropped.
     /// </summary>
-    internal void Begin(ListItem top, TextStyle topStyle)
+    internal void Begin(ListItem top, TextStyle topStyle, int firstLevel = 2)
     {
         _frames.Clear();
         _path.Clear();
         Refusal = null;
-        if (top.Children is not null) Enter(top, topStyle, 2);
+        if (top.Children is not null) Enter(top, topStyle, firstLevel);
     }
 
     /// <summary>Yields the next item, or false at the end or once the walk is refused.</summary>

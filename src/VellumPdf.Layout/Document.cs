@@ -585,31 +585,29 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>.
     /// </summary>
     /// <remarks>
-    /// <b>With it on, the list is laid out with every level, and a save can be refused that
-    /// succeeded without it.</b> Every level takes lines and pages, so the pages after the list
-    /// move,
-    /// a page reference inside a deep item prints a label that can move its target, and a single
-    /// element can need more page continuations than the limit allows. Each of these is refused
-    /// from
-    /// the save as the same fault is at the first two levels: <see
-    /// cref="InvalidOperationException"/>
-    /// for a pagination that does not settle and for the continuation limit. The list itself
-    /// refuses
-    /// an item that is its own ancestor, a chain of more than <see
-    /// cref="ListItem.MaxNestingDepth"/>
-    /// levels and more than 100,000 items below the second level, with
-    /// <see cref="InvalidOperationException"/> naming the item and its level, and any fault an item
-    /// of the first two levels is refused for with the exception it gets there: a null text or a
-    /// null child is <see cref="ArgumentNullException"/>, a size or colour that is not finite is
-    /// <see cref="InvalidOperationException"/>, an unpaired surrogate in an embedded font is
-    /// <see cref="ArgumentException"/>. The markers, indents and numbering of each level are on
-    /// <see cref="ListElement"/>. <see cref="LayoutContext.DrawNestedListLevels"/> says how a
-    /// renderer of yours passes the value on and what a list renderer keeps.
-    /// <para>A list that the document lays out as it was before the fixes <see cref="ListElement"/>
-    /// names draws two levels even with this on, and reports the items it leaves out as
-    /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>. A list is not drawn at all by
-    /// this setting when it has no item below its second level, so a document without one is
-    /// unchanged by it.</para>
+    /// <b>With it on, a save can be refused that succeeded without it.</b> Every level takes lines
+    /// and pages, so the pages after the list move, and a page reference inside a deep item prints
+    /// a
+    /// label that can move its target, which a pagination that does not settle refuses as it does
+    /// at
+    /// the first level. The list itself refuses an item that is its own ancestor, a chain of more
+    /// than <see cref="ListItem.MaxNestingDepth"/> levels and more than 100,000 items below the
+    /// second level, with <see cref="InvalidOperationException"/> naming the item and its level,
+    /// and any fault an item of the first two levels is refused for with the exception it gets
+    /// there: a null text or a null child is <see cref="ArgumentNullException"/>, a size or colour
+    /// that is not finite is <see cref="InvalidOperationException"/>, an unpaired surrogate in an
+    /// embedded font is <see cref="ArgumentException"/>. The markers, indents and numbering of each
+    /// level are on <see cref="ListElement"/>.
+    /// <para><b>These refusals apply only to a list the document lays out with the new
+    /// layout.</b> A list that the document lays out as it was before the fixes
+    /// <see cref="ListElement"/> names draws two levels with this on, refuses nothing below them,
+    /// and reports the items it leaves out as
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>.
+    /// <see cref="LayoutContext.DrawNestedListLevels"/> says which lists those are, and how a
+    /// renderer of yours passes the value on and what a list renderer keeps.</para>
+    /// <para>A document in which no second-level item holds children is unchanged by this setting,
+    /// except that an item of the second level that was given a null child is refused, as one of
+    /// the first level is, in a list laid out with the new layout.</para>
     /// <para><b>The document reads this property when a save lays the document out, and at no other
     /// time.</b> A value set after the document has saved is stored and never used. A refused save
     /// that failed before layout started leaves the document usable, and a value set before the
@@ -627,14 +625,17 @@ public sealed class Document : IDisposable
     /// started.
     /// </exception>
     /// <exception cref="ArgumentNullException">
-    /// Raised from the same saves, with the setting on, for an item below the second level of a
-    /// list that has a null text (<c>ParamName</c> is <c>text</c>) or a null child
-    /// (<c>child</c>), which it reports and skips with the setting off.
+    /// Raised from the same saves, with the setting on, for an item below the first level of a list
+    /// laid out with the new layout that has a null text (<c>ParamName</c> is <c>text</c>) or a
+    /// null child (<c>child</c>), which the save reports and skips below the second level with the
+    /// setting off.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Raised from the same saves, with the setting on, for an item below the second level whose
-    /// text holds an unpaired surrogate and is measured in an embedded font, or whose position is
-    /// not finite (an indent so large that a deep level overflows).
+    /// Raised from the same saves, with the setting on, for an item below the second level of a
+    /// list
+    /// laid out with the new layout whose text holds an unpaired surrogate and is measured in an
+    /// embedded font, or whose position is not finite (an indent so large that a deep level
+    /// overflows).
     /// </exception>
     public bool DrawNestedListLevels { get; set; }
 

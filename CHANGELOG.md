@@ -9,37 +9,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
-  draws two levels as 2.3 does, and drops the items below them without a word. With it set, a list
-  draws every level of `ListItem.Children` to `ListItem.MaxNestingDepth` (100), each as one `LI` of
-  its own under the `L` of the list (a list split over pages has one `L` per page, as before), in
-  the order the list reads. An ordered list marks each level with its own style and restarts at 1
-  under each parent. An unordered list cycles bullet, white bullet and black small square, so
-  level 4 is a bullet again. The marker of level n starts n - 1 indents in and its text n indents
-  in, and the gutter rules of `ListElement.Indent` apply at each level. Every decision a list
-  takes sees every level: its size, whether it is laid out as it was before the clamp and the
-  moving of entries (`ListIndentClampSkipped`, 207), which entries fit a page, anchors and
-  pagination. A list that the document lays out that way still draws two levels, and reports the
-  items it leaves out in the same 207. The setting travels on the new
-  `LayoutContext.DrawNestedListLevels`, which `WithArea` copies. A list renderer takes the value of
-  each save and refuses a second one within it.
-  - **What the setting refuses.** `AddChild` still throws nothing. With the setting on, the save
-    refuses a list it cannot draw, with `InvalidOperationException` naming the item and its level:
-    an item that is its own ancestor, a chain below level 100, and more than 100,000 items below
-    the second level of one list. An item below the second level with a null text or a null child,
-    a size or colour that is not finite, an unpaired surrogate in an embedded font, or a position
-    that is not finite is refused with the exception it gets at the first two levels. A page
-    reference below the second level prints a label that can move its target, and a pagination that
-    then does not settle is refused as it is at the first level; with the setting off the same
-    document saves. The setting is off by default, and a 3.0 release makes it the default.
-  - **With the setting off**, a list lays out and draws as it did, and a list whose second-level
-    items hold children reports them once as the new `NestedListLevelsNotDrawn` (209), which strict
-    mode refuses. The save looks one level below the second for it and no deeper, so a loop or a
-    deep chain is not read. An anchor on an item below the second level is refused after the layout
-    and a link to it before it, as before. With the setting on, such an anchor is placed where the
-    item is and a link to it resolves, except in a list laid out as its twin, where it is refused
-    after the layout.
-  - `ListRenderer`'s start item counts every level when the setting is on. `docs/layout-guide.md`
-    and the Layout README state the depth.
+  draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
+  that the document lays out with the new layout draws every level of `ListItem.Children` to
+  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list (a list
+  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
+  marks each level with its own style and restarts at 1 under each parent. An unordered list
+  cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
+  level n starts n - 1 indents in and its text n indents in, and the gutter rules of
+  `ListElement.Indent` apply at each level. Every decision such a list takes sees every level: its
+  size, which entries fit a page, anchors and pagination. The setting travels on the new
+  `LayoutContext.DrawNestedListLevels`, which `WithArea` copies. A list renderer keeps the value
+  it was first laid out with and refuses the other.
+  - **What the setting refuses, in a list laid out with the new layout.** `AddChild` still throws
+    nothing. The save is refused with `InvalidOperationException` naming the item and its level
+    for an item that is its own ancestor, a chain below level 100, and more than 100,000 items
+    below the second level of one list. An item below the second level with a null text or a null
+    child, a size or colour that is not finite, an unpaired surrogate in an embedded font, or a
+    position that is not finite is refused with the exception it gets at the first two levels, and
+    so is a second-level item given a null child. An anchor held by an item the list draws twice is
+    refused before layout, as one held by two elements is. A page reference below the second level
+    prints a label that can move its target, and a pagination that then does not settle is refused
+    as it is at the first level; with the setting off the same document saves.
+  - **A list laid out as its twin** (a list a renderer of yours holds, one that holds an entry no
+    page holds, and every list of a document that holds a renderer of yours, an entry in a font it
+    cannot draw, or an element near the continuation limit) draws two levels with the setting on
+    or off, refuses nothing below them, and looks one level below the second for second-level
+    items that hold children.
+  - **Reported with the setting off, and by a twin with it on:** those items are reported once as
+    the new `NestedListLevelsNotDrawn` (209), counted per second-level item, which strict mode
+    refuses; with the setting on the message names why the list was laid out as before. A loop or
+    a deep chain is not read. An anchor on an item below the second level is refused after the
+    layout and a link to it before it, as before. With the setting on and the new layout the
+    anchor is placed where the item is and a link to it resolves.
+  - `ListRenderer`'s start item counts every level in a list laid out with the new layout.
+    `docs/layout-guide.md` and the Layout README state the depth.
+  - The setting is off by default; a 3.0 release makes it the default (#771).
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as

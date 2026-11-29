@@ -12,10 +12,12 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// A list draws two levels by default: an item reached only as a child of a child is not laid out
 /// or drawn, so nothing it holds makes the save throw, and the list says so. With
-/// <see cref="Document.DrawNestedListLevels"/> on, every level to <see cref="MaxNestingDepth"/> is
-/// laid out and drawn, and a fault in one is refused as it is in the first two levels. <b>Where a
-/// member of this type says an item below the second level is "not laid out" or that a fault there
-/// is "not raised", it describes the default</b>; see <see cref="Children"/>.
+/// <see cref="Document.DrawNestedListLevels"/> on, a list the document lays out with the new layout
+/// draws every level to <see cref="MaxNestingDepth"/> and refuses what it cannot draw, as it does
+/// for the first two levels; <see cref="LayoutContext.DrawNestedListLevels"/> says which lists
+/// those are. <b>Where a member of this type says an item below the second level is "not laid out"
+/// or that a fault there is "not raised", it describes a list that draws two levels</b>; see
+/// <see cref="Children"/>.
 /// <para>An item holds one string, or a sequence of <see cref="TextRun"/>s that style and link
 /// parts of it, as a <see cref="Paragraph"/> does; see <see cref="Runs"/>. Runs are drawn as the
 /// <see cref="Paragraph"/> remarks describe, including that a run boundary draws a space only
@@ -32,13 +34,13 @@ public sealed class ListItem
     /// The value is 100.
     /// </summary>
     /// <remarks>
-    /// <b>A chain below this level is refused from the save.</b> With the setting on,
+    /// <b>A chain below this level is refused from the save</b> when the document lays the list out
+    /// with every level; <see cref="LayoutContext.DrawNestedListLevels"/> says when that is.
     /// <see cref="Document.Save(System.IO.Stream)"/> throws <see cref="InvalidOperationException"/>
     /// naming the item and its level, as it does for an item that is its own ancestor and for more
     /// than 100,000 items below the second level of one list. <see cref="AddChild(ListItem)"/>
-    /// accepts
-    /// all three, so the refusal comes from the save and not from the call. With the setting off
-    /// nothing below the second level is read for them, and the list is not refused.
+    /// accepts all three, so the refusal comes from the save and not from the call. A list that
+    /// draws two levels reads none of them and is not refused.
     /// <para><b>Do not pass</b> a chain deeper than this, a loop or a list that large with the
     /// setting on. 3.0 will throw <see cref="ArgumentException"/> from
     /// <see cref="AddChild(ListItem)"/>.</para>
@@ -59,7 +61,7 @@ public sealed class ListItem
     /// from this property, when the text holds an unpaired surrogate and is measured in an embedded
     /// font; see <see cref="TextStyle.FontRef"/>. A pair split between two runs that share one
     /// style instance is joined and does not throw. It is not raised for an item reached only as a
-    /// child of a child.
+    /// child of a child in a list that draws two levels.
     /// </exception>
     public string Text { get; }
 
@@ -89,7 +91,7 @@ public sealed class ListItem
     /// from this property, when the style's size or leading is refused, or a channel of its text
     /// colour is not finite; see <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/>
     /// and <see cref="TextStyle.Color"/>. It is not raised for an item reached only as a
-    /// child of a child.
+    /// child of a child in a list that draws two levels.
     /// </exception>
     /// <exception cref="IndexOutOfRangeException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -133,14 +135,12 @@ public sealed class ListItem
     /// its children. <see langword="null"/>, the default, adds none.
     /// </summary>
     /// <remarks>
-    /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. An item
-    /// below the second level is drawn only with <see cref="Document.DrawNestedListLevels"/> on, so
-    /// with it off an anchor on one is refused after the layout, and a link to one before it. With
-    /// it
-    /// on the anchor is placed where the item is and a link to it resolves, except in a list the
-    /// document lays out as it was before the fixes <see cref="ListElement"/> names, which draws
-    /// two
-    /// levels: there the anchor is refused after the layout, as it is with the setting off.
+    /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>, so an
+    /// anchor held by two elements is refused before any layout, and so is one on an item that a
+    /// list draws twice. An item below the second level is drawn only in a list laid out with every
+    /// level (<see cref="LayoutContext.DrawNestedListLevels"/>). In any other list an anchor on one
+    /// is refused after the layout, and a link to one before it. In a list laid out with every
+    /// level the anchor is placed where the item is and a link to it resolves.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
@@ -157,17 +157,16 @@ public sealed class ListItem
 
     /// <summary>The nested child items, or null if this item has no children.</summary>
     /// <remarks>
-    /// <b>With <see cref="Document.DrawNestedListLevels"/> off, two levels are drawn, and the items
-    /// below them are not.</b> A child's own <see cref="Children"/> are neither laid out nor drawn,
-    /// so
-    /// a child of a child is absent from the document, and a list the document draws from its first
-    /// item reports
-    /// that once as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, which
+    /// <b>A list draws two levels, and the items below them are not drawn</b>, unless the document
+    /// sets <see cref="Document.DrawNestedListLevels"/> and lays the list out with the new layout;
+    /// <see cref="LayoutContext.DrawNestedListLevels"/> says which lists those are. A child's own
+    /// <see cref="Children"/> are then neither laid out nor drawn, so a child of a child is absent
+    /// from the document, and a list the document draws from its first item reports that once as
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses. The save looks one level below the second
     /// for that, and no deeper, so nothing about a loop or a deep chain is read. The save does look
     /// at the items below the second level for one more thing, in a list the document draws from
-    /// its
-    /// first item: a null text or a null child on such an item is reported as
+    /// its first item: a null text or a null child on such an item is reported as
     /// <see cref="LayoutDiagnosticCode.NullGrandchildText"/> or
     /// <see cref="LayoutDiagnosticCode.NullGrandchild"/>, and
     /// <see cref="Document.StrictDiagnostics"/> refuses the save. Any other content there is not
@@ -177,15 +176,13 @@ public sealed class ListItem
     /// second-level items reach it, so the work is linear in the items and child links you built
     /// there. An item with a null text, or a null child, is counted once in the save, under the
     /// first such list, in drawing order, that reaches it.
-    /// <para><b>With <see cref="Document.DrawNestedListLevels"/> on, every level is drawn</b>, to
-    /// <see cref="MaxNestingDepth"/> levels, and nothing below the second level is tolerated: a
-    /// null
-    /// text, a null child, a size or colour that is not finite, an unpaired surrogate in an
-    /// embedded
-    /// font, a loop and a chain that is too deep are refused from the save, as they are at the
-    /// first
-    /// two levels, and the list does not report them. The markers, indents and numbering of every
-    /// level are on <see cref="ListElement"/>.</para>
+    /// <para><b>A list laid out with every level draws every level</b>, to
+    /// <see cref="MaxNestingDepth"/> levels, and tolerates nothing below the second: a null text, a
+    /// null child, a size or colour that is not finite, an unpaired surrogate in an embedded font,
+    /// a loop and a chain that is too deep are refused from the save, as they are at the first two
+    /// levels, and the list does not report them. <b>A list laid out as it was before the fixes
+    /// <see cref="ListElement"/> names refuses none of them</b> and draws two levels. The markers,
+    /// indents and numbering of every level are on <see cref="ListElement"/>.</para>
     /// <para>In an <see cref="ListStyle.Unordered"/> list a child is marked with U+25E6, the white
     /// bullet, when its font encodes it, and otherwise with the en dash. Symbol and ZapfDingbats,
     /// and an embedded font that has neither glyph, keep U+25E6 and draw what the font draws for a
@@ -193,8 +190,7 @@ public sealed class ListItem
     /// <c>?</c> and recorded in <see cref="Document.TextEncodingWarnings"/>. When the document
     /// draws the list the marker is not listed in <see cref="Document.Diagnostics"/>, because it is
     /// the library's text and not yours, so <see cref="Document.StrictDiagnostics"/> does not
-    /// refuse
-    /// a list for it.</para>
+    /// refuse a list for it.</para>
     /// </remarks>
     public IReadOnlyList<ListItem>? Children => _children;
 
@@ -206,9 +202,11 @@ public sealed class ListItem
     /// know where the item will sit. <see cref="Text"/> becomes an empty string and the item is
     /// marked. On a top-level item, or a child of one, the save throws
     /// <see cref="ArgumentNullException"/> naming <c>text</c> when it lays the list out. On an item
-    /// deeper than that, a child of a child, the text is never laid out and the list
-    /// renders.</para>
-    /// <para><b>Do not pass a null text.</b> On a child of a child it is accepted today and
+    /// deeper than that, a child of a child, in a list that draws two levels, the text is never
+    /// laid out and the list renders.</para>
+    /// <para><b>Do not pass a null text.</b> On a child of a child in a list that draws two levels
+    /// it is
+    /// accepted today and
     /// reported as <see cref="LayoutDiagnosticCode.NullGrandchildText"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses. 3.0 will throw
     /// <see cref="ArgumentNullException"/> from this constructor whatever the position.
@@ -232,7 +230,8 @@ public sealed class ListItem
     /// from this constructor, when the style's size or leading is refused, or a channel of its text
     /// colour is not finite; see <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/>
     /// and <see cref="TextStyle.Color"/>. It is not raised for an item reached only as a
-    /// child of a child, except that with <see cref="Document.StrictDiagnostics"/> set, a null
+    /// child of a child in a list that draws two levels, except that with <see
+    /// cref="Document.StrictDiagnostics"/> set, a null
     /// <paramref name="text"/> there throws it; see
     /// <see cref="LayoutDiagnosticCode.NullGrandchildText"/>.
     /// </exception>
@@ -353,7 +352,8 @@ public sealed class ListItem
     /// know where this item will sit in the list. It is not added: <see cref="Children"/> never holds
     /// a null. When this item is top-level the save throws <see cref="ArgumentNullException"/>
     /// naming <c>child</c> when it lays the list out. When this item is itself another item's
-    /// child, or deeper, its children are never laid out and the list renders.</para>
+    /// child, or deeper, in a list that draws two levels, its children are never laid out and the
+    /// list renders.</para>
     /// <para><b>Do not pass a null child.</b> Held by a child item it is skipped today and reported
     /// as <see cref="LayoutDiagnosticCode.NullGrandchild"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses. 3.0 will throw
@@ -363,7 +363,8 @@ public sealed class ListItem
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this call, when <paramref name="child"/> is <see langword="null"/> and this item is laid
     /// out as a top-level item. <c>ParamName</c> is <c>child</c>. It is not raised when this item is
-    /// itself another item's child, whose own children are never laid out.
+    /// itself another item's child in a list that draws two levels, whose own children are never
+    /// laid out. A list laid out with every level refuses the null there too.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this call, when <see cref="Document.StrictDiagnostics"/> is
@@ -397,7 +398,7 @@ public sealed class ListItem
     /// from this call, when <paramref name="text"/> is <see langword="null"/> and this item is laid
     /// out as a top-level item, which makes the new item a child. <c>ParamName</c> is <c>text</c>. It
     /// is not raised when this item is itself another item's child, which makes the new item a child
-    /// of a child, and that is never laid out.
+    /// of a child, and that is never laid out in a list that draws two levels.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
