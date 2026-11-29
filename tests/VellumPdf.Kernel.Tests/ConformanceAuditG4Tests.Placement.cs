@@ -82,6 +82,10 @@ public sealed partial class ConformanceAuditG4Tests
         var file = Save(doc);
         using var pdf = new Pdf(file);
 
+        // 19005-2 6.1.13: every number of the content is a plain decimal with no exponent, within the real limits.
+        Assert.All(Operators(pdf.Page(0)).SelectMany(o => o.Operands).Where(o => o.Length > 0 && (char.IsDigit(o[0]) || o[0] == '-')),
+            o => Assert.Matches(@"^-?\d+(\.\d{1,5})?$", o));
+
         // The construct: q, cm, Do, Q, one image on one page.
         Assert.Equal(1, pdf.Reader.PageCount);
         var content = pdf.Page(0);
@@ -268,6 +272,29 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(0.0, shown[^1].WordSpacing);
         Assert.All(Regex.Matches(pdf.Page(0), @"(\S+) Tw").Select(m => m.Groups[1].Value),
             v => Assert.Matches(@"^-?\d+(\.\d{1,5})?$", v));
+    }
+
+    [Fact]
+    public void Iso32000_1_9_3_3_ANoBreakSpaceIsNotCode32SoTwDoesNotSpreadTheSlackOverIt()
+    {
+        var helvetica = new TextStyle { FontRef = new FontReference(Standard14.Helvetica), FontSize = 12 };
+        var doc = NewDocument(PdfConformance.None, new PdfRectangle(0, 0, 300, 400), new EdgeInsets(50));
+        doc.Add(new Paragraph("aa\u00A0bb cc dd\u00A0ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv", helvetica)
+        {
+            Alignment = HorizontalAlignment.Justify,
+        });
+        using var pdf = new Pdf(Save(doc));
+        var spaced = ShownWithSpacing(pdf).Where(s => s.WordSpacing != 0).ToList();
+
+        // The construct: a justified string shows byte A0 (WinAnsi no-break space) as well as byte 32.
+        Assert.Contains(spaced, s => s.Bytes.Contains((byte)0xA0));
+
+        // Tw acts on code 32 alone, so the line is as wide as the box when the slack is shared by those spaces only.
+        foreach (var (_, tw, bytes) in spaced)
+        {
+            var text = System.Text.Encoding.Latin1.GetString(bytes);
+            Assert.Equal(200.0, helvetica.MeasureString(text) + (bytes.Count(b => b == 32) * tw), 3);
+        }
     }
 
     [Fact]

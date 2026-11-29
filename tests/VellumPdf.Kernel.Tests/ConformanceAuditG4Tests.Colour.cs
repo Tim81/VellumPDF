@@ -119,6 +119,13 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.DoesNotContain(region, o => o.Name is "cs" or "CS" or "sc" or "SC" or "scn" or "SCN" or "g" or "G"
             or "k" or "K" or "RG" or "B" or "b" or "f*");
 
+        // 19005-2 6.2.5 and 6.2.10-1: no graphics state dictionary is written, so no TR, HTP, blend mode or
+        // overprint setting can be in it, and no group is written either.
+        var resources = pdf.Dict(pdf.Reader.GetPage(0).Dictionary.Get(N("Resources")));
+        Assert.Null(resources.Get(N("ExtGState")));
+        Assert.Null(pdf.Reader.GetPage(0).Dictionary.Get(N("Group")));
+        Assert.DoesNotContain(Operators(pdf.Page(0)), o => o.Name is "gs" or "ri" or "i" or "sh" or "BI");
+
         // 14289-1 7.1 and 19005-2 6.7.3.1: in a tagged document neither is content, so both are one artifact;
         // otherwise no marked-content operator is written around them.
         if (Tagged(claim))
@@ -200,6 +207,9 @@ public sealed partial class ConformanceAuditG4Tests
 
         // The construct: q, RG, w, m, l, S, Q.
         Assert.Equal(["q", "RG", "w", "m", "l", "S", "Q"], region.Select(o => o.Name).ToArray());
+
+        // 19005-2 6.2.5: no graphics state dictionary is written for a rule.
+        Assert.Null(pdf.Dict(pdf.Reader.GetPage(0).Dictionary.Get(N("Resources"))).Get(N("ExtGState")));
 
         // 8.4.3.2: the width is a non-negative number; 8.6.4.3: the stroking colour is three numbers from 0 to 1.
         Assert.Equal([0.1, 0.2, 0.3], Numbers(region[1]));
@@ -360,8 +370,14 @@ public sealed partial class ConformanceAuditG4Tests
 
         // veraPDF 6.2.4.3-2 (DeviceRGB needs an RGB output intent), -3 (DeviceCMYK needs a CMYK one) and -4
         // (DeviceGray needs any PDF/A output intent). The library writes the file in the mismatching cases (#474).
-        var failed = VeraFailures(ConformanceAuditG2Support.Flavour(claim), file).Where(f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
+        var failedAll = VeraFailures(ConformanceAuditG2Support.Flavour(claim), file);
+        var failed = failedAll.Where(f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
         Assert.Equal(ExpectedColourRule(paint, cmykIntent) is { } rule ? [rule] : [], failed.ToArray());
+
+        // 6.2.3 and 6.2.4.2: the profile of the intent, sRGB or the generic CMYK one, is a valid output profile
+        // (prtr or mntr, version below 5), and nothing else in these files fails.
+        Assert.DoesNotContain(failedAll, f => f.StartsWith("6.2.3", StringComparison.Ordinal));
+        Assert.Equal(failed.ToArray(), failedAll.ToArray());
     }
 
     [Theory(Skip = "Gap #474: a PDF/A claim is stamped on a file that paints a device colour its output intent does not " +
@@ -530,6 +546,11 @@ public sealed partial class ConformanceAuditG4Tests
         var figures = StructElements(pdf).Where(e => ((PdfName)e.Get(N("S"))!).Value == "Figure").ToArray();
         Assert.Equal(2, figures.Length);
         Assert.Equal(["Two coloured squares", "Figure"], figures.Select(f => TextString(f.Get(N("Alt"))!)).ToArray());
+
+        // 14.7.4.4: content items that are marked-content sequences are found through the page's StructParents key,
+        // so the image XObject carries none.
+        Assert.NotNull(pdf.Reader.GetPage(0).Dictionary.Get(N("StructParents")));
+        Assert.All(ImageObjects(pdf), i => Assert.Null(i.Dict.Get(N("StructParent"))));
         Assert.Equal(drawn.Select(d => d.Mcid), figures.Select(f => (int?)Num(f.Get(N("K")))));
     }
 

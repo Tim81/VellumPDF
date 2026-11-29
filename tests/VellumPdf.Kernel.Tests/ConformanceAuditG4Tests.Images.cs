@@ -702,6 +702,83 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal("F010", Convert.ToHexString(image.Decoded));
     }
 
+    // ── JPEG 2000: the colour specification of the file against the colour space of the dictionary ───
+
+    /// <summary>A JP2 file of <paramref name="codestream"/> whose colr box is METH 1 with the enumerated space.</summary>
+    private static byte[] Jp2File(byte[] codestream, int channels, int enumeratedColourSpace)
+    {
+        static byte[] BoxOf(string type, byte[] payload)
+        {
+            var box = new byte[8 + payload.Length];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(box, box.Length);
+            Encoding.ASCII.GetBytes(type).CopyTo(box, 4);
+            payload.CopyTo(box, 8);
+            return box;
+        }
+
+        var ihdr = new byte[14];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr, 16);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), 16);
+        ihdr[8] = (byte)(channels >> 8);
+        ihdr[9] = (byte)channels;
+        ihdr[10] = 7;
+        ihdr[11] = 7;
+        var colr = new byte[7];
+        colr[0] = 1;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(colr.AsSpan(3), enumeratedColourSpace);
+        return
+        [
+            0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
+            .. BoxOf("ftyp", [.. "jp2 "u8, 0, 0, 0, 0, .. "jp2 "u8]),
+            .. BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. BoxOf("colr", colr)]),
+            .. BoxOf("jp2c", codestream),
+        ];
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_PinsTodayAJp2WithASyccColourSpecificationIsWrittenAsDeviceRgb()
+    {
+        // Enumerated colour space 18 is sYCC. The dictionary's ColorSpace, when present, replaces the file's colour
+        // specification (Table 87), so the YCC samples are read as RGB.
+        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 18);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-sycc", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
+        var colr = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Single(b => b.Type == "colr").Payload;
+        Assert.Equal(18, colr[6]);
+    }
+
+    [Fact(Skip = "Gap G4-01: JpxImageLoader writes a device colour space from the channel count and not from the colr " +
+        "box, so a JP2 file whose colour is sYCC is described to a reader as DeviceRGB, which replaces the file's own " +
+        "colour specification (ISO 32000-2, Table 87, ColorSpace).")]
+    public void Iso32000_2_7_4_9_AJp2ColourSpecificationThatIsNotADeviceSpaceIsNotOverriddenByADeviceName()
+    {
+        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 18);
+        byte[] file;
+        try
+        {
+            file = ImageFile(PdfConformance.None, new Kind("jp2-sycc", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode"));
+        }
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
+        {
+            return;
+        }
+
+        // Either ColorSpace is left out so the colr box decides, or the dictionary says what the box says.
+        var name = Written(file).Name("ColorSpace");
+        Assert.True(name is null || name != "DeviceRGB");
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_PinsTodayABareCodestreamOfTwoChannelsGetsAnSrgbColourSpecification()
+    {
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16,
+            "DeviceRGB", 8, "JPXDecode")));
+        var header = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload);
+        Assert.Equal(2, (header[0].Payload[8] << 8) | header[0].Payload[9]);
+        Assert.Equal(16, header[1].Payload[6]);
+        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
+    }
+
     // ── The same source through a loader and through the factory ─────────────────────────────────
 
     [Theory]
