@@ -15,7 +15,8 @@ namespace VellumPdf.Layout.Tests;
 /// saves the bytes it saved before items below the second level were drawn (#483) and before the
 /// nested marker was chosen by font (#545). The values were recorded on the commit before both, so
 /// a difference here means the output of an existing input moved. The nested unordered list in a
-/// Standard 14 font is the one input that is meant to move; the marker rows pin what it writes.
+/// Standard 14 font is the one input that is meant to move, and in it the text of a nested item
+/// moves too where the indent is smaller than the wider marker; the marker rows pin what it writes.
 /// </summary>
 public sealed class ListNestingByteIdentityTests
 {
@@ -217,9 +218,11 @@ public sealed class ListNestingByteIdentityTests
     [Fact]
     public void ANestedUnorderedList_inAStandard14Font_changesOnlyTheNestedMarker()
     {
-        // The same document with the children of the unordered list marked as a nested ordered list
-        // would not differ in position: the marker is one byte before and one byte after, so the
-        // lines of both are written at the same coordinates.
+        // The marker is one byte before and one byte after, and here the lines of both are written
+        // at the same coordinates: the indent of 20 points is wider than either marker in Helvetica
+        // at 9 points. Where the indent is smaller than the wider of the two markers and the two
+        // differ in width (Helvetica-Bold at an indent of 5 points), the text of the nested item
+        // follows the marker's width, so it starts elsewhere.
         using var doc = Build(ListStyle.Unordered, 20, 300, "nested1x3", tagged: false);
         using var ms = new MemoryStream();
         doc.Save(ms);
