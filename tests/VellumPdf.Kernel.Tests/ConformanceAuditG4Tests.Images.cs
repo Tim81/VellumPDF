@@ -679,21 +679,6 @@ public sealed partial class ConformanceAuditG4Tests
         [128, 0, 0, 128, 0, 128, 0, 255]);
 
     [Fact]
-    public void Iso32000_1_11_6_5_3_PinsTodayAnAssociatedAlphaTiffIsWrittenAsStraightAlphaWithNoMatte()
-    {
-        // ExtraSamples 1 says each colour sample is already multiplied by the alpha, so 128 at alpha 128 is a
-        // full red. The file keeps 128 and gives the alpha as a soft mask with no Matte.
-        var image = Written(ImageFile(PdfConformance.None, new Kind("tiff-associated", AssociatedAlphaTiff(), 2, 1,
-            "DeviceRGB", 8, "FlateDecode")));
-        Assert.Equal("800000" + "008000", Convert.ToHexString(image.Decoded));
-        var mask = Assert.IsType<ImageObject>(image.SoftMask);
-        Assert.Equal("80FF", Convert.ToHexString(mask.Decoded));
-        Assert.Null(mask.Dict.Get(N("Matte")));
-    }
-
-    [Fact(Skip = "Gap #764: TiffImageLoader reads ExtraSamples and discards it, so a pre-multiplied alpha is " +
-        "written as a plain soft mask with no Matte. ISO 32000-1, 11.6.5.3, Table 146: when Matte is absent the " +
-        "image data shall not be preblended; the image composites darker than the source.")]
     public void Iso32000_1_11_6_5_3_AnAssociatedAlphaTiffHasAMatteOfBlack()
     {
         var image = Written(ImageFile(PdfConformance.None, new Kind("tiff-associated", AssociatedAlphaTiff(), 2, 1,
@@ -703,6 +688,39 @@ public sealed partial class ConformanceAuditG4Tests
         var matte = Assert.IsType<PdfArray>(image.SoftMask!.Dict.Get(N("Matte")));
         Assert.Equal([0.0, 0.0, 0.0], matte.Items().Select(Num).ToArray());
         Assert.Equal("800000" + "008000", Convert.ToHexString(image.Decoded));
+        Assert.Equal("80FF", Convert.ToHexString(image.SoftMask.Decoded));
+    }
+
+    [Theory]
+    [InlineData(ImageBitDepth.Preserve)]
+    [InlineData(ImageBitDepth.ReduceToEight)]
+    public void Iso32000_1_11_6_5_3_ASixteenBitAssociatedAlphaTiffHasAMatteOfBlackAtEitherDepth(ImageBitDepth depth)
+    {
+        // The matte is a colour component value, so it does not depend on the depth the alpha is written at.
+        var tiff = Tiff(false, [.. BaseTags(1, 1, 16, 2, 4), Short(338, 1)],
+            [0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00]);
+        var loaded = TiffImageLoader.Load(tiff, new ImageLoadOptions { BitDepth = depth });
+        var sMask = Assert.IsType<PdfStream>(loaded.SMask);
+        var matte = Assert.IsType<PdfArray>(sMask.Dictionary.Get(N("Matte")));
+        Assert.Equal([0.0, 0.0, 0.0], matte.Items().Select(Num).ToArray());
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(0)]
+    public void Iso32000_1_11_6_5_3_AnUnassociatedOrUnspecifiedAlphaTiffHasNoMatte(int extraSamples)
+    {
+        // ExtraSamples 2 is straight alpha and 0 says nothing, so the samples are not pre-blended.
+        var tiff = Tiff(true, [.. BaseTags(2, 1, 8, 2, 4), Short(338, (uint)extraSamples)], [255, 0, 0, 128, 0, 255, 0, 255]);
+        var sMask = Assert.IsType<PdfStream>(TiffImageLoader.Load(tiff).SMask);
+        Assert.Null(sMask.Dictionary.Get(N("Matte")));
+    }
+
+    [Fact]
+    public void Iso32000_1_11_6_5_3_AnAssociatedAlphaTiffWithOpaqueAlphaHasNoSoftMaskAndNoMatte()
+    {
+        var tiff = Tiff(true, [.. BaseTags(2, 1, 8, 2, 4), Short(338, 1)], [255, 0, 0, 255, 0, 255, 0, 255]);
+        Assert.Null(TiffImageLoader.Load(tiff).SMask);
     }
 
     [Fact]

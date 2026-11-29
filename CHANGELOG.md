@@ -810,6 +810,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A TIFF with associated alpha is written with a black Matte on its soft mask (#764).** TIFF
+  6.0 says `ExtraSamples` 1 holds colour samples already multiplied by alpha, which is the
+  pre-blending of ISO 32000-2, 11.6.5.2, with a black matte, and a soft-mask image with no
+  `Matte` says its image data are not pre-blended. `TiffImageLoader` read the tag and dropped it,
+  so a reader composited the multiplied samples a second time and the image came out darker than
+  the source. The soft mask now carries `/Matte [0 0 0]` and the samples are written as they were.
+  **Deliberate output change:** the soft-mask dictionary of an RGBA TIFF whose `ExtraSamples` is 1
+  and whose alpha is not 255 everywhere (8-bit, and 16-bit under either `ImageBitDepth`); a TIFF
+  with `ExtraSamples` 2 or none, and one whose alpha is opaque throughout, write the same bytes as
+  before.
+
 - **A PNG colour key is masked to the bit depth before it is written (#768).** The PNG
   specification stores a grey or RGB `tRNS` key as 16-bit words whatever the depth and has a
   decoder mask the bits above the depth to 0. `PngImageLoader` rescaled the raw word, so a valid

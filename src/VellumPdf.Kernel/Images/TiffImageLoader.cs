@@ -116,10 +116,13 @@ public static class TiffImageLoader
     /// this loader does not read is neither honoured nor refused, so the file loads and what
     /// comes back is a different image, with nothing reported. <c>Orientation</c> is ignored,
     /// so a rotated or flipped source arrives in storage order. Only the first IFD is walked,
-    /// so later pages are absent. <c>ExtraSamples</c> is read and then discarded, so
-    /// pre-multiplied alpha is emitted as a plain soft mask with no <c>/Matte</c> and
-    /// composites wrong (#534). Read the directory yourself if you did not produce the
+    /// so later pages are absent. Read the directory yourself if you did not produce the
     /// file.</para>
+    /// <para><c>ExtraSamples</c> is read for one decision: the value 1 (associated alpha, colour
+    /// samples already multiplied by alpha) writes <c>/Matte [0 0 0]</c> on the soft mask, the
+    /// black matte that formula implies, and leaves the samples as they are. Any other value, or
+    /// none, writes the soft mask with no <c>Matte</c>, as a straight alpha. A 4-sample RGB file
+    /// whose alpha is 255 everywhere has no soft mask and so no <c>Matte</c>.</para>
     /// <para>A <c>ColorMap</c> the loader cannot use is refused with
     /// <see cref="InvalidDataException"/>. The tag is read whenever the directory carries it, under
     /// every compression, so a negative offset on a tag with a nonzero count and an offset that
@@ -604,7 +607,7 @@ public static class TiffImageLoader
         return photometric switch
         {
             0 or 1 => BuildGreyscale(rawBuffer, width, height, photometric == 0, bitsPerSample, options),
-            2 => BuildRgb(rawBuffer, width, height, hasAlpha, bitsPerSample, options),
+            2 => BuildRgb(rawBuffer, width, height, hasAlpha, extraSamples == 1, bitsPerSample, options),
             3 => BuildPalette(rawBuffer, width, height, colorMap!),
             _ => throw new NotSupportedException(
                 $"TIFF PhotometricInterpretation={photometric} is not supported.")
@@ -838,7 +841,7 @@ public static class TiffImageLoader
     }
 
     private static PdfImageXObject BuildRgb(
-        byte[] raw, int width, int height, bool hasAlpha,
+        byte[] raw, int width, int height, bool hasAlpha, bool associatedAlpha,
         int bitsPerSample, ImageLoadOptions options)
     {
         var pixelCount = width * height;
@@ -885,7 +888,7 @@ public static class TiffImageLoader
                 var rgb8 = Downsample16(rgb16);
                 PdfStream? sMask8 = null;
                 if (hasAlpha && hasNonOpaqueAlpha)
-                    sMask8 = new PdfStream(Downsample16(alpha16!));
+                    sMask8 = WithBlackMatte(new PdfStream(Downsample16(alpha16!)), associatedAlpha);
                 else if (hasAlpha && !hasNonOpaqueAlpha)
                     sMask8 = null;
                 return new PdfImageXObject(width, height, rgb8, PdfName.FlateDecode, ImageColorSpace.DeviceRgb, 8, sMask8, 8);
@@ -894,7 +897,7 @@ public static class TiffImageLoader
             {
                 PdfStream? sMask16 = null;
                 if (hasAlpha && hasNonOpaqueAlpha)
-                    sMask16 = new PdfStream(alpha16!);
+                    sMask16 = WithBlackMatte(new PdfStream(alpha16!), associatedAlpha);
                 return new PdfImageXObject(width, height, rgb16, PdfName.FlateDecode, ImageColorSpace.DeviceRgb, 16, sMask16, 16);
             }
         }
@@ -915,8 +918,22 @@ public static class TiffImageLoader
             alphaOut[i] = a;
             if (a != 255) hasNonOpaque = true;
         }
-        PdfStream? sMask = hasNonOpaque ? new PdfStream(alphaOut) : null;
+        PdfStream? sMask = hasNonOpaque ? WithBlackMatte(new PdfStream(alphaOut), associatedAlpha) : null;
         return new PdfImageXObject(width, height, rgbOut, PdfName.FlateDecode, ImageColorSpace.DeviceRgb, 8, sMask);
+    }
+
+    /// <summary>
+    /// Marks a soft mask as the alpha of colour samples already multiplied by it. TIFF 6.0 says
+    /// ExtraSamples 1 holds pre-multiplied colour, which is the pre-blending formula of ISO 32000-2,
+    /// 11.6.5.2, with a black matte; without <c>Matte</c> (Table 144) the data are not pre-blended,
+    /// so a reader would composite the multiplied samples a second time. The matte is three zeros,
+    /// one per component of DeviceRGB.
+    /// </summary>
+    private static PdfStream WithBlackMatte(PdfStream sMask, bool associatedAlpha)
+    {
+        if (associatedAlpha)
+            sMask.Dictionary.Set(new PdfName("Matte"), new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]));
+        return sMask;
     }
 
     private static PdfImageXObject BuildPalette(
