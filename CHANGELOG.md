@@ -23,20 +23,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cannot be laid out is skipped the same way and the save reports it, and does not throw: a null
   text and a null child keep `NullGrandchildText` and `NullGrandchild`, and the new
   `NestedListItemSkipped` (209) names each reason, which is a depth past 100, a loop, a marker
-  that has no room, a position that is not a number (a very large negative indent overflows at a
+  that has no room, a position that is not finite (a very large negative indent overflows at a
   deep level), a font size or colour that is not finite, an unpaired surrogate in an embedded
-  font, a font the document cannot draw, or an item past 100,000 below the second level in one
-  list. Strict mode refuses every 209. The same fault in the first two levels still throws. The
-  layout, the size bound the document reads before it decides which lists to lay out as before,
-  and the check of anchors all read the items from one walk, so they agree. A list that the
-  document lays out as it was before the clamp and the moving of entries draws two levels, as
-  before, and reports the items the walk would draw as `ListIndentClampSkipped` (207) and the
-  items it skips as 209, each once; strict mode refuses both. **Deliberate change:** an anchor on
+  font, a font the document cannot draw, an entry that fits no page, an item past 100,000 below
+  the second level in one list, or a list whose items below the second level would take it past
+  the continuation limit. Strict mode refuses every 209. The same fault in the first two levels
+  still throws. The items below the second level are a layer the list adds after every decision
+  the document made without them: the continuation bound, which lists are laid out as before
+  the clamp and the moving of entries (their twin), and which entries fit no page read the first
+  two levels only, so the layer never changes them or what is reported for the first two levels,
+  and a list whose first two levels equal another's is decided the same way (where an entry falls
+  on a page still depends on what is drawn above it). A list that the document lays out as its
+  twin draws two levels, as before, and reports the items the layout would draw as
+  `ListIndentClampSkipped` (207) and the items it skips as 209, each once; strict mode refuses both. **Deliberate change:** an anchor on
   an item below the second level that the layout draws is placed there and a link to it resolves,
   where 2.3.3 refused the anchor after the layout and the link before it. An anchor on an item
-  the layout does not draw, and a link to it, are still refused with `InvalidOperationException`,
-  now before any layout, so the document stays saveable (2.3.3 refused an anchor with no link only
-  after the layout). A page reference on a deep item is drawn where the item is.
+  the layout does not draw, and a link to it, are still refused with `InvalidOperationException`:
+  before any layout, so the document stays saveable, when the document can tell (every list a
+  twin, a loop, a depth past 100, a style or font the walk refuses), and after it otherwise (a
+  marker with no room, a fault only the build finds, an entry that fits no page, a list that is
+  its own twin, the continuation limit), when the document cannot be saved again. 2.3.3 refused
+  every one of these inputs. A page reference on a deep item is drawn where the item is.
   `ListRenderer`'s start item counts every level. **Deliberate output change:** a document with
   an item below the second level now draws it. A list of one or two levels keeps its bytes,
   loops included, except for the nested marker and the text it moves in #545.

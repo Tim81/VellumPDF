@@ -180,6 +180,41 @@ public sealed class ListNestingByteIdentityTests
         Assert.True(expected == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
     }
 
+    // The text of an item the layout skips must not count in the size the document reads: the list
+    // after another list holds an item at level 3 whose marker has no room, with a long text or with
+    // many children, and the document read it as a list near the continuation limit and laid both
+    // lists out as their twin, which dropped the text of a level-2 item. The hash was recorded on the
+    // commit before items below the second level were drawn.
+    [Theory]
+    [InlineData("short", 0)]
+    [InlineData("long", 0)]
+    [InlineData("short", 40_000)]
+    public void AnItemTheLayoutSkipsAtLevel3_doesNotChangeTheBytesOfTheFirstTwoLevels(string text, int children)
+    {
+        var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
+        var skipped = new ListItem(text == "long" ? "A " + string.Join(" ", Enumerable.Range(0, 10_000).Select(i => "w" + i)) : "A", textStyle);
+        for (var i = 0; i < children; i++) skipped.AddChild(new ListItem("c", textStyle));
+
+        using var doc = new Document
+        {
+            Timestamp = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+            DocumentId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F"),
+            PageSize = new PdfRectangle(0, 0, 400, 400),
+            Margins = new EdgeInsets(10),
+        };
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [new ListItem("P", textStyle).AddChild(new ListItem("child of the first list", textStyle))]) { Indent = 190, DefaultStyle = textStyle });
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [new ListItem("T", textStyle).AddChild(new ListItem("S", textStyle).AddChild(skipped))]) { Indent = 190, DefaultStyle = textStyle });
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        var pdf = ms.ToArray();
+
+        var shown = ContentStreamReadback.TextPlacements(PdfTestUtil.DecompressAllFlatStreams(pdf));
+        Assert.Equal("1. P 1. child of the first list 1. T 1. S", string.Join(' ', shown.Select(p => p.Text)));
+        Assert.True("901469903AF1A2A122D1A5E0F269EA7E2ACF4CD8DE78137333735F479427B6E8" == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
+        Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListItemSkipped).Count);
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.ListIndentClampSkipped);
+    }
+
     // An indent so negative that the position of a deep level overflows to -Infinity. The first two
     // levels use the indent itself, so they were drawn and the file was valid; a level whose
     // position is not a number is skipped and reported, not thrown from the save.

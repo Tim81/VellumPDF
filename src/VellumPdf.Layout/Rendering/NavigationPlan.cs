@@ -242,6 +242,12 @@ internal sealed class NavigationPlan
         var drawn = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
         if (!listsAsTwin)
         {
+            // The walk here has no page width and builds nothing, so it takes every item the layout
+            // takes and some it skips: what it leaves out, the layout leaves out. The limit on the
+            // items a list draws is the exception, because items the layout skips would have used
+            // up the walk's share, so a walk that reached it decides nothing, and an anchor that
+            // is not drawn is refused after the layout.
+            var capped = false;
             foreach (var renderer in renderers)
             {
                 if (renderer is not ListRenderer list) continue;
@@ -255,8 +261,12 @@ internal sealed class NavigationPlan
                         if (node.Level >= 3) drawn.Add(node.Item);
                         walk.Accept(node);
                     }
+
+                    capped |= walk.HitCap;
                 }
             }
+
+            if (capped) return;
         }
 
         foreach (var item in _deepAnchored)
@@ -284,7 +294,7 @@ internal sealed class NavigationPlan
                 throw new InvalidOperationException(
                     $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
                     "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
-                    "the document can be saved once the anchor is on an item the layout draws.");
+                    "the document can be saved once the anchor is on an item of the first two levels.");
             }
         }
 

@@ -313,7 +313,8 @@ public sealed class Paragraph
     /// <para><b>An anchor on content the renderer never draws is refused after the layout.</b> The
     /// save throws <see cref="InvalidOperationException"/> naming the anchor. The layout had
     /// started, so the document cannot be saved again. An anchor on a list item the layout will not
-    /// draw is refused before the layout instead; see <see cref="ListItem.Anchor"/>.</para>
+    /// draw is refused before the layout when the document can tell, and after it otherwise; see
+    /// <see cref="ListItem.Anchor"/>.</para>
     /// <para>The destination is written whether or not a link refers to it, so a reader can open
     /// the file at it by name (<c>file.pdf#nameddest=name</c>). Its position is the top edge of the
     /// first placed line, at the left edge of the page, with the viewer's zoom unchanged. When the

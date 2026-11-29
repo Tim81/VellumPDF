@@ -52,10 +52,14 @@ public enum ListStyle
 /// that repeat down the levels: U+2022 bullet at levels 1, 4, 7 and so on, U+25E6 white bullet at
 /// 2, 5, 8, and U+25AA black small square at 3, 6, 9. A font that cannot encode the character
 /// does not draw it as <c>?</c>: the white bullet gives way to U+2013 en dash and the small square
-/// to the bullet. A Standard 14 font encodes what WinAnsiEncoding has, and an embedded font what
-/// it holds a glyph for, so the white bullet is drawn as itself in an embedded font that has it.
-/// A character none of its stand-ins encodes either is kept as the level's own, so a font that
-/// holds none of them draws what it draws for any character it lacks.</para>
+/// to the bullet. Twelve of the Standard 14 fonts encode what WinAnsiEncoding has, and an embedded
+/// font what it holds a glyph for, so the white bullet is drawn as itself in an embedded font that
+/// has it. A character none of its stand-ins encodes either is kept as the level's own, so a font
+/// that holds none of them draws what it draws for any character it lacks. <b>Symbol and
+/// ZapfDingbats keep the level's own character</b>, which they draw as <c>?</c> with a
+/// <see cref="Document.TextEncodingWarnings"/> entry for each, as before nested markers were
+/// chosen by font: they read a byte through their own encoding and not WinAnsiEncoding, so no
+/// other character is one they draw as itself.</para>
 /// <para>The marker of level <c>n</c> starts <c>(n - 1)</c> times <see cref="Indent"/> from the
 /// list's left edge, and its text starts at the larger of <c>n</c> times <see cref="Indent"/> and
 /// the marker's right edge. The gutter rules of <see cref="Indent"/> apply to each level in the

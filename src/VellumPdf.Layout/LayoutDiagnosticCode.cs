@@ -295,8 +295,11 @@ public enum LayoutDiagnosticCode
     /// which an <see cref="Elements.ListItem.AddChild(Elements.ListItem)"/> loop makes, and it is
     /// met again at level 3 or below, as <see cref="Elements.ListItem.MaxNestingDepth"/>
     /// describes; when its marker would start at or beyond the right edge of the list's area, so
-    /// that it has no width; when its marker or its text would start at a position that is not a
-    /// number, which a very large negative indent makes of a deep level; when its style has a font size or a text colour channel that is not finite; when its
+    /// that it has no width; when its marker or its text would start at a position that is not
+    /// finite, which a very large negative indent makes of a deep level; when it fits no page; when
+    /// laying the list out with the items below its second level would take it past the
+    /// continuation limit, which leaves them all out; when its style has a font size or a text
+    /// colour channel that is not finite; when its
     /// text holds an unpaired surrogate and is measured in an embedded font; or when its marker or
     /// a run that draws text is in a font the document cannot draw, which is a handle another
     /// document returned or a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does

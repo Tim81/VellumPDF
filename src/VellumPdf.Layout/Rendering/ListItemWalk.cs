@@ -32,12 +32,23 @@ internal sealed class ListItemWalk(double indent, double areaWidth, ListLayoutRu
     internal const int SkipCap = 4;
     internal const int SkipOther = 8;
 
+    /// <summary>The reasons the layout adds after the walk: the list would take more page
+    /// continuations than one element may use with its deep items, or the item fits no page.
+    /// </summary>
+    internal const int SkipLimit = 16;
+    internal const int SkipNoPage = 32;
+
     /// <summary>
     /// The most items below the second level one list draws. Each is two paragraphs, so a list that
     /// shares subtrees, which the depth bound does not limit, could otherwise ask for memory in
     /// proportion to the number of paths through them.
     /// </summary>
     internal const int MaxItemsBelowSecondLevel = 100_000;
+
+    // The most items below the second level one walk looks at, taken or skipped.
+    private const int MaxVisits = 1_000_000;
+
+    private int _visited;
 
     private readonly Stack<Frame> _frames = new();
 
@@ -58,6 +69,9 @@ internal sealed class ListItemWalk(double indent, double areaWidth, ListLayoutRu
 
     /// <summary>The items at level 3 and below the caller accepted.</summary>
     internal int Drawn { get; private set; }
+
+    /// <summary>Whether the walk stopped taking items at a limit.</summary>
+    internal bool HitCap { get; private set; }
 
     /// <summary>Why items were skipped, as the <c>Skip</c> bits that applied.</summary>
     internal int Reasons { get; private set; }
@@ -91,6 +105,17 @@ internal sealed class ListItemWalk(double indent, double areaWidth, ListLayoutRu
             var level = frame.Level;
             var style = child.Style ?? frame.ParentStyle;
 
+            // A null text is counted by the walk of the report of nulls, as it was before the
+            // levels were drawn, so the walk leaves it out without a report of its own, whatever
+            // its level and whatever else would cut it.
+            if (level >= 3 && child.HasNullText) continue;
+            if (level >= 3 && ++_visited > MaxVisits)
+            {
+                Skip(SkipCap);
+                HitCap = true;
+                continue;
+            }
+
             // A loop and a chain past the bound are cut where they are met, with what is under
             // them. An item below the bound can only be reached through one at the bound.
             if (level >= 3 && _path.ContainsKey(child))
@@ -107,12 +132,14 @@ internal sealed class ListItemWalk(double indent, double areaWidth, ListLayoutRu
 
             if (level >= 3)
             {
-                // A null text is counted by the walk of the report of nulls, so it is skipped
-                // without a count here.
-                if (child.HasNullText) continue;
-                if (Drawn + Skipped >= MaxItemsBelowSecondLevel)
+                // The cap is on the items the caller took, which the layout draws: an item the
+                // layout skips costs nothing, and the walk does not enter what is under it. A
+                // second limit on the items visited bounds the work of a graph that shares one
+                // long list of children between many parents.
+                if (Drawn >= MaxItemsBelowSecondLevel)
                 {
                     Skip(SkipCap);
+                    HitCap = true;
                     continue;
                 }
 

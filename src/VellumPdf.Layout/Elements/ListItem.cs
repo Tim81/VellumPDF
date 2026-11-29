@@ -46,7 +46,14 @@ public sealed class ListItem
     /// layout skips as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, so each item below
     /// the second level is reported once whichever layout the list gets. An unpaired surrogate in
     /// an embedded font is found only where text is measured, which that layout does not do, so
-    /// there it counts the item with the ones it did not draw.</para>
+    /// there it counts the item, and everything under it, with the ones it did not draw.</para>
+    /// <para>The layout takes the items below the second level after the decisions that were made
+    /// without them: they never change which lists are laid out as their twin, which entries fit no
+    /// page, or what is reported for the first two levels. Where an entry of the first two levels
+    /// falls on a page does depend on what is drawn above it. A list whose layer of these items
+    /// would take it past the continuation limit is laid out without the layer, and each item of it
+    /// is reported once as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>. An item that
+    /// fits no page is skipped with the items under it, and reported the same way.</para>
     /// <para><b>Do not pass</b> a chain deeper than this or a loop. 3.0 will throw
     /// <see cref="ArgumentException"/> from <see cref="AddChild(ListItem)"/>.</para>
     /// </remarks>
@@ -143,13 +150,17 @@ public sealed class ListItem
     /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. An anchor
     /// on an item below the second level that the layout draws is placed where the item is, and a
     /// link to it resolves. <b>An anchor on an item the layout does not draw is refused</b> with
-    /// <see cref="InvalidOperationException"/> from the save, and so is a link to it, before
-    /// anything is laid out, so the document stays saveable. Those items are the ones
-    /// <see cref="MaxNestingDepth"/> says are skipped, and every item below the second level of a
-    /// list the document lays out as it was before the fixes that <see cref="ListElement"/> names.
-    /// An item that is skipped only because its marker has no room on the page is found when the
-    /// layout runs, and its anchor is refused after it, when the document cannot be saved
-    /// again.
+    /// <see cref="InvalidOperationException"/> from the save, and so is a link to it. When the
+    /// document can tell before it lays anything out, the refusal comes first and the document
+    /// stays saveable: that is an item below the second level in a document that lays every list
+    /// out as it was before the fixes <see cref="ListElement"/> names, a loop's repeat, an item
+    /// below <see cref="MaxNestingDepth"/> levels, and an item whose style or font the walk
+    /// refuses.
+    /// Otherwise the refusal comes after the layout, as "never placed", and the document cannot be
+    /// saved again: an item whose marker has no room, a fault only the build finds (an unpaired
+    /// surrogate in an embedded font), an item that fits no page, an item past the number a list
+    /// draws, the layer of a list that would take it to the continuation limit, and every item of a
+    /// list laid out as its twin for a reason found during the layout.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
@@ -192,8 +203,9 @@ public sealed class ListItem
     /// draw below its second level; what it reports for the items there is on
     /// <see cref="MaxNestingDepth"/>.</para>
     /// <para>In an <see cref="ListStyle.Unordered"/> list a child is marked with U+25E6, the
-    /// white bullet, when its font encodes it, and otherwise with the en dash; see
-    /// <see cref="ListElement"/> for every level.</para>
+    /// white bullet, when its font encodes it, and otherwise with the en dash. Symbol and
+    /// ZapfDingbats, and an embedded font that has neither glyph, keep U+25E6 and draw what the
+    /// font draws for a character it lacks; see <see cref="ListElement"/> for every level.</para>
     /// </remarks>
     public IReadOnlyList<ListItem>? Children => _children;
 

@@ -1008,26 +1008,20 @@ public sealed partial class DocumentRenderer
                 return total;
 
             case ListRenderer list:
-                // The items the list's own layout draws, read from the one walk that layout uses,
-                // so a loop or a chain past the depth bound adds nothing here that it does not
-                // draw. An item reached by two parents is counted under each, as the layout draws
-                // it; the count stops at the cap, so a graph that shares subtrees cannot make this
-                // walk long. The walk has no page width, so a marker with no room still counts.
+                // The first two levels, as the bound always counted them. The items below them are
+                // a layer the list adds after the document has decided, and they have a bound of
+                // their own (ListRenderer), so what they hold never changes which lists are laid
+                // out as their twin.
                 var items = list.Element.Items;
-                var defaultStyle = list.Element.DefaultStyle ?? TextStyle.Default;
-                var walk = new ListItemWalk(list.Element.Indent, double.PositiveInfinity, ListLayoutRun.Current);
                 for (var i = 0; i < items.Count && total <= cap; i++)
                 {
                     var top = items[i];
                     total += Math.Max(1, top.Text.Length + PageReferences.Count(top.OwnRuns) * ReferenceBound);
-                    if (top.Children is null) continue;
-
-                    walk.Begin(top, top.Style ?? defaultStyle);
-                    while (total <= cap && walk.Next(out var node))
+                    if (top.Children is not { } children) continue;
+                    for (var c = 0; c < children.Count && total <= cap; c++)
                     {
-                        var below = node.Item;
+                        var below = children[c];
                         total += Math.Max(1, below.Text.Length + PageReferences.Count(below.OwnRuns) * ReferenceBound);
-                        walk.Accept(node);
                     }
                 }
 
@@ -1539,7 +1533,7 @@ public sealed partial class DocumentRenderer
     // depend on x, only on the width. A measuring run of a plan-dependent document starts it from
     // the same place too, but with a different text, so the verdicts are dropped whenever a resolve
     // changes one. Y and Height are both kept: they determine each other only up to rounding.
-    private Dictionary<ContinuationKey, ContinuationMode>? _continuationVerdicts;
+    private Dictionary<ContinuationKey, (ContinuationMode Mode, bool Deep)>? _continuationVerdicts;
 
     // The session of the placement in progress, reused for each element. A placement never starts
     // another one: a probe runs the loop with a session of its own, and the keep rules reach
@@ -1600,23 +1594,63 @@ public sealed partial class DocumentRenderer
     // 2.3.3 raised at the retry. The new layout's retry is the call that reported, and SettleCall
     // chooses the twin when that call answered Nothing, so the new layout is probed only after a
     // retry that fit, and then from the call the real placement makes next.
-    private ContinuationMode DecideContinuation(IRenderer renderer, ContinuationSession session, int continuations, bool keepTogether, bool lineCounts, bool retry)
+    private (ContinuationMode Mode, bool Deep, bool Redo) DecideContinuation(IRenderer renderer, ContinuationSession session, int continuations, bool keepTogether, bool lineCounts, bool retry)
     {
-        if (session.Bound <= (long)ContinuationLimit - continuations) return ContinuationMode.New;
+        // The decision reads the renderer without the layer it adds below its second level, as it
+        // read the renderer before that layer existed. The layer is decided after it.
+        var deep = (session.Reporter as IDeepSource)?.DeepLayer;
+        if (deep is { HasDeepEntries: true }) deep.SetActive(false);
+        else deep = null;
 
         var offered = OfferedArea(PlaceArea);
         var key = new ContinuationKey(renderer, offered.Y, offered.Height, continuations, retry);
         if (_continuationVerdicts is not null && _continuationVerdicts.TryGetValue(key, out var known))
-            return known;
+        {
+            ApplyDeep(deep, known);
+            return (known.Mode, known.Deep, known.Deep);
+        }
+
+        var verdict = DecideMode(renderer, session, continuations, keepTogether, lineCounts, retry);
+        var redo = false;
+        var on = verdict == ContinuationMode.New && deep is not null
+            && DecideDeepLayer(renderer, session, deep, continuations, keepTogether, lineCounts, out redo);
+        if (session.Bound > (long)ContinuationLimit - continuations || on)
+            (_continuationVerdicts ??= [])[key] = (verdict, on);
+        return (verdict, on, on || redo);
+    }
+
+    private static void ApplyDeep(IDeepLayer? deep, (ContinuationMode Mode, bool Deep) verdict) =>
+        deep?.SetActive(verdict is { Mode: ContinuationMode.New, Deep: true });
+
+    // The layer below a list's second level is laid out when its bound fits what is left of the
+    // limit, or when a probe of the list with the layer finishes cleanly. Otherwise the list is
+    // laid out without it, as the first two levels were, and the items are reported.
+    // A probe lays the renderer itself out again, so a placement that follows it is made again
+    // (redo), whichever way the probe decided.
+    private bool DecideDeepLayer(IRenderer renderer, ContinuationSession session, IDeepLayer deep, int continuations, bool keepTogether, bool lineCounts, out bool redo)
+    {
+        redo = false;
+        deep.SetActive(true);
+        if (session.Bound + deep.DeepUnits <= (long)ContinuationLimit - continuations) return true;
+
+        redo = true;
+        var outcome = ProbeContinuations(renderer, ContinuationMode.New, keepTogether, lineCounts, continuations, retryFirst: false);
+        if (outcome == ProbeOutcome.Clean) return true;
+
+        deep.DropForLimit(fault: outcome == ProbeOutcome.Fault);
+        return false;
+    }
+
+    private ContinuationMode DecideMode(IRenderer renderer, ContinuationSession session, int continuations, bool keepTogether, bool lineCounts, bool retry)
+    {
+        if (session.Bound <= (long)ContinuationLimit - continuations) return ContinuationMode.New;
 
         var twin = session.Reporter!.Twin();
-        var verdict =
+        return
             ProbeContinuations(twin, ContinuationMode.Twin, keepTogether, lineCounts, continuations, retry) == ProbeOutcome.Clean
             && ProbeContinuations(renderer, ContinuationMode.New, keepTogether, lineCounts, continuations, retryFirst: false) == ProbeOutcome.Clean
                 ? ContinuationMode.New
                 : ContinuationMode.Twin;
-        (_continuationVerdicts ??= [])[key] = verdict;
-        return verdict;
     }
 
     private enum ProbeOutcome
@@ -1687,11 +1721,17 @@ public sealed partial class DocumentRenderer
         // The retry has already moved to the next page, where the count has gone up by the Nothing.
         // A retry that answers Nothing is refused by the loop; the twin decides that refusal, as it
         // did in 2.3.3, so it is chosen without probing.
-        var mode = retry && result.Status == LayoutResult.Outcome.Nothing
-            ? ContinuationMode.Twin
+        var (mode, _, deepLayer) = retry && result.Status == LayoutResult.Outcome.Nothing
+            ? (ContinuationMode.Twin, false, false)
             : DecideContinuation(renderer, session, retry ? continuations + 1 : continuations, keepTogether, lineCounts, retry);
         session.Mode = mode;
-        if (mode != ContinuationMode.Twin) return (result, renderer);
+
+        // The call that reported laid out the first two levels. With the layer below them on, it is
+        // made again, as it is for the twin.
+        if (mode != ContinuationMode.Twin)
+            return deepLayer && recall
+                ? (CallLayout(renderer, area, lineCounts, session, retry, atTop, pagesAhead), renderer)
+                : (result, renderer);
 
         session.TwinChosen = true;
 

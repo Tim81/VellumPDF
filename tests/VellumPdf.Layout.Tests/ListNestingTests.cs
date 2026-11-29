@@ -903,7 +903,7 @@ public sealed class ListNestingTests
     // ── The continuation bound ───────────────────────────────────────────────
 
     [Fact]
-    public void TheSizeTheDocumentReadsOfAList_countsEveryLevel()
+    public void TheSizeTheDocumentReadsOfAList_countsTheFirstTwoLevelsOnly()
     {
         var list = new ListElement(ListStyle.Unordered, [
             new ListItem("aaaa").AddChild(new ListItem("bb").AddChild("cccccc").AddChild("")),
@@ -912,8 +912,52 @@ public sealed class ListNestingTests
 
         var bound = renderer.ContinuationBoundOf(new ListRenderer(list));
 
-        // 2 for the element, then each item adds its characters, and one for an empty item.
-        Assert.Equal(2 + 4 + 2 + 6 + 1 + 1, bound);
+        // 2 for the element, then each item of the first two levels adds its characters. What is
+        // below them is a layer the list adds after the document has decided, with a bound of
+        // its own, so it adds nothing here.
+        Assert.Equal(2 + 4 + 2 + 1, bound);
+    }
+
+    [Fact]
+    public void TheSizeTheDocumentReadsOfAList_doesNotChangeWithTheItemsBelowTheSecondLevel()
+    {
+        // The text of an item the layout skips (a marker with no room) is 50,000 characters, which
+        // the bound read as a list past the limit before the layer was left out of it.
+        var renderer = new DocumentRenderer(new PdfDocument());
+        var plain = new ListElement(ListStyle.Unordered, [new ListItem("a").AddChild("b")]);
+        var heavy = new ListElement(ListStyle.Unordered, [new ListItem("a").AddChild(new ListItem("b").AddChild(new string('w', 60_000)))]);
+
+        Assert.Equal(renderer.ContinuationBoundOf(new ListRenderer(plain)), renderer.ContinuationBoundOf(new ListRenderer(heavy)));
+    }
+
+    [Fact]
+    public void ANullTextAtLevel101_isReportedOnce_asANullText_andNotAsASkippedItem()
+    {
+        var top = Chain(ListItem.MaxNestingDepth);
+        var last = top;
+        while (last.Children is { } children) last = children[0];
+        last.AddChild(new ListItem(null!));
+        using var doc = NewDoc();
+        doc.Add(Single(top));
+
+        Save(doc);
+
+        Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.NullGrandchildText)).Count);
+        Assert.Empty(Of(doc, LayoutDiagnosticCode.NestedListItemSkipped));
+    }
+
+    [Fact]
+    public void AColourWhoseBlueChannelIsNotANumber_skipsTheItem_andReportsIt()
+    {
+        var faulty = new ListItem("faulty", new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9, Color = new ColorRgb(0, 0, double.NaN) });
+        using var doc = NewDoc();
+        doc.Add(Single(new ListItem("L00").AddChild(new ListItem("L01").AddChild(faulty))));
+
+        Save(doc);
+
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(1, report.Count);
     }
 
     // ── A cut of a long word at its places (#594) ────────────────────────────

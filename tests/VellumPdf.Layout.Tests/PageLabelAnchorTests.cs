@@ -922,6 +922,65 @@ public sealed class PageLabelAnchorTests
         Assert.Equal(ex.Message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
+    private static readonly string DejaVu = Path.Combine(AppContext.BaseDirectory, "Fonts", "DejaVuSans.ttf");
+
+    [Fact]
+    public void ALinkToAnItemWhoseFaultOnlyTheBuildFinds_isRefusedAfterLayout_andTheDocumentCannotBeSavedAgain()
+    {
+        // An unpaired surrogate in an embedded font is found where the text is measured, so the
+        // item is skipped when the layout runs, and its anchor is refused after it.
+        using var doc = NewDocument();
+        var broken = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVu), FontSize = 9 };
+        var top = new ListItem("top", Body).AddChild(new ListItem("child", Body).AddChild(new ListItem("broken \uD800 text", broken) { Anchor = "deep" }));
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
+        doc.Add(new Paragraph("see below", LinkToDeep()));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("was never placed", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => Save(doc));
+    }
+
+    [Fact]
+    public void AnAnchorOnAnItemADrawnSiblingFollows_isNotRefused_whenTheItemBeforeItIsSkippedWithItsChildren()
+    {
+        // C holds A, whose marker has no room at level 4 and which holds 100,000 children. The layout
+        // skips A with all of them and draws B, the next sibling of C. A walk that took A's children
+        // would reach the limit on the items a list draws, and call B skipped.
+        using var doc = NewDocument();
+        doc.PageSize = new PdfRectangle(0, 0, 400, 400);
+        var a = new ListItem("A", Body);
+        for (var i = 0; i < 100_000; i++) a.AddChild(new ListItem("c", Body));
+        var c = new ListItem("C", Body).AddChild(a);
+        var b = new ListItem("B", Body) { Anchor = "bee" };
+        var top = new ListItem("top", Body).AddChild(new ListItem("S", Body).AddChild(c).AddChild(b));
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]) { Indent = 130 });
+        doc.Add(new Paragraph("see below", new TextStyle { FontRef = Body.FontRef, FontSize = 9, LinkAnchor = "bee" }));
+
+        var pdf = Save(doc);
+
+        Assert.True(Dests(pdf).ContainsKey("bee"));
+    }
+
+    [Fact]
+    public void AnAnchorOnAnItemInAFontOfAnotherDocument_isRefusedBeforeLayout_andTheRetryMeetsTheSameRefusal()
+    {
+        // The walk asks the document whether a font can be drawn in it. A font that another
+        // document returned cannot, so the item is skipped and its anchor is refused first.
+        using var other = new Document();
+        var foreign = new TextStyle { FontRef = other.LoadTrueTypeFont(DejaVu), FontSize = 9 };
+        using var doc = NewDocument();
+        var top = new ListItem("top", Body).AddChild(new ListItem("child", Body).AddChild(new ListItem("foreign", foreign) { Anchor = "deep" }));
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
+        doc.Add(new Paragraph("see below", LinkToDeep()));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(ex.Message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
     [Fact]
     public void AnAnchorOnAnItemTheWalkSkips_isRefusedBeforeLayout()
     {
