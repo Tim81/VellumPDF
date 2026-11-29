@@ -189,11 +189,13 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Null(pdf.Catalog.Get(N("StructTreeRoot")));
     }
 
-    [Fact(Skip = "Gap #766: a PDF/A-2b or 2u file with no structure tree says /Marked true; ISO 32000-1 Table 321 " +
+    [Theory(Skip = "Gap #766: a PDF/A-2b or 2u file with no structure tree says /Marked true; ISO 32000-1 Table 321 " +
         "defines Marked as the file conforming to Tagged PDF conventions.")]
-    public void Iso32000_1_14_8_1_AFileWithNoStructureTreeDoesNotSayItIsMarked()
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.PdfA2u)]
+    public void Iso32000_1_14_8_1_AFileWithNoStructureTreeDoesNotSayItIsMarked(PdfConformance claim)
     {
-        using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfA2u));
+        using var pdf = new Pdf(G3Fixtures.MainFile(claim));
         Assert.Null(pdf.Catalog.Get(N("StructTreeRoot")));
         Assert.True(pdf.Catalog.Get(N("MarkInfo")) is null
             || pdf.Dict(pdf.Catalog.Get(N("MarkInfo"))).Get(N("Marked")) is not PdfBoolean { Value: true });
@@ -229,6 +231,8 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.All, e => Assert.Null(e.Dict.Get(N("NS"))));
         Assert.Equal(["Lbl>P"], Table5Violations(structure));
         MatchContentToStructure(pdf, scan, structure);
+        Assert.All(scan.Sequences.Where(s => !s.Artifact), s => Assert.Equal($"<< /MCID {s.Mcid} >>", s.Properties));
+        Assert.All(scan.Sequences, s => Assert.Null(s.Parent));
         Assert.Empty(scan.Unmarked);
         Assert.Empty(scan.Problems);
         QpdfChecks(bytes);

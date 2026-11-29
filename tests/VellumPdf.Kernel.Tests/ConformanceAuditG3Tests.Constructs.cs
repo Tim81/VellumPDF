@@ -9,6 +9,7 @@ using VellumPdf.Layout.Elements;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG3Support;
+using LayoutDocument = VellumPdf.Layout.Document;
 
 namespace VellumPdf.Kernel.Tests;
 
@@ -283,13 +284,27 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(["7.4.2-1"], VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
-    [Fact(Skip = "Gap #767: a first heading below level 1 or a skipped level (ISO 14289-1 7.4.2) is written under " +
-        "PDF/UA-1 without a report; #767 asks for a report, which strict mode refuses.")]
-    public void Iso14289_1_7_4_2_AFirstHeadingBelowLevelOneIsRefusedOrReportedUnderThePdfUa1Claim()
+    [Theory(Skip = "Gap #767: a first heading below level 1 or a skipped level (ISO 14289-1 7.4.2) is written under " +
+        "PDF/UA-1 without a report; #767 asks for a report through the diagnostics, which strict mode refuses.")]
+    [InlineData(2, -1)]
+    [InlineData(0, 2)]
+    public void Iso14289_1_7_4_2_AFirstHeadingBelowLevelOneOrASkippedLevelIsReportedUnderThePdfUa1Claim(
+        int first, int second)
     {
-        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
-            d.Add(new Heading("a", new TextStyle { FontRef = font, FontSize = 11 }) { Level = 2 }));
-        Assert.ThrowsAny<Exception>(() => Save(doc));
+        LayoutDocument Build(bool strict) => G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            d.Add(new Heading("a", style) { Level = first });
+            if (second >= 0)
+                d.Add(new Heading("b", style) { Level = second });
+            d.StrictDiagnostics = strict;
+        });
+
+        // A default save still saves, and lists the case as a diagnostic; strict mode refuses it.
+        var doc = Build(strict: false);
+        Save(doc);
+        Assert.NotEmpty(doc.Diagnostics);
+        Assert.ThrowsAny<Exception>(() => Save(Build(strict: true)));
     }
 
     [Theory]
@@ -487,16 +502,30 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact(Skip = "Gap #587: a table that appears in its entirety on one page has no BBox; ISO 32000-1 Table 344 " +
-        "requires it (ISO 32000-2 makes it a should).")]
+        "requires it (ISO 32000-2 makes it optional, with a should for content that does not reflow).")]
     public void Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox()
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfUA1, links: false));
-        var (_, structure) = Read(pdf);
+        var (scan, structure) = Read(pdf);
         Assert.All(structure.OfType("Table"), t =>
         {
             var attrs = pdf.Dict(t.Dict.Get(N("A")));
             Assert.Equal("Layout", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
-            Assert.Equal(4, pdf.Array(attrs.Get(N("BBox"))).Count);
+            var box = pdf.Array(attrs.Get(N("BBox"))).Items().Select(Number).ToArray();
+            Assert.Equal(4, box.Length);
+
+            // The rectangle that encloses the table's visible content: the two columns of 150 points from the
+            // left margin of 40, and every cell's text origin inside it.
+            Assert.Equal(40, box[0], 1);
+            Assert.Equal(300, box[2] - box[0], 1);
+            var origins = t.Children.SelectMany(r => r.Children).SelectMany(c => c.Children)
+                .Select(p => scan.Sequences.Single(s => !s.Artifact && s.Page == p.Page && s.Mcid == p.Mcids.Single()))
+                .Select(s => s.Shown[0]).ToList();
+            Assert.All(origins, o =>
+            {
+                Assert.InRange(o.X, box[0], box[2]);
+                Assert.InRange(o.Y, box[1], box[3]);
+            });
         });
     }
 
