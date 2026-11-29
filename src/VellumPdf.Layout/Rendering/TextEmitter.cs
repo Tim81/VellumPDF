@@ -112,9 +112,9 @@ internal static class TextEmitter
         }
     }
 
-    private static string DrawSite(DrawContext ctx) =>
+    private static FallbackSite DrawSite(DrawContext ctx) =>
         ctx.Diagnostics is { } sink
-            ? new ElementSite(sink.CurrentKind, sink.CurrentIndex ?? 0).ToString()
+            ? new FallbackSite(new ElementSite(sink.CurrentKind, sink.CurrentIndex ?? 0))
             : "A text style";
 
     /// <summary>

@@ -400,7 +400,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// </exception>
     /// <exception cref="ArgumentException">
     /// A position written here is <c>NaN</c> or infinite, which
-    /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null).
+    /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null). A
+    /// <see cref="TextStyle.FallbackFonts"/> entry that belongs to another document is refused too,
+    /// with <c>ParamName</c> <c>FallbackFonts</c>.
     /// </exception>
     public void Draw(DrawContext ctx)
     {

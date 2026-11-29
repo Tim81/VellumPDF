@@ -25,8 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     enumeration does not name, and under a PDF/A or PDF/UA claim a Standard 14 `FontRef`, a character
     no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
-    under PDF/A-2a (6.2.11.7.3). Running-band text and the label of a page reference are checked as
-    they are drawn, after which the document cannot be saved again. Without a claim, a character no
+    under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
+    read before the layout too, and a list's items at every level it draws. Running-band text and
+    the label of a page reference are checked as they are drawn, after which the document cannot
+    be saved again. Without a claim, a character no
     font covers is drawn as before and reported as `NotdefGlyph` or `UnencodableCharacter`, with the
     fallback fonts named in the message.
   - **`new Preformatted(text, style)` refuses a style that holds a list** with `ArgumentException`,
@@ -35,8 +37,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `NullReferenceException`, and an unpaired surrogate on an embedded `FontRef` throws
     `ArgumentException` with `ParamName` `s`.
   - **Not covered:** a combining mark whose base comes from another font is placed for that base;
-    the list takes embedded fonts only, because a Standard 14 font cannot be embedded; the fonts'
-    embedding permissions are not read.
+    line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
+    ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
+    library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; the fonts' embedding permissions are not
+    read.
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
   draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
   that the document lays out with the new layout draws every level of `ListItem.Children` to

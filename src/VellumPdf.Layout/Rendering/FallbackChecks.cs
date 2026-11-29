@@ -25,6 +25,26 @@ internal enum FallbackTextRule
 }
 
 /// <summary>
+/// Where a refused style or character sits, for a message. It is a value that costs nothing to pass
+/// and builds its text only when a refusal is raised, so a check that passes allocates no string.
+/// </summary>
+internal readonly record struct FallbackSite(
+    ElementSite Element, string? Label = null, string? Tail = null, int Zone = -1, int Run = -1, bool Marker = false)
+{
+    public static implicit operator FallbackSite(string label) => new(default, label);
+
+    public override string ToString()
+    {
+        var text = Label ?? Element.ToString();
+        if (Tail is not null) text += Tail;
+        if (Zone >= 0) text += ", zone " + Zone.ToString(CultureInfo.InvariantCulture);
+        if (Run >= 0) text += ", run " + Run.ToString(CultureInfo.InvariantCulture);
+        if (Marker) text += ", marker";
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+}
+
+/// <summary>
 /// What the save refuses about a style that holds a fallback chain: the same checks run over the
 /// elements before any layout (so the document stays saveable) and again as the emitter writes
 /// text (for what only drawing knows: a band's cut text, a page reference's label, a renderer of
@@ -48,7 +68,7 @@ internal static class FallbackChecks
     /// A style's chain against its document: an entry another document embedded, a primary font a
     /// chain cannot extend, and a Standard 14 primary under a claim. Throws for the first failure.
     /// </summary>
-    internal static void CheckStyle(TextStyle style, object? document, PdfConformance claim, string site)
+    internal static void CheckStyle(TextStyle style, object? document, PdfConformance claim, FallbackSite site)
     {
         if (document is not null)
         {
@@ -94,7 +114,7 @@ internal static class FallbackChecks
     /// registered with any font.
     /// </summary>
     internal static void CheckText(
-        TextStyle style, string text, int start, int length, FallbackTextRule rule, PdfConformance claim, string site)
+        TextStyle style, string text, int start, int length, FallbackTextRule rule, PdfConformance claim, FallbackSite site)
     {
         if (claim == PdfConformance.None) return;
 
@@ -126,7 +146,7 @@ internal static class FallbackChecks
             if (c is '\r' or '\n') continue;
             if (rule == FallbackTextRule.Paragraph
                 && char.IsWhiteSpace(c)
-                && c is not ' ' and not ' ' and not ' ')
+                && !NoBreakSpaces.IsNoBreakSpace(c))
                 scalar = ' ';
             else if (rule == FallbackTextRule.Cell && LayoutText.IsControlSpace(c))
                 scalar = ' ';
@@ -141,7 +161,7 @@ internal static class FallbackChecks
                 throw new InvalidOperationException(
                     $"{site} holds U+{scalar:X4} at index {at.ToString(CultureInfo.InvariantCulture)} of its text in a style with a fallback chain, and the document claims {ClaimName(claim)}. "
                     + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and the library writes none. "
-                    + "Remove the character, or set Document.Conformance to PDF/A-2u or None.");
+                    + "Remove the character, or set Document.Conformance to PdfA2u or None.");
 
             if (FontPieces.IsUncovered(style, scalar))
                 throw new InvalidOperationException(

@@ -69,10 +69,13 @@ internal struct FontPieces
             }
 
             var index = scalar < 0 ? -1 : IndexOfCover(_style, scalar, c);
-            if (owner == int.MinValue) owner = index;
-            else if (index != owner) break;
 
-            if (scalar >= 0 && index == -1 && PrimaryDrawsSubstitute(_style, scalar, c)) HasUncovered = true;
+            // -1 is a scalar the primary covers, -2 one no font covers: both are the primary's.
+            var font = index < 0 ? -1 : index;
+            if (owner == int.MinValue) owner = font;
+            else if (font != owner) break;
+
+            if (index == -2 && PrimaryDrawsSubstitute(_style, scalar, c)) HasUncovered = true;
             _position += units;
         }
 
@@ -81,7 +84,8 @@ internal struct FontPieces
         return true;
     }
 
-    // The first font that covers the scalar: -1 for the primary, else an index into the chain.
+    // The first font that covers the scalar: -1 for the primary, an index into the chain, or -2 when
+    // none does. A scalar the primary covers costs one lookup and no read of its glyph id.
     private static int IndexOfCover(TextStyle style, int scalar, char first)
     {
         if (PrimaryCovers(style, scalar, first)) return -1;
@@ -92,7 +96,7 @@ internal struct FontPieces
             if (chain[k].Covers(scalar)) return k;
         }
 
-        return -1;
+        return -2;
     }
 
     private static bool PrimaryCovers(TextStyle style, int scalar, char first)
@@ -122,7 +126,7 @@ internal struct FontPieces
     internal static bool IsUncovered(TextStyle style, int scalar)
     {
         var first = scalar <= 0xFFFF ? (char)scalar : (char)0xD800;
-        return IndexOfCover(style, scalar, first) == -1 && PrimaryDrawsSubstitute(style, scalar, first);
+        return IndexOfCover(style, scalar, first) == -2 && PrimaryDrawsSubstitute(style, scalar, first);
     }
 
     /// <summary>The font that draws the first scalar of <paramref name="text"/>, which is the

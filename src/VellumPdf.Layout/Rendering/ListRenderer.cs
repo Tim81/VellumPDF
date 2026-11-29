@@ -925,7 +925,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </exception>
     /// <exception cref="ArgumentException">
     /// A position written here is <c>NaN</c> or infinite, which
-    /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null).
+    /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null). A
+    /// <see cref="TextStyle.FallbackFonts"/> entry of an item style that belongs to another document
+    /// is refused too, with <c>ParamName</c> <c>FallbackFonts</c>.
     /// </exception>
     public void Draw(DrawContext ctx)
     {

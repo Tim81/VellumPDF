@@ -1739,7 +1739,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// A cell background, the table's border colour or a coordinate written here is <c>NaN</c> or
     /// infinite, which <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null).
     /// A row background reaches here unchecked only if the row was put into the table some way
-    /// other than <see cref="TableElement.Add(Row)"/>, which refuses such a channel.
+    /// other than <see cref="TableElement.Add(Row)"/>, which refuses such a channel. A
+    /// <see cref="TextStyle.FallbackFonts"/> entry of a cell style that belongs to another document
+    /// is refused too, with <c>ParamName</c> <c>FallbackFonts</c>.
     /// </exception>
     public void Draw(DrawContext ctx)
     {

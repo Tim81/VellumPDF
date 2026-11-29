@@ -111,18 +111,6 @@ public sealed class FontFallbackTests
     }
 
     [Fact]
-    public void AMixedWordStaysOneWord()
-    {
-        var f = Setup();
-        // Wide enough for the word on its own line but not for it next to the first word.
-        var style = Chain(f.Sans, f.Dejavu);
-        f.Doc.Add(new Paragraph("a☉b☉a☉b☉a☉b☉a☉b☉a☉b☉a☉b☉a☉b☉a☉b", style));
-        var pdf = Save(f.Doc);
-
-        Assert.Single(Operators(pdf, " Tm"));
-    }
-
-    [Fact]
     public void FontStateCarriesAcrossRunsOfDifferentStyleInstances()
     {
         var f = Setup();
@@ -388,7 +376,7 @@ public sealed class FontFallbackTests
 
         var e = Assert.Throws<ArgumentException>(() => Save(f.Doc));
         Assert.Equal("FallbackFonts", e.ParamName);
-        Assert.Contains("the footer band", e.Message, StringComparison.Ordinal);
+        Assert.Contains("The footer band", e.Message, StringComparison.Ordinal);
 
         f.Doc.SetFooter("foot");
         Assert.NotEmpty(ShowLines(Save(f.Doc)));
@@ -699,6 +687,75 @@ public sealed class FontFallbackTests
         var maps = BfcharLines(Save(f.Doc));
 
         Assert.DoesNotContain("<0000> <FFFD>", maps);
+    }
+
+    [Fact]
+    public void AStandardFourteenPrimary_ReportsAnUncoveredCharacterWithTheFontsTried()
+    {
+        var f = Setup();
+        f.Doc.Add(new Paragraph("a\u26B9", new TextStyle { Font = Standard14.Helvetica, FallbackFonts = [f.Dejavu] }));
+        Save(f.Doc);
+
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.UnencodableCharacter, item.Code);
+        Assert.Equal(
+            "U+26B9 is not in WinAnsiEncoding or in its fallback fonts DejaVuSans (TT2) and is written as '?' for each UTF-16 code unit.",
+            item.Message);
+    }
+
+    [Fact]
+    public void TwoChainsOnOnePrimary_ShareOneItem_ThatNamesTheFirstChain()
+    {
+        var f = Setup();
+        var serif = f.Doc.UseTrueTypeFont(Bytes("LiberationSerif-Regular.ttf"));
+        f.Doc.Add(new Paragraph("\u26B9", Chain(f.Sans, serif)));
+        f.Doc.Add(new Paragraph("\u26B9", Chain(f.Sans, f.Dejavu)));
+        Save(f.Doc);
+
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Contains("LiberationSerif (TT3)", item.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("DejaVuSans", item.Message, StringComparison.Ordinal);
+        Assert.Equal(2, item.Count);
+    }
+
+    [Fact]
+    public void AnAutoColumn_IsSizedByTheChainedWidthOfItsWord()
+    {
+        // The column of the chained cell is as wide as the column of a cell set wholly in DejaVuSans,
+        // whose three symbols are 896 wide each. A measurement in the primary alone would take
+        // glyph 0 for each of them, which is 750 wide.
+        double SecondColumnX(bool chained)
+        {
+            var f = Setup(PdfConformance.None);
+            var table = new TableElement();
+            var row = table.AddRow();
+            row.AddCell(new Cell("\u2609\u2609\u2609")
+            {
+                Style = chained ? Chain(f.Sans, f.Dejavu) : new TextStyle { FontRef = f.Dejavu },
+            });
+            row.AddCell("x");
+            f.Doc.Add(table);
+            var tms = Operators(Save(f.Doc), " Tm");
+            return double.Parse(tms[1].Split(' ')[4], CultureInfo.InvariantCulture);
+        }
+
+        Assert.Equal(SecondColumnX(chained: false), SecondColumnX(chained: true), 6);
+    }
+
+    [Fact]
+    public void AMixedWordThatDoesNotFitBesideTheFirstWord_MovesToTheNextLineWhole()
+    {
+        var f = Setup(PdfConformance.None);
+        // A 200 pt page with 72 pt margins leaves 56 pt. "aaaaa" is 33.4 wide, a space 3.3 and
+        // the word a + U+2609 + b 24.1, so it does not fit beside the first word, and every
+        // prefix up to a + U+2609 (17.4) would.
+        f.Doc.PageSize = new PdfRectangle(0, 0, 200, 200);
+        f.Doc.Add(new Paragraph("aaaaa a\u2609b", Chain(f.Sans, f.Dejavu)));
+        var pdf = Save(f.Doc);
+
+        Assert.Equal(2, Operators(pdf, " Tm").Count);
+        var shows = ShowLines(pdf);
+        Assert.Equal(["<00440044004400440044> Tj", "<0044> Tj", "<0EE1> Tj", "<0045> Tj"], shows);
     }
 
     // ── cost, measured by counters ───────────────────────────────────────────────────────────

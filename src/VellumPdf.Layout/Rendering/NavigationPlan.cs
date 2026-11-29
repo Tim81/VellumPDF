@@ -144,6 +144,8 @@ internal sealed class NavigationPlan
         // checked here; the text is checked as it is drawn.
         if (header is not null) plan.NoteChain(header.Style, null, FallbackTextRule.Drawn, "the header band");
         if (footer is not null) plan.NoteChain(footer.Style, null, FallbackTextRule.Drawn, "the footer band");
+        if (header is { IsZoned: true }) plan.NoteZones(header, "the header band");
+        if (footer is { IsZoned: true }) plan.NoteZones(footer, "the footer band");
 
         plan.RefuseUnknownLinks();
         return plan;
@@ -187,7 +189,7 @@ internal sealed class NavigationPlan
             // A page reference's label is not known yet; its style is checked, its text is
             // checked as it is drawn.
             if (chain && run.Style.HasChain)
-                NoteChain(run.Style, run.IsReference ? null : run.Text, rule, $"{site}, run {i}");
+                NoteChain(run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i));
         }
     }
 
@@ -196,7 +198,7 @@ internal sealed class NavigationPlan
     /// document's own fonts, the primary font, and under a claim the characters. A style without a
     /// chain returns at once, so a document without one reads nothing beyond the style.
     /// </summary>
-    private void NoteChain(TextStyle? style, string? text, FallbackTextRule rule, string site)
+    private void NoteChain(TextStyle? style, string? text, FallbackTextRule rule, FallbackSite site)
     {
         if (style is null || !style.HasChain) return;
         _chainChecked ??= new HashSet<TextStyle>(ReferenceEqualityComparer.Instance);
@@ -228,7 +230,9 @@ internal sealed class NavigationPlan
         var rows = table.Rows;
         NoteStyle(table.DefaultCellStyle, new ElementSite(LayoutElementKind.Table, index));
         if (table.DefaultCellStyle is { HasChain: true })
-            NoteChain(table.DefaultCellStyle, null, FallbackTextRule.Cell, $"Table {index}, the table's default cell style");
+            NoteChain(
+                table.DefaultCellStyle, null, FallbackTextRule.Cell,
+                new FallbackSite(new ElementSite(LayoutElementKind.Table, index), Tail: " (the table's default cell style)"));
         for (var r = 0; r < rows.Count; r++)
         {
             var cells = rows[r].Cells;
@@ -244,6 +248,10 @@ internal sealed class NavigationPlan
                 NoteStyle(cell.Style, site);
                 if (cell.Runs is { } runs)
                 {
+                    // The cell's own style does not style its runs, but its chain is refused all
+                    // the same, as an unused default cell style's is.
+                    if (cell.Style is { HasChain: true } own)
+                        NoteChain(own, null, FallbackTextRule.Cell, new FallbackSite(site));
                     NoteRuns(runs, site, FallbackTextRule.Cell);
                 }
                 else
@@ -251,7 +259,7 @@ internal sealed class NavigationPlan
                     // A string cell draws in its own style, else the table's, else the default.
                     var style = cell.Style ?? table.DefaultCellStyle;
                     if (style is { HasChain: true })
-                        NoteChain(style, cell.Content, FallbackTextRule.Cell, site.ToString());
+                        NoteChain(style, cell.Content, FallbackTextRule.Cell, new FallbackSite(site));
                 }
             }
         }
@@ -279,11 +287,11 @@ internal sealed class NavigationPlan
         var resolved = item.Style ?? inherited ?? TextStyle.Default;
         if (!resolved.HasChain) return;
         if (item.OwnRuns is null)
-            NoteChain(resolved, item.Text, FallbackTextRule.Paragraph, site.ToString());
+            NoteChain(resolved, item.Text, FallbackTextRule.Paragraph, new FallbackSite(site));
         var marker = level > 1 && list.Style == ListStyle.Unordered
             ? ListRenderer.UnorderedMarker(level, resolved)
             : list.FormatMarker(ordinal);
-        NoteChain(resolved, marker, FallbackTextRule.Paragraph, $"{site}, marker");
+        NoteChain(resolved, marker, FallbackTextRule.Paragraph, new FallbackSite(site, Marker: true));
     }
 
     // A name that no element holds, or that only an item the layout never draws holds, is refused
@@ -369,7 +377,9 @@ internal sealed class NavigationPlan
         var items = list.Items;
         NoteStyle(list.DefaultStyle, new ElementSite(LayoutElementKind.List, index));
         if (list.DefaultStyle is { HasChain: true })
-            NoteChain(list.DefaultStyle, null, FallbackTextRule.Paragraph, $"List {index}, the list's default style");
+            NoteChain(
+                list.DefaultStyle, null, FallbackTextRule.Paragraph,
+                new FallbackSite(new ElementSite(LayoutElementKind.List, index), Tail: " (the list's default style)"));
         var listStyle = list.DefaultStyle ?? TextStyle.Default;
 
         for (var item = 0; item < items.Count; item++)
@@ -410,6 +420,23 @@ internal sealed class NavigationPlan
                     foreach (var next in below.Children)
                         if (deep.Add(next)) pending.Push(next);
                 }
+            }
+        }
+    }
+
+    // A zoned band keeps TextStyle.Default as its own style and draws each zone's runs in their own,
+    // so those are the styles to read. Their text is resolved for each page and cut to the zone, so
+    // it is checked as it is drawn, like the text of a string band.
+    private void NoteZones(RunningBand band, string where)
+    {
+        for (var z = 0; z < 3; z++)
+        {
+            var runs = (z == 0 ? band.Left : z == 1 ? band.Center : band.Right)?.Runs;
+            if (runs is null) continue;
+            for (var r = 0; r < runs.Count; r++)
+            {
+                if (runs[r]?.Style is { HasChain: true } style)
+                    NoteChain(style, null, FallbackTextRule.Drawn, new FallbackSite(default, where, Zone: z, Run: r));
             }
         }
     }

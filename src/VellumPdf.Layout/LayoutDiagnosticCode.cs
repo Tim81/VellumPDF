@@ -69,8 +69,10 @@ public enum LayoutDiagnosticCode
     /// it.</para>
     /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> draws a
     /// character with the first font of its chain that covers it, so the report is for a character
-    /// no font of the chain covers, and its message names the fallback fonts that were tried. Under
-    /// a claim that character is refused by the save, not reported.</para>
+    /// no font of the chain covers, and its message names the fallback fonts that were tried. The
+    /// item is one per character and primary font, so when two styles share a primary font and
+    /// differ in their chains, its message names the chain of the first one drawn. Under a claim
+    /// that character is refused by the save, not reported.</para>
     /// </remarks>
     NotdefGlyph = 102,
 

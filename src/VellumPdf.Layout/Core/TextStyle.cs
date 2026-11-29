@@ -419,9 +419,11 @@ public sealed class TextStyle
     /// so changing the list you passed afterwards changes nothing.
     /// <para><b>The save refuses a style whose chain cannot be written correctly</b>, with the
     /// exceptions below, from the elements that hold the style before any layout runs, so the
-    /// document stays saveable once the style is changed. A running band's text, a page
-    /// reference's label and a renderer of yours that draws the style are checked as they are
-    /// drawn, after the layout started, and the document cannot be saved again. The refusals are:
+    /// document stays saveable once the style is changed. That covers the styles of a string
+    /// band and of each run of a zoned band, and a cell's own style whether or not its text is
+    /// built from runs. The text of a running band, a page reference's label and a renderer of
+    /// yours that draws the style are checked as they are drawn, after the layout started, and the
+    /// document cannot be saved again. The refusals are:
     /// an entry another document embedded, whether or not any character needs it;
     /// <see cref="FontRef"/> set to Symbol, ZapfDingbats or a Standard-14 value the enumeration does
     /// not name; and, under a PDF/A or PDF/UA claim, a Standard-14 <see cref="FontRef"/> (ISO
@@ -450,8 +452,12 @@ public sealed class TextStyle
     /// own font; a C0 or C1 control character, which a Standard-14 primary counts as covered; the
     /// fonts' embedding permissions; a font whose outlines the save refuses; a renderer of yours,
     /// which draws without this list; and <see cref="FontReference.MeasureString"/>, which measures
-    /// one font. A variable font is drawn and measured at its default instance. An entry must be
-    /// an embedded font, because a Standard 14 font cannot be embedded.</para>
+    /// one font. Line height comes from <see cref="FontSize"/> and <see cref="Leading"/>, and a
+    /// zoned band's text box from <see cref="FontRef"/>, so a fallback font with a taller ascent
+    /// is placed on the primary's baseline and box. A variable font is drawn and measured at its
+    /// default instance. An entry must be an embedded font: the library does not embed the
+    /// Standard 14 fonts, and under a claim an unembedded font fails ISO 19005-2, 6.2.11.4.1 and
+    /// ISO 14289-1, 7.21.4.1, which require every font used to be embedded.</para>
     /// <para>A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a style with a
     /// non-empty list from its constructor.</para>
     /// </remarks>

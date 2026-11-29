@@ -1920,8 +1920,9 @@ public sealed class Document : IDisposable
     /// whose <see cref="LayoutDiagnostic.Severity"/> is
     /// <see cref="LayoutDiagnosticSeverity.Error"/>, or dropped an error report past the channel's
     /// limit; nothing is written and the document cannot be saved again. A style's
-    /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend and, under a
-    /// PDF/A or PDF/UA claim, for a character the chain cannot draw correctly: before any layout for
+    /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend, for a
+    /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
+    /// claim, for a character the chain cannot draw correctly: before any layout for
     /// the text of an element, so the document stays saveable, and as it is drawn for a running
     /// band or a page reference, after which it cannot be saved again.
     /// </exception>

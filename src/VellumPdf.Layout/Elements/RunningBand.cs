@@ -206,12 +206,14 @@ public sealed class RunningBand
     /// page's content area no positive size; see <see cref="TextStyle.FontSize"/> and
     /// <see cref="TextStyle.Leading"/>. A channel of <see cref="TextStyle.Color"/> that is not finite
     /// raises it too, when the band is drawn and writes a colour (see the remarks), because the
-    /// canvas refuses the value.
+    /// canvas refuses the value. A <see cref="TextStyle.FallbackFonts"/> entry that another document
+    /// embedded raises it too, before any layout, with <c>ParamName</c> <c>FallbackFonts</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, when the style has
     /// <see cref="TextStyle.FallbackFonts"/> and the band cannot be drawn with them. A font no chain
-    /// can extend is refused before any layout. A character of the band's text that the chain cannot
+    /// can extend is refused before any layout, and so is the style of each run of a zoned band. A
+    /// character of the band's text that the chain cannot
     /// draw correctly under a claim is refused where the band is drawn, because the text is resolved
     /// for each page and cut to the width, after which the document cannot be saved again; see
     /// <see cref="TextStyle.FallbackFonts"/>.
