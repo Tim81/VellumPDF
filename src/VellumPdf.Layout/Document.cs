@@ -602,7 +602,8 @@ public sealed class Document : IDisposable
     /// layout.</b> A list that the document lays out as it was before the fixes
     /// <see cref="ListElement"/> names draws two levels with this on, refuses nothing below them,
     /// and reports the items it leaves out as
-    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>.
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. When an anchor or a link below
+    /// the second level of such a list is refused is on <see cref="ListItem.Anchor"/>.
     /// <see cref="LayoutContext.DrawNestedListLevels"/> says which lists those are, and how a
     /// renderer of yours passes the value on and what a list renderer keeps.</para>
     /// <para>A document in which no second-level item holds children is unchanged by this setting,

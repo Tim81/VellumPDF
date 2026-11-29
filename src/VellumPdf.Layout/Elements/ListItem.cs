@@ -135,24 +135,21 @@ public sealed class ListItem
     /// its children. <see langword="null"/>, the default, adds none.
     /// </summary>
     /// <remarks>
-    /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>, so an
-    /// anchor held by two elements is refused before any layout. An item below the second level is
-    /// drawn only in a list laid out with every level
-    /// (<see cref="LayoutContext.DrawNestedListLevels"/>). <b>When the document draws every level,
-    /// an anchor on such an item is placed where the item is, a link to it resolves, and an
-    /// anchor on an item that a list draws twice is refused before any layout.</b>
-    /// <b>With the setting off, and in a list the document knows before the layout to be laid out
-    /// as its twin</b> (a renderer of yours holds it, or every list of the document is laid out as
-    /// its twin), <b>an anchor on such an item is refused after the layout, and a link to one
-    /// before it</b>, as it always was.
-    /// <b>A list that becomes its twin only during the layout</b> (it holds an entry no page holds,
-    /// at any level, or the continuation limit chooses it) <b>is refused differently with the
-    /// setting on</b>, because the document cannot know that before it lays the list out. A link to
-    /// an anchor below its second level is refused after the layout, with the message that the
-    /// anchor was never placed, and the document then cannot be saved again. An anchor on an item
-    /// that the list would draw twice is refused before the layout, as held by two elements, and
-    /// the document stays usable. With the setting off the link is refused before the layout and
-    /// the doubled anchor after it. A document that main refuses is refused either way.
+    /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. An item
+    /// below the second level is drawn only in a list laid out with every level
+    /// (<see cref="LayoutContext.DrawNestedListLevels"/>), where its anchor is placed at the item
+    /// and a link to it resolves.
+    /// <para><b>When a check runs depends on what it needs.</b> A check that needs only the item
+    /// graph runs before any layout, for every list the document may draw with the new layout:
+    /// an anchor held twice, whether by two elements, by one item that a list draws twice, or by
+    /// one item that two lists hold. A check that needs placement runs after the layout: an anchor
+    /// that was never placed, which is how a list that became its twin during the layout (it holds
+    /// an entry no page holds, at any level, or the continuation limit chooses it) shows that it
+    /// did not draw the item. A document refused after the layout cannot be saved again. A list
+    /// the document knows to be a twin before the layout (the setting is off, a renderer of
+    /// yours holds it, or every list of the document is laid out as its twin) gets the checks of
+    /// the setting off, which are those of 2.3.3: it knows the item is not drawn, so a link to
+    /// its anchor is refused before the layout, and the anchor itself after it.</para>
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this

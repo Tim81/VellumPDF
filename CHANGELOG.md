@@ -17,8 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
   level n starts n - 1 indents in and its text n indents in, or at the marker's right edge when
   that is further, and the gutter rules of `ListElement.Indent` apply at each level. Every
-  decision such a list takes sees every level: its
-  size, which entries fit a page, anchors and pagination. The setting travels on the new
+  decision such a list takes sees every level: its size, which entries fit a page, anchors and
+  pagination. The setting travels on the new
   `LayoutContext.DrawNestedListLevels`, which `WithArea` copies. A list renderer keeps the value
   it was first laid out with and refuses the other.
   - **What the setting refuses, in a list laid out with the new layout.** `AddChild` still throws
@@ -28,28 +28,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     child, a size or colour that is not finite, an unpaired surrogate in an embedded font, or a
     position that is not finite is refused with the exception it gets at the first two levels, and
     so is a second-level item given a null child. An anchor held by an item the list draws twice is
-    refused before layout, as one held by two elements is, unless the document lays every list
-    out as its twin. A page reference below the second level
-    prints a label that can move its target, and a pagination that then does not settle is refused
-    as it is at the first level; with the setting off the same document saves.
+    refused as one held by two elements is; `ListItem.Anchor` says when. A page reference below
+    the second level prints a label that can move its target, and a pagination that then does
+    not settle is refused as it is at the first level; with the setting off the same document
+    saves.
   - **A list laid out as its twin** (a list a renderer of yours holds; one that holds an entry no
     page holds, at any level; one whose layout with every level would take it past the
     continuation limit; and every list of a document that holds a renderer of yours, an entry in a
     font it cannot draw, or an element near the continuation limit) draws two levels with the
     setting on or off, refuses nothing below them, and looks one level below the second for
-    second-level items that hold children. A fault below the second level is raised once the
-    document has decided that the list is not its twin, so it does not depend on where in the
-    list the fault sits.
+    second-level items that hold children. `ListItem.Anchor` says which anchor and link checks
+    apply to it, and when.
   - **Reported with the setting off, and by a twin with it on:** those items are reported once as
     the new `NestedListLevelsNotDrawn` (209), counted per second-level item, which strict mode
     refuses; with the setting on the message names why the list was laid out as before. A loop or
-    a deep chain is not read. An anchor on an item below the second level is refused after the
-    layout and a link to it before it, as before, with the setting off and in a list the document
-    knows to be a twin before the layout. With the setting on and the new layout the anchor is
-    placed where the item is and a link to it resolves. A list that becomes its twin during the
-    layout (an entry no page holds, or the continuation limit) is refused with the setting on for
-    a link after the layout and for an anchor drawn twice before it; `ListItem.Anchor` states
-    this once.
+    a deep chain is not read. When an anchor on an item below the second level, or a link to it, is
+    refused is stated once on `ListItem.Anchor`: it depends on what the check needs and on whether
+    the document knows before the layout that the list is a twin.
   - `ListRenderer`'s start item counts every level in a list laid out with the new layout.
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
