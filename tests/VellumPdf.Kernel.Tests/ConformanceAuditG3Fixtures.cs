@@ -60,7 +60,7 @@ internal static class G3Fixtures
     internal static readonly string[] Names =
     [
         "main", "main-nolinks", "split-note", "split-heading", "split-list", "table-header-data",
-        "table-all-header", "artifact-page", "empties", "languages", "preformatted-wrap",
+        "table-all-header", "artifact-page", "empties", "empty-more", "languages", "preformatted-wrap",
     ];
 
     private static LayoutDocument Named(string name, PdfConformance claim) => name switch
@@ -116,6 +116,19 @@ internal static class G3Fixtures
             doc.Add(new Paragraph("", st));
             doc.Add(new Heading("", st));
             doc.Add(new Paragraph("x", st));
+        }),
+        "empty-more" => Probe(claim, (doc, font) =>
+        {
+            var st = new TextStyle { FontRef = font, FontSize = 11 };
+            doc.Add(new Paragraph("   ", st));
+            var list = new ListElement { DefaultStyle = st };
+            list.Add(new ListItem([new TextRun("", st)]));
+            list.Add("", st);
+            doc.Add(list);
+            var table = new TableElement { DefaultCellStyle = st }.SetColumnWidths(100, 100);
+            table.AddRow().AddCell("").AddCell("x");
+            doc.Add(table);
+            doc.Add(new Preformatted("", new TextStyle { FontRef = doc.UseTrueTypeFont(EmbeddedFontFixtures.Load("LiberationMono-Regular.ttf")), FontSize = 10 }));
         }),
         "languages" => Probe(claim, (doc, font) =>
         {

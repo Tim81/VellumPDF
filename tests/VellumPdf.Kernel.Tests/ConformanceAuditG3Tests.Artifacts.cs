@@ -59,7 +59,7 @@ public sealed partial class ConformanceAuditG3Tests
         var (scan, _) = Read(pdf);
         var artifacts = scan.Sequences.Where(s => s.Artifact).ToList();
 
-        // The construct: the bands, the note-block box, the table borders, the cell backgrounds.
+        // The construct: the bands, the note-block box, the table borders.
         Assert.True(artifacts.Count >= 10, $"{artifacts.Count} artifacts");
 
         // Table 330: Type, Subtype and BBox are optional (Type, when present, is Pagination, Layout, Page or
@@ -122,19 +122,27 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_1_PopplerExtractsTheTextOfABandBecauseItDoesNotReadArtifactMarking(PdfConformance claim)
+    public void Iso14289_1_7_1_PdftotextExtractsTheTextOfABandButPdfinfoStructTextReadsTheTreeWithoutIt(
+        PdfConformance claim)
     {
         var bytes = G3Fixtures.MainFile(claim, links: false);
         var text = PopplerText(bytes);
 
-        // The construct: real content and the bands are all in the extracted text. pdftotext has no
-        // marked-content filter, so an artifact's text is extracted as any text is. A consumer that does honour
-        // the marking (a screen reader reading the tree) does not read the bands, and a test of the
-        // artifact property needs the content stream, as the tests above read it.
+        // The construct: real content and the bands are all in pdftotext's text. pdftotext has no
+        // marked-content filter, so an artifact's text is extracted as any text is: that is a limit of the
+        // tool, and the file is right (the tests above read the bands inside /Artifact sequences).
         Assert.Contains("Chapter one", text);
         Assert.Contains("A heading with bold and a link", text);
         Assert.Contains("Zoned header", text);
         Assert.Contains("Chapter one - page 1 of 2", text);
+
+        // poppler's own walk of the structure tree (pdfinfo -struct-text) is an independent reader of the
+        // tree: it holds the real content and neither band, which is what 14289-1 7.1 and 7.8 ask for.
+        var tree = PopplerStructText(bytes);
+        Assert.Contains("Chapter one", tree);
+        Assert.Contains("A heading with bold and a link", tree);
+        Assert.DoesNotContain("Zoned header", tree);
+        Assert.DoesNotContain("page 1 of 2", tree);
     }
 
     // ── A document that is not tagged ───────────────────────────────────────────────────────────
@@ -179,6 +187,16 @@ public sealed partial class ConformanceAuditG3Tests
         var markInfo = pdf.Dict(pdf.Catalog.Get(N("MarkInfo")));
         Assert.Equal(PdfBoolean.True, markInfo.Get(N("Marked")));
         Assert.Null(pdf.Catalog.Get(N("StructTreeRoot")));
+    }
+
+    [Fact(Skip = "Gap #766: a PDF/A-2b or 2u file with no structure tree says /Marked true; ISO 32000-1 Table 321 " +
+        "defines Marked as the file conforming to Tagged PDF conventions.")]
+    public void Iso32000_1_14_8_1_AFileWithNoStructureTreeDoesNotSayItIsMarked()
+    {
+        using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfA2u));
+        Assert.Null(pdf.Catalog.Get(N("StructTreeRoot")));
+        Assert.True(pdf.Catalog.Get(N("MarkInfo")) is null
+            || pdf.Dict(pdf.Catalog.Get(N("MarkInfo"))).Get(N("Marked")) is not PdfBoolean { Value: true });
     }
 
     [Theory]

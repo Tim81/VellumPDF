@@ -9,6 +9,7 @@ using VellumPdf.Layout;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
+using VellumPdf.TestSupport;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
 using LayoutDocument = VellumPdf.Layout.Document;
@@ -19,8 +20,13 @@ namespace VellumPdf.Kernel.Tests;
 /// <summary>
 /// What the structure and artifact audit (G3) reads back from a saved file: the structure tree
 /// walked from the root by its own keys, the marked-content sequences of every page, the parent
-/// tree, and the documents the clause tests are run against. Nothing here shares code with the
-/// writer, so a structure element and the content it describes are matched by what the file says.
+/// tree, and the documents the clause tests are run against. The file is opened with
+/// <c>VellumPdf.Reader</c>, which builds on the Kernel's object model, so objects are the Kernel's own types.
+/// The structure walk, the content-stream tokenizer, the sequence scan and the matching of content to
+/// structure are the test's own and share no code with the writer, so a structure element and the content
+/// it describes are matched by what the file says. The scan reads each page's content streams only: it
+/// does not descend into form XObjects or annotation appearance streams (ISO 32000-1 14.8.2.1 counts both
+/// as page content), and none of these fixtures writes either: the logo of a band is an image XObject.
 /// </summary>
 internal static class ConformanceAuditG3Support
 {
@@ -329,6 +335,18 @@ internal static class ConformanceAuditG3Support
         }
 
         return new Scan(sequences, unmarked, problems);
+    }
+
+    /// <summary>The text of the structure tree as poppler's <c>pdfinfo -struct-text</c> prints it.</summary>
+    internal static string PopplerStructText(byte[] pdf)
+    {
+        using var dir = new TempDir();
+        var path = dir.Path("subject.pdf");
+        File.WriteAllBytes(path, pdf);
+        if (!ExternalTool.TryRun("pdfinfo", ["-struct-text", path], out var exit, out var text, out var stderr, out var timedOut))
+            OracleGate.Unavailable("pdfinfo");
+        Assert.True(exit == 0 && !timedOut, $"pdfinfo -struct-text exit {exit}, stderr: {stderr}");
+        return text;
     }
 
     /// <summary>The text one sequence shows, through the fonts' ToUnicode maps.</summary>

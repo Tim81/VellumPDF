@@ -277,14 +277,14 @@ public sealed partial class ConformanceAuditG3Tests
         var (_, structure) = Read(pdf);
 
         // The construct: H3 is the first heading. 14289-1 7.4.2 wants H1 first; the writer writes what the
-        // caller's levels say, and a PDF/UA-1 claim makes no check of them (#474), so the file is refused
+        // caller's levels say, and a PDF/UA-1 claim makes no check of them (#474, #767), so the file is refused
         // by veraPDF's 7.4.2-1 and by the clause.
         Assert.Equal(["H3", "H1"], structure.All.Where(e => e.Type.StartsWith('H')).Select(e => e.Type));
         Assert.Equal(["7.4.2-1"], VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
-    [Fact(Skip = "Gap #474: a PDF/UA-1 claim runs none of the claim's rules at the save, so a first heading below " +
-        "level 1 (ISO 14289-1 7.4.2) is written without a report.")]
+    [Fact(Skip = "Gap #767: a first heading below level 1 or a skipped level (ISO 14289-1 7.4.2) is written under " +
+        "PDF/UA-1 without a report; #767 asks for a report, which strict mode refuses.")]
     public void Iso14289_1_7_4_2_AFirstHeadingBelowLevelOneIsRefusedOrReportedUnderThePdfUa1Claim()
     {
         var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
@@ -463,6 +463,61 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children),
             c => Assert.NotNull(c.Dict.Get(N("A"))));
         MatchContentToStructure(pdf, scan, structure);
+    }
+
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void Iso14289_1_7_5_ATableOnOnePageCarriesNoBBox(PdfConformance claim)
+    {
+        using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
+        var (_, structure) = Read(pdf);
+
+        // The construct: two tables, each wholly on the first page (a table that appears in its entirety on a
+        // single page is what Table 344 of ISO 32000-1 requires a BBox for).
+        var tables = structure.OfType("Table").ToList();
+        Assert.Equal(2, tables.Count);
+        Assert.All(tables, t => Assert.All(t.Children.SelectMany(r => r.Children), c => Assert.Equal(0, c.Page)));
+
+        // The pin behind #587: no element holds a Layout attribute object, and the only attribute object in
+        // the tree is the Table-owned Scope of a TH. veraPDF has no rule for it (its BBox rule is for page
+        // boundaries).
+        Assert.All(structure.All.Where(e => e.Dict.Get(N("A")) is not null), e =>
+            Assert.Equal("Table", Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value));
+        Assert.All(tables, t => Assert.Null(t.Dict.Get(N("A"))));
+    }
+
+    [Fact(Skip = "Gap #587: a table that appears in its entirety on one page has no BBox; ISO 32000-1 Table 344 " +
+        "requires it (ISO 32000-2 makes it a should).")]
+    public void Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox()
+    {
+        using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfUA1, links: false));
+        var (_, structure) = Read(pdf);
+        Assert.All(structure.OfType("Table"), t =>
+        {
+            var attrs = pdf.Dict(t.Dict.Get(N("A")));
+            Assert.Equal("Layout", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
+            Assert.Equal(4, pdf.Array(attrs.Get(N("BBox"))).Count);
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void Iso14289_1_7_2_AnEmptyListItemAWhiteSpaceParagraphAnEmptyPreformattedAndAnEmptyCellWriteEmptyElements(
+        PdfConformance claim)
+    {
+        using var pdf = new Pdf(G3Fixtures.File("empty-more", claim));
+        var (scan, structure) = Read(pdf);
+
+        // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
+        // a cell "x", and a Preformatted block of the empty string.
+        var leaves = Leaves(structure);
+        Assert.Equal(["", "\u2022", "", "\u2022", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+
+        // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
+        // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).
+        var ops = leaves.Select(e => scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page
+            && s.Mcid == e.Mcids.Single()).Ops.Count(o => o == "Tj")).ToList();
+        Assert.Equal([0, 1, 0, 1, 0, 1, 1, 0], ops);
     }
 
     [Theory]

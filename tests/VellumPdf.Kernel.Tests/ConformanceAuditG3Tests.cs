@@ -26,8 +26,12 @@ namespace VellumPdf.Kernel.Tests;
 /// <remarks>
 /// ISO 19005-2 is not held in the repository: its clause numbers come from the maintainer's NEN
 /// Connect reading, and the test names use them as written there. The other standards are the copies
-/// in <c>docs/iso</c>. The structure tree, the marked content and the parent tree are read back with
-/// code of the test's own (<c>ConformanceAuditG3Support</c>), which shares nothing with the writer.
+/// in <c>docs/iso</c>. The file is opened with <c>VellumPdf.Reader</c>; the structure tree, the marked
+/// content and the parent tree are then walked and matched by code of the test's own
+/// (<c>ConformanceAuditG3Support</c>), which shares no code with the writer. That code does not read
+/// form XObjects or appearance streams, which no fixture writes. When #745 makes a PDF/UA-1 save refuse a
+/// link, the UA-1 <c>main</c> fixture (it holds three links) will throw in <c>Save</c> and must be built
+/// without links, with the links kept under PDF/A-2a.
 /// veraPDF has no rule for Pagination artifacts, ListNumbering or the parent-child pairs of
 /// ISO/TS 32005, so the tests assert the written keys and operands directly and use the oracles as a
 /// second reading.
@@ -247,6 +251,10 @@ public sealed partial class ConformanceAuditG3Tests
             if (e.Mcids.Any())
                 Assert.NotNull(e.Page);
         });
+
+        // Table 349: Scope belongs to a TH, so no TD carries an attribute object and every TH carries one.
+        Assert.All(structure.OfType("TD"), e => Assert.Null(e.Dict.Get(N("A"))));
+        Assert.All(structure.OfType("TH"), e => Assert.NotNull(e.Dict.Get(N("A"))));
 
         // 14.7.4.2 forms: a leaf holds one integer, a grouping element an array of indirect references. No
         // element holds a marked-content reference, an object reference or both kinds of kid (#604).
