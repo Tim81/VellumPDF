@@ -943,6 +943,24 @@ public sealed class PageLabelAnchorTests
     }
 
     [Fact]
+    public void ALinkToAnItemUnderOneWhoseFaultOnlyTheBuildFinds_isRefusedAfterLayout()
+    {
+        // The item with the surrogate is skipped with what is under it, so the anchor four levels
+        // down is not placed.
+        using var doc = NewDocument();
+        var broken = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVu), FontSize = 9 };
+        var under = new ListItem("under", Body) { Anchor = "deep" };
+        var top = new ListItem("top", Body).AddChild(new ListItem("child", Body).AddChild(new ListItem("broken \uD800 text", broken).AddChild(under)));
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
+        doc.Add(new Paragraph("see below", LinkToDeep()));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("was never placed", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => Save(doc));
+    }
+
+    [Fact]
     public void AnAnchorOnAnItemADrawnSiblingFollows_isNotRefused_whenTheItemBeforeItIsSkippedWithItsChildren()
     {
         // C holds A, whose marker has no room at level 4 and which holds 100,000 children. The layout
