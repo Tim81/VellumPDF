@@ -87,9 +87,9 @@ public sealed class LayoutContext
     /// fit a page, anchors, pagination) sees every level, and the save is refused for a loop, an
     /// item below <see cref="Elements.ListItem.MaxNestingDepth"/> levels, more than 100,000 items
     /// below the second level, and any fault an item of the first two levels would be refused for.
-    /// These refusals are raised once the document has decided that the list is not laid out as
-    /// its twin, the continuation limit included, so they never depend on where in the list the
-    /// fault sits. With it false the list draws two levels, as it always did.</para>
+    /// A fault below the second level is raised once the document has decided that the list is
+    /// not laid out as its twin, the continuation limit included, so it does not depend on where
+    /// in the list the fault sits. With it false the list draws two levels, as it always did.</para>
     /// <para><b>A list laid out as it was before the fixes <see cref="Elements.ListElement"/> names
     /// (its twin) draws two levels whatever this says, and refuses nothing below them.</b> That
     /// is a list a renderer of yours lays out; a list that holds an entry no page holds, at any
@@ -99,10 +99,12 @@ public sealed class LayoutContext
     /// that hold children and reports them once as
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, with this true or false; the
     /// message says which. So a renderer of yours that passes the value on changes the report, and
-    /// whether levels are drawn depends on whether the list is laid out with the new layout. The
-    /// checks of anchors and links that the document makes on every item of a list run for a twin
-    /// as they do with this false, and an anchor that a list drawn with every level draws twice is
-    /// refused before layout, unless the document lays every list out as its twin.</para>
+    /// whether levels are drawn depends on whether the list is laid out with the new layout.
+    /// Whether a document is refused for an anchor or a link below the second level is the same
+    /// with this true or false for a twin. When it is refused, and with which message, is the
+    /// same only for a list the document knows to be a twin before the layout; a list that
+    /// becomes its twin during the layout is refused as <see cref="Elements.ListItem.Anchor"/>
+    /// says.</para>
     /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> keeps the value it was
     /// first
     /// laid out with and refuses the other.</b> In a save it takes the value of that save: it

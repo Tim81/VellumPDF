@@ -448,13 +448,13 @@ public sealed class ListNestingTests
     }
 
     private static (string Outcome, IReadOnlyList<LayoutDiagnostic> Diagnostics) SaveRenderer(
-        Action<DocumentRenderer> add, double width = 300, double height = 300, int? limit = null)
+        Action<DocumentRenderer> add, double width = 300, double height = 300, int? limit = null, bool every = true)
     {
         var pdf = new PdfDocument();
         var area = new PdfRectangle(0, 0, width, height);
         var renderer = limit is { } l
-            ? new DocumentRenderer(pdf, area, new EdgeInsets(10)) { DrawNestedListLevels = true, ContinuationLimit = l }
-            : new DocumentRenderer(pdf, area, new EdgeInsets(10)) { DrawNestedListLevels = true };
+            ? new DocumentRenderer(pdf, area, new EdgeInsets(10)) { DrawNestedListLevels = every, ContinuationLimit = l }
+            : new DocumentRenderer(pdf, area, new EdgeInsets(10)) { DrawNestedListLevels = every };
         add(renderer);
         try
         {
@@ -593,6 +593,152 @@ public sealed class ListNestingTests
 
         var dropped = Of(doc, LayoutDiagnosticCode.ListEntryPartDropped);
         Assert.Equal(1, Assert.Single(dropped).Count);
+    }
+
+    // ── A list that becomes its twin during the layout (ListItem.Anchor) ─────────
+
+    private static void SharedDeepAnchor(bool linked, out ListItem top)
+    {
+        // Linked: one anchored third-level item for a link to name. Not linked: the same item
+        // twice under one parent, which a list drawing every level draws twice.
+        var anchored = new ListItem("x") { Anchor = linked ? "deep" : "g" };
+        var middle = new ListItem("m").AddChild(anchored);
+        if (!linked) middle.AddChild(anchored);
+        top = new ListItem("t").AddChild(middle);
+    }
+
+    // The list is made its twin during the layout, by an entry no page holds at level 1, 2 or 3,
+    // or by the continuation limit; the document cannot know it before the layout.
+    public static TheoryData<string> BecomesATwinDuringTheLayout() =>
+        ["a top item no page holds", "a second-level item no page holds", "a third-level item no page holds", "the continuation limit"];
+
+    private static (string Outcome, string Retry) TwinDuringLayout(string how, bool linked, bool setting)
+    {
+        SharedDeepAnchor(linked, out var top);
+        var items = new List<ListItem> { top };
+        var many = Enumerable.Range(0, 400).Select(i => new ListItem("deep " + i, Nine)).ToArray();
+        switch (how)
+        {
+            case "a top item no page holds": items.Add(BigEntry()); break;
+            case "a second-level item no page holds": top.AddChild(BigEntry()); break;
+            case "a third-level item no page holds": top.Children![0].AddChild(BigEntry()); break;
+            default: foreach (var m in many) top.Children![0].AddChild(m); break;
+        }
+
+        var link = new Paragraph("see", LinkToDeep);
+        if (how == "the continuation limit")
+        {
+            var (o, _) = SaveRenderer(
+                r =>
+                {
+                    if (linked) r.Add(new ParagraphRenderer(link));
+                    r.Add(new ListRenderer(new ListElement(ListStyle.OrderedDecimal, items) { DefaultStyle = Nine, Indent = 10 }));
+                },
+                width: 200, height: 80, limit: 60, every: setting);
+            return (o, "");
+        }
+
+        using var doc = NewDoc(width: 300, height: 300, every: setting);
+        if (linked) doc.Add(link);
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, items) { DefaultStyle = Nine, Indent = 10 });
+        string Attempt()
+        {
+            var ex = Record.Exception(() => Save(doc));
+            return ex is null ? "saved" : ex.GetType().Name + ": " + ex.Message;
+        }
+
+        return (Attempt(), Attempt());
+    }
+
+    [Theory]
+    [MemberData(nameof(BecomesATwinDuringTheLayout))]
+    public void AnAnchorAListWouldDrawTwice_inAListThatBecomesItsTwinDuringTheLayout_isRefused(string how)
+    {
+        var (off, offRetry) = TwinDuringLayout(how, linked: false, setting: false);
+        var (on, onRetry) = TwinDuringLayout(how, linked: false, setting: true);
+
+        // Off the list is its twin and the anchor is never placed, after the layout, so the
+        // document is spent; on it is refused before the layout as held by two elements.
+        Assert.Contains("never placed", off, StringComparison.Ordinal);
+        Assert.Contains("held by two elements", on, StringComparison.Ordinal);
+        if (how != "the continuation limit")
+        {
+            Assert.Contains("cannot be saved again", offRetry, StringComparison.Ordinal);
+            Assert.Contains("held by two elements", onRetry, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(BecomesATwinDuringTheLayout))]
+    public void ALinkToADeepAnchor_inAListThatBecomesItsTwinDuringTheLayout_isRefused(string how)
+    {
+        var (off, offRetry) = TwinDuringLayout(how, linked: true, setting: false);
+        var (on, onRetry) = TwinDuringLayout(how, linked: true, setting: true);
+
+        // Off the link is refused before the layout, with nothing laid out; on the document can
+        // only learn the list is its twin from the layout, so the anchor is never placed and a
+        // second save is refused.
+        Assert.Contains("Nothing has been laid out", off, StringComparison.Ordinal);
+        Assert.Contains("never placed", on, StringComparison.Ordinal);
+        if (how != "the continuation limit")
+        {
+            Assert.Contains("Nothing has been laid out", offRetry, StringComparison.Ordinal);
+            Assert.Contains("cannot be saved again", onRetry, StringComparison.Ordinal);
+        }
+    }
+
+    // The first fault is the one named, whatever sits after it.
+    [Fact]
+    public void WhenTwoDeepItemsAreRefused_theFirstInReadingOrderIsNamed()
+    {
+        ListItem NullChild()
+        {
+            var item = new ListItem("nc");
+            item.AddChild(null!);
+            return item;
+        }
+
+        string Named(params ListItem[] deep)
+        {
+            var (outcome, _) = SaveRenderer(r => r.Add(ListOf(Held(deep))));
+            return outcome;
+        }
+
+        string NamedAcrossTops(ListItem first, ListItem second)
+        {
+            var (outcome, _) = SaveRenderer(r => r.Add(ListOf(Held(first), Held(second))));
+            return outcome;
+        }
+
+        Assert.Contains("text", Named(new ListItem(null!), NullChild()), StringComparison.Ordinal);
+        Assert.Contains("child", Named(NullChild(), new ListItem(null!)), StringComparison.Ordinal);
+        Assert.Contains("text", NamedAcrossTops(new ListItem(null!), NullChild()), StringComparison.Ordinal);
+        Assert.Contains("child", NamedAcrossTops(NullChild(), new ListItem(null!)), StringComparison.Ordinal);
+
+        // Two loops under one item: the first is named, which only the walk's own record shows.
+        ListItem Loop(string text)
+        {
+            var item = new ListItem(text);
+            item.AddChild(item);
+            return item;
+        }
+
+        var loops = Named(Loop("loopA"), Loop("loopB"));
+        Assert.Contains("loopA", loops, StringComparison.Ordinal);
+        Assert.DoesNotContain("loopB", loops, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnchoredDeepItemTwoListsShare_isRefusedAsHeldByTwoElements()
+    {
+        var shared = new ListItem("shared") { Anchor = "g" };
+        using var doc = NewDoc();
+        doc.Add(Single(new ListItem("a").AddChild(new ListItem("b").AddChild(shared))));
+        doc.Add(Single(new ListItem("c").AddChild(new ListItem("d").AddChild(shared))));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("held by two elements", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
