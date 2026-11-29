@@ -479,6 +479,17 @@ public sealed class FontFallbackTests
     }
 
     [Fact]
+    public void TheCopyMadeForAPageReference_KeepsTheChain()
+    {
+        var f = Setup();
+        var style = Chain(f.Sans, f.Dejavu);
+        var copy = style.WithLinkAnchor("target");
+
+        Assert.Equal(style.FallbackFonts, copy.FallbackFonts);
+        Assert.True(copy.HasChain);
+    }
+
+    [Fact]
     public void APreformattedBlockRefusesAChain()
     {
         var f = Setup();
