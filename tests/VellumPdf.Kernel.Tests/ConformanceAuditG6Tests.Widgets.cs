@@ -403,4 +403,36 @@ public sealed partial class ConformanceAuditG6Tests
             .ToArray();
         Assert.Equal(["AddCheckBox", "AddChoiceField", "AddPushButton", "AddRadioButtonGroup", "AddTextField"], adds);
     }
+
+    [Fact]
+    public void Iso32000_1_12_5_5_PinsTodayAWidgetRectangleWithReversedCornersGetsAReversedBBox()
+    {
+        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", new PdfRectangle(272, 720, 72, 700), "v"));
+
+        Assert.NotNull(p);
+        var w = p.Widgets().Single();
+        var stream = NormalAppearances(p, w.Dict!).Single().Value;
+        Assert.Equal([272, 720, 72, 700], p.Nums(w.Dict!["Rect"]));
+        Assert.Equal([0, 0, -200, -20], p.Nums(stream.Dict!["BBox"]));
+        // The text is positioned at x 2, outside the box that runs from 0 to -200.
+        var tokens = Content(stream);
+        var td = tokens.FindIndex(t => t is Scan.PKeyword { Text: "Td" });
+        Assert.Equal(2, Num(tokens[td - 2]));
+    }
+
+    [Fact]
+    public void Iso32000_1_12_5_2_PinsTodayAFieldOnAPageOfAnotherDocumentIsWrittenWithNoPage()
+    {
+        var other = NewDocument(PdfConformance.None);
+        var foreign = other.AddPage();
+        var doc = NewDocument(PdfConformance.None);
+        doc.AddPage();
+        doc.AddTextField(foreign, "t", Box(700), "v");
+        var p = Scan.Parse(Save(doc));
+
+        var w = p.Widgets().Single();
+        Assert.False(w.Dict!.Has("P"));
+        Assert.Empty(p.PageAnnots(0));
+        Assert.Single(p.RootFields());
+    }
 }

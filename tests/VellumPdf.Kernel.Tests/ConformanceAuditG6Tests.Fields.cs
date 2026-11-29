@@ -513,4 +513,23 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Contains(Decode(v), p.Arr(w["Opt"]).Select(o => Decode((Scan.PStr)o!)));
         }
     }
+
+    [Fact]
+    public void Iso32000_1_12_7_3_2_NoTwoFieldsShareAName()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        doc.AddTextField(page, "n", Box(700), "v");
+
+        // The construct: a second field of each kind with the same name, and a field named like the signature field, are refused.
+        Assert.Throws<ArgumentException>(() => doc.AddTextField(page, "n", Box(660), "w"));
+        Assert.Throws<ArgumentException>(() => doc.AddCheckBox(page, "n", Box(620)));
+        Assert.Throws<ArgumentException>(() => doc.AddChoiceField(page, "n", Box(580), ["a"]));
+        Assert.Throws<ArgumentException>(() => doc.AddPushButton(page, "n", Box(540), "Go"));
+        Assert.Throws<ArgumentException>(() => doc.AddRadioButtonGroup("n", [new RadioOption(page, Box(500), "A")]));
+        Assert.Throws<ArgumentException>(() => doc.AddTextField(page, "Signature1", Box(460), "x"));
+
+        var p = Scan.Parse(Save(doc));
+        Assert.Equal("n", Decode(Assert.IsType<Scan.PStr>(Assert.Single(p.RootFields()).Dict!["T"])));
+    }
 }

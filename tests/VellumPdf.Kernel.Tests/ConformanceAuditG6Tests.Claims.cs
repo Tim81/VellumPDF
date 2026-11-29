@@ -72,15 +72,15 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Contains("6.2.11.4.1-1", Failed(claim, FileBytes(claim, kind)));
     }
 
-    [Theory(Skip = "Gap #671: the field's /DR font and every appearance use the unembedded Helvetica (ISO 19005-2, 6.2.11.4.1; veraPDF 6.2.11.4.1-1); the claim is stamped and the save does not refuse.")]
-    [MemberData(nameof(PdfAClaimData))]
+    [Theory(Skip = "Gap #671: the field's /DR font and every appearance use the unembedded Helvetica (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
+    [MemberData(nameof(OracleClaimData))]
     public void Iso19005_2_6_2_11_4_1_AFormFieldUsesAnEmbeddedFontOrTheSaveRefusesIt(PdfConformance claim)
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), claim);
         if (p is null)
             return;
 
-        Assert.DoesNotContain("6.2.11.4.1-1", Failed(claim, FileBytes(claim, Kind.Text)));
+        Assert.DoesNotContain(Failed(claim, FileBytes(claim, Kind.Text)), f => f is "6.2.11.4.1-1" or "7.21.4.1-1");
     }
 
     [Theory(Skip = "Gap #671: the check box and radio button appearances use ZapfDingbats, which has no ToUnicode map and no embedded program (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7; veraPDF 6.2.11.7.2-1, 7.21.7-1); the font is the Standard 14 class of #711.")]
@@ -325,5 +325,26 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Equal(1, p.ObjStmCount);
 
         QpdfChecks(bytes);
+    }
+
+    [Theory]
+    [MemberData(nameof(PdfAClaimData))]
+    public void Iso19005_2_6_2_4_3_TheAppearanceColoursAreCoveredByTheSrgbOutputIntent(PdfConformance claim)
+    {
+        var p = Parsed(claim, AllKinds);
+
+        // The construct: the appearances set DeviceGray and DeviceRGB colours, and use only these operators of ISO 32000-1.
+        var used = p.Widgets().SelectMany(w => NormalAppearances(p, w.Dict!).Values).SelectMany(Operators).ToHashSet();
+        Assert.Superset(new HashSet<string> { "g", "rg", "RG" }, new HashSet<string>(used.Intersect(["g", "rg", "RG"])));
+        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "f", "S", "w", "BMC", "EMC"];
+        Assert.Empty(used.Except(allowed));
+        Assert.Contains("rg", used);
+
+        // 6.2.4.3: the file has an output intent with an ICC profile, and veraPDF reports no 6.2.2, 6.2.4 or 6.2.9 rule.
+        var intent = p.Dict(p.Arr(p.Catalog["OutputIntents"])[0]);
+        Assert.Equal("GTS_PDFA1", intent.Name("S"));
+        Assert.NotNull(intent["DestOutputProfile"]);
+        Assert.DoesNotContain(Failed(claim, FileBytes(claim, AllKinds)), f => f.StartsWith("6.2.2-", StringComparison.Ordinal)
+            || f.StartsWith("6.2.4", StringComparison.Ordinal) || f.StartsWith("6.2.9", StringComparison.Ordinal));
     }
 }
