@@ -19,8 +19,8 @@ namespace VellumPdf.Kernel.Tests;
 /// the gap's label in the reason, beside a test that pins today's output.
 /// </summary>
 /// <remarks>
-/// ISO 19005-2 is not held in the repository: its clause numbers come from the maintainer's NEN
-/// Connect reading, and the test names use them as written there. The other standards are the
+/// ISO 19005-2 is not held in the repository: its clause numbers come from a reading of the
+/// standard, and the test names use them as written there. The other standards are the
 /// copies in <c>docs/iso</c>.
 /// </remarks>
 public sealed partial class ConformanceAuditG6Tests

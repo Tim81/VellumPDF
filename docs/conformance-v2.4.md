@@ -690,7 +690,7 @@ These are what the code does, measured and pinned, where no clause in the audit'
 
 ### Needs NEN
 
-ISO 19005-2 clauses the maintainer's reading did not complete, and what each would decide:
+ISO 19005-2 rows read in the standard on 2026-11-29: nothing in 6.7 names a widget or a form field. 6.7.2.1 is a shall that a level A file meets the Tagged PDF requirements of ISO 32000-1 14.8, and 6.7.6 is a should on Contents for an annotation that shows no text. Since 14.8.2.2.1 counts an annotation as real content only when it is in the logical structure, an untagged widget breaks no shall, and the 2a row above keeps its verdict (#569 tags widgets). Clauses the reading of the standard did not complete, and what each would decide:
 
 - Annex B in full (the notes paraphrase B.1 and B.2): the row "revocation information is a signed attribute; a single SignerInfo" concerns the CMS content, which this audit does not read. Reading it would decide whether the PAdES levels that embed revocation data (B-LT, B-LTA) meet Annex B under a PDF/A claim; veraPDF 6.4.3-3 (a single SignerInfo) passes today.
 
