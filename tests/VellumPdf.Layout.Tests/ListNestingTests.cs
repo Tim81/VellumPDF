@@ -163,7 +163,7 @@ public sealed class ListNestingTests
     }
 
     [Fact]
-    public void ASelfLoop_isDrawnOnce_withOneReport_andStrictModeRefusesIt()
+    public void ASelfLoop_isDrawnAtLevelsOneAndTwo_itsRepeatAtLevelThreeIsReported_andStrictModeRefusesIt()
     {
         ListItem Build()
         {
@@ -177,7 +177,9 @@ public sealed class ListNestingTests
 
         var shown = Shown(Save(doc));
 
-        Assert.Equal(["alpha"], shown.Where(p => p.Text.Length > 1 && char.IsLetter(p.Text[0])).Select(p => p.Text));
+        // The first two levels draw as they always did, so the item that is its own child is drawn
+        // at both; its third appearance is the loop.
+        Assert.Equal(["alpha", "alpha"], shown.Where(p => p.Text.Length > 1 && char.IsLetter(p.Text[0])).Select(p => p.Text));
         var report = Assert.Single(doc.Diagnostics);
         Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
         Assert.Equal(1, report.Count);
@@ -190,7 +192,7 @@ public sealed class ListNestingTests
     }
 
     [Fact]
-    public void ATwoItemLoop_isDrawnOnce_withOneReport_andStrictModeRefusesIt()
+    public void ATwoItemLoop_isDrawnToLevelTwo_itsRepeatAtLevelThreeIsReported_andStrictModeRefusesIt()
     {
         ListItem Build()
         {

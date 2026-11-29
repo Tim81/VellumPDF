@@ -1364,16 +1364,24 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var defaultStyle = _list.DefaultStyle ?? TextStyle.Default;
         var frames = new Stack<NestedFrame>();
 
-        // The items from the top of the list to the one whose children the walk is in. An item met
-        // again on it is its own ancestor, and is skipped, so a loop ends at once and the walk
-        // visits each path to an item at most to the depth bound.
-        var path = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
+        // The items from the top of the list to the one whose children the walk is in, each with
+        // the number of times it is on the path: an item that is its own child is on it twice,
+        // because the first two levels draw as they always did, loops included. An item below the
+        // second level that is met again on the path is its own ancestor, and is skipped, so a
+        // loop ends at once and the walk visits each path to an item at most to the depth bound.
+        var path = new Dictionary<ListItem, int>(ReferenceEqualityComparer.Instance);
         var skipReasons = 0;
 
         void Descend(ListItem parent, TextStyle style, int level)
         {
-            path.Add(parent);
+            path[parent] = path.GetValueOrDefault(parent) + 1;
             frames.Push(new NestedFrame(parent, parent.Children!, style, level));
+        }
+
+        void Leave(ListItem parent)
+        {
+            if (path[parent] == 1) path.Remove(parent);
+            else path[parent]--;
         }
 
         for (var i = 0; i < _list.Items.Count; i++)
@@ -1479,7 +1487,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 if (frame.Next >= frame.Children.Count)
                 {
                     frames.Pop();
-                    path.Remove(frame.Parent);
+                    Leave(frame.Parent);
                     continue;
                 }
 
@@ -1489,8 +1497,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var childStyle = child.Style ?? frame.ParentStyle;
 
                 // A loop and a chain past the bound are cut where they are met, with what is under
-                // them. An item below the bound can only be reached through one at the bound.
-                if (path.Contains(child))
+                // them. An item below the bound can only be reached through one at the bound. The
+                // first two levels are never cut: a list whose item is its own child drew both,
+                // and a file it saved keeps its bytes. Only an item at level 3 or below that is met
+                // again on its path is a loop.
+                if (level >= 3 && path.ContainsKey(child))
                 {
                     belowSkipped++;
                     skipReasons |= SkipLoop;

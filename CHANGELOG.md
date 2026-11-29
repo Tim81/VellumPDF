@@ -17,19 +17,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   gutter rules of `ListElement.Indent` apply at each level. `AddChild` still throws nothing for
   where a child sits, and the layout cuts what it cannot lay out: an item below level 100, and an
   item met again under itself (a loop), are drawn where they first appear and skipped, with the
-  items under them, where they are met again. An item below the second level that cannot be laid
-  out is skipped the same way and the save reports it, and does not throw: a null text and a null
-  child keep `NullGrandchildText` and `NullGrandchild`, and the new `NestedListItemSkipped` (209)
-  names each reason, which is a depth past 100, a loop, a marker that has no room, a font size or
-  colour that is not finite, an unpaired surrogate in an embedded font, a font the document cannot
-  draw, or an item past 100,000 below the second level in one list. Strict mode refuses every 209.
-  The same fault in the first two levels still throws. A list that the document lays
-  out as it was before the clamp and the moving of entries (`ListIndentClampSkipped`, 207) draws
-  two levels, as before, and reports the items it left out; strict mode refuses that report. An
-  anchor or a page reference on an item below the second level is placed where the item is drawn,
-  and a link to it no longer throws before the layout. `ListRenderer`'s start item counts every
-  level. **Deliberate output change:** a document with an item below the second level now draws
-  it. A list of one or two levels keeps its bytes, except for the nested marker of #545.
+  items under them, where they are met again at level 3 or below. The first two levels are never
+  skipped for a loop, so an item that is its own child is drawn at both, as before. An item below
+  the second level that cannot be laid out is skipped the same way and the save reports it, and
+  does not throw: a null text and a null child keep `NullGrandchildText` and `NullGrandchild`, and
+  the new `NestedListItemSkipped` (209) names each reason, which is a depth past 100, a loop, a
+  marker that has no room, a font size or colour that is not finite, an unpaired surrogate in an
+  embedded font, a font the document cannot draw, or an item past 100,000 below the second level
+  in one list. Strict mode refuses every 209. The same fault in the first two levels still throws.
+  A list that the document lays out as it was before the clamp and the moving of entries
+  (`ListIndentClampSkipped`, 207) draws two levels, as before, and reports the items it left out;
+  strict mode refuses that report. An anchor or a page reference on an item below the second
+  level is placed where the item is drawn, and a link to it no longer throws before the layout.
+  `ListRenderer`'s start item counts every level. **Deliberate output change:** a document with
+  an item below the second level now draws it. A list of one or two levels keeps its bytes,
+  except for the nested marker of #545.
   `docs/layout-guide.md` and the Layout README state the depth.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen

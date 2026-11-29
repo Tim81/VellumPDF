@@ -292,8 +292,9 @@ public enum LayoutDiagnosticCode
     /// <b>The item and everything under it are missing from the page.</b> The message names each
     /// reason that applied. An item is skipped when it is below
     /// <see cref="Elements.ListItem.MaxNestingDepth"/> levels; when it is an ancestor of itself,
-    /// which an <see cref="Elements.ListItem.AddChild(Elements.ListItem)"/> loop makes, so it is
-    /// drawn where it first appears and skipped where it is met again, at any level; when its
+    /// which an <see cref="Elements.ListItem.AddChild(Elements.ListItem)"/> loop makes, and it is
+    /// met again at level 3 or below, as <see cref="Elements.ListItem.MaxNestingDepth"/>
+    /// describes; when its
     /// marker would start at or beyond the right edge of the list's area, so that it has no
     /// width; when its style has a font size or a text colour channel that is not finite; when its
     /// text holds an unpaired surrogate and is measured in an embedded font; or when its marker or
@@ -302,7 +303,7 @@ public enum LayoutDiagnosticCode
     /// not name. The same fault in an item of the first two levels makes the save throw, as
     /// <see cref="Elements.ListItem"/> describes. Below them such a list saved before those levels
     /// were drawn, so the item is skipped and reported; a loop and a chain past the depth saved
-    /// before as well, and are skipped and reported at any level. A null text is
+    /// before as well, and their items below level 2 are skipped and reported. A null text is
     /// <see cref="NullGrandchildText"/> and a null child is <see cref="NullGrandchild"/>. A list
     /// draws at most 100,000 items below its second level, and an item past that number counts
     /// here.

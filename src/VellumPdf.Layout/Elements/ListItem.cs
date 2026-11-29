@@ -33,8 +33,10 @@ public sealed class ListItem
     /// does not throw, because a chain this deep saved before the levels were drawn. It reports
     /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, and
     /// <see cref="Document.StrictDiagnostics"/> refuses the save. An item that is its own
-    /// ancestor, which <see cref="AddChild(ListItem)"/> accepts, is laid out where it first
-    /// appears and skipped where it is met again, with the same report and the same refusal.
+    /// ancestor, which <see cref="AddChild(ListItem)"/> accepts, is a loop: it is laid out where it
+    /// first appears, and skipped where it is met again at level 3 or below, with the same report
+    /// and the same refusal. <b>Levels 1 and 2 are never skipped for a loop</b>, because they were
+    /// drawn before deeper levels were, so an item that is its own child is drawn at both.
     /// <para><b>Do not pass</b> a chain deeper than this or a loop. 3.0 will throw
     /// <see cref="ArgumentException"/> from <see cref="AddChild(ListItem)"/>.</para>
     /// </remarks>
@@ -158,8 +160,8 @@ public sealed class ListItem
     /// refused, text with an unpaired surrogate in an embedded font and a font the document cannot
     /// draw are reported as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, as is an item
     /// past the number a list draws below its second level, which is 100,000, an item below
-    /// <see cref="MaxNestingDepth"/> levels, and an item met again under itself, which is skipped
-    /// at any level.
+    /// <see cref="MaxNestingDepth"/> levels, and a loop, which <see cref="MaxNestingDepth"/>
+    /// describes.
     /// <see cref="Document.StrictDiagnostics"/> refuses all of them. An item of the first two levels
     /// with the same fault throws from the save, as <see cref="ListItem(string, TextStyle?)"/>
     /// describes.</para>

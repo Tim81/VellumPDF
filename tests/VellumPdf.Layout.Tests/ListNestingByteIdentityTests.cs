@@ -5,6 +5,7 @@ using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
 using static VellumPdf.Layout.Tests.PlacementLoopSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -87,6 +88,61 @@ public sealed class ListNestingByteIdentityTests
     [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "flat40", false, "CAACC50F137CA7AEFDA11198B0845DCBEAE21E7C6F8C75F53268848468390013")]
     public void ADocumentOfAtMostTwoLevels_keepsItsBytes(ListStyle style, double indent, double width, string shape, bool tagged, string expected) =>
         Assert.True(expected == Hash(Build(style, indent, width, shape, tagged)), $"computed {Hash(Build(style, indent, width, shape, tagged))}");
+
+    private sealed class CallerRenderer : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(1));
+
+        public void Draw(DrawContext ctx)
+        {
+        }
+    }
+
+    // The two levels of a list draw as they always did, loops included: an item that is its own
+    // child is drawn at both, and a loop of two draws the second item under the first. The hashes
+    // were recorded on the commit before items below the second level were drawn, in a list the
+    // document lays out as it was before the placement fixes (a renderer of the caller's follows
+    // it) and in one it does not. A loop cut at level 2 would drop a marker and a line of text from
+    // the content stream, so every row would change, and the drawn texts are read back as well.
+    [Theory]
+    [InlineData("self", false, "0771D16EF7E91609681D867A2FB70808D78D93ABD0675E6B910869E901990CC5", "1. alpha 1. alpha")]
+    [InlineData("self", true, "0771D16EF7E91609681D867A2FB70808D78D93ABD0675E6B910869E901990CC5", "1. alpha 1. alpha")]
+    [InlineData("two", false, "058B8A329E33B44E2E27A72546A32134EF31B90E894307669085CE0F205B503F", "1. alpha 1. bravo")]
+    [InlineData("two", true, "058B8A329E33B44E2E27A72546A32134EF31B90E894307669085CE0F205B503F", "1. alpha 1. bravo")]
+    [InlineData("twoAtTheTop", false, "80E403975C7F788913564D41B584D3028EC36DBF4CB863ACD1FA4C9F76BD5251", "1. alpha 1. bravo 2. bravo 1. alpha")]
+    [InlineData("twoAtTheTop", true, "80E403975C7F788913564D41B584D3028EC36DBF4CB863ACD1FA4C9F76BD5251", "1. alpha 1. bravo 2. bravo 1. alpha")]
+    public void ALoopWithinTheFirstTwoLevels_keepsItsBytes(string shape, bool laidOutAsBefore, string expected, string drawn)
+    {
+        var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
+        ListItem alpha = new("alpha", textStyle), bravo = new("bravo", textStyle);
+        switch (shape)
+        {
+            case "self":
+                alpha.AddChild(alpha);
+                break;
+            default:
+                alpha.AddChild(bravo);
+                bravo.AddChild(alpha);
+                break;
+        }
+
+        using var doc = new Document
+        {
+            Timestamp = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+            DocumentId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F"),
+            PageSize = new PdfRectangle(0, 0, 600, 400),
+            Margins = new EdgeInsets(10),
+        };
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, shape == "twoAtTheTop" ? [alpha, bravo] : [alpha]) { DefaultStyle = textStyle });
+        if (laidOutAsBefore) doc.Add(new CallerRenderer());
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        var pdf = ms.ToArray();
+
+        var shown = ContentStreamReadback.TextPlacements(PdfTestUtil.DecompressAllFlatStreams(pdf));
+        Assert.Equal(drawn, string.Join(' ', shown.Select(p => p.Text)));
+        Assert.True(expected == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
+    }
 
     [Fact]
     public void ANestedUnorderedList_inAStandard14Font_changesOnlyTheNestedMarker()
