@@ -222,6 +222,29 @@ public sealed class ListNestingTests
     }
 
     [Fact]
+    public void AnItemThatIsItsOwnChild_staysAnAncestorWhileTheWalkIsStillUnderIt()
+    {
+        // alpha is its own child and also holds xray, which holds alpha. Leaving the inner alpha
+        // must not take the outer one off the path: xray's child is met again under alpha, at
+        // level 3 below the second alpha and at level 3 below the second xray, and under xray
+        // under the second alpha at level 4. All three are loops.
+        var alpha = new ListItem("alpha");
+        var xray = new ListItem("xray").AddChild(alpha);
+        alpha.AddChild(alpha).AddChild(xray);
+        using var doc = NewDoc();
+        doc.Add(Single(alpha));
+
+        var shown = Shown(Save(doc));
+
+        Assert.Equal(
+            ["alpha", "alpha", "xray", "xray"],
+            shown.Where(p => p.Text.Length > 1 && char.IsLetter(p.Text[0])).Select(p => p.Text));
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(3, report.Count);
+    }
+
+    [Fact]
     public void ALoopThatTheTwinWalks_endsToo()
     {
         var a = new ListItem("alpha");
