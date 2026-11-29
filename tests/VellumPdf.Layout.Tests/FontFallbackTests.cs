@@ -489,6 +489,45 @@ public sealed class FontFallbackTests
         Assert.True(copy.HasChain);
     }
 
+    // A renderer of the caller's that forwards to a built-in one: the walk over the added elements
+    // cannot see the style inside it, so only the checks made as the text is drawn can refuse it.
+    private sealed class Forwarding(Paragraph paragraph) : IRenderer
+    {
+        private readonly ParagraphRenderer _inner = new(paragraph);
+
+        public LayoutResult Layout(LayoutContext context) => _inner.Layout(context);
+
+        public void Draw(DrawContext context) => _inner.Draw(context);
+    }
+
+    [Fact]
+    public void AForeignHandleInARendererOfTheCallers_IsRefusedWhereItIsDrawn()
+    {
+        var f = Setup();
+        using var other = NewDocument(PdfConformance.None);
+        var foreign = other.UseTrueTypeFont(DejaVuBytes);
+        f.Doc.Add(new Forwarding(new Paragraph("abc", new TextStyle { FontRef = f.Sans, FallbackFonts = [foreign] })));
+
+        var e = Assert.Throws<ArgumentException>(() => Save(f.Doc));
+        Assert.Equal("FallbackFonts", e.ParamName);
+        var again = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.Contains("cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUncoveredCharacterInARendererOfTheCallers_IsRefusedUnderAClaim_AndDrawnWithout()
+    {
+        var f = Setup(PdfConformance.PdfA2u);
+        f.Doc.Add(new Forwarding(new Paragraph("a⚹", Chain(f.Sans, f.Dejavu))));
+        var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.Contains("U+26B9", e.Message, StringComparison.Ordinal);
+        Assert.Contains("6.2.11.8", e.Message, StringComparison.Ordinal);
+
+        var g = Setup();
+        g.Doc.Add(new Forwarding(new Paragraph("a⚹", Chain(g.Sans, g.Dejavu))));
+        Assert.Equal(["<00440000> Tj"], ShowLines(Save(g.Doc)));
+    }
+
     [Fact]
     public void APreformattedBlockRefusesAChain()
     {
