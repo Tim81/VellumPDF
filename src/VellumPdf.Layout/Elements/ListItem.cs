@@ -32,11 +32,21 @@ public sealed class ListItem
     /// <b>An item below this level is skipped with the items under it, and reported.</b> The save
     /// does not throw, because a chain this deep saved before the levels were drawn. It reports
     /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, and
-    /// <see cref="Document.StrictDiagnostics"/> refuses the save. An item that is its own
-    /// ancestor, which <see cref="AddChild(ListItem)"/> accepts, is a loop: it is laid out where it
-    /// first appears, and skipped where it is met again at level 3 or below, with the same report
-    /// and the same refusal. <b>Levels 1 and 2 are never skipped for a loop</b>, because they were
-    /// drawn before deeper levels were, so an item that is its own child is drawn at both.
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save.
+    /// <para><b>What the layout skips, and what it reports, is stated here once.</b> Levels 1 and 2
+    /// are never skipped for a loop or for depth, because they were drawn before deeper levels
+    /// were: an item that is its own child is drawn at both. At level 3 and below the layout skips,
+    /// with everything under it, an item met again on its own path (a loop, which
+    /// <see cref="AddChild(ListItem)"/> accepts), an item below this level, an item past the number
+    /// a list draws below its second level, and an item it cannot lay out, and reports each skipped
+    /// item once as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, naming the reason.
+    /// A list the document lays out as it was before the fixes <see cref="ListElement"/> names
+    /// draws two levels. It reads the same items from the same walk: it reports the ones the layout
+    /// would draw as <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>, and the ones the
+    /// layout skips as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, so each item below
+    /// the second level is reported once whichever layout the list gets. An unpaired surrogate in
+    /// an embedded font is found only where text is measured, which that layout does not do, so
+    /// there it counts the item with the ones it did not draw.</para>
     /// <para><b>Do not pass</b> a chain deeper than this or a loop. 3.0 will throw
     /// <see cref="ArgumentException"/> from <see cref="AddChild(ListItem)"/>.</para>
     /// </remarks>
@@ -131,9 +141,15 @@ public sealed class ListItem
     /// </summary>
     /// <remarks>
     /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. An anchor
-    /// on an item the layout does not draw is refused after the layout: an item below the second
-    /// level that the save skips, or one of a list laid out as it was before the fixes that
-    /// <see cref="ListElement"/> names, which draws two levels.
+    /// on an item below the second level that the layout draws is placed where the item is, and a
+    /// link to it resolves. <b>An anchor on an item the layout does not draw is refused</b> with
+    /// <see cref="InvalidOperationException"/> from the save, and so is a link to it, before
+    /// anything is laid out, so the document stays saveable. Those items are the ones
+    /// <see cref="MaxNestingDepth"/> says are skipped, and every item below the second level of a
+    /// list the document lays out as it was before the fixes that <see cref="ListElement"/> names.
+    /// An item that is skipped only because its marker has no room on the page is found when the
+    /// layout runs, and its anchor is refused after it, when the document cannot be saved
+    /// again.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
@@ -160,8 +176,7 @@ public sealed class ListItem
     /// refused, text with an unpaired surrogate in an embedded font and a font the document cannot
     /// draw are reported as <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, as is an item
     /// past the number a list draws below its second level, which is 100,000, an item below
-    /// <see cref="MaxNestingDepth"/> levels, and a loop, which <see cref="MaxNestingDepth"/>
-    /// describes.
+    /// <see cref="MaxNestingDepth"/> levels, and a loop; see <see cref="MaxNestingDepth"/>.
     /// <see cref="Document.StrictDiagnostics"/> refuses all of them. An item of the first two levels
     /// with the same fault throws from the save, as <see cref="ListItem(string, TextStyle?)"/>
     /// describes.</para>
@@ -174,8 +189,8 @@ public sealed class ListItem
     /// order, that reaches it. An item under two parents, or twice under one, is drawn under
     /// each.</para>
     /// <para>A list laid out as it was before the fixes <see cref="ListElement"/> names does not
-    /// draw below its second level, and reports the items it left out as
-    /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>.</para>
+    /// draw below its second level; what it reports for the items there is on
+    /// <see cref="MaxNestingDepth"/>.</para>
     /// <para>In an <see cref="ListStyle.Unordered"/> list a child is marked with U+25E6, the
     /// white bullet, when its font encodes it, and otherwise with the en dash; see
     /// <see cref="ListElement"/> for every level.</para>

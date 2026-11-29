@@ -144,6 +144,76 @@ public sealed class ListNestingByteIdentityTests
         Assert.True(expected == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
     }
 
+    // A loop within the first two levels of a list that follows another list. The size bound of the
+    // document counted the loop until its cap and turned every list into the twin, so the second
+    // list lost the text of its level-2 item. The hashes were recorded on the commit before items
+    // below the second level were drawn; the page is narrow so that the clamp applies.
+    [Theory]
+    [InlineData("self", false, "110D1D00A41ABDFE7DD8A57600E8A08042F383B35DA09309CF441A650F4C5E29", "1. first list item 2. second 1. alpha 1. alpha 2. tail item")]
+    [InlineData("two", false, "4CB80D1B1ED6181ED4FC6775A869005D8C2CFA0D760FF21D8420FFFA824BBE94", "1. first list item 2. second 1. alpha 1. bravo 2. tail item")]
+    [InlineData("self", true, "E41B517B7B269BC6A47668DBEE9DDCC550206BEBB8393816A05F292C3ABEA523", "1. first list item 2. second 1. alpha 1. 2. tail item")]
+    [InlineData("two", true, "E41B517B7B269BC6A47668DBEE9DDCC550206BEBB8393816A05F292C3ABEA523", "1. first list item 2. second 1. alpha 1. 2. tail item")]
+    public void ALoopWithinTheFirstTwoLevels_ofASecondList_keepsItsBytes(string shape, bool laidOutAsBefore, string expected, string drawn)
+    {
+        var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
+        ListItem alpha = new("alpha", textStyle), bravo = new("bravo", textStyle);
+        alpha.AddChild(shape == "self" ? alpha : bravo);
+        if (shape == "two") bravo.AddChild(alpha);
+
+        using var doc = new Document
+        {
+            Timestamp = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+            DocumentId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F"),
+            PageSize = new PdfRectangle(0, 0, 120, 200),
+            Margins = new EdgeInsets(10),
+        };
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [new ListItem("first list item", textStyle), new ListItem("second", textStyle)]) { Indent = 60, DefaultStyle = textStyle });
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [alpha, new ListItem("tail item", textStyle)]) { Indent = 60, DefaultStyle = textStyle });
+        if (laidOutAsBefore) doc.Add(new CallerRenderer());
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        var pdf = ms.ToArray();
+
+        var shown = ContentStreamReadback.TextPlacements(PdfTestUtil.DecompressAllFlatStreams(pdf));
+        Assert.Equal(drawn, string.Join(' ', shown.Select(p => p.Text)));
+        Assert.True(expected == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
+    }
+
+    // An indent so negative that the position of a deep level overflows to -Infinity. The first two
+    // levels use the indent itself, so they were drawn and the file was valid; a level whose
+    // position is not a number is skipped and reported, not thrown from the save.
+    [Theory]
+    [InlineData(-1e308, 3, "7C4A7F32EB4684EA89CB66539ACF7A5B50F5C38FE8BB98E1A065A5C6D53D180F")]
+    [InlineData(-9e307, 4, "D8E6261388D5E3A1E6D079D1D5BE7C664022D6DB9A06511D6EF6502C3499CED5")]
+    public void ANegativeIndentThatOverflowsBelowTheSecondLevel_keepsTheBytesOfTheFirstTwo(double indent, int levels, string expected)
+    {
+        var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
+        ListItem? below = null;
+        for (var level = levels - 1; level >= 0; level--)
+        {
+            var item = new ListItem($"L{level:00}", textStyle);
+            if (below is not null) item.AddChild(below);
+            below = item;
+        }
+
+        using var doc = new Document
+        {
+            Timestamp = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+            DocumentId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F"),
+            PageSize = new PdfRectangle(0, 0, 400, 400),
+            Margins = new EdgeInsets(10),
+        };
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [below!]) { Indent = indent, DefaultStyle = textStyle });
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        var pdf = ms.ToArray();
+
+        Assert.True(expected == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(1, report.Count);
+    }
+
     [Fact]
     public void ANestedUnorderedList_inAStandard14Font_changesOnlyTheNestedMarker()
     {

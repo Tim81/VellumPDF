@@ -323,16 +323,37 @@ public sealed class ListNestingTests
         Assert.Empty(doc.Diagnostics);
     }
 
-    public static TheoryData<Standard14> EveryStandard14Font()
+    public static TheoryData<Standard14> TheStandard14FontsThatUseWinAnsi()
     {
         var data = new TheoryData<Standard14>();
-        foreach (var font in Enum.GetValues<Standard14>()) data.Add(font);
+        foreach (var font in Enum.GetValues<Standard14>())
+            if (font is not (Standard14.Symbol or Standard14.ZapfDingbats)) data.Add(font);
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(EveryStandard14Font))]
-    public void ANestedMarker_inAStandard14Font_isNeverAQuestionMark_atAnyLevel(Standard14 font)
+    [InlineData(Standard14.Symbol)]
+    [InlineData(Standard14.ZapfDingbats)]
+    public void ANestedMarker_inSymbolOrZapfDingbats_keepsTheCharacterTheLevelStartsWith_asItWasDrawnBefore(Standard14 font)
+    {
+        // These two fonts read a byte through their built-in encodings, in which the WinAnsi bytes of
+        // the bullet and the en dash are not defined, so no marker stands in for another. Level 2
+        // writes '?' and records a warning, as before the markers were chosen by font, and so does
+        // each level that starts with a character WinAnsiEncoding lacks.
+        using var doc = NewDoc();
+        var style = new TextStyle { FontRef = font, FontSize = 9 };
+        doc.Add(new ListElement(ListStyle.Unordered, [Chain(6, style)]) { DefaultStyle = style });
+
+        var shown = Shown(Save(doc));
+
+        var markers = shown.Where(p => !p.Text.StartsWith('L')).Select(p => p.Text).ToList();
+        Assert.Equal(["", "?", "?", "", "?", "?"], markers);
+        Assert.Equal(4, doc.TextEncodingWarnings.Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(TheStandard14FontsThatUseWinAnsi))]
+    public void ANestedMarker_inAWinAnsiStandard14Font_isNeverAQuestionMark_atAnyLevel(Standard14 font)
     {
         using var doc = NewDoc();
         var style = new TextStyle { FontRef = font, FontSize = 9 };
@@ -607,6 +628,95 @@ public sealed class ListNestingTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Contains(nameof(LayoutDiagnosticCode.ListIndentClampSkipped), ex.Message, StringComparison.Ordinal);
+    }
+
+    // The twin draws two levels and reads the rest from the same walk the new layout reads: an item
+    // the walk reaches below the second level is counted in 207 as one the twin did not draw, and an
+    // item the walk cuts is reported once as 209 with its reason, as in a list that is not a twin.
+    [Fact]
+    public void ATwin_reportsAFaultyItemBelowTheSecondLevel_as209_andNotAs207()
+    {
+        using var doc = NewDoc();
+        var faulty = new ListItem("faulty", new TextStyle { FontRef = Standard14.Helvetica, FontSize = double.NaN });
+        doc.Add(Single(new ListItem("L00").AddChild(new ListItem("L01").AddChild(faulty))));
+        doc.Add(new CallerRenderer());
+
+        Save(doc);
+
+        var report = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NestedListItemSkipped, report.Code);
+        Assert.Equal(1, report.Count);
+        using var strict = NewDoc();
+        strict.StrictDiagnostics = true;
+        strict.Add(Single(new ListItem("L00").AddChild(new ListItem("L01").AddChild(new ListItem("faulty", faulty.Style)))));
+        strict.Add(new CallerRenderer());
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(strict));
+        Assert.Contains(nameof(LayoutDiagnosticCode.NestedListItemSkipped), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATwin_reportsTheRepeatOfALoopAs209_andTheItemsBeforeItAs207()
+    {
+        var a = new ListItem("alpha");
+        var b = new ListItem("bravo");
+        var c = new ListItem("charlie");
+        a.AddChild(b);
+        b.AddChild(c);
+        c.AddChild(a);
+        using var doc = NewDoc();
+        doc.Add(Single(a));
+        doc.Add(new CallerRenderer());
+
+        Save(doc);
+
+        Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.ListIndentClampSkipped)).Count);
+        var skipped = Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListItemSkipped));
+        Assert.Equal(1, skipped.Count);
+        Assert.Contains("its own ancestor", skipped.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATwin_reportsTheLevelsPastTheBoundAs209_andTheLevelsBeforeThemAs207()
+    {
+        using var doc = NewDoc();
+        doc.Add(Single(Chain(ListItem.MaxNestingDepth + 3)));
+        doc.Add(new CallerRenderer());
+
+        Save(doc);
+
+        // Levels 3 to 100 are the ones the new layout would draw.
+        Assert.Equal(ListItem.MaxNestingDepth - 2, Assert.Single(Of(doc, LayoutDiagnosticCode.ListIndentClampSkipped)).Count);
+        var skipped = Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListItemSkipped));
+        Assert.Equal(1, skipped.Count);
+        Assert.Contains("levels a list lays out", skipped.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListThatHoldsAnEntryNoPageHolds_isLaidOutAsItsTwin_andReportsItsItemsBelowTheSecondLevel()
+    {
+        using var doc = NewDoc(width: 400, height: 200);
+        var huge = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 500 };
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [Chain(4), new ListItem([new TextRun("big", huge)]) { Style = Nine }]) { DefaultStyle = Nine, Indent = Indent });
+
+        Save(doc);
+
+        // The two items of levels 3 and 4 the new layout would draw, and the entry that fits no page.
+        Assert.Equal(2, Assert.Single(Of(doc, LayoutDiagnosticCode.ListIndentClampSkipped)).Count);
+        Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.ListEntryPartDropped)).Count);
+    }
+
+    [Fact]
+    public void AnIndentSoNegativeThatADeepLevelOverflows_skipsFromThatLevel_andSaves()
+    {
+        using var doc = NewDoc(width: 400, height: 400);
+        doc.Add(Single(Chain(ListItem.MaxNestingDepth), indent: -2e306));
+
+        var shown = Shown(Save(doc));
+
+        // The position of level n is (n - 1) times the indent, which is finite up to level 89, and
+        // the position of the text is n times the indent, which is finite up to level 89 too.
+        Assert.Equal(89, shown.Count(p => p.Text.StartsWith('L')));
+        Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.NestedListItemSkipped)).Count);
     }
 
     [Fact]

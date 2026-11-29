@@ -104,8 +104,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // chose the twin for a reason that gives the twin's placement a report.
         internal int ClampSkipped { get; } = clampSkipped;
 
-        // The items below the second level the new layout skipped because it cannot lay them out,
-        // which Draw reports when it draws the list from its first entry. Zero on the twin.
+        // The items below the second level the walk skipped, which Draw reports when it draws the
+        // list from its first entry. The twin counts them too, because it reads the same walk.
         internal int BelowSkipped { get; } = belowSkipped;
 
         // Why they were skipped, as the SkipDepth, SkipLoop, SkipCap and SkipOther bits, so the
@@ -1227,11 +1227,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     [ThreadStatic]
     internal static int BuildCalls;
 
-    // The most items below the second level one build of a list expands. Each is two paragraphs, so
-    // a list that shares subtrees, which the depth bound does not limit, could otherwise ask for
-    // memory in proportion to the number of paths through them. An item past the number is
-    // skipped and reported, as one the layout cannot lay out is.
-    internal const int MaxItemsBelowSecondLevel = 100_000;
+    // The most items below the second level one list draws; see ListItemWalk.
+    internal const int MaxItemsBelowSecondLevel = ListItemWalk.MaxItemsBelowSecondLevel;
 
     // The markers an unordered list gives each level below the first: the marker, then the ones
     // that stand in for it where the entry's font cannot encode it. Level 1 is the bullet
@@ -1252,23 +1249,30 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         return row[0];
     }
 
-    // Whether the font draws the character as itself. A Standard 14 font writes through
-    // WinAnsiEncoding, and the character it cannot write is drawn as '?' and recorded in
-    // Document.TextEncodingWarnings; an embedded font draws glyph 0 for a character it has no
-    // glyph for. The glyph is looked up without adding it to the subset.
+    // Whether the font draws the character as itself. PdfCanvas.ShowText writes every Standard 14
+    // font through WinAnsiEncoding, and the character it cannot write is drawn as '?' and recorded
+    // in Document.TextEncodingWarnings. That is the right test for the twelve fonts that declare
+    // /Encoding /WinAnsiEncoding. Symbol and ZapfDingbats declare none and read the byte through
+    // their built-in encodings (ISO 32000-2, Annex D, Tables D.5 and D.6), where the WinAnsi bytes
+    // of the bullet (0x95) and the en dash (0x96) are not defined, so for them no marker is one the
+    // font draws as itself: the first of the row is kept, and drawn and warned about as it was
+    // before. An embedded font
+    // draws glyph 0 for a character it has no glyph for. The glyph is looked up without adding it
+    // to the subset.
     private static bool CanEncode(FontReference font, char c) =>
         font.IsEmbedded
             ? font.Embedded.PeekGlyphId(c) != 0
-            : WinAnsiEncoding.TryGetByte(c, out _);
+            : font.Standard14 is not (Standard14.Symbol or Standard14.ZapfDingbats)
+                && WinAnsiEncoding.TryGetByte(c, out _);
 
     // The marker's inset is where its marker starts and the gutter is where the item's text starts,
     // both measured from the list's left edge: the marker of level n starts at (n - 1) * indent.
     // The expressions at the first two levels are the ones the list has always used, because for a
     // non-finite indent `0 * indent` and `1 * indent` are not the values they replace.
-    private static double MarkerInset(int level, double indent) =>
+    internal static double MarkerInset(int level, double indent) =>
         level == 1 ? 0 : level == 2 ? indent : (level - 1) * indent;
 
-    private static double UnwidenedGutter(int level, double indent) =>
+    internal static double UnwidenedGutter(int level, double indent) =>
         level == 1 ? indent : level == 2 ? indent * 2 : level * indent;
 
     private static double WidenedGutter(int level, double indent, double markerWidth) =>
@@ -1276,79 +1280,21 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
-    // The children of one item and where the walk has got to in them, for the levels below the
-    // first. The walk uses a stack of these and not a call per level, so no depth is a stack
-    // hazard.
-    private sealed class NestedFrame(ListItem parent, IReadOnlyList<ListItem> children, TextStyle parentStyle, int level)
-    {
-        // The item whose children these are, which stays on the path of ancestors while the walk
-        // is in them.
-        internal ListItem Parent { get; } = parent;
-
-        internal IReadOnlyList<ListItem> Children { get; } = children;
-
-        // The style the children inherit: their parent's own, or the one that parent inherited.
-        internal TextStyle ParentStyle { get; } = parentStyle;
-
-        internal int Level { get; } = level;
-
-        internal int Next { get; set; }
-    }
-
-    private const int SkipDepth = 1;
-    private const int SkipLoop = 2;
-    private const int SkipCap = 4;
-    private const int SkipOther = 8;
-
     // The report of the items the new layout skipped below the first level, naming each reason
     // that applied.
     private static string SkippedMessage(int reasons)
     {
         var causes = new List<string>(4);
-        if ((reasons & SkipDepth) != 0)
+        if ((reasons & ListItemWalk.SkipDepth) != 0)
             causes.Add($"it is below the {ListItem.MaxNestingDepth} levels a list lays out");
-        if ((reasons & SkipLoop) != 0) causes.Add("it is its own ancestor");
-        if ((reasons & SkipCap) != 0)
+        if ((reasons & ListItemWalk.SkipLoop) != 0) causes.Add("it is its own ancestor");
+        if ((reasons & ListItemWalk.SkipCap) != 0)
             causes.Add($"the list holds more than {MaxItemsBelowSecondLevel} items below its second level");
-        if ((reasons & SkipOther) != 0)
+        if ((reasons & ListItemWalk.SkipOther) != 0)
             causes.Add("its marker has no room, or its text or its style cannot be laid out");
         return "A list item below the first level was not drawn, with the items under it: "
             + string.Join("; ", causes) + ".";
     }
-
-    // Whether an item below the second level can be laid out: it has text, its marker starts inside
-    // the list's area, the style of its marker and of every run that draws text passes the walk's
-    // checks, and every font is one the document can draw. An item that fails is skipped and
-    // reported, because the first two levels are the ones that ever reached the layout, so a fault
-    // below them saved. A marker that starts at or past the area's right edge has no width, which
-    // no page can give it, and a list that holds such an entry is laid out as its twin, so the
-    // levels that did fit would be lost with it. It measures nothing, so it records no glyph. The
-    // unpaired surrogate an embedded font refuses is not read here: the build refuses it where it
-    // measures, and skips the item there.
-    private bool CanLayOutBelowSecondLevel(ListItem item, TextStyle markerStyle, int level, double areaWidth)
-    {
-        if (item.HasNullText) return false;
-        if (areaWidth - MarkerInset(level, _list.Indent) <= 0) return false;
-
-        var run = ListLayoutRun.Current;
-        if (!LayoutValidation.IsStyleAccepted(markerStyle) || !CanDrawBelowSecondLevel(run, markerStyle)) return false;
-        if (item.OwnRuns is not { } runs) return true;
-        if (!LayoutValidation.AreRunStylesAccepted(runs)) return false;
-
-        for (var i = 0; i < runs.Count; i++)
-        {
-            if (!runs[i].HoldsText) continue;
-            if (runs[i].Style is not { } style || !CanDrawBelowSecondLevel(run, style)) return false;
-        }
-
-        return true;
-    }
-
-    // ListLayoutRun.CanDraw asks the document, so with no document an embedded font reads as one it
-    // cannot draw. A layout made outside a save has nothing to refuse the font, so there it is
-    // drawable.
-    private static bool CanDrawBelowSecondLevel(ListLayoutRun? run, TextStyle style) =>
-        run is null && style.FontRef.IsEmbedded || ListLayoutRun.CanDraw(run, style);
 
     private Built BuildItems(double areaWidth)
     {
@@ -1357,32 +1303,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         ReferenceReads? reads = null;
         int indentClamped = 0, clampSkipped = 0;
 
-        // Below the second level: the items the list drew or, on the twin, would have drawn, and
-        // the ones it skipped.
-        int belowDrawn = 0, belowSkipped = 0;
         var indent = _list.Indent;
         var defaultStyle = _list.DefaultStyle ?? TextStyle.Default;
-        var frames = new Stack<NestedFrame>();
 
-        // The items from the top of the list to the one whose children the walk is in, each with
-        // the number of times it is on the path: an item that is its own child is on it twice,
-        // because the first two levels draw as they always did, loops included. An item below the
-        // second level that is met again on the path is its own ancestor, and is skipped, so a
-        // loop ends at once and the walk visits each path to an item at most to the depth bound.
-        var path = new Dictionary<ListItem, int>(ReferenceEqualityComparer.Instance);
-        var skipReasons = 0;
-
-        void Descend(ListItem parent, TextStyle style, int level)
-        {
-            path[parent] = path.GetValueOrDefault(parent) + 1;
-            frames.Push(new NestedFrame(parent, parent.Children!, style, level));
-        }
-
-        void Leave(ListItem parent)
-        {
-            if (path[parent] == 1) path.Remove(parent);
-            else path[parent]--;
-        }
+        // The items below the first level come from the one walk, which the size bound and the
+        // check of anchors read too. The twin draws two levels and builds nothing below them, but
+        // it takes the same items from the walk, so it counts and reports what the list draws.
+        var walk = new ListItemWalk(indent, areaWidth, ListLayoutRun.Current);
 
         for (var i = 0; i < _list.Items.Count; i++)
         {
@@ -1479,73 +1406,20 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
             // The levels below the first, in order: an item, then everything under it, then its
             // next sibling.
-            path.Clear();
-            Descend(item, itemStyle, 2);
-            while (frames.Count > 0)
+            walk.Begin(item, itemStyle);
+            while (walk.Next(out var node))
             {
-                var frame = frames.Peek();
-                if (frame.Next >= frame.Children.Count)
-                {
-                    frames.Pop();
-                    Leave(frame.Parent);
-                    continue;
-                }
-
-                var child = frame.Children[frame.Next];
-                var seq = ++frame.Next;
-                var level = frame.Level;
-                var childStyle = child.Style ?? frame.ParentStyle;
-
-                // A loop and a chain past the bound are cut where they are met, with what is under
-                // them. An item below the bound can only be reached through one at the bound. The
-                // first two levels are never cut: a list whose item is its own child drew both,
-                // and a file it saved keeps its bytes. Only an item at level 3 or below that is met
-                // again on its path is a loop.
-                if (level >= 3 && path.ContainsKey(child))
-                {
-                    belowSkipped++;
-                    skipReasons |= SkipLoop;
-                    continue;
-                }
-
-                if (level > ListItem.MaxNestingDepth)
-                {
-                    belowSkipped++;
-                    skipReasons |= SkipDepth;
-                    continue;
-                }
-
-                if (level >= 3)
-                {
-                    // A null text is counted by the walk of ReportBelowSecondLevel, so it is
-                    // skipped without a count here.
-                    if (child.HasNullText) continue;
-                    if (belowDrawn + belowSkipped >= MaxItemsBelowSecondLevel)
-                    {
-                        belowSkipped++;
-                        skipReasons |= SkipCap;
-                        continue;
-                    }
-
-                    if (!CanLayOutBelowSecondLevel(child, childStyle, level, areaWidth))
-                    {
-                        belowSkipped++;
-                        skipReasons |= SkipOther;
-                        continue;
-                    }
-
-                    // The twin lays out two levels. It counts what the new layout would draw
-                    // below them, for the report of what it left out, and builds nothing.
-                    if (_unclamped)
-                    {
-                        belowDrawn++;
-                        if (child.Children is not null) Descend(child, childStyle, level + 1);
-                        continue;
-                    }
-                }
-                else if (child.HasNullText)
-                {
+                var child = node.Item;
+                var level = node.Level;
+                if (level < 3 && child.HasNullText)
                     throw new ArgumentNullException("text", "A list item has a null text.");
+
+                // The twin lays out two levels. It counts what the new layout would draw below
+                // them, for the report of what it left out, and builds nothing.
+                if (level >= 3 && _unclamped)
+                {
+                    walk.Accept(node);
+                    continue;
                 }
 
                 Entry entry;
@@ -1553,29 +1427,27 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 try
                 {
                     entry = BuildNestedEntry(
-                        child, level, seq, childStyle, areaWidth, ref reads, out entryClamped, out entryClampSkipped);
+                        child, level, node.Seq, node.Style, areaWidth, ref reads, out entryClamped, out entryClampSkipped);
                 }
                 catch (Exception ex) when (level >= 3
                     && ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException)
                 {
                     // A fault the first two levels would have thrown for, which a list that was
                     // saved with deeper levels never reached.
-                    belowSkipped++;
-                    skipReasons |= SkipOther;
+                    walk.Fault();
                     continue;
                 }
 
                 result.Add(entry);
                 indentClamped += entryClamped;
                 clampSkipped += entryClampSkipped;
-                if (level >= 3) belowDrawn++;
-                if (child.Children is not null) Descend(child, childStyle, level + 1);
+                walk.Accept(node);
             }
         }
 
         return new Built(
             ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads,
-            _unclamped ? 0 : belowSkipped, _unclamped ? belowDrawn : 0, _unclamped ? 0 : skipReasons);
+            walk.Skipped, _unclamped ? walk.Drawn : 0, walk.Reasons);
     }
 
     // The marker and the text of one item below the first level. The marker starts at the level's

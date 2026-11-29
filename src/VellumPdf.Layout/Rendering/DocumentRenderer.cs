@@ -553,6 +553,12 @@ public sealed partial class DocumentRenderer
             listRun.References = references;
         }
 
+        // Which lists lay out as their twin is known once the bounds can read the page references,
+        // and decides which list items below the second level are drawn, so an anchor on one that
+        // is not, or a link to it, is refused here too, while the document can be saved again.
+        ScanLists(listRun);
+        _navigation.RefuseUndrawn(_renderers, listRun.AllAsTwin);
+
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
         HasStartedLayout = true;
 
@@ -565,8 +571,6 @@ public sealed partial class DocumentRenderer
         // Reports are collected only when something reads them: a dependent resolves against them
         // and the guard compares the drawing pass with them. Tests set RecordPlacements.
         _collect = dependents is not null || RecordPlacements || _navigation.HasAnchors || _navigation.HasBreakLabels;
-
-        ScanLists(listRun);
 
         int totalPages;
         if (dependents is not null)
@@ -1004,28 +1008,27 @@ public sealed partial class DocumentRenderer
                 return total;
 
             case ListRenderer list:
-                // Every level, because the list's own layout draws them all. An item reached by
-                // two parents is counted under each, as the layout draws it; the count stops at
-                // the cap, so a graph that shares subtrees cannot make this walk long.
+                // The items the list's own layout draws, read from the one walk that layout uses,
+                // so a loop or a chain past the depth bound adds nothing here that it does not
+                // draw. An item reached by two parents is counted under each, as the layout draws
+                // it; the count stops at the cap, so a graph that shares subtrees cannot make this
+                // walk long. The walk has no page width, so a marker with no room still counts.
                 var items = list.Element.Items;
-                Stack<ListItem>? pending = null;
+                var defaultStyle = list.Element.DefaultStyle ?? TextStyle.Default;
+                var walk = new ListItemWalk(list.Element.Indent, double.PositiveInfinity, ListLayoutRun.Current);
                 for (var i = 0; i < items.Count && total <= cap; i++)
                 {
                     var top = items[i];
                     total += Math.Max(1, top.Text.Length + PageReferences.Count(top.OwnRuns) * ReferenceBound);
                     if (top.Children is null) continue;
 
-                    pending ??= new Stack<ListItem>();
-                    for (var c = top.Children.Count - 1; c >= 0; c--) pending.Push(top.Children[c]);
-                    while (pending.Count > 0 && total <= cap)
+                    walk.Begin(top, top.Style ?? defaultStyle);
+                    while (total <= cap && walk.Next(out var node))
                     {
-                        var below = pending.Pop();
+                        var below = node.Item;
                         total += Math.Max(1, below.Text.Length + PageReferences.Count(below.OwnRuns) * ReferenceBound);
-                        if (below.Children is not { } kids) continue;
-                        for (var c = kids.Count - 1; c >= 0; c--) pending.Push(kids[c]);
+                        walk.Accept(node);
                     }
-
-                    pending.Clear();
                 }
 
                 return total;

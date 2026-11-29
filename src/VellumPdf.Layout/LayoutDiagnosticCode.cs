@@ -294,9 +294,9 @@ public enum LayoutDiagnosticCode
     /// <see cref="Elements.ListItem.MaxNestingDepth"/> levels; when it is an ancestor of itself,
     /// which an <see cref="Elements.ListItem.AddChild(Elements.ListItem)"/> loop makes, and it is
     /// met again at level 3 or below, as <see cref="Elements.ListItem.MaxNestingDepth"/>
-    /// describes; when its
-    /// marker would start at or beyond the right edge of the list's area, so that it has no
-    /// width; when its style has a font size or a text colour channel that is not finite; when its
+    /// describes; when its marker would start at or beyond the right edge of the list's area, so
+    /// that it has no width; when its marker or its text would start at a position that is not a
+    /// number, which a very large negative indent makes of a deep level; when its style has a font size or a text colour channel that is not finite; when its
     /// text holds an unpaired surrogate and is measured in an embedded font; or when its marker or
     /// a run that draws text is in a font the document cannot draw, which is a handle another
     /// document returned or a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does
@@ -308,9 +308,9 @@ public enum LayoutDiagnosticCode
     /// draws at most 100,000 items below its second level, and an item past that number counts
     /// here.
     /// <para>Strict mode refuses it. Only a list the document draws from its first item reports.
-    /// A list laid out as it was before the changes <see cref="Elements.ListElement"/> names draws
-    /// two levels, so it skips nothing: <see cref="ListIndentClampSkipped"/> reports the items it
-    /// left out. <b>Do not pass</b> an item below the second level that cannot be drawn.</para>
+    /// What a list laid out as it was before the changes <see cref="Elements.ListElement"/> names
+    /// reports for these items is on <see cref="Elements.ListItem.MaxNestingDepth"/>.
+    /// <b>Do not pass</b> an item below the second level that cannot be drawn.</para>
     /// </remarks>
     NestedListItemSkipped = 209,
 

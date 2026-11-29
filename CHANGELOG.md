@@ -10,28 +10,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A list nests to `ListItem.MaxNestingDepth` (100) levels (#483).** `ListItem.AddChild` took
   any depth and the layout drew two levels, dropping the rest without a word. Every level is now
-  laid out, drawn, tagged and counted, as one `LI` of its own under the list's single `L`, in the
-  order the list reads. An ordered list marks each level with its own style and restarts at 1 under
+  laid out, drawn, tagged and counted, as one `LI` of its own under the `L` of the list (a list
+  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
+  marks each level with its own style and restarts at 1 under
   each parent. An unordered list cycles bullet, white bullet and black small square, so level 4 is
   a bullet again. The marker of level n starts n - 1 indents in and its text n indents in, and the
   gutter rules of `ListElement.Indent` apply at each level. `AddChild` still throws nothing for
-  where a child sits, and the layout cuts what it cannot lay out: an item below level 100, and an
-  item met again under itself (a loop), are drawn where they first appear and skipped, with the
-  items under them, where they are met again at level 3 or below. The first two levels are never
-  skipped for a loop, so an item that is its own child is drawn at both, as before. An item below
-  the second level that cannot be laid out is skipped the same way and the save reports it, and
-  does not throw: a null text and a null child keep `NullGrandchildText` and `NullGrandchild`, and
-  the new `NestedListItemSkipped` (209) names each reason, which is a depth past 100, a loop, a
-  marker that has no room, a font size or colour that is not finite, an unpaired surrogate in an
-  embedded font, a font the document cannot draw, or an item past 100,000 below the second level
-  in one list. Strict mode refuses every 209. The same fault in the first two levels still throws.
-  A list that the document lays out as it was before the clamp and the moving of entries
-  (`ListIndentClampSkipped`, 207) draws two levels, as before, and reports the items it left out;
-  strict mode refuses that report. An anchor or a page reference on an item below the second
-  level is placed where the item is drawn, and a link to it no longer throws before the layout.
+  where a child sits, and the layout cuts what it cannot lay out. An item below level 100 is never
+  drawn. An item met again under itself (a loop) is drawn where it first appears and skipped, with
+  the items under it, where it is met again at level 3 or below; levels 1 and 2 are never cut, so
+  an item that is its own child is drawn at both, as before. An item below the second level that
+  cannot be laid out is skipped the same way and the save reports it, and does not throw: a null
+  text and a null child keep `NullGrandchildText` and `NullGrandchild`, and the new
+  `NestedListItemSkipped` (209) names each reason, which is a depth past 100, a loop, a marker
+  that has no room, a position that is not a number (a very large negative indent overflows at a
+  deep level), a font size or colour that is not finite, an unpaired surrogate in an embedded
+  font, a font the document cannot draw, or an item past 100,000 below the second level in one
+  list. Strict mode refuses every 209. The same fault in the first two levels still throws. The
+  layout, the size bound the document reads before it decides which lists to lay out as before,
+  and the check of anchors all read the items from one walk, so they agree. A list that the
+  document lays out as it was before the clamp and the moving of entries draws two levels, as
+  before, and reports the items the walk would draw as `ListIndentClampSkipped` (207) and the
+  items it skips as 209, each once; strict mode refuses both. **Deliberate change:** an anchor on
+  an item below the second level that the layout draws is placed there and a link to it resolves,
+  where 2.3.3 refused the anchor after the layout and the link before it. An anchor on an item
+  the layout does not draw, and a link to it, are still refused with `InvalidOperationException`,
+  now before any layout, so the document stays saveable (2.3.3 refused an anchor with no link only
+  after the layout). A page reference on a deep item is drawn where the item is.
   `ListRenderer`'s start item counts every level. **Deliberate output change:** a document with
   an item below the second level now draws it. A list of one or two levels keeps its bytes,
-  except for the nested marker of #545.
+  loops included, except for the nested marker and the text it moves in #545.
   `docs/layout-guide.md` and the Layout README state the depth.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
@@ -842,10 +850,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   characters that the item's font encodes: the white bullet gives way to the en dash and the black
   small square to the bullet, and a character that no stand-in encodes keeps the level's own. An
   embedded font is asked for a glyph, so one that has the white bullet draws it as before.
-  **Deliberate output change:** a document with an item nested under an unordered list writes the
-  en dash (0x96) where it wrote `?` (0x3F) in a Standard 14 font, and in an embedded font that has
-  no glyph for U+25E6 it writes the en dash where it wrote .notdef. Every position is unchanged. A
-  list whose font has the white bullet, and every ordered list, keep their bytes.
+  Symbol and ZapfDingbats keep `?` and its warning: `PdfCanvas.ShowText` writes every Standard 14
+  font through WinAnsiEncoding, and these two read the byte through their built-in encodings
+  (ISO 32000-2, Tables D.5 and D.6), where the WinAnsi bytes of the bullet and the en dash are not
+  defined, so no marker is one they draw as itself. **Deliberate output change:** a document with
+  an item nested under an unordered list writes the en dash (0x96) where it wrote `?` (0x3F) in
+  one of the twelve other Standard 14 fonts, and in an embedded font that has no glyph for U+25E6
+  it writes the en dash where it wrote .notdef. A position moves only where the text of the
+  nested item follows the marker: the gutter is the larger of two indents and the indent plus the
+  marker's width, so when the indent is smaller than the wider of the two markers, and the two
+  differ in width (Helvetica-Bold at 9 pt and an indent of 5 points is one such case), the text
+  of the item starts at the other marker's right edge. A list whose font has the white bullet,
+  Symbol and ZapfDingbats, and every ordered list, keep their bytes.
 
 - **A text with U+FEFF no longer gets a ToUnicode value that PDF/A-2u, PDF/A-2a and PDF/UA-1
   forbid (#752).** ISO 19005-2, 6.2.11.7.2, and ISO 14289-1, 7.21.7, allow no ToUnicode value of

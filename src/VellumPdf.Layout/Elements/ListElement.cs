@@ -64,8 +64,9 @@ public enum ListStyle
 /// skipped</b>, with everything under it, and reported as
 /// <see cref="LayoutDiagnosticCode.NestedListItemSkipped"/>, because a marker with no width fits
 /// no page. The two levels above it are drawn in the same list. A tagged document gives every
-/// item of every level a <c>LI</c> of its own under the one <c>L</c> of the list, not an
-/// <c>L</c> inside the text of its parent.</para>
+/// item of every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that
+/// page, so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the
+/// text of its parent.</para>
 /// <para>The last item a list draws on a page keeps all of its lines: the draw pass offers each
 /// item the height the layout pass did.</para>
 /// <para>An item is placed when its marker and its text are both placed. When only one of them
@@ -79,7 +80,9 @@ public enum ListStyle
 /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/> reports each such item the document
 /// placed, and <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> reports the list in the
 /// last four cases when it left as it was an entry that the new layout would have changed, as that
-/// code describes, and in the second case when it did not draw an item below the second level. A list a renderer of yours holds reports neither, nor do its pieces. First, a
+/// code describes, and in every case but the first it also reports the items below the second
+/// level as <see cref="ListItem.MaxNestingDepth"/> says. A list a renderer of yours holds reports
+/// none of this, nor do its pieces. First, a
 /// renderer of yours lays the list out, whatever context it passes on; see
 /// <see cref="Rendering.ListRenderer.Layout"/>, which also says which items a layout of a
 /// reused renderer reads. Second, no page holds one of its items,

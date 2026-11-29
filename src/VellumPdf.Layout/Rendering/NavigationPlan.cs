@@ -35,6 +35,14 @@ internal sealed class NavigationPlan
     private List<(string Name, ElementSite Site)>? _uses;
     private bool _underUa;
 
+    // The names of anchors on list items below the second level that the layout will not draw. The
+    // walk that decides it is the one the layout reads (ListItemWalk), run with no page width, so
+    // an item whose marker has no room on this page is found only after the layout.
+    private HashSet<string>? _undrawn;
+
+    // The items below the second level that hold an anchor, found by the walk of the elements.
+    private List<ListItem>? _deepAnchored;
+
     /// <summary>The page references the walk found, or null when the elements hold none.</summary>
     internal PageReferenceTable? References { get; private set; }
 
@@ -224,6 +232,73 @@ internal sealed class NavigationPlan
         }
     }
 
+    // Which of the anchors found below the second level sit on an item no list draws. An item is
+    // drawn when the walk of any list reaches it at level 3 or below and accepts it, and none is
+    // drawn in a list the document lays out as its twin.
+    private void FindUndrawnAnchors(IReadOnlyList<IRenderer> renderers, bool listsAsTwin)
+    {
+        if (_deepAnchored is null) return;
+
+        var drawn = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
+        if (!listsAsTwin)
+        {
+            foreach (var renderer in renderers)
+            {
+                if (renderer is not ListRenderer list) continue;
+                var defaultStyle = list.Element.DefaultStyle ?? TextStyle.Default;
+                var walk = new ListItemWalk(list.Element.Indent, double.PositiveInfinity, ListLayoutRun.Current);
+                foreach (var top in list.Element.Items)
+                {
+                    walk.Begin(top, top.Style ?? defaultStyle);
+                    while (walk.Next(out var node))
+                    {
+                        if (node.Level >= 3) drawn.Add(node.Item);
+                        walk.Accept(node);
+                    }
+                }
+            }
+        }
+
+        foreach (var item in _deepAnchored)
+        {
+            if (drawn.Contains(item)) continue;
+            (_undrawn ??= new HashSet<string>(StringComparer.Ordinal)).Add(item.Anchor!);
+        }
+    }
+
+    /// <summary>
+    /// Refuses, before any layout, an anchor on a list item the layout will not draw and a link to
+    /// one, so the document can be fixed and saved again. It runs once the document knows whether
+    /// it lays every list out as its twin (<paramref name="listsAsTwin"/>), which draws two levels.
+    /// </summary>
+    internal void RefuseUndrawn(IReadOnlyList<IRenderer> renderers, bool listsAsTwin)
+    {
+        FindUndrawnAnchors(renderers, listsAsTwin);
+        if (_undrawn is null) return;
+
+        if (_uses is not null)
+        {
+            foreach (var (name, site) in _uses)
+            {
+                if (!_undrawn.Contains(name) || _byName is null || !_byName.TryGetValue(name, out var found)) continue;
+                throw new InvalidOperationException(
+                    $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
+                    "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
+                    "the document can be saved once the anchor is on an item the layout draws.");
+            }
+        }
+
+        foreach (var (name, site) in _anchors)
+        {
+            if (!_undrawn.Contains(name)) continue;
+            throw new InvalidOperationException(
+                $"The anchor \"{name}\" on {site} sits on an item the layout neither lays out nor draws " +
+                "(an item of a list below the second level, for example, is skipped when its text or style cannot " +
+                "be laid out, and is not drawn in a list laid out as it was before the changes ListElement names). " +
+                "Nothing has been laid out, so the document can be saved once the anchor is on an item the layout draws.");
+        }
+    }
+
     private void WalkList(ListElement list, int index, ref HashSet<ListItem>? deep)
     {
         Add(list.Anchor, LayoutElementKind.List, index);
@@ -254,6 +329,7 @@ internal sealed class NavigationPlan
                 {
                     var below = pending.Pop();
                     Add(below.Anchor, LayoutElementKind.List, index, item, child, deeper: true);
+                    if (below.Anchor is not null) (_deepAnchored ??= []).Add(below);
                     NoteItem(below, new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true));
                     if (below.Children is null) continue;
                     foreach (var next in below.Children)

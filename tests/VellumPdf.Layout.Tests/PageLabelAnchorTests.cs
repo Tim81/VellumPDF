@@ -859,28 +859,96 @@ public sealed class PageLabelAnchorTests
         Assert.Equal(TopOfPage - 2 * Body.EffectiveLeading, destination.Top, precision: 3);
     }
 
-    [Fact]
-    public void AnchorOnAnItemBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedAfterLayout_andTheDocumentCannotBeSavedAgain()
+    // A list whose third level holds the anchor "deep", with a link to it in a paragraph.
+    private static ListElement DeepAnchorList(TextStyle? grandchildStyle = null)
     {
-        // A document that holds a renderer of the caller's lays every list out as it was before
-        // the third level was drawn, so the item holding the anchor is never placed.
-        using var doc = NewDocument();
         var top = new ListItem("top", Body);
         var child = new ListItem("child", Body);
-        child.AddChild(new ListItem("grandchild", Body) { Anchor = "deep" });
+        child.AddChild(new ListItem("grandchild", grandchildStyle ?? Body) { Anchor = "deep" });
         top.AddChild(child);
         var list = new ListElement();
         list.Add(top);
-        doc.Add(list);
+        return list;
+    }
+
+    private static TextStyle LinkToDeep() => new() { FontRef = Body.FontRef, FontSize = 9, LinkAnchor = "deep" };
+
+    [Fact]
+    public void ALinkToAnItemBelowTheSecondLevel_thatTheLayoutDraws_resolvesAndSaves()
+    {
+        using var doc = NewDocument();
+        doc.Add(DeepAnchorList());
+        doc.Add(new Paragraph("see below", LinkToDeep()));
+
+        var pdf = Save(doc);
+
+        Assert.True(Dests(pdf).ContainsKey("deep"));
+        Assert.Contains("/Subtype /Link", Flat(pdf), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnchorOnAnItemBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedBeforeLayout_andTheDocumentStaysUsable()
+    {
+        // A document that holds a renderer of the caller's lays every list out as it was before
+        // the third level was drawn, so the item holding the anchor is not drawn.
+        using var doc = NewDocument();
+        doc.Add(DeepAnchorList());
         doc.Add(new CallerRenderer());
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
         Assert.Contains("List 0 (item 0, child 0, below the second level)", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("cannot be saved again", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot be saved again", ex.Message, StringComparison.Ordinal);
+
+        // No layout ran, so a retry meets the same refusal and not the one a started layout leaves.
         var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
+        Assert.Equal(ex.Message, again.Message);
+    }
+
+    [Fact]
+    public void ALinkToAnItemBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedBeforeLayout()
+    {
+        using var doc = NewDocument();
+        doc.Add(DeepAnchorList());
+        doc.Add(new Paragraph("see below", LinkToDeep()));
+        doc.Add(new CallerRenderer());
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("links to the anchor \"deep\"", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(ex.Message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    [Fact]
+    public void AnAnchorOnAnItemTheWalkSkips_isRefusedBeforeLayout()
+    {
+        // A third-level item whose size is not a number is skipped, with the anchor it holds.
+        using var doc = NewDocument();
+        doc.Add(DeepAnchorList(new TextStyle { FontRef = Body.FontRef, FontSize = double.NaN }));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnchorBelowTheDepthTheListLaysOut_isRefusedBeforeLayout()
+    {
+        ListItem? below = new("deepest", Body) { Anchor = "deep" };
+        for (var level = ListItem.MaxNestingDepth - 1; level >= 1; level--)
+            below = new ListItem("L" + level, Body).AddChild(below);
+        var top = new ListItem("top", Body).AddChild(below);
+        using var doc = NewDocument();
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [top]));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("\"deep\"", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
     }
 
     private sealed class CallerRenderer : IRenderer
