@@ -46,6 +46,18 @@ internal interface IContinuationTwin
 }
 
 /// <summary>
+/// A renderer that holds a refusal for the layout it is placed in, to be raised once the document
+/// has decided that it is not laid out as its twin, which refuses nothing: the refusal of a list
+/// drawn with every level for what lies below its second level. The decision includes the
+/// continuation limit, which is read from the report the renderer makes. Removed in 3.0 (#688).
+/// </summary>
+internal interface IDeferredRefusal
+{
+    /// <summary>The refusal, or null.</summary>
+    Exception? Refusal { get; }
+}
+
+/// <summary>
 /// The state of one placement loop's decision between a renderer's new layout and its twin
 /// (#686). The document keeps one for its own placements and resets it for each element, so an
 /// element whose renderer never reports costs only the reference each context carries. A probe has

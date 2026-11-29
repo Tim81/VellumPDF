@@ -277,7 +277,7 @@ public sealed partial class ConformanceAuditG2Tests
     public void Iso19005_2_6_2_11_4_1_APreformattedBlockInAnUnembeddedFontIsRefusedUnderAClaimAndSavesWithout(
         PdfConformance claim, string clause)
     {
-        // R4: Preformatted is new API, so it refuses a font that is not embedded at the save.
+        // Preformatted is new API, so it refuses a font that is not embedded at the save.
         var doc = LayoutDocument(claim);
         doc.Add(new Preformatted("a  b\tc"));
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
@@ -436,7 +436,7 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.Contains(clause, report.Clause, StringComparison.Ordinal);
         Assert.Contains("U+0378", report.Message, StringComparison.Ordinal);
 
-        // StrictDiagnostics turns the report into a refusal at the save (R4 for the opt-in channel).
+        // StrictDiagnostics turns the report into a refusal at the save (a new opt-in channel refuses non-compliant input from the start).
         var strict = DocumentWith(claim, strict: true, d => new Paragraph("A\u0378B", Style(d, DejaVu)));
         Assert.Throws<InvalidOperationException>(() => Save(strict));
     }

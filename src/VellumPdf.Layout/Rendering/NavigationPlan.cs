@@ -35,6 +35,12 @@ internal sealed class NavigationPlan
     private List<(string Name, ElementSite Site)>? _uses;
     private bool _underUa;
 
+    // True when the document draws every level of a list (Document.DrawNestedListLevels), so an
+    // anchor on an item below the second level has an element that draws it. A list laid out as its
+    // twin draws two levels still, and its anchor is refused after the layout, as it is with the
+    // setting off.
+    private bool _deepDrawn;
+
     /// <summary>The page references the walk found, or null when the elements hold none.</summary>
     internal PageReferenceTable? References { get; private set; }
 
@@ -50,7 +56,7 @@ internal sealed class NavigationPlan
     /// anchor two elements hold, and for a labelled break no element follows.
     /// </summary>
     internal static NavigationPlan Build(IReadOnlyList<IRenderer> renderers) =>
-        Build(renderers, PdfConformance.None, null, null);
+        Build(renderers, PdfConformance.None, null, null, false);
 
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
@@ -60,9 +66,9 @@ internal sealed class NavigationPlan
     /// <paramref name="header"/> and <paramref name="footer"/>.
     /// </summary>
     internal static NavigationPlan Build(
-        IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer)
+        IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer, bool deepDrawn = false)
     {
-        var plan = new NavigationPlan { _underUa = conformance == PdfConformance.PdfUA1 };
+        var plan = new NavigationPlan { _underUa = conformance == PdfConformance.PdfUA1, _deepDrawn = deepDrawn };
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
 
@@ -222,7 +228,7 @@ internal sealed class NavigationPlan
                     $"{site} links to the anchor \"{name}\", but no element holds an anchor of that name. " +
                     "Nothing has been laid out, so the document can be saved once the name is fixed or an element " +
                     "is given that Anchor.");
-            if (_anchors[found].Site.Deeper)
+            if (_anchors[found].Site.Deeper && !_deepDrawn)
                 throw new InvalidOperationException(
                     $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
                     "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
@@ -230,11 +236,69 @@ internal sealed class NavigationPlan
         }
     }
 
+    /// <summary>
+    /// With every level drawn, refuses before any layout what only a list drawn that way refuses,
+    /// once it is known whether the document lays every list out as its twin
+    /// (<paramref name="listsAsTwin"/>). In a twin a link to an anchor on an item below the second
+    /// level is refused as it is with the setting off, with the same message. Otherwise an anchor
+    /// that a list draws twice is refused as an anchor held by two elements is. The check comes
+    /// after the walk of the elements, which reads every item as it always did and is never
+    /// stopped by it.
+    /// </summary>
+    internal void RefuseDeepAnchors(IReadOnlyList<IRenderer> renderers, bool listsAsTwin)
+    {
+        if (!_deepDrawn) return;
+
+        if (listsAsTwin)
+        {
+            if (_uses is null) return;
+            foreach (var (name, site) in _uses)
+            {
+                if (_byName is not null && _byName.TryGetValue(name, out var found) && _anchors[found].Site.Deeper)
+                    throw DeepLink(name, site, found);
+            }
+
+            return;
+        }
+
+        // The paths to an item are counted up to the most a list draws; what is past that, or a
+        // loop, is left to the layout, which refuses it.
+        var seen = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
+        for (var index = 0; index < renderers.Count; index++)
+        {
+            if (renderers[index] is not ListRenderer list) continue;
+            var walk = new ListItemWalk();
+            var items = list.Element.Items;
+            for (var item = 0; item < items.Count; item++)
+            {
+                if (items[item].Children is not { } children) continue;
+                for (var child = 0; child < children.Count; child++)
+                {
+                    if (children[child].Children is null) continue;
+                    walk.Begin(children[child], TextStyle.Default, 3);
+                    while (walk.Next(out var below))
+                    {
+                        // The first occurrence was added by the walk of the elements.
+                        if (below.Item.Anchor is not null && !seen.Add(below.Item) && _byName is not null)
+                            Add(below.Item.Anchor, LayoutElementKind.List, index, item, child, deeper: true);
+                        walk.Accept(below);
+                    }
+                }
+            }
+        }
+    }
+
+    private InvalidOperationException DeepLink(string name, ElementSite site, int found) => new(
+        $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
+        "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
+        "the document can be saved once the anchor is on an item of the first two levels.");
+
     private void WalkList(ListElement list, int index, ref HashSet<ListItem>? deep)
     {
         Add(list.Anchor, LayoutElementKind.List, index);
         var items = list.Items;
         NoteStyle(list.DefaultStyle, new ElementSite(LayoutElementKind.List, index));
+
         for (var item = 0; item < items.Count; item++)
         {
             var top = items[item];

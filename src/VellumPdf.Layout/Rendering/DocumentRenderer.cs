@@ -545,13 +545,21 @@ public sealed partial class DocumentRenderer
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
         // element holds, and a link under a PDF/UA-1 claim, are refused here too.
-        _navigation = NavigationPlan.Build(_renderers, _pdf.Conformance, Header, Footer);
+        _navigation = NavigationPlan.Build(_renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels);
         listRun.Navigation = _navigation;
         if (_navigation.References is { } references)
         {
             references.LabelBound = LongestLabelPrefix() + PageReferenceTable.NumeralBound;
             listRun.References = references;
         }
+
+        // Which lists lay out as their twin, so far as the elements alone say, is known here,
+        // before
+        // anything is laid out. Two refusals that only a list drawn with every level makes wait for
+        // it, so the document stays saveable: a link to an anchor below the second level in a list
+        // that is its twin, and an anchor that a list draws twice.
+        ScanLists(listRun);
+        _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
 
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
         HasStartedLayout = true;
@@ -565,8 +573,6 @@ public sealed partial class DocumentRenderer
         // Reports are collected only when something reads them: a dependent resolves against them
         // and the guard compares the drawing pass with them. Tests set RecordPlacements.
         _collect = dependents is not null || RecordPlacements || _navigation.HasAnchors || _navigation.HasBreakLabels;
-
-        ScanLists(listRun);
 
         int totalPages;
         if (dependents is not null)
@@ -870,6 +876,12 @@ public sealed partial class DocumentRenderer
     /// </summary>
     internal bool BreakLongWordsAtPlaces { get; set; }
 
+    /// <summary>
+    /// Put on every <see cref="LayoutContext"/> the document builds, from
+    /// <see cref="Document.DrawNestedListLevels"/>; a renderer built directly draws two levels.
+    /// </summary>
+    internal bool DrawNestedListLevels { get; set; }
+
     // Parity is the physical position in the kernel document and page 1 is recto; a page label
     // never enters it, because labels may restart. One rule for the recto break, the content
     // area's x and the bands: the recto break and the content area ask IsRecto, which numbers the
@@ -920,7 +932,7 @@ public sealed partial class DocumentRenderer
                 if (listBefore && ContinuationBoundOf(renderer) > ContinuationLimit)
                     listRun.NoteNearTheLimit();
                 listBefore = true;
-                if (ListRenderer.HoldsUndrawableEntry(list.Element, listRun)) listRun.NoteUndrawable();
+                if (ListRenderer.HoldsUndrawableEntry(list.Element, listRun, DrawNestedListLevels)) listRun.NoteUndrawable();
             }
             else if (renderer.GetType().Assembly != typeof(ListRenderer).Assembly)
             {
@@ -1003,11 +1015,29 @@ public sealed partial class DocumentRenderer
                 return total;
 
             case ListRenderer list:
+                // The levels the list draws: two, or every level when DrawNestedListLevels is on,
+                // so
+                // the bound is the size of what the list lays out.
                 var items = list.Element.Items;
+                var every = DrawNestedListLevels ? new ListItemWalk() : null;
+                var listStyle = list.Element.DefaultStyle ?? TextStyle.Default;
                 for (var i = 0; i < items.Count && total <= cap; i++)
                 {
                     total += Math.Max(1, items[i].Text.Length + PageReferences.Count(items[i].OwnRuns) * ReferenceBound);
                     if (items[i].Children is not { } children) continue;
+                    if (every is not null)
+                    {
+                        every.Begin(items[i], items[i].Style ?? listStyle);
+                        while (total <= cap && every.Next(out var node))
+                        {
+                            var below = node.Item;
+                            total += Math.Max(1, below.Text.Length + PageReferences.Count(below.OwnRuns) * ReferenceBound);
+                            every.Accept(node);
+                        }
+
+                        continue;
+                    }
+
                     for (var c = 0; c < children.Count && total <= cap; c++)
                         total += Math.Max(1, children[c].Text.Length + PageReferences.Count(children[c].OwnRuns) * ReferenceBound);
                 }
@@ -1248,6 +1278,7 @@ public sealed partial class DocumentRenderer
             AtPageTop = retry || atTop,
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+            DrawNestedListLevels = DrawNestedListLevels,
             Session = session,
         });
     }
@@ -1672,6 +1703,13 @@ public sealed partial class DocumentRenderer
             ? ContinuationMode.Twin
             : DecideContinuation(renderer, session, retry ? continuations + 1 : continuations, keepTogether, lineCounts, retry);
         session.Mode = mode;
+
+        // What a list drawn with every level refuses below its second level is raised only now,
+        // when the document has decided, from the report of the list and the continuation limit,
+        // that it is not laid out as its twin.
+        if (mode != ContinuationMode.Twin && session.Reporter is IDeferredRefusal { Refusal: { } refusal })
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(refusal).Throw();
+
         if (mode != ContinuationMode.Twin) return (result, renderer);
 
         session.TwinChosen = true;
