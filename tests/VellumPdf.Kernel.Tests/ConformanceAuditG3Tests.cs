@@ -24,8 +24,8 @@ namespace VellumPdf.Kernel.Tests;
 /// today, so the day the gap is fixed the pin fails and the skipped test is switched on.
 /// </summary>
 /// <remarks>
-/// ISO 19005-2 is not held in the repository: its clause numbers come from the maintainer's NEN
-/// Connect reading, and the test names use them as written there. The other standards are the copies
+/// ISO 19005-2 is not held in the repository: its clause numbers come from a reading of the
+/// standard, and the test names use them as written there. The other standards are the copies
 /// in <c>docs/iso</c>. The file is opened with <c>VellumPdf.Reader</c>; the structure tree, the marked
 /// content and the parent tree are then walked and matched by code of the test's own
 /// (<c>ConformanceAuditG3Support</c>), which shares no code with the writer. That code does not read

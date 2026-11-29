@@ -169,7 +169,7 @@ measured:
 Notes on the rows above:
 
 - The glyph 0 entry of ToUnicode is U+FFFD, which meets the value rule of 6.2.11.7.2 and 7.21.7 while naming no
-  character; the maintainer ruled it for #592.
+  character; #592 settled it that way.
 - The measured subset-tag clash (#754) spans Liberation Sans, Sans Bold, Serif and Mono Bold drawing the same text in
   a file written under PDF/A-2b, which is the PDF 1.7 edition 32000-1 governs.
 
@@ -188,10 +188,11 @@ Not done in this audit:
   validator sees glyph 0 in a CFF font is not measured here.
 - The Layout elements other than paragraph, heading, list item and table cell were not run through the U+FEFF fixture. Every one that draws embedded-font text reaches the same Kernel writer, but that is read from the source, not measured.
 
-ISO 19005-2 rows that need the maintainer's NEN check before the test is acceptance (the notes record these as
-paraphrased or read in part): the exact exemption in 6.7.3.2 for a word followed by punctuation, the wording of
-6.2.11.4.1 on legally embeddable fonts, and the wording of 6.2.11.7.3 for a sequence that contains a private use
-character. The rows for 6.7.3.2 and 6.2.11.7.3 rest on the reading recorded in issues #588 and #602.
+ISO 19005-2 rows read in the standard on 2026-11-29: 6.7.3.2 is a shall for scripts that use spaces. A word that ends
+a show string needs one or more spaces at the end of that string unless a punctuation character follows it immediately,
+and a word may span show strings. The rows for #588 keep their verdict. 6.2.11.7.3 is a shall at level A only, for a
+private use character in any rendering mode, and asks for ActualText on that character or on a sequence that contains
+it. The row for #602 keeps its verdict. Still unread: the wording of 6.2.11.4.1 on legally embeddable fonts.
 
 ## G3 Structure and artifacts
 
@@ -350,12 +351,11 @@ Not done in this audit:
 - ISO 19005-2 6.7.5 to 6.7.8 (Alt, Contents, ActualText, E) are shoulds that none of these constructs writes, so they
   have no row except the link row for 6.7.6.
 
-ISO 19005-2 rows that need the maintainer's NEN check before their test is acceptance (the notes record these as
-paraphrased or read in part): the exact exemption in 6.7.3.2 for a word followed by punctuation (the rows rest on the
-reading recorded in #588), whether 6.7.3.3's "as fine-grained as possible" is read against the one element that a page
-end splits into two (#285), and whether 6.7.1 (the notes paraphrase it as a writer not inventing structure the source
-lacks) bears on a Div that stands
-for a note block or on the P of a blank paragraph.
+ISO 19005-2 rows read in the standard on 2026-11-29: 6.7.3.2 as in G2, so the rows for #588 keep their verdict. 6.7.3.3
+makes the hierarchy rooted in the structure tree root a shall and the finest granularity with the standard types a
+should, so the one element that a page end splits into two (#285) breaks a should and no shall. 6.7.1 asks writers not
+to add structure the source lacks, also a should, so a Div that stands for a note block and the P of a blank paragraph
+break no shall. 6.7.5 and 6.7.6 are shoulds as well. None are left unread in G3.
 
 ## G4 Graphics and images
 
@@ -403,7 +403,7 @@ JBIG2 or JPEG 2000 loader (#624 and #628 hardened the BMP, TIFF and GIF ones); F
 | ISO 32000-2 7.4.9 | A JPEG 2000 image in a PDF file has one of the baseline JPX colour spaces excluding enumerated colour space 19 (CIEJab) (32000-1 allows it) | IMG (JPX) | gap #763: a JP2 file whose only colour specification is CIEJab is written as DeviceRGB, and veraPDF passes it because ColorSpace is present. Neither DeviceRGB nor an absent ColorSpace is valid under 32000-2, so the fix refuses the file or backs it with an ICC profile | `Iso32000_2_7_4_9_PinsTodayAJp2WithACieJabColourSpecificationIsWrittenAsDeviceRgbAndVeraPdfDoesNotLook`, `Iso32000_2_7_4_9_AJp2FileWhoseOnlyColourSpecificationIsCieJabIsRefusedOrBackedByAnIccProfile` (skipped) |
 | ISO 32000-1 7.4.9; ISO 32000-2 7.4.9 | Data used in PDF image XObjects is limited to the JPX baseline set of features | IMG (JPX) | gap #770: the loader reads no Rsiz, so a codestream with the Part 2 bit set is wrapped and written. ISO/IEC 15444-1 and -2, which define the baseline set, are not held; the row checks the Part 2 bit only | `Iso32000_2_7_4_9_PinsTodayAPartTwoCodestreamIsPassedThrough`, `Iso32000_2_7_4_9_AJpxCodestreamOutsideTheBaselineFeatureSetIsRefused` (skipped) |
 | ISO 32000-2 7.4.9 | The codestream is passed through unchanged | IMG (JPX) | compliant | `Iso32000_2_7_4_9_TheJpxCodestreamIsTheSourceByteForByte` |
-| ISO 19005-2 6.2.8.3 | A JPX image has 1, 3 or 4 colour channels, one colr box with METH 1, 2 or 3, no CIEJab, and one bit depth of 1 to 38 for all channels (veraPDF 6.2.8.3-1 to 6.2.8.3-5) | IMG (JPX) | gap #763: a JP2 file of two channels (6.2.8.3-1) and one whose channels have depths of 8, 8 and 4 bits in a bpcc box (6.2.8.3-5) are passed through and fail veraPDF under 2b. Compliant for the fixtures' three channel counts and three depths. The full text is not held (needs NEN) | `Iso19005_2_6_2_8_3_AJpxImageIsAJp2FileWithOneColourSpecificationOfAnAllowedMethod`, `Iso19005_2_6_2_8_TheOutputOfEveryLoaderThatNeedsNoCmykIntentPassesVeraPdfAndQpdf`, `Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithChannelsOfDifferentDepthsIsPassedThroughAndFailsVeraPdf`, `Iso19005_2_6_2_8_3_AJp2FileWithChannelsOfDifferentDepthsIsRefusedOrWrittenWithoutAVeraPdfFailure` (skipped) |
+| ISO 19005-2 6.2.8.3 | A JPX image has 1, 3 or 4 colour channels, one colr box with METH 1, 2 or 3, no CIEJab, and one bit depth of 1 to 38 for all channels (veraPDF 6.2.8.3-1 to 6.2.8.3-5) | IMG (JPX) | gap #763: a JP2 file of two channels (6.2.8.3-1) and one whose channels have depths of 8, 8 and 4 bits in a bpcc box (6.2.8.3-5) are passed through and fail veraPDF under 2b. Compliant for the fixtures' three channel counts and three depths. The clause was read on 2026-11-29 and confirms the veraPDF checks, including a bpcc box with different depths and two channels; an image that effectively uses DeviceGray, RGB or CMYK, through ColorSpace or the JPX data, also falls under 6.2.4.3 | `Iso19005_2_6_2_8_3_AJpxImageIsAJp2FileWithOneColourSpecificationOfAnAllowedMethod`, `Iso19005_2_6_2_8_TheOutputOfEveryLoaderThatNeedsNoCmykIntentPassesVeraPdfAndQpdf`, `Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithChannelsOfDifferentDepthsIsPassedThroughAndFailsVeraPdf`, `Iso19005_2_6_2_8_3_AJp2FileWithChannelsOfDifferentDepthsIsRefusedOrWrittenWithoutAVeraPdfFailure` (skipped) |
 | ISO 32000-1 11.6.5.3, Table 145; ISO 32000-2 Table 143 | A soft-mask image has ColorSpace DeviceGray, BitsPerComponent, no ImageMask, no Mask, no SMask; SMask replaces Mask | IMG (PNG, GIF, TIFF alpha) | compliant: a separate object of the image's own size, at 8 or 16 bits | `Iso32000_1_11_6_5_3_ASoftMaskIsAnImageOfItsOwnThatTable145Allows`, `Iso32000_1_11_6_5_3_AnImageWithNoNonOpaqueAlphaHasNoSoftMask` |
 | ISO 32000-1 11.6.5.3, Table 146; ISO 32000-2 Table 144 | When Matte is absent the image data shall not be preblended; preblended data carries Matte in the soft mask | IMG (TIFF ExtraSamples 1) | gap #764: the tag is read and discarded, so associated alpha is written preblended with no Matte | `Iso32000_1_11_6_5_3_PinsTodayAnAssociatedAlphaTiffIsWrittenAsStraightAlphaWithNoMatte`, `Iso32000_1_11_6_5_3_AnAssociatedAlphaTiffHasAMatteOfBlack` (skipped) |
 | ISO 32000-1 8.9.6.4; ISO 32000-2 8.9.6.4 | A colour key is 2n integers from 0 to 2^BitsPerComponent - 1, with min not above max, in values before decoding | IMG (PNG tRNS) | gap #768: a tRNS with bits above the bit depth (a valid PNG; decoders mask them) is written outside the range, three inputs measured (grey 8, grey 4, RGB 8). Compliant when the unused bits are 0: 8-bit, 4-bit (rescaled to the written sample) and RGB keys | `Iso32000_1_8_9_6_4_AColourKeyIsPairsOfIntegersInsideTheSampleRangeAndNamesAStoredSample`, `Iso32000_1_8_9_6_4_PinsTodayAPngKeyWithBitsAboveTheDepthIsWrittenOutsideTheSampleRange`, `Iso32000_1_8_9_6_4_APngKeyWithBitsAboveTheDepthIsMaskedBeforeItIsWritten` (skipped) |
@@ -460,11 +460,16 @@ Not done in this audit:
 - Page `/Rotate` is written by `PdfPage.Rotate` in the Kernel only; Layout writes none, so FitToPage on a rotated page has no fixture.
 - Interlaced and multi-frame GIF, planar and LZW TIFF, and Adam7 PNG were not run through the oracles.
 
-ISO 19005-2 rows that need the maintainer's NEN check before the test is acceptance (the notes record these as paraphrased or read in
-part): 6.2.3 (the profile rules beyond veraPDF's 6.2.3-1 to 6.2.3-3, and the use of `DefaultRGB`), 6.2.4.1 and 6.2.4.3 (the wording of the
-Default colour space alternative for each device space), 6.2.8.3 (the rules on the effective device colour space of a JPX image, which decide
-what a loader may write when `ColorSpace` is absent, as #763 proposes), 6.2.7 and 6.2.8.2 (the notes hold no content for either; the fixtures write no `i` operator and no image mask), 6.2.9 (the list of forbidden form keys) and 6.2.10 (what counts as a
-page that contains transparency, which the notes put in Annex A).
+ISO 19005-2 rows read in the standard on 2026-11-29: 6.2.4.3 is a shall (DeviceRGB needs a DefaultRGB or an RGB output
+intent, DeviceCMYK a DefaultCMYK or a CMYK output intent, DeviceGray a DefaultGray or any PDF/A output intent), which
+settles the use of `DefaultRGB` and confirms the #474 rows. 6.2.8.1 is a shall (no Alternates or OPI in an image
+dictionary, Interpolate false if present, an inline image's I false). 6.2.8.3 is a shall for baseline JPX only with the
+channel, colr, CIEJab and bit depth limits the row states, so what a loader may write when `ColorSpace` is absent
+follows from 6.2.4.3, as #763 proposes, and the #763 and #770 rows keep their verdict. Still unread: 6.2.3 (the profile
+rules beyond veraPDF's 6.2.3-1 to 6.2.3-3), 6.2.4.1 (the Default colour space alternative for each device space),
+6.2.7 and 6.2.8.2 (the notes hold no content for either; the fixtures write no `i` operator and no image mask), 6.2.9
+(the list of forbidden form keys) and 6.2.10 (what counts as a page that contains transparency, which the notes put in
+Annex A).
 
 ## G5 File structure and metadata
 
@@ -587,7 +592,7 @@ Feature key: SAVE is Save and SaveAsync on the Kernel and Layout documents; OBJ 
 
 ### Needs NEN
 
-ISO 19005-2 clauses the maintainer's reading did not complete, and what each would decide:
+ISO 19005-2 clauses the reading of the standard did not complete, and what each would decide:
 
 None left in G5. The rows the first reading left open (6.1.1, 6.1.7.2, 6.6.3, 6.6.5, 6.6.6, 6.7.4) were read in full on 2026-11-27 and are rows of the table above.
 
