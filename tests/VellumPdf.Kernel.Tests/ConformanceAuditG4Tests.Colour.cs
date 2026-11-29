@@ -230,11 +230,15 @@ public sealed partial class ConformanceAuditG4Tests
         // the colour.
         Assert.DoesNotContain(region, o => o.Name is "rg" or "cs" or "CS" or "SC" or "SCN" or "G" or "K");
         if (Tagged(claim))
-            Assert.Equal("/Artifact", Operators(pdf.Page(0)).First(o => o.Name == "BMC" && o.Operands[0] == "/Artifact")
-                .Operands[0]);
+        {
+            // The sequence that opens this rule's own q...Q is the artifact, and the one after it closes.
+            Assert.Equal(("BMC", "/Artifact"), (before!.Name, before.Operands[0]));
+            Assert.Equal("EMC", after!.Name);
+        }
         else
+        {
             Assert.NotEqual("BMC", before?.Name);
-        Assert.NotNull(after);
+        }
     }
 
     [Fact]
@@ -380,26 +384,20 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(failed.ToArray(), failedAll.ToArray());
     }
 
-    [Theory(Skip = "Gap #474: a PDF/A claim is stamped on a file that paints a device colour its output intent does not " +
-        "cover (6.2.4.3-2, -3). The save writes the file and neither refuses it nor reports it.")]
+    [Theory]
     [InlineData(Paint.CmykImage, false)]
     [InlineData(Paint.RgbImage, true)]
     [InlineData(Paint.NoteBlock, true)]
     [InlineData(Paint.BandRule, true)]
-    public void Iso19005_2_6_2_4_3_AFileThatPaintsAColourItsOutputIntentDoesNotCoverIsRefusedOrReported(Paint paint,
+    public void Iso19005_2_6_2_4_3_PinsTodayAFileThatPaintsAColourItsOutputIntentDoesNotCoverIsSavedWithItsClaim(Paint paint,
         bool cmykIntent)
     {
-        byte[] file;
-        try
-        {
-            file = PaintFile(paint, PdfConformance.PdfA2b, cmykIntent);
-        }
-        catch (InvalidOperationException)
-        {
-            return; // a refusal meets the clause; the report channel #474 proposes is the other way
-        }
-
-        Assert.DoesNotContain(VeraFailures("2b", file), f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
+        // #474 asks the save to run the claim's rules and report the result while still writing the file, through a
+        // channel that does not exist yet, so there is nothing to assert about the report. What is pinned is the
+        // write: the save does not throw, the claim is stamped, and veraPDF fails 6.2.4.3.
+        var file = PaintFile(paint, PdfConformance.PdfA2b, cmykIntent);
+        Assert.Contains("pdfaid", System.Text.Encoding.Latin1.GetString(file), StringComparison.Ordinal);
+        Assert.Contains(VeraFailures("2b", file), f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
     }
 
     // ── ISO 19005-2 6.2.10, 32000-1 11.4.7: transparency without a page group ─────────────────────

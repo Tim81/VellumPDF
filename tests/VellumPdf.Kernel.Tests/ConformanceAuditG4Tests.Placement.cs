@@ -8,6 +8,7 @@ using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.TestSupport;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG4Support;
@@ -164,7 +165,7 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_1_7_8_3_AFittedImageIsDrawnInsideItsOwnGraphicsStateSoNothingAfterItIsScaled()
+    public void Iso32000_1_8_4_2_AFittedImageIsDrawnInsideItsOwnGraphicsStateSoNothingAfterItIsScaled()
     {
         var page = Pages[1];
         var doc = FitDocument(page, fit: true).Doc;
@@ -337,7 +338,7 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_1_9_3_3_PopplerReadsTheWordsOfAJustifiedLineWithASingleSpaceBetweenThem()
+    public void Iso32000_1_9_3_3_PopplerReadsTheWordsOfAJustifiedLineSeparatedByOneSpaceInRawOrder()
     {
         foreach (var embedded in new[] { false, true })
         {
@@ -345,7 +346,20 @@ public sealed partial class ConformanceAuditG4Tests
             var file = Save(JustifiedDocument(doc => embedded ? Style(doc, DejaVu, 12) : helvetica));
 
             // The same words come out whether the gap is made by Tw or by position.
-            Assert.Equal(Words, PopplerText(file).Trim());
+            Assert.Equal(Words, RawText(file));
         }
+    }
+
+    /// <summary>The text in content order (<c>pdftotext -raw</c>), with white space inside a line kept as it is.</summary>
+    private static string RawText(byte[] pdf)
+    {
+        using var dir = new TempDir();
+        var path = dir.Path("subject.pdf");
+        File.WriteAllBytes(path, pdf);
+        if (!ExternalTool.TryRun("pdftotext", ["-raw", path, "-"], out var exit, out var text, out var stderr, out var timedOut))
+            OracleGate.Unavailable("pdftotext");
+        Assert.True(exit == 0 && !timedOut, $"pdftotext -raw exit {exit}, stderr: {stderr}");
+        // A line end between two words is the space between them; every other space is kept as poppler gives it.
+        return Regex.Replace(text.Trim(), "[\r\n]+", " ");
     }
 }

@@ -95,7 +95,7 @@ public sealed partial class ConformanceAuditG4Tests
             new("tiff-rgba8", Tiff(true, [.. BaseTags(2, 1, 8, 2, 4), Short(338, 2)], [255, 0, 0, 128, 0, 255, 0, 255]), 2, 1, "DeviceRGB", 8, "FlateDecode", "FF000000FF00", 8, "80FF"),
             new("tiff-rgba16", Tiff(false, [.. BaseTags(1, 1, 16, 2, 4), Short(338, 2)], [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0x80, 0x00]), 1, 1, "DeviceRGB", 16, "FlateDecode", "123456789ABC", 16, "8000"),
             new("tiff-palette8", Tiff(true, [.. BaseTags(2, 1, 8, 3, 1), Short(320, RedGreenMap())], [0, 1]), 2, 1, "DeviceRGB", 8, "FlateDecode", "FF000000FF00"),
-            new("tiff-first-of-two-pages", Tiff(true, [.. BaseTags(2, 1, 8, 1, 1), Short(274, 8)], [0x10, 0xF0], secondImage: true), 2, 1, "DeviceGray", 8, "FlateDecode", "10F0"),
+            new("tiff-first-of-two-pages", Tiff(true, BaseTags(2, 1, 8, 1, 1), [0x10, 0xF0], secondImage: true), 2, 1, "DeviceGray", 8, "FlateDecode", "10F0"),
             new("tiff-group4", Tiff(true, BaseTags(8, 8, 1, 0, 1, 4), [0xFF]), 8, 8, "DeviceGray", 1, "CCITTFaxDecode"),
             new("tiff-group3", Tiff(true, BaseTags(8, 8, 1, 0, 1, 3), [0xFF]), 8, 8, "DeviceGray", 1, "CCITTFaxDecode"),
 
@@ -358,28 +358,42 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Null(image.Dict.Get(N("DecodeParms")));
     }
 
-    [Theory(Skip = "Gap #763: JpegImageLoader writes /DeviceRGB for a frame of two components, and DCTDecode data " +
-        "has one, three or four (ISO 32000-2, 7.4.8), so the dictionary and the data disagree (8.9.5.1).")]
+    [Theory(Skip = "Gap #763: JpegImageLoader writes /DeviceRGB for a frame of 2 or 5 components. ISO 32000-1 and -2, " +
+        "8.9.3, infer the number of colour components from the colour space, so a reader takes three; ISO 32000-2, " +
+        "7.4.8, says DCTDecode data has one, three or four.")]
     [InlineData(2)]
     [InlineData(5)]
-    public void Iso32000_2_7_4_8_ADctImageOfAnotherComponentCountIsNotWrittenAsDeviceRgb(int components)
+    public void Iso32000_2_7_4_8_ADctImageOfAnotherComponentCountIsRefused(int components)
     {
-        var bytes = Jpeg(4, 2, components);
-        byte[] file;
-        try
-        {
-            file = ImageFile(PdfConformance.None, new Kind("jpeg-n", bytes, 4, 2, "DeviceRGB", 8, "DCTDecode"));
-        }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException or ArgumentException)
-        {
-            return; // a refusal is one of the ways to meet the clause
-        }
-
-        Assert.NotEqual("DeviceRGB", Written(file).Name("ColorSpace"));
+        Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(Jpeg(4, 2, components)));
     }
 
-    [Theory(Skip = "Gap #763: JpegImageLoader accepts every start-of-frame marker, and DCTDecode decodes baseline " +
-        "and progressive JPEG (ISO 32000-2, 7.4.8): SOF3 (lossless) and SOF9 (arithmetic) are written as DCTDecode.")]
+    [Fact]
+    public void Iso32000_1_Table89_PinsTodayAJpegOfTwelveBitPrecisionIsWrittenAsEightBitDct()
+    {
+        // The frame header's precision byte is 12; the loader never reads it. Table 89 says DCTDecode always delivers
+        // 8-bit samples, and 7.4.8 that each component value occupies a byte.
+        var bytes = Jpeg(4, 2, 3);
+        bytes[6] = 12;
+        var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jpeg-12", bytes, 4, 2, "DeviceRGB", 8, "DCTDecode")));
+        Assert.Equal(8, (int)image.Num("BitsPerComponent"));
+        Assert.Equal(bytes, image.Raw);
+        Assert.Empty(VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, new Kind("jpeg-12", bytes, 4, 2, "DeviceRGB", 8,
+            "DCTDecode"))));
+    }
+
+    [Fact(Skip = "Gap #763: JpegImageLoader never reads the frame's sample precision, so a 12-bit JPEG is written as " +
+        "/BitsPerComponent 8 DCTDecode, and Table 89 says DCTDecode always delivers 8-bit samples (ISO 32000-1 and -2).")]
+    public void Iso32000_1_Table89_AJpegOfAPrecisionOtherThanEightIsRefused()
+    {
+        var bytes = Jpeg(4, 2, 3);
+        bytes[6] = 12;
+        Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(bytes));
+    }
+
+    [Theory(Skip = "Gap #763: JpegImageLoader accepts every start-of-frame marker. ISO 32000-2, 7.4.8, describes " +
+        "DCTDecode as decoding baseline JPEG and the progressive extension; that sentence binds readers, and the row " +
+        "rests on it, not on a writer requirement. SOF3 (lossless) and SOF9 (arithmetic) are written as DCTDecode.")]
     [InlineData(0xC3)]
     [InlineData(0xC9)]
     public void Iso32000_2_7_4_8_AJpegOfAFrameTypeTheFilterDoesNotDecodeIsNotWrittenAsDctDecode(int marker)
@@ -672,16 +686,17 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact(Skip = "Gap #764: TiffImageLoader reads ExtraSamples and discards it, so a pre-multiplied alpha is " +
-        "written as a plain soft mask with no Matte, and the image composites darker than the source (ISO 32000-1, " +
-        "11.6.5.3, Table 146).")]
-    public void Iso32000_1_11_6_5_3_AnAssociatedAlphaTiffHasAMatteOrColoursThatAreNotPreMultiplied()
+        "written as a plain soft mask with no Matte. ISO 32000-1, 11.6.5.3, Table 146: when Matte is absent the " +
+        "image data shall not be preblended; the image composites darker than the source.")]
+    public void Iso32000_1_11_6_5_3_AnAssociatedAlphaTiffHasAMatteOfBlack()
     {
         var image = Written(ImageFile(PdfConformance.None, new Kind("tiff-associated", AssociatedAlphaTiff(), 2, 1,
             "DeviceRGB", 8, "FlateDecode")));
-        var matte = image.SoftMask!.Dict.Get(N("Matte"));
-        var red = image.Decoded[0];
-        Assert.True(matte is not null || red == 255,
-            $"the red sample is {red} at alpha 128 with no Matte, so a reader treats it as half-intensity red");
+
+        // Associated alpha is the preblend formula with a black matte, so the samples stay and Matte is [0 0 0].
+        var matte = Assert.IsType<PdfArray>(image.SoftMask!.Dict.Get(N("Matte")));
+        Assert.Equal([0.0, 0.0, 0.0], matte.Items().Select(Num).ToArray());
+        Assert.Equal("800000" + "008000", Convert.ToHexString(image.Decoded));
     }
 
     [Fact]
@@ -692,7 +707,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal("10F0", Convert.ToHexString(image.Decoded));
     }
 
-    [Fact(Skip = "Gap #764: TiffImageLoader ignores the Orientation tag, so a file stored rotated or mirrored is " +
+    [Fact(Skip = "Gap #769: TiffImageLoader ignores the Orientation tag, so a file stored rotated or mirrored is " +
         "written in its storage order and shows the wrong way up (TIFF 6.0, section 8, tag 274).")]
     public void Tiff6_0_8_TheOrientationTagTurnsTheImageSoItsRowZeroIsOnTheSideTheTagNames()
     {
@@ -705,7 +720,7 @@ public sealed partial class ConformanceAuditG4Tests
     // ── JPEG 2000: the colour specification of the file against the colour space of the dictionary ───
 
     /// <summary>A JP2 file of <paramref name="codestream"/> whose colr box is METH 1 with the enumerated space.</summary>
-    private static byte[] Jp2File(byte[] codestream, int channels, int enumeratedColourSpace)
+    private static byte[] Jp2File(byte[] codestream, int channels, int enumeratedColourSpace, bool bpcc = false)
     {
         static byte[] BoxOf(string type, byte[] payload)
         {
@@ -721,16 +736,17 @@ public sealed partial class ConformanceAuditG4Tests
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), 16);
         ihdr[8] = (byte)(channels >> 8);
         ihdr[9] = (byte)channels;
-        ihdr[10] = 7;
+        ihdr[10] = (byte)(bpcc ? 0xFF : 7);
         ihdr[11] = 7;
         var colr = new byte[7];
         colr[0] = 1;
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(colr.AsSpan(3), enumeratedColourSpace);
+        byte[] depths = bpcc ? BoxOf("bpcc", [.. Enumerable.Repeat((byte)7, channels)]) : [];
         return
         [
             0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
             .. BoxOf("ftyp", [.. "jp2 "u8, 0, 0, 0, 0, .. "jp2 "u8]),
-            .. BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. BoxOf("colr", colr)]),
+            .. BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. depths, .. BoxOf("colr", colr)]),
             .. BoxOf("jp2c", codestream),
         ];
     }
@@ -748,8 +764,9 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact(Skip = "Gap #763: JpxImageLoader writes a device colour space from the channel count and not from the colr " +
-        "box, so a JP2 file whose colour is sYCC is described to a reader as DeviceRGB, which replaces the file's own " +
-        "colour specification (ISO 32000-2, Table 87, ColorSpace).")]
+        "box, so a JP2 file whose colour is sYCC is written as DeviceRGB, which replaces the file's own colour " +
+        "specification. ISO 32000-1 and -2, 7.4.9 (ColorSpace): the writer shall ensure the samples are consistent " +
+        "with the colour space used.")]
     public void Iso32000_2_7_4_9_AJp2ColourSpecificationThatIsNotADeviceSpaceIsNotOverriddenByADeviceName()
     {
         var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 18);
@@ -763,9 +780,8 @@ public sealed partial class ConformanceAuditG4Tests
             return;
         }
 
-        // Either ColorSpace is left out so the colr box decides, or the dictionary says what the box says.
-        var name = Written(file).Name("ColorSpace");
-        Assert.True(name is null || name != "DeviceRGB");
+        // ColorSpace is left out, so the colr box decides.
+        Assert.Null(Written(file).Dict.Get(N("ColorSpace")));
     }
 
     [Fact]
@@ -785,21 +801,157 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact(Skip = "Gap #763: JpxImageLoader wraps a bare codestream of two channels in a JP2 file whose colr box says " +
-        "sRGB and whose ihdr says two channels, and veraPDF fails the PDF/A-2b file on 6.2.8.3-1.")]
-    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsDoesNotMakeAFileVeraPdfFails()
+        "sRGB and whose ihdr says two channels, and veraPDF fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, " +
+        "7.4.9: the number of channels shall match the colour space.")]
+    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsIsRefused()
     {
-        byte[] file;
-        try
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 2)));
+    }
+
+    [Fact]
+    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileOfTwoChannelsIsPassedThroughAndFailsVeraPdf()
+    {
+        // A JP2 file (not a bare codestream) whose ihdr says two channels and whose colr says greyscale.
+        var kind = new Kind("jp2-2", Jp2File(JpxCodestream(16, 16, 2), 2, 17), 16, 16, "DeviceGray", 8, "JPXDecode");
+        Assert.Equal("DeviceGray", Written(ImageFile(PdfConformance.None, kind)).Name("ColorSpace"));
+        Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
+    }
+
+    [Fact(Skip = "Gap #763: a JP2 file of two channels is passed through with /ColorSpace /DeviceGray, and veraPDF " +
+        "fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, 7.4.9: the number of channels shall match the " +
+        "colour space.")]
+    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, 2), 2, 17)));
+    }
+
+    [Fact]
+    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithABitsPerComponentBoxIsPassedThroughAndFailsVeraPdf()
+    {
+        // The ihdr bit depth is 0xFF, which says the depths are in a bpcc box, one byte per channel.
+        var kind = new Kind("jp2-bpcc", Jp2File(JpxCodestream(16, 16, 3), 3, 16, bpcc: true), 16, 16, "DeviceRGB", 8,
+            "JPXDecode");
+        var image = Written(ImageFile(PdfConformance.None, kind));
+        Assert.Contains(Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload), b => b.Type == "bpcc");
+        Assert.Equal(["6.2.8.3-5"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
+    }
+
+    [Fact(Skip = "Gap #763: a JP2 file with a bpcc box is passed through, and veraPDF fails the PDF/A-2b file on " +
+        "6.2.8.3-5 (ISO 19005-2, 6.2.8.3: one bit depth for every channel).")]
+    public void Iso19005_2_6_2_8_3_AJp2FileWithABitsPerComponentBoxIsRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, 3), 3, 16, bpcc: true)));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_PinsTodayAJp2WithACieJabColourSpecificationIsWrittenAsDeviceRgbAndVeraPdfDoesNotLook()
+    {
+        // Enumerated colour space 19 is CIEJab, which 19005-2 6.2.8.3 forbids. With ColorSpace in the dictionary,
+        // veraPDF's rules 6.2.8.3-2 to -4 do not inspect the colr box (each begins hasColorSpace == true ||).
+        var kind = new Kind("jp2-cielab", Jp2File(JpxCodestream(16, 16, 3), 3, 19), 16, 16, "DeviceRGB", 8, "JPXDecode");
+        Assert.Equal("DeviceRGB", Written(ImageFile(PdfConformance.None, kind)).Name("ColorSpace"));
+        Assert.Empty(VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_PinsTodayAPartTwoCodestreamIsPassedThrough()
+    {
+        // Rsiz with the Part 2 bit (0x8000) says the codestream uses extensions outside the baseline set that 7.4.9
+        // limits PDF to. The loader reads no Rsiz, so the codestream is wrapped as it is.
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-part2", JpxCodestream(16, 16, 3, 7, 0x8000), 16, 16,
+            "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal("JPXDecode", image.Name("Filter"));
+        var codestream = Jp2Boxes(image.Raw).Single(b => b.Type == "jp2c").Payload;
+        Assert.Equal([0x80, 0x00], codestream[6..8]);
+    }
+
+    [Fact(Skip = "Gap G4-03: JpxImageLoader reads no Rsiz, so a codestream that uses Part 2 extensions is wrapped and " +
+        "written. ISO 32000-1 and -2, 7.4.9: data used in PDF image XObjects shall be limited to the JPX baseline set of " +
+        "features.")]
+    public void Iso32000_2_7_4_9_AJpxCodestreamOutsideTheBaselineFeatureSetIsRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 3, 7, 0x8000)));
+    }
+
+    // ── PNG tRNS: only the low bits of a colour key count when the depth is below 16 ─────────────
+
+    public static TheoryData<string> StrayBitKeyNames() => new() { "grey8", "grey4", "rgb8" };
+
+    private static (Kind Kind, int[] Written, int[] Needed) StrayBitKey(string name) => name switch
+    {
+        // PNG 3rd edition, tRNS: for depths below 16 decoders mask the unused high bits to 0 before using the value.
+        "grey8" => (new Kind("png-key-stray-grey8", Png(2, 1, 8, 0, [0x10, 0x80], 2, null, [0x01, 0x10]), 2, 1, "DeviceGray",
+            8, "FlateDecode", "1080"), [272, 272], [16, 16]),
+        "grey4" => (new Kind("png-key-stray-grey4", Png(2, 1, 4, 0, [0x5A], 1, null, [0x00, 0x15]), 2, 1, "DeviceGray",
+            8, "FlateDecode", "55AA"), [357, 357], [85, 85]),
+        _ => (new Kind("png-key-stray-rgb8", Png(2, 1, 8, 2, [255, 0, 0, 0, 255, 0], 6, null, [0x01, 0xFF, 0, 0, 0, 0]), 2, 1,
+            "DeviceRGB", 8, "FlateDecode", "FF000000FF00"), [511, 511, 0, 0, 0, 0], [255, 255, 0, 0, 0, 0]),
+    };
+
+    [Theory]
+    [MemberData(nameof(StrayBitKeyNames))]
+    public void Iso32000_1_8_9_6_4_PinsTodayAPngKeyWithBitsAboveTheDepthIsWrittenOutsideTheSampleRange(string name)
+    {
+        var (kind, written, _) = StrayBitKey(name);
+        var image = Written(ImageFile(PdfConformance.PdfA2b, kind));
+        var values = Assert.IsType<PdfArray>(image.Dict.Get(N("Mask"))).Items().Select(v => (int)Num(v)).ToArray();
+        Assert.Equal(written, values);
+        Assert.Contains(values, v => v > 255);
+    }
+
+    [Theory(Skip = "Gap #768: a PNG whose tRNS holds bits above the bit depth (a valid file) is written with a colour key " +
+        "outside 0 to 2^BitsPerComponent - 1, which ISO 32000-1 and -2, 8.9.6.4, forbid; PNG says decoders mask those bits.")]
+    [MemberData(nameof(StrayBitKeyNames))]
+    public void Iso32000_1_8_9_6_4_APngKeyWithBitsAboveTheDepthIsMaskedBeforeItIsWritten(string name)
+    {
+        var (kind, _, needed) = StrayBitKey(name);
+        var image = Written(ImageFile(PdfConformance.PdfA2b, kind));
+        Assert.Equal(needed, Assert.IsType<PdfArray>(image.Dict.Get(N("Mask"))).Items().Select(v => (int)Num(v)).ToArray());
+    }
+
+    [Fact]
+    public void Iso32000_1_8_9_6_4_PinsTodayReducingToEightBitsWidensASixteenBitKeyToAllSamplesWithTheSameHighByte()
+    {
+        // The key 0x1234 and the samples 0x1234 and 0x1299 become the key 0x12 over the samples 0x12 and 0x12, so both
+        // pixels are masked. The result is inside the range, so no clause is broken; ImageLoadOptions does not say it.
+        var png = Png(2, 1, 16, 0, [0x12, 0x34, 0x12, 0x99], 4, null, [0x12, 0x34]);
+        var image = LayoutImage.FromBytes(png, new ImageLoadOptions { BitDepth = ImageBitDepth.ReduceToEight });
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.Add(new LayoutImage(image.Image) { Width = 40, Height = 20 });
+        var written = Written(Save(doc));
+        Assert.Equal("1212", Convert.ToHexString(written.Decoded));
+        Assert.Equal([0x12, 0x12], Assert.IsType<PdfArray>(written.Dict.Get(N("Mask"))).Items().Select(v => (int)Num(v)).ToArray());
+    }
+
+    // ── 7.4.7: a JBIG2 stream in a PDF has no file header, end-of-page or end-of-file segment ─────
+
+    [Fact]
+    public void Iso32000_2_7_4_7_TheJbig2FileHeaderAndTheEndOfPageAndEndOfFileSegmentsAreNotWritten()
+    {
+        // The source has the ID string, a page-information segment, a region, an end-of-page segment (type 49) and an
+        // end-of-file segment (type 51).
+        var source = new List<byte>(Jbig2(16, 16));
+        source.AddRange(Jbig2Segment(2, 49, 1, []));
+        source.AddRange(Jbig2Segment(3, 51, 0, []));
+        Assert.Equal([0x97, 0x4A, 0x42, 0x32], source.Take(4).ToArray());
+        var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jbig2-framed", [.. source], 16, 16, "DeviceGray", 1,
+            "JBIG2Decode")));
+
+        Assert.NotEqual([0x97, 0x4A, 0x42, 0x32], image.Raw.Take(4).ToArray());
+        Assert.Equal([48, 39], SegmentTypes(image.Raw));
+    }
+
+    private static List<int> SegmentTypes(byte[] body)
+    {
+        var types = new List<int>();
+        var at = 0;
+        while (at + 11 <= body.Length)
         {
-            file = ImageFile(PdfConformance.PdfA2b, new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16, "DeviceRGB", 8,
-                "JPXDecode"));
-        }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
-        {
-            return;
+            types.Add(body[at + 4] & 0x3F);
+            at += 11 + System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(at + 7));
         }
 
-        Assert.Empty(VeraFailures("2b", file));
+        return types;
     }
 
     // ── The same source through a loader and through the factory ─────────────────────────────────
