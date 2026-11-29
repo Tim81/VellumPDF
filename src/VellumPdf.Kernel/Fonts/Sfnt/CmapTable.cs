@@ -214,8 +214,8 @@ internal sealed class CmapTable
 
     // A font whose only Unicode subtable is format 12 was refused before format 12 was read, so
     // accepting it is new, and what is new is held to the chapter's own rules (input that 2.3.3
-    // refused stays refused, and input that does not comply never gets the exception for bugs). Each failure is NotSupportedException, the
-    // type every such font was refused with. Fonts that also carry a 16-bit subtable loaded before
+    // refused stays refused, and input that does not comply never gets the exception for bugs).
+    // Each failure is NotSupportedException, the type every such font was refused with. Fonts that also carry a 16-bit subtable loaded before
     // format 12 was read and are not held to these.
     //
     // OpenType cmap chapter (OpenType 1.9.1, learn.microsoft.com/typography/opentype/spec/cmap,
