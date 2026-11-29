@@ -358,7 +358,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Null(image.Dict.Get(N("DecodeParms")));
     }
 
-    [Theory(Skip = "Gap G4-01: JpegImageLoader writes /DeviceRGB for a frame of two components, and DCTDecode data " +
+    [Theory(Skip = "Gap #763: JpegImageLoader writes /DeviceRGB for a frame of two components, and DCTDecode data " +
         "has one, three or four (ISO 32000-2, 7.4.8), so the dictionary and the data disagree (8.9.5.1).")]
     [InlineData(2)]
     [InlineData(5)]
@@ -378,7 +378,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.NotEqual("DeviceRGB", Written(file).Name("ColorSpace"));
     }
 
-    [Theory(Skip = "Gap G4-01: JpegImageLoader accepts every start-of-frame marker, and DCTDecode decodes baseline " +
+    [Theory(Skip = "Gap #763: JpegImageLoader accepts every start-of-frame marker, and DCTDecode decodes baseline " +
         "and progressive JPEG (ISO 32000-2, 7.4.8): SOF3 (lossless) and SOF9 (arithmetic) are written as DCTDecode.")]
     [InlineData(0xC3)]
     [InlineData(0xC9)]
@@ -671,7 +671,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Null(mask.Dict.Get(N("Matte")));
     }
 
-    [Fact(Skip = "Gap G4-02: TiffImageLoader reads ExtraSamples and discards it, so a pre-multiplied alpha is " +
+    [Fact(Skip = "Gap #764: TiffImageLoader reads ExtraSamples and discards it, so a pre-multiplied alpha is " +
         "written as a plain soft mask with no Matte, and the image composites darker than the source (ISO 32000-1, " +
         "11.6.5.3, Table 146).")]
     public void Iso32000_1_11_6_5_3_AnAssociatedAlphaTiffHasAMatteOrColoursThatAreNotPreMultiplied()
@@ -692,7 +692,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal("10F0", Convert.ToHexString(image.Decoded));
     }
 
-    [Fact(Skip = "Gap G4-02: TiffImageLoader ignores the Orientation tag, so a file stored rotated or mirrored is " +
+    [Fact(Skip = "Gap #764: TiffImageLoader ignores the Orientation tag, so a file stored rotated or mirrored is " +
         "written in its storage order and shows the wrong way up (TIFF 6.0, section 8, tag 274).")]
     public void Tiff6_0_8_TheOrientationTagTurnsTheImageSoItsRowZeroIsOnTheSideTheTagNames()
     {
@@ -747,7 +747,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(18, colr[6]);
     }
 
-    [Fact(Skip = "Gap G4-01: JpxImageLoader writes a device colour space from the channel count and not from the colr " +
+    [Fact(Skip = "Gap #763: JpxImageLoader writes a device colour space from the channel count and not from the colr " +
         "box, so a JP2 file whose colour is sYCC is described to a reader as DeviceRGB, which replaces the file's own " +
         "colour specification (ISO 32000-2, Table 87, ColorSpace).")]
     public void Iso32000_2_7_4_9_AJp2ColourSpecificationThatIsNotADeviceSpaceIsNotOverriddenByADeviceName()
@@ -784,7 +784,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", claimed));
     }
 
-    [Fact(Skip = "Gap G4-01: JpxImageLoader wraps a bare codestream of two channels in a JP2 file whose colr box says " +
+    [Fact(Skip = "Gap #763: JpxImageLoader wraps a bare codestream of two channels in a JP2 file whose colr box says " +
         "sRGB and whose ihdr says two channels, and veraPDF fails the PDF/A-2b file on 6.2.8.3-1.")]
     public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsDoesNotMakeAFileVeraPdfFails()
     {
