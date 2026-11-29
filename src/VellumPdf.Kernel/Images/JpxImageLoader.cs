@@ -37,14 +37,31 @@ namespace VellumPdf.Images;
 /// <para>No JPEG 2000 decode-to-raster is performed in this release —
 /// <see cref="ImageDecodeMode.DecodeToRaster"/> throws <see cref="NotSupportedException"/>.</para>
 ///
-/// <para><b>Colour space inference</b> (Csiz/NC component count):</para>
+/// <para><b>Colour space</b> (<c>/ColorSpace</c> of the image dictionary). ISO 32000-2, 7.4.9,
+/// says a <c>ColorSpace</c> that is present replaces the colour specification in the JPEG 2000
+/// data, so this loader writes one only where it is the same colour space.</para>
 /// <list type="table">
-///   <item><term>1 component</term><description><c>DeviceGray</c></description></item>
-///   <item><term>3 components</term><description><c>DeviceRGB</c> (refined to sRGB when the <c>colr</c> enumerated method = 16)</description></item>
-///   <item><term>4 components</term><description><c>DeviceCMYK</c></description></item>
+///   <item><term>A bare codestream, or a JP2 file with no <c>jp2h</c> box</term><description>1, 3 or
+///   4 channels give <c>DeviceGray</c>, <c>DeviceRGB</c> or <c>DeviceCMYK</c> and a <c>colr</c> box
+///   naming that space. Any other channel count is refused.</description></item>
+///   <item><term>A JP2 file with an enumerated <c>colr</c> of sRGB (16), greyscale (17) or CMYK
+///   (12) among its colour specifications</term><description>the last enumerated value decides when
+///   it is 16 (<c>DeviceRGB</c>) or 17 (<c>DeviceGray</c>); otherwise the channel count: 1 gives
+///   <c>DeviceGray</c>, 4 gives <c>DeviceCMYK</c> and any other count gives
+///   <c>DeviceRGB</c>.</description></item>
+///   <item><term>A JP2 file with no <c>colr</c> box the loader can read</term><description>the
+///   channel count chooses, as above.</description></item>
+///   <item><term>A JP2 file with only other colour specifications: an ICC profile, or an
+///   enumerated space such as sYCC (18)</term><description><c>ColorSpace</c> is left out, so the
+///   colour specification in the file decides.</description></item>
+///   <item><term>A JP2 file whose only colour specifications are enumerated colour space 19
+///   (CIEJab)</term><description>refused, because ISO 32000-2, 7.4.9, excludes CIEJab and there is
+///   nothing else to use.</description></item>
 /// </list>
-/// ICC and indexed colour spaces from JP2 <c>colr</c> boxes are not yet handled;
-/// component-count inference is used as a fallback.
+/// An ICC profile is counted by the presence of a <c>colr</c> box of method 2 or 3; the profile is
+/// not read or checked. Indexed colour spaces are not handled. A JP2 file whose channels have
+/// different bit depths (a <c>bpcc</c> box), or whose <c>ihdr</c> counts two channels beside a
+/// greyscale <c>colr</c>, is passed through under the colour space above.
 /// </summary>
 public static class JpxImageLoader
 {
@@ -72,6 +89,8 @@ public static class JpxImageLoader
     // colr enumColourspace values (ISO 15444-1 Table I.11).
     private const int ColrEnumSRgb = 16;
     private const int ColrEnumGreyscale = 17;
+    private const int ColrEnumCmyk = 12;
+    private const int ColrEnumCieJab = 19;
 
     /// <summary>
     /// Loads JPEG 2000 data using default options (passthrough, no raster decode).
@@ -84,10 +103,19 @@ public static class JpxImageLoader
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
     /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
-    /// capabilities bit (0x8000) set.
+    /// capabilities bit (0x8000) set. Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
+    /// box, with a channel count other than 1, 3 or 4, and for a JP2 file whose only colour
+    /// specifications are enumerated colour space 19 (CIEJab).
     /// </exception>
     /// <remarks>
-    /// <b>A codestream that uses JPEG 2000 Part 2 capabilities is refused.</b> The call throws
+    /// <b>A channel count that no device colour space has is refused</b> for a bare codestream
+    /// and for a JP2 file with no <c>jp2h</c> box, because the loader describes them to PDF with a
+    /// <c>colr</c> box it writes, and ISO 32000-2, 7.4.9, says the colour channels shall match the
+    /// components of the colour space. <b>A JP2 file whose only colour specification is CIEJab is
+    /// refused</b>: neither a device name nor an absent <c>ColorSpace</c> would be valid for it. One
+    /// that also has an ICC profile, or another enumerated space, is written with no
+    /// <c>ColorSpace</c>. The class summary lists what is written for each colour specification.
+    /// <para><b>A codestream that uses JPEG 2000 Part 2 capabilities is refused.</b> The call throws
     /// <see cref="InvalidDataException"/> naming the <c>Rsiz</c> value when bit 15 of the SIZ marker's
     /// <c>Rsiz</c> field is set, because ISO 32000-2, 7.4.9, limits the data of an image XObject to the
     /// JPX baseline set of features. The bit is read
@@ -95,7 +123,7 @@ public static class JpxImageLoader
     /// SOC and SIZ. This loader checks only that bit: the text that defines the baseline set is
     /// ISO/IEC 15444, which is not checked here, so a codestream that sets no Part 2 bit but still uses
     /// a feature outside the baseline set passes through. <b>Do not pass</b> a codestream you have not
-    /// checked against the baseline set; this loader does not decode it.
+    /// checked against the baseline set; this loader does not decode it.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] jpx)
         => Load(jpx, ImageLoadOptions.Default);
@@ -116,7 +144,9 @@ public static class JpxImageLoader
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
     /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
-    /// capabilities bit (0x8000) set.
+    /// capabilities bit (0x8000) set. Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
+    /// box, with a channel count other than 1, 3 or 4, and for a JP2 file whose only colour
+    /// specifications are enumerated colour space 19 (CIEJab).
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// Thrown when <paramref name="options"/> requests <see cref="ImageDecodeMode.DecodeToRaster"/>.
@@ -169,6 +199,7 @@ public static class JpxImageLoader
         var (width, height, components, bpc) = ParseSizFromCodestream(data, offset: 0);
 
         ImageLimits.ValidateDimensions("JPEG 2000", width, height);
+        RefuseUnmatchableChannelCount(components);
 
         var enumCs = EnumCsForComponents(components);
         var cs = InferColorSpace(components, enumCs);
@@ -187,6 +218,7 @@ public static class JpxImageLoader
     {
         int width = 0, height = 0, nc = 0, bpc = 8;
         int? colrEnum = null;
+        var colr = new ColrSurvey();
         // Box byte ranges captured for verbatim re-emission. The first occurrence of each
         // wins (a baseline JP2 has exactly one of each; capturing the first is correct for
         // the primary image in the unusual multi-codestream case).
@@ -219,7 +251,7 @@ public static class JpxImageLoader
                         jp2hBoxStart = pos;
                         jp2hBoxTotal = boxTotalLength;
                         ParseJp2Header(data, boxPayloadOffset, boxPayloadLength,
-                            ref width, ref height, ref nc, ref bpc, ref colrEnum);
+                            ref width, ref height, ref nc, ref bpc, ref colrEnum, colr);
                     }
                     break;
 
@@ -261,7 +293,7 @@ public static class JpxImageLoader
 
         ImageLimits.ValidateDimensions("JPEG 2000 (JP2)", width, height);
 
-        var cs = InferColorSpace(nc, colrEnum);
+        var cs = ColorSpaceOf(nc, colrEnum, colr);
         var jp2cBox = data[jp2cBoxStart..(jp2cBoxStart + jp2cBoxTotal)];
 
         byte[] jp2;
@@ -281,7 +313,8 @@ public static class JpxImageLoader
         else
         {
             // jp2h absent (malformed source): synthesise one from the SIZ-derived geometry so the
-            // result is still conformant.
+            // result is still conformant. Its colr box names a device space, as for a bare codestream.
+            RefuseUnmatchableChannelCount(nc);
             jp2 = BuildMinimalJp2(width, height, nc, bpc, colrEnum ?? EnumCsForComponents(nc), jp2cBox);
         }
 
@@ -362,7 +395,7 @@ public static class JpxImageLoader
 
     private static void ParseJp2Header(
         byte[] data, int offset, int length,
-        ref int width, ref int height, ref int nc, ref int bpc, ref int? colrEnum)
+        ref int width, ref int height, ref int nc, ref int bpc, ref int? colrEnum, ColrSurvey colr)
     {
         var end = offset + length;
         var pos = offset;
@@ -415,7 +448,7 @@ public static class JpxImageLoader
                     break;
 
                 case BoxTypeColr:
-                    TryParseColr(data, subPayloadOffset, subPayloadLength, ref colrEnum);
+                    TryParseColr(data, subPayloadOffset, subPayloadLength, ref colrEnum, colr);
                     break;
             }
 
@@ -441,7 +474,7 @@ public static class JpxImageLoader
     }
 
     // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) if METH=1] [ICCProfile if METH=2].
-    private static void TryParseColr(byte[] data, int offset, int length, ref int? colrEnum)
+    private static void TryParseColr(byte[] data, int offset, int length, ref int? colrEnum, ColrSurvey colr)
     {
         if (length < 3)
             return; // malformed but non-fatal for colour space purposes
@@ -451,9 +484,21 @@ public static class JpxImageLoader
         {
             // Enumerated colour space method: 4-byte enum value follows METH/PREC/APPROX.
             colrEnum = (int)ReadUInt32Be(data, offset + 3);
+            colr.Enumerated.Add(colrEnum.Value);
         }
-        // METH=2 (ICC profile) and METH=3 (any-ICC/palette) are not yet handled;
-        // component-count inference is used as a fallback in those cases.
+        else if (meth is 2 or 3)
+        {
+            // METH 2 and 3 carry an ICC profile. The profile is not read or checked, only its presence.
+            colr.HasIccProfile = true;
+        }
+    }
+
+    // What the colr boxes of a JP2 file hold: every enumerated colour space in file order, and whether
+    // any box carries an ICC profile. colrEnum above keeps the last enumerated value, as it always has.
+    private sealed class ColrSurvey
+    {
+        public List<int> Enumerated { get; } = [];
+        public bool HasIccProfile { get; set; }
     }
 
     // ── SIZ marker parsing ────────────────────────────────────────────────────
@@ -582,6 +627,43 @@ public static class JpxImageLoader
     }
 
     // ── Colour space inference ────────────────────────────────────────────────
+
+    // The /ColorSpace of an image from a JP2 file, or null to leave it out so the colour specification
+    // in the JPEG 2000 data decides (ISO 32000-2, 7.4.9, Table 87: a ColorSpace that is present
+    // replaces that specification).
+    //   - A device space among the enumerated ones (12, 16, 17): the name this loader has always
+    //     chosen, from the last enumerated value or the channel count.
+    //   - No device space, and an ICC profile or an enumerated space such as sYCC: left out. A device
+    //     name would make a reader take the samples as device samples.
+    //   - Only CIEJab (19): refused, since neither a name nor the colr box gives a colour space a
+    //     PDF file may use.
+    //   - No usable colr box: the channel count decides, as before.
+    private static ImageColorSpace? ColorSpaceOf(int components, int? colrEnum, ColrSurvey colr)
+    {
+        if (colr.Enumerated.Exists(e => e is ColrEnumCmyk or ColrEnumSRgb or ColrEnumGreyscale))
+            return InferColorSpace(components, colrEnum);
+        if (colr.HasIccProfile)
+            return null;
+        if (colr.Enumerated.Count == 0)
+            return InferColorSpace(components, colrEnum);
+        if (colr.Enumerated.TrueForAll(e => e == ColrEnumCieJab))
+            throw new InvalidDataException(
+                "JP2 file: its only colour specification is enumerated colour space 19 (CIEJab), which " +
+                "a PDF image XObject may not use (ISO 32000-2, 7.4.9), and it has no ICC profile.");
+        return null;
+    }
+
+    // A bare codestream, or a JP2 file with no jp2h box, is described to PDF by a colr box this loader
+    // writes, which names sRGB, greyscale or CMYK from the channel count. Two channels, or five or
+    // more, have no such space.
+    private static void RefuseUnmatchableChannelCount(int components)
+    {
+        if (components is not (1 or 3 or 4))
+            throw new InvalidDataException(
+                $"JPEG 2000 data has {components} channels and no colour specification of its own: " +
+                "only 1 (greyscale), 3 (sRGB) or 4 (CMYK) channels can be described as a PDF colour " +
+                "space (ISO 32000-2, 7.4.9).");
+    }
 
     private static ImageColorSpace InferColorSpace(int components, int? colrEnum)
     {

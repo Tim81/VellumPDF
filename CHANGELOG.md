@@ -810,6 +810,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **JPEG and JPEG 2000 data that DCTDecode and JPXDecode cannot carry is refused, and a JP2 colour
+  specification is no longer overridden by a device name (#763).** `JpegImageLoader` chose
+  `/DeviceRGB` for every component count other than 1 and 4 and accepted every frame type and
+  precision, and `JpxImageLoader` wrote a device name from the channel count whatever the `colr`
+  box said. ISO 32000-2, 7.4.8, gives DCTDecode data one, three or four components of a byte
+  each, and 7.4.9 says a `ColorSpace` that is present replaces the colour specification in the
+  JPEG 2000 data and that the colour channels shall match its components. `Load` now throws
+  `InvalidDataException` for a JPEG frame with a component count other than 1, 3 or 4, a
+  precision other than 8, or a frame type other than SOF0, SOF1 and SOF2, which also covers a
+  JPEG strip of a TIFF. It throws for a bare JPEG 2000 codestream, or a JP2 file with no `jp2h`
+  box, of a channel count other than 1, 3 or 4, and for a JP2 file whose only colour
+  specification is enumerated colour space 19 (CIEJab), which 7.4.9 excludes. A JP2 file whose
+  colour specifications include no sRGB, greyscale or CMYK space (an ICC profile, sYCC, or
+  another enumerated space) is written with no `ColorSpace`, so the file's own specification
+  decides. **Deliberate output changes and new refusals:** those inputs; every other JPEG
+  (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every JP2 file with an sRGB, greyscale or CMYK
+  `colr` box or no readable one writes the same bytes as before. A JP2 file of two channels
+  beside a greyscale `colr` box, and one whose channels have different depths, still pass
+  through unchanged.
+
 - **A JPEG 2000 codestream that sets the Part 2 bit of Rsiz is refused (#770).** ISO 32000-2,
   7.4.9, limits the data of an image XObject to the JPX baseline set of features, and
   `JpxImageLoader` never read the `Rsiz` field of the SIZ marker, so a codestream with bit 15 set

@@ -362,51 +362,73 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Null(image.Dict.Get(N("DecodeParms")));
     }
 
-    [Theory(Skip = "Gap #763: JpegImageLoader writes /DeviceRGB for a frame of 2 or 5 components. ISO 32000-1 and -2, " +
-        "8.9.3, infer the number of colour components from the colour space, so a reader takes three; ISO 32000-2, " +
-        "7.4.8, says DCTDecode data has one, three or four.")]
+    [Theory]
+    [InlineData(0)]
     [InlineData(2)]
     [InlineData(5)]
+    [InlineData(6)]
     public void Iso32000_2_7_4_8_ADctImageOfAnotherComponentCountIsRefused(int components)
     {
-        Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(Jpeg(4, 2, components)));
+        var e = Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(Jpeg(4, 2, components)));
+        Assert.Contains($"{components} components", e.Message);
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(Jpeg(4, 2, components)));
     }
 
-    [Fact]
-    public void Iso32000_1_Table89_PinsTodayAJpegOfTwelveBitPrecisionIsWrittenAsEightBitDct()
-    {
-        // The frame header's precision byte is 12; the loader never reads it. Table 89 says DCTDecode always delivers
-        // 8-bit samples, and 7.4.8 that each component value occupies a byte.
-        var bytes = Jpeg(4, 2, 3);
-        bytes[3] = 0xC1; // SOF1, extended sequential DCT, which allows a precision of 12
-        bytes[6] = 12;
-        var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jpeg-12", bytes, 4, 2, "DeviceRGB", 8, "DCTDecode")));
-        Assert.Equal(8, (int)image.Num("BitsPerComponent"));
-        Assert.Equal(bytes, image.Raw);
-        Assert.Empty(VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, new Kind("jpeg-12", bytes, 4, 2, "DeviceRGB", 8,
-            "DCTDecode"))));
-    }
-
-    [Fact(Skip = "Gap #763: JpegImageLoader never reads the frame's sample precision, so a 12-bit JPEG is written as " +
-        "/BitsPerComponent 8 DCTDecode, and Table 89 says DCTDecode always delivers 8-bit samples (ISO 32000-1 and -2).")]
-    public void Iso32000_1_Table89_AJpegOfAPrecisionOtherThanEightIsRefused()
-    {
-        var bytes = Jpeg(4, 2, 3);
-        bytes[3] = 0xC1;
-        bytes[6] = 12;
-        Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(bytes));
-    }
-
-    [Theory(Skip = "Gap #763: JpegImageLoader accepts every start-of-frame marker. ISO 32000-2, 7.4.8, describes " +
-        "DCTDecode as decoding baseline JPEG and the progressive extension; that sentence binds readers, and the row " +
-        "rests on it, not on a writer requirement. SOF3 (lossless) and SOF9 (arithmetic) are written as DCTDecode.")]
-    [InlineData(0xC3)]
-    [InlineData(0xC9)]
-    public void Iso32000_2_7_4_8_AJpegOfAFrameTypeTheFilterDoesNotDecodeIsNotWrittenAsDctDecode(int marker)
+    [Theory]
+    [InlineData(0xC0, 12)]
+    [InlineData(0xC1, 12)]
+    [InlineData(0xC2, 12)]
+    [InlineData(0xC1, 16)]
+    [InlineData(0xC1, 4)]
+    public void Iso32000_1_Table89_AJpegOfAPrecisionOtherThanEightIsRefused(int marker, int precision)
     {
         var bytes = Jpeg(4, 2, 3);
         bytes[3] = (byte)marker;
-        Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(bytes));
+        bytes[6] = (byte)precision;
+        var e = Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(bytes));
+        Assert.Contains($"precision {precision}", e.Message);
+    }
+
+    [Theory]
+    [InlineData(0xC3)]
+    [InlineData(0xC5)]
+    [InlineData(0xC6)]
+    [InlineData(0xC7)]
+    [InlineData(0xC9)]
+    [InlineData(0xCA)]
+    [InlineData(0xCB)]
+    [InlineData(0xCD)]
+    [InlineData(0xCE)]
+    [InlineData(0xCF)]
+    public void Iso32000_2_7_4_8_AJpegOfAFrameTypeTheFilterDoesNotDecodeIsNotWrittenAsDctDecode(int marker)
+    {
+        // ISO 32000-2, 7.4.8, describes the filter as decoding the JPEG baseline format. SOF0 to SOF2 are kept
+        // (the next test and the progressive test); every other start-of-frame marker is refused.
+        var bytes = Jpeg(4, 2, 3);
+        bytes[3] = (byte)marker;
+        var e = Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(bytes));
+        Assert.Contains($"SOF{marker - 0xC0}", e.Message);
+    }
+
+    [Theory]
+    [InlineData(0xC0, 1)]
+    [InlineData(0xC0, 3)]
+    [InlineData(0xC0, 4)]
+    [InlineData(0xC1, 1)]
+    [InlineData(0xC1, 3)]
+    [InlineData(0xC1, 4)]
+    [InlineData(0xC2, 1)]
+    [InlineData(0xC2, 3)]
+    [InlineData(0xC2, 4)]
+    public void Iso32000_2_7_4_8_AJpegOfAnAcceptedFrameWithOneThreeOrFourComponentsIsPassedThroughByteForByte(int marker,
+        int components)
+    {
+        var bytes = Jpeg(4, 2, components);
+        bytes[3] = (byte)marker;
+        var space = components switch { 1 => "DeviceGray", 3 => "DeviceRGB", _ => "DeviceCMYK" };
+        var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jpeg-accepted", bytes, 4, 2, space, 8, "DCTDecode")));
+        Assert.Equal(bytes, image.Raw);
+        Assert.Equal(space, image.Name("ColorSpace"));
     }
 
     [Fact]
@@ -643,29 +665,6 @@ public sealed partial class ConformanceAuditG4Tests
 
     // ── Gaps found by this audit: the current output, and the output the clause needs ─────────────
 
-    [Theory]
-    [InlineData(2)]
-    [InlineData(5)]
-    public void Iso32000_2_7_4_8_PinsTodayAJpegOfAnotherComponentCountIsWrittenAsDeviceRgb(int components)
-    {
-        var image = Written(ImageFile(PdfConformance.None, new Kind("jpeg-n", Jpeg(4, 2, components), 4, 2,
-            "DeviceRGB", 8, "DCTDecode")));
-        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
-        Assert.Equal("DCTDecode", image.Name("Filter"));
-    }
-
-    [Theory]
-    [InlineData(0xC3)]
-    [InlineData(0xC9)]
-    public void Iso32000_2_7_4_8_PinsTodayAFrameTypeOtherThanBaselineOrProgressiveIsWrittenAsDctDecode(int marker)
-    {
-        var bytes = Jpeg(4, 2, 3);
-        bytes[3] = (byte)marker;
-        var image = Written(ImageFile(PdfConformance.None, new Kind("jpeg-sof", bytes, 4, 2, "DeviceRGB", 8, "DCTDecode")));
-        Assert.Equal("DCTDecode", image.Name("Filter"));
-        Assert.Equal(bytes, image.Raw);
-    }
-
     [Fact]
     public void Iso32000_2_7_4_7_PinsTodayAJbig2PageKeepsTheAssociationItsSourceGaveIt()
     {
@@ -744,7 +743,8 @@ public sealed partial class ConformanceAuditG4Tests
     // ── JPEG 2000: the colour specification of the file against the colour space of the dictionary ───
 
     /// <summary>A JP2 file of <paramref name="codestream"/> whose colr box is METH 1 with the enumerated space.</summary>
-    private static byte[] Jp2File(byte[] codestream, int channels, int enumeratedColourSpace, byte[]? bpcc = null)
+    private static byte[] Jp2File(byte[] codestream, int channels, int? enumeratedColourSpace, byte[]? bpcc = null,
+        bool icc = false, int? extraEnumerated = null, bool noJp2h = false)
     {
         static byte[] BoxOf(string type, byte[] payload)
         {
@@ -762,74 +762,103 @@ public sealed partial class ConformanceAuditG4Tests
         ihdr[9] = (byte)channels;
         ihdr[10] = (byte)(bpcc is null ? 7 : 0xFF);
         ihdr[11] = 7;
-        var colr = new byte[7];
-        colr[0] = 1;
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(colr.AsSpan(3), enumeratedColourSpace);
+        static byte[] Enumerated(int value)
+        {
+            var colr = new byte[7];
+            colr[0] = 1;
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(colr.AsSpan(3), value);
+            return BoxOf("colr", colr);
+        }
+
+        // The colour specifications in file order: the enumerated one, a second enumerated one, an ICC profile (METH 2;
+        // only its presence is read, so the profile bytes are zeros).
+        byte[] colours =
+        [
+            .. enumeratedColourSpace is { } e ? Enumerated(e) : [],
+            .. extraEnumerated is { } x ? Enumerated(x) : [],
+            .. icc ? BoxOf("colr", [2, 0, 0, .. new byte[16]]) : [],
+        ];
         byte[] depths = bpcc is null ? [] : BoxOf("bpcc", bpcc);
+        byte[] header = noJp2h ? [] : BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. depths, .. colours]);
         return
         [
             0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
             .. BoxOf("ftyp", [.. "jp2 "u8, 0, 0, 0, 0, .. "jp2 "u8]),
-            .. BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. depths, .. BoxOf("colr", colr)]),
+            .. header,
             .. BoxOf("jp2c", codestream),
         ];
     }
 
-    [Fact]
-    public void Iso32000_2_7_4_9_PinsTodayAJp2WithASyccColourSpecificationIsWrittenAsDeviceRgb()
+    [Theory]
+    [InlineData(18)]
+    [InlineData(20)]
+    [InlineData(22)]
+    [InlineData(24)]
+    public void Iso32000_2_7_4_9_AJp2ColourSpecificationThatIsNotADeviceSpaceIsNotOverriddenByADeviceName(int enumerated)
     {
-        // Enumerated colour space 18 is sYCC. The dictionary's ColorSpace, when present, replaces the file's colour
-        // specification (Table 87), so the YCC samples are read as RGB.
-        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 18);
-        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-sycc", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode")));
-        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
+        // Enumerated colour space 18 is sYCC; Table 87 says a ColorSpace that is present replaces the colour
+        // specification of the file, so ColorSpace is left out and the colr box decides.
+        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, enumerated);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-other", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Null(image.Dict.Get(N("ColorSpace")));
+        Assert.Equal("JPXDecode", image.Name("Filter"));
         var colr = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Single(b => b.Type == "colr").Payload;
-        Assert.Equal(18, colr[6]);
-    }
-
-    [Fact(Skip = "Gap #763: JpxImageLoader writes a device colour space from the channel count and not from the colr " +
-        "box, so a JP2 file whose colour is sYCC is written as DeviceRGB, which replaces the file's own colour " +
-        "specification. ISO 32000-1 and -2, 7.4.9 (ColorSpace): the writer shall ensure the samples are consistent " +
-        "with the colour space used.")]
-    public void Iso32000_2_7_4_9_AJp2ColourSpecificationThatIsNotADeviceSpaceIsNotOverriddenByADeviceName()
-    {
-        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 18);
-        byte[] file;
-        try
-        {
-            file = ImageFile(PdfConformance.None, new Kind("jp2-sycc", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode"));
-        }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
-        {
-            return;
-        }
-
-        // ColorSpace is left out, so the colr box decides.
-        Assert.Null(Written(file).Dict.Get(N("ColorSpace")));
+        Assert.Equal(enumerated, colr[6]);
+        Assert.Equal(JpxCodestream(16, 16, 3), Jp2Boxes(image.Raw).Single(b => b.Type == "jp2c").Payload);
     }
 
     [Fact]
-    public void Iso32000_2_7_4_9_PinsTodayABareCodestreamOfTwoChannelsGetsAnSrgbColourSpecification()
+    public void Iso32000_2_7_4_9_AJp2OfSyccWithNoColorSpaceInTheDictionaryPassesVeraPdfUnderPdfA2b()
     {
-        var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16,
-            "DeviceRGB", 8, "JPXDecode")));
-        var header = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload);
-        Assert.Equal(2, (header[0].Payload[8] << 8) | header[0].Payload[9]);
-        Assert.Equal(16, header[1].Payload[6]);
-        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
-
-        // veraPDF's 6.2.8.3-1 fails the file under a PDF/A claim: the image has two colour channels.
-        var claimed = ImageFile(PdfConformance.PdfA2b, new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16, "DeviceRGB",
-            8, "JPXDecode"));
-        Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", claimed));
+        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 18);
+        var file = ImageFile(PdfConformance.PdfA2b, new Kind("jp2-sycc", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode"));
+        Assert.Null(Written(file).Dict.Get(N("ColorSpace")));
+        Assert.Empty(VeraFailures("2b", file));
     }
 
-    [Fact(Skip = "Gap #763: JpxImageLoader wraps a bare codestream of two channels in a JP2 file whose colr box says " +
-        "sRGB and whose ihdr says two channels, and veraPDF fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, " +
-        "7.4.9: the number of channels shall match the colour space.")]
-    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure()
+    [Theory]
+    [InlineData(16, "DeviceRGB", 3)]
+    [InlineData(17, "DeviceGray", 1)]
+    [InlineData(12, "DeviceCMYK", 4)]
+    public void Iso32000_2_7_4_9_AJp2OfADeviceColourSpaceKeepsItsDeviceName(int enumerated, string name, int channels)
     {
-        AssertRefusedOrAcceptedByVeraPdf(new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16, "DeviceRGB", 8, "JPXDecode"));
+        var bytes = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-device", bytes, 16, 16, name, 8, "JPXDecode")));
+        Assert.Equal(name, image.Name("ColorSpace"));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AJp2WithAnIccProfileAndNoEnumeratedColourSpaceHasNoColorSpace()
+    {
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-icc", Jp2File(JpxCodestream(16, 16, 3), 3, null,
+            icc: true), 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Null(image.Dict.Get(N("ColorSpace")));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AJp2WithAnEnumeratedDeviceSpaceAmongItsColourSpecificationsKeepsTheDeviceName()
+    {
+        // sRGB first and sYCC second: a device specification is present, so the name this loader has always
+        // written stays.
+        var bytes = Jp2File(JpxCodestream(16, 16, 3), 3, 16, extraEnumerated: 18);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-two", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(16)]
+    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure(int channels)
+    {
+        // The loader describes a bare codestream to PDF by a colr box it writes, and no device space has two, five
+        // or sixteen channels, so it refuses. ISO 32000-2, 7.4.9: the colour channels shall match the components of
+        // the colour space.
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, channels)));
+        Assert.Contains($"{channels} channels", e.Message);
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(JpxCodestream(16, 16, channels)));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels,
+            null, noJp2h: true)));
     }
 
     /// <summary>
@@ -862,7 +891,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
 
-    [Fact(Skip = "Gap #763: a JP2 file of two channels is passed through with /ColorSpace /DeviceGray, and veraPDF " +
+    [Fact(Skip = "Gap #763, held for a ruling: a JP2 file of two channels is passed through with /ColorSpace /DeviceGray, and veraPDF " +
         "fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, 7.4.9: the number of channels shall match the " +
         "colour space. The test accepts a refusal or a file veraPDF passes, as #763 asks.")]
     public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure()
@@ -881,7 +910,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(["6.2.8.3-5"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
 
-    [Fact(Skip = "Gap #763: a JP2 file whose channels have depths of 8, 8 and 4 bits (ihdr 0xFF and a bpcc box) is passed " +
+    [Fact(Skip = "Gap #763, held for a ruling: a JP2 file whose channels have depths of 8, 8 and 4 bits (ihdr 0xFF and a bpcc box) is passed " +
         "through as /DeviceRGB with /BitsPerComponent 8, and veraPDF fails the PDF/A-2b file on 6.2.8.3-5. ISO 19005-2, " +
         "6.2.8.3: every channel has the same bit depth. The test accepts a refusal or a file veraPDF passes, as #763 asks.")]
     public void Iso19005_2_6_2_8_3_AJp2FileWithChannelsOfDifferentDepthsIsRefusedOrWrittenWithoutAVeraPdfFailure()
@@ -894,39 +923,37 @@ public sealed partial class ConformanceAuditG4Tests
         [7, 7, 3]), 16, 16, "DeviceRGB", 8, "JPXDecode");
 
     [Fact]
-    public void Iso32000_2_7_4_9_PinsTodayAJp2WithACieJabColourSpecificationIsWrittenAsDeviceRgbAndVeraPdfDoesNotLook()
-    {
-        // Enumerated colour space 19 is CIEJab, which 19005-2 6.2.8.3 forbids. With ColorSpace in the dictionary,
-        // veraPDF's rules 6.2.8.3-2 to -4 do not inspect the colr box (each begins hasColorSpace == true ||).
-        var kind = new Kind("jp2-cielab", Jp2File(JpxCodestream(16, 16, 3), 3, 19), 16, 16, "DeviceRGB", 8, "JPXDecode");
-        var image = Written(ImageFile(PdfConformance.None, kind));
-        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
-        var colr = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Single(b => b.Type == "colr").Payload;
-        Assert.Equal(19, colr[6]);
-        Assert.Empty(VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
-    }
-
-    [Fact(Skip = "Gap #763: a JP2 file whose only colour specification is CIEJab (enumerated colour space 19) is written " +
-        "as /DeviceRGB. ISO 32000-2, 7.4.9, excludes CIEJab from the colour spaces a JPEG 2000 image in a PDF file may " +
-        "have; ISO 32000-1 allows it. Neither DeviceRGB nor an absent ColorSpace is valid, so the file is refused, or the " +
-        "output is backed by an ICC profile.")]
     public void Iso32000_2_7_4_9_AJp2FileWhoseOnlyColourSpecificationIsCieJabIsRefusedOrBackedByAnIccProfile()
     {
+        // Enumerated colour space 19 is CIEJab, which 7.4.9 of ISO 32000-2 excludes. With neither an ICC profile nor
+        // another specification the loader refuses; neither /DeviceRGB nor an absent ColorSpace would be valid.
         var kind = new Kind("jp2-cielab", Jp2File(JpxCodestream(16, 16, 3), 3, 19), 16, 16, "DeviceRGB", 8, "JPXDecode");
-        byte[] file;
-        try
-        {
-            file = ImageFile(PdfConformance.None, kind);
-        }
-        catch (InvalidDataException)
-        {
-            return;
-        }
+        var e = Assert.Throws<InvalidDataException>(() => ImageFile(PdfConformance.None, kind));
+        Assert.Contains("CIEJab", e.Message);
+        Assert.Throws<InvalidDataException>(() => ImageFile(PdfConformance.PdfA2b, kind));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, 3), 3, 19,
+            extraEnumerated: 19)));
+    }
 
-        var image = Written(file);
+    [Fact]
+    public void Iso32000_2_7_4_9_AJp2FileWithCieJabAndAnIccProfileKeepsBothColourBoxesAndHasNoColorSpace()
+    {
+        var kind = new Kind("jp2-cielab-icc", Jp2File(JpxCodestream(16, 16, 3), 3, 19, icc: true), 16, 16, "DeviceRGB", 8,
+            "JPXDecode");
+        var image = Written(ImageFile(PdfConformance.None, kind));
         Assert.Null(image.Dict.Get(N("ColorSpace")));
-        var colr = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Single(b => b.Type == "colr").Payload;
-        Assert.Equal(2, colr[0]);
+        var colours = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Where(b => b.Type == "colr")
+            .Select(b => (int)b.Payload[0]).ToArray();
+        Assert.Equal([1, 2], colours);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AJp2FileWithCieJabAndAnotherEnumeratedSpaceIsNotRefused()
+    {
+        // sYCC beside CIEJab is a usable specification, so the file is not CIEJab only.
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-cielab-sycc", Jp2File(JpxCodestream(16, 16, 3), 3,
+            19, extraEnumerated: 18), 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Null(image.Dict.Get(N("ColorSpace")));
     }
 
     [Fact]

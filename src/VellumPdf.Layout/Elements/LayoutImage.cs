@@ -304,6 +304,16 @@ public sealed class LayoutImage
     /// exception type and message, and the loader's documentation is where to read it. A JPEG is
     /// passed through as <c>/DCTDecode</c>, never decoded or re-encoded. The format is read from
     /// the data, not from a file name.</para>
+    /// <para><b>JPEG and JPEG 2000 data that cannot be written as a valid image is refused</b> with
+    /// <see cref="InvalidDataException"/>, the exception of the loader that reads it. For a JPEG
+    /// (or a JPEG strip of a TIFF) the refused set is a frame type other than SOF0, SOF1 and SOF2,
+    /// a precision other than 8 bits, and a component count other than 1, 3 and 4
+    /// (<see cref="JpegImageLoader.Load(byte[])"/>). For JPEG 2000 it is a codestream whose
+    /// <c>Rsiz</c> sets the Part 2 bit, a bare codestream or a JP2 file with no <c>jp2h</c> box
+    /// whose channel count is not 1, 3 or 4, and a JP2 file whose only colour specification is
+    /// CIEJab (<see cref="JpxImageLoader.Load(byte[])"/>). A JP2 file with an ICC profile or an
+    /// enumerated colour space that is not sRGB, greyscale or CMYK, such as sYCC, is not refused;
+    /// it is written with no <c>/ColorSpace</c>, so the colour specification in the file decides.</para>
     /// <para>Two kinds of data have no signature to read and are not loaded here. A JBIG2 stream in
     /// the embedded form used inside a PDF starts straight at its first segment, and CCITT Group 3
     /// and Group 4 data carries no header and needs its width, height and coding parameters. Load
@@ -439,7 +449,8 @@ public sealed class LayoutImage
     /// </exception>
     /// <exception cref="IOException">The file cannot be opened or read.</exception>
     /// <exception cref="InvalidDataException">
-    /// The file is larger than the bound, begins with no known signature, or the loader refuses it.
+    /// The file is larger than the bound, begins with no known signature, or the loader refuses it,
+    /// including the JPEG and JPEG 2000 data that <see cref="FromBytes(byte[])"/> lists.
     /// </exception>
     /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
     public static LayoutImage FromFile(string path) =>
@@ -558,7 +569,8 @@ public sealed class LayoutImage
     /// The stream throws it, for a stream that is disposed but still reports <c>CanRead</c>.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    /// The stream is larger than the bound, begins with no known signature, or the loader refuses it.
+    /// The stream is larger than the bound, begins with no known signature, or the loader refuses it,
+    /// including the JPEG and JPEG 2000 data that <see cref="FromBytes(byte[])"/> lists.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// As for <see cref="FromBytes(byte[])"/>, or the stream throws it, for instance from a

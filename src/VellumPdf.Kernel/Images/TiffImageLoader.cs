@@ -145,6 +145,9 @@ public static class TiffImageLoader
     /// LZW stream decodes to more bytes than it occupies: a short LZW strip under a large header
     /// allocates memory sized from the header before it is refused, and a PackBits strip that
     /// decodes to less than the image needs loads with the rest zero-filled (#536).</para>
+    /// <para>A strip compressed with new-style JPEG (Compression 7) is read by
+    /// <see cref="JpegImageLoader"/>, so it is refused with <see cref="InvalidDataException"/> for
+    /// the frame type, precision or component count that loader refuses.</para>
     /// <para>The limit is not checked for a JPEG strip. A strip compressed with new-style JPEG
     /// (Compression 7) is handed to <see cref="JpegImageLoader.Load(byte[])"/> and passed through
     /// as DCTDecode data, so the returned size is the one in the JPEG frame header. It is checked
