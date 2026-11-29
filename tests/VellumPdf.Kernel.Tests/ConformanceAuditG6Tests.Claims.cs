@@ -198,7 +198,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.NotEmpty(FormElementsHolding(p, widget));
     }
 
-    [Fact(Skip = "Gap #777: a widget under PDF/A-2a is in no structure element, so its position in the page content order cannot be determined from the logical structure (ISO 32000-1, 14.8.2.3.2; 14.8.4.5, Table 340: a widget is a Form element); the maintainer's reading of ISO 19005-2 6.7 decides it.")]
+    [Fact(Skip = "Waits for #569: a widget under PDF/A-2a is in no structure element, because the Kernel cannot tag one yet. Untagged, it is not real content (ISO 32000-1, 14.8.2.2.1), so the row is compliant; once #569 tags widgets, the position of an annotation in the content order comes from the structure (14.8.2.3.2) and a widget is a Form element (14.8.4.5, Table 340).")]
     public void Iso32000_1_14_8_2_3_2_AWidgetIsInTheLogicalStructureUnderPdfA2a()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfA2a);
@@ -211,15 +211,15 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_14_8_2_3_2_PinsTodayAWidgetIsNotInTheStructureTreeUnderPdfA2a()
+    public void Iso32000_1_14_8_2_2_1_AnUntaggedWidgetIsNotRealContentUnderPdfA2a()
     {
         var p = Parsed(PdfConformance.PdfA2a, AllKinds);
 
         // The construct: a level A file with a structure tree and eight widgets.
         Assert.True(p.Catalog.Has("StructTreeRoot"));
         Assert.Equal(8, p.Widgets().Count);
-        // 14.8.2.3.2: the position of an annotation in the content order is determined from the logical structure, and
-        // 14.7.4.4 asks for a StructParent on an annotation that is a structural content item. Here none is.
+        // 14.8.2.2.1: an annotation is real content only when it is included in the logical structure, and 14.7.4.4 asks for
+        // a StructParent on an annotation that is a structural content item. Here none is, so it is not real content.
         Assert.All(p.Widgets(), w => Assert.False(w.Dict!.Has("StructParent")));
         Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("Type") == "OBJR");
         // veraPDF 2a has no rule for it: the only structure-related failures of the file are none.
