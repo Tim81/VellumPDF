@@ -370,18 +370,19 @@ public sealed class ListNestingTests
     // What main refuses in the items of a list, it refuses with the setting on in every list, a twin
     // included, whatever lies before the item in reading order: a loop, a chain past the bound and a
     // list of more than the items a list draws leave the rest of it as main reads it.
-    public static TheoryData<string, string> PastWhatAListCannotDraw()
+    public static TheoryData<string, string, bool> PastWhatAListCannotDraw()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, bool>();
         foreach (var shape in new[] { "loop", "chain", "cap" })
             foreach (var payload in new[] { "anchor", "both links", "missing link", "reference to nowhere" })
-                data.Add(shape, payload);
+                foreach (var pastFirst in new[] { false, true })
+                    data.Add(shape, payload, pastFirst);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(PastWhatAListCannotDraw))]
-    public void WhatMainRefusesPastALoopAChainOrTheCap_isRefusedInATwin_withTheSettingOn(string shape, string payload)
+    public void WhatMainRefusesPastALoopAChainOrTheCap_isRefusedInATwin_withTheSettingOn(string shape, string payload, bool pastFirst)
     {
         string Outcome(bool setting)
         {
@@ -393,6 +394,7 @@ public sealed class ListNestingTests
                 _ => new ListItem([new TextRun("see ", Nine), TextRun.PageReference("nowhere", Nine)]),
             };
             var holder = new ListItem("holder");
+            if (pastFirst) holder.AddChild(past);
             switch (shape)
             {
                 case "loop":
@@ -408,7 +410,7 @@ public sealed class ListNestingTests
                     break;
             }
 
-            holder.AddChild(past);
+            if (!pastFirst) holder.AddChild(past);
             using var doc = NewDoc(every: setting);
             doc.Add(Single(new ListItem("top").AddChild(new ListItem("second").AddChild(holder))));
             doc.Add(new CallerRenderer());
@@ -572,20 +574,42 @@ public sealed class ListNestingTests
         Assert.Contains("the document holds a renderer of yours", Assert.Single(Of(wide, LayoutDiagnosticCode.NestedListLevelsNotDrawn)).Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ADeepEntryBeforeAnEntryNoPageHolds_doesNotMoveWhichEntryTheTwinReports()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void ADeepEntryBeforeAnEntryNoPageHolds_doesNotMoveWhichEntryTheTwinReports(int deepBefore)
     {
-        for (var deep = 1; deep <= 5; deep++)
-        {
-            var tail = new ListItem("t0");
-            for (var i = 0; i < deep; i++) tail.AddChild(new ListItem("d" + i).AddChild("x" + i));
-            using var doc = NewDoc(width: 400, height: 200);
-            doc.Add(new ListElement(ListStyle.OrderedDecimal, [tail, BigEntry()]) { DefaultStyle = Nine, Indent = Indent });
+        // Entries after the unplaceable one are there so that a wrong index marks a sound entry.
+        var second = new ListItem("m0", Nine);
+        for (var k = 0; k < deepBefore; k++) second.AddChild(new ListItem("d" + k, Nine));
+        var items = new List<ListItem> { new ListItem("t0", Nine).AddChild(second), BigEntry() };
+        for (var k = 0; k < 6; k++) items.Add(new ListItem("tail" + k, Nine));
+        using var doc = NewDoc(width: 400, height: 200);
+        doc.Add(new ListElement(ListStyle.Unordered, items) { DefaultStyle = Nine, Indent = Indent });
 
-            Save(doc);
+        Save(doc);
 
-            Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.ListEntryPartDropped)).Count);
-        }
+        var dropped = Of(doc, LayoutDiagnosticCode.ListEntryPartDropped);
+        Assert.Equal(1, Assert.Single(dropped).Count);
+    }
+
+    [Fact]
+    public void AnAnchoredItemBelowTheDepthBound_isNotCountedTwice_beforeTheLayout()
+    {
+        // The shared item is at level 101, which no list draws, so the layout refuses the chain
+        // and the document does not name the anchor.
+        var shared = new ListItem("shared") { Anchor = "g" };
+        ListItem tail = shared;
+        for (var level = ListItem.MaxNestingDepth; level >= 3; level--) tail = new ListItem("c" + level).AddChild(tail);
+        var top = new ListItem("top").AddChild(new ListItem("m1").AddChild(tail)).AddChild(new ListItem("m2").AddChild(tail));
+        using var doc = NewDoc();
+        doc.Add(Single(top));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.DoesNotContain("held by two elements", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
