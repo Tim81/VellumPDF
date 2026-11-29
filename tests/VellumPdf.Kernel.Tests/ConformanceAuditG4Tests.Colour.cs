@@ -598,7 +598,8 @@ public sealed partial class ConformanceAuditG4Tests
         var doc = NewDocument(PdfConformance.PdfUA1);
         doc.Footer = new RunningBand("Page {page}", Style(doc, DejaVu, 9)) { Rule = new BandRule(BandRulePosition.Above, 1, Ink) };
         doc.Header = new RunningBand(BandZone.Logo(new LayoutImage(Load(KindTable["png-rgb8"]))), BandZone.Empty,
-            BandZone.Empty) { Height = 30 };
+            BandZone.Empty)
+        { Height = 30 };
         doc.Add(new LayoutImage(Load(KindTable["png-rgba8"])) { Width = 40, Height = 20, AltText = "A red square" });
         var file = NoteFile(PdfConformance.PdfUA1, null, doc);
         Assert.Empty(VeraFailures("ua1", file));
