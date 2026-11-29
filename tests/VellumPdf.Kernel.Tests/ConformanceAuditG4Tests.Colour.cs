@@ -392,12 +392,28 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso19005_2_6_2_4_3_PinsTodayAFileThatPaintsAColourItsOutputIntentDoesNotCoverIsSavedWithItsClaim(Paint paint,
         bool cmykIntent)
     {
-        // #474 asks the save to run the claim's rules and report the result while still writing the file, through a
-        // channel that does not exist yet, so there is nothing to assert about the report. What is pinned is the
-        // write: the save does not throw, the claim is stamped, and veraPDF fails 6.2.4.3.
+        // #474 asks the save to report that the claim cannot be met, through the notify-and-continue channel, and to
+        // write the file. That channel has no member for this report yet (Layout has TextEncodingWarnings and
+        // BandTruncations only), so there is nothing to assert about the report. What is pinned is the write: the
+        // save does not throw, the claim is stamped as part 2 conformance B, and veraPDF fails 6.2.4.3.
         var file = PaintFile(paint, PdfConformance.PdfA2b, cmykIntent);
-        Assert.Contains("pdfaid", System.Text.Encoding.Latin1.GetString(file), StringComparison.Ordinal);
+        var text = System.Text.Encoding.Latin1.GetString(file);
+        Assert.Matches(@"pdfaid:part[^0-9]{1,8}2", text);
+        Assert.Matches(@"pdfaid:conformance[^A-Z]{1,8}B", text);
         Assert.Contains(VeraFailures("2b", file), f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
+    }
+
+    [Theory(Skip = "Gap #303: the note block's fill and border are a bare /Artifact BMC, and #303 asks for a property " +
+        "list with /Type, /Subtype and /BBox, written as BDC.")]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void Iso19005_2_6_7_3_1_TheNoteBlockArtifactCarriesATypeInItsPropertyList(PdfConformance claim)
+    {
+        using var pdf = new Pdf(NoteFile(claim));
+        var (_, before, _) = Region(pdf.Page(0), "rg");
+        Assert.Equal("BDC", before!.Name);
+        Assert.Equal("/Artifact", before.Operands[0]);
+        Assert.Contains("/Type", before.Operands);
     }
 
     // ── ISO 19005-2 6.2.10, 32000-1 11.4.7: transparency without a page group ─────────────────────

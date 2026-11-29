@@ -374,6 +374,7 @@ public sealed partial class ConformanceAuditG4Tests
         // The frame header's precision byte is 12; the loader never reads it. Table 89 says DCTDecode always delivers
         // 8-bit samples, and 7.4.8 that each component value occupies a byte.
         var bytes = Jpeg(4, 2, 3);
+        bytes[3] = 0xC1; // SOF1, extended sequential DCT, which allows a precision of 12
         bytes[6] = 12;
         var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jpeg-12", bytes, 4, 2, "DeviceRGB", 8, "DCTDecode")));
         Assert.Equal(8, (int)image.Num("BitsPerComponent"));
@@ -387,6 +388,7 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso32000_1_Table89_AJpegOfAPrecisionOtherThanEightIsRefused()
     {
         var bytes = Jpeg(4, 2, 3);
+        bytes[3] = 0xC1;
         bytes[6] = 12;
         Assert.Throws<InvalidDataException>(() => JpegImageLoader.Load(bytes));
     }
@@ -720,7 +722,7 @@ public sealed partial class ConformanceAuditG4Tests
     // ── JPEG 2000: the colour specification of the file against the colour space of the dictionary ───
 
     /// <summary>A JP2 file of <paramref name="codestream"/> whose colr box is METH 1 with the enumerated space.</summary>
-    private static byte[] Jp2File(byte[] codestream, int channels, int enumeratedColourSpace, bool bpcc = false)
+    private static byte[] Jp2File(byte[] codestream, int channels, int enumeratedColourSpace, byte[]? bpcc = null)
     {
         static byte[] BoxOf(string type, byte[] payload)
         {
@@ -736,12 +738,12 @@ public sealed partial class ConformanceAuditG4Tests
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), 16);
         ihdr[8] = (byte)(channels >> 8);
         ihdr[9] = (byte)channels;
-        ihdr[10] = (byte)(bpcc ? 0xFF : 7);
+        ihdr[10] = (byte)(bpcc is null ? 7 : 0xFF);
         ihdr[11] = 7;
         var colr = new byte[7];
         colr[0] = 1;
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(colr.AsSpan(3), enumeratedColourSpace);
-        byte[] depths = bpcc ? BoxOf("bpcc", [.. Enumerable.Repeat((byte)7, channels)]) : [];
+        byte[] depths = bpcc is null ? [] : BoxOf("bpcc", bpcc);
         return
         [
             0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
@@ -803,9 +805,30 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact(Skip = "Gap #763: JpxImageLoader wraps a bare codestream of two channels in a JP2 file whose colr box says " +
         "sRGB and whose ihdr says two channels, and veraPDF fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, " +
         "7.4.9: the number of channels shall match the colour space.")]
-    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsIsRefused()
+    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure()
     {
-        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 2)));
+        AssertRefusedOrAcceptedByVeraPdf(new Kind("jpx-2", JpxCodestream(16, 16, 2), 16, 16, "DeviceRGB", 8, "JPXDecode"));
+    }
+
+    /// <summary>
+    /// What the clause needs of an input that cannot be written validly under PDF/A-2b: the load or the save is
+    /// refused, or the file written has a ColorSpace that is not a device name for another channel count and veraPDF
+    /// accepts it.
+    /// </summary>
+    private static void AssertRefusedOrAcceptedByVeraPdf(Kind kind)
+    {
+        byte[] file;
+        try
+        {
+            file = ImageFile(PdfConformance.PdfA2b, kind);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        Assert.Null(Written(file).Dict.Get(N("ColorSpace")));
+        Assert.Empty(VeraFailures("2b", file));
     }
 
     [Fact]
@@ -819,29 +842,34 @@ public sealed partial class ConformanceAuditG4Tests
 
     [Fact(Skip = "Gap #763: a JP2 file of two channels is passed through with /ColorSpace /DeviceGray, and veraPDF " +
         "fails the PDF/A-2b file on 6.2.8.3-1. ISO 32000-1 and -2, 7.4.9: the number of channels shall match the " +
-        "colour space.")]
-    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefused()
+        "colour space. The test accepts a refusal or a file veraPDF passes, as #763 asks.")]
+    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure()
     {
-        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, 2), 2, 17)));
+        AssertRefusedOrAcceptedByVeraPdf(new Kind("jp2-2", Jp2File(JpxCodestream(16, 16, 2), 2, 17), 16, 16, "DeviceGray",
+            8, "JPXDecode"));
     }
 
     [Fact]
-    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithABitsPerComponentBoxIsPassedThroughAndFailsVeraPdf()
+    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithChannelsOfDifferentDepthsIsPassedThroughAndFailsVeraPdf()
     {
-        // The ihdr bit depth is 0xFF, which says the depths are in a bpcc box, one byte per channel.
-        var kind = new Kind("jp2-bpcc", Jp2File(JpxCodestream(16, 16, 3), 3, 16, bpcc: true), 16, 16, "DeviceRGB", 8,
-            "JPXDecode");
+        // The ihdr bit depth is 0xFF, which says the depths are in a bpcc box, one byte per channel: 8, 8 and 4 bits.
+        var kind = DifferentDepthsKind();
         var image = Written(ImageFile(PdfConformance.None, kind));
         Assert.Contains(Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload), b => b.Type == "bpcc");
         Assert.Equal(["6.2.8.3-5"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
 
-    [Fact(Skip = "Gap #763: a JP2 file with a bpcc box is passed through, and veraPDF fails the PDF/A-2b file on " +
-        "6.2.8.3-5 (ISO 19005-2, 6.2.8.3: one bit depth for every channel).")]
-    public void Iso19005_2_6_2_8_3_AJp2FileWithABitsPerComponentBoxIsRefused()
+    [Fact(Skip = "Gap #763: a JP2 file whose channels have depths of 8, 8 and 4 bits (ihdr 0xFF and a bpcc box) is passed " +
+        "through as /DeviceRGB with /BitsPerComponent 8, and veraPDF fails the PDF/A-2b file on 6.2.8.3-5. ISO 19005-2, " +
+        "6.2.8.3: every channel has the same bit depth. The test accepts a refusal or a file veraPDF passes, as #763 asks.")]
+    public void Iso19005_2_6_2_8_3_AJp2FileWithChannelsOfDifferentDepthsIsRefusedOrWrittenWithoutAVeraPdfFailure()
     {
-        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, 3), 3, 16, bpcc: true)));
+        AssertRefusedOrAcceptedByVeraPdf(DifferentDepthsKind());
     }
+
+    /// <summary>A JP2 file of three channels whose depths are 8, 8 and 4 bits, given by a bpcc box.</summary>
+    private static Kind DifferentDepthsKind() => new("jp2-depths", Jp2File(JpxCodestream(16, 16, 3, 7, 0, [8, 8, 4]), 3, 16,
+        [7, 7, 3]), 16, 16, "DeviceRGB", 8, "JPXDecode");
 
     [Fact]
     public void Iso32000_2_7_4_9_PinsTodayAJp2WithACieJabColourSpecificationIsWrittenAsDeviceRgbAndVeraPdfDoesNotLook()
@@ -849,15 +877,42 @@ public sealed partial class ConformanceAuditG4Tests
         // Enumerated colour space 19 is CIEJab, which 19005-2 6.2.8.3 forbids. With ColorSpace in the dictionary,
         // veraPDF's rules 6.2.8.3-2 to -4 do not inspect the colr box (each begins hasColorSpace == true ||).
         var kind = new Kind("jp2-cielab", Jp2File(JpxCodestream(16, 16, 3), 3, 19), 16, 16, "DeviceRGB", 8, "JPXDecode");
-        Assert.Equal("DeviceRGB", Written(ImageFile(PdfConformance.None, kind)).Name("ColorSpace"));
+        var image = Written(ImageFile(PdfConformance.None, kind));
+        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
+        var colr = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Single(b => b.Type == "colr").Payload;
+        Assert.Equal(19, colr[6]);
         Assert.Empty(VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
+    }
+
+    [Fact(Skip = "Gap #763: a JP2 file whose only colour specification is CIEJab (enumerated colour space 19) is written " +
+        "as /DeviceRGB. ISO 32000-2, 7.4.9, excludes CIEJab from the colour spaces a JPEG 2000 image in a PDF file may " +
+        "have; ISO 32000-1 allows it. Neither DeviceRGB nor an absent ColorSpace is valid, so the file is refused, or the " +
+        "output is backed by an ICC profile.")]
+    public void Iso32000_2_7_4_9_AJp2FileWhoseOnlyColourSpecificationIsCieJabIsRefusedOrBackedByAnIccProfile()
+    {
+        var kind = new Kind("jp2-cielab", Jp2File(JpxCodestream(16, 16, 3), 3, 19), 16, 16, "DeviceRGB", 8, "JPXDecode");
+        byte[] file;
+        try
+        {
+            file = ImageFile(PdfConformance.None, kind);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        var image = Written(file);
+        Assert.Null(image.Dict.Get(N("ColorSpace")));
+        var colr = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Single(b => b.Type == "colr").Payload;
+        Assert.Equal(2, colr[0]);
     }
 
     [Fact]
     public void Iso32000_2_7_4_9_PinsTodayAPartTwoCodestreamIsPassedThrough()
     {
         // Rsiz with the Part 2 bit (0x8000) says the codestream uses extensions outside the baseline set that 7.4.9
-        // limits PDF to. The loader reads no Rsiz, so the codestream is wrapped as it is.
+        // limits PDF to. The loader reads no Rsiz, so the codestream is wrapped as it is. Whether the Part 2 bit puts it outside the
+        // baseline set is defined in ISO/IEC 15444-2, which is not held, so this pins the bytes and nothing more.
         var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-part2", JpxCodestream(16, 16, 3, 7, 0x8000), 16, 16,
             "DeviceRGB", 8, "JPXDecode")));
         Assert.Equal("JPXDecode", image.Name("Filter"));
@@ -939,6 +994,15 @@ public sealed partial class ConformanceAuditG4Tests
 
         Assert.NotEqual([0x97, 0x4A, 0x42, 0x32], image.Raw.Take(4).ToArray());
         Assert.Equal([48, 39], SegmentTypes(image.Raw));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_7_AFullAnnexDFileHeaderIsRefusedAndNotDropped()
+    {
+        // ID string, flags (sequential, page count known) and a page count of 1, then the segments: the loader
+        // reads the ID string only, so the flags and count are read as a segment header and the file is refused.
+        byte[] source = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0, 0, 0, 1, .. Jbig2(16, 16)[8..]];
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(source));
     }
 
     private static List<int> SegmentTypes(byte[] body)

@@ -142,7 +142,8 @@ internal static class ConformanceAuditG4Support
     }
 
     /// <summary>A bare JPEG 2000 codestream: SOC, a SIZ segment and EOC.</summary>
-    internal static byte[] JpxCodestream(int width, int height, int components, int ssiz = 7, int rsiz = 0)
+    internal static byte[] JpxCodestream(int width, int height, int components, int ssiz = 7, int rsiz = 0,
+        int[]? depths = null)
     {
         var buf = new List<byte> { 0xFF, 0x4F, 0xFF, 0x51 };
         void Be16(int v) => buf.AddRange([(byte)(v >> 8), (byte)v]);
@@ -153,7 +154,7 @@ internal static class ConformanceAuditG4Support
             Be32(v);
         Be16(components);
         for (var c = 0; c < components; c++)
-            buf.AddRange([(byte)ssiz, 1, 1]);
+            buf.AddRange([(byte)(depths is null ? ssiz : depths[c] - 1), 1, 1]);
         buf.AddRange([0xFF, 0xD9]);
         return [.. buf];
     }
