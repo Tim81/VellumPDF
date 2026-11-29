@@ -634,7 +634,7 @@ public sealed class Document : IDisposable
     /// Raised from the same saves, with the setting on, for an item below the second level of a
     /// list
     /// laid out with the new layout whose text holds an unpaired surrogate and is measured in an
-    /// embedded font, or whose position is not finite (an indent so large that a deep level
+    /// embedded font, or whose position is not finite (a negative indent so large that a deep level
     /// overflows).
     /// </exception>
     public bool DrawNestedListLevels { get; set; }

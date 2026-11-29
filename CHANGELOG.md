@@ -15,8 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   split over pages has one `L` per page, as before), in the order the list reads. An ordered list
   marks each level with its own style and restarts at 1 under each parent. An unordered list
   cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
-  level n starts n - 1 indents in and its text n indents in, and the gutter rules of
-  `ListElement.Indent` apply at each level. Every decision such a list takes sees every level: its
+  level n starts n - 1 indents in and its text n indents in, or at the marker's right edge when
+  that is further, and the gutter rules of `ListElement.Indent` apply at each level. Every decision such a list takes sees every level: its
   size, which entries fit a page, anchors and pagination. The setting travels on the new
   `LayoutContext.DrawNestedListLevels`, which `WithArea` copies. A list renderer keeps the value
   it was first laid out with and refuses the other.
@@ -27,20 +27,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     child, a size or colour that is not finite, an unpaired surrogate in an embedded font, or a
     position that is not finite is refused with the exception it gets at the first two levels, and
     so is a second-level item given a null child. An anchor held by an item the list draws twice is
-    refused before layout, as one held by two elements is. A page reference below the second level
+    refused before layout, as one held by two elements is, unless the document lays every list
+    out as its twin. A page reference below the second level
     prints a label that can move its target, and a pagination that then does not settle is refused
     as it is at the first level; with the setting off the same document saves.
-  - **A list laid out as its twin** (a list a renderer of yours holds, one that holds an entry no
-    page holds, and every list of a document that holds a renderer of yours, an entry in a font it
-    cannot draw, or an element near the continuation limit) draws two levels with the setting on
-    or off, refuses nothing below them, and looks one level below the second for second-level
-    items that hold children.
+  - **A list laid out as its twin** (a list a renderer of yours holds; one that holds an entry no
+    page holds, at any level; one whose layout with every level would take it past the
+    continuation limit; and every list of a document that holds a renderer of yours, an entry in a
+    font it cannot draw, or an element near the continuation limit) draws two levels with the
+    setting on or off, refuses nothing below them, and looks one level below the second for
+    second-level items that hold children. What a list drawn with every level refuses is raised
+    once the document has decided that the list is not its twin, so it does not depend on where
+    in the list the fault sits.
   - **Reported with the setting off, and by a twin with it on:** those items are reported once as
     the new `NestedListLevelsNotDrawn` (209), counted per second-level item, which strict mode
     refuses; with the setting on the message names why the list was laid out as before. A loop or
     a deep chain is not read. An anchor on an item below the second level is refused after the
-    layout and a link to it before it, as before. With the setting on and the new layout the
-    anchor is placed where the item is and a link to it resolves.
+    layout and a link to it before it, as before, and so it is in a twin with the setting on. With
+    the setting on and the new layout the anchor is placed where the item is and a link to it
+    resolves; an anchor on an item the list draws twice is refused before layout, unless the
+    document lays every list out as its twin. `ListItem.Anchor` states this once.
   - `ListRenderer`'s start item counts every level in a list laid out with the new layout.
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).

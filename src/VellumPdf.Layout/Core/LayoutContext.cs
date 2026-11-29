@@ -87,18 +87,22 @@ public sealed class LayoutContext
     /// fit a page, anchors, pagination) sees every level, and the save is refused for a loop, an
     /// item below <see cref="Elements.ListItem.MaxNestingDepth"/> levels, more than 100,000 items
     /// below the second level, and any fault an item of the first two levels would be refused for.
-    /// With it false the list draws two levels, as it always did.</para>
+    /// These refusals are raised once the document has decided that the list is not laid out as
+    /// its twin, the continuation limit included, so they never depend on where in the list the
+    /// fault sits. With it false the list draws two levels, as it always did.</para>
     /// <para><b>A list laid out as it was before the fixes <see cref="Elements.ListElement"/> names
-    /// draws two levels whatever this says, and refuses nothing below them.</b> That is a list a
-    /// renderer of yours lays out, a list that holds an entry no page holds, and every list of a
-    /// document that holds a renderer of yours, an entry in a font it cannot draw, or an element
-    /// near the continuation limit. It looks one level below the second for items that hold
-    /// children and reports them once as <see
-    /// cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>,
-    /// with this true or false; the message says which. So a renderer of yours that passes the
-    /// value
-    /// on changes the report, and whether levels are drawn depends on whether the list is laid out
-    /// with the new layout.</para>
+    /// (its twin) draws two levels whatever this says, and refuses nothing below them.</b> That
+    /// is a list a renderer of yours lays out; a list that holds an entry no page holds, at any
+    /// level; a list whose layout with every level would take it past the continuation limit; and
+    /// every list of a document that holds a renderer of yours, an entry in a font it cannot draw,
+    /// or an element near the continuation limit. It looks one level below the second for items
+    /// that hold children and reports them once as
+    /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, with this true or false; the
+    /// message says which. So a renderer of yours that passes the value on changes the report, and
+    /// whether levels are drawn depends on whether the list is laid out with the new layout. The
+    /// checks of anchors and links that the document makes on every item of a list run for a twin
+    /// as they do with this false, and an anchor that a list drawn with every level draws twice is
+    /// refused before layout, unless the document lays every list out as its twin.</para>
     /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> keeps the value it was
     /// first
     /// laid out with and refuses the other.</b> In a save it takes the value of that save: it

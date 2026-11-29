@@ -19,7 +19,7 @@ namespace VellumPdf.Layout.Rendering;
 /// on and the document lays the list out with the new layout; see
 /// <see cref="LayoutContext.DrawNestedListLevels"/> and <see cref="ListItem.Children"/>.
 /// </remarks>
-public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, ISpaceAfterSource
+public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, IDeferredRefusal, ISpaceAfterSource
 {
     private readonly ListElement _list;
 
@@ -65,6 +65,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     IRenderer IContinuationTwin.Twin() => Unclamped();
 
+    Exception? IDeferredRefusal.Refusal => _built?.DeepRefusal;
+
     // One entry of the flattened list: the marker and the text paragraph of an item or a child.
     // Clamped is set when BuildItems narrowed the gutter. MarkerStyle is the style the entry's
     // marker is set in, which the entry's drawability reads together with its runs. ClampCounted is
@@ -103,7 +105,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         // What the build of the levels below the second refused, kept until the list is known not
         // to be laid out as its twin: the twin reads two levels and refuses nothing below them.
-        internal Exception? DeepRefusal { get; } = deepRefusal;
+        internal Exception? DeepRefusal { get; set; } = deepRefusal;
 
         // The labels of the page references the entries were built from, or null when they hold
         // none. A layout that finds one of them changed builds the entries again, so the gutter and
@@ -583,9 +585,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             if (!built.PlaceabilityKnown) TryEntriesOnAnEmptyPage(context, area, built);
             if (built.WholeAsMain) return LayOutAsTwin(context, TwinPlacement.Document);
 
-            // A list laid out with every level is refused for what it cannot draw below the second.
-            // A list laid out as its twin, for whatever reason, reads two levels and is not.
-            if (built.DeepRefusal is { } refusal)
+            // A list laid out with every level is refused for what it cannot draw below the second,
+            // once the document has decided that it is not laid out as its twin, which the limit
+            // can still choose from the report below; see DeferredRefusal. A list laid out as its
+            // twin, for whatever reason, reads two levels and is not refused. A call made after
+            // that decision raises it here.
+            if (built.DeepRefusal is { } refusal
+                && context.Session is { Probing: false, Mode: not ContinuationMode.Undecided })
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(refusal).Throw();
 
             // The list lays out its new way, which can differ from its twin's, so the document
@@ -861,14 +867,32 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         if (built.WholeAsMain) return;
 
-        // An entry below them that fits no page makes the list the twin too. A refusal in one is
-        // raised from here: the layout draws it, so it refuses what it cannot draw.
+        // An entry below them that fits no page makes the list the twin too. Every one of them is
+        // tried, whatever an earlier one refused, because the twin refuses nothing; the first
+        // refusal is kept for the list that is not the twin.
+        Exception? trial = null;
+        List<int>? refused = null;
         for (var i = _startItem; i < items.Count; i++)
         {
-            if (items[i].Level < 3 || EntryFits(items[i])) continue;
-            built.WholeAsMain = true;
-            return;
+            if (items[i].Level < 3) continue;
+            try
+            {
+                if (!EntryFits(items[i])) built.WholeAsMain = true;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                trial ??= ex;
+                (refused ??= []).Add(i);
+            }
         }
+
+        if (built.WholeAsMain || trial is null) return;
+
+        // The refusal is raised once the document has decided that the list is not the twin. The
+        // call that reports to the document, and the probes of the limit, lay the list out before
+        // that, so the entries that cannot be laid out are left out of them.
+        built.DeepRefusal ??= trial;
+        for (var r = refused!.Count - 1; r >= 0; r--) items.RemoveAt(refused[r]);
     }
 
     // True when exactly one side of an entry is not placed: the marker did not get all its lines,
@@ -1470,25 +1494,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // What the levels below the second refuse is kept, and raised once the list is known
             // not to be laid out as its twin; the entries after it are built as the twin builds
             // them, so the decision of the twin reads the first two levels of every item.
-            if (every && deepRefusal is null && item.Children is not null)
+            if (every && item.Children is not null)
             {
-                var before = result.Count;
-                int clampedBefore = indentClamped, skippedBefore = clampSkipped;
-                var readsBefore = reads;
-                try
-                {
-                    ExpandEveryLevel(walk!, item, itemStyle, areaWidth, result, ref reads, ref indentClamped, ref clampSkipped);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-                {
-                    deepRefusal = ex;
-                    result.RemoveRange(before, result.Count - before);
-                    indentClamped = clampedBefore;
-                    clampSkipped = skippedBefore;
-                    reads = readsBefore;
-                }
-
-                if (deepRefusal is null) continue;
+                ExpandEveryLevel(
+                    walk!, item, itemStyle, areaWidth, result, ref reads, ref indentClamped, ref clampSkipped,
+                    ref deepRefusal);
+                continue;
             }
 
             // Nested children
@@ -1566,7 +1577,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         return new Built(
             ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads, nested,
-            every && deepRefusal is null ? 0 : levelsNotDrawn, deepRefusal);
+            every ? 0 : levelsNotDrawn, deepRefusal);
     }
 
     // With every level drawn: the levels below the first, in order, an item, then everything under
@@ -1582,24 +1593,37 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         List<Entry> result,
         ref ReferenceReads? reads,
         ref int indentClamped,
-        ref int clampSkipped)
+        ref int clampSkipped,
+        ref Exception? refusal)
     {
+        // What an item refuses is kept, the first of it, and the item is left out with what is
+        // under it; the rest of the list is built whatever one item refuses, so that whether the
+        // list ends as its twin, which refuses nothing, never depends on where the refusal sits.
         walk.Begin(top, topStyle);
         while (walk.Next(out var node))
         {
-            if (node.Item.HasNullText)
-                throw new ArgumentNullException("text", "A list item has a null text.");
-            if (node.Item.HasNullChild)
-                throw new ArgumentNullException("child", "A list item has a null child.");
+            try
+            {
+                if (node.Item.HasNullText)
+                    throw new ArgumentNullException("text", "A list item has a null text.");
+                if (node.Item.HasNullChild)
+                    throw new ArgumentNullException("child", "A list item has a null child.");
 
-            result.Add(BuildNestedEntry(
-                node.Item, node.Level, node.Seq, node.Style, areaWidth, ref reads, out var clamped, out var skipped));
-            indentClamped += clamped;
-            clampSkipped += skipped;
+                result.Add(BuildNestedEntry(
+                    node.Item, node.Level, node.Seq, node.Style, areaWidth, ref reads, out var clamped, out var skipped));
+                indentClamped += clamped;
+                clampSkipped += skipped;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                refusal ??= ex;
+                continue;
+            }
+
             walk.Accept(node);
         }
 
-        walk.ThrowIfRefused();
+        if (walk.Refusal is not null) refusal ??= new InvalidOperationException(walk.Refusal);
     }
 
     // The marker and the text of one item below the first level. The marker starts at the level's

@@ -136,11 +136,17 @@ public sealed class ListItem
     /// </summary>
     /// <remarks>
     /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>, so an
-    /// anchor held by two elements is refused before any layout, and so is one on an item that a
-    /// list draws twice. An item below the second level is drawn only in a list laid out with every
-    /// level (<see cref="LayoutContext.DrawNestedListLevels"/>). In any other list an anchor on one
-    /// is refused after the layout, and a link to one before it. In a list laid out with every
-    /// level the anchor is placed where the item is and a link to it resolves.
+    /// anchor held by two elements is refused before any layout. An item below the second level is
+    /// drawn only in a list laid out with every level
+    /// (<see cref="LayoutContext.DrawNestedListLevels"/>). <b>When the document draws every level,
+    /// an anchor on such an item is placed where the item is, a link to it resolves, and an
+    /// anchor on an item that a list draws twice is refused before any layout</b>, unless the
+    /// document lays every list out as its twin. <b>In any other list</b>, which is every list with
+    /// the setting off and a twin, <b>an anchor on such an item is refused after the layout, and a
+    /// link to one before it</b>, as it always was. A list that becomes its twin only during
+    /// the layout (it holds an entry no page holds, or the continuation limit chooses it) is still
+    /// checked before it as a list drawn with every level, so a link to an anchor in it is refused
+    /// after the layout, when the anchor is never placed.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
@@ -179,8 +185,9 @@ public sealed class ListItem
     /// <para><b>A list laid out with every level draws every level</b>, to
     /// <see cref="MaxNestingDepth"/> levels, and tolerates nothing below the second: a null text, a
     /// null child, a size or colour that is not finite, an unpaired surrogate in an embedded font,
-    /// a loop and a chain that is too deep are refused from the save, as they are at the first two
-    /// levels, and the list does not report them. <b>A list laid out as it was before the fixes
+    /// a loop and a chain that is too deep are refused from the save, as a fault is at the first
+    /// two levels (a loop at the first two levels is drawn, as before, and two levels hold no chain
+    /// too deep), and the list does not report them. <b>A list laid out as it was before the fixes
     /// <see cref="ListElement"/> names refuses none of them</b> and draws two levels. The markers,
     /// indents and numbering of every level are on <see cref="ListElement"/>.</para>
     /// <para>In an <see cref="ListStyle.Unordered"/> list a child is marked with U+25E6, the white

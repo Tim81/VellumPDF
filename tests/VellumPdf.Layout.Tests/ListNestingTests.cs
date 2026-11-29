@@ -327,22 +327,282 @@ public sealed class ListNestingTests
 
     // ── Anchors, references and the plan ─────────────────────────────────────
 
+    private static readonly TextStyle LinkToDeep = new() { FontRef = Standard14.Helvetica, FontSize = 9, LinkAnchor = "deep" };
+
     [Fact]
-    public void AnAnchorAndALinkBelowTheSecondLevel_ofAListLaidOutAsItsTwin_areRefusedAfterTheLayout()
+    public void AnAnchorBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedAfterTheLayout_asWithTheSettingOff()
     {
-        foreach (var link in new[] { false, true })
+        string Refusal(bool setting)
         {
-            using var doc = NewDoc();
-            var top = new ListItem("top").AddChild(new ListItem("child").AddChild(new ListItem("deep") { Anchor = "deep" }));
-            doc.Add(Single(top));
-            if (link) doc.Add(new Paragraph("see", new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9, LinkAnchor = "deep" }));
+            using var doc = NewDoc(every: setting);
+            doc.Add(Single(new ListItem("top").AddChild(new ListItem("child").AddChild(new ListItem("deep") { Anchor = "deep" }))));
             doc.Add(new CallerRenderer());
-
-            var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-
-            Assert.Contains("never placed", ex.Message, StringComparison.Ordinal);
-            Assert.Contains("laid out as it was before", ex.Message, StringComparison.Ordinal);
+            return Assert.Throws<InvalidOperationException>(() => Save(doc)).Message;
         }
+
+        var on = Refusal(true);
+
+        Assert.Contains("never placed", on, StringComparison.Ordinal);
+        Assert.Contains("cannot be saved again", on, StringComparison.Ordinal);
+        Assert.Equal(Refusal(false), on);
+    }
+
+    [Fact]
+    public void ALinkToAnAnchorBelowTheSecondLevel_ofAListLaidOutAsItsTwin_isRefusedBeforeTheLayout_asWithTheSettingOff()
+    {
+        string Refusal(bool setting)
+        {
+            using var doc = NewDoc(every: setting);
+            doc.Add(Single(new ListItem("top").AddChild(new ListItem("child").AddChild(new ListItem("deep") { Anchor = "deep" }))));
+            doc.Add(new Paragraph("see", LinkToDeep));
+            doc.Add(new CallerRenderer());
+            var message = Assert.Throws<InvalidOperationException>(() => Save(doc)).Message;
+            Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+            return message;
+        }
+
+        var on = Refusal(true);
+
+        Assert.Contains("Nothing has been laid out", on, StringComparison.Ordinal);
+        Assert.Equal(Refusal(false), on);
+    }
+
+    // What main refuses in the items of a list, it refuses with the setting on in every list, a twin
+    // included, whatever lies before the item in reading order: a loop, a chain past the bound and a
+    // list of more than the items a list draws leave the rest of it as main reads it.
+    public static TheoryData<string, string> PastWhatAListCannotDraw()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var shape in new[] { "loop", "chain", "cap" })
+            foreach (var payload in new[] { "anchor", "both links", "missing link", "reference to nowhere" })
+                data.Add(shape, payload);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(PastWhatAListCannotDraw))]
+    public void WhatMainRefusesPastALoopAChainOrTheCap_isRefusedInATwin_withTheSettingOn(string shape, string payload)
+    {
+        string Outcome(bool setting)
+        {
+            var past = payload switch
+            {
+                "anchor" => new ListItem("past") { Anchor = "a" },
+                "both links" => new ListItem("past", new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9, LinkUri = "https://example.org/", LinkAnchor = "a" }),
+                "missing link" => new ListItem("past", new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9, LinkAnchor = "nowhere" }),
+                _ => new ListItem([new TextRun("see ", Nine), TextRun.PageReference("nowhere", Nine)]),
+            };
+            var holder = new ListItem("holder");
+            switch (shape)
+            {
+                case "loop":
+                    var lp = new ListItem("lp");
+                    lp.AddChild(lp);
+                    holder.AddChild(lp);
+                    break;
+                case "chain":
+                    holder.AddChild(Chain(ListItem.MaxNestingDepth + 2));
+                    break;
+                default:
+                    for (var i = 0; i < ListRenderer.MaxItemsBelowSecondLevel + 1; i++) holder.AddChild(new ListItem("w"));
+                    break;
+            }
+
+            holder.AddChild(past);
+            using var doc = NewDoc(every: setting);
+            doc.Add(Single(new ListItem("top").AddChild(new ListItem("second").AddChild(holder))));
+            doc.Add(new CallerRenderer());
+            var ex = Record.Exception(() => Save(doc));
+            return ex is null ? "saved" : ex.GetType().Name + ": " + ex.Message;
+        }
+
+        var off = Outcome(false);
+
+        Assert.StartsWith("InvalidOperationException", off, StringComparison.Ordinal);
+        Assert.Equal(off, Outcome(true));
+    }
+
+    // ── The twin is decided before anything below the second level is refused ───
+
+    private static ListItem Fault(string kind) => kind switch
+    {
+        "nan" => new ListItem("nan", new TextStyle { FontRef = Standard14.Helvetica, FontSize = double.NaN }),
+        "colour" => new ListItem("colour", new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9, Color = new ColorRgb(0, 0, double.NaN) }),
+        "null text" => new ListItem(null!),
+        _ => LoopItem(),
+    };
+
+    private static ListItem LoopItem()
+    {
+        var item = new ListItem("loop");
+        item.AddChild(item);
+        return item;
+    }
+
+    private static ListItem BigEntry()
+    {
+        var huge = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 500 };
+        return new ListItem([new TextRun("big", huge)]) { Style = Nine };
+    }
+
+    private static (string Outcome, IReadOnlyList<LayoutDiagnostic> Diagnostics) SaveRenderer(
+        Action<DocumentRenderer> add, double width = 300, double height = 300, int? limit = null)
+    {
+        var pdf = new PdfDocument();
+        var area = new PdfRectangle(0, 0, width, height);
+        var renderer = limit is { } l
+            ? new DocumentRenderer(pdf, area, new EdgeInsets(10)) { DrawNestedListLevels = true, ContinuationLimit = l }
+            : new DocumentRenderer(pdf, area, new EdgeInsets(10)) { DrawNestedListLevels = true };
+        add(renderer);
+        try
+        {
+            using var ms = new MemoryStream();
+            renderer.Render(ms);
+            return ("saved", renderer.Diagnostics);
+        }
+        catch (Exception ex)
+        {
+            return (ex.GetType().Name + ": " + ex.Message, renderer.Diagnostics);
+        }
+    }
+
+    private static ListRenderer ListOf(params ListItem[] tops) =>
+        new(new ListElement(ListStyle.OrderedDecimal, tops) { DefaultStyle = Nine, Indent = 10 });
+
+    private static ListItem Held(params ListItem[] deep)
+    {
+        var child = new ListItem("child");
+        foreach (var d in deep) child.AddChild(d);
+        return new ListItem("parent").AddChild(child);
+    }
+
+    [Theory]
+    [InlineData("nan")]
+    [InlineData("colour")]
+    [InlineData("null text")]
+    [InlineData("loop")]
+    public void AFaultInAnotherTopItem_doesNotStopTheContinuationLimitFromChoosingTheTwin(string kind)
+    {
+        // 400 lines of 12 points on pages of 60 points are about 80 continuations, past the limit of 60.
+        var many = Enumerable.Range(0, 400).Select(i => new ListItem("deep " + i, Nine)).ToArray();
+        foreach (var faultFirst in new[] { true, false })
+        {
+            var (outcome, diagnostics) = SaveRenderer(
+                r =>
+                {
+                    var tops = faultFirst ? new[] { Held(Fault(kind)), Held(many) } : new[] { Held(many), Held(Fault(kind)) };
+                    r.Add(ListOf(tops));
+                },
+                width: 200, height: 80, limit: 60);
+
+            Assert.True(outcome == "saved", $"{kind}, fault first {faultFirst}: {outcome}");
+            Assert.Contains("continuation limit", Assert.Single(diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("nan")]
+    [InlineData("colour")]
+    [InlineData("null text")]
+    [InlineData("loop")]
+    public void AnEntryBelowTheSecondLevelThatFitsNoPage_makesTheListItsTwin_whereverTheFaultSits(string kind)
+    {
+        foreach (var order in new[] { "fault in the first top item", "fault in the last", "one item, fault first", "one item, entry first" })
+        {
+            var (outcome, diagnostics) = SaveRenderer(r =>
+            {
+                var tops = order switch
+                {
+                    "fault in the first top item" => new[] { Held(Fault(kind)), Held(BigEntry()) },
+                    "fault in the last" => new[] { Held(BigEntry()), Held(Fault(kind)) },
+                    "one item, fault first" => new[] { Held(Fault(kind), BigEntry()) },
+                    _ => new[] { Held(BigEntry(), Fault(kind)) },
+                };
+                r.Add(ListOf(tops));
+            });
+
+            Assert.True(outcome == "saved", $"{kind}, {order}: {outcome}");
+            Assert.Contains("fits no page", Assert.Single(diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnEntryBelowTheSecondLevelThatFitsNoPage_makesTheListItsTwin_withNoFaultAtAll()
+    {
+        var (outcome, diagnostics) = SaveRenderer(r => r.Add(ListOf(Held(BigEntry()))));
+
+        Assert.Equal("saved", outcome);
+        Assert.Contains("fits no page", Assert.Single(diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADeepFault_isStillRefused_whenNothingMakesTheListItsTwin()
+    {
+        foreach (var kind in new[] { "nan", "colour", "null text", "loop" })
+        {
+            var (outcome, _) = SaveRenderer(r => r.Add(ListOf(Held(Fault(kind)), Held(new ListItem("fine", Nine)))));
+
+            Assert.StartsWith(kind == "null text" ? "ArgumentNullException" : "InvalidOperationException", outcome, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void WhatTheLimitDecidesWithTheLayerOnItsOwn_isReportedWithItsReason()
+    {
+        var many = Enumerable.Range(0, 400).Select(i => new ListItem("deep " + i, Nine)).ToArray();
+
+        var (outcome, diagnostics) = SaveRenderer(r => r.Add(ListOf(Held(many))), width: 200, height: 80, limit: 60);
+
+        Assert.Equal("saved", outcome);
+        Assert.Contains("continuation limit chose", Assert.Single(diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReasonOfATwin_tellsAHeldListFromADocumentThatHoldsARenderer()
+    {
+        using var held = NewDoc();
+        held.Add(new Holder(new ListRenderer(Single(Chain(4))), withArea: true, plainContext: false));
+        Save(held);
+        using var wide = NewDoc();
+        wide.Add(Single(Chain(4)));
+        wide.Add(new CallerRenderer());
+        Save(wide);
+
+        Assert.Contains("lays the list out", Assert.Single(Of(held, LayoutDiagnosticCode.NestedListLevelsNotDrawn)).Message, StringComparison.Ordinal);
+        Assert.Contains("the document holds a renderer of yours", Assert.Single(Of(wide, LayoutDiagnosticCode.NestedListLevelsNotDrawn)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADeepEntryBeforeAnEntryNoPageHolds_doesNotMoveWhichEntryTheTwinReports()
+    {
+        for (var deep = 1; deep <= 5; deep++)
+        {
+            var tail = new ListItem("t0");
+            for (var i = 0; i < deep; i++) tail.AddChild(new ListItem("d" + i).AddChild("x" + i));
+            using var doc = NewDoc(width: 400, height: 200);
+            doc.Add(new ListElement(ListStyle.OrderedDecimal, [tail, BigEntry()]) { DefaultStyle = Nine, Indent = Indent });
+
+            Save(doc);
+
+            Assert.Equal(1, Assert.Single(Of(doc, LayoutDiagnosticCode.ListEntryPartDropped)).Count);
+        }
+    }
+
+    [Fact]
+    public void AnAnchoredItemAListDrawsTwiceAtTheDepthBound_isRefusedBeforeTheLayout()
+    {
+        // The shared item is at level 100, the last a list draws: both paths to it are counted.
+        var shared = new ListItem("shared") { Anchor = "g" };
+        ListItem tail = shared;
+        for (var level = ListItem.MaxNestingDepth - 1; level >= 3; level--) tail = new ListItem("c" + level).AddChild(tail);
+        var top = new ListItem("top").AddChild(new ListItem("m1").AddChild(tail)).AddChild(new ListItem("m2").AddChild(tail));
+        using var doc = NewDoc();
+        doc.Add(Single(top));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("held by two elements", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
     }
 
     // A page reference in an item below the second level prints a label, and the width of the label

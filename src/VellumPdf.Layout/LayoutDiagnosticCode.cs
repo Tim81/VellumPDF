@@ -291,7 +291,8 @@ public enum LayoutDiagnosticCode
     /// unless the document sets <see cref="Document.DrawNestedListLevels"/> and lays the list out
     /// with the new layout, and this reports each second-level item that holds children, in one
     /// report for the list. The save looks one level below the second for it and no deeper, so it
-    /// does not read a loop or a deep chain, and the list refuses nothing there. A list laid out as
+    /// does not read a loop or a deep chain, and the list refuses nothing there; the checks of
+    /// anchors and links read every item as they always did. A list laid out as
     /// its twin reports it with the setting on too, and the message names why the document chose
     /// that layout where it knows. It is reported only for a list the document draws from its first
     /// item. Strict mode refuses it. A list laid out with every level does not report it: its items

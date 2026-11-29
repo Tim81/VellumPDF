@@ -553,6 +553,14 @@ public sealed partial class DocumentRenderer
             listRun.References = references;
         }
 
+        // Which lists lay out as their twin, so far as the elements alone say, is known here,
+        // before
+        // anything is laid out. Two refusals that only a list drawn with every level makes wait for
+        // it, so the document stays saveable: a link to an anchor below the second level in a list
+        // that is its twin, and an anchor that a list draws twice.
+        ScanLists(listRun);
+        _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
+
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
         HasStartedLayout = true;
 
@@ -565,8 +573,6 @@ public sealed partial class DocumentRenderer
         // Reports are collected only when something reads them: a dependent resolves against them
         // and the guard compares the drawing pass with them. Tests set RecordPlacements.
         _collect = dependents is not null || RecordPlacements || _navigation.HasAnchors || _navigation.HasBreakLabels;
-
-        ScanLists(listRun);
 
         int totalPages;
         if (dependents is not null)
@@ -1697,6 +1703,13 @@ public sealed partial class DocumentRenderer
             ? ContinuationMode.Twin
             : DecideContinuation(renderer, session, retry ? continuations + 1 : continuations, keepTogether, lineCounts, retry);
         session.Mode = mode;
+
+        // What a list drawn with every level refuses below its second level is raised only now,
+        // when the document has decided, from the report of the list and the continuation limit,
+        // that it is not laid out as its twin.
+        if (mode != ContinuationMode.Twin && session.Reporter is IDeferredRefusal { Refusal: { } refusal })
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(refusal).Throw();
+
         if (mode != ContinuationMode.Twin) return (result, renderer);
 
         session.TwinChosen = true;

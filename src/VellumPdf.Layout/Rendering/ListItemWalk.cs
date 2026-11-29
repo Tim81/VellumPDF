@@ -48,7 +48,7 @@ internal sealed class ListItemWalk
     /// <summary>The items at level 3 and below the caller accepted.</summary>
     internal int Drawn { get; private set; }
 
-    /// <summary>What stopped the walk, or null.</summary>
+    /// <summary>The first thing the walk had to leave out, or null.</summary>
     internal string? Refusal { get; private set; }
 
     /// <summary>
@@ -60,14 +60,13 @@ internal sealed class ListItemWalk
     {
         _frames.Clear();
         _path.Clear();
-        Refusal = null;
         if (top.Children is not null) Enter(top, topStyle, firstLevel);
     }
 
-    /// <summary>Yields the next item, or false at the end or once the walk is refused.</summary>
+    /// <summary>Yields the next item, or false at the end.</summary>
     internal bool Next(out Node node)
     {
-        while (Refusal is null && _frames.Count > 0)
+        while (_frames.Count > 0)
         {
             var frame = _frames.Peek();
             if (frame.Next >= frame.Children.Count)
@@ -84,22 +83,22 @@ internal sealed class ListItemWalk
 
             if (level >= 3 && _path.ContainsKey(child))
             {
-                Refusal = Describe(child, level, "is its own ancestor, so the list has no last level");
-                break;
+                Refuse(child, level, "is its own ancestor, so the list has no last level");
+                continue;
             }
 
             if (level > ListItem.MaxNestingDepth)
             {
-                Refusal = Describe(
-                    child, level, "is below the " + ListItem.MaxNestingDepth + " levels a list draws");
-                break;
+                Refuse(child, level, "is below the " + ListItem.MaxNestingDepth + " levels a list draws");
+                continue;
             }
 
             if (level >= 3 && Drawn >= MaxItemsBelowSecondLevel)
             {
-                Refusal = Describe(
-                    child, level, "is past the " + MaxItemsBelowSecondLevel + " items a list draws below its second level");
-                break;
+                Refuse(
+                    child, level,
+                    "is past the " + MaxItemsBelowSecondLevel + " items a list draws below its second level");
+                continue;
             }
 
             node = new Node(child, level, seq, style);
@@ -123,6 +122,11 @@ internal sealed class ListItemWalk
     {
         if (Refusal is not null) throw new InvalidOperationException(Refusal);
     }
+
+    // The first thing a list cannot draw is kept, the item is left out with what is under it, and
+    // the walk goes on, so what a caller decides from the rest of the list does not depend on where
+    // the first refusal sits.
+    private void Refuse(ListItem item, int level, string why) => Refusal ??= Describe(item, level, why);
 
     private static string Describe(ListItem item, int level, string why)
     {
