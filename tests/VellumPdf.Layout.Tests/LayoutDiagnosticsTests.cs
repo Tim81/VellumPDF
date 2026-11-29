@@ -297,14 +297,14 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        Assert.Equal(2, doc.Diagnostics.Count);
-        var text = doc.Diagnostics[0];
+        Assert.Equal(2, Reported(doc).Count);
+        var text = Reported(doc)[0];
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, text.Code);
         Assert.Equal(2, text.Count);
         Assert.Equal(
             "Error NullGrandchildText List[0] page 1: A list item below the second level has a null text and is not drawn.",
             text.ToString());
-        var nullChild = doc.Diagnostics[1];
+        var nullChild = Reported(doc)[1];
         Assert.Equal(LayoutDiagnosticCode.NullGrandchild, nullChild.Code);
         Assert.Equal(1, nullChild.Count);
         Assert.Equal(
@@ -344,7 +344,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchild, item.Code);
         Assert.Equal(1, item.Count);
     }
@@ -362,7 +362,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(ms);
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         var text = System.Text.Encoding.Latin1.GetString(ms.ToArray());
@@ -384,7 +384,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
     }
@@ -404,7 +404,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
     }
@@ -418,6 +418,14 @@ public sealed class LayoutDiagnosticsTests
         return new ListElement(ListStyle.Unordered, [top]);
     }
 
+    // What the document reports about the items below the second level other than that they are not
+    // drawn, which is the setting's own report (NestedListLevelsNotDrawn) and is pinned elsewhere.
+    private static IReadOnlyList<LayoutDiagnostic> Reported(Document doc) =>
+        doc.Diagnostics.Where(d => d.Code != LayoutDiagnosticCode.NestedListLevelsNotDrawn).ToList();
+
+    private static IReadOnlyList<LayoutDiagnostic> ReportedBy(DocumentRenderer renderer) =>
+        renderer.Diagnostics.Where(d => d.Code != LayoutDiagnosticCode.NestedListLevelsNotDrawn).ToList();
+
     [Fact]
     public void ANestedBulletMarkerInAStandard14Font_isNotReported_andDoesNotTripStrict()
     {
@@ -426,9 +434,9 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
+        // The marker is the en dash, which the font encodes, so nothing is recorded.
         Assert.Empty(doc.Diagnostics);
-        // The older list still records the substitution, as before.
-        Assert.Equal(new System.Text.Rune(0x25E6), Assert.Single(doc.TextEncodingWarnings).Character);
+        Assert.Empty(doc.TextEncodingWarnings);
     }
 
     [Fact]
@@ -443,7 +451,7 @@ public sealed class LayoutDiagnosticsTests
         Assert.Equal(LayoutDiagnosticCode.UnencodableCharacter, item.Code);
         Assert.Equal(StarMessage, item.Message);
         Assert.Equal(1, item.Count);
-        Assert.Equal(2, doc.TextEncodingWarnings.Count);
+        Assert.Single(doc.TextEncodingWarnings);
     }
 
     // ── Where each kind of item is attributed ────────────────────────────────
@@ -968,7 +976,7 @@ public sealed class LayoutDiagnosticsTests
 
         // Work is the distinct items, whatever number of lists or second-level items reach them.
         Assert.Equal(distinct, renderer.ListWalk.NodesVisited);
-        var item = Assert.Single(renderer.Diagnostics);
+        var item = Assert.Single(ReportedBy(renderer));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         Assert.Equal(0, item.ElementIndex);
@@ -987,7 +995,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         Assert.Equal(0, item.ElementIndex);
@@ -1014,8 +1022,8 @@ public sealed class LayoutDiagnosticsTests
 
         Assert.Equal(
             [LayoutDiagnosticCode.NullGrandchildText, LayoutDiagnosticCode.NullGrandchild],
-            doc.Diagnostics.Select(i => i.Code));
-        Assert.All(doc.Diagnostics, i =>
+            Reported(doc).Select(i => i.Code));
+        Assert.All(Reported(doc), i =>
         {
             Assert.Equal(1, i.Count);
             Assert.Equal(0, i.ElementIndex);
@@ -1053,7 +1061,7 @@ public sealed class LayoutDiagnosticsTests
 
         doc.Save(new MemoryStream());
 
-        var item = Assert.Single(doc.Diagnostics);
+        var item = Assert.Single(Reported(doc));
         Assert.Equal(LayoutDiagnosticCode.NullGrandchildText, item.Code);
         Assert.Equal(1, item.Count);
         Assert.Equal(1, item.ElementIndex);

@@ -42,6 +42,11 @@ internal sealed class NavigationPlan
     private PdfConformance _claim;
     private PdfDocument? _pdf;
     private HashSet<TextStyle>? _chainChecked;
+    // True when the document draws every level of a list (Document.DrawNestedListLevels), so an
+    // anchor on an item below the second level has an element that draws it. A list laid out as its
+    // twin draws two levels still, and its anchor is refused after the layout, as it is with the
+    // setting off.
+    private bool _deepDrawn;
 
     /// <summary>The page references the walk found, or null when the elements hold none.</summary>
     internal PageReferenceTable? References { get; private set; }
@@ -58,7 +63,7 @@ internal sealed class NavigationPlan
     /// anchor two elements hold, and for a labelled break no element follows.
     /// </summary>
     internal static NavigationPlan Build(IReadOnlyList<IRenderer> renderers) =>
-        Build(renderers, PdfConformance.None, null, null, null);
+        Build(renderers, PdfConformance.None, null, null, false, null);
 
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
@@ -69,9 +74,12 @@ internal sealed class NavigationPlan
     /// </summary>
     internal static NavigationPlan Build(
         IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer,
-        PdfDocument? pdf = null)
+        bool deepDrawn = false, PdfDocument? pdf = null)
     {
-        var plan = new NavigationPlan { _underUa = conformance == PdfConformance.PdfUA1, _claim = conformance, _pdf = pdf };
+        var plan = new NavigationPlan
+        {
+            _underUa = conformance == PdfConformance.PdfUA1, _deepDrawn = deepDrawn, _claim = conformance, _pdf = pdf,
+        };
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
 
@@ -162,7 +170,7 @@ internal sealed class NavigationPlan
     internal static int StylesRead;
 
     private void NoteRuns(
-        IReadOnlyList<TextRun>? runs, ElementSite site, FallbackTextRule rule, bool chain = true)
+        IReadOnlyList<TextRun>? runs, ElementSite site, FallbackTextRule rule, bool chain = true, bool links = true)
     {
         if (runs is null) return;
         for (var i = 0; i < runs.Count; i++)
@@ -170,8 +178,11 @@ internal sealed class NavigationPlan
             StylesRead++;
             var run = runs[i];
             if (run is null || run.Style is null) continue;
-            if (run.IsReference) NoteReference(run, site);
-            else NoteStyle(run.Style, site);
+            if (links)
+            {
+                if (run.IsReference) NoteReference(run, site);
+                else NoteStyle(run.Style, site);
+            }
 
             // A page reference's label is not known yet; its style is checked, its text is
             // checked as it is drawn.
@@ -249,22 +260,29 @@ internal sealed class NavigationPlan
     // The style of an item is checked whatever its text. An item with a null text has no runs, and
     // is refused where its text is read, with its own exception.
     //
-    // The fallback-chain checks read the first two levels only, the ones that are drawn: a
-    // style no item draws in would be refused for nothing, and a graph below them can be cyclic.
-    // They read the text and the marker only for an item whose resolved style holds a chain, so
-    // an item without one costs a style read.
-    private void NoteItem(ListItem item, ElementSite site, TextStyle? inherited, ListElement? list, int ordinal, bool nested)
+    // The fallback-chain checks read the levels the list draws: the first two, and every level when
+    // the document draws them all. A style no item draws in would be refused for nothing, so the
+    // items below are read for their links only. They read the text and the marker only for an
+    // item whose resolved style holds a chain, so an item without one costs a style read.
+    private void NoteItem(ListItem item, ElementSite site, TextStyle? inherited, ListElement? list, int level, int ordinal)
     {
         NoteStyle(item.Style, site);
         if (item.HasNullText) return;
         NoteRuns(item.OwnRuns, site, FallbackTextRule.Paragraph, chain: list is not null);
-        if (list is null) return;
+        if (list is not null) NoteItemChain(item, site, inherited, list, level, ordinal);
+    }
 
+    // The text and the marker of an item the list draws, in the style it resolves to. The runs of an
+    // item built from runs carry their own styles, read with the runs.
+    private void NoteItemChain(ListItem item, ElementSite site, TextStyle? inherited, ListElement list, int level, int ordinal)
+    {
         var resolved = item.Style ?? inherited ?? TextStyle.Default;
         if (!resolved.HasChain) return;
         if (item.OwnRuns is null)
             NoteChain(resolved, item.Text, FallbackTextRule.Paragraph, site.ToString());
-        var marker = nested && list.Style == ListStyle.Unordered ? "◦" : list.FormatMarker(ordinal);
+        var marker = level > 1 && list.Style == ListStyle.Unordered
+            ? ListRenderer.UnorderedMarker(level, resolved)
+            : list.FormatMarker(ordinal);
         NoteChain(resolved, marker, FallbackTextRule.Paragraph, $"{site}, marker");
     }
 
@@ -280,13 +298,70 @@ internal sealed class NavigationPlan
                     $"{site} links to the anchor \"{name}\", but no element holds an anchor of that name. " +
                     "Nothing has been laid out, so the document can be saved once the name is fixed or an element " +
                     "is given that Anchor.");
-            if (_anchors[found].Site.Deeper)
+            if (_anchors[found].Site.Deeper && !_deepDrawn)
                 throw new InvalidOperationException(
                     $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
                     "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
                     "the document can be saved once the anchor is on an item of the first two levels.");
         }
     }
+
+    /// <summary>
+    /// With every level drawn, refuses before any layout what only a list drawn that way refuses,
+    /// once it is known whether the document lays every list out as its twin
+    /// (<paramref name="listsAsTwin"/>). In a twin a link to an anchor on an item below the second
+    /// level is refused as it is with the setting off, with the same message. Otherwise an anchor
+    /// that a list draws twice is refused as an anchor held by two elements is. The check comes
+    /// after the walk of the elements, which reads every item as it always did and is never
+    /// stopped by it.
+    /// </summary>
+    internal void RefuseDeepAnchors(IReadOnlyList<IRenderer> renderers, bool listsAsTwin)
+    {
+        if (!_deepDrawn) return;
+
+        if (listsAsTwin)
+        {
+            if (_uses is null) return;
+            foreach (var (name, site) in _uses)
+            {
+                if (_byName is not null && _byName.TryGetValue(name, out var found) && _anchors[found].Site.Deeper)
+                    throw DeepLink(name, site, found);
+            }
+
+            return;
+        }
+
+        // The paths to an item are counted up to the most a list draws; what is past that, or a
+        // loop, is left to the layout, which refuses it.
+        var seen = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
+        for (var index = 0; index < renderers.Count; index++)
+        {
+            if (renderers[index] is not ListRenderer list) continue;
+            var walk = new ListItemWalk();
+            var items = list.Element.Items;
+            for (var item = 0; item < items.Count; item++)
+            {
+                if (items[item].Children is not { } children) continue;
+                for (var child = 0; child < children.Count; child++)
+                {
+                    if (children[child].Children is null) continue;
+                    walk.Begin(children[child], TextStyle.Default, 3);
+                    while (walk.Next(out var below))
+                    {
+                        // The first occurrence was added by the walk of the elements.
+                        if (below.Item.Anchor is not null && !seen.Add(below.Item) && _byName is not null)
+                            Add(below.Item.Anchor, LayoutElementKind.List, index, item, child, deeper: true);
+                        walk.Accept(below);
+                    }
+                }
+            }
+        }
+    }
+
+    private InvalidOperationException DeepLink(string name, ElementSite site, int found) => new(
+        $"{site} links to the anchor \"{name}\", which sits on {_anchors[found].Site}, an item the layout " +
+        "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
+        "the document can be saved once the anchor is on an item of the first two levels.");
 
     private void WalkList(ListElement list, int index, ref HashSet<ListItem>? deep)
     {
@@ -296,11 +371,12 @@ internal sealed class NavigationPlan
         if (list.DefaultStyle is { HasChain: true })
             NoteChain(list.DefaultStyle, null, FallbackTextRule.Paragraph, $"List {index}, the list's default style");
         var listStyle = list.DefaultStyle ?? TextStyle.Default;
+
         for (var item = 0; item < items.Count; item++)
         {
             var top = items[item];
             Add(top.Anchor, LayoutElementKind.List, index, item);
-            NoteItem(top, new ElementSite(LayoutElementKind.List, index, item), listStyle, list, item + 1, nested: false);
+            NoteItem(top, new ElementSite(LayoutElementKind.List, index, item), listStyle, list, 1, item + 1);
             if (top.Children is not { } children) continue;
 
             var itemStyle = top.Style ?? listStyle;
@@ -308,8 +384,14 @@ internal sealed class NavigationPlan
             {
                 var second = children[child];
                 Add(second.Anchor, LayoutElementKind.List, index, item, child);
-                NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child), itemStyle, list, child + 1, nested: true);
+                NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child), itemStyle, list, 2, child + 1);
                 if (second.Children is null) continue;
+
+                // With every level drawn, the items below the second are laid out and drawn, so
+                // their text and markers are checked like those of the first two levels. The same
+                // walk the layout reads yields them with the style each inherits and the level
+                // that picks the marker.
+                if (_deepDrawn) NoteDrawnLevels(list, index, item, child, second, second.Style ?? itemStyle);
 
                 // Below the second level nothing is drawn, so these items matter only for the
                 // anchors they hold and the styles they set, which are read like any other. The
@@ -323,12 +405,30 @@ internal sealed class NavigationPlan
                 {
                     var below = pending.Pop();
                     Add(below.Anchor, LayoutElementKind.List, index, item, child, deeper: true);
-                    NoteItem(below, new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true), null, null, 0, nested: true);
+                    NoteItem(below, new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true), null, null, 0, 0);
                     if (below.Children is null) continue;
                     foreach (var next in below.Children)
                         if (deep.Add(next)) pending.Push(next);
                 }
             }
+        }
+    }
+
+    private ListItemWalk? _levels;
+
+    private void NoteDrawnLevels(ListElement list, int index, int item, int child, ListItem second, TextStyle secondStyle)
+    {
+        _levels ??= new ListItemWalk();
+        _levels.Begin(second, secondStyle, firstLevel: 3);
+        while (_levels.Next(out var node))
+        {
+            // The walk records what a list cannot draw and the layout refuses it; this one only
+            // reads what is there.
+            if (node.Item.HasNullText) continue;
+            var site = new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true);
+            NoteRuns(node.Item.OwnRuns, site, FallbackTextRule.Paragraph, links: false);
+            NoteItemChain(node.Item, site, node.Style, list, node.Level, node.Seq);
+            _levels.Accept(node);
         }
     }
 

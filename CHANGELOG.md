@@ -37,6 +37,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Not covered:** a combining mark whose base comes from another font is placed for that base;
     the list takes embedded fonts only, because a Standard 14 font cannot be embedded; the fonts'
     embedding permissions are not read.
+- **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
+  draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
+  that the document lays out with the new layout draws every level of `ListItem.Children` to
+  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list (a list
+  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
+  marks each level with its own style and restarts at 1 under each parent. An unordered list
+  cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
+  level n starts n - 1 indents in and its text n indents in, or at the marker's right edge when
+  that is further, and the gutter rules of `ListElement.Indent` apply at each level. Every
+  decision such a list takes sees every level: its size, which entries fit a page, anchors and
+  pagination. The setting travels on the new
+  `LayoutContext.DrawNestedListLevels`, which `WithArea` copies. A list renderer keeps the value
+  it was first laid out with and refuses the other.
+  - **What the setting refuses, in a list laid out with the new layout.** `AddChild` still throws
+    nothing. The save is refused with `InvalidOperationException` naming the item and its level
+    for an item that is its own ancestor, a chain below level 100, and more than 100,000 items
+    below the second level of one list. An item below the second level with a null text or a null
+    child, a size or colour that is not finite, an unpaired surrogate in an embedded font, or a
+    position that is not finite is refused with the exception it gets at the first two levels, and
+    so is a second-level item given a null child. An anchor held by an item the list draws twice is
+    refused as one held by two elements is; `ListItem.Anchor` says when. A page reference below
+    the second level prints a label that can move its target, and a pagination that then does
+    not settle is refused as it is at the first level; with the setting off the same document
+    saves.
+  - **A list laid out as its twin** (a list a renderer of yours holds; one that holds an entry no
+    page holds, at any level; one whose layout with every level would take it past the
+    continuation limit; and every list of a document that holds a renderer of yours, an entry in a
+    font it cannot draw, or an element near the continuation limit) draws two levels with the
+    setting on or off, refuses nothing below them, and looks one level below the second for
+    second-level items that hold children. `ListItem.Anchor` says which anchor and link checks
+    apply to it, and when.
+  - **Reported with the setting off, and by a twin with it on:** those items are reported once as
+    the new `NestedListLevelsNotDrawn` (209), counted per second-level item, which strict mode
+    refuses; with the setting on the message names why the list was laid out as before. A loop or
+    a deep chain is not read. When an anchor on an item below the second level, or a link to it, is
+    refused is stated once on `ListItem.Anchor`: it depends on what the check needs and on whether
+    the document knows before the layout that the list is a twin.
+  - `ListRenderer`'s start item counts every level in a list laid out with the new layout.
+    `docs/layout-guide.md` and the Layout README state the depth.
+  - The setting is off by default; a 3.0 release makes it the default (#771).
+
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
   2.3 does. With it set, such a word is cut after the last `/`, `\` or `-` that leaves the line no
@@ -838,6 +879,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
+  white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
+  recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
+  characters that the item's font encodes: the white bullet gives way to the en dash and the black
+  small square to the bullet, and a character that no stand-in encodes keeps the level's own. An
+  embedded font is asked for a glyph, so one that has the white bullet draws it as before.
+  Symbol and ZapfDingbats keep `?` and its warning: `PdfCanvas.ShowText` writes every Standard 14
+  font through WinAnsiEncoding, and these two read the byte through their built-in encodings
+  (ISO 32000-2, Tables D.5 and D.6), where the WinAnsi bytes of the bullet and the en dash are not
+  defined, so no marker is one they draw as itself. **Deliberate output change:** a document with
+  an item nested under an unordered list writes the en dash (0x96) where it wrote `?` (0x3F) in
+  one of the twelve other Standard 14 fonts, and in an embedded font that has no glyph for U+25E6
+  it writes the en dash where it wrote .notdef. A position moves only where the text of the
+  nested item follows the marker: the gutter is the larger of two indents and the indent plus the
+  marker's width, so when the indent is smaller than the wider of the two markers, and the two
+  differ in width (Helvetica-Bold at 9 pt and an indent of 5 points is one such case), the text
+  of the item starts at the other marker's right edge. A list whose font has the white bullet,
+  Symbol and ZapfDingbats, and every ordered list, keep their bytes. This is the only change to a
+  document that leaves `Document.DrawNestedListLevels` off, besides the report above.
 
 - **A text with U+FEFF no longer gets a ToUnicode value that PDF/A-2u, PDF/A-2a and PDF/UA-1
   forbid (#752).** ISO 19005-2, 6.2.11.7.2, and ISO 14289-1, 7.21.7, allow no ToUnicode value of

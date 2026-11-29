@@ -410,7 +410,7 @@ public sealed class BandZonesCutTests
         Assert.Contains("17 0 0 17 20 260 cm", PageContents(Save(above))[0], StringComparison.Ordinal);
     }
 
-    // ── Review r735-2 ────────────────────────────────────────────────────────
+    // ── Zone-width overflow ──────────────────────────────────────────────────
 
     [Fact]
     public void ZonesThatTogetherResolveToMoreThanIntMaxValue_areRefused_namingTheBand()

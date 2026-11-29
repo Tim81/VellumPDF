@@ -7,7 +7,7 @@ namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
 /// Under <see cref="GifLoadOptions.PlaceOnLogicalScreen"/> the loader refuses a file that breaks a
-/// GIF89a rule the default path accepts (rule R4: a new member refuses non-compliant input from
+/// GIF89a rule the default path accepts (a new member refuses non-compliant input from
 /// the first release). Every case here pairs the refusal with the default load of the same bytes
 /// succeeding, because the default must stay what 2.3.3 returned, and each refusal is a separate
 /// check in the loader with its own mutation.

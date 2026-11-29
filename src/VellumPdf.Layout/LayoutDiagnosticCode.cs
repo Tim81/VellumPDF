@@ -150,8 +150,10 @@ public enum LayoutDiagnosticCode
     /// reach it.
     /// </summary>
     /// <remarks>
-    /// Items below the second level are not laid out or drawn, so this saves. Strict mode refuses
-    /// it. Only a list the document draws from its first item takes part. A
+    /// Items below the second level are not laid out or drawn, so this saves, unless the list is
+    /// laid out with every level (<see cref="Core.LayoutContext.DrawNestedListLevels"/>), which
+    /// refuses
+    /// it. Strict mode refuses it. Only a list the document draws from its first item takes part. A
     /// <see cref="Rendering.ListRenderer"/> you build to start at an item other than the first, or
     /// that a renderer of yours lays out and does not draw, reports nothing and leaves its items
     /// for a list that does. Among the lists that take part, the total does not depend on their
@@ -167,8 +169,10 @@ public enum LayoutDiagnosticCode
     /// <see cref="NullGrandchildText"/>.
     /// </summary>
     /// <remarks>
-    /// Items below the second level are not laid out or drawn, so this saves. Strict mode refuses
-    /// it. Only a list the document draws from its first item takes part. A
+    /// Items below the second level are not laid out or drawn, so this saves, unless the list is
+    /// laid out with every level (<see cref="Core.LayoutContext.DrawNestedListLevels"/>), which
+    /// refuses
+    /// it. Strict mode refuses it. Only a list the document draws from its first item takes part. A
     /// <see cref="Rendering.ListRenderer"/> you build to start at an item other than the first, or
     /// that a renderer of yours lays out and does not draw, reports nothing and leaves its items
     /// for a list that does, as for <see cref="NullGrandchildText"/>.
@@ -280,6 +284,28 @@ public enum LayoutDiagnosticCode
     /// does not fit is not drawn.
     /// </remarks>
     ListEntryPartDropped = 208,
+
+    /// <summary>
+    /// A list holds items below its second level, which are not drawn: because
+    /// <see cref="Document.DrawNestedListLevels"/> is off, or because the list was laid out as it
+    /// was before the fixes <see cref="Elements.ListElement"/> names.
+    /// <see cref="LayoutDiagnostic.Count"/> is the number of second-level items of the list that
+    /// hold children, not the items under them.
+    /// </summary>
+    /// <remarks>
+    /// <b>The items below the second level are missing from the page.</b> A list draws two levels
+    /// unless the document sets <see cref="Document.DrawNestedListLevels"/> and lays the list out
+    /// with the new layout, and this reports each second-level item that holds children, in one
+    /// report for the list. The save looks one level below the second for it and no deeper, so it
+    /// does not read a loop or a deep chain, and the list refuses nothing there; the checks of
+    /// anchors and links read every item as they always did. A list laid out as
+    /// its twin reports it with the setting on too, and the message names why the document chose
+    /// that layout where it knows. It is reported only for a list the document draws from its first
+    /// item. Strict mode refuses it. A list laid out with every level does not report it: its items
+    /// are drawn, or the save is refused. <b>Do not pass</b> an item below the second level
+    /// without turning the setting on, because 3.0 draws every level.
+    /// </remarks>
+    NestedListLevelsNotDrawn = 209,
 
     /// <summary>
     /// A running band's resolved text was cut to fit the content box. It mirrors
