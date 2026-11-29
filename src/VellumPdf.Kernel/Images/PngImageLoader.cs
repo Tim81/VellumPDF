@@ -462,6 +462,11 @@ public static class PngImageLoader
                     //   • sub-byte greyscale (1/2/4-bit): linearly scaled to 0-255 like UnpackSubByte.
                     //   • native 8-bit: the low byte is the exact sample.
                     var raw16 = (int)((transparencyBytes[c * 2] << 8) | transparencyBytes[c * 2 + 1]);
+                    // Below 16 bits only the low bitDepth bits of the word count and a decoder
+                    // masks the rest to 0 (PNG 3rd edition, tRNS). A key written unmasked can fall
+                    // outside 0 to 2^BitsPerComponent - 1, which ISO 32000-2 8.9.6.4 forbids.
+                    if (bitDepth < 16)
+                        raw16 &= (1 << bitDepth) - 1;
                     int maskVal;
                     if (bitsPerComponent == 16)
                         maskVal = raw16;

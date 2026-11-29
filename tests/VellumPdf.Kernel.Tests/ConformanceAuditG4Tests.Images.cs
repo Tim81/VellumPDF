@@ -70,6 +70,10 @@ public sealed partial class ConformanceAuditG4Tests
             new("png-grey-key8", Png(2, 1, 8, 0, [0x10, 0x80], 2, null, [0, 0x10]), 2, 1, "DeviceGray", 8, "FlateDecode", "1080", Mask: [16, 16]),
             new("png-grey-key4", Png(2, 1, 4, 0, [0x5A], 1, null, [0, 5]), 2, 1, "DeviceGray", 8, "FlateDecode", "55AA", Mask: [85, 85]),
             new("png-rgb-key8", Png(2, 1, 8, 2, [255, 0, 0, 0, 255, 0], 6, null, [0, 255, 0, 0, 0, 0]), 2, 1, "DeviceRGB", 8, "FlateDecode", "FF000000FF00", Mask: [255, 255, 0, 0, 0, 0]),
+            // A tRNS word with bits above the depth: the key is the word masked to the depth.
+            new("png-grey-key8-stray-bits", Png(2, 1, 8, 0, [0x10, 0x80], 2, null, [0x01, 0x10]), 2, 1, "DeviceGray", 8, "FlateDecode", "1080", Mask: [16, 16]),
+            new("png-grey-key4-stray-bits", Png(2, 1, 4, 0, [0x5A], 1, null, [0x00, 0x15]), 2, 1, "DeviceGray", 8, "FlateDecode", "55AA", Mask: [85, 85]),
+            new("png-rgb-key8-stray-bits", Png(2, 1, 8, 2, [255, 0, 0, 0, 255, 0], 6, null, [0x01, 0xFF, 0, 0, 0, 0]), 2, 1, "DeviceRGB", 8, "FlateDecode", "FF000000FF00", Mask: [255, 255, 0, 0, 0, 0]),
 
             // JPEG passes through; the frame header decides the colour space.
             new("jpeg-grey", Jpeg(4, 2, 1), 4, 2, "DeviceGray", 8, "DCTDecode"),
@@ -932,36 +936,23 @@ public sealed partial class ConformanceAuditG4Tests
 
     public static TheoryData<string> StrayBitKeyNames() => new() { "grey8", "grey4", "rgb8" };
 
-    private static (Kind Kind, int[] Written, int[] Needed) StrayBitKey(string name) => name switch
+    private static (Kind Kind, int[] Needed) StrayBitKey(string name) => name switch
     {
         // PNG 3rd edition, tRNS: for depths below 16 decoders mask the unused high bits to 0 before using the value.
-        "grey8" => (new Kind("png-key-stray-grey8", Png(2, 1, 8, 0, [0x10, 0x80], 2, null, [0x01, 0x10]), 2, 1, "DeviceGray",
-            8, "FlateDecode", "1080"), [272, 272], [16, 16]),
-        "grey4" => (new Kind("png-key-stray-grey4", Png(2, 1, 4, 0, [0x5A], 1, null, [0x00, 0x15]), 2, 1, "DeviceGray",
-            8, "FlateDecode", "55AA"), [357, 357], [85, 85]),
-        _ => (new Kind("png-key-stray-rgb8", Png(2, 1, 8, 2, [255, 0, 0, 0, 255, 0], 6, null, [0x01, 0xFF, 0, 0, 0, 0]), 2, 1,
-            "DeviceRGB", 8, "FlateDecode", "FF000000FF00"), [511, 511, 0, 0, 0, 0], [255, 255, 0, 0, 0, 0]),
+        "grey8" => (KindTable["png-grey-key8-stray-bits"], [16, 16]),
+        "grey4" => (KindTable["png-grey-key4-stray-bits"], [85, 85]),
+        _ => (KindTable["png-rgb-key8-stray-bits"], [255, 255, 0, 0, 0, 0]),
     };
 
     [Theory]
     [MemberData(nameof(StrayBitKeyNames))]
-    public void Iso32000_1_8_9_6_4_PinsTodayAPngKeyWithBitsAboveTheDepthIsWrittenOutsideTheSampleRange(string name)
-    {
-        var (kind, written, _) = StrayBitKey(name);
-        var image = Written(ImageFile(PdfConformance.PdfA2b, kind));
-        var values = Assert.IsType<PdfArray>(image.Dict.Get(N("Mask"))).Items().Select(v => (int)Num(v)).ToArray();
-        Assert.Equal(written, values);
-        Assert.Contains(values, v => v > 255);
-    }
-
-    [Theory(Skip = "Gap #768: a PNG whose tRNS holds bits above the bit depth (a valid file) is written with a colour key " +
-        "outside 0 to 2^BitsPerComponent - 1, which ISO 32000-1 and -2, 8.9.6.4, forbid; PNG says decoders mask those bits.")]
-    [MemberData(nameof(StrayBitKeyNames))]
     public void Iso32000_1_8_9_6_4_APngKeyWithBitsAboveTheDepthIsMaskedBeforeItIsWritten(string name)
     {
-        var (kind, _, needed) = StrayBitKey(name);
+        var (kind, needed) = StrayBitKey(name);
         var image = Written(ImageFile(PdfConformance.PdfA2b, kind));
-        Assert.Equal(needed, Assert.IsType<PdfArray>(image.Dict.Get(N("Mask"))).Items().Select(v => (int)Num(v)).ToArray());
+        var values = Assert.IsType<PdfArray>(image.Dict.Get(N("Mask"))).Items().Select(v => (int)Num(v)).ToArray();
+        Assert.Equal(needed, values);
+        Assert.All(values, v => Assert.InRange(v, 0, (1 << kind.Bpc!.Value) - 1));
     }
 
     [Fact]

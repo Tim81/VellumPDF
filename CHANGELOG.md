@@ -810,6 +810,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A PNG colour key is masked to the bit depth before it is written (#768).** The PNG
+  specification stores a grey or RGB `tRNS` key as 16-bit words whatever the depth and has a
+  decoder mask the bits above the depth to 0. `PngImageLoader` rescaled the raw word, so a valid
+  PNG whose key held stray high bits was written with a `Mask` entry above
+  2^BitsPerComponent - 1, which ISO 32000-2, 8.9.6.4, forbids, and a reader then painted the pixel
+  the PNG marks transparent. The word is now masked to the depth first. **Deliberate output
+  change:** the `Mask` array of a PNG whose `tRNS` word has bits above the depth (for example grey
+  8-bit with `01 10`, now `[16 16]`); a PNG whose key bits above the depth are zero, a 16-bit PNG
+  and a PNG with no key write the same bytes as before.
+
 - **A text with U+FEFF no longer gets a ToUnicode value that PDF/A-2u, PDF/A-2a and PDF/UA-1
   forbid (#752).** ISO 19005-2, 6.2.11.7.2, and ISO 14289-1, 7.21.7, allow no ToUnicode value of
   U+0000, U+FEFF or U+FFFE, and veraPDF failed rules 6.2.11.7.2-2 and 7.21.7-2 on a Kernel or Layout
