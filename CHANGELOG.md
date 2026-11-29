@@ -810,6 +810,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A JPEG 2000 codestream that sets the Part 2 bit of Rsiz is refused (#770).** ISO 32000-2,
+  7.4.9, limits the data of an image XObject to the JPX baseline set of features, and
+  `JpxImageLoader` never read the `Rsiz` field of the SIZ marker, so a codestream with bit 15 set
+  was wrapped and written. `Load` now throws `InvalidDataException` naming `Rsiz` for such a
+  codestream, bare or inside a JP2 file. ISO/IEC 15444, which defines the baseline set, is not
+  held here, so only that one bit is checked and a codestream that uses another feature outside the
+  set still passes through. **Deliberate new refusal:** a codestream whose `Rsiz` has bit 15 set;
+  every other codestream writes the same bytes as before.
+
 - **A TIFF with associated alpha is written with a black Matte on its soft mask (#764).** TIFF
   6.0 says `ExtraSamples` 1 holds colour samples already multiplied by alpha, which is the
   pre-blending of ISO 32000-2, 11.6.5.2, with a black matte, and a soft-mask image with no

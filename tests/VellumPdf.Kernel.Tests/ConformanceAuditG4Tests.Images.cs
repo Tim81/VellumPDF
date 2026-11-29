@@ -930,24 +930,41 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_2_7_4_9_PinsTodayAPartTwoCodestreamIsPassedThrough()
-    {
-        // Rsiz with the Part 2 bit (0x8000) says the codestream uses extensions outside the baseline set that 7.4.9
-        // limits PDF to. The loader reads no Rsiz, so the codestream is wrapped as it is. Whether the Part 2 bit puts it outside the
-        // baseline set is defined in ISO/IEC 15444-2, which is not held, so this pins the bytes and nothing more.
-        var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-part2", JpxCodestream(16, 16, 3, 7, 0x8000), 16, 16,
-            "DeviceRGB", 8, "JPXDecode")));
-        Assert.Equal("JPXDecode", image.Name("Filter"));
-        var codestream = Jp2Boxes(image.Raw).Single(b => b.Type == "jp2c").Payload;
-        Assert.Equal([0x80, 0x00], codestream[6..8]);
-    }
-
-    [Fact(Skip = "Gap #770: JpxImageLoader reads no Rsiz, so a codestream that uses Part 2 extensions is wrapped and " +
-        "written. ISO 32000-1 and -2, 7.4.9: data used in PDF image XObjects shall be limited to the JPX baseline set of " +
-        "features.")]
     public void Iso32000_2_7_4_9_AJpxCodestreamOutsideTheBaselineFeatureSetIsRefused()
     {
-        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 3, 7, 0x8000)));
+        // Rsiz with the Part 2 bit (0x8000). Whether that bit puts a codestream outside the baseline set is defined in
+        // ISO/IEC 15444, which is not held, so the loader refuses on the bit and on nothing else.
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 3, 7, 0x8000)));
+        Assert.Contains("0x8000", e.Message);
+    }
+
+    [Theory]
+    [InlineData(0x8000)]
+    [InlineData(0x8001)]
+    [InlineData(0xC000)]
+    public void Iso32000_2_7_4_9_APartTwoBitIsRefusedInABareCodestreamAndInTheCodestreamOfAJp2File(int rsiz)
+    {
+        var codestream = JpxCodestream(16, 16, 3, 7, rsiz);
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(codestream));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(codestream, 3, 16)));
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(codestream));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(0x4000)]
+    [InlineData(0x7FFF)]
+    public void Iso32000_2_7_4_9_ARsizWithoutThePartTwoBitIsPassedThroughByteForByte(int rsiz)
+    {
+        var codestream = JpxCodestream(16, 16, 3, 7, rsiz);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-rsiz", codestream, 16, 16, "DeviceRGB", 8,
+            "JPXDecode")));
+        Assert.Equal(codestream, Jp2Boxes(image.Raw).Single(b => b.Type == "jp2c").Payload);
+        var jp2 = Written(ImageFile(PdfConformance.None, new Kind("jp2-rsiz", Jp2File(codestream, 3, 16), 16, 16,
+            "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal(codestream, Jp2Boxes(jp2.Raw).Single(b => b.Type == "jp2c").Payload);
     }
 
     // ── PNG tRNS: only the low bits of a colour key count when the depth is below 16 ─────────────

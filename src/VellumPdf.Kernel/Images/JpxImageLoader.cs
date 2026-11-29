@@ -64,6 +64,10 @@ public static class JpxImageLoader
     private const ushort MarkerSOC = 0xFF4F;
     // JPEG 2000 SIZ marker (image and tile size).
     private const ushort MarkerSIZ = 0xFF51;
+    // Bit 15 of the SIZ marker's Rsiz field, the bit that marks a codestream using capabilities
+    // beyond JPEG 2000 Part 1. ISO/IEC 15444 is not held in this repository, so this bit is the
+    // only part of Rsiz the loader reads; the other Rsiz values are not examined.
+    private const int RsizPart2Bit = 0x8000;
 
     // colr enumColourspace values (ISO 15444-1 Table I.11).
     private const int ColrEnumSRgb = 16;
@@ -79,8 +83,20 @@ public static class JpxImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with <c>/Filter /JPXDecode</c>.</returns>
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
-    /// <see cref="ImageLimits.MaxPixels"/>.
+    /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
+    /// capabilities bit (0x8000) set.
     /// </exception>
+    /// <remarks>
+    /// <b>A codestream that uses JPEG 2000 Part 2 capabilities is refused.</b> The call throws
+    /// <see cref="InvalidDataException"/> naming the <c>Rsiz</c> value when bit 15 of the SIZ marker's
+    /// <c>Rsiz</c> field is set, because ISO 32000-2, 7.4.9, limits the data of an image XObject to the
+    /// JPX baseline set of features. The bit is read
+    /// from a bare codestream and from the <c>jp2c</c> box of a JP2 file whose codestream starts with
+    /// SOC and SIZ. This loader checks only that bit: the text that defines the baseline set is
+    /// ISO/IEC 15444, which is not checked here, so a codestream that sets no Part 2 bit but still uses
+    /// a feature outside the baseline set passes through. <b>Do not pass</b> a codestream you have not
+    /// checked against the baseline set; this loader does not decode it.
+    /// </remarks>
     public static PdfImageXObject Load(byte[] jpx)
         => Load(jpx, ImageLoadOptions.Default);
 
@@ -99,13 +115,18 @@ public static class JpxImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with <c>/Filter /JPXDecode</c>.</returns>
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
-    /// <see cref="ImageLimits.MaxPixels"/>.
+    /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
+    /// capabilities bit (0x8000) set.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// Thrown when <paramref name="options"/> requests <see cref="ImageDecodeMode.DecodeToRaster"/>.
     /// Full JPEG 2000 decode (DWT + EBCOT + MQ arithmetic) is not yet supported; use
     /// <see cref="ImageDecodeMode.Passthrough"/> instead.
     /// </exception>
+    /// <remarks>
+    /// A codestream whose <c>Rsiz</c> has the Part 2 bit set is refused, as for
+    /// <see cref="Load(byte[])"/>, which also says what is and is not checked.
+    /// </remarks>
     public static PdfImageXObject Load(byte[] jpx, ImageLoadOptions options)
     {
         ArgumentNullException.ThrowIfNull(jpx);
@@ -218,6 +239,12 @@ public static class JpxImageLoader
 
         if (jp2cBoxStart < 0)
             throw new InvalidDataException("JP2 file contains no contiguous codestream (jp2c) box.");
+
+        // The dimensions normally come from jp2h, so the codestream's SIZ is not parsed. Read its
+        // Rsiz where SOC and SIZ stand where they must, and leave a codestream that does not
+        // alone: this loader has never examined the codestream behind a usable jp2h.
+        if (TryReadRsiz(data, jp2cPayloadOffset, jp2cPayloadLength, out var jp2cRsiz))
+            RefuseOutsideBaseline(jp2cRsiz);
 
         // If jp2h was missing or did not yield dimensions, parse from the codestream's SIZ.
         if (width == 0 || height == 0)
@@ -470,6 +497,27 @@ public static class JpxImageLoader
         throw new InvalidDataException("JPEG 2000 codestream: SIZ marker not found.");
     }
 
+    private static void RefuseOutsideBaseline(int rsiz)
+    {
+        if ((rsiz & RsizPart2Bit) != 0)
+            throw new InvalidDataException(
+                $"JPEG 2000 codestream: Rsiz 0x{rsiz:X4} has the Part 2 capabilities bit (0x8000) set. " +
+                "A PDF image XObject is limited to the JPX baseline set of features (ISO 32000-2, 7.4.9).");
+    }
+
+    // Reads Rsiz when the codestream at offset is SOC followed at once by a SIZ segment long enough
+    // to hold it; false when it is not, so the caller leaves such a codestream unexamined.
+    private static bool TryReadRsiz(byte[] data, int offset, int length, out int rsiz)
+    {
+        rsiz = 0;
+        // SOC(2) SIZ(2) Lsiz(2) Rsiz(2)
+        if (length < 8 || data[offset] != 0xFF || data[offset + 1] != 0x4F ||
+            data[offset + 2] != 0xFF || data[offset + 3] != 0x51)
+            return false;
+        rsiz = ReadUInt16Be(data, offset + 6);
+        return true;
+    }
+
     /// <summary>
     /// Parses the SIZ marker segment payload at <paramref name="pos"/>
     /// (i.e. <paramref name="pos"/> points to the 2-byte Lsiz length field).
@@ -499,6 +547,8 @@ public static class JpxImageLoader
         // Field offsets relative to pos (the Lsiz field):
         //   +0 Lsiz(2), +2 Rsiz(2), +4 Xsiz(4), +8 Ysiz(4), +12 XOsiz(4), +16 YOsiz(4)
         //   +20 XTsiz(4), +24 YTsiz(4), +28 XTOsiz(4), +32 YTOsiz(4), +36 Csiz(2)
+        RefuseOutsideBaseline(ReadUInt16Be(data, pos + 2));
+
         var xsiz = (int)ReadUInt32Be(data, pos + 4);
         var ysiz = (int)ReadUInt32Be(data, pos + 8);
         var xosiz = (int)ReadUInt32Be(data, pos + 12);
