@@ -154,7 +154,7 @@ public sealed partial class ConformanceAuditG6Tests
             return;
 
         var widget = p.Widgets().Single();
-        Assert.True(widget.Dict!.Has("StructParent"));
+        Assert.True(widget.Dict!.Has("StructParent"), "the widget has no StructParent");
         var objr = Assert.Single(p.Objects, o => o.Dict?.Name("Type") == "OBJR");
         Assert.Equal(widget.Number, Assert.IsType<Scan.PRef>(objr.Dict!["Obj"]).Number);
         var form = Assert.Single(p.Objects, o => o.Dict?.Name("S") == "Form");

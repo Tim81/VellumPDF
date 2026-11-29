@@ -278,26 +278,30 @@ public sealed partial class ConformanceAuditG6Tests
     [Fact(Skip = "Gap #666: a form font size above 3.403e38 and a field value over 32767 bytes are written under a PDF/A claim and fail 6.1.13 (veraPDF 6.1.13-2 and 6.1.13-3).")]
     public void Iso19005_2_6_1_13_AFormFileKeepsEveryRealAndStringWithinTheLimits()
     {
-        foreach (var build in new Action<PdfDocument, PdfPage>[]
+        var failures = new List<string>();
+        foreach (var (label, build) in new (string, Action<PdfDocument, PdfPage>)[]
         {
-            (d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = 1e39 }),
-            (d, page) => d.AddTextField(page, "t", Box(700), new string('a', 40000)),
+            ("font size 1e39", (d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = 1e39 })),
+            ("value of 40000 bytes", (d, page) => d.AddTextField(page, "t", Box(700), new string('a', 40000))),
         })
         {
             var doc = NewDocument(PdfConformance.PdfA2b);
             try
             {
                 build(doc, doc.AddPage());
-                var failed = Failed(PdfConformance.PdfA2b, Save(doc));
-                Assert.DoesNotContain(failed, f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+                failures.AddRange(Failed(PdfConformance.PdfA2b, Save(doc)).Where(f => f.StartsWith("6.1.13", StringComparison.Ordinal)).Select(f => $"{label}: {f}"));
             }
             catch (ArgumentException)
             {
+                // A refusal meets the clause.
             }
             catch (InvalidOperationException)
             {
+                // So does this one.
             }
         }
+
+        Assert.Empty(failures);
     }
 
     // ── ISO 19005-2 6.1.13, ISO 32000-1 7.3.5 (#740): the names a radio group writes ─────────
