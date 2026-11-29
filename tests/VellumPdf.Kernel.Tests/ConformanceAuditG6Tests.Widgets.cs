@@ -365,19 +365,40 @@ public sealed partial class ConformanceAuditG6Tests
         }
     }
 
-    [Fact(Skip = "Gap #782: a value or caption with a C0 control, DEL or a C1 control is written with the byte WinAnsiEncoding draws as nothing or as another character (a bullet for DEL, the euro sign for U+0080), so the appearance differs from /V (ISO 32000-1, 12.7.1: the appearance shall be consistent with the current value).")]
+    [Fact(Skip = "Gap #782: a value or caption with a C0 control, DEL or a C1 control is written with the byte WinAnsiEncoding draws as nothing or as another character (a bullet for DEL, the euro sign for U+0080), so the appearance can read as a different character from /V (ISO 32000-1, 12.7.1: the appearance shall be consistent with the current value). The outcome #782 asks for: the save succeeds, /V holds the character, and the appearance draws it as nothing or as a space.")]
     public void Iso32000_1_12_7_1_TheAppearanceOfAControlCharacterValueIsConsistentWithTheValue()
     {
         var failures = new List<string>();
-        foreach (var c in new[] { '\u0001', '\u0009', '\u001F', '\u007F', '\u0080', '\u0095', '\u009F' })
+        foreach (var c in new[] { '\u0001', '\u0009', '\u001F', '\u007F', '\u0080', '\u0095' })
         {
-            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a" + c + "b"));
-            if (p is null)
-                continue; // a refusal meets the clause
-            var w = p.Widgets().Single().Dict!;
-            var shown = WinAnsiDecode(Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value)));
-            if (shown != Decode(Assert.IsType<Scan.PStr>(w["V"])))
-                failures.Add($"U+{(int)c:X4} drawn as U+{(int)shown[1]:X4}");
+            var value = "a" + c + "b";
+            foreach (var kind in new[] { "text", "choice", "push" })
+            {
+                var p = SaveOrRefusal((d, page) =>
+                {
+                    switch (kind)
+                    {
+                        case "text":
+                            d.AddTextField(page, "t", Box(700), value);
+                            break;
+                        case "choice":
+                            d.AddChoiceField(page, "t", Box(700), ["ok", value], value);
+                            break;
+                        default:
+                            d.AddPushButton(page, "t", Box(700), value);
+                            break;
+                    }
+                });
+                // The issue refuses nothing: the save has to succeed.
+                Assert.NotNull(p);
+                var w = p.Widgets().Single().Dict!;
+                var held = kind == "push" ? w["MK"] is Scan.PDict mk ? mk["CA"] : null : w["V"];
+                Assert.Contains(c, Decode(Assert.IsType<Scan.PStr>(held)));
+                // Annex D.2 gives these codes no glyph, or another character's: a fix draws the character as nothing or as a space.
+                var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
+                if (shown.Any(b => b < 0x20 || b == 0x7F || b is >= 0x80 and <= 0x9F))
+                    failures.Add($"U+{(int)c:X4} in a {kind} is drawn with the byte(s) {Convert.ToHexString(shown.Where(b => b < 0x20 || b == 0x7F || b is >= 0x80 and <= 0x9F).ToArray())}");
+            }
         }
 
         Assert.Empty(failures);
@@ -454,21 +475,32 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(2, Num(tokens[td - 2]));
     }
 
-    [Fact(Skip = "Gap #780: a rectangle given with its corners reversed is written with a BBox of negative width and height and the appearance content at positive coordinates, outside it, so the appearance is clipped away (ISO 32000-1, 7.9.5 allows any two opposite corners; 12.7.3.3 sets the BBox from the rectangle's dimensions; 12.5.5 draws the appearance inside the rectangle).")]
+    [Fact(Skip = "Gap #780: a rectangle given with its corners reversed is written with a BBox of negative width and height and the appearance content at positive coordinates, outside it, so the appearance is clipped away (ISO 32000-1, 7.9.5 allows any two opposite corners; 12.7.3.3 sets the BBox from the rectangle's dimensions; 12.5.5 draws the appearance inside the rectangle). The outcome #780 asks for: the save succeeds and every appearance has the BBox [0 0 200 20].")]
     public void Iso32000_1_12_7_3_3_TheAppearanceOfAFieldWithReversedCornersIsDrawnInsideItsBox()
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", new PdfRectangle(272, 720, 72, 700), "v"));
-        if (p is null)
-            return;
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        PdfRectangle Reversed(double y) => new(272, y + 20, 72, y);
+        doc.AddTextField(page, "text", Reversed(700), "v");
+        doc.AddCheckBox(page, "check", Reversed(660), true);
+        doc.AddChoiceField(page, "choice", Reversed(620), ["x"], "x");
+        doc.AddPushButton(page, "push", Reversed(580), "Go");
+        doc.AddRadioButtonGroup("radio", [new RadioOption(page, Reversed(540), "A"), new RadioOption(page, Reversed(500), "B")], "A");
 
-        var stream = NormalAppearances(p, p.Widgets().Single().Dict!).Single().Value;
-        var box = p.Nums(stream.Dict!["BBox"]);
-        // The box has positive width and height from the origin, and the text is positioned inside it.
-        Assert.Equal([0, 0], box[..2]);
-        Assert.True(box[2] > 0 && box[3] > 0, "the BBox has a negative extent");
-        var tokens = Content(stream);
-        var td = tokens.FindIndex(t => t is Scan.PKeyword { Text: "Td" });
-        Assert.InRange(Num(tokens[td - 2]), 0, box[2]);
+        // The issue refuses nothing: the save has to succeed.
+        var p = Scan.Parse(Save(doc));
+        var failures = new List<string>();
+        foreach (var widget in p.Widgets())
+        {
+            foreach (var stream in NormalAppearances(p, widget.Dict!).Values)
+            {
+                var box = p.Nums(stream.Dict!["BBox"]);
+                if (!box.SequenceEqual(new double[] { 0, 0, 200, 20 }))
+                    failures.Add($"object {stream.Number}: BBox {string.Join(" ", box)}");
+            }
+        }
+
+        Assert.Empty(failures);
     }
 
     [Theory]
@@ -485,17 +517,36 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(size, Assert.Single(FontsSelected(NormalAppearances(p, w).Single().Value)).Size);
     }
 
-    [Fact(Skip = "Gap #781: a form font size of 0 or below is written to the appearance as given, and ISO 32000-2, 9.3.1 (Table 103) says zero-size text marks no pixel and a negative size draws the text mirrored, so the appearance does not show the value (12.7.1).")]
-    public void Iso32000_2_9_3_1_ATextFieldAppearanceShowsTheValueAtAPositiveSize()
+    [Fact(Skip = "Gap #781: a form font size of 0 or below is written to the appearance as given. ISO 32000-2, 9.3.1 (Table 103): zero-size text marks no pixel; 9.4.4: a negative size turns the glyphs through 180 degrees, outside the BBox; so the appearance does not show the value (12.7.1). The outcome #781 asks for: the save succeeds and every appearance of every kind draws at a positive size.")]
+    public void Iso32000_2_9_3_1_AFieldAppearanceShowsTheValueAtAPositiveSize()
     {
+        var failures = new List<string>();
         foreach (var size in new[] { 0.0, -12.0 })
         {
-            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = size }));
-            if (p is null)
-                continue;
-            var stream = NormalAppearances(p, p.Widgets().Single().Dict!).Single().Value;
-            Assert.True(FontsSelected(stream).Single().Size > 0, $"size {size} reaches the Tf operand");
+            var doc = NewDocument(PdfConformance.None);
+            var page = doc.AddPage();
+            var options = new FormFieldOptions { FontSize = size };
+            doc.AddTextField(page, "text", Box(700), "v", options);
+            doc.AddCheckBox(page, "check", Box(660), true, options);
+            doc.AddChoiceField(page, "choice", Box(620), ["x"], "x", true, options);
+            doc.AddPushButton(page, "push", Box(580), "Go", options);
+            doc.AddRadioButtonGroup("radio", [new RadioOption(page, Box(540), "A")], "A", options);
+            // The issue refuses nothing: the save has to succeed.
+            var p = Scan.Parse(Save(doc));
+            foreach (var widget in p.Widgets())
+            {
+                foreach (var stream in NormalAppearances(p, widget.Dict!).Values)
+                {
+                    foreach (var (font, drawn) in FontsSelected(stream))
+                    {
+                        if (drawn <= 0)
+                            failures.Add($"size {size}: object {stream.Number} selects {font} at {drawn}");
+                    }
+                }
+            }
         }
+
+        Assert.Empty(failures);
     }
 
     [Fact]

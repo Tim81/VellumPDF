@@ -108,8 +108,8 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: the key is written, as the boolean false.
         Assert.False(Assert.IsType<bool>(p.AcroForm()["NeedAppearances"]));
-        // Without a claim the file is PDF 2.0, where Table 224 deprecates the key: it is written as false, which PDF/A-2 needs.
-        // Absent would meet both (a "should"), and the row records it.
+        // Without a claim the file is PDF 2.0, where Table 224 deprecates the key, and it is written as false (the #325 row).
+        // PDF/A-2 files are PDF 1.7 and allow false or absent.
         Assert.StartsWith(claim == PdfConformance.None ? "%PDF-2.0" : "%PDF-1.7", p.Header, StringComparison.Ordinal);
 
         // 32000-2 12.7.3: a writer that has not given every visible widget an appearance shall write true. Here every
@@ -403,7 +403,6 @@ public sealed partial class ConformanceAuditG6Tests
     [Fact]
     public void Iso32000_1_12_7_4_2_4_PinsTodayARadioValueThatNamesNoButtonIsWrittenAndNoButtonIsOn()
     {
-        // No skipped test follows: 2.x documents the input as one not to pass and 3.0 refuses it (#783, #484), so the output does not change.
         var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
             "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "Z"));
 
@@ -414,6 +413,20 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("Z", Assert.IsType<Scan.PName>(group["V"]).Text);
         Assert.All(kids, k => Assert.Equal("Off", Assert.IsType<Scan.PName>(k["AS"]).Text));
         Assert.All(kids, k => Assert.DoesNotContain("Z", p.Dict(p.Dict(k["AP"])["N"]).Entries.Select(e => e.Key)));
+    }
+
+    [Fact(Skip = "Gap #783: a radio group whose selected export value names no button is written with V naming a state no button has (ISO 32000-2, 12.7.5.2.4: the value of the V key shall also be the value of the AS key; the no-claim file is PDF 2.0). The outcome #783 asks for: the call is refused, or the parent's V equals the AS of a kid.")]
+    public void Iso32000_1_12_7_4_2_4_ARadioValueNamesTheButtonThatIsOn()
+    {
+        var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
+            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "Z"));
+        if (p is null)
+            return; // the refusal #783 proposes
+
+        var group = p.FieldNamed("rg").Dict!;
+        var v = Assert.IsType<Scan.PName>(group["V"]).Text;
+        var states = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => Assert.IsType<Scan.PName>(p.Get(r.Number).Dict!["AS"]).Text).ToList();
+        Assert.Contains(v, states);
     }
 
     [Fact]
@@ -529,5 +542,14 @@ public sealed partial class ConformanceAuditG6Tests
 
         var p = Scan.Parse(Save(doc));
         Assert.Equal("n", Decode(Assert.IsType<Scan.PStr>(Assert.Single(p.RootFields()).Dict!["T"])));
+    }
+
+    [Fact(Skip = "Gap #325: the no-claim form file is PDF 2.0 and writes /NeedAppearances false, a key ISO 32000-2 deprecates (Table 224, clause 0.3: a deprecated feature should not be written). #325 stops writing the keys 2.0 deprecates under a 2.0 header.")]
+    public void Iso32000_2_12_7_3_NeedAppearancesIsAbsentFromAPdf20File()
+    {
+        var p = Parsed(PdfConformance.None, AllKinds);
+
+        Assert.StartsWith("%PDF-2.0", p.Header, StringComparison.Ordinal);
+        Assert.False(p.AcroForm().Has("NeedAppearances"));
     }
 }
