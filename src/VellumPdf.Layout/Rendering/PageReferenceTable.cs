@@ -13,12 +13,12 @@ namespace VellumPdf.Layout.Rendering;
 /// a message.</summary>
 internal readonly record struct ElementSite(
     LayoutElementKind Kind, int Index, int Item = -1, int Child = -1, int Row = -1, int Cell = -1,
-    bool Deeper = false)
+    bool Deeper = false, string? Range = null)
 {
     public override string ToString()
     {
         var text = Kind is LayoutElementKind.Header or LayoutElementKind.Footer
-            ? Kind.ToString() + " band"
+            ? Kind.ToString() + " band" + (Range is null ? "" : " of " + Range)
             : $"{Kind} {Index.ToString(CultureInfo.InvariantCulture)}";
         if (Item >= 0)
         {

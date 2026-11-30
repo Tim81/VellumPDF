@@ -47,6 +47,31 @@ internal sealed class PageLabelMap
     }
 
     /// <summary>
+    /// The position in <see cref="Ranges"/> of the range the page at <paramref name="pageIndex"/>
+    /// belongs to, or -1 when no range has started by then. A range is an occurrence: one instance
+    /// that starts twice is two entries.
+    /// </summary>
+    internal int IndexAt(int pageIndex)
+    {
+        // The starts are ascending, so the last one at or before the page is found by bisection; a
+        // band asks once per page and a document can hold thousands of ranges.
+        int low = 0, high = _ranges.Count - 1, found = -1;
+        while (low <= high)
+        {
+            var mid = low + (high - low) / 2;
+            if (_ranges[mid].Start <= pageIndex)
+            {
+                found = mid;
+                low = mid + 1;
+            }
+            else
+                high = mid - 1;
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// The label of the page at <paramref name="pageIndex"/>: its range's prefix and numeral, or
     /// the decimal page number when no range has started yet.
     /// </summary>
@@ -56,14 +81,7 @@ internal sealed class PageLabelMap
     /// </exception>
     internal string LabelOf(int pageIndex)
     {
-        var found = -1;
-        for (var i = _ranges.Count - 1; i >= 0; i--)
-        {
-            if (_ranges[i].Start > pageIndex) continue;
-            found = i;
-            break;
-        }
-
+        var found = IndexAt(pageIndex);
         if (found < 0) return ((long)pageIndex + 1).ToString(CultureInfo.InvariantCulture);
 
         var (start, range) = _ranges[found];
