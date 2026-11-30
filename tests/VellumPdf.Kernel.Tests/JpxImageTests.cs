@@ -234,9 +234,11 @@ public sealed class JpxImageTests
     [Fact]
     public void Jp2_Colr_Greyscale17_ReportsDeviceGray()
     {
-        var jp2 = BuildJp2File(width: 4, height: 4, nc: 3, bpc: 8, colrEnum: 17);
+        // Two channels is greyscale plus one opacity channel (ISO 32000-2, 7.4.9), the shape where the colr box,
+        // not the channel-count default of DeviceRGB, has to decide. Three channels beside greyscale is refused.
+        var jp2 = BuildJp2File(width: 4, height: 4, nc: 2, bpc: 8, colrEnum: 17);
         var img = JpxImageLoader.Load(jp2.File);
-        // colr greyscale enum overrides the 3-component default of DeviceRGB.
+        // colr greyscale enum overrides the channel-count default of DeviceRGB.
         Assert.Contains("/DeviceGray", StreamDictText(img));
     }
 
