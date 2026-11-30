@@ -395,11 +395,110 @@ public sealed class RangeBandsTests
         Assert.Throws<ArgumentException>(() => new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand(null!) });
         foreach (var height in new[] { 0.0, -5, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
             Assert.Throws<ArgumentOutOfRangeException>(() => new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = Band("f", height) });
-        Assert.Throws<ArgumentException>(
-            () => new PageLabelRange(PdfPageLabelStyle.Decimal)
-            {
-                Footer = new RunningBand("f", new TextStyle { Font = Standard14.Helvetica, FontSize = double.NaN }) { Height = 20 },
-            });
+    }
+
+    // The setter reads a string band's text and style through the check a zone's runs go through, so
+    // the two refuse the same input with the same exception type. A size or height of 5e-6 is the
+    // smallest the canvas does not write as 0.
+    public static TheoryData<string, TextStyle, string, Type> BandStylesTheSetterRefuses() => new()
+    {
+        { "NaN colour", new TextStyle { Color = new ColorRgb(double.NaN, 0, 0) }, "f", typeof(ArgumentOutOfRangeException) },
+        { "colour above 1", new TextStyle { Color = new ColorRgb(0, 1.5, 0) }, "f", typeof(ArgumentOutOfRangeException) },
+        { "infinite colour", new TextStyle { Color = new ColorRgb(0, 0, double.NegativeInfinity) }, "f", typeof(ArgumentOutOfRangeException) },
+        { "undefined Standard14", new TextStyle { Font = (Standard14)99 }, "f", typeof(ArgumentOutOfRangeException) },
+        { "size 0", new TextStyle { FontSize = 0 }, "f", typeof(ArgumentOutOfRangeException) },
+        { "negative size", new TextStyle { FontSize = -12 }, "f", typeof(ArgumentOutOfRangeException) },
+        { "NaN size", new TextStyle { FontSize = double.NaN }, "f", typeof(ArgumentOutOfRangeException) },
+        { "infinite size", new TextStyle { FontSize = double.PositiveInfinity }, "f", typeof(ArgumentOutOfRangeException) },
+        { "size below 5e-6", new TextStyle { FontSize = 4e-6 }, "f", typeof(ArgumentOutOfRangeException) },
+        { "lone high surrogate", new TextStyle(), "x\uD800y", typeof(ArgumentException) },
+        { "lone low surrogate", new TextStyle(), "x\uDC00", typeof(ArgumentException) },
+    };
+
+    [Theory]
+    [MemberData(nameof(BandStylesTheSetterRefuses))]
+    public void TheSetter_refusesWhatBandZoneRefusesForARun_withTheSameException(
+        string why, TextStyle style, string text, Type expected)
+    {
+        _ = why;
+
+        // The zone's own constructor is the reference.
+        _ = Assert.Throws(expected, () => new BandZone(text, style));
+        var header = Assert.Throws(expected, () => new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand(text, style) { Height = 20 } });
+        var footer = Assert.Throws(expected, () => new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = new RunningBand(text, style) { Height = 20 } });
+        Assert.Equal("Header", ((ArgumentException)header).ParamName);
+        Assert.Equal("Footer", ((ArgumentException)footer).ParamName);
+    }
+
+    [Fact]
+    public void TheSetter_refusesALoneSurrogateInAnEmbeddedFontBand_beforeAnyLayout()
+    {
+        var doc = Doc();
+        var style = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVuPath), FontSize = 12 };
+        var ex = Assert.Throws<ArgumentException>(() => new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("x\uD800y", style) });
+        Assert.Contains("unpaired surrogate", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSetter_acceptsTheSmallestSizeAndHeightTheCanvasWritesAsNonZero_andRefusesATinyHeight()
+    {
+        var edge = new TextStyle { Font = Standard14.Helvetica, FontSize = 5e-6 };
+        _ = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("f", edge) { Height = 5e-6 } };
+        foreach (var height in new[] { 1e-9, 4e-6 })
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = new RunningBand("f", Plain) { Height = height } });
+    }
+
+    [Fact]
+    public void ABandInAFontAnotherDocumentMade_isRefusedAfterTheLayout_naming_theHandle_andTheDocumentCannotBeSavedAgain()
+    {
+        var owner = Doc();
+        var foreign = new TextStyle { FontRef = owner.LoadTrueTypeFont(DejaVuPath), FontSize = 12 };
+        var doc = Doc();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("h", foreign) };
+        doc.Add(Tall("a"));
+
+        // The setter took it: a handle can only be judged against the document that saves it.
+        var ex = Assert.Throws<ArgumentException>(() => Save(doc));
+        Assert.Equal("handle", ex.ParamName);
+        var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AChapterTitleWithALoneSurrogateInAnEmbeddedFontBand_isRefusedAfterTheLayout()
+    {
+        var doc = Doc();
+        var style = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVuPath), FontSize = 12 };
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal)
+        {
+            Header = new RunningBand("{chapter}", style) { ChapterToken = true },
+        };
+        doc.Add(new Heading("x\uD800y", Plain) { Level = 0 });
+        doc.Add(Tall("a"));
+        Assert.Throws<ArgumentException>(() => Save(doc));
+        var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARangeBandOfOnlyWhiteSpaceThatLinksToAUriUnderUa1_isNotRefused_asTheDocumentsBandIsNot()
+    {
+        // The draw writes a link only over text that is not white space.
+        foreach (var onDocument in new[] { true, false })
+        {
+            var doc = Doc();
+            doc.Conformance = PdfConformance.PdfUA1;
+            doc.Language = "en-US";
+            doc.Tagged = true;
+            doc.Info.Title = "t";
+            var font = doc.LoadTrueTypeFont(DejaVuPath);
+            var band = new RunningBand("   ", new TextStyle { LinkUri = "https://example.org/", FontRef = font, FontSize = 12 });
+            if (onDocument) doc.Footer = band;
+            else doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = band };
+            doc.Add(new Paragraph("a", new TextStyle { FontRef = font, FontSize = 12 }));
+            Assert.NotEmpty(Save(doc));
+        }
     }
 
     [Fact]
@@ -450,12 +549,37 @@ public sealed class RangeBandsTests
     public void AZonedRangeBandWhoseLogosDoNotFit_isRefusedBeforeLayout_naming_theRange()
     {
         var logo = LayoutImage.FromBytes(ImageFixtures.Png());
-        var doc = new Document { PageSize = new PdfRectangle(0, 0, 60, 300), Margins = new EdgeInsets(20) };
+        var doc = new Document { PageSize = new PdfRectangle(0, 0, 100, 300), Margins = new EdgeInsets(20) };
         var band = new RunningBand(BandZone.Logo(logo), BandZone.Empty, BandZone.Logo(logo)) { Height = 30 };
         doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = band };
         doc.Add(new Paragraph("a", Mono));
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.StartsWith("The header of the range Document.PageLabel starts", ex.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The logos of the header of the range Document.PageLabel starts do not fit", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("starts's", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AZonedRangeBandsOtherMessages_nameTheRangeWithoutAPossessive()
+    {
+        // A rule 30 wide needs more than the 20 pt height holds.
+        var rule = new RunningBand(new BandZone("a", Plain), BandZone.Empty, BandZone.Empty) { Height = 20, Rule = new BandRule(BandRulePosition.Below, 30) };
+        var doc = Doc();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = rule };
+        doc.Add(Tall("a"));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.StartsWith("The height (20) of the footer of the range Document.PageLabel starts cannot hold its content", ex.Message, StringComparison.Ordinal);
+
+        // A logo wider than the content box.
+        var logo = LayoutImage.FromBytes(ImageFixtures.Png());
+        var narrow = new Document { PageSize = new PdfRectangle(0, 0, 60, 300), Margins = new EdgeInsets(20) };
+        narrow.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal)
+        {
+            Header = new RunningBand(BandZone.Logo(logo), BandZone.Empty, BandZone.Empty) { Height = 30 },
+        };
+        narrow.Add(new Paragraph("a", Mono));
+        var wide = Assert.Throws<InvalidOperationException>(() => Save(narrow));
+        Assert.DoesNotContain("starts's", wide.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The logo of the header of the range Document.PageLabel starts", wide.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -517,7 +641,7 @@ public sealed class RangeBandsTests
     }
 
     [Fact]
-    public void ABandTheDocumentAndARangeShare_isReportedOnce()
+    public void ABandTheDocumentAndARangeShareAsTheSameKind_isReportedOnce_asTheDocumentsOwn()
     {
         var wide = Band(new string('W', 200));
         var doc = Doc();
@@ -529,7 +653,104 @@ public sealed class RangeBandsTests
         Save(doc);
 
         Assert.Single(doc.BandTruncations);
-        Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.BandTruncated);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.BandTruncated);
+
+        // Named as the document's band, not as the range's: the one slot is the document's.
+        Assert.StartsWith("The footer band's text was cut", item.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("range", item.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABandTwoRangesShareAsTheSameKind_isReportedOnce_namedByTheFirstRange()
+    {
+        var wide = Band(new string('W', 200));
+        var doc = Doc();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = wide };
+        doc.Add(Tall("a"));
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { Header = wide } });
+        doc.Add(Tall("b"));
+        Save(doc);
+
+        Assert.Single(doc.BandTruncations);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.BandTruncated);
+        Assert.Contains("the range Document.PageLabel starts", item.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABandUsedAsAHeaderInOnePlaceAndAFooterInAnother_isReportedOnceForEachKind()
+    {
+        var wide = Band(new string('W', 200));
+
+        // The document's footer and a range's header.
+        var one = Doc();
+        one.Footer = wide;
+        one.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = wide };
+        one.Add(Tall("a"));
+        Save(one);
+        Assert.Equal([RunningBandKind.Header, RunningBandKind.Footer], one.BandTruncations.Select(w => w.Band).Order());
+        Assert.Equal(2, one.Diagnostics.Count(d => d.Code == LayoutDiagnosticCode.BandTruncated));
+
+        // One range's header and another range's footer.
+        var two = Doc();
+        two.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = wide };
+        two.Add(Tall("a"));
+        two.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { Footer = wide } });
+        two.Add(Tall("b"));
+        Save(two);
+        Assert.Equal(2, two.BandTruncations.Count);
+        Assert.Equal(2, two.Diagnostics.Count(d => d.Code == LayoutDiagnosticCode.BandTruncated));
+    }
+
+    [Fact]
+    public void TheRangeReports_areInTheOrderTheirRangesFirstAppear_aRangesHeaderBeforeItsFooter()
+    {
+        var wide = new string('W', 200);
+        var doc = Doc();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { NoHeader = true, Footer = Band(wide + "L0F") };
+        doc.Add(Tall("a"));
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { Footer = Band(wide + "L1F") } });
+        doc.Add(Tall("b"));
+        doc.Add(new PageBreak
+        {
+            PageLabel = new PageLabelRange(PdfPageLabelStyle.UpperRoman) { Footer = Band(wide + "L2F"), Header = Band(wide + "L2H") },
+        });
+        doc.Add(Tall("c"));
+        Save(doc);
+
+        var messages = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.BandTruncated).Select(d => d.Message).ToList();
+        Assert.Equal(4, messages.Count);
+        Assert.StartsWith("The footer of the range Document.PageLabel starts", messages[0], StringComparison.Ordinal);
+        Assert.StartsWith("The footer of the range PageBreak 1 starts", messages[1], StringComparison.Ordinal);
+        Assert.StartsWith("The header of the range PageBreak 3 starts", messages[2], StringComparison.Ordinal);
+        Assert.StartsWith("The footer of the range PageBreak 3 starts", messages[3], StringComparison.Ordinal);
+        Assert.Equal(
+            [RunningBandKind.Footer, RunningBandKind.Footer, RunningBandKind.Header, RunningBandKind.Footer],
+            doc.BandTruncations.Select(w => w.Band));
+    }
+
+    [Fact]
+    public void TheDocumentsBandsAreReportedFirst_thenTheRangesBands()
+    {
+        var wide = new string('W', 200);
+        var doc = Doc();
+        doc.Header = Band(wide + "DH");
+        doc.Footer = Band(wide + "DF");
+
+        // The first page is in no range, so the document's bands draw there.
+        doc.Add(Tall("a"));
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = Band(wide + "R1H"), Footer = Band(wide + "R1F") } });
+        doc.Add(Tall("b"));
+        Save(doc);
+
+        Assert.Equal(
+            [RunningBandKind.Header, RunningBandKind.Footer, RunningBandKind.Header, RunningBandKind.Footer],
+            doc.BandTruncations.Select(w => w.Band));
+        var messages = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.BandTruncated).Select(d => d.Message).ToList();
+        Assert.Equal(4, messages.Count);
+        Assert.StartsWith("The header band's text", messages[0], StringComparison.Ordinal);
+        Assert.StartsWith("The footer band's text", messages[1], StringComparison.Ordinal);
+        Assert.StartsWith("The header of the range PageBreak 1 starts", messages[2], StringComparison.Ordinal);
+        Assert.StartsWith("The footer of the range PageBreak 1 starts", messages[3], StringComparison.Ordinal);
     }
 
     [Fact]
