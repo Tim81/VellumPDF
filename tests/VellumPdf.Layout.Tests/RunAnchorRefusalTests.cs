@@ -290,4 +290,28 @@ public sealed class RunAnchorRefusalTests
         // The heading is two lines and one line is left, so it moves whole, and its run with it.
         Assert.Equal(new Dest(1, Top(1)), Where(doc, "h"));
     }
+
+    // ── A line the layout placed and the drawing left out ─────────────────────────────────────
+
+    [Fact]
+    public void ARunOnALineTheDrawingLeavesOutOfAListEntry_isNamedAsNeverPlaced()
+    {
+        var run = Run("word", "gone");
+        var box = new LayoutBox(0, 0, 10, 10);
+        List<(int, ParagraphRenderer.PlacedRunAnchor)> placed =
+        [
+            (0, new ParagraphRenderer.PlacedRunAnchor(run, "kept", 2, box)),
+            (1, new ParagraphRenderer.PlacedRunAnchor(run, "gone", 5, box)),
+        ];
+
+        // Entry 1 was laid out with lines 3 to 6 and drawn with lines 3 to 5: line 5 is gone.
+        Assert.Equal("gone", ListRenderer.FirstNotDrawn(placed, 1, drawn: true, start: 3, end: 5));
+        Assert.Null(ListRenderer.FirstNotDrawn(placed, 1, drawn: true, start: 3, end: 6));
+
+        // An entry drawn without its text keeps none of its runs.
+        Assert.Equal("gone", ListRenderer.FirstNotDrawn(placed, 1, drawn: false, start: 0, end: 0));
+
+        // Another entry's runs are not read.
+        Assert.Null(ListRenderer.FirstNotDrawn(placed, 2, drawn: false, start: 0, end: 0));
+    }
 }
