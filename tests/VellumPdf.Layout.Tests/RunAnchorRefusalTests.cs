@@ -305,6 +305,52 @@ public sealed class RunAnchorRefusalTests
         Assert.DoesNotContain("/Dests", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 
+    // The document places the renderer it was given and reads nothing inside a renderer of yours, so
+    // a table held there reports no run, as a paragraph held there reports none.
+    [Fact]
+    public void ARunInATableARendererOfYoursDraws_isIgnored_withNoDestination()
+    {
+        using var doc = NewPage(width: 220);
+        var table = new TableElement { DefaultCellStyle = C }.SetColumnWidths(150);
+        table.AddRow().AddCell(new Cell([Run("hidden word", "hidden")]));
+        doc.Add(new Hider(new Rendering.Table.TableRenderer(table)));
+
+        var pdf = LinkSupport.Save(doc);
+
+        Assert.Empty(Dests(pdf));
+        Assert.DoesNotContain("/Dests", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+    }
+
+    // The content renderer of a list entry is laid out again by every call, and what it kept from
+    // an earlier call is not what this call placed. An entry whose marker fits and whose text does
+    // not is placed here without its text, so an anchored run on the text has no line, whatever an
+    // earlier, taller area let the same renderer place. A context you build lays the list out as it
+    // was laid out before an entry moved to the next page, which is how an entry stays where it falls.
+    [Fact]
+    public void ARunInAnEntryWhoseTextTheAreaLeavesOut_isNotReportedFromAnEarlierLayout()
+    {
+        var small = new TextStyle { Font = VellumPdf.Fonts.Standard14.Courier, FontSize = 8 };
+        var tall = new TextStyle { Font = VellumPdf.Fonts.Standard14.Courier, FontSize = 40 };
+        var list = new ListElement().Add(new ListItem([new TextRun("big", tall) { Anchor = "r" }]) { Style = small });
+        var renderer = new ListRenderer(list);
+        var sink = new PlacementSink();
+        sink.Enter(renderer, 0);
+
+        var roomy = renderer.Layout(new LayoutContext(new LayoutBox(0, 0, 200, 300)));
+        ((IPlacementSource)renderer).ReportPlacements(sink);
+        Assert.Equal(LayoutResult.Outcome.Full, roomy.Status);
+        Assert.Contains(sink.Placements, p => p.Anchor == "r");
+
+        // 20 points hold the 9.6 point marker line and not the 48 point line of the text.
+        var narrow = renderer.Layout(new LayoutContext(new LayoutBox(0, 0, 200, 20)));
+        var after = new PlacementSink();
+        after.Enter(renderer, 0);
+        ((IPlacementSource)renderer).ReportPlacements(after);
+
+        Assert.NotEqual(LayoutResult.Outcome.Nothing, narrow.Status);
+        Assert.DoesNotContain(after.Placements, p => p.Anchor == "r");
+    }
+
     // ── A moved element reports once, on the page it lands on ─────────────────────────────────
 
     [Fact]

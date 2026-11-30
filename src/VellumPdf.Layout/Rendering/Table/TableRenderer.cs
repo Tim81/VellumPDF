@@ -231,7 +231,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             sink.ReportAnchor(_table, anchor, _occupied);
 
         // The anchors of cell runs are reported from the rows this piece draws, in the order Draw
-        // draws them. A table the twin laid out is drawn by the twin, and so is reported by it.
+        // draws them. An instance that handed its layout to the twin is one a caller's renderer
+        // holds (see _laidOutBy), which the document does not report, so it never gets here.
         ReportRunAnchors(sink);
     }
 
@@ -239,12 +240,6 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     private void ReportRunAnchors(PlacementSink sink)
     {
-        if (_laidOutBy is { } twin)
-        {
-            twin.ReportRunAnchors(sink);
-            return;
-        }
-
         _holdsRunAnchors ??= _table.Rows.Any(r => r.Cells.Any(c => c is not null && c.HoldsRunAnchors));
         if (_holdsRunAnchors.Value)
             DrawRows(null, sink);
