@@ -109,10 +109,9 @@ public static class JpxImageLoader
     private const ushort MarkerSOC = 0xFF4F;
     // JPEG 2000 SIZ marker (image and tile size).
     private const ushort MarkerSIZ = 0xFF51;
-    // Bit 15 of the SIZ marker's Rsiz field. That it marks a codestream using capabilities beyond
-    // JPEG 2000 Part 1 is a reading of ISO/IEC 15444, which is not held in this repository, so the
-    // meaning is not checked against the text. This bit is the only part of Rsiz the loader reads;
-    // the other Rsiz values are not examined.
+    // Bit 15 of the SIZ marker's Rsiz field: ISO/IEC 15444-1, Table A.10, gives it the meaning of
+    // capabilities from Part 2. This bit is the only part of Rsiz the loader reads; bit 14, which
+    // marks extended capabilities through a CAP marker, and the other values are not examined.
     private const int RsizPart2Bit = 0x8000;
 
     // colr enumColourspace values (ISO 15444-1 Table I.11).
@@ -153,12 +152,12 @@ public static class JpxImageLoader
     /// <see cref="InvalidDataException"/> naming the <c>Rsiz</c> value when bit 15 of the SIZ marker's
     /// <c>Rsiz</c> field is set, because ISO 32000-2, 7.4.9, limits the data of an image XObject to the
     /// JPX baseline set of features, and bit 15 marks capabilities
-    /// beyond JPEG 2000 Part 1. That meaning comes from ISO/IEC 15444, which is not held here, so it is not
-    /// checked against the text. The bit is read
+    /// beyond JPEG 2000 Part 1 (ISO/IEC 15444-1, Table A.10). The bit is read
     /// from a bare codestream and from the <c>jp2c</c> box of a JP2 file whose codestream starts with
-    /// SOC and SIZ. This loader checks only that bit: the text that defines the baseline set is
-    /// ISO/IEC 15444, which is not checked here, so a codestream that sets no Part 2 bit but still uses
-    /// a feature outside the baseline set passes through. <b>Do not pass</b> a codestream you have not
+    /// SOC and SIZ. This loader checks only that bit: the baseline set is defined in
+    /// ISO/IEC 15444-2, which is not checked here, and a codestream with bit 14 set (extended capabilities
+    /// through a CAP marker) is not examined either, so a codestream that sets no Part 2 bit but still
+    /// uses a feature outside the baseline set passes through. <b>Do not pass</b> a codestream you have not
     /// checked against the baseline set; this loader does not decode it.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] jpx)

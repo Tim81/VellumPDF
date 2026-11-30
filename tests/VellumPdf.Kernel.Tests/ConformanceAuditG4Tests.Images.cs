@@ -1054,8 +1054,8 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso32000_2_7_4_9_AJpxCodestreamOutsideTheBaselineFeatureSetIsRefused()
     {
-        // Rsiz with the Part 2 bit (0x8000). Whether that bit puts a codestream outside the baseline set is defined in
-        // ISO/IEC 15444, which is not held, so the loader refuses on the bit and on nothing else.
+        // Rsiz with the Part 2 bit (0x8000). ISO/IEC 15444-1, Table A.10, gives it the meaning of Part 2 capabilities, and
+        // the loader refuses on the bit and on nothing else (bit 14 is not examined).
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 3, 7, 0x8000)));
         Assert.Contains("0x8000", e.Message);
     }

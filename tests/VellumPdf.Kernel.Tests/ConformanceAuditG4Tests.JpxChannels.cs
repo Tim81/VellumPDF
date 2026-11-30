@@ -14,7 +14,7 @@ namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
 /// JPEG 2000 files with a jp2h box: which device name is written for which channel count, and which colour
-/// specifications keep the name. ISO 32000-2, 7.4.9, is the clause; ISO/IEC 15444 is not held.
+/// specifications keep the name. ISO 32000-2, 7.4.9, and ISO/IEC 15444-1, I.5.3.6, are the clauses.
 /// </summary>
 public sealed partial class ConformanceAuditG4Tests
 {

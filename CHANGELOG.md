@@ -892,9 +892,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   7.4.9, limits the data of an image XObject to the JPX baseline set of features, and
   `JpxImageLoader` never read the `Rsiz` field of the SIZ marker, so a codestream with bit 15 set
   was wrapped and written. `Load` now throws `InvalidDataException` naming `Rsiz` for such a
-  codestream, bare or inside a JP2 file. ISO/IEC 15444, which defines the baseline set, is not
-  held here, so only that one bit is checked and a codestream that uses another feature outside the
-  set still passes through. **Deliberate new refusal:** a codestream whose `Rsiz` has bit 15 set;
+  codestream, bare or inside a JP2 file. ISO/IEC 15444-1, Table A.10, gives that bit its
+  meaning. The baseline set is defined in ISO/IEC 15444-2, which is not read here, so only that
+  one bit is checked: a codestream that uses another feature outside the set, or sets bit 14
+  (extended capabilities through a CAP marker), still passes through. **Deliberate new refusal:** a codestream whose `Rsiz` has bit 15 set;
   every other codestream writes the same bytes as before.
 
 - **A TIFF with associated alpha is written with a black Matte on its soft mask (#764).** TIFF
