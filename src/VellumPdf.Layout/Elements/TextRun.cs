@@ -135,13 +135,15 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// the start item of a <see cref="Rendering.ListRenderer"/> you built, a run in a cell that a
     /// row span pushes past the last column, and a run on a list line that the layout placed and
     /// the drawing left out.</para>
-    /// <para><b>These are ignored, with no error:</b> a run in a paragraph that a renderer of yours
-    /// draws, because the save does not look inside it and the renderer reports no anchors, and an
+    /// <para><b>These are ignored, with no error:</b> a run in an element that a renderer of yours
+    /// draws, such as a paragraph, a table or a list held by a <see cref="Rendering.ParagraphRenderer"/>,
+    /// <see cref="Rendering.Table.TableRenderer"/> or <see cref="Rendering.ListRenderer"/> you wrap,
+    /// because the save does not look inside it and the renderer reports no anchors, and an
     /// anchor on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none. A
     /// run in a header row that is not the leading run of header rows draws once, as an ordinary
     /// row, and is accepted.</para>
-    /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in a
-    /// paragraph that a renderer of yours draws. Today the name is ignored and a link to it is
+    /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in an
+    /// element that a renderer of yours draws, whatever the element. Today the name is ignored and a link to it is
     /// refused as naming no element or run; 3.0 will refuse the anchor itself.</para>
     /// <para>The destination's top has the range <see cref="Paragraph.Anchor"/> states, and a
     /// value outside it is raised from the save as <see cref="ArgumentOutOfRangeException"/>

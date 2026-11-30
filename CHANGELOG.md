@@ -31,8 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Refused after the layout, and the document cannot be saved again:** a run whose line is never
     drawn, such as one in an item below the second level of a list that does not draw it, on a line
     before the start line of a `ParagraphRenderer` you built, in a cell that a row span pushes past
-    the last column, or on a list line that the drawing leaves out. A run in a paragraph that a
-    renderer of yours draws is ignored, as an element's anchor is.
+    the last column, or on a list line that the drawing leaves out. A run in an element that a
+    renderer of yours draws (a paragraph, a table or a list) is ignored, as an element's anchor is.
   - An anchor changes no measurement, wrapping or content stream: a document with no run anchor
     saves the bytes it saved before, and one with them differs only in its named destinations.
 

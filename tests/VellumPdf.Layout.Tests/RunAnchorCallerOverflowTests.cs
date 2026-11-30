@@ -53,24 +53,8 @@ public sealed class RunAnchorCallerOverflowTests
         return table;
     }
 
-    // Every word a page draws, as page index, top of its line: where a destination must sit to be on a line
-    // the document drew the word on.
-    private static List<(int Page, double Top)> Drawn(byte[] pdf, string name) =>
-    [
-        .. PagePlacements(pdf)
-            .SelectMany((page, i) => page
-                .Where(p => p.Text.Contains("#" + name + "_", StringComparison.Ordinal))
-                .Select(p => (i, p.Y + 10))),
-    ];
-
-    private static void AssertOnADrawnLine(byte[] pdf, string name)
-    {
-        var dest = Dests(pdf)[name];
-        Assert.Contains(Drawn(pdf, name), d => d.Page == dest.Page && Math.Abs(d.Top - dest.Top) < 1e-4);
-    }
-
     [Fact]
-    public void ATableAlsoAdded_hasEveryRunDestinationOnALineItDrew()
+    public void ATableAlsoAdded_hasEveryRunDestinationOnTheFirstLineItDrew()
     {
         using var doc = NewPage(width: 220);
         var table = Table("c", 3);
@@ -80,11 +64,11 @@ public sealed class RunAnchorCallerOverflowTests
         var pdf = LinkSupport.Save(doc);
 
         foreach (var name in new[] { "c0", "c1", "c2" })
-            AssertOnADrawnLine(pdf, name);
+            AssertAt(pdf, name, "#" + name + "_");
     }
 
     [Fact]
-    public void ATableAddedFirst_andThenInTheOverflow_hasEveryRunDestinationOnALineItDrew()
+    public void ATableAddedFirst_andThenInTheOverflow_hasEveryRunDestinationOnTheFirstLineItDrew()
     {
         using var doc = NewPage(width: 220);
         var table = Table("d", 3);
@@ -94,11 +78,11 @@ public sealed class RunAnchorCallerOverflowTests
         var pdf = LinkSupport.Save(doc);
 
         foreach (var name in new[] { "d0", "d1", "d2" })
-            AssertOnADrawnLine(pdf, name);
+            AssertAt(pdf, name, "#" + name + "_");
     }
 
     [Fact]
-    public void ARendererInTheOverflowAndAddedDirectly_hasEveryRunDestinationOnALineItDrew()
+    public void ARendererInTheOverflowAndAddedDirectly_hasEveryRunDestinationOnTheFirstLineItDrew()
     {
         using var doc = NewPage(width: 220);
         var renderer = new TableRenderer(Table("f", 3));
@@ -108,11 +92,11 @@ public sealed class RunAnchorCallerOverflowTests
         var pdf = LinkSupport.Save(doc);
 
         foreach (var name in new[] { "f0", "f1", "f2" })
-            AssertOnADrawnLine(pdf, name);
+            AssertAt(pdf, name, "#" + name + "_");
     }
 
     [Fact]
-    public void ARendererInTheOverflowAndAddedDirectly_withAPageReference_hasEveryRunDestinationOnALineItDrew()
+    public void ARendererInTheOverflowAndAddedDirectly_withAPageReference_hasEveryRunDestinationOnTheFirstLineItDrew()
     {
         using var doc = NewPage(width: 220);
         var renderer = new TableRenderer(Table("g", 3));
@@ -123,11 +107,11 @@ public sealed class RunAnchorCallerOverflowTests
         var pdf = LinkSupport.Save(doc);
 
         foreach (var name in new[] { "g0", "g1", "g2" })
-            AssertOnADrawnLine(pdf, name);
+            AssertAt(pdf, name, "#" + name + "_");
     }
 
     [Fact]
-    public void ARendererInTheOverflowAndAddedOnALaterPage_hasEveryRunDestinationOnALineItDrew()
+    public void ARendererInTheOverflowAndAddedOnALaterPage_hasEveryRunDestinationOnTheFirstLineItDrew()
     {
         using var doc = NewPage(width: 220);
         var renderer = new TableRenderer(Table("h", 3));
@@ -140,7 +124,7 @@ public sealed class RunAnchorCallerOverflowTests
         var pdf = LinkSupport.Save(doc);
 
         foreach (var name in new[] { "h0", "h1", "h2" })
-            AssertOnADrawnLine(pdf, name);
+            AssertAt(pdf, name, "#" + name + "_");
         var h0 = Dests(pdf)["h0"];
         Assert.Equal(1, h0.Page);
         Assert.Equal(180, h0.Top, 4);

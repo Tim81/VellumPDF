@@ -130,7 +130,7 @@ public sealed class RunAnchorTests
     }
 
     [Fact]
-    public void ADocumentWithRunAnchors_drawsTheContentOfTheSameDocumentWithoutThem_andDiffersOnlyInTheDestinations()
+    public void ADocumentWithRunAnchors_drawsTheSameContentStreamsAsTheDocumentWithoutThem_andTheFilesDiffer()
     {
         byte[] Build(bool anchors)
         {

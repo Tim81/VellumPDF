@@ -284,6 +284,10 @@ public sealed class RunAnchorLinkTests
     [InlineData("cell", "\u3000", 1)]
     [InlineData("paragraph", "\u00A0", 0)]
     [InlineData("cell", "\u00A0", 0)]
+    [InlineData("paragraph", "\u202F", 0)]
+    [InlineData("cell", "\u202F", 0)]
+    [InlineData("paragraph", "\u2007", 0)]
+    [InlineData("cell", "\u2007", 0)]
     public void AMarkerOfOneWhiteSpaceCharacter_isOnTheSameLineInACellAsInAParagraph(string kind, string marker, int line)
     {
         using var doc = NewPage();

@@ -321,6 +321,18 @@ public sealed class RunAnchorRefusalTests
         Assert.DoesNotContain("/Dests", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ARunInAListARendererOfYoursDraws_isIgnored_withNoDestination()
+    {
+        using var doc = NewPage(width: 220);
+        doc.Add(new Hider(new ListRenderer(new ListElement().Add(new ListItem([Run("hidden word", "hidden")])))));
+
+        var pdf = LinkSupport.Save(doc);
+
+        Assert.Empty(Dests(pdf));
+        Assert.DoesNotContain("/Dests", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+    }
+
     // The content renderer of a list entry is laid out again by every call, and what it kept from
     // an earlier call is not what this call placed. An entry whose marker fits and whose text does
     // not is placed here without its text, so an anchored run on the text has no line, whatever an

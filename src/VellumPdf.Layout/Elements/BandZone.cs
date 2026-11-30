@@ -18,9 +18,9 @@ namespace VellumPdf.Layout.Elements;
 /// does not name, a font size that is not a positive finite number of at least 5e-6, a colour
 /// channel outside 0 to 1, an unpaired surrogate in a run's text, and an image with no area. The
 /// save refuses what needs the document: a font handle that another document made
-/// (<see cref="ArgumentException"/>, naming the handle), a logo that does not fit its band, and a band height too small for the zones; see
-/// <see cref="RunningBand"/>. A zone is immutable, and one instance may be given to more than one
-/// band.
+/// (<see cref="ArgumentException"/>, naming the handle), a logo that does not fit its band, and a
+/// band height too small for the zones; see <see cref="RunningBand"/>. A zone is immutable, and one
+/// instance may be given to more than one band.
 /// <para><b>Do not pass</b> a run in <see cref="VellumPdf.Fonts.Standard14.Symbol"/> or
 /// <see cref="VellumPdf.Fonts.Standard14.ZapfDingbats"/>. Every glyph of those faces measures zero, so
 /// the band can neither cut such a run nor keep the next run of the zone off it: the runs are drawn at
