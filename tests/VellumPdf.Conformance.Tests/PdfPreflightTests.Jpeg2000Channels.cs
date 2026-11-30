@@ -39,8 +39,12 @@ public sealed partial class PdfPreflightTests
     /// <summary>The same builder the preflight tests use, for the veraPDF parity class in this assembly.</summary>
     internal static byte[] Jp2FileForOracle(
         int nc, int[] depths, byte[]? cdefPayload = null,
-        IReadOnlyList<(byte Meth, byte Approx, int? EnumCs)>? colrBoxes = null)
-        => BuildJp2(nc, depths[0], depths.Distinct().Count() > 1 ? depths : null, colrBoxes, cdefPayload).File;
+        IReadOnlyList<(byte Meth, byte Approx, int? EnumCs)>? colrBoxes = null,
+        IReadOnlyList<byte[]>? extraJp2hBoxes = null,
+        IReadOnlyList<byte[]>? extraTopLevelBoxes = null)
+        => BuildJp2(
+            nc, depths[0], depths.Distinct().Count() > 1 ? depths : null, colrBoxes, cdefPayload,
+            extraJp2hBoxes, extraTopLevelBoxes).File;
 
     /// <summary>A one-page PDF/A-2b-shaped file drawing the JPX image, with or without /ColorSpace.</summary>
     internal static byte[] JpxPdfForOracle(byte[] jp2, bool withColorSpace)
@@ -177,6 +181,311 @@ public sealed partial class PdfPreflightTests
         Assert.Equal([Jp2Rule3], Jp2Findings(jp2.File));
     }
 
+    // ── a malformed cdef is not trusted, whichever way it is malformed ────────────────────────────
+    // Each case below would report something if the box were trusted (a count of colour channels
+    // that is not 1, 3 or 4, or a depth difference among them), so an empty result shows it is not.
+
+    [Fact]
+    public void Jpeg2000_CdefWithNoEntries_IsNotTrusted()
+    {
+        // Read as a list, it would hold zero colour channels.
+        var jp2 = BuildJp2(nc: 3, bpc: 8, cdefPayload: Jp2Cdef());
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_CdefCountBelowTheChannelCount_IsNotTrusted()
+    {
+        // Declares two entries of the three channels; trusted, that is two colour channels.
+        var jp2 = BuildJp2(nc: 3, bpc: 8, cdefPayload: Jp2CdefDeclaring(2, (0, 0, 1), (1, 0, 2)));
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_CdefThatLeavesAChannelUnlisted_IsNotTrusted()
+    {
+        // Channel 1 is missing from the list; trusted, the two colour channels would be a finding.
+        var jp2 = BuildJp2(nc: 3, bpc: 8, cdefPayload: Jp2Cdef((0, 0, 1), (2, 0, 2)));
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_CdefListingAChannelTwice_IsNotTrusted()
+    {
+        // Channel 0 twice, channel 1 never. Trusted without the repeat check, that is two colour
+        // channels (a finding).
+        var jp2 = BuildJp2(nc: 2, bpc: 8, cdefPayload: Jp2Cdef((0, 0, 1), (0, 0, 1)));
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_CdefListingAChannelAsColourAndOpacity_IsNotTrusted()
+    {
+        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: Jp2Cdef((0, 0, 1), (0, 1, 0)));
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_CdefWithBytesAfterItsLastEntry_IsNotTrusted()
+    {
+        // Two colour channels would be a finding if the box were trusted.
+        byte[] payload = [.. Jp2Cdef((0, 0, 1), (1, 0, 2)), 0x00, 0x00];
+        var jp2 = BuildJp2(nc: 2, bpc: 8, cdefPayload: payload);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_UntrustedCdef_StillChecksTheDepthRangeOnEveryComponent()
+    {
+        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 40], cdefPayload: Jp2Cdef());
+        Assert.Equal([Jp2Rule5], Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_TwoCdefBoxes_AreNotTrusted_WhicheverComesFirst()
+    {
+        // One reading of the pair would be two colour channels of depths 8 and 4, the other grey plus
+        // opacity. Neither the first nor the last box is taken.
+        var greyAndOpacity = Jp2Cdef((0, 0, 1), (1, 1, 0));
+        var twoColour = Jp2Cdef((0, 0, 1), (1, 0, 2));
+        var first = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: twoColour,
+            extraJp2hBoxes: [Jp2Box("cdef", greyAndOpacity)]);
+        var second = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: greyAndOpacity,
+            extraJp2hBoxes: [Jp2Box("cdef", twoColour)]);
+        Assert.Empty(Jp2Findings(first.File));
+        Assert.Empty(Jp2Findings(second.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_UnspecifiedChannelAmongFour_IsNotColour()
+    {
+        // Typ 65535 is not colour, so the colour channels are 0, 1 and 2 and the fourth channel's
+        // depth is free.
+        var jp2 = BuildJp2(nc: 4, bpc: 8, perComponentBpc: [8, 8, 8, 4],
+            cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 65535, 65535)));
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    // ── palettes: channels are the entries of the component mapping box ───────────────────────────
+
+    [Fact]
+    public void Jpeg2000_PaletteRgbaWithCdef_HasFourChannelsOfOneComponent()
+    {
+        // One component, four palette columns: the cdef names channels 0 to 3.
+        var jp2 = BuildJp2(nc: 1, bpc: 8, cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0)),
+            extraJp2hBoxes: [Jp2Pclr(8, 8, 8, 8), Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2), (0, 1, 3))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void Jpeg2000_PaletteOfTwoOrFiveColumnsWithoutCdef_AreThatManyColourChannels_Finding1(int columns)
+    {
+        var jp2 = BuildJp2(nc: 1, bpc: 8,
+            extraJp2hBoxes: [Jp2Pclr([.. Enumerable.Repeat(8, columns)]),
+                Jp2Cmap([.. Enumerable.Range(0, columns).Select(c => (0, 1, c))])]);
+        Assert.Equal([Jp2Rule1], Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_PaletteColumnsOfDifferentDepths_AreColourChannelsOfDifferentDepths_Finding5()
+    {
+        var jp2 = BuildJp2(nc: 1, bpc: 8,
+            extraJp2hBoxes: [Jp2Pclr(8, 8, 4), Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2))]);
+        Assert.Equal([Jp2Rule5], Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_ComponentDepthsThatThePaletteLevels_AreNotAFinding()
+    {
+        // Components of 8, 8 and 4 bits, the third read through an 8-bit palette column: the channels
+        // are 8, 8 and 8 bits.
+        var jp2 = BuildJp2(nc: 3, bpc: 8, perComponentBpc: [8, 8, 4],
+            extraJp2hBoxes: [Jp2Pclr(8), Jp2Cmap((0, 0, 0), (1, 0, 0), (2, 1, 0))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_PaletteWithoutItsMappingBoxOrTheOtherWayRound_IsNotTrusted()
+    {
+        // Two components without a palette would be two colour channels, a finding.
+        var paletteOnly = BuildJp2(nc: 2, bpc: 8, extraJp2hBoxes: [Jp2Pclr(8, 8)]);
+        var mappingOnly = BuildJp2(nc: 2, bpc: 8, extraJp2hBoxes: [Jp2Cmap((0, 0, 0), (1, 0, 0))]);
+        Assert.Empty(Jp2Findings(paletteOnly.File));
+        Assert.Empty(Jp2Findings(mappingOnly.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_ASecondPaletteOrMappingBox_IsNotTrusted()
+    {
+        // Each file alone would have two colour channels, a finding; the repeated box is ambiguous.
+        var map = Jp2Cmap((0, 1, 0), (0, 1, 1));
+        var twoPalettes = BuildJp2(nc: 1, bpc: 8, extraJp2hBoxes: [Jp2Pclr(8, 8), Jp2Pclr(8, 8), map]);
+        var twoMappings = BuildJp2(nc: 1, bpc: 8, extraJp2hBoxes: [Jp2Pclr(8, 8), map, map]);
+        Assert.Empty(Jp2Findings(twoPalettes.File));
+        Assert.Empty(Jp2Findings(twoMappings.File));
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0)] // component 1 of a one-component codestream
+    [InlineData(0, 1, 5)] // palette column 5 of two
+    [InlineData(0, 2, 0)] // a reserved mapping type
+    public void Jpeg2000_MappingEntryThatNamesNothing_IsNotTrusted(int component, int type, int column)
+    {
+        var jp2 = BuildJp2(nc: 1, bpc: 8,
+            extraJp2hBoxes: [Jp2Pclr(8, 8), Jp2Cmap((0, 1, 0), (component, type, column))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    // ── a JPX file's compositing layer header replaces the jp2h channel definition ────────────────
+
+    [Fact]
+    public void Jpeg2000_LayerOpacityBox_MakesTheLastChannelOpacity()
+    {
+        var grey = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0))]);
+        var rgb = BuildJp2(nc: 4, bpc: 8, perComponentBpc: [8, 8, 8, 16], extraTopLevelBoxes: [Jp2Layer(Jp2Opct(1))]);
+        Assert.Empty(Jp2Findings(grey.File));
+        Assert.Empty(Jp2Findings(rgb.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerOpacityBox_LeavesTwoColourChannelsOfThree_Finding1()
+    {
+        var jp2 = BuildJp2(nc: 3, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0))]);
+        Assert.Equal([Jp2Rule1], Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerChromaKey_LeavesEveryChannelColour()
+    {
+        // Type 2 carries the channel count and one value per channel.
+        var three = BuildJp2(nc: 3, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(2, 3, 0, 0, 0))]);
+        var two = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(2, 2, 0, 0))]);
+        Assert.Empty(Jp2Findings(three.File));
+        Assert.Equal([Jp2Rule1], Jp2Findings(two.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerOpacityBox_ReplacesTheJp2hChannelDefinition()
+    {
+        // The jp2h cdef says both channels are colour (a finding); the layer's Opacity box wins.
+        var jp2 = BuildJp2(nc: 2, bpc: 8, cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2)),
+            extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerCdef_ReplacesTheJp2hChannelDefinition()
+    {
+        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2)),
+            extraTopLevelBoxes: [Jp2Layer(Jp2Box("cdef", Jp2Cdef((0, 0, 1), (1, 1, 0))))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_OnlyTheFirstLayerHeaderIsRead()
+    {
+        // The first layer says grey plus opacity; the second would make both channels colour.
+        var jp2 = BuildJp2(nc: 2, bpc: 8,
+            extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0)), Jp2Layer(Jp2Box("cdef", Jp2Cdef((0, 0, 1), (1, 0, 2))))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerPremultipliedOpacityBox_LeavesTwoColourChannelsOfThree_Finding1()
+    {
+        var jp2 = BuildJp2(nc: 3, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(1))]);
+        Assert.Equal([Jp2Rule1], Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerWithBothAnOpacityBoxAndACdef_IsNotTrusted()
+    {
+        // The Opacity box alone would leave two colour channels of three, a finding; the cdef alone
+        // would leave three.
+        var jp2 = BuildJp2(nc: 3, bpc: 8,
+            extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0), Jp2Box("cdef", Jp2Cdef((0, 0, 1), (1, 0, 2), (2, 0, 3))))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_LayerOpacityBoxWithFieldsItsTypeDoesNotAllow_IsNotTrusted()
+    {
+        // Types 0 and 1 carry no channel count or values, so a byte after the type is malformed; type 2
+        // carries a channel count that has to be the layer's (3 channels, 2 named).
+        var trailing = BuildJp2(nc: 3, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0, 5))]);
+        var wrongCount = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(2, 3, 0, 0, 0))]);
+        Assert.Empty(Jp2Findings(trailing.File));
+        Assert.Empty(Jp2Findings(wrongCount.File));
+    }
+
+    [Theory]
+    [InlineData(3)] // a reserved type
+    [InlineData(0xFF)]
+    public void Jpeg2000_LayerOpacityBoxOfAReservedType_IsNotTrusted(int type)
+    {
+        var jp2 = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(type))]);
+        Assert.Empty(Jp2Findings(jp2.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_ChannelsFromSeveralCodestreams_AreNotNumbered()
+    {
+        // Two components would be two colour channels. A codestream registration box in the layer
+        // header, or a codestream header box at the top level, means the channels are not the
+        // components of the one codestream, so nothing is reported about them.
+        var registration = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Box("creg", [0, 0]))]);
+        var header = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Box("jpch", [])]);
+        Assert.Empty(Jp2Findings(registration.File));
+        Assert.Empty(Jp2Findings(header.File));
+    }
+
+    [Fact]
+    public void Jpeg2000_WhenChannelsCannotBeNumbered_TheRangeIsStillCheckedOnEveryComponent()
+    {
+        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 40], extraTopLevelBoxes: [Jp2Box("jpch", [])]);
+        Assert.Equal([Jp2Rule5], Jp2Findings(jp2.File));
+    }
+
+    // Builders for the boxes above. Payload layouts: pclr NE(2) NPC(1) Bi(NPC) then NE entries (one
+    // entry of zeros here); cmap CMP(2) MTYP(1) PCOL(1) per channel; opct Otyp(1) [NCH(1) CVi...].
+
+    internal static byte[] Jp2Box(string type, byte[] payload)
+        => Jp2MakeBox(
+            (uint)((type[0] << 24) | (type[1] << 16) | (type[2] << 8) | type[3]), payload);
+
+    internal static byte[] Jp2Pclr(params int[] depths)
+    {
+        var payload = new List<byte>();
+        Jp2Append16(payload, 1);
+        payload.Add((byte)depths.Length);
+        foreach (var d in depths)
+            payload.Add((byte)((d - 1) & 0x7F));
+        foreach (var d in depths)
+            payload.AddRange(new byte[(d + 7) / 8]);
+        return Jp2Box("pclr", [.. payload]);
+    }
+
+    internal static byte[] Jp2Cmap(params (int Component, int Type, int Column)[] entries)
+    {
+        var payload = new List<byte>();
+        foreach (var (component, type, column) in entries)
+        {
+            Jp2Append16(payload, (ushort)component);
+            payload.Add((byte)type);
+            payload.Add((byte)column);
+        }
+
+        return Jp2Box("cmap", [.. payload]);
+    }
+
+    internal static byte[] Jp2Opct(int type, params int[] rest)
+        => Jp2Box("opct", [(byte)type, .. rest.Select(r => (byte)r)]);
+
+    internal static byte[] Jp2Layer(params byte[][] children)
+        => Jp2Box("jplh", [.. children.SelectMany(c => c)]);
+
     // ── tests 2 to 4 do not depend on the image dictionary's ColorSpace ───────────────────────────
 
     [Theory]
@@ -230,6 +539,11 @@ public sealed class Jpeg2000VeraPdfParityTests
         { "two-channels-no-cdef", true },
         { "rgb8-plus-opacity16-cdef", true },
         { "rgb-channels-of-different-depths-cdef", true },
+        { "two-colour-plus-opacity-cdef", true },
+        { "opacity-only-cdef", true },
+        { "palette-rgba-cdef", true },
+        { "palette-two-columns", true },
+        { "layer-opacity-grey", true },
         { "two-colr-approx0", true },
         { "two-colr-approx0", false },
         { "colr-meth4", true },
@@ -246,6 +560,18 @@ public sealed class Jpeg2000VeraPdfParityTests
         "rgb8-plus-opacity16-cdef" => PdfPreflightTests.Jp2FileForOracle(4, [8, 8, 8, 16], _rgbOpacity),
         "rgb-channels-of-different-depths-cdef"
             => PdfPreflightTests.Jp2FileForOracle(4, [8, 8, 16, 8], _rgbOpacity),
+        "two-colour-plus-opacity-cdef" => PdfPreflightTests.Jp2FileForOracle(
+            3, [8, 8, 8], PdfPreflightTests.Jp2Cdef((0, 0, 1), (1, 0, 2), (2, 1, 0))),
+        "opacity-only-cdef" => PdfPreflightTests.Jp2FileForOracle(1, [8], PdfPreflightTests.Jp2Cdef((0, 1, 0))),
+        "palette-rgba-cdef" => PdfPreflightTests.Jp2FileForOracle(
+            1, [8], _rgbOpacity,
+            extraJp2hBoxes: [PdfPreflightTests.Jp2Pclr(8, 8, 8, 8),
+                PdfPreflightTests.Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2), (0, 1, 3))]),
+        "palette-two-columns" => PdfPreflightTests.Jp2FileForOracle(
+            1, [8],
+            extraJp2hBoxes: [PdfPreflightTests.Jp2Pclr(8, 8), PdfPreflightTests.Jp2Cmap((0, 1, 0), (0, 1, 1))]),
+        "layer-opacity-grey" => PdfPreflightTests.Jp2FileForOracle(
+            2, [8, 8], extraTopLevelBoxes: [PdfPreflightTests.Jp2Layer(PdfPreflightTests.Jp2Opct(0))]),
         "two-colr-approx0" => PdfPreflightTests.Jp2FileForOracle(
             3, [8, 8, 8], colrBoxes: [(0x01, 0x00, 16), (0x01, 0x00, 17)]),
         "colr-meth4" => PdfPreflightTests.Jp2FileForOracle(3, [8, 8, 8], colrBoxes: [(0x04, 0x00, null)]),
@@ -270,6 +596,12 @@ public sealed class Jpeg2000VeraPdfParityTests
         // veraPDF 6.2.8.3-5 compares all four channels' depths, so the 16-bit opacity channel fails
         // it; four channels pass test 1 on both sides.
         ("rgb8-plus-opacity16-cdef", _) => ("", "5"),
+
+        ("two-colour-plus-opacity-cdef", _) => ("1", ""),
+        ("opacity-only-cdef", _) => ("1", ""),
+        ("palette-rgba-cdef", _) => ("", ""),
+        ("palette-two-columns", _) => ("1", ""),
+        ("layer-opacity-grey", _) => ("", "1"),
 
         // Colour channels of different depths: both sides fail test 5.
         ("rgb-channels-of-different-depths-cdef", _) => ("5", "5"),

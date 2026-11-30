@@ -11,21 +11,37 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Colour channels.</strong> Tests 1 and 5 speak of colour channels, not of every channel
-/// the codestream carries. ISO/IEC 15444-1 I.5.3.6 (read on NEN Connect, paraphrased here) says a
+/// <strong>Colour channels.</strong> Tests 1 and 5 speak of colour channels, not of every
+/// component the codestream carries. Channels are numbered as ISO/IEC 15444-2 M.5.1.2 numbers
+/// them: by component, or, when the file has a palette (<c>pclr</c>) and a component mapping
+/// (<c>cmap</c>) box, by the entries of the mapping box, a palette channel having the depth of its
+/// palette column. ISO/IEC 15444-1 I.5.3.6 (read on NEN Connect, paraphrased here) says a
 /// codestream that holds only colour channels, in colour order, has no channel definition
-/// (<c>cdef</c>) box, and that any auxiliary channel such as opacity requires the box, whose
-/// entries of type 0 name the colour channels. So the colour channels are the type-0 entries of
-/// <c>cdef</c> when the box exists, and every component when it does not. A <c>cdef</c> box that
-/// is shorter than its own entry count says, or that names a channel the codestream does not
-/// have, cannot be trusted: tests 1 and 5's uniformity half then report nothing, as for any other
-/// unreadable box.
+/// (<c>cdef</c>) box, and that any auxiliary channel such as opacity requires the box with a
+/// complete list, whose entries of type 0 name the colour channels. A JPX file may carry its own
+/// <c>cdef</c> or an Opacity (<c>opct</c>) box in a compositing layer header (<c>jplh</c>), which
+/// replaces the one in <c>jp2h</c> (ISO/IEC 15444-2 M.11.7); the first layer header is the one a
+/// reader renders (M.9.2.2), so it is the one read. An Opacity box of type 0 or 1 makes the last
+/// channel opacity and the rest colour (M.11.7.6); a chroma key (type 2) leaves every channel
+/// colour. So the colour channels are the type-0 entries of the governing <c>cdef</c>, all but the
+/// last channel under such an Opacity box, and every channel when neither box exists.
+/// </para>
+/// <para>
+/// <strong>What is not trusted.</strong> A definition this rule cannot read as the standards lay
+/// it out is not trusted, and tests 1 and 5's uniformity half then report nothing, as for any
+/// other unreadable box; the range half of test 5 then falls back to the components. That covers
+/// a <c>cdef</c> that does not list every channel exactly once (a count of zero, a count that is
+/// not the channel count or that its bytes cannot hold, an index past the channels, a repeated
+/// index, bytes after the last entry), an Opacity box with a reserved type or fields its type
+/// does not allow or together with a <c>cdef</c> in one layer header, a palette or mapping box
+/// without the other or malformed, a second box of one of these types in the same header, and a
+/// file with a codestream header (<c>jpch</c>) box or a codestream registration (<c>creg</c>)
+/// box, whose channels come from several codestreams and which this rule does not number.
 /// </para>
 /// <para>
 /// <strong>§6.2.8.3-1 (colour channels):</strong>
 /// The number of colour channels in the JPEG2000 data shall be 1, 3, or 4. A JP2 file counts them
-/// as above, over the <c>ihdr</c> NC components; a raw codestream has no <c>cdef</c> box, so Csiz
-/// from the SIZ marker is the count.
+/// as above; a raw codestream has no <c>cdef</c> box, so Csiz from the SIZ marker is the count.
 /// </para>
 /// <para>
 /// <strong>§6.2.8.3-2 (APPROX field):</strong>
@@ -63,7 +79,8 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <para>
 /// <strong>Where veraPDF differs (1.30.2 and 1.30.4):</strong> its tests 1 and 5 count and compare
 /// every channel, with or without a <c>cdef</c> box, so a grey plus opacity file, or an RGB file
-/// whose opacity channel has another depth, fails there and passes here. Its tests 2, 3 and 4 do
+/// whose opacity channel has another depth, fails there and passes here. Two colour channels
+/// and an opacity channel fail test 1 here and pass there. Its tests 2, 3 and 4 do
 /// not inspect the <c>colr</c> boxes when the image dictionary has a <c>ColorSpace</c> entry, so
 /// the same file fails here and passes there. The parity tests name each case.
 /// </para>
@@ -75,8 +92,8 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// </para>
 /// <para>
 /// <strong>Defensive operation:</strong> any parse failure, truncation, or unexpected structure in
-/// the JP2 data silently stops the scan and produces no finding. Malformed input never triggers a
-/// spurious violation. Findings are a report: this rule refuses nothing.
+/// the JP2 data silently stops the scan and produces no finding, and a malformed channel
+/// definition is not trusted (above), so malformed input never triggers a spurious violation. Findings are a report: this rule refuses nothing.
 /// </para>
 /// <para>
 /// <strong>Coverage:</strong> both JP2 box files (signature 00 00 00 0C 6A 50 20 20…) and raw
@@ -109,6 +126,12 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     private const uint BoxTypeBpcc = 0x62706363u; // "bpcc"
     private const uint BoxTypeColr = 0x636F6C72u; // "colr"
     private const uint BoxTypeCdef = 0x63646566u; // "cdef"
+    private const uint BoxTypePclr = 0x70636C72u; // "pclr"
+    private const uint BoxTypeCmap = 0x636D6170u; // "cmap"
+    private const uint BoxTypeJpch = 0x6A706368u; // "jpch"
+    private const uint BoxTypeJplh = 0x6A706C68u; // "jplh"
+    private const uint BoxTypeOpct = 0x6F706374u; // "opct"
+    private const uint BoxTypeCreg = 0x63726567u; // "creg"
 
     // A cdef entry is Cn(2) Typ(2) Asoc(2); the box opens with a 2-byte entry count N.
     private const int CdefEntrySize = 6;
@@ -319,35 +342,52 @@ internal sealed class Jpeg2000Rule : IConformanceRule
 
     private void CheckJp2BoxFile(PreflightContext context, ReadOnlySpan<byte> data)
     {
-        // Walk top-level boxes to find jp2h.
+        // Walk the top-level boxes: the first jp2h, the first jplh (the compositing layer a reader
+        // renders, ISO 32000-2 7.4.9) and whether any jpch (codestream header) exists.
+        var jp2h = new BoxSlot();
+        var jplh = new BoxSlot();
+        var codestreamHeaderSeen = false;
         var pos = 0;
         while (pos < data.Length)
         {
             if (!ReadBoxHeader(data, pos, out var boxType, out var payloadOffset, out var boxEnd))
-                return;
+                break;
 
-            if (boxType == BoxTypeJp2h)
-            {
-                // Found the jp2h superbox — parse its children.
-                CheckJp2hBox(context, data[payloadOffset..boxEnd]);
-                return;
-            }
+            if (boxType == BoxTypeJp2h && jp2h.Count == 0)
+                jp2h.Add(payloadOffset, boxEnd);
+            else if (boxType == BoxTypeJplh && jplh.Count == 0)
+                jplh.Add(payloadOffset, boxEnd);
+            else if (boxType == BoxTypeJpch)
+                codestreamHeaderSeen = true;
 
             if (boxEnd <= pos)
-                return; // safety: prevent infinite loop
+                break; // safety: prevent infinite loop
             pos = boxEnd;
         }
+
         // No jp2h found → silent skip (defensive).
+        if (jp2h.Count == 0)
+            return;
+
+        CheckJp2hBox(
+            context,
+            jp2h.Slice(data),
+            jplh.Count == 0 ? ReadOnlySpan<byte>.Empty : jplh.Slice(data),
+            jplh.Count != 0,
+            codestreamHeaderSeen);
     }
 
-    private void CheckJp2hBox(PreflightContext context, ReadOnlySpan<byte> jp2hPayload)
+    private void CheckJp2hBox(
+        PreflightContext context, ReadOnlySpan<byte> jp2hPayload,
+        ReadOnlySpan<byte> jplhPayload, bool layerSeen, bool codestreamHeaderSeen)
     {
         int nc = 0;
         var bpcRaw = (byte)0;
         var bpcBoxBytes = ReadOnlySpan<byte>.Empty;
         var colrBoxes = new List<ColrBox>();
-        var cdefPayload = ReadOnlySpan<byte>.Empty;
-        var cdefSeen = false;
+        var cdef = new BoxSlot();
+        var pclr = new BoxSlot();
+        var cmap = new BoxSlot();
 
         // Parse child boxes of jp2h.
         var pos = 0;
@@ -374,12 +414,15 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             }
             else if (boxType == BoxTypeCdef)
             {
-                // A second cdef box is ignored: ISO/IEC 15444-1 I.5.3.6 allows one.
-                if (!cdefSeen)
-                {
-                    cdefSeen = true;
-                    cdefPayload = payload;
-                }
+                cdef.Add(payloadOffset, boxEnd);
+            }
+            else if (boxType == BoxTypePclr)
+            {
+                pclr.Add(payloadOffset, boxEnd);
+            }
+            else if (boxType == BoxTypeCmap)
+            {
+                cmap.Add(payloadOffset, boxEnd);
             }
             else if (boxType == BoxTypeColr)
             {
@@ -400,13 +443,66 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             pos = boxEnd;
         }
 
-        // The colour channels, as indexes into the codestream's components. Without a cdef box the
-        // codestream holds colour channels only (ISO/IEC 15444-1 I.5.3.6), so every component is one;
-        // with one, the type-0 entries are. Null when the box cannot be read, which leaves the two
-        // tests that need the set (-1 and the uniformity half of -5) with nothing to report.
-        int[]? colourChannels = null;
+        // The compositing layer's own header: a channel definition or an Opacity box there replaces
+        // the jp2h default (ISO/IEC 15444-2 M.11.7); a Codestream Registration box there means the
+        // channels come from several codestreams, which this rule does not number.
+        var layerCdef = new BoxSlot();
+        var layerOpacity = new BoxSlot();
+        var layerRegistration = false;
+        pos = 0;
+        while (layerSeen && pos < jplhPayload.Length)
+        {
+            if (!ReadBoxHeader(jplhPayload, pos, out var boxType, out var payloadOffset, out var boxEnd))
+                break;
+
+            if (boxType == BoxTypeCdef)
+                layerCdef.Add(payloadOffset, boxEnd);
+            else if (boxType == BoxTypeOpct)
+                layerOpacity.Add(payloadOffset, boxEnd);
+            else if (boxType == BoxTypeCreg)
+                layerRegistration = true;
+
+            if (boxEnd <= pos)
+                break;
+            pos = boxEnd;
+        }
+
+        // The component bit depths: one per component, from ihdr or bpcc. Null when bpcc is missing
+        // or too short, which leaves test 5 with nothing to check.
+        int[]? componentDepths = null;
         if (nc > 0)
-            colourChannels = cdefSeen ? ReadCdefColourChannels(cdefPayload, nc) : AllChannels(nc);
+        {
+            if (bpcRaw == 0xFF)
+            {
+                if (bpcBoxBytes.Length >= nc)
+                {
+                    componentDepths = new int[nc];
+                    for (var i = 0; i < nc; i++)
+                        componentDepths[i] = (bpcBoxBytes[i] & 0x7F) + 1;
+                }
+            }
+            else
+            {
+                componentDepths = new int[nc];
+                Array.Fill(componentDepths, (bpcRaw & 0x7F) + 1);
+            }
+        }
+
+        // The channels, numbered as ISO/IEC 15444-2 M.5.1.2 numbers them (through the component
+        // mapping when a palette applies), and the colour channels among them. Both are null when
+        // something this rule reads is malformed or beyond it, which leaves the two tests that need
+        // them (-1 and the uniformity half of -5) with nothing to report.
+        int[]? channelDepths = null;
+        int[]? colourChannels = null;
+        if (nc > 0 && !codestreamHeaderSeen && !layerRegistration)
+        {
+            var channelCount = ResolveChannels(nc, componentDepths, pclr, cmap, jp2hPayload, out channelDepths);
+            if (channelCount > 0)
+            {
+                colourChannels = ResolveColourChannels(
+                    channelCount, cdef, jp2hPayload, layerSeen, layerCdef, layerOpacity, jplhPayload);
+            }
+        }
 
         // §6.2.8.3-1: the number of colour channels must be 1, 3, or 4.
         if (colourChannels is not null && colourChannels.Length is not (1 or 3 or 4))
@@ -453,41 +549,24 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             }
         }
 
-        // §6.2.8.3-5: bit depths in range 1..38 and all equal.
-        if (nc > 0)
+        // §6.2.8.3-5: bit depths in range 1..38 and all colour channels equal. The range is checked
+        // on every channel (every component when the channels cannot be numbered); the uniformity
+        // requirement is on the colour channels only, so an opacity channel of another depth is not
+        // a finding.
+        var rangeDepths = channelDepths ?? componentDepths;
+        if (rangeDepths is not null)
         {
-            int[]? bitDepths;
-            if (bpcRaw == 0xFF)
-            {
-                // Per-component bit depths from bpcc box.
-                if (bpcBoxBytes.IsEmpty || bpcBoxBytes.Length < nc)
-                    return; // Can't verify — missing bpcc; skip defensively.
-                bitDepths = new int[nc];
-                for (var i = 0; i < nc; i++)
-                    bitDepths[i] = (bpcBoxBytes[i] & 0x7F) + 1;
-            }
-            else
-            {
-                // Uniform bit depth from ihdr BPC.
-                var depth = (bpcRaw & 0x7F) + 1;
-                bitDepths = new int[nc];
-                for (var i = 0; i < nc; i++)
-                    bitDepths[i] = depth;
-            }
-
-            // The 1..38 range is checked on every channel; the uniformity requirement is on the colour
-            // channels only, so an opacity channel of another depth is not a finding.
             var allInRange = true;
-            foreach (var d in bitDepths)
+            foreach (var d in rangeDepths)
                 if (d is < 1 or > 38)
                     allInRange = false;
 
             var uniform = true;
-            if (colourChannels is { Length: > 0 })
+            if (colourChannels is { Length: > 0 } && channelDepths is not null)
             {
-                var firstDepth = bitDepths[colourChannels[0]];
+                var firstDepth = channelDepths[colourChannels[0]];
                 foreach (var c in colourChannels)
-                    if (bitDepths[c] != firstDepth)
+                    if (channelDepths[c] != firstDepth)
                         uniform = false;
             }
 
@@ -501,6 +580,98 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         }
     }
 
+    // Numbers the channels. Without a palette, channel i is component i. With one, the Component
+    // Mapping box lists the channels: an entry is a component used directly or one column of the
+    // palette, whose depth is the column's own (ISO/IEC 15444-2 M.5.1.2; the pclr and cmap layouts
+    // are those of ISO/IEC 15444-1 I.5.3.4 and I.5.3.5, which are not held). Returns the channel
+    // count and their depths (null when a component depth is unknown), or -1 when a box is
+    // malformed, repeated, or one of the pair is missing (each needs the other).
+    private static int ResolveChannels(
+        int nc, int[]? componentDepths, BoxSlot pclr, BoxSlot cmap, ReadOnlySpan<byte> jp2h,
+        out int[]? depths)
+    {
+        depths = null;
+        if (pclr.Count > 1 || cmap.Count > 1 || (pclr.Count == 0) != (cmap.Count == 0))
+            return -1;
+
+        if (pclr.Count == 0)
+        {
+            depths = componentDepths;
+            return nc;
+        }
+
+        // pclr: NE(2) NPC(1) then one Bi byte per palette column (depth - 1, sign in the top bit).
+        var palette = pclr.Slice(jp2h);
+        if (palette.Length < 3)
+            return -1;
+        int columns = palette[2];
+        if (columns == 0 || palette.Length < 3 + columns)
+            return -1;
+
+        // cmap: one entry per channel, CMP(2) MTYP(1) PCOL(1); MTYP 0 uses the component directly,
+        // 1 maps it through palette column PCOL.
+        var mapping = cmap.Slice(jp2h);
+        if (mapping.Length == 0 || mapping.Length % 4 != 0)
+            return -1;
+
+        var count = mapping.Length / 4;
+        var result = new int[count];
+        var depthsKnown = true;
+        for (var i = 0; i < count; i++)
+        {
+            int component = ReadUInt16(mapping, i * 4);
+            int type = mapping[i * 4 + 2];
+            int column = mapping[i * 4 + 3];
+            if (component >= nc)
+                return -1;
+            if (type == 0)
+            {
+                if (componentDepths is null)
+                    depthsKnown = false;
+                else
+                    result[i] = componentDepths[component];
+            }
+            else if (type == 1 && column < columns)
+            {
+                result[i] = (palette[3 + column] & 0x7F) + 1;
+            }
+            else
+            {
+                return -1;
+            }
+        }
+
+        depths = depthsKnown ? result : null;
+        return count;
+    }
+
+    // The colour channels among `channelCount` channels, as channel indexes, or null when the
+    // definition cannot be trusted. A compositing layer's Opacity box or channel definition replaces
+    // the jp2h channel definition (ISO/IEC 15444-2 M.11.7); with neither box, every channel is colour.
+    // A box that appears twice in one header is refused like any other malformed one.
+    private static int[]? ResolveColourChannels(
+        int channelCount, BoxSlot cdef, ReadOnlySpan<byte> jp2h,
+        bool layerSeen, BoxSlot layerCdef, BoxSlot layerOpacity, ReadOnlySpan<byte> jplh)
+    {
+        if (cdef.Count > 1 || layerCdef.Count > 1 || layerOpacity.Count > 1)
+            return null;
+
+        if (layerSeen && layerOpacity.Count == 1)
+        {
+            // An Opacity box and a channel definition in one layer header are malformed (M.11.7.6).
+            return layerCdef.Count == 0
+                ? ReadOpacityColourChannels(layerOpacity.Slice(jplh), channelCount)
+                : null;
+        }
+
+        if (layerSeen && layerCdef.Count == 1)
+            return ReadCdefColourChannels(layerCdef.Slice(jplh), channelCount);
+
+        return cdef.Count == 1
+            ? ReadCdefColourChannels(cdef.Slice(jp2h), channelCount)
+            : AllChannels(channelCount);
+    }
+
     private static int[] AllChannels(int count)
     {
         var all = new int[count];
@@ -509,26 +680,50 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         return all;
     }
 
+    // Opacity box (ISO/IEC 15444-2 M.11.7.6): Otyp 0 and 1 make the last channel (premultiplied)
+    // opacity and the others colour; Otyp 2 is a chroma key over all channels, so all are colour.
+    // Null for a reserved Otyp, fields the Otyp does not allow, or a chroma key whose channel count
+    // is not the layer's.
+    private static int[]? ReadOpacityColourChannels(ReadOnlySpan<byte> payload, int channelCount)
+    {
+        if (payload.Length == 0)
+            return null;
+        switch (payload[0])
+        {
+            case 0 or 1:
+                return payload.Length == 1 && channelCount >= 2 ? AllChannels(channelCount - 1) : null;
+            case 2:
+                return payload.Length >= 2 && payload[1] == channelCount ? AllChannels(channelCount) : null;
+            default:
+                return null;
+        }
+    }
+
     // Reads the colour channels from a cdef payload: N(2) then N entries of Cn(2) Typ(2) Asoc(2).
-    // Returns the distinct channel indexes whose Typ is 0, in order of appearance, or null when the
-    // box cannot be trusted: shorter than its own count says, or naming a channel the codestream
-    // does not have. Opacity (Typ 1 and 2) and unspecified (Typ 65535) channels are not colour.
-    private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, int componentCount)
+    // Returns the channel indexes whose Typ is 0, in order of appearance. Returns null, so that the
+    // box is not trusted, unless it lists every one of the `channelCount` channels exactly once in
+    // exactly the bytes its count gives: a count of zero, a count that is not the channel count or
+    // that the payload cannot hold, an index outside the channels, a repeated index and trailing
+    // bytes are all refused the same way. Opacity (Typ 1 and 2), unspecified (Typ 65535) and any
+    // other Typ are not colour.
+    private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, int channelCount)
     {
         if (payload.Length < 2)
             return null;
         var declared = ReadUInt16(payload, 0);
-        if (2L + (long)declared * CdefEntrySize > payload.Length)
+        if (declared != channelCount || 2L + (long)declared * CdefEntrySize != payload.Length)
             return null;
 
+        var seen = new bool[channelCount];
         var colour = new List<int>();
         for (var i = 0; i < declared; i++)
         {
             var offset = 2 + i * CdefEntrySize;
             int channel = ReadUInt16(payload, offset);
-            if (channel >= componentCount)
+            if (channel >= channelCount || seen[channel])
                 return null;
-            if (ReadUInt16(payload, offset + 2) == CdefTypeColour && !colour.Contains(channel))
+            seen[channel] = true;
+            if (ReadUInt16(payload, offset + 2) == CdefTypeColour)
                 colour.Add(channel);
         }
 
@@ -607,6 +802,27 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     }
 
     // ── Data types ─────────────────────────────────────────────────────────────────────────────────
+
+    // The place of one box inside the buffer its parent gave: how many boxes of the type were seen
+    // and where the first one's payload lies. A span cannot be kept in a field, so the offsets are.
+    private sealed class BoxSlot
+    {
+        private int _start;
+        private int _end;
+
+        public int Count { get; private set; }
+
+        public void Add(int start, int end)
+        {
+            if (Count++ == 0)
+            {
+                _start = start;
+                _end = end;
+            }
+        }
+
+        public ReadOnlySpan<byte> Slice(ReadOnlySpan<byte> parent) => parent[_start.._end];
+    }
 
     private sealed class ColrBox(byte meth, byte approx, uint? enumCs)
     {

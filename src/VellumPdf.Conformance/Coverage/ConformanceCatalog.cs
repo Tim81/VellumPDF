@@ -322,7 +322,8 @@ public static class ConformanceCatalog
             "colour channels, drawn inside a form XObject, passes here and fails veraPDF (#418). " +
             "The channels counted are the colour channels, as the clause says, so a JP2 file whose " +
             "channel definition box marks one of two channels as opacity passes here and fails " +
-            "veraPDF, which counts every channel (#792).",
+            "veraPDF, which counts every channel, and two colour channels plus an opacity channel fail " +
+            "here and pass there (#792).",
         ["6.2.8.3-2"] =
             "Only JPXDecode images that page content draws directly are checked: one with two " +
             "colr boxes and no APPROX of 1, drawn inside a form XObject, passes here and fails " +
