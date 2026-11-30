@@ -439,7 +439,7 @@ public sealed class RangeBandsTests
     }
 
     // The floor is a convention shared with a run's font size: the canvas never writes the height
-    // itself, so a height of 5e-6 is accepted although it is drawn as a height of 0 is.
+    // itself, only coordinates derived from it.
     [Fact]
     public void TheSetter_acceptsASizeAndHeightOfExactlyTheFloor_andRefusesAHeightBelowIt()
     {
