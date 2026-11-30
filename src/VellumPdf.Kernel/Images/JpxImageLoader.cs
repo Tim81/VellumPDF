@@ -109,10 +109,21 @@ public static class JpxImageLoader
     private const ushort MarkerSOC = 0xFF4F;
     // JPEG 2000 SIZ marker (image and tile size).
     private const ushort MarkerSIZ = 0xFF51;
-    // Bit 15 of the SIZ marker's Rsiz field: ISO/IEC 15444-1, Table A.10, gives it the meaning of
-    // capabilities from Part 2. This bit is the only part of Rsiz the loader reads; bit 14, which
-    // marks extended capabilities through a CAP marker, and the other values are not examined.
+    // The SIZ marker's Rsiz field. ISO/IEC 15444-1, Table A.10, gives bit 15 the meaning of
+    // capabilities from Part 2 and bit 14 the meaning of extended capabilities through a CAP marker
+    // (the HT block coder of Part 15 is one). ISO/IEC 15444-2:2004, Table A.2, names the Part 2
+    // capability bits, and M.9.2.3 limits the JPX baseline codestream to Part 1 plus the
+    // irreversible decorrelation and non-linearity extensions. Bit 8 (multiple component
+    // transformation) therefore passes: the baseline allows its restricted decorrelation, whose
+    // limits (the MCC and MCO fields) are not checked here. Bits 2, 3 and 9 are "useful"
+    // capabilities, which a reader may ignore, so they pass too.
     private const int RsizPart2Bit = 0x8000;
+    private const int RsizExtendedBit = 0x4000;
+    // The Table A.2 "required to decode" bits other than bit 8: 0 variable DC offset, 1 variable
+    // scalar quantization, 4 single sample overlap, 5 arbitrary decomposition style, 6 arbitrary
+    // transformation kernel, 7 whole sample symmetric kernel, 10 arbitrary shaped ROI, 11
+    // precinct-dependent quantization.
+    private const int RsizRequiredNonBaselineBits = 0x0CF3;
 
     // colr enumColourspace values (ISO 15444-1 Table I.11).
     private const int ColrEnumSRgb = 16;
@@ -130,8 +141,9 @@ public static class JpxImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with <c>/Filter /JPXDecode</c>.</returns>
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
-    /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
-    /// capabilities bit (0x8000) set. Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
+    /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> requires a Part 2
+    /// capability outside the JPX baseline set or has the extended capabilities bit (0x4000) set.
+    /// Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
     /// box, with a channel count other than 1, 3 or 4, for a JP2 file with a <c>jp2h</c> box whose
     /// channels the device colour space does not fit (see the class summary), and for a JP2 file whose
     /// only colour specifications are enumerated colour space 19 (CIEJab).
@@ -148,17 +160,23 @@ public static class JpxImageLoader
     /// that also has an ICC profile, or another enumerated space, is written with no
     /// <c>ColorSpace</c> only when it has exactly one <c>colr</c> box. The class summary lists what is
     /// written for each colour specification.
-    /// <para><b>A codestream that uses JPEG 2000 Part 2 capabilities is refused.</b> The call throws
-    /// <see cref="InvalidDataException"/> naming the <c>Rsiz</c> value when bit 15 of the SIZ marker's
-    /// <c>Rsiz</c> field is set, because ISO 32000-2, 7.4.9, limits the data of an image XObject to the
-    /// JPX baseline set of features, and bit 15 marks capabilities
-    /// beyond JPEG 2000 Part 1 (ISO/IEC 15444-1, Table A.10). The bit is read
-    /// from a bare codestream and from the <c>jp2c</c> box of a JP2 file whose codestream starts with
-    /// SOC and SIZ. This loader checks only that bit: the baseline set is defined in
-    /// ISO/IEC 15444-2, which is not checked here, and a codestream with bit 14 set (extended capabilities
-    /// through a CAP marker) is not examined either, so a codestream that sets no Part 2 bit but still
-    /// uses a feature outside the baseline set passes through. <b>Do not pass</b> a codestream you have not
-    /// checked against the baseline set; this loader does not decode it.</para>
+    /// <para><b>A codestream whose <c>Rsiz</c> requires a Part 2 capability outside the JPX
+    /// baseline set is refused, and so is one with the extended capabilities bit set.</b> The call
+    /// throws <see cref="InvalidDataException"/> naming the <c>Rsiz</c> value, because ISO 32000-2,
+    /// 7.4.9, limits the data of an image XObject to the JPX baseline set of features, and ISO/IEC
+    /// 15444-2, M.9.2.3, defines that set as Part 1 plus only the irreversible decorrelation and
+    /// non-linearity extensions. With bit 15 (Part 2 capabilities) set, the call refuses when any
+    /// of bits 0, 1, 4, 5, 6, 7, 10 or 11 is set, the capabilities that ISO/IEC 15444-2, Table A.2,
+    /// says are required to decode. It refuses when bit 14 is set, which marks extended
+    /// capabilities through a CAP marker, such as the HT block coder (ISO/IEC 15444-1, Table A.10).
+    /// Bit 15 alone, the "useful" bits 2, 3 and 9, and bit 8 (multiple component transformation)
+    /// pass. Bit 8 passes because the baseline allows the irreversible decorrelation
+    /// transformation; the limits it puts on the MCC and MCO marker segments are not checked, so
+    /// <b>do not pass</b> a codestream whose multiple component transformation goes beyond them and
+    /// expect a refusal. The bits are read from a bare codestream and from the <c>jp2c</c> box of a
+    /// JP2 file whose codestream starts with SOC and SIZ; any other codestream is not examined.
+    /// This loader does not decode, so a codestream that uses a feature outside the baseline set
+    /// without signalling it in <c>Rsiz</c> passes through.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] jpx)
         => Load(jpx, ImageLoadOptions.Default);
@@ -178,8 +196,9 @@ public static class JpxImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with <c>/Filter /JPXDecode</c>.</returns>
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
-    /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
-    /// capabilities bit (0x8000) set. Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
+    /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> requires a Part 2
+    /// capability outside the JPX baseline set or has the extended capabilities bit (0x4000) set.
+    /// Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
     /// box, with a channel count other than 1, 3 or 4, for a JP2 file with a <c>jp2h</c> box whose
     /// channels the device colour space does not fit (see the class summary), and for a JP2 file whose
     /// only colour specifications are enumerated colour space 19 (CIEJab).
@@ -190,8 +209,9 @@ public static class JpxImageLoader
     /// <see cref="ImageDecodeMode.Passthrough"/> instead.
     /// </exception>
     /// <remarks>
-    /// A codestream whose <c>Rsiz</c> has the Part 2 bit set is refused, as for
-    /// <see cref="Load(byte[])"/>, which also says what is and is not checked.
+    /// A codestream whose <c>Rsiz</c> requires a Part 2 capability outside the JPX baseline set, or
+    /// has bit 14 set, is refused, as for <see cref="Load(byte[])"/>, which also says what is and
+    /// is not checked.
     /// </remarks>
     public static PdfImageXObject Load(byte[] jpx, ImageLoadOptions options)
     {
@@ -667,9 +687,14 @@ public static class JpxImageLoader
 
     private static void RefuseOutsideBaseline(int rsiz)
     {
-        if ((rsiz & RsizPart2Bit) != 0)
+        if ((rsiz & RsizExtendedBit) != 0)
             throw new InvalidDataException(
-                $"JPEG 2000 codestream: Rsiz 0x{rsiz:X4} has the Part 2 capabilities bit (0x8000) set. " +
+                $"JPEG 2000 codestream: Rsiz 0x{rsiz:X4} has the extended capabilities bit (0x4000) set. " +
+                "A PDF image XObject is limited to the JPX baseline set of features (ISO 32000-2, 7.4.9).");
+        if ((rsiz & RsizPart2Bit) != 0 && (rsiz & RsizRequiredNonBaselineBits) != 0)
+            throw new InvalidDataException(
+                $"JPEG 2000 codestream: Rsiz 0x{rsiz:X4} requires Part 2 capabilities " +
+                $"(bits 0x{rsiz & RsizRequiredNonBaselineBits:X4}) outside the JPX baseline set. " +
                 "A PDF image XObject is limited to the JPX baseline set of features (ISO 32000-2, 7.4.9).");
     }
 

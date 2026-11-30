@@ -1054,31 +1054,67 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso32000_2_7_4_9_AJpxCodestreamOutsideTheBaselineFeatureSetIsRefused()
     {
-        // Rsiz with the Part 2 bit (0x8000). ISO/IEC 15444-1, Table A.10, gives it the meaning of Part 2 capabilities, and
-        // the loader refuses on the bit and on nothing else (bit 14 is not examined).
-        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 3, 7, 0x8000)));
-        Assert.Contains("0x8000", e.Message);
+        // Rsiz 0x8001: Part 2 (bit 15) with the variable DC offset capability (bit 0), which ISO/IEC 15444-2:2004,
+        // Table A.2, says is required to decode. The JPX baseline (M.9.2.3) does not include it.
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, 3, 7, 0x8001)));
+        Assert.Contains("0x8001", e.Message);
     }
 
+    // Table A.2 bits that are required to decode, other than bit 8: 0, 1, 4, 5, 6, 7, 10, 11. Each is refused alone and
+    // beside the bits that pass (bit 8, the useful bits 2, 3 and 9).
     [Theory]
-    [InlineData(0x8000)]
     [InlineData(0x8001)]
-    [InlineData(0xC000)]
-    public void Iso32000_2_7_4_9_APartTwoBitIsRefusedInABareCodestreamAndInTheCodestreamOfAJp2File(int rsiz)
+    [InlineData(0x8002)]
+    [InlineData(0x8010)]
+    [InlineData(0x8020)]
+    [InlineData(0x8040)]
+    [InlineData(0x8080)]
+    [InlineData(0x8400)]
+    [InlineData(0x8800)]
+    [InlineData(0x8FFF)]
+    [InlineData(0x8101)]
+    [InlineData(0x860D)]
+    public void Iso32000_2_7_4_9_ARsizRequiringAPartTwoCapabilityOutsideTheBaselineIsRefused(int rsiz)
     {
         var codestream = JpxCodestream(16, 16, 3, 7, rsiz);
-        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(codestream));
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(codestream));
+        Assert.Contains($"0x{rsiz:X4}", e.Message);
         Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(codestream, 3, 16)));
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(codestream));
     }
 
+    // ISO/IEC 15444-1, Table A.10: bit 14 marks extended capabilities through a CAP marker, such as the HT block coder.
+    [Theory]
+    [InlineData(0x4000)]
+    [InlineData(0x4001)]
+    [InlineData(0xC000)]
+    [InlineData(0x7FFF)]
+    public void Iso32000_2_7_4_9_ARsizWithTheExtendedCapabilitiesBitIsRefused(int rsiz)
+    {
+        var codestream = JpxCodestream(16, 16, 3, 7, rsiz);
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(codestream));
+        Assert.Contains("0x4000", e.Message);
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(codestream, 3, 16)));
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(codestream));
+    }
+
+    // Part 1 only, Part 2 with nothing required (0x8000), the useful bits 2, 3 and 9, and the multiple component
+    // transformation bit 8, which the baseline allows in its restricted decorrelation form. Bits 0 to 11 mean nothing
+    // without bit 15 (Table A.2 defines them under the prefix 1000), so a value below 0x4000 passes too.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    [InlineData(0x4000)]
-    [InlineData(0x7FFF)]
-    public void Iso32000_2_7_4_9_ARsizWithoutThePartTwoBitIsPassedThroughByteForByte(int rsiz)
+    [InlineData(0x0FFF)]
+    [InlineData(0x3FFF)]
+    [InlineData(0x8000)]
+    [InlineData(0x8004)]
+    [InlineData(0x8008)]
+    [InlineData(0x8200)]
+    [InlineData(0x8100)]
+    [InlineData(0x830C)]
+    [InlineData(0x8208)]
+    public void Iso32000_2_7_4_9_ARsizWithOnlyBaselineOrUsefulPartTwoBitsIsPassedThroughByteForByte(int rsiz)
     {
         var codestream = JpxCodestream(16, 16, 3, 7, rsiz);
         var image = Written(ImageFile(PdfConformance.None, new Kind("jpx-rsiz", codestream, 16, 16, "DeviceRGB", 8,

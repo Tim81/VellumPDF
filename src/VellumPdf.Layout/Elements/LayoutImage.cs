@@ -309,8 +309,9 @@ public sealed class LayoutImage
     /// (or a JPEG strip of a TIFF) the refused set is a frame type other than SOF0, SOF1 and SOF2,
     /// a precision other than 8 bits, and a component count other than 1, 3 and 4
     /// (<see cref="JpegImageLoader.Load(byte[])"/>). For JPEG 2000 it is a codestream whose
-    /// <c>Rsiz</c> sets the Part 2 bit, a bare codestream or a JP2 file with no <c>jp2h</c> box
-    /// whose channel count is not 1, 3 or 4, a JP2 file with a <c>jp2h</c> box whose colour channels
+    /// <c>Rsiz</c> requires a Part 2 capability outside the JPX baseline set or sets bit 14
+    /// (extended capabilities through a CAP marker), a bare codestream or a JP2 file with no
+    /// <c>jp2h</c> box whose channel count is not 1, 3 or 4, a JP2 file with a <c>jp2h</c> box whose colour channels
     /// (the <c>cdef</c> entries of type 0, or every channel when there is no <c>cdef</c> box) are not
     /// as many as the components of the device colour space the loader would write, and a JP2 file
     /// whose only colour specification is CIEJab (<see cref="JpxImageLoader.Load(byte[])"/> lists

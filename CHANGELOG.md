@@ -888,15 +888,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every JP2 file whose name has as many
   components as it has colour channels, or that has a palette, writes the same bytes as before.
 
-- **A JPEG 2000 codestream that sets the Part 2 bit of Rsiz is refused (#770).** ISO 32000-2,
-  7.4.9, limits the data of an image XObject to the JPX baseline set of features, and
-  `JpxImageLoader` never read the `Rsiz` field of the SIZ marker, so a codestream with bit 15 set
-  was wrapped and written. `Load` now throws `InvalidDataException` naming `Rsiz` for such a
-  codestream, bare or inside a JP2 file. ISO/IEC 15444-1, Table A.10, gives that bit its
-  meaning. The baseline set is defined in ISO/IEC 15444-2, which is not read here, so only that
-  one bit is checked: a codestream that uses another feature outside the set, or sets bit 14
-  (extended capabilities through a CAP marker), still passes through. **Deliberate new refusal:** a codestream whose `Rsiz` has bit 15 set;
-  every other codestream writes the same bytes as before.
+- **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
+  (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of
+  features, and `JpxImageLoader` never read the `Rsiz` field of the SIZ marker, so such a codestream
+  was wrapped and written. ISO/IEC 15444-2:2004, M.9.2.3, defines that set as Part 1 plus only the
+  irreversible decorrelation and non-linearity extensions. `Load` now throws `InvalidDataException`
+  naming `Rsiz`, for a codestream bare or inside a JP2 file, when bit 15 (Part 2 capabilities) is
+  set together with any of bits 0, 1, 4, 5, 6, 7, 10 or 11, the capabilities that Table A.2 of that
+  part says are required to decode, and when bit 14 is set (extended capabilities through a CAP
+  marker, such as the HT block coder; ISO/IEC 15444-1, Table A.10). Bit 15 alone, the "useful" bits
+  2, 3 and 9, and bit 8 (multiple component transformation) pass: the baseline allows the
+  irreversible decorrelation, and its limits on the MCC and MCO marker segments are not checked.
+  **Deliberate new refusal:** a codestream whose `Rsiz` has bit 14 set, or bit 15 together with one
+  of the listed required bits; every other codestream writes the same bytes as before.
 
 - **A TIFF with associated alpha is written with a black Matte on its soft mask (#764).** TIFF
   6.0 says `ExtraSamples` 1 holds colour samples already multiplied by alpha, which is the
