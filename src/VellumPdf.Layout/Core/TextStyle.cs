@@ -421,10 +421,14 @@ public sealed class TextStyle
     /// exceptions below, from the elements that hold the style before any layout runs, so the
     /// document stays saveable once the style is changed. That covers the styles of a string
     /// band and of each run of a zoned band, and a cell's own style whether or not its text is
-    /// built from runs. With <see cref="Document.DrawNestedListLevels"/> on, every level of every
-    /// list is read, whether or not the document then lays the list out as its twin and draws two
-    /// levels, so a chain problem in an item below the second level is refused before any layout
-    /// even where that item is never drawn; with it off, the first two levels are read. The text of
+    /// built from runs. With <see cref="Document.DrawNestedListLevels"/> on, the levels 3 to 100 of every
+    /// list are read, and the first 100,000 items below the second level of each, whether or not
+    /// the document then lays the list out as its twin and draws two levels, so a chain problem
+    /// in an item there is refused before any layout even where that item is never drawn. The
+    /// children of an item with a null text are read too. An item at level 101 or later, or after
+    /// the 100,000th below the second level of one list, is not read: a list drawn with every
+    /// level refuses it, and a twin does not, so a twin saves with an uncovered character there.
+    /// With the setting off, the first two levels are read. The text of
     /// a running band, a page reference's label and a renderer of yours that draws the style are
     /// checked as they are drawn, after the layout started, and the document cannot be saved
     /// again. The refusals are:
