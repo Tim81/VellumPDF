@@ -159,9 +159,10 @@ internal sealed class CellRunText
 
     /// <summary>
     /// The line of <paramref name="lines"/> each anchored run's first word character is on. A word
-    /// character is one other than a space; with the breaks not honoured, the control white space
-    /// the cell draws no glyph for is not one either. A run with none of its own, or none after it
-    /// in the cell, is on the cell's last line.
+    /// character is one that <see cref="LayoutText.IsWordSeparator"/> is false for, which is the
+    /// paragraph's reading, so a marker of an em space lands on the same word in a cell as in a
+    /// paragraph even though the cell's wrap splits words at U+0020 only. A run with none of its
+    /// own, or none after it in the cell, is on the cell's last line.
     /// </summary>
     internal List<(TextRun Run, string Name, int Line)> AnchorLines(CellRunLines lines, bool honourBreaks)
     {
@@ -172,7 +173,7 @@ internal sealed class CellRunText
         foreach (var (run, offset) in _anchored)
         {
             var at = offset;
-            while (at < d.Length && (d[at] == ' ' || (!honourBreaks && LayoutText.IsControlSpace(d[at])))) at++;
+            while (at < d.Length && LayoutText.IsWordSeparator(d[at])) at++;
 
             var line = ranges.Count - 1;
             if (at < d.Length)

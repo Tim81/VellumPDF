@@ -947,7 +947,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var needsNorm = false;
         foreach (var c in s)
         {
-            if (c != '\n' && !NoBreakSpaces.IsNoBreakSpace(c) && char.IsWhiteSpace(c))
+            if (c != '\n' && LayoutText.IsWordSeparator(c))
             {
                 needsNorm = true;
                 break;
@@ -959,7 +959,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         foreach (var c in s)
         {
             // \n is the hard-break sentinel; a no-break space is a non-breaking word character.
-            if (c != '\n' && !NoBreakSpaces.IsNoBreakSpace(c) && char.IsWhiteSpace(c))
+            if (c != '\n' && LayoutText.IsWordSeparator(c))
                 sb.Append(' ');
             else
                 sb.Append(c);

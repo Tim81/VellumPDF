@@ -265,6 +265,66 @@ public sealed class RunAnchorLinkTests
         Assert.Equal(new Dest(0, Top(1)), Where(doc, "m"));
     }
 
+    // A marker made of one white-space character reads as the paragraph reads it, in a cell too: the
+    // paragraph's wrap makes every white space but the no-break spaces a word separator, and the cell
+    // splits words at U+0020 alone, so the marker has to be judged by the paragraph's predicate and
+    // not by the cell's own split. The run before the marker fills line 0 but for one space, so the
+    // next word wraps to line 1 and a marker that lands on its own line is told apart from one that
+    // lands on the next word's.
+    [Theory]
+    [InlineData("paragraph", " ", 1)]
+    [InlineData("cell", " ", 1)]
+    [InlineData("paragraph", "\u2002", 1)]
+    [InlineData("cell", "\u2002", 1)]
+    [InlineData("paragraph", "\u2003", 1)]
+    [InlineData("cell", "\u2003", 1)]
+    [InlineData("paragraph", "\u2009", 1)]
+    [InlineData("cell", "\u2009", 1)]
+    [InlineData("paragraph", "\u3000", 1)]
+    [InlineData("cell", "\u3000", 1)]
+    [InlineData("paragraph", "\u00A0", 0)]
+    [InlineData("cell", "\u00A0", 0)]
+    public void AMarkerOfOneWhiteSpaceCharacter_isOnTheSameLineInACellAsInAParagraph(string kind, string marker, int line)
+    {
+        using var doc = NewPage();
+        TextRun[] runs = [new TextRun("aaaaaaaaaaaaaa", C), new TextRun(marker, C) { Anchor = "m" }, new TextRun(" bbbb", C)];
+        if (kind == "paragraph")
+        {
+            doc.Add(new Paragraph(runs));
+        }
+        else
+        {
+            var table = new TableElement { DefaultCellStyle = C }.SetColumnWidths(100);
+            table.AddRow().AddCell(new Cell(runs) { Padding = new EdgeInsets(0) });
+            doc.Add(table);
+        }
+
+        Assert.Equal(new Dest(0, Top(line)), Where(doc, "m"));
+    }
+
+    // A cell that is laid out unbroken keeps its tabs and line breaks in the text it wraps, and draws
+    // none of them, so a marker made of one has to skip it to find the next word: the tab is not a
+    // word character. Rows joined by a row span are never cut, so a group too tall for a page gives
+    // the cell its breaks up.
+    [Fact]
+    public void AMarkerOfATabInACellLaidOutUnbroken_isOnTheLineOfTheNextWord()
+    {
+        using var doc = NewPage(width: 160);
+        var table = new TableElement { DefaultCellStyle = C }.SetColumnWidths(100, 20);
+        TextRun[] runs =
+        [
+            new TextRun("aaaaaaaaaaaaaa", C),
+            new TextRun("\t", C) { Anchor = "m" },
+            new TextRun(" bbbb" + string.Concat(Enumerable.Repeat(" \n", 20)), C),
+        ];
+        table.AddRow().AddCell(new Cell(runs) { RowSpan = 2, Padding = new EdgeInsets(0) }).AddCell("x");
+        table.AddRow().AddCell("y");
+        doc.Add(table);
+
+        Assert.Equal(new Dest(0, Top(1)), Where(doc, "m"));
+        Assert.Contains(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.CellWhiteSpaceDropped);
+    }
+
     // ── Tables ────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
