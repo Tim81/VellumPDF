@@ -855,25 +855,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   specification is no longer overridden by a device name (#763).** `JpegImageLoader` chose
   `/DeviceRGB` for every component count other than 1 and 4 and accepted every frame type and
   precision, and `JpxImageLoader` wrote a device name from the channel count whatever the `colr`
-  box said. ISO 32000-2, 7.4.8, gives DCTDecode data one, three or four components of a byte
-  each, and 7.4.9 says a `ColorSpace` that is present replaces the colour specification in the
-  JPEG 2000 data and that the colour channels shall match its components. `Load` now throws
+  box or the count said. ISO 32000-2, 7.4.8, gives DCTDecode data one, three or four components of
+  a byte each, and 7.4.9 says a `ColorSpace` that is present replaces the colour specification in
+  the JPEG 2000 data and that the colour channels shall match its components. `Load` now throws
   `InvalidDataException` for a JPEG frame with a component count other than 1, 3 or 4, a
   precision other than 8, or a frame type other than SOF0, SOF1 and SOF2, which also covers a
   JPEG strip of a TIFF. It throws for a bare JPEG 2000 codestream, or a JP2 file with no `jp2h`
-  box, of a channel count other than 1, 3 or 4, and for a JP2 file whose only colour
-  specification is enumerated colour space 19 (CIEJab), which 7.4.9 excludes. A JP2 file whose
-  colour specifications include no sRGB, greyscale or CMYK space (an ICC profile, sYCC, or
-  another enumerated space) is written with no `ColorSpace`, so the file's own specification
-  decides, which includes a JP2 file with only an ICC profile. A JP2 file of two channels, or
-  with channels of different depths (a `bpcc` box), is valid under ISO 32000-2 and fails ISO
-  19005-2, 6.2.8.3, so the loader still passes it through, and a Layout save under a PDF/A-2
-  claim reports it as the new `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA` (501), an error
-  that `StrictDiagnostics` refuses, naming the image and the clause; without a claim nothing
-  changes. **Deliberate output changes and new refusals:** those inputs, and the new diagnostic
-  under a PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every
-  JP2 file with an sRGB, greyscale or CMYK `colr` box or no readable one writes the same bytes
-  as before.
+  box, of a channel count other than 1, 3 or 4. For a JP2 file with a `jp2h` box it throws when
+  the device name it would write does not fit the `ihdr` channel count, which is the name's own
+  component count or one more for an opacity channel: one channel beside sRGB, three beside
+  greyscale, two with no `colr` box, five with no `colr` box, and so on. Where a `colr` box
+  names CMYK and the count fits that and no other name, the file is written as `/DeviceCMYK`
+  (five channels beside CMYK). A file with a `pclr` or `cmap` box keeps the name, because a palette
+  changes what the channels are. A JP2 file whose only colour specification is enumerated colour
+  space 19 (CIEJab) is refused too, which 7.4.9 excludes. A JP2 file with exactly one `colr` box
+  that names no sRGB, greyscale or CMYK space (an ICC profile, sYCC, or another enumerated space) is
+  written with no `ColorSpace`, so the file's own specification decides. A file with two or more
+  `colr` boxes and none of them a device space keeps the device name it had, because veraPDF
+  1.30.4 fails such a file under PDF/A-2b without it. A JP2 file whose `bpcc` box gives channels
+  different depths or signs, or whose channel count is one above its device space (two beside
+  greyscale), is still written as it was: ISO 32000-2, 7.4.9, lets colour components differ in
+  bits per sample and matches only the ordinary colour channels to the colour space, and ISO
+  19005-2, 6.2.8.3, allows neither. A Layout save under a PDF/A-2 claim reports it as the new
+  `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA` (501), an error that `StrictDiagnostics`
+  refuses, naming the image by its size and the clause and quoting no alternative text; without
+  a claim nothing changes. **Deliberate output changes and new refusals:** those inputs, and the
+  new diagnostic under a PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4
+  components) and every JP2 file that has a device `colr` box or none and a fitting channel
+  count, two or more `colr` boxes with no device space and a fitting count, or a palette writes
+  the same bytes as before.
 
 - **A JPEG 2000 codestream that sets the Part 2 bit of Rsiz is refused (#770).** ISO 32000-2,
   7.4.9, limits the data of an image XObject to the JPX baseline set of features, and

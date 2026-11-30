@@ -310,13 +310,16 @@ public sealed class LayoutImage
     /// a precision other than 8 bits, and a component count other than 1, 3 and 4
     /// (<see cref="JpegImageLoader.Load(byte[])"/>). For JPEG 2000 it is a codestream whose
     /// <c>Rsiz</c> sets the Part 2 bit, a bare codestream or a JP2 file with no <c>jp2h</c> box
-    /// whose channel count is not 1, 3 or 4, and a JP2 file whose only colour specification is
-    /// CIEJab (<see cref="JpxImageLoader.Load(byte[])"/>). A JP2 file with an ICC profile or an
-    /// enumerated colour space that is not sRGB, greyscale or CMYK, such as sYCC, is not refused;
-    /// it is written with no <c>/ColorSpace</c>, so the colour specification in the file decides.
-    /// A JP2 file whose channel count is not 1, 3 or 4, or whose channels have different bit depths,
-    /// is not refused either; the save reports it as
-    /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> under a PDF/A-2 claim.</para>
+    /// whose channel count is not 1, 3 or 4, a JP2 file with a <c>jp2h</c> box whose channel count no
+    /// device colour space fits (the device space's components, or one more), and a JP2 file whose
+    /// only colour specification is CIEJab (<see cref="JpxImageLoader.Load(byte[])"/> lists the
+    /// cases). A JP2 file with exactly one <c>colr</c> box that names an ICC profile or an enumerated
+    /// colour space that is not sRGB, greyscale or CMYK, such as sYCC, is not refused; it is written
+    /// with no <c>/ColorSpace</c>, so the colour specification in the file decides. A JP2 file whose
+    /// <c>bpcc</c> box gives different bit depths or signs, or whose channel count is one above its
+    /// device colour space, such as 2 channels beside greyscale, is not refused either; the save
+    /// reports it as <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> under a PDF/A-2
+    /// claim.</para>
     /// <para>Two kinds of data have no signature to read and are not loaded here. A JBIG2 stream in
     /// the embedded form used inside a PDF starts straight at its first segment, and CCITT Group 3
     /// and Group 4 data carries no header and needs its width, height and coding parameters. Load

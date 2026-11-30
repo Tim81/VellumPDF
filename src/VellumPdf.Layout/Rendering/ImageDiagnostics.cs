@@ -12,19 +12,20 @@ namespace VellumPdf.Layout.Rendering;
 internal static class ImageDiagnostics
 {
     /// <summary>
-    /// Reports a JP2 file whose channel count is not 1, 3 or 4, or whose channels have different bit
-    /// depths, when the sink's claim is PDF/A-2. ISO 32000-2, 7.4.9, allows both; ISO 19005-2, 6.2.8.3,
-    /// does not.
+    /// Reports a JP2 file whose channel count is not 1, 3 or 4, or whose bpcc entries differ in depth or
+    /// sign, when the sink's claim is PDF/A-2. ISO 32000-2, 7.4.9, allows both; ISO 19005-2, 6.2.8.3,
+    /// does not. The message names the image by its size in pixels and never quotes the alternative text:
+    /// the item's element kind, element index and page say where it is, and the sink retains no caller
+    /// text.
     /// </summary>
-    internal static void ReportJpxUnderPdfA(LayoutDiagnosticSink? sink, PdfImageXObject image, string? altText)
+    internal static void ReportJpxUnderPdfA(LayoutDiagnosticSink? sink, PdfImageXObject image)
     {
         if (sink is null || image.Jp2ChannelCount == 0) return;
         var clause = LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.JpxImageNotAllowedByPdfA, sink.Conformance);
         if (clause is null) return;
 
-        var name = string.IsNullOrEmpty(altText)
-            ? string.Create(CultureInfo.InvariantCulture, $"The JPEG 2000 image of {image.Width} by {image.Height} pixels")
-            : string.Create(CultureInfo.InvariantCulture, $"The JPEG 2000 image \"{altText}\" of {image.Width} by {image.Height} pixels");
+        var name = string.Create(CultureInfo.InvariantCulture,
+            $"The JPEG 2000 image of {image.Width} by {image.Height} pixels");
         if (image.Jp2ChannelCount is not (1 or 3 or 4))
             sink.Report(
                 LayoutDiagnosticCode.JpxImageNotAllowedByPdfA,
@@ -37,7 +38,7 @@ internal static class ImageDiagnostics
             sink.Report(
                 LayoutDiagnosticCode.JpxImageNotAllowedByPdfA,
                 1,
-                $"{name} has channels of different bit depths; PDF/A-2 allows one depth for all channels. The image is written as it is.",
+                $"{name} has channels of different bit depths or signs; PDF/A-2 allows one depth for all channels. The image is written as it is.",
                 perElement: true,
                 clause: clause);
     }

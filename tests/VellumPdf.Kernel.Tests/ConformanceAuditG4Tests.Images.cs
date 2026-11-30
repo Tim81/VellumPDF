@@ -748,7 +748,8 @@ public sealed partial class ConformanceAuditG4Tests
 
     /// <summary>A JP2 file of <paramref name="codestream"/> whose colr box is METH 1 with the enumerated space.</summary>
     private static byte[] Jp2File(byte[] codestream, int channels, int? enumeratedColourSpace, byte[]? bpcc = null,
-        bool icc = false, int? extraEnumerated = null, bool noJp2h = false)
+        bool icc = false, int? extraEnumerated = null, bool noJp2h = false, (int Method, int Value)[]? boxes = null,
+        bool palette = false)
     {
         static byte[] BoxOf(string type, byte[] payload)
         {
@@ -781,6 +782,12 @@ public sealed partial class ConformanceAuditG4Tests
             .. enumeratedColourSpace is { } e ? Enumerated(e) : [],
             .. extraEnumerated is { } x ? Enumerated(x) : [],
             .. icc ? BoxOf("colr", [2, 0, 0, .. new byte[16]]) : [],
+            // Any colour specifications in file order: METH 1 with the value as the enumerated space, METH 2 and 3 an
+            // ICC profile of zeros, METH 4 a vendor colour.
+            .. (boxes ?? []).SelectMany(b => b.Method == 1 ? Enumerated(b.Value)
+                : BoxOf("colr", [(byte)b.Method, 0, 0, .. new byte[16]])),
+            // A palette box and a component mapping box; their content is not read, only that they exist.
+            .. palette ? (byte[])[.. BoxOf("pclr", new byte[8]), .. BoxOf("cmap", new byte[4])] : [],
         ];
         byte[] depths = bpcc is null ? [] : BoxOf("bpcc", bpcc);
         byte[] header = noJp2h ? [] : BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. depths, .. colours]);
@@ -853,7 +860,7 @@ public sealed partial class ConformanceAuditG4Tests
     [InlineData(2)]
     [InlineData(5)]
     [InlineData(16)]
-    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure(int channels)
+    public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoFiveOrSixteenChannelsIsRefused(int channels)
     {
         // The loader describes a bare codestream to PDF by a colr box it writes, and no device space has two, five
         // or sixteen channels, so it refuses. ISO 32000-2, 7.4.9: the colour channels shall match the components of
@@ -863,27 +870,6 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(JpxCodestream(16, 16, channels)));
         Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels,
             null, noJp2h: true)));
-    }
-
-    /// <summary>
-    /// What the clause needs of an input that cannot be written validly under PDF/A-2b: the load or the save is
-    /// refused, or the file written has a ColorSpace that is not a device name for another channel count and veraPDF
-    /// accepts it.
-    /// </summary>
-    private static void AssertRefusedOrAcceptedByVeraPdf(Kind kind)
-    {
-        byte[] file;
-        try
-        {
-            file = ImageFile(PdfConformance.PdfA2b, kind);
-        }
-        catch (InvalidDataException)
-        {
-            return;
-        }
-
-        Assert.Null(Written(file).Dict.Get(N("ColorSpace")));
-        Assert.Empty(VeraFailures("2b", file));
     }
 
     [Fact]
@@ -916,7 +902,7 @@ public sealed partial class ConformanceAuditG4Tests
 
     [Theory]
     [MemberData(nameof(PdfAImagesNotAllowed))]
-    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsIsRefusedOrWrittenWithoutAVeraPdfFailure(string which, string text)
+    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsOrDifferentDepthsIsWrittenAndReportedUnderAPdfAClaim(string which, string text)
     {
         // ISO 32000-2, 7.4.9, allows both inputs, so the Kernel loader keeps them and the Layout save reports them under
         // a PDF/A claim: the clause is 19005-2, 6.2.8.3, and the code is an error, so strict mode refuses the save.
@@ -930,7 +916,7 @@ public sealed partial class ConformanceAuditG4Tests
             Assert.Equal(LayoutElementKind.Image, item.ElementKind);
             Assert.Equal(1, item.Count);
             Assert.Contains(text, item.Message);
-            Assert.Contains("\"scan\"", item.Message);
+            Assert.DoesNotContain("scan", item.Message);
             Assert.Contains("16 by 16 pixels", item.Message);
 
             // The file is written as the loader writes it, so the report is what stands between it and PDF/A.
@@ -1007,7 +993,7 @@ public sealed partial class ConformanceAuditG4Tests
         [7, 7, 3]), 16, 16, "DeviceRGB", 8, "JPXDecode");
 
     [Fact]
-    public void Iso32000_2_7_4_9_AJp2FileWhoseOnlyColourSpecificationIsCieJabIsRefusedOrBackedByAnIccProfile()
+    public void Iso32000_2_7_4_9_AJp2FileWhoseOnlyColourSpecificationIsCieJabIsRefused()
     {
         // Enumerated colour space 19 is CIEJab, which 7.4.9 of ISO 32000-2 excludes. With neither an ICC profile nor
         // another specification the loader refuses; neither /DeviceRGB nor an absent ColorSpace would be valid.
@@ -1020,12 +1006,14 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_2_7_4_9_AJp2FileWithCieJabAndAnIccProfileKeepsBothColourBoxesAndHasNoColorSpace()
+    public void Iso32000_2_7_4_9_AJp2FileWithCieJabAndAnIccProfileKeepsBothColourBoxesAndTheDeviceName()
     {
+        // Two colour boxes and none a device space: the name stays, because without it veraPDF finds no box with an
+        // APPROX of 1 and fails the file under PDF/A-2b.
         var kind = new Kind("jp2-cielab-icc", Jp2File(JpxCodestream(16, 16, 3), 3, 19, icc: true), 16, 16, "DeviceRGB", 8,
             "JPXDecode");
         var image = Written(ImageFile(PdfConformance.None, kind));
-        Assert.Null(image.Dict.Get(N("ColorSpace")));
+        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
         var colours = Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload).Where(b => b.Type == "colr")
             .Select(b => (int)b.Payload[0]).ToArray();
         Assert.Equal([1, 2], colours);
@@ -1034,10 +1022,10 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso32000_2_7_4_9_AJp2FileWithCieJabAndAnotherEnumeratedSpaceIsNotRefused()
     {
-        // sYCC beside CIEJab is a usable specification, so the file is not CIEJab only.
+        // sYCC beside CIEJab is a second specification, so the file is not CIEJab only; two boxes keep the name.
         var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-cielab-sycc", Jp2File(JpxCodestream(16, 16, 3), 3,
             19, extraEnumerated: 18), 16, 16, "DeviceRGB", 8, "JPXDecode")));
-        Assert.Null(image.Dict.Get(N("ColorSpace")));
+        Assert.Equal("DeviceRGB", image.Name("ColorSpace"));
     }
 
     [Fact]

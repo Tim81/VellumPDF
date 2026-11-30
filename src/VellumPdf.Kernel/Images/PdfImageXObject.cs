@@ -67,7 +67,7 @@ public sealed class PdfImageXObject
     /// </summary>
     internal int Jp2ChannelCount { get; init; }
 
-    /// <summary>Whether the <c>bpcc</c> box of a JP2 file gives its channels different bit depths.</summary>
+    /// <summary>Whether the <c>bpcc</c> box of a JP2 file gives its channels different bit depths or signs.</summary>
     internal bool Jp2DepthsDiffer { get; init; }
 
     /// <summary>The soft-mask (alpha channel) stream, or <see langword="null"/> when the image is opaque.</summary>

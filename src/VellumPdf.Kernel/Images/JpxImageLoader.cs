@@ -51,23 +51,37 @@ namespace VellumPdf.Images;
 ///   <c>DeviceRGB</c>.</description></item>
 ///   <item><term>A JP2 file with no <c>colr</c> box the loader can read</term><description>the
 ///   channel count chooses, as above.</description></item>
-///   <item><term>A JP2 file with only other colour specifications: an ICC profile, or an
-///   enumerated space such as sYCC (18)</term><description><c>ColorSpace</c> is left out, so the
+///   <item><term>A JP2 file with exactly one <c>colr</c> box, naming no device space: an ICC profile,
+///   or an enumerated space such as sYCC (18)</term><description><c>ColorSpace</c> is left out, so the
 ///   colour specification in the file decides.</description></item>
+///   <item><term>A JP2 file with two or more <c>colr</c> boxes, none naming a device
+///   space</term><description>the channel count chooses, as above. Without the name, veraPDF 1.30.4
+///   fails these files under PDF/A-2b, which it passes with it.</description></item>
 ///   <item><term>A JP2 file whose only colour specifications are enumerated colour space 19
 ///   (CIEJab)</term><description>refused, because ISO 32000-2, 7.4.9, excludes CIEJab and there is
 ///   nothing else to use.</description></item>
 /// </list>
+/// <para><b>A device name is written only for a channel count that fits it.</b> The <c>ihdr</c> box
+/// of a JP2 file with a <c>jp2h</c> box gives the channel count, and ISO 32000-2, 7.4.9, says the
+/// ordinary colour channels shall match the components of the colour space. A device name fits a
+/// count equal to its components (1, 3 or 4) or one more, which the loader takes as one opacity
+/// channel; the <c>cdef</c> box is not read. Where the name chosen above does not fit and a
+/// <c>colr</c> box names CMYK, <c>DeviceCMYK</c> is written if the count fits that. Any other file is
+/// refused with <see cref="InvalidDataException"/>, because the dictionary would describe samples
+/// the data does not have. A file with a <c>pclr</c> or <c>cmap</c> box keeps the name, because a
+/// palette changes what the channels are and those boxes are not read.</para>
 /// An ICC profile is counted by the presence of a <c>colr</c> box of method 2 or 3; the profile is
 /// not read or checked. Indexed colour spaces are not handled.
-/// <para><b>A JP2 file with a channel count other than 1, 3 or 4, or with channels of different bit
-/// depths (a <c>bpcc</c> box), is passed through.</b> ISO 32000-2, 7.4.9, allows both, and
-/// ISO 19005-2, 6.2.8.3, allows neither. This loader neither refuses nor reports them. A
-/// <c>VellumPdf.Layout</c> save reports each, under a PDF/A-2 claim, as
-/// <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and strict mode refuses it. A document
-/// built on this loader and <c>VellumPdf.Kernel</c> alone has no such report. <b>Do not pass</b>
-/// such a file to a PDF/A document: 3.0 will refuse it where the image is created, and #474 tracks
-/// the report from the loaders.</para>
+/// <para><b>A JP2 file whose <c>bpcc</c> box gives channels of different bit depths or signs, or
+/// whose channel count is one above its device colour space (2 beside a greyscale <c>colr</c> box, 5
+/// beside CMYK), is passed through.</b> ISO 32000-2, 7.4.9, lets the colour components differ in
+/// bits per sample and counts only the ordinary colour channels against the colour space, and ISO
+/// 19005-2, 6.2.8.3, allows neither. This loader neither refuses nor reports them. A
+/// <c>VellumPdf.Layout</c> save reports each file whose channel count is not 1, 3 or 4, or whose
+/// <c>bpcc</c> entries differ, under a PDF/A-2 claim as <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and
+/// strict mode refuses it. A document built on this loader and <c>VellumPdf.Kernel</c> alone has no
+/// such report. <b>Do not pass</b> such a file to a PDF/A document: 3.0 will refuse it where the
+/// image is created, and #474 tracks the report from the loaders.</para>
 /// </summary>
 public static class JpxImageLoader
 {
@@ -82,15 +96,18 @@ public static class JpxImageLoader
     private const uint BoxTypeIhdr = 0x69686472; // "ihdr"
     private const uint BoxTypeColr = 0x636F6C72; // "colr"
     private const uint BoxTypeBpcc = 0x62706363; // "bpcc"
+    private const uint BoxTypePclr = 0x70636C72; // "pclr" (palette)
+    private const uint BoxTypeCmap = 0x636D6170; // "cmap" (component mapping)
     private const uint BoxTypeJp2c = 0x6A703263; // "jp2c" (contiguous codestream)
 
     // JPEG 2000 SOC marker (start of codestream).
     private const ushort MarkerSOC = 0xFF4F;
     // JPEG 2000 SIZ marker (image and tile size).
     private const ushort MarkerSIZ = 0xFF51;
-    // Bit 15 of the SIZ marker's Rsiz field, the bit that marks a codestream using capabilities
-    // beyond JPEG 2000 Part 1. ISO/IEC 15444 is not held in this repository, so this bit is the
-    // only part of Rsiz the loader reads; the other Rsiz values are not examined.
+    // Bit 15 of the SIZ marker's Rsiz field. That it marks a codestream using capabilities beyond
+    // JPEG 2000 Part 1 is a reading of ISO/IEC 15444, which is not held in this repository, so the
+    // meaning is not checked against the text. This bit is the only part of Rsiz the loader reads;
+    // the other Rsiz values are not examined.
     private const int RsizPart2Bit = 0x8000;
 
     // colr enumColourspace values (ISO 15444-1 Table I.11).
@@ -111,21 +128,25 @@ public static class JpxImageLoader
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
     /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
     /// capabilities bit (0x8000) set. Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
-    /// box, with a channel count other than 1, 3 or 4, and for a JP2 file whose only colour
-    /// specifications are enumerated colour space 19 (CIEJab).
+    /// box, with a channel count other than 1, 3 or 4, for a JP2 file with a <c>jp2h</c> box whose
+    /// channel count no device colour space fits (see the class summary), and for a JP2 file whose
+    /// only colour specifications are enumerated colour space 19 (CIEJab).
     /// </exception>
     /// <remarks>
     /// <b>A channel count that no device colour space has is refused</b> for a bare codestream
     /// and for a JP2 file with no <c>jp2h</c> box, because the loader describes them to PDF with a
     /// <c>colr</c> box it writes, and ISO 32000-2, 7.4.9, says the colour channels shall match the
-    /// components of the colour space. <b>A JP2 file whose only colour specification is CIEJab is
+    /// components of the colour space. <b>A channel count that the device name does not fit is
+    /// refused</b> for a JP2 file with a <c>jp2h</c> box too, as the class summary says. <b>A JP2 file whose only colour specification is CIEJab is
     /// refused</b>: neither a device name nor an absent <c>ColorSpace</c> would be valid for it. One
     /// that also has an ICC profile, or another enumerated space, is written with no
     /// <c>ColorSpace</c>. The class summary lists what is written for each colour specification.
     /// <para><b>A codestream that uses JPEG 2000 Part 2 capabilities is refused.</b> The call throws
     /// <see cref="InvalidDataException"/> naming the <c>Rsiz</c> value when bit 15 of the SIZ marker's
     /// <c>Rsiz</c> field is set, because ISO 32000-2, 7.4.9, limits the data of an image XObject to the
-    /// JPX baseline set of features. The bit is read
+    /// JPX baseline set of features, and bit 15 marks capabilities
+    /// beyond JPEG 2000 Part 1. That meaning comes from ISO/IEC 15444, which is not held here, so it is not
+    /// checked against the text. The bit is read
     /// from a bare codestream and from the <c>jp2c</c> box of a JP2 file whose codestream starts with
     /// SOC and SIZ. This loader checks only that bit: the text that defines the baseline set is
     /// ISO/IEC 15444, which is not checked here, so a codestream that sets no Part 2 bit but still uses
@@ -152,8 +173,9 @@ public static class JpxImageLoader
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
     /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> has the Part 2
     /// capabilities bit (0x8000) set. Also for a bare codestream, or a JP2 file with no <c>jp2h</c>
-    /// box, with a channel count other than 1, 3 or 4, and for a JP2 file whose only colour
-    /// specifications are enumerated colour space 19 (CIEJab).
+    /// box, with a channel count other than 1, 3 or 4, for a JP2 file with a <c>jp2h</c> box whose
+    /// channel count no device colour space fits (see the class summary), and for a JP2 file whose
+    /// only colour specifications are enumerated colour space 19 (CIEJab).
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// Thrown when <paramref name="options"/> requests <see cref="ImageDecodeMode.DecodeToRaster"/>.
@@ -470,6 +492,13 @@ public static class JpxImageLoader
                         if (data[subPayloadOffset + i] != data[subPayloadOffset])
                             colr.DepthsDiffer = true;
                     break;
+
+                case BoxTypePclr:
+                case BoxTypeCmap:
+                    // A palette turns the stored channels into colour channels, so the ihdr channel count
+                    // no longer says how many colour channels there are. These boxes are not read.
+                    colr.HasPalette = true;
+                    break;
             }
 
             pos += (int)subTotal;
@@ -496,6 +525,7 @@ public static class JpxImageLoader
     // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) if METH=1] [ICCProfile if METH=2].
     private static void TryParseColr(byte[] data, int offset, int length, ref int? colrEnum, ColrSurvey colr)
     {
+        colr.Boxes++;
         if (length < 3)
             return; // malformed but non-fatal for colour space purposes
 
@@ -513,12 +543,15 @@ public static class JpxImageLoader
         }
     }
 
-    // What the colr boxes of a JP2 file hold: every enumerated colour space in file order, and whether
-    // any box carries an ICC profile. colrEnum above keeps the last enumerated value, as it always has.
+    // What the jp2h box of a JP2 file holds: the number of colr boxes, every enumerated colour space in
+    // file order, whether any box carries an ICC profile, whether there is a palette, and whether the bpcc
+    // depths differ. colrEnum above keeps the last enumerated value, as it always has.
     private sealed class ColrSurvey
     {
+        public int Boxes { get; set; }
         public List<int> Enumerated { get; } = [];
         public bool HasIccProfile { get; set; }
+        public bool HasPalette { get; set; }
         public bool DepthsDiffer { get; set; }
     }
 
@@ -650,28 +683,54 @@ public static class JpxImageLoader
     // ── Colour space inference ────────────────────────────────────────────────
 
     // The /ColorSpace of an image from a JP2 file, or null to leave it out so the colour specification
-    // in the JPEG 2000 data decides (ISO 32000-2, 7.4.9, Table 87: a ColorSpace that is present
-    // replaces that specification).
-    //   - A device space among the enumerated ones (12, 16, 17): the name this loader has always
-    //     chosen, from the last enumerated value or the channel count.
-    //   - No device space, and an ICC profile or an enumerated space such as sYCC: left out. A device
-    //     name would make a reader take the samples as device samples.
-    //   - Only CIEJab (19): refused, since neither a name nor the colr box gives a colour space a
-    //     PDF file may use.
-    //   - No usable colr box: the channel count decides, as before.
+    // in the JPEG 2000 data decides (ISO 32000-2, 7.4.9: a ColorSpace that is present replaces that
+    // specification, and its component count has to match the ordinary colour channels).
+    //   - A device space among the enumerated ones (12, 16, 17): the name this loader has always chosen,
+    //     from the last enumerated value or the channel count.
+    //   - Only CIEJab (19) and no ICC profile: refused, since neither a name nor the colr box gives a
+    //     colour space a PDF file may use.
+    //   - Exactly one colr box, naming no device space (an ICC profile, or an enumerated space such as
+    //     sYCC): left out. A device name would make a reader take the samples as device samples.
+    //   - Two or more colr boxes and none a device space, or no colr box that can be read: the name this
+    //     loader has always chosen, from the channel count. veraPDF 1.30.4 passes such a file under
+    //     PDF/A-2b with the name and fails it, on 6.2.8.3-2 and 6.2.8.3-3, without it, because none of
+    //     the boxes has an APPROX of 1.
+    // A name is written only where the channel count fits it; see FitChannels.
     private static ImageColorSpace? ColorSpaceOf(int components, int? colrEnum, ColrSurvey colr)
     {
         if (colr.Enumerated.Exists(e => e is ColrEnumCmyk or ColrEnumSRgb or ColrEnumGreyscale))
-            return InferColorSpace(components, colrEnum);
-        if (colr.HasIccProfile)
-            return null;
-        if (colr.Enumerated.Count == 0)
-            return InferColorSpace(components, colrEnum);
-        if (colr.Enumerated.TrueForAll(e => e == ColrEnumCieJab))
+            return FitChannels(InferColorSpace(components, colrEnum), components, colr,
+                colr.Enumerated.Contains(ColrEnumCmyk));
+        if (colr.Enumerated.Count > 0 && !colr.HasIccProfile && colr.Enumerated.TrueForAll(e => e == ColrEnumCieJab))
             throw new InvalidDataException(
                 "JP2 file: its only colour specification is enumerated colour space 19 (CIEJab), which " +
                 "a PDF image XObject may not use (ISO 32000-2, 7.4.9), and it has no ICC profile.");
-        return null;
+        if (colr.Boxes == 1 && (colr.HasIccProfile || colr.Enumerated.Count == 1))
+            return null;
+        return FitChannels(InferColorSpace(components, colrEnum), components, colr, false);
+    }
+
+    // The number of ordinary colour channels a device space takes (ISO 32000-2, 7.4.9), plus the one
+    // opacity channel a file may add. A name that does not fit is replaced by DeviceCMYK where a colr box
+    // names CMYK and the count fits that; otherwise the file is refused, because the dictionary would
+    // describe samples the data does not have. A palette (pclr or cmap box) changes what the channels
+    // are, and those boxes are not read, so a file that has one keeps the name.
+    private static ImageColorSpace FitChannels(ImageColorSpace named, int components, ColrSurvey colr, bool cmykBox)
+    {
+        if (colr.HasPalette || Fits(named, components))
+            return named;
+        if (cmykBox && Fits(ImageColorSpace.DeviceCmyk, components))
+            return ImageColorSpace.DeviceCmyk;
+        throw new InvalidDataException(
+            $"JP2 file: its ihdr box has {components} channels, which {named} does not take. A device colour " +
+            "space takes its own component count, or one more for an opacity channel, and the colour channels " +
+            "shall match the components of the colour space (ISO 32000-2, 7.4.9).");
+    }
+
+    private static bool Fits(ImageColorSpace cs, int channels)
+    {
+        var own = cs switch { ImageColorSpace.DeviceGray => 1, ImageColorSpace.DeviceCmyk => 4, _ => 3 };
+        return channels == own || channels == own + 1;
     }
 
     // A bare codestream, or a JP2 file with no jp2h box, is described to PDF by a colr box this loader

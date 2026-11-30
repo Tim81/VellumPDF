@@ -122,7 +122,11 @@ public static class TiffImageLoader
     /// samples already multiplied by alpha) writes <c>/Matte [0 0 0]</c> on the soft mask, the
     /// black matte that formula implies, and leaves the samples as they are. Any other value, or
     /// none, writes the soft mask with no <c>Matte</c>, as a straight alpha. A 4-sample RGB file
-    /// whose alpha is 255 everywhere has no soft mask and so no <c>Matte</c>.</para>
+    /// whose alpha is 255 everywhere has no soft mask and so no <c>Matte</c>. <b>Do not pass</b> a file
+    /// whose <c>ExtraSamples</c> is 1 and whose colour sample exceeds its alpha, such as 200 beside 100:
+    /// TIFF 6.0 stores the colour multiplied by alpha, so no colour exceeds it. The loader writes such
+    /// samples as they are, without clamping them, so the matte formula gives a colour above its range
+    /// and a reader clamps or not as it chooses; 3.0 will refuse the file.</para>
     /// <para>A <c>ColorMap</c> the loader cannot use is refused with
     /// <see cref="InvalidDataException"/>. The tag is read whenever the directory carries it, under
     /// every compression, so a negative offset on a tag with a nonzero count and an offset that
