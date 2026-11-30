@@ -314,24 +314,26 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// A JPEG 2000 image of a JP2 file was drawn in a document whose conformance is PDF/A-2b,
-    /// PDF/A-2u or PDF/A-2a, and the file has a channel count other than 1, 3 or 4, or channels whose
-    /// <c>bpcc</c> entries differ in bit depth or in sign. Each distinct element and finding is one
-    /// item. The message names the image by its size in pixels and quotes no alternative text;
+    /// PDF/A-2u or PDF/A-2a, and the file has more than one colour specification and not exactly one
+    /// with an APPROX of 1, or a colour specification whose METH is not 1, 2 or 3, or colour channels
+    /// of different bit depths. Each distinct element and finding is one item. The message names the
+    /// image by its size in pixels and quotes no alternative text;
     /// <see cref="LayoutDiagnostic.ElementKind"/>, <see cref="LayoutDiagnostic.ElementIndex"/> and
     /// <see cref="LayoutDiagnostic.PageNumber"/> say where it is.
     /// </summary>
     /// <remarks>
     /// <b>Strict mode refuses it.</b> ISO 19005-2:2011, 6.2.8.3, the item's
-    /// <see cref="LayoutDiagnostic.Clause"/>, allows a JPEG 2000 image only one, three or four
-    /// colour channels, with one bit depth for all of them. ISO 32000-2, 7.4.9, lets the colour
-    /// components differ in bits per sample and matches only the ordinary colour channels against the
-    /// colour space, so <see cref="VellumPdf.Images.JpxImageLoader"/> keeps such a file: a channel
-    /// count one above the components of the device space it names is read as one opacity channel,
-    /// and the depths are not touched. The image is written as it is, and PDF/A validation fails it.
-    /// A JP2 file whose channel count no device space fits is refused by the loader instead and never
-    /// reaches this report. Without a PDF/A claim, and under PDF/UA-1, nothing is reported. The
-    /// channel count is the one in the file's <c>ihdr</c> box, and the depths are compared as the
-    /// bytes of its <c>bpcc</c> box, so one depth with different signs is reported as well.
+    /// <see cref="LayoutDiagnostic.Clause"/>, requires exactly one colour specification with an APPROX
+    /// of 1 when there are several, a METH of 1, 2 or 3, and one bit depth for all the colour
+    /// channels. ISO 32000-2, 7.4.9, requires none of it, so
+    /// <see cref="VellumPdf.Images.JpxImageLoader"/> writes such a file and the save reports it. The
+    /// report follows the text of 6.2.8.3, which does not depend on the image dictionary having a
+    /// <c>ColorSpace</c>. veraPDF 1.30.4 differs: it checks the APPROX and METH rules only where the
+    /// dictionary has no <c>ColorSpace</c>, and it also fails channels that differ only in sign or
+    /// that are counted with an opacity channel, which the text does not. The depths compared are
+    /// those of the colour channels, the entries of type 0 of the <c>cdef</c> box or every channel
+    /// when there is none, and a file with a palette is not compared because its colour channels are
+    /// not read. Without a PDF/A claim, and under PDF/UA-1, nothing is reported.
     /// <b>Do not pass</b> such a file to a PDF/A document: <see cref="VellumPdf.Images.JpxImageLoader"/>
     /// alone passes it through unreported, 3.0 will refuse it where the image is created, and #474
     /// tracks the loaders' own report. An image that a custom renderer registers itself is not

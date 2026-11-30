@@ -62,13 +62,10 @@ public sealed class PdfImageXObject
     }
 
     /// <summary>
-    /// The channel count of the <c>ihdr</c> box of a JP2 file read by <see cref="JpxImageLoader"/>, or 0
-    /// for any other image. Read by the Layout package to report what PDF/A-2 6.2.8.3 does not allow.
+    /// What <see cref="JpxImageLoader"/> found in the <c>jp2h</c> box of a JP2 file that ISO 19005-2, 6.2.8.3,
+    /// does not allow and the loader writes anyway. Read by the Layout package to report it under a PDF/A claim.
     /// </summary>
-    internal int Jp2ChannelCount { get; init; }
-
-    /// <summary>Whether the <c>bpcc</c> box of a JP2 file gives its channels different bit depths or signs.</summary>
-    internal bool Jp2DepthsDiffer { get; init; }
+    internal Jp2Findings Jp2Findings { get; init; }
 
     /// <summary>The soft-mask (alpha channel) stream, or <see langword="null"/> when the image is opaque.</summary>
     public PdfStream? SMask => _sMask;

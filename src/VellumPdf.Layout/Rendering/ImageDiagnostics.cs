@@ -12,34 +12,30 @@ namespace VellumPdf.Layout.Rendering;
 internal static class ImageDiagnostics
 {
     /// <summary>
-    /// Reports a JP2 file whose channel count is not 1, 3 or 4, or whose bpcc entries differ in depth or
-    /// sign, when the sink's claim is PDF/A-2. ISO 32000-2, 7.4.9, allows both; ISO 19005-2, 6.2.8.3,
-    /// does not. The message names the image by its size in pixels and never quotes the alternative text:
-    /// the item's element kind, element index and page say where it is, and the sink retains no caller
-    /// text.
+    /// Reports what <see cref="Jp2Findings"/> records for a JP2 file when the sink's claim is PDF/A-2. ISO
+    /// 32000-2, 7.4.9, allows each; ISO 19005-2, 6.2.8.3, does not. The text applies whether or not the image
+    /// dictionary has a <c>ColorSpace</c>. The message names the image by its size in pixels and never quotes the
+    /// alternative text: the item's element kind, element index and page say where it is, and the sink retains no
+    /// caller text.
     /// </summary>
     internal static void ReportJpxUnderPdfA(LayoutDiagnosticSink? sink, PdfImageXObject image)
     {
-        if (sink is null || image.Jp2ChannelCount == 0) return;
+        if (sink is null || image.Jp2Findings == Jp2Findings.None) return;
         var clause = LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.JpxImageNotAllowedByPdfA, sink.Conformance);
         if (clause is null) return;
 
         var name = string.Create(CultureInfo.InvariantCulture,
             $"The JPEG 2000 image of {image.Width} by {image.Height} pixels");
-        if (image.Jp2ChannelCount is not (1 or 3 or 4))
-            sink.Report(
-                LayoutDiagnosticCode.JpxImageNotAllowedByPdfA,
-                0,
-                string.Create(CultureInfo.InvariantCulture,
-                    $"{name} has {image.Jp2ChannelCount} channels; PDF/A-2 allows one, three or four. The image is written as it is."),
-                perElement: true,
-                clause: clause);
-        if (image.Jp2DepthsDiffer)
-            sink.Report(
-                LayoutDiagnosticCode.JpxImageNotAllowedByPdfA,
-                1,
-                $"{name} has channels of different bit depths or signs; PDF/A-2 allows one depth for all channels. The image is written as it is.",
-                perElement: true,
-                clause: clause);
+        void Report(int key, string what) => sink.Report(
+            LayoutDiagnosticCode.JpxImageNotAllowedByPdfA, key, $"{name} {what} The image is written as it is.",
+            perElement: true, clause: clause);
+
+        if (image.Jp2Findings.HasFlag(Jp2Findings.ColourSpecificationApprox))
+            Report(0, "has more than one colour specification and not exactly one of them has an APPROX of 1; " +
+                "PDF/A-2 requires exactly one.");
+        if (image.Jp2Findings.HasFlag(Jp2Findings.ColourMethod))
+            Report(1, "has a colour specification whose method is not 1, 2 or 3; PDF/A-2 allows only those.");
+        if (image.Jp2Findings.HasFlag(Jp2Findings.ColourDepths))
+            Report(2, "has colour channels of different bit depths; PDF/A-2 allows one depth for all colour channels.");
     }
 }

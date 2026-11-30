@@ -749,7 +749,8 @@ public sealed partial class ConformanceAuditG4Tests
     /// <summary>A JP2 file of <paramref name="codestream"/> whose colr box is METH 1 with the enumerated space.</summary>
     private static byte[] Jp2File(byte[] codestream, int channels, int? enumeratedColourSpace, byte[]? bpcc = null,
         bool icc = false, int? extraEnumerated = null, bool noJp2h = false, (int Method, int Value)[]? boxes = null,
-        bool palette = false)
+        bool palette = false, (int Cn, int Typ, int Asoc)[]? cdef = null, bool cmapOnly = false, bool pclrOnly = false,
+        byte[][]? rawColr = null, bool noIhdr = false)
     {
         static byte[] BoxOf(string type, byte[] payload)
         {
@@ -788,9 +789,17 @@ public sealed partial class ConformanceAuditG4Tests
                 : BoxOf("colr", [(byte)b.Method, 0, 0, .. new byte[16]])),
             // A palette box and a component mapping box; their content is not read, only that they exist.
             .. palette ? (byte[])[.. BoxOf("pclr", new byte[8]), .. BoxOf("cmap", new byte[4])] : [],
+            .. pclrOnly ? BoxOf("pclr", new byte[8]) : [],
+            .. cmapOnly ? BoxOf("cmap", new byte[4]) : [],
+            // colr boxes with the payload as given, for the ones too short or of a method the loader does not read.
+            .. (rawColr ?? []).SelectMany(payload => BoxOf("colr", payload)),
+            // A channel definition: N(2), then Cn(2) Typ(2) Asoc(2) for each entry.
+            .. cdef is null ? [] : BoxOf("cdef", [(byte)(cdef.Length >> 8), (byte)cdef.Length,
+                .. cdef.SelectMany(e => (byte[])[(byte)(e.Cn >> 8), (byte)e.Cn, (byte)(e.Typ >> 8), (byte)e.Typ,
+                    (byte)(e.Asoc >> 8), (byte)e.Asoc])]),
         ];
         byte[] depths = bpcc is null ? [] : BoxOf("bpcc", bpcc);
-        byte[] header = noJp2h ? [] : BoxOf("jp2h", [.. BoxOf("ihdr", ihdr), .. depths, .. colours]);
+        byte[] header = noJp2h ? [] : BoxOf("jp2h", [.. noIhdr ? [] : BoxOf("ihdr", ihdr), .. depths, .. colours]);
         return
         [
             0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
@@ -863,8 +872,8 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso19005_2_6_2_8_3_ABareCodestreamOfTwoFiveOrSixteenChannelsIsRefused(int channels)
     {
         // The loader describes a bare codestream to PDF by a colr box it writes, and no device space has two, five
-        // or sixteen channels, so it refuses. ISO 32000-2, 7.4.9: the colour channels shall match the components of
-        // the colour space.
+        // or sixteen channels, so it refuses. ISO 32000-2, 7.4.9: the ordinary colour channels shall match the
+        // components of the colour space.
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(JpxCodestream(16, 16, channels)));
         Assert.Contains($"{channels} channels", e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(JpxCodestream(16, 16, channels)));
@@ -873,17 +882,25 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileOfTwoChannelsIsPassedThroughAndFailsVeraPdf()
+    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsBesideGreyscaleIsRefusedAndOneWithAGreyAndAnOpacityChannelIsWritten()
     {
-        // A JP2 file (not a bare codestream) whose ihdr says two channels and whose colr says greyscale.
-        var kind = new Kind("jp2-2", Jp2File(JpxCodestream(16, 16, 2), 2, 17), 16, 16, "DeviceGray", 8, "JPXDecode");
+        // Two channels and no cdef box are two colour channels, which DeviceGray does not take. A cdef box that marks
+        // one of them as opacity makes the file valid: written as DeviceGray, and not reported (one colour channel).
+        var bare = Jp2File(JpxCodestream(16, 16, 2), 2, 17);
+        Assert.Throws<InvalidDataException>(() => ImageFile(PdfConformance.None,
+            new Kind("jp2-2", bare, 16, 16, "DeviceGray", 8, "JPXDecode")));
+        var kind = new Kind("jp2-2op", Jp2File(JpxCodestream(16, 16, 2), 2, 17, cdef: [(0, 0, 1), (1, 1, 1)]), 16, 16,
+            "DeviceGray", 8, "JPXDecode");
         Assert.Equal("DeviceGray", Written(ImageFile(PdfConformance.None, kind)).Name("ColorSpace"));
-        Assert.Equal(["6.2.8.3-1"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
 
-    /// <summary>A JP2 file of two channels beside a greyscale colr box.</summary>
-    private static Kind TwoChannelKind() => new("jp2-2", Jp2File(JpxCodestream(16, 16, 2), 2, 17), 16, 16, "DeviceGray", 8,
-        "JPXDecode");
+    /// <summary>A JP2 file of three channels beside two colr boxes of which none has an APPROX of 1.</summary>
+    private static Kind ApproxKind() => new("jp2-approx", Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(2, 0), (1, 18)]),
+        16, 16, "DeviceRGB", 8, "JPXDecode");
+
+    /// <summary>A JP2 file of three channels with one colr box whose method is 7.</summary>
+    private static Kind MethodKind() => new("jp2-meth", Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(7, 0)]), 16, 16,
+        "DeviceRGB", 8, "JPXDecode");
 
     private static LayoutDocumentType DocumentWith(PdfConformance claim, Kind kind, string? alt = "scan")
     {
@@ -894,15 +911,21 @@ public sealed partial class ConformanceAuditG4Tests
 
     public static TheoryData<string, string> PdfAImagesNotAllowed() => new()
     {
-        { "two", "has 2 channels" },
-        { "depths", "channels of different bit depths" },
+        { "approx", "more than one colour specification and not exactly one of them has an APPROX of 1" },
+        { "method", "colour specification whose method is not 1, 2 or 3" },
+        { "depths", "colour channels of different bit depths" },
     };
 
-    private static Kind PdfAImage(string which) => which == "two" ? TwoChannelKind() : DifferentDepthsKind();
+    private static Kind PdfAImage(string which) => which switch
+    {
+        "approx" => ApproxKind(),
+        "method" => MethodKind(),
+        _ => DifferentDepthsKind(),
+    };
 
     [Theory]
     [MemberData(nameof(PdfAImagesNotAllowed))]
-    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsOrDifferentDepthsIsWrittenAndReportedUnderAPdfAClaim(string which, string text)
+    public void Iso19005_2_6_2_8_3_AJp2FileThatBreaksTheClauseIsWrittenAndReportedUnderAPdfAClaim(string which, string text)
     {
         // ISO 32000-2, 7.4.9, allows both inputs, so the Kernel loader keeps them and the Layout save reports them under
         // a PDF/A claim: the clause is 19005-2, 6.2.8.3, and the code is an error, so strict mode refuses the save.
@@ -932,7 +955,7 @@ public sealed partial class ConformanceAuditG4Tests
 
     [Theory]
     [MemberData(nameof(PdfAImagesNotAllowed))]
-    public void Iso19005_2_6_2_8_3_AJp2FileOfTwoChannelsOrDifferentDepthsIsNotReportedWithoutAPdfAClaim(string which, string text)
+    public void Iso19005_2_6_2_8_3_AJp2FileThatBreaksTheClauseIsNotReportedWithoutAPdfAClaim(string which, string text)
     {
         Assert.NotEmpty(text);
         foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfUA1 })
@@ -965,20 +988,21 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_2_8_3_AJp2FileWithBothFindingsGivesOneItemForEach()
+    public void Iso19005_2_6_2_8_3_AJp2FileWithAllThreeFindingsGivesOneItemForEach()
     {
-        var kind = new Kind("jp2-both", Jp2File(JpxCodestream(16, 16, 2, 7, 0, [8, 4]), 2, 17, [7, 3]), 16, 16, "DeviceGray",
-            8, "JPXDecode");
+        var kind = new Kind("jp2-all", Jp2File(JpxCodestream(16, 16, 3, 7, 0, [8, 8, 4]), 3, null, [7, 7, 3],
+            rawColr: [[7, 0, 0], [1, 0, 0, 0, 0, 0, 16]]), 16, 16, "DeviceRGB", 8, "JPXDecode");
         using var doc = DocumentWith(PdfConformance.PdfA2b, kind, alt: null);
         Save(doc);
         var items = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA).ToArray();
-        Assert.Equal(2, items.Length);
-        Assert.Contains("The JPEG 2000 image of 16 by 16 pixels has 2 channels", items[0].Message);
-        Assert.Contains("different bit depths", items[1].Message);
+        Assert.Equal(3, items.Length);
+        Assert.Contains("The JPEG 2000 image of 16 by 16 pixels has more than one colour specification", items[0].Message);
+        Assert.Contains("method is not 1, 2 or 3", items[1].Message);
+        Assert.Contains("different bit depths", items[2].Message);
     }
 
     [Fact]
-    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithChannelsOfDifferentDepthsIsPassedThroughAndFailsVeraPdf()
+    public void Iso19005_2_6_2_8_3_PinsTodayAJp2FileWithColourChannelsOfDifferentDepthsIsPassedThroughAndFailsVeraPdf()
     {
         // The ihdr bit depth is 0xFF, which says the depths are in a bpcc box, one byte per channel: 8, 8 and 4 bits.
         var kind = DifferentDepthsKind();
@@ -986,7 +1010,6 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Contains(Jp2Boxes(Jp2Boxes(image.Raw).Single(b => b.Type == "jp2h").Payload), b => b.Type == "bpcc");
         Assert.Equal(["6.2.8.3-5"], VeraFailures("2b", ImageFile(PdfConformance.PdfA2b, kind)));
     }
-
 
     /// <summary>A JP2 file of three channels whose depths are 8, 8 and 4 bits, given by a bpcc box.</summary>
     private static Kind DifferentDepthsKind() => new("jp2-depths", Jp2File(JpxCodestream(16, 16, 3, 7, 0, [8, 8, 4]), 3, 16,
