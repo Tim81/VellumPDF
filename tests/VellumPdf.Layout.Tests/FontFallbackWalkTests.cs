@@ -108,10 +108,13 @@ public sealed class FontFallbackWalkTests
 
     // ── what the walk reads, counted ────────────────────────────────────────────────────────
 
-    private static int WalkLookups(PdfDocument pdf, PdfConformance claim, IRenderer renderer, bool deepDrawn = false)
+    // The walk of the elements, then the levels below the second, which wait for the scan of the
+    // lists to say whether any of them is laid out as its twin.
+    private static int WalkLookups(
+        PdfDocument pdf, PdfConformance claim, IRenderer renderer, bool deepDrawn = false, bool twins = false)
     {
         var before = FontPieces.Lookups;
-        NavigationPlan.Build([renderer], claim, null, null, deepDrawn, pdf);
+        NavigationPlan.Build([renderer], claim, null, null, deepDrawn, pdf).ReadDrawnLevels(twins);
         return FontPieces.Lookups - before;
     }
 
@@ -168,6 +171,32 @@ public sealed class FontFallbackWalkTests
         Assert.NotEmpty(ShowLines(Save(f.Doc)));
     }
 
+    // One zone holds three runs, the one at `run` in a style with a handle another document made;
+    // the other zones hold a plain run. Every zone and every run of it is read, not the first.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 2)]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 0)]
+    [InlineData(2, 1)]
+    [InlineData(2, 2)]
+    public void AForeignHandleInAnyRunOfAnyZone_IsRefusedBeforeLayout(int zone, int run)
+    {
+        var f = Setup(PdfConformance.None);
+        using var other = NewDocument(PdfConformance.None);
+        var foreign = new TextStyle { FontRef = f.Sans, FallbackFonts = [other.UseTrueTypeFont(DejaVuBytes)] };
+        var plain = new TextStyle { FontRef = f.Sans };
+        BandZone Zone(int z) => new(Enumerable.Range(0, 3).Select(r => new TextRun("x", z == zone && r == run ? foreign : plain)));
+        f.Doc.Add(new Paragraph("body"));
+        f.Doc.Footer = new RunningBand(Zone(0), Zone(1), Zone(2));
+
+        var e = Assert.Throws<ArgumentException>(() => Save(f.Doc));
+        Assert.Equal("FallbackFonts", e.ParamName);
+        Assert.Contains($"The footer band, zone {zone}, run {run}", e.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData((int)Standard14.Symbol, PdfConformance.None)]
     [InlineData((int)Standard14.ZapfDingbats, PdfConformance.None)]
@@ -220,6 +249,88 @@ public sealed class FontFallbackWalkTests
     }
 
     [Fact]
+    public void AnItemBelowTheSecondLevelBuiltFromRuns_IsCheckedOnlyWhenTheDocumentDrawsIt()
+    {
+        static void Build(Fonts f)
+        {
+            // The items have no style of their own; only the run of the deepest does.
+            var deep = new ListItem([new TextRun("a⚹", f.Chain())]);
+            var second = new ListItem("b");
+            second.AddChild(deep);
+            var first = new ListItem("a");
+            first.AddChild(second);
+            f.Doc.Add(new ListElement().Add(first));
+        }
+
+        var off = Setup();
+        Build(off);
+        Assert.NotEmpty(ShowLines(Save(off.Doc)));
+
+        var on = Setup();
+        on.Doc.DrawNestedListLevels = true;
+        Build(on);
+        RefusedBeforeLayoutThenSaves(on, "List 0 (item 0, child 0, below the second level), run 0");
+    }
+
+    // The most items a list draws below its second level is counted for each list, as the layout
+    // counts it, so a list the walk would stop reading in another list's company is read whole.
+    [Theory]
+    [InlineData(99_999)]
+    [InlineData(100_000)]
+    public void TheDeepItemCap_IsCountedForEachList(int firstListItems)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+
+        var second = new ListItem("b");
+        for (var i = 0; i < firstListItems; i++) second.AddChild(new ListItem("c"));
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+
+        var deep = new ListItem("a⚹", f.Chain());
+        var second2 = new ListItem("b");
+        second2.AddChild(deep);
+        var first2 = new ListItem("a");
+        first2.AddChild(second2);
+        f.Doc.Add(new ListElement().Add(first2));
+
+        RefusedBeforeLayoutThenSaves(f, "List 1 (item 0, child 0, below the second level)");
+    }
+
+    // A document that lays every list out as its twin draws two levels, as it does with the setting
+    // off, so a character below them is not refused. The caller's renderer is found wherever it
+    // sits.
+    private sealed class CallersRenderer(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
+
+        public void Draw(DrawContext context) => inner.Draw(context);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnItemBelowTheSecondLevel_IsNotCheckedWhenACallersRendererMakesEveryListATwin(bool rendererFirst)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var deep = new ListItem("a⚹", f.Chain());
+        var second = new ListItem("b");
+        second.AddChild(deep);
+        var first = new ListItem("a");
+        first.AddChild(second);
+
+        if (rendererFirst) f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+        f.Doc.Add(new ListElement().Add(first));
+        if (!rendererFirst) f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+
+        // Saves, and says that the list was laid out as its twin.
+        Assert.NotEmpty(ShowLines(Save(f.Doc)));
+        Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("renderer of yours", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ADeepItemsText_AndMarker_AreCheckedAtEveryLevelTheDocumentDraws()
     {
         var pdf = new PdfDocument();
@@ -229,6 +340,7 @@ public sealed class FontFallbackWalkTests
         var list = Levels("ab", chain);
         Assert.Equal(9, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(list), deepDrawn: true));
         Assert.Equal(6, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(list), deepDrawn: false));
+        Assert.Equal(6, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(list), deepDrawn: true, twins: true));
     }
 
     [Theory]

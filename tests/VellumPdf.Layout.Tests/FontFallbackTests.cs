@@ -218,6 +218,33 @@ public sealed class FontFallbackTests
         Assert.Equal(["<00440000> Tj"], ShowLines(pdf));
     }
 
+    // The message of the one item per character and primary font is built once the element that
+    // first drew the character has been drawn (LayoutDiagnosticCode.NotdefGlyph, remarks).
+    [Fact]
+    public void TheFontsTriedOfAnUncoveredCharacter_AreThoseOfAChainedStyleOfTheSameElement()
+    {
+        var f = Setup();
+        f.Doc.Add(new Paragraph([new TextRun("⚹", new TextStyle { FontRef = f.Sans }), new TextRun("⚹", Chain(f.Sans, f.Dejavu))]));
+        Save(f.Doc);
+
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Equal(2, item.Count);
+        Assert.Contains("or in its fallback fonts DejaVuSans (TT2)", item.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheFontsTriedOfAnUncoveredCharacter_IgnoreAChainMetInALaterElement()
+    {
+        var f = Setup();
+        f.Doc.Add(new Paragraph("⚹", new TextStyle { FontRef = f.Sans }));
+        f.Doc.Add(new Paragraph("⚹", Chain(f.Sans, f.Dejavu)));
+        Save(f.Doc);
+
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Equal(2, item.Count);
+        Assert.DoesNotContain("fallback fonts", item.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnUncoveredCharacter_WithStrictDiagnostics_RefusesTheSave()
     {
@@ -353,6 +380,9 @@ public sealed class FontFallbackTests
         var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
         Assert.Contains("ISO 19005-2:2011, 6.2.11.7.3", e.Message, StringComparison.Ordinal);
         Assert.Contains("U+EF00", e.Message, StringComparison.Ordinal);
+
+        // The remedy names the enumeration value to set, which is what the property takes.
+        Assert.EndsWith("or set Document.Conformance to PdfA2u or None.", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

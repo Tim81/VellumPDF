@@ -212,8 +212,11 @@ public sealed class RunningBand
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, when the style has
     /// <see cref="TextStyle.FallbackFonts"/> and the band cannot be drawn with them. A font no chain
-    /// can extend is refused before any layout, and so is the style of each run of a zoned band. A
-    /// character of the band's text that the chain cannot
+    /// can extend is refused before any layout, and so is a
+    /// <see cref="VellumPdf.Fonts.Standard14"/> primary font under a PDF/A or PDF/UA claim, and the
+    /// style of each run of a zoned band; the
+    /// document can be saved once the style or the claim is changed. A character of the band's text
+    /// that the chain cannot
     /// draw correctly under a claim is refused where the band is drawn, because the text is resolved
     /// for each page and cut to the width, after which the document cannot be saved again; see
     /// <see cref="TextStyle.FallbackFonts"/>.

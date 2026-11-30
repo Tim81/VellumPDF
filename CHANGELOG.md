@@ -26,7 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
     under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
-    read before the layout too, and a list's items at every level it draws. Running-band text and
+    read before the layout too, and a list's items at every level it draws (two levels where the
+    document lays its lists out as their twin, for instance because it holds a renderer of yours;
+    a character below them is then not drawn and not refused). Running-band text and
     the label of a page reference are checked as they are drawn, after which the document cannot
     be saved again. Without a claim, a character no
     font covers is drawn as before and reported as `NotdefGlyph` or `UnencodableCharacter`, with the
