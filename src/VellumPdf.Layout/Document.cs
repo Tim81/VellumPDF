@@ -210,9 +210,10 @@ public sealed class Document : IDisposable
     /// </summary>
     /// <remarks>
     /// The list is in a fixed order: the document's header, then its footer, then the bands of the
-    /// page-label ranges in the order their ranges first appear in the document, which starts with
-    /// <see cref="Document.PageLabel"/>, and within one range its header before its footer. A band
-    /// object used as the same kind in more than one place is listed where it first appears.
+    /// page-label ranges in the order the ranges are set, which is <see cref="Document.PageLabel"/>
+    /// first and then the breaks in the order they were added, not the order of the pages they label,
+    /// and within one range its header before its footer. A band object used as the same kind in
+    /// more than one place is listed where it is first met in that order.
     /// <para>Empty until a save (or signing prep) has run, and replaced by each one that succeeds. A cut
     /// band loses text the caller wrote, so it is also listed in <see cref="Diagnostics"/> as
     /// <see cref="LayoutDiagnosticCode.BandTruncated"/> with error severity, which

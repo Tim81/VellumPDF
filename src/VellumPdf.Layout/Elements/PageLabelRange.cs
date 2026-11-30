@@ -120,22 +120,28 @@ public sealed class PageLabelRange
     /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not define, has a font size
     /// that is not a finite number of at least 5e-6, or has a colour channel that is not a number from
     /// 0 to 1, as <see cref="BandZone"/> does for a run, and for a band whose
-    /// <see cref="RunningBand.EffectiveHeight"/> is not a finite number of at least 5e-6, because the
-    /// canvas writes a smaller one as 0. A zoned band's runs were checked when its zones were built.
+    /// <see cref="RunningBand.EffectiveHeight"/> is not a finite number of at least 5e-6, the floor a
+    /// run's font size has. A zoned band's runs were checked when its zones were built.
     /// The save, before any layout, throws <see cref="InvalidOperationException"/> naming the range for
     /// a zoned band whose logos do not fit; for a band set in a Standard 14 font that can draw text
     /// while the document claims PDF/A or PDF/UA; and for a band that has text and whose style links
-    /// to a URI under a PDF/UA-1 claim (a band of only white space draws no link, as the document's
-    /// band does, so nothing is refused). A style that links to an anchor is refused as the document's
-    /// band is. When any range has a header, the save also throws <see cref="ArgumentException"/> if
-    /// <see cref="Document.Header"/> has a height that is negative or not finite, because the largest
-    /// of the heights is what every page reserves. A cut text is reported and, in strict mode,
+    /// to a URI under a PDF/UA-1 claim. The check reads the template, so a template with any character
+    /// that is not white space is refused even when the draw would write no link over it, such as a
+    /// <c>{chapter}</c> that resolves to nothing or a zero-width character; a band of only white
+    /// space, which the document's band draws no link over either, is not refused. A style that
+    /// links to an anchor is refused as the document's band is. When any range has a header, the
+    /// save also throws <see cref="ArgumentException"/> if <see cref="Document.Header"/> has a
+    /// height that is negative or not finite, because the largest of the heights is what every page
+    /// reserves. A cut text is reported and, in strict mode,
     /// refused as for the document's band; see <see cref="RunningBand.Template"/>.
-    /// <para>Two refusals come after the layout, because they need the text the document draws: a band
-    /// set in an embedded font that another document made throws <see cref="ArgumentException"/> naming
-    /// the font handle, and a <see cref="RunningBand.ChapterToken"/> band whose chapter title holds an
-    /// unpaired surrogate, measured in an embedded font, throws it too. Neither is raised by the
-    /// setter, and the document cannot be saved again once either has been.</para>
+    /// <para>Two refusals come after the layout, because they need the text the document draws. A band
+    /// set in an embedded font that another document made throws <see cref="ArgumentException"/>
+    /// whose <see cref="ArgumentException.ParamName"/> is <c>handle</c>. A
+    /// <see cref="RunningBand.ChapterToken"/> band whose chapter title holds an unpaired surrogate,
+    /// measured in an embedded font, throws the encoder's <see cref="ArgumentException"/>, whose
+    /// <see cref="ArgumentException.ParamName"/> is <c>s</c> and which names no font handle. The
+    /// setter raises neither, and the document cannot be saved again once either has been
+    /// raised.</para>
     /// <para>The height reserved for a header on every page, whatever its range, is the largest
     /// <see cref="RunningBand.EffectiveHeight"/> over <see cref="Document.Header"/> and the header of
     /// every range the document holds, a range that a later range on the same page replaces
@@ -143,7 +149,8 @@ public sealed class PageLabelRange
     /// drawn, from the top margin down, and the rest is empty space between it and the text area.
     /// Where a page breaks therefore never depends on its range. When a range's height ties the
     /// document's, the document's band sets the reserve. When two ranges tie, a message that names the
-    /// band that sets the reserve names the one that comes first in the document.</para>
+    /// band that sets the reserve names the one whose range is set first: <see cref="Document.PageLabel"/>,
+    /// then the breaks in the order they were added.</para>
     /// <para>A band is drawn on a page of this range as the document's header is: the tokens
     /// <c>{page}</c> and <c>{pages}</c>, and <c>{rangepages}</c> and <c>{chapter}</c> when the band
     /// asks for them, the cut of an overlong text and its report, and the artifact marking of a
@@ -162,9 +169,10 @@ public sealed class PageLabelRange
     /// Raised from this setter, not from the save, for a null template, a template that holds an
     /// unpaired surrogate, or when <see cref="NoHeader"/> is <see langword="true"/>. Raised from the
     /// save, before any layout, when <see cref="Document.Header"/> has a negative or non-finite height
-    /// and a range holds a header, and after the layout, naming the font handle (<c>handle</c>), when
-    /// the band's font is an embedded one that another document made, or its chapter title holds an
-    /// unpaired surrogate in an embedded font. The document cannot be saved again after those two.
+    /// and a range holds a header. Raised after the layout, with <c>ParamName</c> <c>handle</c>, when the
+    /// band's font is an embedded one that another document made, and, with <c>ParamName</c> <c>s</c>
+    /// and no handle named, when its chapter title holds an unpaired surrogate in an embedded font.
+    /// The document cannot be saved again after either.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this setter when a string band's font is a Standard 14 value the enumeration does
@@ -277,7 +285,9 @@ public sealed class PageLabelRange
             BandZone.CheckText(band.Template, band.Style, "the band", paramName);
         }
 
-        // Below 5e-6 the canvas writes a height as 0, as it writes a font size.
+        // The floor a run's font size has (BandZone.CheckText). The canvas never writes the height
+        // itself, only coordinates derived from it, so 5e-6 is a convention, not a point where the
+        // band stops drawing.
         var height = band.EffectiveHeight;
         if (!(height >= 5e-6) || !double.IsFinite(height))
             throw new ArgumentOutOfRangeException(

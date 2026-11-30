@@ -67,8 +67,8 @@ namespace VellumPdf.Layout.Elements;
 /// space before the overflow is cut after the last whole token or literal character that fits, which
 /// can mid-word split literal text but never a token. A zone of which nothing fits is dropped. The
 /// cut is reported through <see cref="Document.BandTruncations"/> and
-/// <see cref="LayoutDiagnosticCode.BandTruncated"/> as for a string band, once per band, naming the
-/// page that lost the most; its counts are the characters of every zone of that page added together.
+/// <see cref="LayoutDiagnosticCode.BandTruncated"/> as for a string band, once per band and kind, naming
+/// the page that lost the most; its counts are the characters of every zone of that page added together.
 /// <b>The save refuses these before it draws:</b> logos that cannot stand side by side with the
 /// gap between them, a logo wider than the content box or that would be written with no area, and a
 /// height below the text box plus the rule's width and clearance. Each throws
@@ -187,7 +187,7 @@ public sealed class RunningBand
     /// drawn in full. Courier measures U+007F at 600 units where Helvetica measures it at zero. In
     /// an embedded font the other control characters take the font's own widths: Calibri measures
     /// U+0000 at zero, and Arial measures every C0 control at 750 units.</para>
-    /// <para>You get one report per band per render, naming the page that lost the most rather
+    /// <para>You get one report per band and kind per render, naming the page that lost the most rather
     /// than the first page cut. A <c>{page}</c> or <c>{pages}</c> token lengthens the resolved
     /// text as the number gains digits, so the worst page is the one that tells you how much
     /// shorter the template has to be.</para>

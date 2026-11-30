@@ -94,7 +94,6 @@ doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoHeader = tr
 doc.Add(new Paragraph("Title page"));
 // ... more front matter
 
-
 // The body, numbered from 1, with a footer that counts the body's own pages. The break comes after
 // the front matter: on the first page it would replace the range above.
 doc.Add(new PageBreak

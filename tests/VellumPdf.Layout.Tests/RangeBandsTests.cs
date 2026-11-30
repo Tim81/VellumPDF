@@ -398,8 +398,7 @@ public sealed class RangeBandsTests
     }
 
     // The setter reads a string band's text and style through the check a zone's runs go through, so
-    // the two refuse the same input with the same exception type. A size or height of 5e-6 is the
-    // smallest the canvas does not write as 0.
+    // the two refuse the same input with the same exception type.
     public static TheoryData<string, TextStyle, string, Type> BandStylesTheSetterRefuses() => new()
     {
         { "NaN colour", new TextStyle { Color = new ColorRgb(double.NaN, 0, 0) }, "f", typeof(ArgumentOutOfRangeException) },
@@ -439,8 +438,10 @@ public sealed class RangeBandsTests
         Assert.Contains("unpaired surrogate", ex.Message, StringComparison.Ordinal);
     }
 
+    // The floor is a convention shared with a run's font size: the canvas never writes the height
+    // itself, so a height of 5e-6 is accepted although it is drawn as a height of 0 is.
     [Fact]
-    public void TheSetter_acceptsTheSmallestSizeAndHeightTheCanvasWritesAsNonZero_andRefusesATinyHeight()
+    public void TheSetter_acceptsASizeAndHeightOfExactlyTheFloor_andRefusesAHeightBelowIt()
     {
         var edge = new TextStyle { Font = Standard14.Helvetica, FontSize = 5e-6 };
         _ = new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = new RunningBand("f", edge) { Height = 5e-6 } };
@@ -501,6 +502,29 @@ public sealed class RangeBandsTests
         }
     }
 
+    [Theory]
+    [InlineData("{chapter}")]
+    [InlineData("\u200B")]
+    public void ARangeBandWhoseTextDrawsNoLinkThatLinksToAUriUnderUa1_isRefusedAllTheSame(string template)
+    {
+        // The check reads the template, not what the draw writes a link over: a {chapter} with no
+        // heading resolves to nothing and U+200B has no width, and both are still refused.
+        var doc = Doc();
+        doc.Conformance = PdfConformance.PdfUA1;
+        doc.Language = "en-US";
+        doc.Tagged = true;
+        doc.Info.Title = "t";
+        var font = doc.LoadTrueTypeFont(DejaVuPath);
+        var band = new RunningBand(template, new TextStyle { LinkUri = "https://example.org/", FontRef = font, FontSize = 12 })
+        {
+            ChapterToken = true,
+        };
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = band };
+        doc.Add(new Paragraph("a", new TextStyle { FontRef = font, FontSize = 12 }));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("links to a URI", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ADocumentBandWithAHeightThatCannotBeCompared_isRefusedBeforeAnyLayout_andTheDocumentStaysSaveable()
     {
@@ -556,6 +580,52 @@ public sealed class RangeBandsTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.StartsWith("The logos of the header of the range Document.PageLabel starts do not fit", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("starts's", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDocumentsOwnZonedBandMessages_nameTheBandWithAPossessive()
+    {
+        var logo = LayoutImage.FromBytes(ImageFixtures.Png());
+
+        // Two logos on a 60 pt content box do not fit side by side.
+        var sideBySide = new Document { PageSize = new PdfRectangle(0, 0, 100, 300), Margins = new EdgeInsets(20) };
+        sideBySide.Header = new RunningBand(BandZone.Logo(logo), BandZone.Empty, BandZone.Logo(logo)) { Height = 30 };
+        sideBySide.Add(new Paragraph("a", Mono));
+        var logos = Assert.Throws<InvalidOperationException>(() => Save(sideBySide));
+        Assert.StartsWith("The header band's logos do not fit side by side", logos.Message, StringComparison.Ordinal);
+
+        // A logo wider than the content box.
+        var narrow = new Document { PageSize = new PdfRectangle(0, 0, 60, 300), Margins = new EdgeInsets(20) };
+        narrow.Footer = new RunningBand(BandZone.Logo(logo), BandZone.Empty, BandZone.Empty) { Height = 30 };
+        narrow.Add(new Paragraph("a", Mono));
+        var wide = Assert.Throws<InvalidOperationException>(() => Save(narrow));
+        Assert.StartsWith("The footer band's logo is ", wide.Message, StringComparison.Ordinal);
+
+        // A rule 30 wide needs more than the 20 pt height holds.
+        var rule = Doc();
+        rule.Header = new RunningBand(new BandZone("a", Plain), BandZone.Empty, BandZone.Empty) { Height = 20, Rule = new BandRule(BandRulePosition.Below, 30) };
+        rule.Add(Tall("a"));
+        var tall = Assert.Throws<InvalidOperationException>(() => Save(rule));
+        Assert.StartsWith("The header band's height (20) cannot hold its content", tall.Message, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, TextRun, Type, string> RunsBandZoneRefuses() => new()
+    {
+        { "surrogate", new TextRun("x\uD800", Plain), typeof(ArgumentException), "The text of the run at index 1 holds an unpaired surrogate." },
+        { "undefined font", new TextRun("x", new TextStyle { Font = (Standard14)99 }), typeof(ArgumentOutOfRangeException), "The style of the run at index 1 names the Standard14 value 99" },
+        { "size", new TextRun("x", new TextStyle { FontSize = 0 }), typeof(ArgumentOutOfRangeException), "The style of the run at index 1 has a font size of 0." },
+        { "colour", new TextRun("x", new TextStyle { Color = new ColorRgb(2, 0, 0) }), typeof(ArgumentOutOfRangeException), "the run at index 1" },
+        { "link", new TextRun("x", new TextStyle { LinkUri = "https://example.org/" }), typeof(ArgumentException), "The style of the run at index 1 sets a link" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RunsBandZoneRefuses))]
+    public void BandZone_namesTheRunAtItsIndex_inEveryRefusal(string why, TextRun bad, Type type, string message)
+    {
+        _ = why;
+        var ex = Assert.Throws(type, () => new BandZone([new TextRun("ok", Plain), bad]));
+        Assert.Contains(message, ex.Message, StringComparison.Ordinal);
+        Assert.Equal("runs", ((ArgumentException)ex).ParamName);
     }
 
     [Fact]

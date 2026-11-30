@@ -35,7 +35,7 @@ internal sealed class RangeBandSet
 
     private RangeBandSet() { }
 
-    /// <summary>Every distinct band by kind and instance, in the order its range first appears.</summary>
+    /// <summary>Every distinct band by kind and instance, in the order its range is set.</summary>
     internal IReadOnlyList<RangeBandSite> Sites => _sites;
 
     /// <summary>The first band of a kind with a given instance, or -1.</summary>

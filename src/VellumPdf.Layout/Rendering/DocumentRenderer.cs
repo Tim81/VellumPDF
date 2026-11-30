@@ -217,9 +217,10 @@ public sealed partial class DocumentRenderer
     /// </summary>
     /// <remarks>
     /// The list is in a fixed order: the document's header, then its footer, then the bands of the
-    /// page-label ranges in the order their ranges first appear in the document, which starts with
-    /// <see cref="Document.PageLabel"/>, and within one range its header before its footer. A band
-    /// object used as the same kind in more than one place is listed where it first appears.
+    /// page-label ranges in the order the ranges are set, which is <see cref="Document.PageLabel"/>
+    /// first and then the breaks in the order they were added, not the order of the pages they label,
+    /// and within one range its header before its footer. A band object used as the same kind in
+    /// more than one place is listed where it is first met in that order.
     /// <para>Empty until <see cref="Render"/> has run. A cut band loses text the caller wrote, so
     /// <see cref="Document.StrictDiagnostics"/> refuses a save that cut one, and
     /// <see cref="Document.Diagnostics"/> also lists it as
@@ -2322,8 +2323,9 @@ public sealed partial class DocumentRenderer
     }
 
     // The reports in the order they are listed: the document's header, its footer, then the range
-    // bands in the order their ranges first appear. A range band's subject is its own, so the
-    // diagnostics hold one item per band; the document's keep the subject they have always had.
+    // bands in the order their ranges are set. A range band's subject is its own, so the
+    // diagnostics hold one item per band and kind; the document's keep the subject they have always
+    // had.
     private IEnumerable<(BandTruncationWarning Warning, long Subject, string? Range)> TruncationReports()
     {
         if (_headerTruncation is { } header) yield return (header, (long)header.Band, null);
