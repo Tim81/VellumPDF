@@ -71,11 +71,12 @@ public enum LayoutDiagnosticCode
     /// character with the first font of its chain that covers it, so the report is for a character
     /// no font of the chain covers, and its message names the fallback fonts that were tried. The
     /// item is one per character and primary font, so when two styles share a primary font and
-    /// differ in their chains, its message is built once the element that first drew the character
-    /// has been drawn, and names the fallback fonts of the first style with a chain that drew it by
-    /// then. A chain met in a later element does not change it, so a chainless paragraph that draws
-    /// the character first lists it without fonts tried. Under a claim that character is refused by
-    /// the save, not reported.</para>
+    /// differ in their chains, its message is built once the first part of an element drawn on one
+    /// page that drew the character has been drawn, and names the fallback fonts of the first style
+    /// with a chain that drew it in that part. A chain met in a later part, on a later page or in a
+    /// later element does not change it, so a chainless paragraph that draws the character first
+    /// lists it without fonts tried. Under a claim that character is refused by the save, not
+    /// reported.</para>
     /// </remarks>
     NotdefGlyph = 102,
 

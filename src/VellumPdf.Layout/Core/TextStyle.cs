@@ -421,9 +421,13 @@ public sealed class TextStyle
     /// exceptions below, from the elements that hold the style before any layout runs, so the
     /// document stays saveable once the style is changed. That covers the styles of a string
     /// band and of each run of a zoned band, and a cell's own style whether or not its text is
-    /// built from runs. The text of a running band, a page reference's label and a renderer of
-    /// yours that draws the style are checked as they are drawn, after the layout started, and the
-    /// document cannot be saved again. The refusals are:
+    /// built from runs. With <see cref="Document.DrawNestedListLevels"/> on, every level of every
+    /// list is read, whether or not the document then lays the list out as its twin and draws two
+    /// levels, so a chain problem in an item below the second level is refused before any layout
+    /// even where that item is never drawn; with it off, the first two levels are read. The text of
+    /// a running band, a page reference's label and a renderer of yours that draws the style are
+    /// checked as they are drawn, after the layout started, and the document cannot be saved
+    /// again. The refusals are:
     /// an entry another document embedded, whether or not any character needs it;
     /// <see cref="FontRef"/> set to Symbol, ZapfDingbats or a Standard-14 value the enumeration does
     /// not name; and, under a PDF/A or PDF/UA claim, a Standard-14 <see cref="FontRef"/> (ISO

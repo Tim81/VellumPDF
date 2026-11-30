@@ -558,10 +558,12 @@ public sealed partial class DocumentRenderer
         // anything is laid out. Two refusals that only a list drawn with every level makes wait for
         // it, so the document stays saveable: a link to an anchor below the second level in a list
         // that is its twin, and an anchor that a list draws twice.
-        var twinsDrawTwoLevels = ScanLists(listRun);
+        ScanLists(listRun);
 
-        // The characters of the levels below the second are checked only for lists that draw them.
-        _navigation.ReadDrawnLevels(twinsDrawTwoLevels);
+        // The characters of every level of every list are read, whether or not the list is later
+        // drawn as its twin: which lists end up as twins is also decided during the layout, so no
+        // prediction is made here (TextStyle.FallbackFonts states the rule).
+        _navigation.ReadDrawnLevels();
         _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
 
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
@@ -925,14 +927,8 @@ public sealed partial class DocumentRenderer
     // Each rule is tested whatever the others have found, so the causes the scan records do not
     // depend on the order of the elements, and the 207 of a list names every cause the scan found.
     // Removed in 3.0 (#688).
-    //
-    // Returns whether a cause that does not come from the levels below the second was found, which
-    // makes every list draw two levels: the walk of the elements then has no character to check
-    // there. A list whose only undrawable entry sits below the second level is not such a cause, so
-    // the characters of those levels are still checked and refused before the layout.
-    private bool ScanLists(ListLayoutRun listRun)
+    private void ScanLists(ListLayoutRun listRun)
     {
-        var twoLevelCause = false;
         var listBefore = false;
         foreach (var renderer in _renderers)
         {
@@ -941,32 +937,23 @@ public sealed partial class DocumentRenderer
                 if (listBefore && ContinuationBoundOf(renderer) > ContinuationLimit)
                 {
                     listRun.NoteNearTheLimit();
-                    twoLevelCause = true;
                 }
 
                 listBefore = true;
                 if (ListRenderer.HoldsUndrawableEntry(list.Element, listRun, DrawNestedListLevels))
                 {
                     listRun.NoteUndrawable();
-                    if (!DrawNestedListLevels || ListRenderer.HoldsUndrawableEntry(list.Element, listRun)) twoLevelCause = true;
                 }
             }
             else if (renderer.GetType().Assembly != typeof(ListRenderer).Assembly)
             {
-                if (renderer is not IListFreeRenderer)
-                {
-                    listRun.NoteCallerRenderer();
-                    twoLevelCause = true;
-                }
+                if (renderer is not IListFreeRenderer) listRun.NoteCallerRenderer();
             }
             else if (listBefore && ContinuationBoundOf(renderer) > ContinuationLimit)
             {
                 listRun.NoteNearTheLimit();
-                twoLevelCause = true;
             }
         }
-
-        return twoLevelCause;
     }
 
     // An upper bound on the page continuations a built-in renderer's placement can take from any

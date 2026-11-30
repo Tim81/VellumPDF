@@ -218,8 +218,9 @@ public sealed class FontFallbackTests
         Assert.Equal(["<00440000> Tj"], ShowLines(pdf));
     }
 
-    // The message of the one item per character and primary font is built once the element that
-    // first drew the character has been drawn (LayoutDiagnosticCode.NotdefGlyph, remarks).
+    // The message of the one item per character and primary font is built once the first part of
+    // an element, on one page, that drew the character has been drawn
+    // (LayoutDiagnosticCode.NotdefGlyph, remarks).
     [Fact]
     public void TheFontsTriedOfAnUncoveredCharacter_AreThoseOfAChainedStyleOfTheSameElement()
     {
@@ -243,6 +244,41 @@ public sealed class FontFallbackTests
         var item = Assert.Single(f.Doc.Diagnostics);
         Assert.Equal(2, item.Count);
         Assert.DoesNotContain("fallback fonts", item.Message, StringComparison.Ordinal);
+    }
+
+    // The message is built after the part of the element drawn on one page, so a chain met on a
+    // later page of the same element does not change it. The filler sets the page count, which the
+    // test asserts so that the geometry it relies on cannot drift unnoticed.
+    [Theory]
+    [InlineData(10, 1, true)]
+    [InlineData(1300, 2, false)]
+    [InlineData(2000, 3, false)]
+    public void TheFontsTriedOfAnUncoveredCharacter_AreThoseOfTheFirstPageThatDrewIt(int words, int pages, bool named)
+    {
+        var f = Setup();
+        var plain = new TextStyle { FontRef = f.Sans };
+        var filler = string.Join(' ', Enumerable.Repeat("word", words)) + " ";
+        f.Doc.Add(new Paragraph([new TextRun("⚹ ", plain), new TextRun(filler, plain), new TextRun("⚹", Chain(f.Sans, f.Dejavu))]));
+        var pdf = Save(f.Doc);
+
+        Assert.Equal(pages, PlacementLoopSupport.PageCount(pdf));
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Equal(2, item.Count);
+        Assert.Equal(named, item.Message.Contains("or in its fallback fonts DejaVuSans (TT2)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheFontsTriedOfAnUncoveredCharacter_AreThoseOfAChainedStyleOnTheSamePageOfALongElement()
+    {
+        var f = Setup();
+        var plain = new TextStyle { FontRef = f.Sans };
+        var filler = string.Join(' ', Enumerable.Repeat("word", 2000)) + " ";
+        f.Doc.Add(new Paragraph([new TextRun(filler, plain), new TextRun("⚹ ", plain), new TextRun("⚹", Chain(f.Sans, f.Dejavu))]));
+        var pdf = Save(f.Doc);
+
+        Assert.Equal(3, PlacementLoopSupport.PageCount(pdf));
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Contains("or in its fallback fonts DejaVuSans (TT2)", item.Message, StringComparison.Ordinal);
     }
 
     [Fact]

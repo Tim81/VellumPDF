@@ -401,8 +401,8 @@ internal sealed class NavigationPlan
                 if (second.Children is null) continue;
 
                 // With every level drawn, the items below the second are laid out and drawn, so
-                // their text and markers are checked like those of the first two levels, once it
-                // is known that no list is laid out as its twin (ReadDrawnLevels).
+                // their text and markers are checked like those of the first two levels
+                // (ReadDrawnLevels), whether or not the list is later laid out as its twin.
                 if (_deepDrawn) (_drawnLevels ??= []).Add(new DrawnLevels(list, index, item, child, second, second.Style ?? itemStyle));
 
                 // Below the second level nothing is drawn, so these items matter only for the
@@ -453,15 +453,13 @@ internal sealed class NavigationPlan
 
     /// <summary>
     /// With every level drawn, checks the text and the marker of every item below the second level,
-    /// in the style it draws in, unless <paramref name="twinsDrawTwoLevels"/>: a list laid out as
-    /// its twin draws two levels, as it does with the setting off, so a character it never draws
-    /// is not refused. Which lists are twins is known only after the walk of the elements, so this
-    /// runs after it and before any layout. The 100,000-item cap of the walk counts per list, as
-    /// the layout's does.
+    /// in the style it draws in, in every list, before any layout. A list that is later laid out as
+    /// its twin is read too, because a list can become its twin during the layout and nothing here
+    /// can predict that. The 100,000-item cap of the walk counts per list, as the layout's does.
     /// </summary>
-    internal void ReadDrawnLevels(bool twinsDrawTwoLevels)
+    internal void ReadDrawnLevels()
     {
-        if (!_deepDrawn || twinsDrawTwoLevels || _drawnLevels is null) return;
+        if (!_deepDrawn || _drawnLevels is null) return;
 
         ListItemWalk? walk = null;
         var walked = -1;

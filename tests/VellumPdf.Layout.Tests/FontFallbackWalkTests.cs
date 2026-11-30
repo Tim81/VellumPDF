@@ -108,13 +108,11 @@ public sealed class FontFallbackWalkTests
 
     // ── what the walk reads, counted ────────────────────────────────────────────────────────
 
-    // The walk of the elements, then the levels below the second, which wait for the scan of the
-    // lists to say whether any of them is laid out as its twin.
-    private static int WalkLookups(
-        PdfDocument pdf, PdfConformance claim, IRenderer renderer, bool deepDrawn = false, bool twins = false)
+    // The walk of the elements, then the levels below the second.
+    private static int WalkLookups(PdfDocument pdf, PdfConformance claim, IRenderer renderer, bool deepDrawn = false)
     {
         var before = FontPieces.Lookups;
-        NavigationPlan.Build([renderer], claim, null, null, deepDrawn, pdf).ReadDrawnLevels(twins);
+        NavigationPlan.Build([renderer], claim, null, null, deepDrawn, pdf).ReadDrawnLevels();
         return FontPieces.Lookups - before;
     }
 
@@ -226,7 +224,7 @@ public sealed class FontFallbackWalkTests
     }
 
     [Fact]
-    public void AnItemBelowTheSecondLevel_IsCheckedOnlyWhenTheDocumentDrawsIt()
+    public void AnItemBelowTheSecondLevel_IsCheckedOnlyWithDrawNestedListLevelsOn()
     {
         var off = Setup();
         var deep = new ListItem("⚹", off.Chain());
@@ -249,7 +247,7 @@ public sealed class FontFallbackWalkTests
     }
 
     [Fact]
-    public void AnItemBelowTheSecondLevelBuiltFromRuns_IsCheckedOnlyWhenTheDocumentDrawsIt()
+    public void AnItemBelowTheSecondLevelBuiltFromRuns_IsCheckedOnlyWithDrawNestedListLevelsOn()
     {
         static void Build(Fonts f)
         {
@@ -298,9 +296,10 @@ public sealed class FontFallbackWalkTests
         RefusedBeforeLayoutThenSaves(f, "List 1 (item 0, child 0, below the second level)");
     }
 
-    // A document that lays every list out as its twin draws two levels, as it does with the setting
-    // off, so a character below them is not refused. The caller's renderer is found wherever it
-    // sits.
+    // With the setting on, every level of every list is read before the layout, whether or not the
+    // list is later drawn as its twin (TextStyle.FallbackFonts states the rule), so a chain problem
+    // below the second level is refused before the layout, retryably, in a document the layout then
+    // lays out with two levels. The caller's renderer is found wherever it sits.
     private sealed class CallersRenderer(IRenderer inner) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
@@ -311,7 +310,7 @@ public sealed class FontFallbackWalkTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AnItemBelowTheSecondLevel_IsNotCheckedWhenACallersRendererMakesEveryListATwin(bool rendererFirst)
+    public void AnItemBelowTheSecondLevel_IsCheckedWhenACallersRendererMakesEveryListATwin(bool rendererFirst)
     {
         var f = Setup();
         f.Doc.DrawNestedListLevels = true;
@@ -325,9 +324,67 @@ public sealed class FontFallbackWalkTests
         f.Doc.Add(new ListElement().Add(first));
         if (!rendererFirst) f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
 
-        // Saves, and says that the list was laid out as its twin.
-        Assert.NotEmpty(ShowLines(Save(f.Doc)));
+        // Refused before the layout and saved once the claim is lifted, in a document that is then
+        // laid out as its twin.
+        RefusedBeforeLayoutThenSaves(f, "below the second level");
         Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("renderer of yours", StringComparison.Ordinal));
+    }
+
+    // One entry the twin never draws is undrawable for a reason that is not its chain, and a chained
+    // item at the third level holds a character no font covers. The list is a twin whatever the
+    // chain says, and the chain is still refused before the layout; with the character covered the
+    // document saves and draws two levels.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AChainBelowTheSecondLevel_IsRefusedWhileAnotherEntryMakesEveryListATwin(bool undefinedStandard14)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        // A handle's resource name is what the saving document looks up, and it holds TT1 and TT2
+        // only, so the third font of another document is one it cannot draw.
+        var other = new Document();
+        other.UseTrueTypeFont(Bytes("LiberationSans-Regular.ttf"));
+        other.UseTrueTypeFont(DejaVuBytes);
+        var foreign = other.UseTrueTypeFont(Bytes("LiberationSerif-Regular.ttf"));
+        var undrawable = undefinedStandard14
+            ? new TextStyle { Font = (Standard14)99 }
+            : new TextStyle { FontRef = foreign };
+
+        ListElement Three(string deepText, TextStyle style)
+        {
+            var deep = new ListItem(deepText, style);
+            var second = new ListItem("b");
+            second.AddChild(deep);
+            var first = new ListItem("a");
+            first.AddChild(second);
+            return new ListElement().Add(first);
+        }
+
+        f.Doc.Add(Three("fff", undrawable));
+        f.Doc.Add(Three("deep⚹", f.Chain()));
+        RefusedBeforeLayoutThenSaves(f, "List 1 (item 0, child 0, below the second level)");
+        Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("a list entry is in a font", StringComparison.Ordinal));
+    }
+
+    // A list that becomes its twin while it is laid out (an entry of it fits no page) was read at
+    // every level before.
+    [Fact]
+    public void AChainBelowTheSecondLevel_IsRefusedInAListThatBecomesItsTwinDuringTheLayout()
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var big = new ListItem("big", new TextStyle { FontRef = f.Sans, FontSize = 900 });
+        var deep = new ListItem("deep⚹", f.Chain());
+        var second = new ListItem("b");
+        second.AddChild(big);
+        second.AddChild(deep);
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+
+        RefusedBeforeLayoutThenSaves(f, "below the second level");
+        Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("fits no page", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -340,7 +397,6 @@ public sealed class FontFallbackWalkTests
         var list = Levels("ab", chain);
         Assert.Equal(9, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(list), deepDrawn: true));
         Assert.Equal(6, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(list), deepDrawn: false));
-        Assert.Equal(6, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(list), deepDrawn: true, twins: true));
     }
 
     [Theory]
