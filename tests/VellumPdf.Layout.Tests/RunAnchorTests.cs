@@ -130,7 +130,7 @@ public sealed class RunAnchorTests
     }
 
     [Fact]
-    public void ADocumentWithoutRunAnchors_savesTheBytesItSavedBefore_andOneWithThemDiffersOnlyInTheDestinations()
+    public void ADocumentWithRunAnchors_drawsTheContentOfTheSameDocumentWithoutThem_andDiffersOnlyInTheDestinations()
     {
         byte[] Build(bool anchors)
         {
