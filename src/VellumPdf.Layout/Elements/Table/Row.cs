@@ -41,7 +41,7 @@ public sealed class Row
     /// a page is tagged as an empty data cell there, see <see cref="TableElement"/>.
     /// <para><b>A run with a <see cref="TextRun.Anchor"/> in a row that repeats is refused.</b> The
     /// save throws <see cref="InvalidOperationException"/> naming the run before any layout, because
-    /// the row is drawn on every page and a name has one place. A header row that does not repeat
+    /// the row would be drawn on every page and a name has one place. A header row that does not repeat
     /// accepts it.</para>
     /// </remarks>
     public bool IsHeader { get; init; }

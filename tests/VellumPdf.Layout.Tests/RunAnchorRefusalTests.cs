@@ -186,6 +186,53 @@ public sealed class RunAnchorRefusalTests
         var message = Refusal(doc);
         Assert.Contains("The anchor \"r\" on Paragraph 0 (run 1) was never placed", message, StringComparison.Ordinal);
         Assert.Contains("cannot be saved again", Refusal(doc), StringComparison.Ordinal);
+
+        // The message for a run names the line, as the message for an element names the element.
+        Assert.Contains("does not draw the line that run is on", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not draw that element", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARunInARowBeforeTheStartRowOfARendererYouBuilt_isRefusedAfterTheLayout()
+    {
+        using var doc = NewPage(width: 220);
+        var table = new TableElement { DefaultCellStyle = C }.SetColumnWidths(150);
+        table.AddRow().AddCell(new Cell([Run("first", "before")]));
+        table.AddRow().AddCell(new Cell([Run("second", "after")]));
+        doc.Add(new Rendering.Table.TableRenderer(table, startRow: 1));
+
+        var message = Refusal(doc);
+
+        Assert.Contains("The anchor \"before\" on Table 0 (row 0, cell 0) (run 0) was never placed", message, StringComparison.Ordinal);
+        Assert.Contains("does not draw the line that run is on", message, StringComparison.Ordinal);
+        Assert.Contains("before the start row of a table renderer", message, StringComparison.Ordinal);
+        Assert.Contains("cannot be saved again", Refusal(doc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARunInARowOnTheStartRowOfARendererYouBuilt_isPlacedThere()
+    {
+        using var doc = NewPage(width: 220);
+        var table = new TableElement { DefaultCellStyle = C }.SetColumnWidths(150);
+        table.AddRow().AddCell("first");
+        table.AddRow().AddCell(new Cell([Run("second", "after")]) { Padding = new EdgeInsets(0) });
+        doc.Add(new Rendering.Table.TableRenderer(table, startRow: 1));
+
+        Assert.Equal(new Dest(0, Top(0)), Where(doc, "after"));
+    }
+
+    [Fact]
+    public void ARunInAnItemBeforeTheStartItemOfARendererYouBuilt_isRefusedAfterTheLayout()
+    {
+        using var doc = NewPage(width: 220);
+        var list = new ListElement().Add(new ListItem([Run("first", "before")])).Add(new ListItem([Run("second", "after")]));
+        doc.Add(new ListRenderer(list, startItem: 1));
+
+        var message = Refusal(doc);
+
+        Assert.Contains("The anchor \"before\" on List 0 (item 0) (run 0) was never placed", message, StringComparison.Ordinal);
+        Assert.Contains("before the start item of a list renderer", message, StringComparison.Ordinal);
+        Assert.Contains("cannot be saved again", Refusal(doc), StringComparison.Ordinal);
     }
 
     [Fact]

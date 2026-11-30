@@ -419,7 +419,8 @@ internal sealed class NavigationPlan
                 throw new InvalidOperationException(
                     $"The anchor \"{name}\" on {site} was never placed, because the layout does not draw the line " +
                     "that run is on (a list item below the second level is neither laid out nor drawn, a line before " +
-                    "the start line of a paragraph renderer is never drawn, and a cell that a row span pushes past " +
+                    "the start line of a paragraph renderer, before the start row of a table renderer or before " +
+                    "the start item of a list renderer is never drawn, and a cell that a row span pushes past " +
                     "the last column is not drawn). " +
                     "The layout has already run, so this document cannot be saved again; create a new Document " +
                     "and anchor a run that is drawn.");

@@ -73,9 +73,10 @@ a guard test keeps the two copies byte-identical.
 
 ## Anchors, links and page references
 
-An `Anchor` names a place so a link or a page reference can point at it. Every block element
-(`Paragraph`, `Heading`, `ListElement`, `ListItem`, `TableElement`, `LayoutImage`, `NoteBlock`,
-`Preformatted`) has one, and so does a `TextRun`, which names the line its first word is drawn on.
+An `Anchor` names a place so a link or a page reference can point at it. `Paragraph`, `Heading`,
+`ListElement`, `ListItem`, `TableElement`, `LayoutImage`, `NoteBlock` and `Preformatted` have one,
+and so does a `TextRun`, which names the line its first word is drawn on. `LineSeparator` and
+`PieChart` have none.
 All of them share one namespace of names: 1 to 127 characters from `A-Z a-z 0-9 . _ - :`, each
 held once in the document.
 
@@ -104,9 +105,10 @@ doc.Add(new Paragraph(
 The reference prints the page the word is on and the link opens the page at the top of its line,
 even when the paragraph starts on an earlier page. A run that draws no word, an empty one for
 example, names the line where the next word is drawn. A name that two places hold, a link to a name
-nobody holds, and a run anchor in a running band or in a table row that repeats as a header are
-refused when the document is saved; `TextRun.Anchor` lists each refusal and says which of them
-leaves the document saveable.
+nobody holds, and a run anchor in a table row that repeats as a header are refused when the
+document is saved. A run anchor in a running band is refused earlier, by the `BandZone`
+constructor, because a band is drawn on every page. `TextRun.Anchor` lists each refusal and says
+which of them leaves the document saveable.
 
 ---
 

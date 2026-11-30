@@ -1903,10 +1903,11 @@ public sealed class Document : IDisposable
     /// The document has already been written, or has no pages, or an element's input cannot be laid
     /// out, or <see cref="Encrypt"/> is combined with a PDF/A <see cref="Conformance"/>, or with
     /// PDF/UA-1 when the settings leave out <see cref="PdfPermissions.Extract"/>; see
-    /// <see cref="Conformance"/>. It is also raised when two elements, or an element and a run, hold the
-    /// same <c>Anchor</c> or a <see cref="PageBreak"/> holds a <see cref="PageBreak.PageLabel"/> with no element after
-    /// it, both before any layout, so the document stays saveable; and when an anchor's element was
-    /// never drawn, after the layout, so the document cannot be saved again. It is also raised when
+    /// <see cref="Conformance"/>. It is also raised when two elements, or an element and a run,
+    /// hold the same <c>Anchor</c> or a <see cref="PageBreak"/> holds a
+    /// <see cref="PageBreak.PageLabel"/> with no element after it, both before any layout, so the
+    /// document stays saveable; and when an anchor's element or line was never drawn, after the
+    /// layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
     /// whose save threw once its layout had started. For the element inputs, the boundary

@@ -130,15 +130,19 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// is fixed. A run anchor whose line is never drawn is refused after the layout, and the
     /// document cannot be saved again: a run in an item below the second level of a list that is
     /// not drawn with every level (see <see cref="ListItem.Anchor"/>), a run on a line before the
-    /// start line of a <see cref="Rendering.ParagraphRenderer"/> you built, a run in a cell that a
+    /// start line of a <see cref="Rendering.ParagraphRenderer"/> you built, a run in a row before
+    /// the start row of a <see cref="Rendering.Table.TableRenderer"/> you built, a run in an item before
+    /// the start item of a <see cref="Rendering.ListRenderer"/> you built, a run in a cell that a
     /// row span pushes past the last column, and a run on a list line that the layout placed and
     /// the drawing left out.</para>
     /// <para><b>These are ignored, with no error:</b> a run in a paragraph that a renderer of yours
     /// draws, because the save does not look inside it and the renderer reports no anchors, and an
-    /// anchor on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none.
-    /// <b>Do not pass</b> a run anchor you expect to move a link in such a renderer. A run in a
-    /// header row that is not the leading run of header rows draws once, as an ordinary row, and
-    /// is accepted.</para>
+    /// anchor on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none. A
+    /// run in a header row that is not the leading run of header rows draws once, as an ordinary
+    /// row, and is accepted.</para>
+    /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in a
+    /// paragraph that a renderer of yours draws. Today the name is ignored and a link to it is
+    /// refused as naming no element or run; 3.0 will refuse the anchor itself.</para>
     /// <para>The destination's top has the range <see cref="Paragraph.Anchor"/> states, and a
     /// value outside it is raised from the save as <see cref="ArgumentOutOfRangeException"/>
     /// naming <c>top</c>.</para>
@@ -146,7 +150,11 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor when the name is empty, longer than 127 characters,
     /// or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from the
-    /// constructor of <see cref="BandZone"/>, naming <c>runs</c>, for a run that has an anchor.
+    /// constructor of <see cref="BandZone"/>, naming <c>runs</c>, for a run that has an anchor. It
+    /// is also raised from the save, not from this property, as
+    /// <see cref="ArgumentOutOfRangeException"/> naming <c>top</c>, when the destination's top is
+    /// not finite or lies beyond the range of a PDF real, as <see cref="Paragraph.Anchor"/> states;
+    /// the layout had started, so the document cannot be saved again.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

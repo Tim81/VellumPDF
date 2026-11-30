@@ -14,11 +14,11 @@ namespace VellumPdf.Layout.Elements;
 /// <b>What can be known from the zone alone is refused when it is built; what depends on the document
 /// is refused by the save.</b> The constructors and <see cref="Logo"/> throw for a null zone part, a
 /// run with no style, a page reference, a style that sets a link, a run that has an
-/// <see cref="TextRun.Anchor"/>, a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, a font size that is
-/// not a positive finite number of at least 5e-6, a colour channel outside 0 to 1, an unpaired
-/// surrogate in a run's text, and an image with no area. The save refuses what needs the document: a
-/// font handle that another document made (<see cref="ArgumentException"/>, naming the handle), a
-/// logo that does not fit its band, and a band height too small for the zones; see
+/// <see cref="TextRun.Anchor"/>, a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration
+/// does not name, a font size that is not a positive finite number of at least 5e-6, a colour
+/// channel outside 0 to 1, an unpaired surrogate in a run's text, and an image with no area. The
+/// save refuses what needs the document: a font handle that another document made
+/// (<see cref="ArgumentException"/>, naming the handle), a logo that does not fit its band, and a band height too small for the zones; see
 /// <see cref="RunningBand"/>. A zone is immutable, and one instance may be given to more than one
 /// band.
 /// <para><b>Do not pass</b> a run in <see cref="VellumPdf.Fonts.Standard14.Symbol"/> or
