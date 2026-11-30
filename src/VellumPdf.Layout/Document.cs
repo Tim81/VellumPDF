@@ -610,7 +610,9 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. When an anchor or a link below
     /// the second level of such a list is refused is on <see cref="ListItem.Anchor"/>.
     /// <see cref="LayoutContext.DrawNestedListLevels"/> says which lists those are, and how a
-    /// renderer of yours passes the value on and what a list renderer keeps.</para>
+    /// renderer of yours passes the value on and what a list renderer keeps. The refusals of a
+    /// <see cref="TextStyle.FallbackFonts"/> chain are not among these: they read every level of
+    /// every list, as that property states.</para>
     /// <para>A document in which no second-level item holds children is unchanged by this setting,
     /// except that an item of the second level that was given a null child is refused, as one of
     /// the first level is, in a list laid out with the new layout.</para>
