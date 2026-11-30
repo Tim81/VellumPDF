@@ -16,7 +16,8 @@ namespace VellumPdf.Layout.Tests;
 /// A table a renderer of yours returns as its overflow while the same table, or the same renderer,
 /// is also added to the document. The document reports the renderer it called, and that renderer
 /// may have handed its layout to the table's twin; the run anchors it reports are the twin's, on
-/// the lines the twin drew (#719).
+/// the lines the twin drew (#719). The test that adds the table first pins which copy wins and
+/// not the forward, which the others pin.
 /// </summary>
 public sealed class RunAnchorCallerOverflowTests
 {
@@ -67,6 +68,9 @@ public sealed class RunAnchorCallerOverflowTests
             AssertAt(pdf, name, "#" + name + "_");
     }
 
+    // The table added first is drawn first and registers every name, so the overflow copy's report is
+    // dropped as a repeat with or without the forward from a delegating instance. This pins that the
+    // first drawn copy wins, and cannot pin the forward; the tests above it do.
     [Fact]
     public void ATableAddedFirst_andThenInTheOverflow_hasEveryRunDestinationOnTheFirstLineItDrew()
     {

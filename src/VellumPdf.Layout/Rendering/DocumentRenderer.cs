@@ -1303,7 +1303,7 @@ public sealed partial class DocumentRenderer
         // a structure destination for the same placement here).
         if (!_measuring && _navigation.HasAnchors)
             for (var i = first; i < _placements.Count; i++)
-                if (_placements[i].Anchor is { } name && _navigation.TryRegister(name))
+                if (_placements[i].Anchor is { } name && _navigation.TryRegister(name, _placements[i].Key))
                     _pdf.AddNamedDestination(name, _currentPage!, 0, _pageSize.Height - _placements[i].Y);
 
         if (_measuring || _guard is null) return;

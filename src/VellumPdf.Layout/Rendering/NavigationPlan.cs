@@ -24,7 +24,7 @@ namespace VellumPdf.Layout.Rendering;
 /// </remarks>
 internal sealed class NavigationPlan
 {
-    private readonly List<(string Name, AnchorSite Site)> _anchors = [];
+    private readonly List<(string Name, AnchorSite Site, TextRun? Run)> _anchors = [];
     private Dictionary<string, int>? _byName;
     private HashSet<string>? _registered;
 
@@ -165,7 +165,7 @@ internal sealed class NavigationPlan
 
             // Read before the null-style skip: a run with no style that yields no word is a marker
             // and still names a place.
-            if (run?.Anchor is { } runAnchor) AddRun(runAnchor, site, i, repeating);
+            if (run?.Anchor is { } runAnchor) AddRun(runAnchor, site, i, repeating, run);
             if (run is null || run.Style is null) continue;
             if (run.IsReference) NoteReference(run, site);
             else NoteStyle(run.Style, site);
@@ -297,7 +297,7 @@ internal sealed class NavigationPlan
                             if (below.Item.OwnRuns is { } ownRuns)
                                 for (var run = 0; run < ownRuns.Count; run++)
                                     if (ownRuns[run].Anchor is { } again)
-                                        Add(again, LayoutElementKind.List, index, item, child, deeper: true, run: run);
+                                        Add(again, LayoutElementKind.List, index, item, child, deeper: true, run: run, held: ownRuns[run]);
                         }
 
                         walk.Accept(below);
@@ -363,7 +363,7 @@ internal sealed class NavigationPlan
 
     // An anchor on a run: the site is the element's, with the run's index, and every way the name
     // is refused before a layout is refused here.
-    private void AddRun(string name, ElementSite at, int run, bool repeating)
+    private void AddRun(string name, ElementSite at, int run, bool repeating, TextRun held)
     {
         var site = new AnchorSite(at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run);
         if (repeating)
@@ -371,12 +371,12 @@ internal sealed class NavigationPlan
                 $"The anchor \"{name}\" is on a run of {site}, a row that is drawn again at the top of every page, " +
                 "so the anchor would name a place on each of them and a name has one. " +
                 "Nothing has been laid out, so the document can be saved once the anchor is on a run of another row.");
-        Add(name, at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run);
+        Add(name, at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run, held);
     }
 
     private void Add(
         string? name, LayoutElementKind kind, int index, int item = -1, int child = -1, bool deeper = false,
-        int row = -1, int cell = -1, int run = -1)
+        int row = -1, int cell = -1, int run = -1, TextRun? held = null)
     {
         if (name is null) return;
 
@@ -396,14 +396,24 @@ internal sealed class NavigationPlan
                 "so the document can be saved once the elements or runs are replaced.");
         }
 
-        _anchors.Add((name, site));
+        _anchors.Add((name, site, held));
     }
 
     /// <summary>
     /// Notes that the drawing pass registered a destination for <paramref name="name"/>. Returns
-    /// false when it already had, so a name is never registered twice.
+    /// false when it already had, so a name is never registered twice, and when
+    /// <paramref name="key"/> is a run other than the one the plan holds under that name: the
+    /// document reports every piece it places, including the pieces of an element a renderer of
+    /// the caller's draws, whose runs the save never read and whose names no link was checked
+    /// against.
     /// </summary>
-    internal bool TryRegister(string name) => (_registered ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+    internal bool TryRegister(string name, object key)
+    {
+        if (key is TextRun run
+            && !(_byName is not null && _byName.TryGetValue(name, out var held) && ReferenceEquals(_anchors[held].Run, run)))
+            return false;
+        return (_registered ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+    }
 
     /// <summary>
     /// Throws for the first anchor, in the order the elements were added, that the drawing pass
@@ -412,7 +422,7 @@ internal sealed class NavigationPlan
     /// </summary>
     internal void RefuseUnplaced()
     {
-        foreach (var (name, site) in _anchors)
+        foreach (var (name, site, _) in _anchors)
         {
             if (_registered is not null && _registered.Contains(name)) continue;
             if (site.Run >= 0)

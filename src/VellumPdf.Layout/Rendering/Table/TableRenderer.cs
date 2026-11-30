@@ -82,8 +82,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     // Set while the last Layout call went to the twin, because Draw then belongs to it: the
     // document draws the instance it called, and only the twin holds what the layout decided. The
-    // anchor is not forwarded: a delegating instance is one a caller's renderer holds, and the
-    // document reports an anchor only for a renderer it placed. Removed in 3.0 (#688).
+    // table's own anchor is not forwarded, because the delegating instance holds the element and
+    // reports it; the anchors of cell runs are, because the twin drew the lines they sit on (see
+    // ReportRunAnchors). Removed in 3.0 (#688).
     private TableRenderer? _laidOutBy;
 
     // The value of LayoutContext.BreakLongWordsAtPlaces this renderer wrapped under, fixed by the

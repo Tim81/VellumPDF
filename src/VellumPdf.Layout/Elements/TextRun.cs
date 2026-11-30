@@ -138,13 +138,16 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para><b>These are ignored, with no error:</b> a run in an element that a renderer of yours
     /// draws, such as a paragraph, a table or a list held by a <see cref="Rendering.ParagraphRenderer"/>,
     /// <see cref="Rendering.Table.TableRenderer"/> or <see cref="Rendering.ListRenderer"/> you wrap,
-    /// because the save does not look inside it and the renderer reports no anchors, and an
-    /// anchor on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none. A
-    /// run in a header row that is not the leading run of header rows draws once, as an ordinary
-    /// row, and is accepted.</para>
-    /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in an
-    /// element that a renderer of yours draws, whatever the element. Today the name is ignored and a link to it is
-    /// refused as naming no element or run; 3.0 will refuse the anchor itself.</para>
+    /// because the save does not read inside it. That holds when the document places a piece of the
+    /// element itself, such as the split or the overflow your renderer hands back: only a run the
+    /// save read, in the element it was added with, gets a destination. Also ignored is an anchor
+    /// on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none. A run in a
+    /// header row that is not the leading run of header rows draws once, as an ordinary row, and
+    /// is accepted.</para>
+    /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in
+    /// an element that a renderer of yours draws, whatever the element. Today the name is ignored
+    /// and a link to it is refused as naming no element or run; 3.0 will refuse the anchor
+    /// itself.</para>
     /// <para>The destination's top has the range <see cref="Paragraph.Anchor"/> states, and a
     /// value outside it is raised from the save as <see cref="ArgumentOutOfRangeException"/>
     /// naming <c>top</c>.</para>
