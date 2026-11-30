@@ -8,6 +8,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A header and a footer per page-label range, and `{rangepages}` (#789).** A `PageLabelRange`
+  can carry its own `Header` and `Footer` for the pages of the range, or say it has none with
+  `NoHeader` and `NoFooter`. A range that sets none of the four draws the document's bands, each
+  kind decided on its own. `RunningBand.RangePagesToken` switches on `{rangepages}`, the number of
+  pages in the page-label range the page is in, in a string band and in a zone. A body that
+  restarts its numbers at 1 can print "page 1 of 12" for its own twelve pages, which `{pages}`
+  cannot.
+  - **One text area.** The height reserved for a header is the largest height of the document's
+    header and every range's header, and the same for a footer, so where a page breaks never
+    depends on its range. A band shorter than the reserve is drawn from its own edge, and a range
+    with no band leaves the space empty. A document with no range band reads the reserve as it
+    always did; 1,040 generated documents of that kind saved the same bytes, raised the same
+    exceptions and reported the same diagnostics as before.
+  - **What a range's pages are.** From the page the range starts on to the page before the next
+    range starts. The blank page a recto break inserts belongs to the range before the break and is
+    counted there, as `{pages}` counts it, and draws no band. The pages before the first range are
+    a range of their own, and a document with no range prints what `{pages}` prints. A
+    `PageLabelRange` used at two breaks is two ranges, each counting its own pages. The count is
+    read from the last counting pass, so a page reference that moves the start of a range moves the
+    count with it.
+  - **What is refused.** Setting `NoHeader` with `Header`, or `NoFooter` with `Footer`, throws
+    `ArgumentException` from the setter that runs second. A band with a null template or a font
+    size that is not finite throws `ArgumentException`, and one whose height is not a finite number
+    above zero throws `ArgumentOutOfRangeException`, from the setter. Before any layout, the save
+    refuses a zoned range band whose logos do not fit, a Standard 14 font that draws text under a
+    PDF/A or PDF/UA claim, and a URI link under a PDF/UA-1 claim, each with
+    `InvalidOperationException` naming the range, and a document header or footer whose height is
+    negative or not a finite number while a range sets a band of that kind, with `ArgumentException`.
+    The document can be saved once it is fixed.
+  - **Tokens are opt-in.** Without `RangePagesToken` a template that holds the text
+    `{rangepages}` prints it as it always did, and `RunningBand.Resolve` leaves the token as
+    written.
+  - **Reports.** A cut range band is reported once per band and named by its range, as one item of
+    `Document.Diagnostics` and one `Document.BandTruncations` entry. A band the document and a
+    range share is reported once.
+  - A range whose band uses an embedded font can be used only in the document that owns the font.
+
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
   draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
   that the document lays out with the new layout draws every level of `ListItem.Children` to

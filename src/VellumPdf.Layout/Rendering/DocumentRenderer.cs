@@ -17,7 +17,9 @@ namespace VellumPdf.Layout.Rendering;
 ///
 /// When <see cref="Header"/> or <see cref="Footer"/> are set a two-pass render
 /// is performed: pass 1 counts pages (layout only, no PDF objects created);
-/// pass 2 draws all pages including the running bands with {page}/{pages} resolved.
+/// pass 2 draws all pages including the running bands with {page}/{pages} resolved. A document that
+/// holds page-label ranges with bands of their own is rendered the same way; a renderer built
+/// directly has no such range, because only <see cref="Document"/> gives one.
 /// </summary>
 /// <remarks>
 /// The page size and margins are checked in the constructor, which also throws for a null

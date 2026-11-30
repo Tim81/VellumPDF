@@ -320,7 +320,8 @@ public sealed class RangeBandsTests
     {
         var doc = Doc();
         doc.Footer = new RunningBand(
-            BandZone.Empty, BandZone.Empty, new BandZone("{rangepages}", Plain)) { RangePagesToken = true };
+            BandZone.Empty, BandZone.Empty, new BandZone("{rangepages}", Plain))
+        { RangePagesToken = true };
         doc.Add(Tall("a"));
         doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) });
         doc.Add(Tall("b"));

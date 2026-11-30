@@ -45,7 +45,7 @@ a guard test keeps the two copies byte-identical.
 | Preformatted text: spaces and tabs kept, wrap marked | ✅ Supported | — |
 | Note block: a fill, a border and padding around paragraphs, split across pages, tagged Div | ✅ Supported | — |
 | Keep with next, keep together, and a minimum of lines at a page break; a request the pages cannot hold is reported | ✅ Supported | — |
-| Headers and footers with page-number templates | ✅ Supported | — |
+| Headers and footers with page-number templates, or of their own per page-label range | ✅ Supported | — |
 | Images: JPEG, PNG (incl. interlaced and 16-bit), CCITT G4, TIFF-LZW | ✅ Supported | — |
 | Font embedding and subsetting: TrueType (`glyf`) and OpenType/CFF | ✅ Supported | — |
 | Links (URI) and document outline/bookmarks | ✅ Supported | — |
@@ -68,6 +68,46 @@ a guard test keeps the two copies byte-identical.
 | SVG import | ⏳ Planned | Layout F (epic) |
 | Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | Layout G (epic) |
 <!-- capability-table:layout:end -->
+
+---
+
+## Running headers and footers
+
+`Document.Header` and `Document.Footer` are drawn on every page. A band holds a template with
+`{page}` (the page's label once the document defines page-label ranges), `{pages}` (the page count)
+and, when the band asks for them, `{chapter}` (`RunningBand.ChapterToken`) and `{rangepages}`
+(`RunningBand.RangePagesToken`). A band can also be built from three zones with `BandZone`.
+
+A page-label range, which `Document.PageLabel` starts at the first page and `PageBreak.PageLabel` at
+a later one, can carry its own bands. Set `PageLabelRange.Header` or `PageLabelRange.Footer` to draw
+a band of the range in place of the document's, or `NoHeader` or `NoFooter` to draw none. A range
+that sets none of the four draws the document's bands, and each kind is decided on its own, so a
+range that sets only a footer keeps the document's header. `{rangepages}` prints the number of pages
+in the range the page is in, so a body whose pages restart at 1 can print "page 1 of 12" for its own
+twelve pages.
+
+```csharp
+doc.Header = new RunningBand("The Book", style);
+
+// A title page and a colophon with no bands, numbered i and ii.
+doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoHeader = true, NoFooter = true };
+
+// The body, numbered from 1, with a footer that counts the body's own pages.
+doc.Add(new PageBreak
+{
+    PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal)
+    {
+        Footer = new RunningBand("page {page} of {rangepages}", style) { RangePagesToken = true },
+    },
+});
+```
+
+The text area is the same on every page. The height reserved for a header is the largest height of
+the document's header and the header of every range, and the same holds for footers, so where a page
+breaks never depends on its range. A band shorter than that is drawn from its own edge, a header from
+the top margin down and a footer from the bottom margin up, and the rest is empty space between it
+and the text. A range with no band leaves its space empty. A document that holds no range band
+reserves what it always did.
 
 ---
 

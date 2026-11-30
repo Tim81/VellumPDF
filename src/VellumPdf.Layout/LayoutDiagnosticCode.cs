@@ -303,7 +303,9 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// A running band's resolved text was cut to fit the content box. It mirrors
-    /// <see cref="Document.BandTruncations"/>, and there is one item per band.
+    /// <see cref="Document.BandTruncations"/>, and there is one item per band: the document's header,
+    /// its footer, and each band a page-label range carries, a band that two of them share counting
+    /// once. A range's band is named by the range in the message.
     /// </summary>
     /// <remarks>
     /// Text the caller wrote is lost, so strict mode refuses it.

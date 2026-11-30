@@ -65,6 +65,11 @@ public sealed class PageBreak
     /// is the one that applies, and <see cref="Document.PageLabel"/> counts as the earliest. A
     /// running band's <c>{page}</c> prints the label once any range exists; see
     /// <see cref="RunningBand"/>.</para>
+    /// <para>The range can carry a header and a footer of its own, or none, for the pages it labels;
+    /// see <see cref="PageLabelRange.Header"/>. The blank page a <see cref="Recto"/> break inserts
+    /// belongs to the range before this one, draws no band, and is counted by that range's
+    /// <c>{rangepages}</c>. A range that a later one on the same page replaces never labels a page,
+    /// but its bands still count toward the height reserved on every page.</para>
     /// <para>A custom <see cref="Core.IRenderer"/> added with
     /// <see cref="Document.Add(Core.IRenderer)"/> cannot start a range itself. Put a labelled
     /// break before it.</para>

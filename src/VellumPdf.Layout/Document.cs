@@ -643,10 +643,19 @@ public sealed class Document : IDisposable
     /// <summary>
     /// Optional header band drawn at the top of every page.
     /// Set via <see cref="SetHeader"/> for a fluent API.
-    /// Supports {page} and {pages} tokens, and {chapter} when
-    /// <see cref="RunningBand.ChapterToken"/> is set.
+    /// Supports {page} and {pages} tokens, {chapter} when
+    /// <see cref="RunningBand.ChapterToken"/> is set, and {rangepages} when
+    /// <see cref="RunningBand.RangePagesToken"/> is set.
     /// </summary>
     /// <remarks>
+    /// <b>A page-label range can draw a header of its own in its place.</b> A page in a range with a
+    /// <see cref="PageLabelRange.Header"/> draws that, and one in a range with
+    /// <see cref="PageLabelRange.NoHeader"/> draws none; every other page draws this band. The height
+    /// reserved at the top of every page is the largest of this band's height and every range's
+    /// header, so a range's header can grow the text area's reserve on pages that never draw it. When
+    /// a range sets a header, the save throws <see cref="ArgumentException"/> before any layout if
+    /// this band's height is negative or not a finite number, because it cannot be compared; see
+    /// <see cref="PageLabelRange.Header"/>. <b>Do not pass</b> such a height: 3.0 refuses it always.
     /// A band whose <see cref="RunningBand.Template"/> is null is refused when the band is drawn,
     /// not when it is assigned. The band's height and style carry
     /// refusals of their own; see <see cref="RunningBand.Height"/>,
@@ -666,7 +675,8 @@ public sealed class Document : IDisposable
     /// <see cref="RunningBand.Style"/>. It is also raised when the band measures text that holds an
     /// unpaired surrogate in an embedded font, which can include part of the template it then does
     /// not draw and the chapter title <see cref="RunningBand.ChapterToken"/> prints; see
-    /// <see cref="TextStyle.FontRef"/>.
+    /// <see cref="TextStyle.FontRef"/>. It is also raised, before any layout, when a page-label range
+    /// sets a band of this kind and this band's height is negative or not a finite number.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, before any
@@ -689,10 +699,12 @@ public sealed class Document : IDisposable
     public RunningBand? Header { get; set; }
 
     /// <summary>
-    /// Optional footer band drawn at the bottom of every page.
+    /// Optional footer band drawn at the bottom of every page, except where a page-label range draws
+    /// its own or none; see <see cref="PageLabelRange.Footer"/> and <see cref="PageLabelRange.NoFooter"/>.
     /// Set via <see cref="SetFooter"/> for a fluent API.
-    /// Supports {page} and {pages} tokens, and {chapter} when
-    /// <see cref="RunningBand.ChapterToken"/> is set.
+    /// Supports {page} and {pages} tokens, {chapter} when
+    /// <see cref="RunningBand.ChapterToken"/> is set, and {rangepages} when
+    /// <see cref="RunningBand.RangePagesToken"/> is set.
     /// </summary>
     /// <inheritdoc cref="Header" path="/remarks"/>
     /// <inheritdoc cref="Header" path="/exception"/>
@@ -713,6 +725,9 @@ public sealed class Document : IDisposable
     /// range starts at the first page it adds one there that numbers in decimal from 1, which is
     /// what a viewer shows without labels. A document with no range writes no <c>/PageLabels</c>
     /// tree. <c>{pages}</c> stays the number of pages, whatever the labels are.</para>
+    /// <para>The range can carry its own header and footer, or none, for its pages; see
+    /// <see cref="PageLabelRange.Header"/>. <c>{rangepages}</c> prints the number of pages in the
+    /// range, and in a document with no range it prints <c>{pages}</c>.</para>
     /// <para>A page that a custom <see cref="IRenderer"/> fills is labelled like any
     /// other, but such a renderer cannot start a range of its own.</para>
     /// </remarks>
@@ -1905,7 +1920,10 @@ public sealed class Document : IDisposable
     /// PDF/UA-1 when the settings leave out <see cref="PdfPermissions.Extract"/>; see
     /// <see cref="Conformance"/>. It is also raised when two elements hold the same <c>Anchor</c>
     /// or a <see cref="PageBreak"/> holds a <see cref="PageBreak.PageLabel"/> with no element after
-    /// it, both before any layout, so the document stays saveable; and when an anchor's element was
+    /// it, or a <see cref="PageLabelRange"/> band cannot be drawn in this document (a zoned band
+    /// whose logos do not fit, a Standard 14 font that draws text under a PDF/A or PDF/UA claim, a
+    /// URI link under PDF/UA-1), all before any layout, so the document stays saveable; and when an
+    /// anchor's element was
     /// never drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
@@ -1926,7 +1944,10 @@ public sealed class Document : IDisposable
     /// that refuses its own input reports a name of its own choosing, which is not always the
     /// property you set. A pie chart names the property; an image names a private field of its
     /// renderer (#481). Read the boundary documentation on the property instead, where each element
-    /// has it. A registered font with a value that makes a font metric non-finite, such as a
+    /// has it. The header or footer of the document whose height is negative or not a finite
+    /// number, while a <see cref="PageLabelRange"/> sets a band of that kind, is refused before any
+    /// layout and reports <c>header</c> or <c>footer</c>. A registered font with a value that makes a
+    /// font metric non-finite, such as a
     /// <c>unitsPerEm</c> of 0, reports <c>value</c>; see <see cref="UseTrueTypeFont"/>. Text that
     /// holds an unpaired surrogate and is measured in an embedded font raises it too, and reports
     /// <c>s</c>.
