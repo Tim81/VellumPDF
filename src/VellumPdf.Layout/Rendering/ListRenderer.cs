@@ -243,6 +243,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // The y each visited item starts at, indexed like _offered. It is where an item's anchor lands.
     private List<double>? _tops;
 
+    // The anchored runs whose lines Layout placed, with the entry each belongs to. It is read from
+    // the entry's content renderer as Layout leaves it and kept here, because that renderer is
+    // shared by every piece of the list and is laid out again by the probes and by Draw, so what it
+    // holds when the placements are reported is not what this piece placed. Null when no placed
+    // line holds an anchor.
+    private List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)>? _runAnchors;
+
     /// <summary>Creates a renderer for the list, optionally starting at <paramref name="startItem"/> for pagination.</summary>
     /// <remarks>
     /// <paramref name="startItem"/> counts each child as an entry after its parent, so a start of 1
@@ -317,6 +324,19 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             sink.ReportAnchor(
                 built.Items[i].Item, anchor, new LayoutBox(_occupied.X, _tops![i - _startItem], _occupied.Width, 0));
         }
+
+        if (_runAnchors is not { } placed) return;
+        foreach (var (_, runAnchor) in placed)
+            sink.ReportAnchor(runAnchor.Run, runAnchor.Name, runAnchor.Box);
+    }
+
+    // The anchored runs on the lines of this entry's content that the last Layout of its renderer
+    // placed.
+    private static void CollectRunAnchors(
+        ParagraphRenderer content, int entry, ref List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)>? into)
+    {
+        foreach (var placed in content.RunAnchorsPlaced())
+            (into ??= []).Add((entry, placed));
     }
 
     internal ListElement Element => _list;
@@ -564,6 +584,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             entry.Content.Bind(context.BreakLongWordsAtPlaces);
         }
         _moveSites = 0;
+        _runAnchors = null;
         if (!_isPiece) _fromFirstEntry = _startItem == 0 && _partialContentOverrideAtStart is null;
         if (items.Count == 0)
         {
@@ -607,6 +628,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // allocated the full item count on every page, which is quadratic over a long list.
         var offered = new List<double>();
         var tops = new List<double>();
+        List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)>? runAnchors = null;
 
         // Only a twin the document placed reports what it gave up, so any other twin does not look
         // for the entries the new layout would have moved.
@@ -679,6 +701,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 _occupied = area.WithHeight(area.Height - remaining);
                 _offered = offered;
                 _tops = tops;
+                _runAnchors = runAnchors;
                 var overflow = new ListRenderer(_list, i)
                 {
                     _built = built,
@@ -703,9 +726,15 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _occupied = _occupied,
                     _offered = offered,
                     _tops = tops,
+                    _runAnchors = runAnchors,
                 };
                 return LayoutResult.Partial(_occupied, split, overflow);
             }
+
+            // The entry is placed here. A content that answered Nothing placed no line, and an anchor
+            // on one of its lines is refused after the layout as never placed.
+            if (contentResult.Status != LayoutResult.Outcome.Nothing)
+                CollectRunAnchors(contentRenderer, i, ref runAnchors);
 
             // Item height = max of marker/content occupied height
             var itemH = Math.Max(
@@ -722,6 +751,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 _occupied = area.WithHeight(usedH);
                 _offered = offered;
                 _tops = tops;
+                _runAnchors = runAnchors;
 
                 // The overflow for item i carries the content's OverflowRenderer.
                 var contentOverflow = (ParagraphRenderer)contentResult.OverflowRenderer!;
@@ -750,6 +780,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _occupied = _occupied,
                     _offered = offered,
                     _tops = tops,
+                    _runAnchors = runAnchors,
                 };
                 return LayoutResult.Partial(_occupied, split, overflowList);
             }
@@ -763,6 +794,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         _occupied = area.WithHeight(area.Height - remaining);
         _offered = offered;
         _tops = tops;
+        _runAnchors = runAnchors;
         return LayoutResult.Full(_occupied);
     }
 
@@ -1030,6 +1062,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // it was when the text had no width. Its paragraph has been wrapped, so drawing it
             // would write an empty text object where that left none (#685).
             var placedWithoutText = items[i].Clamped && contentResult.Status == LayoutResult.Outcome.Nothing;
+            if (_runAnchors is not null)
+                RefuseRunAnchorsNotDrawn(i, content, contentResult.Status, placedWithoutText);
 
             if (ctx.Tagged && listElem is not null)
             {
@@ -1089,6 +1123,25 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 "A list entry was placed with its marker or its text not drawn, because it does not fit where it falls and was not moved to the next page.",
                 partDropped,
                 perElement: true);
+    }
+
+    // The drawing lays an entry out again, and where that leaves out a line the layout placed (#556),
+    // or draws a clamped entry without its text, an anchored run on the line has no destination.
+    // The layout had started, so the document cannot be saved again.
+    private void RefuseRunAnchorsNotDrawn(
+        int entry, ParagraphRenderer content, LayoutResult.Outcome status, bool withoutText)
+    {
+        var drawn = status != LayoutResult.Outcome.Nothing && !withoutText;
+        foreach (var (at, anchor) in _runAnchors!)
+        {
+            if (at != entry) continue;
+            if (drawn && anchor.Line >= content.StartLine && anchor.Line < content.EndLine) continue;
+            throw new InvalidOperationException(
+                $"The anchor \"{anchor.Name}\" on a run of a list item was never placed, because the line " +
+                "it is on was laid out and then left out when the list entry was drawn. " +
+                "The layout has already run, so this document cannot be saved again; create a new Document " +
+                "and give the anchor to a run on a line that is drawn.");
+        }
     }
 
     // A marker is text the library wrote, not the caller's: a '?' it substitutes, such as the

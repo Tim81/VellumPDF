@@ -132,6 +132,8 @@ VellumPdf.Layout.Elements.ListElement.Anchor.get -> string?
 VellumPdf.Layout.Elements.ListElement.Anchor.init -> void
 VellumPdf.Layout.Elements.ListItem.Anchor.get -> string?
 VellumPdf.Layout.Elements.ListItem.Anchor.init -> void
+VellumPdf.Layout.Elements.TextRun.Anchor.get -> string?
+VellumPdf.Layout.Elements.TextRun.Anchor.init -> void
 VellumPdf.Layout.Elements.Paragraph.Anchor.get -> string?
 VellumPdf.Layout.Elements.Paragraph.Anchor.init -> void
 VellumPdf.Layout.Elements.Table.TableElement.Anchor.get -> string?

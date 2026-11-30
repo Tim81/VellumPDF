@@ -229,6 +229,25 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     {
         if (!_continuation && _startRow == 0 && _table.Anchor is { } anchor)
             sink.ReportAnchor(_table, anchor, _occupied);
+
+        // The anchors of cell runs are reported from the rows this piece draws, in the order Draw
+        // draws them. A table the twin laid out is drawn by the twin, and so is reported by it.
+        ReportRunAnchors(sink);
+    }
+
+    private bool? _holdsRunAnchors;
+
+    private void ReportRunAnchors(PlacementSink sink)
+    {
+        if (_laidOutBy is { } twin)
+        {
+            twin.ReportRunAnchors(sink);
+            return;
+        }
+
+        _holdsRunAnchors ??= _table.Rows.Any(r => r.Cells.Any(c => c is not null && c.HoldsRunAnchors));
+        if (_holdsRunAnchors.Value)
+            DrawRows(null, sink);
     }
 
     internal TableElement Element => _table;
@@ -1749,6 +1768,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             return;
         }
 
+        DrawRows(ctx, null);
+    }
+
+    // The rows this page draws, in the order Draw draws them: the repeated header run, then the data
+    // rows. With a sink and no context nothing is drawn: each cell reports the anchors of its runs
+    // from the wrap Draw would use and the position Draw would put them at, so the destination and
+    // the line cannot disagree (#719).
+    private void DrawRows(DrawContext? ctx, PlacementSink? report)
+    {
         // Layout already deflated context.Area by _table.Margins and stored the result in
         // _occupied; deflating again here took the table's own margin out of the box twice. The
         // vertical half was the one that lost content rather than merely shifting it: _occupied's
@@ -1769,7 +1797,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // Tagged PDF: build the Table → TR → TH/TD → P hierarchy.
         PdfStructElem? tableElem = null;
-        if (ctx.Tagged)
+        if (ctx is { Tagged: true })
             tableElem = new PdfStructElem("Table");
 
         var rowY = area.Y;
@@ -1802,7 +1830,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         foreach (var hi in headerRowIndices)
         {
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
-            DrawRow(ctx, rows[hi], hi, rowY, area.X, style, spanMap, trElem, drawnRows);
+            DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, drawnRows, report);
             if (trElem is not null && trElem.Children.Count > 0) tableElem!.AddChild(trElem);
             rowY += _rowHeights[hi];
         }
@@ -1813,7 +1841,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             if (rowY >= _occupied.Bottom - 0.001) break;
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
-            DrawRow(ctx, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows);
+            DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report);
             if (trElem is not null && trElem.Children.Count > 0) tableElem!.AddChild(trElem);
             rowY += HeightOf(r);
             if (_tailSlice?.Row == r) break;
@@ -1821,7 +1849,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // Register the complete Table struct elem tree with the document.
         if (tableElem is not null)
-            ctx.RegisterStructElemTree(tableElem);
+            ctx!.RegisterStructElemTree(tableElem);
     }
 
     /// <summary>
@@ -1837,7 +1865,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private void DrawRow(DrawContext ctx, Row row, int rowIdx, double rowY, double startX,
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
-        PdfStructElem? trElem, HashSet<int> drawnRows)
+        PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null)
     {
         var x = startX;
         var col = 0;
@@ -1906,7 +1934,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 // Normal single-row cell — draw immediately
                 DrawCell(ctx, cell, row, col, colXPositions[col], rowY, colW, h, style, trElem,
-                    rowSpan, colSpan, rowIdx, cellIdx - 1, slice);
+                    rowSpan, colSpan, rowIdx, cellIdx - 1, slice, report);
             }
             else
             {
@@ -1917,7 +1945,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     totalSpanH += HeightOf(sr);
 
                 DrawCell(ctx, cell, row, col, colXPositions[col], rowY, colW, totalSpanH, style,
-                    trElem, rowSpan, colSpan, rowIdx, cellIdx - 1, null);
+                    trElem, rowSpan, colSpan, rowIdx, cellIdx - 1, null, report);
 
                 for (var sr = rowIdx + 1; sr < rowIdx + rowSpan; sr++)
                     for (var sc = col; sc < col + colSpan; sc++)
@@ -1995,9 +2023,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private void DrawCell(DrawContext ctx, Cell cell, Row row, int colIdx,
         double cellX, double cellY, double colW, double h,
         TextStyle style, PdfStructElem? trElem, int rowSpan, int colSpan,
-        int rowIndex, int cellIndex, RowSlice? slice)
+        int rowIndex, int cellIndex, RowSlice? slice, PlacementSink? report = null)
     {
         var cs = cell.Style ?? style;
+        if (report is not null)
+        {
+            ReportCellAnchors(report, cell, cs, cellX, cellY, colW, rowIndex, cellIndex, slice);
+            return;
+        }
 
         // Background fill (decorative — wrapped as /Artifact when tagged)
         var bg = cell.Background ?? row.Background;
@@ -2210,6 +2243,44 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         }
     }
 
+    // The anchors of the runs of one cell, from the lines DrawCell draws: the cut row's saved lines
+    // for a slice, the wrap DrawCell makes otherwise. A line is drawn at the top of the cell's text
+    // box plus the lines above it on this page, so the first line is where the cell's text starts.
+    private void ReportCellAnchors(
+        PlacementSink sink, Cell cell, TextStyle cs, double cellX, double cellY, double colW,
+        int rowIndex, int cellIndex, RowSlice? slice)
+    {
+        if (cell.RunText is not { HasAnchors: true } runText) return;
+
+        var innerWidth = colW - cell.Padding.Horizontal;
+        List<string> wrapped;
+        var firstLine = 0;
+        int lineCount;
+        var honour = HonoursBreaks(rowIndex, cellIndex);
+        if (slice is not null)
+        {
+            wrapped = slice.Source.Cells[cellIndex] ?? [];
+            firstLine = slice.First[cellIndex];
+            lineCount = slice.Count[cellIndex];
+        }
+        else
+        {
+            wrapped = WrapCell(cell, cs, Math.Max(1, innerWidth), honour, _atPlaces);
+            lineCount = wrapped.Count;
+        }
+
+        if (wrapped is not CellRunLines lines) return;
+
+        var leading = LeadingOf(cell, cs);
+        var textTop = cellY + cell.Padding.Top;
+        foreach (var (run, name, line) in runText.AnchorLines(lines, honour))
+        {
+            if (line < firstLine || line >= firstLine + lineCount) continue;
+            var top = line == firstLine ? textTop : textTop + (line - firstLine) * leading;
+            sink.ReportAnchor(run, name, new LayoutBox(cellX, top, colW, leading));
+        }
+    }
+
     /// <summary>
     /// The TH or TD for a cell, with its attributes and the paragraph it holds. A cell that holds
     /// nothing is always a TD, never a TH: the table checklist in the Tagged PDF Best Practice
@@ -2264,6 +2335,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // Every row is a header: nothing follows the run, so there is no header to repeat.
         return [];
     }
+
+    /// <summary>
+    /// How many leading rows the table draws again on every page: the length of the run
+    /// <see cref="FindHeaderRowIndices"/> returns, so the two cannot disagree about which rows
+    /// repeat.
+    /// </summary>
+    internal static int RepeatedHeaderRows(IReadOnlyList<Row> rows) => FindHeaderRowIndices(rows).Count;
 
     private double ColSpanWidth(int startCol, int span)
     {

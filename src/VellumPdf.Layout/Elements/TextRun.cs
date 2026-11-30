@@ -92,6 +92,75 @@ public sealed class TextRun(string Text, TextStyle Style)
     public TextStyle Style { get; } = Style;
 
     /// <summary>
+    /// A name for the place where this run is drawn, so a link or a page reference can point at a
+    /// word inside a paragraph and not only at the element that holds it. <see langword="null"/>,
+    /// the default, names nothing.
+    /// </summary>
+    /// <remarks>
+    /// <b>The name is one of the element anchors' names.</b> The rule, the order the destinations
+    /// are written in, and the refusals of a name are those of <see cref="Paragraph.Anchor"/>, and
+    /// <see cref="TextStyle.LinkAnchor"/> and <see cref="TextRun.PageReference(string, TextStyle)"/>
+    /// resolve a run's name as they resolve an element's, in the passes that measure the document
+    /// as well as in the one that draws it. A name held by a run and by an element, or by two
+    /// runs, or by one run instance placed twice, is refused as two elements holding one anchor are.
+    /// <para><b>The position is the line where the run's first word character is drawn.</b> The
+    /// destination is on that line's page, at the top edge of the line and the left edge of the
+    /// page. When the run wraps, or the paragraph splits across pages, it is written once, for the
+    /// line the first character lands on. For a run on the first line of a paragraph, heading or
+    /// list item that is the destination the element's own <see cref="Paragraph.Anchor"/> would
+    /// write. A page reference to the name prints the page of that line, not the page the element
+    /// starts on.</para>
+    /// <para><b>A run that yields no word is a marker.</b> It is a run whose text is empty, or
+    /// holds only white space, line breaks or tabs; a run of no-break spaces (U+00A0, U+202F,
+    /// U+2007) draws a word and is not a marker. A marker lands on the line where the next word
+    /// character after it is drawn, in this run's element or inside the same word, and on the last
+    /// line of the element when none follows. It is never dropped. In a table cell the same holds
+    /// for the cell: the next word character of the cell, or the cell's last line.</para>
+    /// <para><b>The anchor changes nothing that is drawn.</b> Measurement, wrapping, the joining of
+    /// runs that share a style instance, and the content streams are those of the same document
+    /// without the name; only the named destinations differ.</para>
+    /// <para><b>A run anchor is refused in three places.</b> A name outside the rule is refused by
+    /// this <c>init</c> accessor. A run in a <see cref="BandZone"/> is refused by the constructor
+    /// of the zone, because a band is drawn on every page; a run that also has a link in its style
+    /// gets the message for the link. A run in a table row that repeats as a header is refused by
+    /// the save before any layout, because it would be drawn on every page. A name that is repeated
+    /// is refused by the save before any layout as well, so the document can still be saved once it
+    /// is fixed. A run anchor whose line is never drawn is refused after the layout, and the
+    /// document cannot be saved again: a run in an item below the second level of a list that is
+    /// not drawn with every level (see <see cref="ListItem.Anchor"/>), a run on a line before the
+    /// start line of a <see cref="Rendering.ParagraphRenderer"/> you built, a run in a cell that a
+    /// row span pushes past the last column, and a run on a list line that the layout placed and
+    /// the drawing left out.</para>
+    /// <para><b>These are ignored, with no error:</b> a run in a paragraph that a renderer of yours
+    /// draws, because the save does not look inside it and the renderer reports no anchors, and an
+    /// anchor on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none.
+    /// <b>Do not pass</b> a run anchor you expect to move a link in such a renderer. A run in a
+    /// header row that is not the leading run of header rows draws once, as an ordinary row, and
+    /// is accepted.</para>
+    /// <para>The destination's top has the range <see cref="Paragraph.Anchor"/> states, and a
+    /// value outside it is raised from the save as <see cref="ArgumentOutOfRangeException"/>
+    /// naming <c>top</c>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor when the name is empty, longer than 127 characters,
+    /// or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from the
+    /// constructor of <see cref="BandZone"/>, naming <c>runs</c>, for a run that has an anchor.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, when another run or element holds the same name, when the run is in a
+    /// repeating header row, or, after the layout, when its line is never drawn. Only the last
+    /// leaves the document unable to be saved again.
+    /// </exception>
+    public string? Anchor
+    {
+        get => _anchor;
+        init => _anchor = AnchorNames.Validate(value);
+    }
+
+    private string? _anchor;
+
+    /// <summary>
     /// A run that prints the page label of the page where the element whose <c>Anchor</c> is
     /// <paramref name="anchor"/> starts, as <c>{page}</c> prints it in a running band, and links to
     /// that element.
