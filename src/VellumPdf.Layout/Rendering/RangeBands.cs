@@ -148,7 +148,10 @@ internal static class RangeBandChecks
                     $"{(claim == PdfConformance.PdfUA1 ? "ISO 14289-1:2014, 7.21.4.1" : "ISO 19005-2:2011, 6.2.11.4.1")} requires every font it uses to be embedded. " +
                     "Nothing has been laid out, so the document can be saved once the band's font is an embedded one or the claim is dropped.");
 
-            if (claim == PdfConformance.PdfUA1 && !band.IsZoned && band.Style.LinkUri is not null && band.Template.Length > 0)
+            // The draw writes a link only over text that is not white space, so a band of only white
+            // space has no link to refuse, as the document's band has none.
+            if (claim == PdfConformance.PdfUA1 && !band.IsZoned && band.Style.LinkUri is not null
+                && !string.IsNullOrWhiteSpace(band.Template))
                 throw new InvalidOperationException(
                     $"{site.Title} links to a URI, which a PDF/UA-1 claim refuses: the link would be untagged, and " +
                     "ISO 14289-1:2014, 7.18.5 does not allow that. " +

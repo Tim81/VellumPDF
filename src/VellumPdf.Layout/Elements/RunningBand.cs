@@ -147,7 +147,7 @@ public sealed class RunningBand
     /// <para>The token costs what <c>{pages}</c> costs, and it is exactly as reliable: nothing
     /// compares the drawing pass with the counting pass for it, and nothing refuses it. A renderer
     /// of your own that answers differently on the drawing pass than it did on the counting pass
-    /// leaves the count as it was first laid out.</para>
+    /// leaves the count as the last counting pass laid it out.</para>
     /// </remarks>
     public bool RangePagesToken { get; init; }
 
@@ -606,16 +606,18 @@ public sealed class RunningBand
     {
         if (!IsZoned) return;
 
-        // The band's name in a message: "The header band" for the document's, and for a range's
-        // band the header or footer of the range, as the caller names it.
+        // The band's name in a message: "The header band's logo" for the document's, and for a range's
+        // band "The logo of the header of the range ...", with the owner as the caller names it. A
+        // possessive on a name that ends in a clause reads badly, so a range's band takes "of".
         var name = kind == RunningBandKind.Header ? "header" : "footer";
-        var subject = owner ?? $"The {name} band";
+        string Of(string thing) => owner is null ? $"The {name} band's {thing}" : $"The {thing} of {owner}";
         var height = EffectiveHeight;
         var need = TextHeight + RuleClearance;
         if (height < need)
             throw new InvalidOperationException(
-                FormattableString.Invariant(
-                    $"{subject}'s height ({height}) cannot hold its content: its text box is {TextHeight} tall") +
+                (owner is null
+                    ? FormattableString.Invariant($"The {name} band's height ({height}) cannot hold its content: its text box is {TextHeight} tall")
+                    : FormattableString.Invariant($"The height ({height}) of {owner} cannot hold its content: its text box is {TextHeight} tall")) +
                 (Rule is { } r
                     ? FormattableString.Invariant($" and its rule is {r.Width} wide with a clearance of {RuleGap}, which needs {need}.")
                     : FormattableString.Invariant($", which needs {need}.")));
@@ -629,11 +631,11 @@ public sealed class RunningBand
             if (!(LogoHeight >= 5e-6) || !(widths[z] >= 5e-6))
                 throw new InvalidOperationException(
                     FormattableString.Invariant(
-                        $"{subject}'s logo would be {widths[z]} wide and {LogoHeight} tall, which is written as no area. Give the band a height that leaves the logo at least 5e-6 points each way."));
+                        $"{Of("logo")} would be {widths[z]} wide and {LogoHeight} tall, which is written as no area. Give the band a height that leaves the logo at least 5e-6 points each way."));
             if (widths[z] > contentWidth)
                 throw new InvalidOperationException(
                     FormattableString.Invariant(
-                        $"{subject}'s logo is {widths[z]} wide at the band's height, and the content box is {contentWidth} wide."));
+                        $"{Of("logo")} is {widths[z]} wide at the band's height, and the content box is {contentWidth} wide."));
         }
 
         // The gap is kept between neighbours that both draw something. Swapping the left and right
@@ -646,7 +648,7 @@ public sealed class RunningBand
             || (center > 0 && right > 0 && right + ZoneGap > centerStart))
             throw new InvalidOperationException(
                 FormattableString.Invariant(
-                    $"{subject}'s logos do not fit side by side in a content box {contentWidth} wide with a gap of {ZoneGap}."));
+                    $"{Of("logos")} do not fit side by side in a content box {contentWidth} wide with a gap of {ZoneGap}."));
     }
 
     /// <summary>Returns the effective band height (leading + small padding).</summary>

@@ -29,20 +29,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     read from the last counting pass, so a page reference that moves the start of a range moves the
     count with it.
   - **What is refused.** Setting `NoHeader` with `Header`, or `NoFooter` with `Footer`, throws
-    `ArgumentException` from the setter that runs second. A band with a null template or a font
-    size that is not finite throws `ArgumentException`, and one whose height is not a finite number
-    above zero throws `ArgumentOutOfRangeException`, from the setter. Before any layout, the save
-    refuses a zoned range band whose logos do not fit, a Standard 14 font that draws text under a
-    PDF/A or PDF/UA claim, and a URI link under a PDF/UA-1 claim, each with
-    `InvalidOperationException` naming the range, and a document header or footer whose height is
-    negative or not a finite number while a range sets a band of that kind, with `ArgumentException`.
-    The document can be saved once it is fixed.
+    `ArgumentException` from the setter that runs second. The setter also refuses what `BandZone`
+    refuses for a run: a null template or one with an unpaired surrogate throws `ArgumentException`,
+    and an undefined `Standard14` value, a font size that is not a finite number of at least 5e-6, a
+    colour channel outside 0 to 1 and a height that is not a finite number of at least 5e-6 throw
+    `ArgumentOutOfRangeException`. Before any layout, the save refuses a zoned range band whose logos
+    do not fit, a Standard 14 font that draws text under a PDF/A or PDF/UA claim, and a URI link over
+    text under a PDF/UA-1 claim, each with `InvalidOperationException` naming the range, and a
+    document header or footer whose height is negative or not a finite number while a range sets a
+    band of that kind, with `ArgumentException`. The document can be saved once it is fixed. Two
+    refusals need the text and come after the layout, so the document cannot be saved again: a band
+    in an embedded font that another document made, and a chapter title with an unpaired surrogate
+    measured in an embedded font, both `ArgumentException`.
   - **Tokens are opt-in.** Without `RangePagesToken` a template that holds the text
     `{rangepages}` prints it as it always did, and `RunningBand.Resolve` leaves the token as
     written.
-  - **Reports.** A cut range band is reported once per band and named by its range, as one item of
-    `Document.Diagnostics` and one `Document.BandTruncations` entry. A band the document and a
-    range share is reported once.
+  - **Reports.** A cut range band is reported once per band and kind, named by its range, as one
+    item of `Document.Diagnostics` and one `Document.BandTruncations` entry. A band object the
+    document and a range, or two ranges, use as the same kind (both headers or both footers) is one
+    band and is reported once, as the document's. One object used as a header in one place and as a
+    footer in another is reported once for each, as the document's own header and footer already
+    were. The reports are in a fixed order: the document's header, its footer, then the range bands
+    in the order their ranges first appear in the document (`Document.PageLabel` first), a range's
+    header before its footer.
   - A range whose band uses an embedded font can be used only in the document that owns the font.
 
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which

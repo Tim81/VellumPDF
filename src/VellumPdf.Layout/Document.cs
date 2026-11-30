@@ -205,16 +205,20 @@ public sealed class Document : IDisposable
 
     /// <summary>
     /// Running bands whose text was cut to fit the content box, from the last save that succeeded.
-    /// At most one report per band, each naming the page that lost the most. Empty when no band was
-    /// cut, or when no band was set.
+    /// At most one report per band and kind, each naming the page that lost the most. Empty when no
+    /// band was cut, or when no band was set.
     /// </summary>
     /// <remarks>
-    /// Empty until a save (or signing prep) has run, and replaced by each one that succeeds. A cut
+    /// The list is in a fixed order: the document's header, then its footer, then the bands of the
+    /// page-label ranges in the order their ranges first appear in the document, which starts with
+    /// <see cref="Document.PageLabel"/>, and within one range its header before its footer. A band
+    /// object used as the same kind in more than one place is listed where it first appears.
+    /// <para>Empty until a save (or signing prep) has run, and replaced by each one that succeeds. A cut
     /// band loses text the caller wrote, so it is also listed in <see cref="Diagnostics"/> as
     /// <see cref="LayoutDiagnosticCode.BandTruncated"/> with error severity, which
     /// <see cref="StrictDiagnostics"/> refuses. This list stays as it is until 3.0.
     /// <see cref="VellumPdf.Layout.Rendering.DocumentRenderer.BandTruncations"/> describes when a
-    /// band is cut.
+    /// band is cut.</para>
     /// </remarks>
     public IReadOnlyList<BandTruncationWarning> BandTruncations => _bandTruncations;
 

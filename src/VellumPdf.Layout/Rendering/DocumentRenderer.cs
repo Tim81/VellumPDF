@@ -212,11 +212,15 @@ public sealed partial class DocumentRenderer
     internal IReadOnlyList<TextEncodingWarning> TextEncodingWarnings => _textEncodingWarnings;
 
     /// <summary>
-    /// Running bands whose text was cut to fit the content box, at most one report per band, each
-    /// naming the page that lost the most.
+    /// Running bands whose text was cut to fit the content box, at most one report per band and kind,
+    /// each naming the page that lost the most.
     /// </summary>
     /// <remarks>
-    /// Empty until <see cref="Render"/> has run. A cut band loses text the caller wrote, so
+    /// The list is in a fixed order: the document's header, then its footer, then the bands of the
+    /// page-label ranges in the order their ranges first appear in the document, which starts with
+    /// <see cref="Document.PageLabel"/>, and within one range its header before its footer. A band
+    /// object used as the same kind in more than one place is listed where it first appears.
+    /// <para>Empty until <see cref="Render"/> has run. A cut band loses text the caller wrote, so
     /// <see cref="Document.StrictDiagnostics"/> refuses a save that cut one, and
     /// <see cref="Document.Diagnostics"/> also lists it as
     /// <see cref="LayoutDiagnosticCode.BandTruncated"/>. This list stays as it is until 3.0, and
@@ -226,7 +230,7 @@ public sealed partial class DocumentRenderer
     /// negative font size, is not cut or reported (see <see cref="RunningBand.Template"/>), and
     /// neither is any band when the content width is <c>NaN</c>. Resolved text that fits exactly
     /// can still be cut, because the running total can exceed the whole-string width by a rounding
-    /// error.
+    /// error.</para>
     /// </remarks>
     public IReadOnlyList<BandTruncationWarning> BandTruncations
     {
@@ -761,7 +765,7 @@ public sealed partial class DocumentRenderer
         if (set.HasFooter && Footer is { } footer) RequireReadableHeight(footer, "footer");
 
         foreach (var site in set.Sites)
-            site.Band.ValidateZones(site.Kind, contentWidth, site.Title);
+            site.Band.ValidateZones(site.Kind, contentWidth, site.Subject);
 
         RangeBandChecks.Run(set.Sites, _pdf.Conformance);
 
