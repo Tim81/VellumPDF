@@ -218,9 +218,9 @@ public sealed class FontFallbackTests
         Assert.Equal(["<00440000> Tj"], ShowLines(pdf));
     }
 
-    // The message of the one item per character and primary font is built once the first part of
-    // an element, on one page, that drew the character has been drawn
-    // (LayoutDiagnosticCode.NotdefGlyph, remarks).
+    // The message of the one item per character and primary font is built at the first
+    // synchronisation after the character is drawn: after each part of an element on one page,
+    // each list item and each band (LayoutDiagnosticCode.NotdefGlyph, remarks).
     [Fact]
     public void TheFontsTriedOfAnUncoveredCharacter_AreThoseOfAChainedStyleOfTheSameElement()
     {
@@ -279,6 +279,30 @@ public sealed class FontFallbackTests
         Assert.Equal(3, PlacementLoopSupport.PageCount(pdf));
         var item = Assert.Single(f.Doc.Diagnostics);
         Assert.Contains("or in its fallback fonts DejaVuSans (TT2)", item.Message, StringComparison.Ordinal);
+    }
+
+    // A list synchronises the encoding warnings before every marker, so its part ends at each item:
+    // an item that draws the character without a chain fixes the message even where a later item
+    // on the same page has one, and a chain inside one item's runs is met in the same part.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void TheFontsTriedOfAnUncoveredCharacter_AreThoseOfTheItemThatDrewItFirst_InAList(bool oneItem, bool named)
+    {
+        var f = Setup();
+        var plain = new TextStyle { FontRef = f.Sans };
+        var list = new ListElement();
+        if (oneItem)
+            list.Add(new ListItem([new TextRun("one ⚹", plain), new TextRun(" two ⚹", Chain(f.Sans, f.Dejavu))]));
+        else
+            list.Add(new ListItem("one ⚹", plain)).Add(new ListItem("two ⚹", Chain(f.Sans, f.Dejavu)));
+        f.Doc.Add(list);
+        var pdf = Save(f.Doc);
+
+        Assert.Equal(1, PlacementLoopSupport.PageCount(pdf));
+        var item = Assert.Single(f.Doc.Diagnostics);
+        Assert.Equal(2, item.Count);
+        Assert.Equal(named, item.Message.Contains("or in its fallback fonts DejaVuSans (TT2)", StringComparison.Ordinal));
     }
 
     [Fact]

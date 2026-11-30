@@ -271,10 +271,10 @@ internal sealed class NavigationPlan
     // The style of an item is checked whatever its text. An item with a null text has no runs, and
     // is refused where its text is read, with its own exception.
     //
-    // The fallback-chain checks read the levels the list draws: the first two, and every level when
-    // the document draws them all. A style no item draws in would be refused for nothing, so the
-    // items below are read for their links only. They read the text and the marker only for an
-    // item whose resolved style holds a chain, so an item without one costs a style read.
+    // This reads the first two levels of a list. The items below are read for their links here, and
+    // for their chain by ReadDrawnLevels when the document draws every level, whether or not a list
+    // ends up as its twin. The text and the marker are read only for an item whose resolved style
+    // holds a chain, so an item without one costs a style read.
     private void NoteItem(ListItem item, ElementSite site, TextStyle? inherited, ListElement? list, int level, int ordinal)
     {
         NoteStyle(item.Style, site);
@@ -283,8 +283,9 @@ internal sealed class NavigationPlan
         if (list is not null) NoteItemChain(item, site, inherited, list, level, ordinal);
     }
 
-    // The text and the marker of an item the list draws, in the style it resolves to. The runs of an
-    // item built from runs carry their own styles, read with the runs.
+    // The text and the marker of an item, in the style it resolves to, for the levels this class
+    // reads (a twin's included). The runs of an item built from runs carry their own styles, read
+    // with the runs.
     private void NoteItemChain(ListItem item, ElementSite site, TextStyle? inherited, ListElement list, int level, int ordinal)
     {
         var resolved = item.Style ?? inherited ?? TextStyle.Default;
@@ -455,7 +456,10 @@ internal sealed class NavigationPlan
     /// With every level drawn, checks the text and the marker of every item below the second level,
     /// in the style it draws in, in every list, before any layout. A list that is later laid out as
     /// its twin is read too, because a list can become its twin during the layout and nothing here
-    /// can predict that. The 100,000-item cap of the walk counts per list, as the layout's does.
+    /// can predict that. The read is the walk's: it covers the levels 3 to 100 and the first
+    /// 100,000 items below the second level of each list, the children of an item with a null text
+    /// included, and stops at level 101 and at item 100,001. A list laid out with every level
+    /// refuses what is past those limits, and a twin leaves it unread.
     /// </summary>
     internal void ReadDrawnLevels()
     {
@@ -475,11 +479,16 @@ internal sealed class NavigationPlan
             while (walk.Next(out var node))
             {
                 // The walk records what a list cannot draw and the layout refuses it; this one only
-                // reads what is there.
-                if (node.Item.HasNullText) continue;
-                var site = new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true);
-                NoteRuns(node.Item.OwnRuns, site, FallbackTextRule.Paragraph, links: false);
-                NoteItemChain(node.Item, site, node.Style, list, node.Level, node.Seq);
+                // reads what is there. An item with a null text has nothing to read, but its
+                // children do: a twin refuses the null text nowhere, so skipping the subtree
+                // would let a character below it through.
+                if (!node.Item.HasNullText)
+                {
+                    var site = new ElementSite(LayoutElementKind.List, index, item, child, Deeper: true);
+                    NoteRuns(node.Item.OwnRuns, site, FallbackTextRule.Paragraph, links: false);
+                    NoteItemChain(node.Item, site, node.Style, list, node.Level, node.Seq);
+                }
+
                 walk.Accept(node);
             }
         }

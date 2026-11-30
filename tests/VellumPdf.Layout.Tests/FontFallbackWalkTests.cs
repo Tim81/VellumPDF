@@ -387,6 +387,118 @@ public sealed class FontFallbackWalkTests
         Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("fits no page", StringComparison.Ordinal));
     }
 
+    // The walk reads the children of an item with a null text: a twin refuses the null text nowhere,
+    // so a character below it would otherwise save.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheChildrenOfAnItemWithANullText_AreReadForTheChain(bool callersRenderer)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var nullText = new ListItem(null!);
+        nullText.AddChild(new ListItem("deep⚹", f.Chain()));
+        var second = new ListItem("b");
+        second.AddChild(nullText);
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+        if (callersRenderer) f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+
+        var e = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.Contains("U+26B9", e.Message, StringComparison.Ordinal);
+        Assert.Contains("List 0 (item 0, child 0, below the second level)", e.Message, StringComparison.Ordinal);
+
+        // Refused before the layout: the second save is refused the same way, not "saved again".
+        var again = Assert.Throws<InvalidOperationException>(() => Save(f.Doc));
+        Assert.Equal(e.Message, again.Message);
+    }
+
+    // A twin draws two levels and refuses neither a level past MaxNestingDepth nor an item past the
+    // cap, so the walk's limits are the limits of what a chain problem is refused for
+    // (TextStyle.FallbackFonts, remarks): the last level and the last item it reads are refused,
+    // the next ones are not.
+    private static Fonts TwinWithAChainAtLevel(int level)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var first = new ListItem("a");
+        var parent = first;
+        for (var l = 2; l <= level; l++)
+        {
+            var item = l == level ? new ListItem("deep⚹", f.Chain()) : new ListItem("b");
+            parent.AddChild(item);
+            parent = item;
+        }
+
+        f.Doc.Add(new ListElement().Add(first));
+        f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+        return f;
+    }
+
+    [Fact]
+    public void AChainAtLevel100_IsRefusedInATwin()
+    {
+        var f = TwinWithAChainAtLevel(ListItem.MaxNestingDepth);
+        RefusedBeforeLayoutThenSaves(f, "below the second level");
+    }
+
+    [Fact]
+    public void AChainAtLevel101_IsNotReadInATwin()
+    {
+        var f = TwinWithAChainAtLevel(ListItem.MaxNestingDepth + 1);
+        Assert.NotEmpty(ShowLines(Save(f.Doc)));
+        Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("renderer of yours", StringComparison.Ordinal));
+    }
+
+    private static Fonts TwinWithAChainAfterItems(int itemsBefore)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var second = new ListItem("b");
+        for (var i = 0; i < itemsBefore; i++) second.AddChild(new ListItem("c"));
+        second.AddChild(new ListItem("deep⚹", f.Chain()));
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+        f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+        return f;
+    }
+
+    [Fact]
+    public void AChainInTheLastItemTheWalkReads_IsRefusedInATwin()
+    {
+        var f = TwinWithAChainAfterItems(ListItemWalk.MaxItemsBelowSecondLevel - 1);
+        RefusedBeforeLayoutThenSaves(f, "below the second level");
+    }
+
+    [Fact]
+    public void AChainInTheItemAfterTheLastTheWalkReads_IsNotReadInATwin()
+    {
+        var f = TwinWithAChainAfterItems(ListItemWalk.MaxItemsBelowSecondLevel);
+        Assert.NotEmpty(ShowLines(Save(f.Doc)));
+        Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("renderer of yours", StringComparison.Ordinal));
+    }
+
+    // A third-level item that sets no style inherits the chain of its second-level parent, and is
+    // read in it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnItemBelowTheSecondLevel_IsReadInTheStyleItInherits(bool callersRenderer)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var second = new ListItem("b", f.Chain());
+        second.AddChild(new ListItem("deep⚹"));
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+        if (callersRenderer) f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+
+        RefusedBeforeLayoutThenSaves(f, "List 0 (item 0, child 0, below the second level)");
+    }
+
     [Fact]
     public void ADeepItemsText_AndMarker_AreCheckedAtEveryLevelTheDocumentDraws()
     {
