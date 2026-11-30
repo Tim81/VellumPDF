@@ -17,7 +17,7 @@ using VellumPdf.Signing;
 
 namespace VellumPdf.Conformance.Tests;
 
-public sealed class PdfPreflightTests
+public sealed partial class PdfPreflightTests
 {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -6401,13 +6401,15 @@ public sealed class PdfPreflightTests
 
     /// <summary>
     /// Builds a minimal JP2 box file: signature + ftyp + jp2h(ihdr[+bpcc][+colr…]) + jp2c.
-    /// Supports multiple colr boxes, per-component bpcc, and controllable APPROX/EnumCS fields.
+    /// Supports multiple colr boxes, per-component bpcc, controllable APPROX/EnumCS fields, and an
+    /// optional channel definition box whose payload the caller supplies (see <c>Jp2Cdef</c>).
     /// </summary>
     private static Jp2FileData BuildJp2(
         int nc,
         int bpc,
         int[]? perComponentBpc = null,
-        IReadOnlyList<(byte Meth, byte Approx, int? EnumCs)>? colrBoxes = null)
+        IReadOnlyList<(byte Meth, byte Approx, int? EnumCs)>? colrBoxes = null,
+        byte[]? cdefPayload = null)
     {
         var codestream = Jp2BuildRawCodestream(nc, perComponentBpc ?? Enumerable.Repeat(bpc, nc).ToArray());
         var buf = new List<byte>();
@@ -6471,6 +6473,8 @@ public sealed class PdfPreflightTests
         jp2h.AddRange(ihdrBox);
         jp2h.AddRange(bpccBox);
         jp2h.AddRange(colrContent);
+        if (cdefPayload is not null)
+            jp2h.AddRange(Jp2MakeBox(0x63646566u, cdefPayload)); // "cdef"
         Jp2AppendBox(buf, 0x6A703268u, [.. jp2h]);
 
         // jp2c box

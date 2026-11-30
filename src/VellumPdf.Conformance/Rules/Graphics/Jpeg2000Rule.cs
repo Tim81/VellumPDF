@@ -11,9 +11,21 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// </summary>
 /// <remarks>
 /// <para>
+/// <strong>Colour channels.</strong> Tests 1 and 5 speak of colour channels, not of every channel
+/// the codestream carries. ISO/IEC 15444-1 I.5.3.6 (read on NEN Connect, paraphrased here) says a
+/// codestream that holds only colour channels, in colour order, has no channel definition
+/// (<c>cdef</c>) box, and that any auxiliary channel such as opacity requires the box, whose
+/// entries of type 0 name the colour channels. So the colour channels are the type-0 entries of
+/// <c>cdef</c> when the box exists, and every component when it does not. A <c>cdef</c> box that
+/// is shorter than its own entry count says, or that names a channel the codestream does not
+/// have, cannot be trusted: tests 1 and 5's uniformity half then report nothing, as for any other
+/// unreadable box.
+/// </para>
+/// <para>
 /// <strong>§6.2.8.3-1 (colour channels):</strong>
-/// The number of colour channels in the JPEG2000 data shall be 1, 3, or 4.
-/// NC is read from the <c>ihdr</c> box (JP2 box file) or Csiz from the SIZ marker (raw codestream).
+/// The number of colour channels in the JPEG2000 data shall be 1, 3, or 4. A JP2 file counts them
+/// as above, over the <c>ihdr</c> NC components; a raw codestream has no <c>cdef</c> box, so Csiz
+/// from the SIZ marker is the count.
 /// </para>
 /// <para>
 /// <strong>§6.2.8.3-2 (APPROX field):</strong>
@@ -33,9 +45,27 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// </para>
 /// <para>
 /// <strong>§6.2.8.3-5 (bit depth):</strong>
-/// The bit depth of the JPEG2000 data shall have a value in the range 1 to 38. All colour channels
-/// shall have the same bit depth. If the <c>ihdr</c> BPC field is 0xFF, the per-component bit depths
-/// are read from the <c>bpcc</c> box; for a raw codestream they come from the Ssiz fields in SIZ.
+/// The bit depth of the JPEG2000 data shall have a value in the range 1 to 38, and all colour
+/// channels shall have the same bit depth. The range is checked on every channel; the uniformity
+/// requirement is checked on the colour channels only, so an opacity channel of another depth is
+/// not a finding. The sign bit is not part of the depth (ISO/IEC 15444-1 Table A.11 keeps the
+/// two apart). If the <c>ihdr</c> BPC field is 0xFF, the per-component bit depths are read from
+/// the <c>bpcc</c> box; for a raw codestream they come from the Ssiz fields in SIZ.
+/// </para>
+/// <para>
+/// <strong>Independent of the image dictionary:</strong> tests 2, 3 and 4 inspect the
+/// <c>colr</c> boxes whether or not the image dictionary has a <c>ColorSpace</c> entry. The
+/// clause conditions none of them on it (read on NEN Connect, paraphrased). The dictionary's
+/// <c>ColorSpace</c> determines how a reader interprets the samples and the JPX data's own
+/// specifications are then ignored (ISO 32000-2 7.4.9), but a conforming file still has to carry a
+/// well-formed set of specifications.
+/// </para>
+/// <para>
+/// <strong>Where veraPDF differs (1.30.2 and 1.30.4):</strong> its tests 1 and 5 count and compare
+/// every channel, with or without a <c>cdef</c> box, so a grey plus opacity file, or an RGB file
+/// whose opacity channel has another depth, fails there and passes here. Its tests 2, 3 and 4 do
+/// not inspect the <c>colr</c> boxes when the image dictionary has a <c>ColorSpace</c> entry, so
+/// the same file fails here and passes there. The parity tests name each case.
 /// </para>
 /// <para>
 /// <strong>Scope:</strong> JPXDecode image XObjects that page content draws via <c>Do</c>
@@ -46,7 +76,7 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <para>
 /// <strong>Defensive operation:</strong> any parse failure, truncation, or unexpected structure in
 /// the JP2 data silently stops the scan and produces no finding. Malformed input never triggers a
-/// spurious violation.
+/// spurious violation. Findings are a report: this rule refuses nothing.
 /// </para>
 /// <para>
 /// <strong>Coverage:</strong> both JP2 box files (signature 00 00 00 0C 6A 50 20 20…) and raw
@@ -54,12 +84,9 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// do not apply (no <c>colr</c> boxes exist); -1 and -5 are fully checked via the SIZ marker.
 /// </para>
 /// <para>
-/// Cites ISO 19005-2:2011 §6.2.8.3 and ISO 15444-1 §A.5.1 / §I.5.3. Its behaviour was checked
-/// against veraPDF's PDF/A-2 profile, and ISO 19005-2 was not held when it was written. The
-/// 2026-11-21 audit against the clause text (#418) found the five checks agree with the clause and
-/// the scope narrower: only <c>JPXDecode</c> images that page content draws with <c>Do</c> are
-/// examined. Cross-validated against veraPDF 1.30.2: a conformant JP2 (NC=3, METH=1, EnumCS=16,
-/// uniform BPC=8, single colr with APPROX=0) passes all five rules with zero findings.
+/// Cites ISO 19005-2:2011 §6.2.8.3, ISO/IEC 15444-1 §I.5.3.6 and Table A.11, and ISO 32000-2 7.4.9.
+/// The first two standards are not held in the repository; they were read on NEN Connect and the
+/// readings above are paraphrases.
 /// </para>
 /// </remarks>
 internal sealed class Jpeg2000Rule : IConformanceRule
@@ -81,6 +108,11 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     private const uint BoxTypeIhdr = 0x69686472u; // "ihdr"
     private const uint BoxTypeBpcc = 0x62706363u; // "bpcc"
     private const uint BoxTypeColr = 0x636F6C72u; // "colr"
+    private const uint BoxTypeCdef = 0x63646566u; // "cdef"
+
+    // A cdef entry is Cn(2) Typ(2) Asoc(2); the box opens with a 2-byte entry count N.
+    private const int CdefEntrySize = 6;
+    private const ushort CdefTypeColour = 0;
 
     // JPEG2000 SOC marker (start of codestream) and SIZ marker.
     private const ushort MarkerSOC = 0xFF4F;
@@ -314,6 +346,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         var bpcRaw = (byte)0;
         var bpcBoxBytes = ReadOnlySpan<byte>.Empty;
         var colrBoxes = new List<ColrBox>();
+        var cdefPayload = ReadOnlySpan<byte>.Empty;
+        var cdefSeen = false;
 
         // Parse child boxes of jp2h.
         var pos = 0;
@@ -338,6 +372,15 @@ internal sealed class Jpeg2000Rule : IConformanceRule
                 // bpcc payload: one byte per component (bit-depth-1 | sign-bit).
                 bpcBoxBytes = payload;
             }
+            else if (boxType == BoxTypeCdef)
+            {
+                // A second cdef box is ignored: ISO/IEC 15444-1 I.5.3.6 allows one.
+                if (!cdefSeen)
+                {
+                    cdefSeen = true;
+                    cdefPayload = payload;
+                }
+            }
             else if (boxType == BoxTypeColr)
             {
                 // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) | ICC...]
@@ -357,11 +400,19 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             pos = boxEnd;
         }
 
-        // §6.2.8.3-1: NC must be 1, 3, or 4.
-        if (nc is not (1 or 3 or 4) && nc != 0)
+        // The colour channels, as indexes into the codestream's components. Without a cdef box the
+        // codestream holds colour channels only (ISO/IEC 15444-1 I.5.3.6), so every component is one;
+        // with one, the type-0 entries are. Null when the box cannot be read, which leaves the two
+        // tests that need the set (-1 and the uniformity half of -5) with nothing to report.
+        int[]? colourChannels = null;
+        if (nc > 0)
+            colourChannels = cdefSeen ? ReadCdefColourChannels(cdefPayload, nc) : AllChannels(nc);
+
+        // §6.2.8.3-1: the number of colour channels must be 1, 3, or 4.
+        if (colourChannels is not null && colourChannels.Length is not (1 or 3 or 4))
         {
             context.Report(RuleId1, ClauseRef, PreflightSeverity.Error,
-                $"The JPEG2000 data has {nc} colour channel(s); the number shall be 1, 3, or 4.");
+                $"The JPEG2000 data has {colourChannels.Length} colour channel(s); the number shall be 1, 3, or 4.");
         }
 
         // §6.2.8.3-2: if more than one colr box, exactly one shall have APPROX==1.
@@ -424,25 +475,64 @@ internal sealed class Jpeg2000Rule : IConformanceRule
                     bitDepths[i] = depth;
             }
 
+            // The 1..38 range is checked on every channel; the uniformity requirement is on the colour
+            // channels only, so an opacity channel of another depth is not a finding.
             var allInRange = true;
-            var uniform = true;
-            var firstDepth = bitDepths[0];
-            for (var i = 0; i < bitDepths.Length; i++)
-            {
-                if (bitDepths[i] is < 1 or > 38)
+            foreach (var d in bitDepths)
+                if (d is < 1 or > 38)
                     allInRange = false;
-                if (bitDepths[i] != firstDepth)
-                    uniform = false;
+
+            var uniform = true;
+            if (colourChannels is { Length: > 0 })
+            {
+                var firstDepth = bitDepths[colourChannels[0]];
+                foreach (var c in colourChannels)
+                    if (bitDepths[c] != firstDepth)
+                        uniform = false;
             }
 
             if (!allInRange || !uniform)
             {
                 var msg = !allInRange
-                    ? "The bit depth of one or more JPEG2000 colour channels is outside the permitted range of 1 to 38."
+                    ? "The bit depth of one or more JPEG2000 channels is outside the permitted range of 1 to 38."
                     : "All colour channels in the JPEG2000 data shall have the same bit depth.";
                 context.Report(RuleId5, ClauseRef, PreflightSeverity.Error, msg);
             }
         }
+    }
+
+    private static int[] AllChannels(int count)
+    {
+        var all = new int[count];
+        for (var i = 0; i < count; i++)
+            all[i] = i;
+        return all;
+    }
+
+    // Reads the colour channels from a cdef payload: N(2) then N entries of Cn(2) Typ(2) Asoc(2).
+    // Returns the distinct channel indexes whose Typ is 0, in order of appearance, or null when the
+    // box cannot be trusted: shorter than its own count says, or naming a channel the codestream
+    // does not have. Opacity (Typ 1 and 2) and unspecified (Typ 65535) channels are not colour.
+    private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, int componentCount)
+    {
+        if (payload.Length < 2)
+            return null;
+        var declared = ReadUInt16(payload, 0);
+        if (2L + (long)declared * CdefEntrySize > payload.Length)
+            return null;
+
+        var colour = new List<int>();
+        for (var i = 0; i < declared; i++)
+        {
+            var offset = 2 + i * CdefEntrySize;
+            int channel = ReadUInt16(payload, offset);
+            if (channel >= componentCount)
+                return null;
+            if (ReadUInt16(payload, offset + 2) == CdefTypeColour && !colour.Contains(channel))
+                colour.Add(channel);
+        }
+
+        return [.. colour];
     }
 
     // ── JP2 box parsing helpers ────────────────────────────────────────────────────────────────────

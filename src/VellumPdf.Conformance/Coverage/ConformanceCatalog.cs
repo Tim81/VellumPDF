@@ -319,22 +319,35 @@ public static class ConformanceCatalog
             "inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.8.3-1"] =
             "Only JPXDecode images that page content draws directly are checked: one with two " +
-            "colour channels, drawn inside a form XObject, passes here and fails veraPDF (#418).",
+            "colour channels, drawn inside a form XObject, passes here and fails veraPDF (#418). " +
+            "The channels counted are the colour channels, as the clause says, so a JP2 file whose " +
+            "channel definition box marks one of two channels as opacity passes here and fails " +
+            "veraPDF, which counts every channel (#792).",
         ["6.2.8.3-2"] =
             "Only JPXDecode images that page content draws directly are checked: one with two " +
             "colr boxes and no APPROX of 1, drawn inside a form XObject, passes here and fails " +
-            "veraPDF (#418).",
+            "veraPDF (#418). The check applies whether or not the image dictionary has a " +
+            "/ColorSpace, as the clause does; veraPDF skips it then, so two colr boxes with no " +
+            "APPROX of 1 fail here and pass there when /ColorSpace is present (#792).",
         ["6.2.8.3-3"] =
             "Only JPXDecode images that page content draws directly are checked: one with a colr " +
-            "box of METH 4, drawn inside a form XObject, passes here and fails veraPDF (#418).",
+            "box of METH 4, drawn inside a form XObject, passes here and fails veraPDF (#418). " +
+            "The check applies whether or not the image dictionary has a /ColorSpace; veraPDF " +
+            "skips it then, so METH 4 fails here and passes there when /ColorSpace is present " +
+            "(#792). Two colr boxes of METH 1 with no APPROX of 1 and no /ColorSpace fail " +
+            "veraPDF's test 3 as well as test 2; this library reports test 2 only (#792).",
         ["6.2.8.3-4"] =
             "Only JPXDecode images that page content draws directly are checked: one in " +
             "enumerated colour space 19, drawn inside a form XObject, passes here and fails " +
-            "veraPDF (#418).",
+            "veraPDF (#418). The check applies whether or not the image dictionary has a " +
+            "/ColorSpace; veraPDF skips it then, so enumerated colour space 19 fails here and " +
+            "passes there when /ColorSpace is present (#792).",
         ["6.2.8.3-5"] =
             "Only JPXDecode images that page content draws directly are checked: one with bit " +
             "depths 8, 8 and 7, drawn inside a form XObject, passes here and fails veraPDF " +
-            "(#418).",
+            "(#418). Only the colour channels are compared, as the clause says, so a JP2 file " +
+            "whose channel definition box marks a channel of another depth as opacity passes " +
+            "here and fails veraPDF, which compares every channel (#792).",
         ["6.2.8-4"] =
             "Only images that page content draws directly are checked: an image with " +
             "/BitsPerComponent 3, drawn inside a form XObject, passes here and fails veraPDF " +

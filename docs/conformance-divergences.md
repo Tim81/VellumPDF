@@ -133,6 +133,32 @@ change replaced, so it is checkable only in the history. The clause is the viewe
 
 ---
 
+## D7 — JPEG 2000 colour channels, and tests that veraPDF skips when `ColorSpace` is present
+
+- Rule: `Jpeg2000Rule`
+- Clause: ISO 19005-2 6.2.8.3, with ISO/IEC 15444-1 I.5.3.6
+- Status: not gated · no corpus fixture draws a JPX image, so the aggregate oracle does not see it
+
+The clause limits the number of **colour** channels to 1, 3 or 4 and asks for one bit depth over
+the colour channels. Which channels are colour is set by the channel definition (`cdef`) box: its
+type-0 entries, or every channel when the file has no such box. veraPDF's tests 1 and 5 count and
+compare every channel. A JP2 file with one grey and one opacity channel, or an RGB file whose
+opacity channel has another depth, passes here and fails there.
+
+The clause does not make the APPROX, METH or enumerated-colour-space requirements conditional on
+the image dictionary. veraPDF's tests 2, 3 and 4 return early when the dictionary has a
+`ColorSpace` entry. A file that carries CIEJab, a METH of 4, or two colour specifications with no
+APPROX of 1 fails here and passes there. Without `ColorSpace`, two METH 1 boxes with no APPROX of 1
+also fail veraPDF's test 3; this library reports test 2 only.
+
+`Jpeg2000VeraPdfParityTests` pins each case against veraPDF 1.30.2 and 1.30.4 (both gave the same
+verdicts).
+
+Checkable: the veraPDF side, yes, with the parity tests. The clause and the 15444-1 box rules were
+read on NEN Connect and are not held, so the clause side is a reading, not a quotation.
+
+---
+
 ## Clauses neither implementation checks
 
 These are not disagreements and do not belong in the table above, but they are the reason the table

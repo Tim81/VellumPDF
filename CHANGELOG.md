@@ -851,6 +851,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The JPEG 2000 rule counts colour channels, as ISO 19005-2 6.2.8.3 does (#792).**
+  `Jpeg2000Rule` reported 6.2.8.3-1 for a JP2 file with a component count other than 1, 3 or 4 and
+  6.2.8.3-5 for any two channels of different depths, which is what veraPDF does. The clause limits
+  the colour channels. The rule now reads the channel definition (`cdef`) box: its type-0 entries
+  are the colour channels, and every channel is one when the file has no such box. A file of one
+  grey and one opacity channel, or of RGB with an opacity channel of another depth, no longer gets
+  either finding, and one with two colour channels and no `cdef` box still gets 6.2.8.3-1. A `cdef`
+  box shorter than its entry count, or naming a channel the codestream lacks, is not trusted, and
+  tests 1 and 5's uniformity half then report nothing. The 1-to-38 range is still checked on every
+  channel. Tests 2, 3 and 4 already ran whether or not the image dictionary has `/ColorSpace`; two
+  parity tests now pin that against veraPDF, which skips them when it does. **This changes what
+  preflight reports, not what any save writes:** over 27 generated JP2 fixtures and the committed
+  encrypted one, eight findings in five files disappeared and none appeared (the grey-plus-opacity
+  file loses 6.2.8.3-1, an 8-bit grey plus 4-bit opacity file loses 6.2.8.3-1 and -5, an
+  RGB-plus-16-bit-opacity file loses -5, and two files with an unreadable `cdef` box lose -1 and
+  -5). Where veraPDF
+  disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row D7) say so.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
