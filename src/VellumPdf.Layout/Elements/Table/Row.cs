@@ -39,6 +39,10 @@ public sealed class Row
     /// and the table splits between rows like any other. A tagged table marks a header row's
     /// cells that hold a line as header cells either way; a cell of a cut row that has no line on
     /// a page is tagged as an empty data cell there, see <see cref="TableElement"/>.
+    /// <para><b>A run with a <see cref="TextRun.Anchor"/> in a row that repeats is refused.</b> The
+    /// save throws <see cref="InvalidOperationException"/> naming the run before any layout, because
+    /// the row is drawn on every page and a name has one place. A header row that does not repeat
+    /// accepts it.</para>
     /// </remarks>
     public bool IsHeader { get; init; }
 

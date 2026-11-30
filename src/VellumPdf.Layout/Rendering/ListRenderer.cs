@@ -951,7 +951,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A style of an item sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1 or
-    /// the layout in progress holds no element with that anchor; see
+    /// the layout in progress holds no element or run with that anchor; see
     /// <see cref="ParagraphRenderer.Draw"/>.
     /// </exception>
     /// <exception cref="ArgumentException">

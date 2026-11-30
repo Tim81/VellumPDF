@@ -8,6 +8,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
+  not at the paragraph that holds it, and until now a link or a page reference could only name an
+  element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
+  `TextRun.PageReference` resolve to it as they do to an element's, in the passes that measure the
+  document as well as in the one that draws it. The destination is on the page of the line that holds
+  the run's first word character, at that line's top edge, so a run on the first line of a paragraph
+  writes the destination the paragraph's own `Anchor` writes, and a page reference prints the page of
+  the word and not the page the paragraph starts on. A run that wraps, or a paragraph that splits,
+  is written once, for the line the first character lands on. A paragraph, heading, list item at
+  any level, note block paragraph and table cell can hold one.
+  - **A run that draws no word is a marker.** Its text is empty or holds only white space, line
+    breaks or tabs, and it lands on the line where the next word character is drawn, or on the last
+    line of its element or cell when none follows. A run of no-break spaces draws a word and is not a
+    marker.
+  - **Refused with `ArgumentException`:** a name outside the rule of `Paragraph.Anchor`, from the
+    `init` accessor, and any run with an anchor in a `BandZone`, from its constructor, because a band
+    is drawn on every page (a run that also sets a link gets the message for the link).
+  - **Refused by the save before any layout, so the document can be saved once it is fixed:** a name
+    held by two runs or by a run and an element, one run placed twice, and a run in a table row that
+    repeats as a header, because it would be drawn on every page.
+  - **Refused after the layout, and the document cannot be saved again:** a run whose line is never
+    drawn, such as one in an item below the second level of a list that does not draw it, on a line
+    before the start line of a `ParagraphRenderer` you built, in a cell that a row span pushes past
+    the last column, or on a list line that the drawing leaves out. A run in a paragraph that a
+    renderer of yours draws is ignored, as an element's anchor is.
+  - An anchor changes no measurement, wrapping or content stream: a document with no run anchor
+    saves the bytes it saved before, and one with them differs only in its named destinations.
+
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
   draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
   that the document lays out with the new layout draws every level of `ListItem.Children` to

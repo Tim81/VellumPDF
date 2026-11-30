@@ -25,6 +25,8 @@ namespace VellumPdf.Layout.Elements;
 /// constructor. A space is drawn between this run and the next only where the text has a space,
 /// tab, line break or other white-space character, except the no-break spaces, at the boundary.
 /// Without one, the two runs hold one word; see <see cref="Paragraph"/>.
+/// <para>A run can name the place it is drawn, so that a link or a page reference lands on a word
+/// inside a paragraph; see <see cref="Anchor"/>, which also says what it refuses.</para>
 /// </remarks>
 /// <exception cref="ArgumentNullException">
 /// The text is <see langword="null"/>. <c>ParamName</c> is <c>Text</c>, the name of the
@@ -162,11 +164,11 @@ public sealed class TextRun(string Text, TextStyle Style)
 
     /// <summary>
     /// A run that prints the page label of the page where the element whose <c>Anchor</c> is
-    /// <paramref name="anchor"/> starts, as <c>{page}</c> prints it in a running band, and links to
-    /// that element.
+    /// <paramref name="anchor"/> starts, or where the run whose <see cref="Anchor"/> it is is drawn,
+    /// as <c>{page}</c> prints it in a running band, and links to that element or run.
     /// </summary>
     /// <remarks>
-    /// <b>A name no element holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
+    /// <b>A name no element or run holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
     /// throws <see cref="InvalidOperationException"/> naming the anchor before any layout runs, so
     /// the document can still be saved once the name is fixed. The same save refuses the run for
     /// the reasons <see cref="TextStyle.LinkAnchor"/> gives (a PDF/UA-1 claim, a style that also

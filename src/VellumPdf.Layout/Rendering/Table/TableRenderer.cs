@@ -1750,7 +1750,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// refused here and not in <see cref="Layout"/>,</b> because each is checked where it is
     /// written; a table that is laid out and not drawn is not refused for either. See
     /// <see cref="Document"/>. A style of a cell or run sets <see cref="TextStyle.LinkAnchor"/>,
-    /// and the document is PDF/UA-1 or the layout in progress holds no element with that anchor;
+    /// and the document is PDF/UA-1 or the layout in progress holds no element or run with that anchor;
     /// see <see cref="ParagraphRenderer.Draw"/>.
     /// </exception>
     /// <exception cref="ArgumentException">

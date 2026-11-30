@@ -1372,7 +1372,7 @@ public sealed class Document : IDisposable
     /// <para><b>A page reference this renderer holds is refused after the layout.</b> The walk that
     /// finds the references does not see inside a renderer of yours, so the label of one it holds
     /// is never resolved and the save throws <see cref="InvalidOperationException"/> naming the
-    /// anchor, once the layout has run. A link it registers for a name no element holds, or under
+    /// anchor, once the layout has run. A link it registers for a name no element or run holds, or under
     /// PDF/UA-1, throws the same way, and in a document that holds a page reference a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many
@@ -1903,8 +1903,8 @@ public sealed class Document : IDisposable
     /// The document has already been written, or has no pages, or an element's input cannot be laid
     /// out, or <see cref="Encrypt"/> is combined with a PDF/A <see cref="Conformance"/>, or with
     /// PDF/UA-1 when the settings leave out <see cref="PdfPermissions.Extract"/>; see
-    /// <see cref="Conformance"/>. It is also raised when two elements hold the same <c>Anchor</c>
-    /// or a <see cref="PageBreak"/> holds a <see cref="PageBreak.PageLabel"/> with no element after
+    /// <see cref="Conformance"/>. It is also raised when two elements, or an element and a run, hold the
+    /// same <c>Anchor</c> or a <see cref="PageBreak"/> holds a <see cref="PageBreak.PageLabel"/> with no element after
     /// it, both before any layout, so the document stays saveable; and when an anchor's element was
     /// never drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a

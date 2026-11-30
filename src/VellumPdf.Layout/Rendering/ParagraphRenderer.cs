@@ -432,7 +432,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1, or the
-    /// layout in progress for it holds no element with that anchor. <b>A link to an anchor is
+    /// layout in progress for it holds no element or run with that anchor. <b>A link to an anchor is
     /// checked where it is registered</b>, so a renderer of yours that the walk over the added
     /// elements cannot see is refused here, after the layout started.
     /// </exception>
