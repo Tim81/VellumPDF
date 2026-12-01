@@ -313,10 +313,10 @@ public sealed class LayoutImage
     /// <c>jp2h</c> box whose colour channels, as <see cref="JpxImageLoader"/> defines them, are not as many as the
     /// components of the colour space it would write; a JP2 file none of whose readable <c>colr</c> boxes is an
     /// allowed colour specification (an ICC profile, CMYK, or an enumerated space of the JPX baseline list other
-    /// than CIEJab); and a JP2 file with a colour channel deeper than 38 bits, as
-    /// <see cref="JpxImageLoader"/> reads the depths, which it does not for a file with a palette, for a depth that
-    /// only the codestream shows beside a usable <c>ihdr</c> box, or for an <c>ihdr</c> BPC of 255 with no <c>bpcc</c>
-    /// box (<see cref="JpxImageLoader.Load(byte[])"/> lists the cases). <b>Nothing else is promised to be refused.</b>
+    /// than CIEJab); and a JP2 file with a colour channel deeper than 38 bits, as <see cref="JpxImageLoader"/> reads
+    /// the depths, which it does not for a file with a palette or a JPX <c>cmap</c> box, for a depth that only the
+    /// codestream shows beside a usable <c>ihdr</c> box, or for an <c>ihdr</c> BPC of 255 with no <c>bpcc</c> box
+    /// (<see cref="JpxImageLoader.Load(byte[])"/> lists the cases). <b>Nothing else is promised to be refused.</b>
     /// The loaders do not check every requirement of ISO 32000-2, 7.4.9: a JP2 file with no <c>colr</c> box, for
     /// one, is written. A JP2 file with exactly one <c>colr</c> box that names an ICC profile or an enumerated colour
     /// space that is not sRGB, greyscale or CMYK, such as sYCC, is written with no <c>/ColorSpace</c>, so the colour
