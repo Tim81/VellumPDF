@@ -460,8 +460,7 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             var registration = layer.Creg.Slice(data);
             if (layer.Creg.Count > 1) // R1
                 numberable = false;
-            else if (registration.Length < CregHeaderSize
-                || (registration.Length - CregHeaderSize) % CregEntrySize != 0) // R2
+            else if ((registration.Length - CregHeaderSize) % CregEntrySize != 0) // R2
                 numberable = false;
             else if ((registration.Length - CregHeaderSize) / CregEntrySize != 1)
                 numberable = false;

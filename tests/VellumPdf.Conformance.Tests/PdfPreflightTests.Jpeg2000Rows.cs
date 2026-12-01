@@ -76,6 +76,10 @@ public sealed partial class PdfPreflightTests
     private static byte[] Jp2PclrOf(int entries, params int[] depths)
         => Jp2PclrRaw(entries, [.. depths.Select(d => (byte)(d - 1))], entries * depths.Sum(d => (d + 7) / 8));
 
+    // A second colr box, of METH 4 and APPROX 1, which only test 3 reports. Files that carry it show that a box left unread
+    // does not stop the other tests: the rule's catch-all would otherwise hide a throw as "nothing".
+    private static readonly byte[] _meth4 = Jp2Box("colr", [4, 0, 1]);
+
     private static byte[] Jp2Cdefs(params (int Cn, int Typ, int Asoc)[] entries) => Jp2Box("cdef", Jp2Cdef(entries));
 
     private static void AssertRead(byte[] jp2, params string[] expected)
@@ -153,14 +157,15 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowP3_PclrTooShortForNeAndNpcIsNotRead()
     {
-        AssertRead(Jp2With(1, Jp2Box("pclr", [0x00, 0x01]), _twoColumns));
+        AssertRead(Jp2With(1, Jp2Box("pclr", [0x00, 0x01]), _twoColumns, _meth4), Jp2Rule3);
     }
 
     [Fact]
     public void Jpeg2000_RowP4_NpcIsOneTo255AndEveryColumnHasItsByte()
     {
-        AssertRead(Jp2With(1, Jp2PclrRaw(1, [], 0), _twoColumns));
-        AssertRead(Jp2With(1, Jp2Box("pclr", [0x00, 0x01, 0x03, 0x07, 0x07]), _twoColumns)); // NPC 3, two B bytes
+        AssertRead(Jp2With(1, Jp2PclrRaw(1, [], 0), _twoColumns, _meth4), Jp2Rule3);
+        AssertRead(
+            Jp2With(1, Jp2Box("pclr", [0x00, 0x01, 0x03, 0x07, 0x07]), _twoColumns, _meth4), Jp2Rule3); // NPC 3, two B bytes
         AssertRead(Jp2With(1, Jp2PclrOf(1, [.. Enumerable.Repeat(8, 255)]), _twoColumns), Jp2Rule1);
     }
 
@@ -385,7 +390,7 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2Top(3, Jp2Layer(Jp2Opct(1))), Jp2Rule1);
         AssertRead(Jp2Top(3, Jp2Layer(Jp2Opct(3))));
-        AssertRead(Jp2Top(3, Jp2Layer(Jp2Box("opct", []))));
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Box("opct", []))]), Jp2Rule3);
     }
 
     [Fact]
@@ -401,7 +406,7 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2Top(2, Jp2Layer(Jp2Opct(2, 2, 0, 0))), Jp2Rule1);
         AssertRead(Jp2Top(2, Jp2Layer(Jp2Opct(2, 3, 0, 0, 0))));
-        AssertRead(Jp2Top(2, Jp2Layer(Jp2Opct(2))));
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Opct(2))]), Jp2Rule3);
     }
 
     [Fact]
