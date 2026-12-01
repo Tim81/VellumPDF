@@ -33,6 +33,9 @@ namespace VellumPdf.Layout.Elements;
 /// </remarks>
 public sealed class BandZone
 {
+    private const string Why =
+        "a band can be drawn on many pages and a name has one destination.";
+
     private readonly TextRun[] _runs;
 
     /// <summary>A zone that draws nothing. It is the value to pass for a side a band leaves empty.</summary>
@@ -71,8 +74,8 @@ public sealed class BandZone
     /// <see cref="TextRun.PageReference"/>, a style that sets <see cref="TextStyle.LinkUri"/> or
     /// <see cref="TextStyle.LinkAnchor"/> (a band is decoration and writes no link), a run that has an
     /// <see cref="TextRun.Anchor"/> (a band can be drawn on many pages and a name has one
-    /// destination; a run with a link and an anchor is refused for the link), and text that holds an
-    /// unpaired surrogate. It throws <see cref="ArgumentOutOfRangeException"/> for a
+    /// destination; a run with a link and an anchor is refused for the link), and text that holds
+    /// an unpaired surrogate. It throws <see cref="ArgumentOutOfRangeException"/> for a
     /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, for a font size
     /// that is not a finite number of at least 5e-6 (a smaller size is written as 0), and for a colour
     /// channel that is not a number from 0 to 1. A font handle that another document made is refused
@@ -205,7 +208,7 @@ public sealed class BandZone
             if (run.Anchor is not null)
                 throw new ArgumentException(
                     FormattableString.Invariant(
-                        $"The run at index {i} has an anchor, which a band does not write: a band can be drawn on many pages and a name has one destination."),
+                        $"The run at index {i} has an anchor, which a band does not write: {Why}"),
                     nameof(runs));
             CheckText(run.Text, run.Style, FormattableString.Invariant($"the run at index {i}"), nameof(runs));
         }

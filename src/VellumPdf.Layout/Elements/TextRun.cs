@@ -133,7 +133,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para><b>A run anchor is refused in three places.</b> A name outside the rule is refused by
     /// this <c>init</c> accessor. A run in a <see cref="BandZone"/> is refused by the constructor
     /// of the zone, because a band can be drawn on many pages and a name has one destination; a run
-    /// that also has a link in its style gets the message for the link. A run in a table row that repeats as a header is refused by
+    /// that also has a link in its style gets the message for the link. A run in a table row that
+    /// repeats as a header is refused by
     /// the save before any layout, because it would be drawn on every page. A name that is repeated
     /// is refused by the save before any layout as well, so the document can still be saved once it
     /// is fixed. A run anchor whose line no renderer draws, neither the document's nor one of

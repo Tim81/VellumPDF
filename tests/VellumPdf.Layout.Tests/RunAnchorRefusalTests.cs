@@ -467,10 +467,12 @@ public sealed class RunAnchorRefusalTests
         {
             layout.Navigation = plan;
             var ex = Assert.Throws<InvalidOperationException>(
-                () => Renderer().RefuseRunAnchorsNotDrawn(0, held, content, LayoutResult.Outcome.Nothing, withoutText: false));
+                () => Renderer().RefuseRunAnchorsNotDrawn(
+                    0, held, content, LayoutResult.Outcome.Nothing, withoutText: false));
             Assert.Contains("\"gone\"", ex.Message, StringComparison.Ordinal);
 
-            Renderer().RefuseRunAnchorsNotDrawn(0, copy, content, LayoutResult.Outcome.Nothing, withoutText: false);
+            Renderer().RefuseRunAnchorsNotDrawn(
+                0, copy, content, LayoutResult.Outcome.Nothing, withoutText: false);
         }
         finally
         {
