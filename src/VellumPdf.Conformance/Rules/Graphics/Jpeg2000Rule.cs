@@ -977,11 +977,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             if (type == CdefTypeColour)
                 colour[channel] = true;
 
-            if (!jp2Reader)
-                continue;
-
             // D4: one channel per (type, association) pair, apart from 65535 / 65535.
-            if (!(type == CdefTypeUnspecified && association == CdefTypeUnspecified))
+            if (jp2Reader && !(type == CdefTypeUnspecified && association == CdefTypeUnspecified))
             {
                 var pair = ((uint)type << 16) | (uint)association;
                 if (pairHolder.TryGetValue(pair, out var holder) && holder != channel)
@@ -989,24 +986,24 @@ internal sealed class Jpeg2000Rule : IConformanceRule
                 pairHolder[pair] = channel;
             }
 
-            if (type is CdefTypeOpacity or CdefTypePremultiplied)
-            {
-                // D5: one opacity channel for each colour, of one of the two types.
-                if (association is >= 1 and <= 65534)
-                {
-                    if (opacityHolder.TryGetValue(association, out var holder)
-                        && (holder.Channel != channel || holder.Type != type))
-                    {
-                        return null;
-                    }
+            if (type is not (CdefTypeOpacity or CdefTypePremultiplied))
+                continue;
 
-                    opacityHolder[association] = (channel, type);
+            // D5: one opacity channel for each colour, of one of the two types.
+            if (jp2Reader && association is >= 1 and <= 65534)
+            {
+                if (opacityHolder.TryGetValue(association, out var holder)
+                    && (holder.Channel != channel || holder.Type != type))
+                {
+                    return null;
                 }
 
-                // D6: opacity comes from an unsigned component.
-                if (type == CdefTypeOpacity && channels.Signed is { } signed && signed[channel])
-                    return null;
+                opacityHolder[association] = (channel, type);
             }
+
+            // D6: opacity comes from an unsigned component.
+            if (jp2Reader && type == CdefTypeOpacity && channels.Signed is { } signed && signed[channel])
+                return null;
         }
 
         foreach (var d in described) // D7
