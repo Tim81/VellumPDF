@@ -150,6 +150,33 @@ public sealed class BandZone
         return false;
     }
 
+    /// <summary>
+    /// What a text drawn in a band needs from its text and style, as the constructors read it for a
+    /// run and as <see cref="PageLabelRange.Header"/> reads it for a string band, so the two refuse
+    /// the same input in the same way. <paramref name="what"/> names the text in a message, as in
+    /// "the run at index 2".
+    /// </summary>
+    internal static void CheckText(string text, TextStyle style, string what, string paramName)
+    {
+        if (HasUnpairedSurrogate(text))
+            throw new ArgumentException($"The text of {what} holds an unpaired surrogate.", paramName);
+        var font = style.FontRef;
+        if (!font.IsEmbedded && !Enum.IsDefined(font.Standard14))
+            throw new ArgumentOutOfRangeException(
+                paramName, (int)font.Standard14,
+                FormattableString.Invariant(
+                    $"The style of {what} names the Standard14 value {(int)font.Standard14}, which the enumeration does not define."));
+        var size = style.FontSize;
+
+        // Below 5e-6 the canvas writes the size as 0, so the text would be drawn at no size.
+        if (!(size >= 5e-6) || !double.IsFinite(size))
+            throw new ArgumentOutOfRangeException(
+                paramName, size,
+                FormattableString.Invariant(
+                    $"The style of {what} has a font size of {size}. A band's font size must be a finite number of at least 5e-6."));
+        LayoutValidation.ValidateRunColor(style.Color, what, paramName);
+    }
+
     private static TextRun[] Check(IEnumerable<TextRun> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
@@ -173,25 +200,7 @@ public sealed class BandZone
                     FormattableString.Invariant(
                         $"The style of the run at index {i} sets a link, which a band does not write."),
                     nameof(runs));
-            if (HasUnpairedSurrogate(run.Text))
-                throw new ArgumentException(
-                    FormattableString.Invariant($"The text of the run at index {i} holds an unpaired surrogate."),
-                    nameof(runs));
-            var font = run.Style.FontRef;
-            if (!font.IsEmbedded && !Enum.IsDefined(font.Standard14))
-                throw new ArgumentOutOfRangeException(
-                    nameof(runs), (int)font.Standard14,
-                    FormattableString.Invariant(
-                        $"The style of the run at index {i} names the Standard14 value {(int)font.Standard14}, which the enumeration does not define."));
-            var size = run.Style.FontSize;
-
-            // Below 5e-6 the canvas writes the size as 0, so the text would be drawn at no size.
-            if (!(size >= 5e-6) || !double.IsFinite(size))
-                throw new ArgumentOutOfRangeException(
-                    nameof(runs), size,
-                    FormattableString.Invariant(
-                        $"The style of the run at index {i} has a font size of {size}. A band's font size must be a finite number of at least 5e-6."));
-            LayoutValidation.ValidateRunColor(run.Style.Color, i, nameof(runs));
+            CheckText(run.Text, run.Style, FormattableString.Invariant($"the run at index {i}"), nameof(runs));
         }
 
         return copy;
