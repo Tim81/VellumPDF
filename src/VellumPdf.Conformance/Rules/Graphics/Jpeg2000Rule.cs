@@ -131,11 +131,12 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <item><description><c>K3</c>: APPROX is 1 to 4 and other values are reserved (Table M.23);
 /// 0 is illegal in a JPX file (M.11.7.2). Applies as K1. Effect: none. Test 2 counts the boxes
 /// whose APPROX is 1, and no other value changes that count.</description></item>
-/// <item><description><c>K4</c>: with METH 1 METHDAT is the 4-byte enumerated colour space and the
-/// last field; with METH 2 it is the profile, also last, and there is no enumerated colour space
-/// (I.5.3.3). Applies as K1. Effect: the rule reads the enumerated colour space from the 4 bytes
-/// after APPROX when METH is 1 and never otherwise; a METH 1 box of fewer than 7 bytes has none,
-/// so test 4 reports nothing for it, and bytes after the field are ignored.</description></item>
+/// <item><description><c>K4</c>: with METH 1 METHDAT is the 4-byte enumerated colour space, the
+/// last field of a JP2 file's box (a JPX file's may be followed by the parameters of M.11.7.4);
+/// with METH 2 it is the profile, also last, and there is no enumerated colour space (I.5.3.3).
+/// Applies as K1. Effect: the rule reads the enumerated colour space from the 4 bytes after
+/// APPROX when METH is 1 and never otherwise; a METH 1 box of fewer than 7 bytes has none, so
+/// test 4 reports nothing for it, and bytes after the field are ignored.</description></item>
 /// <item><description><c>K5</c>: in the first <c>colr</c> box of a JP2 file the enumerated colour
 /// space is 16, 17 or 18 (I.5.3.3, Table I.10); a JPX file's boxes may also hold the values of
 /// M.11.7.3.1 (Table M.25). Applies as K1. Effect: none. Test 4 asks about 19 and reads every
