@@ -333,8 +333,9 @@ public enum LayoutDiagnosticCode
     /// <b>Strict mode refuses it.</b> ISO 19005-2:2011, 6.2.8.3, the item's
     /// <see cref="LayoutDiagnostic.Clause"/>, requires exactly one colour specification with an APPROX
     /// of 1 when there are several, a METH of 1, 2 or 3, 1, 3 or 4 colour channels, and one bit depth,
-    /// from 1 to 38, for all the colour channels. ISO 32000-2, 7.4.9, requires none of it, so
-    /// <see cref="VellumPdf.Images.JpxImageLoader"/> writes such a file and the save reports it. The
+    /// from 1 to 38, for all the colour channels. ISO 32000-2, 7.4.9, requires none of the first four, so
+    /// <see cref="VellumPdf.Images.JpxImageLoader"/> writes such a file and the save reports it; it does limit bits
+    /// per sample to 1 through 38, so a file with a deeper colour channel is invalid under both and is reported too. The
     /// report follows the text of 6.2.8.3, which does not depend on the image dictionary having a
     /// <c>ColorSpace</c>. veraPDF 1.30.4 differs: it checks the APPROX and METH rules only where the
     /// dictionary has no <c>ColorSpace</c>, and it also fails channels that differ only in sign or

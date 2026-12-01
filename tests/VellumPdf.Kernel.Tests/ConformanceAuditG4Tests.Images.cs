@@ -812,7 +812,7 @@ public sealed partial class ConformanceAuditG4Tests
     [Theory]
     [InlineData(18)]
     [InlineData(20)]
-    [InlineData(22)]
+    [InlineData(21)]
     [InlineData(24)]
     public void Iso32000_2_7_4_9_AJp2ColourSpecificationThatIsNotADeviceSpaceIsNotOverriddenByADeviceName(int enumerated)
     {
@@ -1151,6 +1151,27 @@ public sealed partial class ConformanceAuditG4Tests
         var kept = Written(ImageFile(PdfConformance.None, new Kind("jp2-com", Jp2File(codestream, 3, 16), 16, 16, "DeviceRGB", 8,
             "JPXDecode")));
         Assert.Equal(codestream, Jp2Boxes(kept.Raw).Single(b => b.Type == "jp2c").Payload);
+    }
+
+    [Theory]
+    [InlineData(0, 16, 0x8001)]
+    [InlineData(16, 0, 0x8001)]
+    [InlineData(0, 16, 0x4000)]
+    [InlineData(16, 0, 0x4000)]
+    public void Iso32000_2_7_4_9_AnIhdrBoxWithAZeroHeightOrWidthIsNoUsableIhdrAndItsCodestreamIsExamined(int height, int width,
+        int rsiz)
+    {
+        // The dimensions come from the codestream when the ihdr box gives a zero height or width, so the Rsiz behind a
+        // COM segment is read, as for a file with no ihdr box. ISO/IEC 15444-1, I.5.3.1, gives both fields 1 or more.
+        var refused = Jp2FileWithIhdrSize(Jp2File(ComBeforeSiz(JpxCodestream(16, 16, 3, 7, rsiz)), 3, 16), height, width);
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(refused));
+        // With a baseline Rsiz the same file loads, and its size is the codestream's, not the ihdr box's.
+        var loaded = JpxImageLoader.Load(Jp2FileWithIhdrSize(Jp2File(ComBeforeSiz(JpxCodestream(16, 16, 3)), 3, 16), height,
+            width));
+        Assert.Equal((16, 16), (loaded.Width, loaded.Height));
+        // An ihdr box of 16 by 16 is usable, and its codestream, which does not start with SOC and SIZ, is not examined.
+        Assert.Equal(16, JpxImageLoader.Load(Jp2FileWithIhdrSize(Jp2File(ComBeforeSiz(JpxCodestream(16, 16, 3, 7, rsiz)), 3, 16),
+            16, 16)).Width);
     }
 
     // ── PNG tRNS: only the low bits of a colour key count when the depth is below 16 ─────────────

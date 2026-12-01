@@ -312,13 +312,15 @@ public sealed class LayoutImage
     /// <c>Rsiz</c> requires a Part 2 capability outside the JPX baseline set or sets bit 14
     /// (extended capabilities through a CAP marker), a bare codestream or a JP2 file with no
     /// <c>jp2h</c> box whose channel count is not 1, 3 or 4, a JP2 file with a <c>jp2h</c> box whose colour channels
-    /// (the <c>cdef</c> entries of type 0, or every channel when there is no <c>cdef</c> box) are not
-    /// as many as the components of the device colour space the loader would write, and a JP2 file
-    /// whose only colour specification is CIEJab (<see cref="JpxImageLoader.Load(byte[])"/> lists
-    /// the cases). A JP2 file with exactly one <c>colr</c> box that names an ICC profile or an
-    /// enumerated colour space that is not sRGB, greyscale or CMYK, such as sYCC, is written with
-    /// no <c>/ColorSpace</c>, so the colour specification in the file decides, and is refused when
-    /// its colour channels are not as many as the components of that space. A JP2
+    /// (the distinct channels that the type 0 entries of its <c>cdef</c> box name, or every channel when there is no
+    /// <c>cdef</c> box) are not as many as the components of the device colour space the loader would write, a JP2
+    /// file whose only colour specification is CIEJab, and one whose only colour specification is an enumerated
+    /// colour space outside the JPX baseline set other than CMYK (<see cref="JpxImageLoader.Load(byte[])"/> lists the
+    /// cases). A JP2 file with exactly one <c>colr</c> box that names an ICC profile or an enumerated colour space
+    /// that is not sRGB, greyscale or CMYK, such as sYCC, is written with no <c>/ColorSpace</c>, so the colour
+    /// specification in the file decides, when its colour channels are as many as the components of that space, and
+    /// otherwise with the device name the channel count chooses if that name has as many components as the colour
+    /// channels; with neither it is refused. A JP2
     /// file whose colour channels differ in bit depth, or whose colour specifications PDF/A-2 does
     /// not allow, is not refused; the save reports it as
     /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> under a PDF/A-2 claim.</para>
