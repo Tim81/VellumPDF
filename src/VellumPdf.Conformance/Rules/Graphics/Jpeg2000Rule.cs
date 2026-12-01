@@ -27,28 +27,31 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <strong>Which boxes are trusted.</strong> A box is trusted unless a row of the table below
 /// fails, and nothing else makes a box untrusted. This rule does not read an untrusted box. A
 /// failing <c>ihdr</c> row leaves the component count and depths unknown, so tests 1 and 5 report
-/// nothing; a failing <c>pclr</c>, <c>cmap</c> or <c>creg</c> row leaves the channels unnumbered, and a
-/// failing <c>cdef</c> or <c>opct</c> row leaves the colour channels unknown, so test 1 and the
-/// uniformity half of test 5 report nothing and the range half of test 5 still checks every
+/// nothing; a failing <c>pclr</c>, <c>cmap</c> or <c>creg</c> row leaves the channels unnumbered,
+/// and a failing <c>cdef</c> or <c>opct</c> row leaves the colour channels unknown, so test 1 and
+/// the uniformity half of test 5 report nothing and the range half of test 5 still checks every
 /// component depth and every numbered channel depth. Each row is one predicate with one test in
-/// <c>PdfPreflightTests.Jpeg2000Channels.cs</c>. "Held" means the clause is in the repository's
+/// <c>PdfPreflightTests.Jpeg2000Rows.cs</c>. "Held" means the clause is in the repository's
 /// copy of ISO/IEC 15444-2:2004; ISO/IEC 15444-1 I.5.3 was read on NEN Connect and is a paraphrase.
 /// </para>
 /// <list type="bullet">
 /// <item><description><c>I1</c> (15444-1 I.5.3.1): the first box in the <c>jp2h</c> box is
 /// <c>ihdr</c>. Not asked of the <c>ihdr</c> in a codestream header box.</description></item>
-/// <item><description><c>I2</c> (I.5.3.1): the <c>ihdr</c> contents are 14 bytes.</description></item>
+/// <item><description><c>I2</c> (I.5.3.1): the <c>ihdr</c> contents are 14
+/// bytes.</description></item>
 /// <item><description><c>I3</c> (I.5.3.1, Table I.5): NC is 1 to 16384.</description></item>
-/// <item><description><c>P1</c> (I.5.3.4): at most one <c>pclr</c> in a header.</description></item>
+/// <item><description><c>P1</c> (I.5.3.4): at most one <c>pclr</c> in a
+/// header.</description></item>
 /// <item><description><c>P2</c> (I.5.3.4): <c>pclr</c> and <c>cmap</c> are both present or both
 /// absent.</description></item>
 /// <item><description><c>P3</c> (I.5.3.4, Table I.12): the contents hold NE and NPC, and NE is 1 to
 /// 1024.</description></item>
-/// <item><description><c>P4</c> (I.5.3.4): NPC is 1 to 255 and the contents hold one B byte for each
-/// column.</description></item>
+/// <item><description><c>P4</c> (I.5.3.4): NPC is 1 to 255 and the contents hold one B byte for
+/// each column.</description></item>
 /// <item><description><c>P5</c> (I.5.3.4, Table I.13): the contents are 3 + NPC + NE × the sum of
 /// the columns' depths each rounded up to whole bytes.</description></item>
-/// <item><description><c>C1</c> (I.5.3.5): at most one <c>cmap</c> in a header.</description></item>
+/// <item><description><c>C1</c> (I.5.3.5): at most one <c>cmap</c> in a
+/// header.</description></item>
 /// <item><description><c>C2</c> (I.5.3.5): the contents are a whole number of 4-byte
 /// entries.</description></item>
 /// <item><description><c>C3</c> (I.5.3.5): every MTYP is 0 or 1 (2 to 255 are
@@ -80,14 +83,15 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <item><description><c>O3</c> (M.11.7.6, Table M.33): Otyp is 0, 1 or 2.</description></item>
 /// <item><description><c>O4</c> (Table M.33): for Otyp 0 and 1 the contents are the one Otyp
 /// byte.</description></item>
-/// <item><description><c>O5</c> (Table M.33): for Otyp 2 the contents hold NCH, and NCH is the number
-/// of channels in the layer.</description></item>
+/// <item><description><c>O5</c> (Table M.33): for Otyp 2 the contents hold NCH, and NCH is the
+/// number of channels in the layer.</description></item>
 /// <item><description><c>O6</c> (Table M.33): for Otyp 2 the contents are 2 + the sum of the
 /// channels' depths each rounded up to whole bytes. Not tested when a channel depth is
 /// unknown.</description></item>
 /// <item><description><c>R1</c> (M.11.7.7, held): at most one <c>creg</c> in a layer
 /// header.</description></item>
-/// <item><description><c>R2</c> (Table M.35, held): the contents are 4 + 6 × n bytes.</description></item>
+/// <item><description><c>R2</c> (Table M.35, held): the contents are 4 + 6 × n
+/// bytes.</description></item>
 /// </list>
 /// <para>
 /// <strong>Scope.</strong> The rule reads the first compositing layer header (M.9.2.2, held). A
@@ -201,7 +205,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     private const uint BoxTypeOpct = 0x6F706374u; // "opct"
     private const uint BoxTypeCreg = 0x63726567u; // "creg"
 
-    // ihdr contents (ISO/IEC 15444-1 Table I.5): HEIGHT(4) WIDTH(4) NC(2) BPC(1) C(1) UnkC(1) IPR(1).
+    // ihdr contents (ISO/IEC 15444-1 Table I.5): HEIGHT(4) WIDTH(4) NC(2) BPC(1) C(1) UnkC(1)
+    // IPR(1).
     private const int IhdrSize = 14;
     private const int MaxComponents = 16384;
 
@@ -212,7 +217,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     private const ushort CdefTypePremultiplied = 2;
     private const ushort CdefTypeUnspecified = 65535;
 
-    // A creg box is XS(2) YS(2) then one CDN(2) XR(1) YR(1) XO(1) YO(1) per codestream (Table M.35).
+    // A creg box is XS(2) YS(2), then CDN(2) XR(1) YR(1) XO(1) YO(1) for each codestream
+    // (Table M.35).
     private const int CregHeaderSize = 4;
     private const int CregEntrySize = 6;
 
@@ -478,9 +484,9 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         var pclr = header is { Pclr.Count: > 0 } ? header.Pclr : jp2h.Pclr;
         var cmap = header is { Cmap.Count: > 0 } ? header.Cmap : jp2h.Cmap;
 
-        // The components: their number and depths, from ihdr and, when BPC is 0xFF, bpcc. Rows I1 to
-        // I3 gate ihdr; a bpcc box too short for NC leaves the depths unknown, which leaves test 5
-        // nothing to check.
+        // The components: their number and depths, from ihdr and, when BPC is 0xFF, bpcc. Rows
+        // I1 to I3 gate ihdr; a bpcc box too short for NC leaves the depths unknown, which leaves
+        // test 5 nothing to check.
         var nc = 0;
         var bpcRaw = (byte)0;
         if (ihdr.Count > 0 && (!ihdrFromJp2h || jp2h.FirstChildType == BoxTypeIhdr)) // I1
@@ -608,8 +614,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         }
     }
 
-    // The boxes of one header (a jp2h, jpch or jplh), by type: how many of each there were and where
-    // the first one's contents lie, in the file's own offsets.
+    // The boxes of one header (a jp2h, jpch or jplh), by type: how many of each there were and
+    // where the first one's contents lie, in the file's own offsets.
     private static Header ReadHeader(ReadOnlySpan<byte> data, int start, int end)
     {
         var header = new Header();
@@ -838,9 +844,9 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     }
 
     // Reads the colour channels from a cdef payload: N(2) then N entries of Cn(2) Typ(2) Asoc(2).
-    // A channel is colour when any of its descriptions has Typ 0. A description naming a channel the
-    // file does not have describes nothing and is skipped by every row below but D2. Rows D2 to D7 of
-    // the class remarks; null when one fails.
+    // A channel is colour when any of its descriptions has Typ 0. A description naming a channel
+    // the file does not have describes nothing and is skipped by every row below but D2. Rows D2
+    // to D7 of the class remarks; null when one fails.
     private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, ChannelSet channels)
     {
         if (payload.Length < 2)

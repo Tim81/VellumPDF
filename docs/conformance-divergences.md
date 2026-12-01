@@ -143,11 +143,16 @@ change replaced, so it is checkable only in the history. The clause is the viewe
 The clause limits the number of **colour** channels to 1, 3 or 4 and asks for one bit depth over
 the colour channels. This library numbers the channels as ISO/IEC 15444-2 M.5.1.2 does (through
 the component mapping box when the file has a palette), and takes the colour channels from the
-channel definition (`cdef`) box: its type-0 entries, or every channel when the file has no such
-box. A JPX file's first compositing layer header replaces that box with its own `cdef` or an
-Opacity box (15444-2 M.11.7, M.9.2.2), and then the colour channels are the layer's. A definition
-that does not list every channel exactly once, or a file whose channels come from several
-codestreams, is not trusted, and the colour-channel half of tests 1 and 5 then reports nothing.
+channel definition (`cdef`) box: a channel is colour when any description of it has type 0, and
+every channel is colour when the file has no such box. A JPX file's first compositing layer header
+replaces that box with its own `cdef` or an Opacity box (15444-2 M.11.7, M.9.2.2), and the
+codestream header of the layer's codestream overrides `ihdr`, `bpcc`, `pclr` and `cmap`. A box is
+read unless one row of the table in the class remarks of `Jpeg2000Rule` fails for it (one row for
+each shall the clauses put on it, each with a test); a box that fails a row is not read, and the
+colour-channel half of tests 1 and 5 then reports nothing. A file whose first layer is built from
+several codestreams is not numbered either. A cross-reference box in a header is not followed,
+so a `cdef` kept behind one is read as if the file had none, and the colour specifications of a
+colour group box in a layer header are not read in place of the `jp2h` ones.
 veraPDF's tests 1 and 5 count and compare every channel. A JP2 file with one grey and one opacity
 channel, or an RGB file whose opacity channel has another depth, passes here and fails there; a
 file with two colour channels and an opacity channel, or with no colour channel, fails here and

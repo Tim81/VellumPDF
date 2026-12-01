@@ -182,9 +182,10 @@ public sealed partial class PdfPreflightTests
         Assert.Equal([Jp2Rule3], Jp2Findings(jp2.File));
     }
 
-    // ── a malformed cdef is not trusted, whichever way it is malformed ────────────────────────────
+    // ── a cdef that fails a row of the table in Jpeg2000Rule is not trusted ──────────────────────
     // Each case below would report something if the box were trusted (a count of colour channels
     // that is not 1, 3 or 4, or a depth difference among them), so an empty result shows it is not.
+    // PdfPreflightTests.Jpeg2000Rows.cs has one test for each row; these are the first cases.
 
     [Fact]
     public void Jpeg2000_CdefWithNoEntries_IsNotTrusted()

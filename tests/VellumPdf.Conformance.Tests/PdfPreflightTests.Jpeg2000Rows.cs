@@ -268,9 +268,15 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2With(2, Jp2Cdefs((0, 0, 1), (1, 0, 2))), Jp2Rule1);
         AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(0))));
-        AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(3, (0, 0, 1), (1, 0, 2)))));
+        AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(3, (0, 0, 1), (1, 0, 2))), _meth4), Jp2Rule3);
         AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(1, (0, 0, 1), (1, 0, 2)))));
         AssertRead(Jp2With(2, Jp2Box("cdef", [0x00])));
+
+        // With no channel at all (an empty mapping box) no description is missing, so only N = 0
+        // keeps the box from being read as a list of zero colour channels.
+        AssertRead(Jp2With(1, Jp2PclrOf(2, 8, 8), Jp2Box("cmap", []), Jp2Box("cdef", Jp2CdefDeclaring(0))));
+        AssertRead(Jp2With(1, Jp2PclrOf(2, 8, 8), Jp2Box("cmap", []), Jp2Box("cdef", Jp2CdefDeclaring(1, (0, 0, 1)))),
+            Jp2Rule1);
     }
 
     [Theory]
@@ -322,6 +328,11 @@ public sealed partial class PdfPreflightTests
         var file = Jp2Of(4, [Jp2Ihdr(4, 0xFF), Jp2BpccRaw(7, 7, 15, 7), Jp2Srgb(),
             Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 1), (3, 1, 2))]);
         AssertRead(file, Jp2Rule5);
+
+        // The same description of one channel twice is still one channel.
+        var twice = Jp2Of(4, [Jp2Ihdr(4, 0xFF), Jp2BpccRaw(7, 7, 15, 7), Jp2Srgb(),
+            Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 1), (3, 1, 1))]);
+        AssertRead(twice, Jp2Rule5);
     }
 
     [Fact]
@@ -391,7 +402,7 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2Top(3, Jp2Layer(Jp2Opct(1))), Jp2Rule1);
         AssertRead(Jp2Top(3, Jp2Layer(Jp2Opct(3))));
-        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Box("opct", []))]), Jp2Rule3);
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Box("opct", []))]), Jp2Rule3);
     }
 
     [Fact]
@@ -407,6 +418,7 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2Top(2, Jp2Layer(Jp2Opct(2, 2, 0, 0))), Jp2Rule1);
         AssertRead(Jp2Top(2, Jp2Layer(Jp2Opct(2, 3, 0, 0, 0))));
+        AssertRead(Jp2Top(2, Jp2Layer(Jp2Opct(2, 3, 0, 0)))); // NCH 3, values for two
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Opct(2))]), Jp2Rule3);
     }
 
@@ -421,6 +433,10 @@ public sealed partial class PdfPreflightTests
         byte[] Sixteen(params int[] rest) => Jp2Of(2, [Jp2Ihdr(2, 15), Jp2Srgb()], [Jp2Layer(Jp2Opct(2, rest))]);
         AssertRead(Sixteen(2, 0, 0, 0, 0), Jp2Rule1);
         AssertRead(Sixteen(2, 0, 0));
+
+        // Two 10-bit channels take two bytes each too: the depth is rounded up, not down.
+        var tenBit = Jp2Of(2, [Jp2Ihdr(2, 9), Jp2Srgb()], [Jp2Layer(Jp2Opct(2, 2, 0, 0, 0, 0))]);
+        AssertRead(tenBit, Jp2Rule1);
     }
 
     [Fact]
@@ -522,12 +538,19 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
-    public void Jpeg2000_APaletteColumnsSignBitIsNotPartOfItsDepth()
+    public void Jpeg2000_APaletteColumnOutsideTheDepthRange_IsFinding5()
     {
-        // B bytes 0x07, 0x87, 0x07: three 8-bit columns, the second signed. Read as a depth, 0x87
-        // would be 136 bits.
-        var file = Jp2With(1, Jp2PclrRaw(2, [0x07, 0x87, 0x07], 6),
-            Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2)));
-        AssertRead(file);
+        // B byte 38 is 39 bits; the index component is 8 bits. Three such columns, 5 bytes each.
+        var file = Jp2With(1, Jp2PclrRaw(1, [38, 38, 38], 15), Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2)));
+        AssertRead(file, Jp2Rule5);
+    }
+
+    [Fact]
+    public void Jpeg2000_APaletteColumnsSignBitIsNotPartOfItsDepthOrItsWidth()
+    {
+        // B bytes 0x07 and 0x87: two 8-bit columns, the second signed. Read as a depth, 0x87 would be
+        // 136 bits (a finding of test 5) and four bytes of values would not fill two entries (P5).
+        var file = Jp2With(1, Jp2PclrRaw(2, [0x07, 0x87], 4), Jp2Cmap((0, 1, 0), (0, 1, 1)));
+        AssertRead(file, Jp2Rule1);
     }
 }
