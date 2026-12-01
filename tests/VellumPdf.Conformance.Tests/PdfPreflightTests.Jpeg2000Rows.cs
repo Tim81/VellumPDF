@@ -463,14 +463,14 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
-    public void Jpeg2000_RowR1_AtMostOneCregInALayerHeader()
+    public void Jpeg2000_RowG1_AtMostOneCregInALayerHeader()
     {
         AssertRead(Jp2Top(2, Jp2Layer(Creg(0))), Jp2Rule1);
         AssertRead(Jp2Top(2, Jp2Layer(Creg(0), Creg(0))));
     }
 
     [Fact]
-    public void Jpeg2000_RowR2_CregContentsAreFourBytesAndWholeSixByteEntries()
+    public void Jpeg2000_RowG2_CregContentsAreFourBytesAndWholeSixByteEntries()
     {
         AssertRead(Jp2Top(2, Jp2Layer(Creg(0))), Jp2Rule1);
         AssertRead(Jp2Top(2, Jp2Layer(Jp2Box("creg", [0, 0]))));

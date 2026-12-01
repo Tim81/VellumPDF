@@ -88,9 +88,9 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <item><description><c>O6</c> (Table M.33): for Otyp 2 the contents are 2 + the sum of the
 /// channels' depths each rounded up to whole bytes. Not tested when a channel depth is
 /// unknown.</description></item>
-/// <item><description><c>R1</c> (M.11.7.7, held): at most one <c>creg</c> in a layer
+/// <item><description><c>G1</c> (M.11.7.7, held): at most one <c>creg</c> in a layer
 /// header.</description></item>
-/// <item><description><c>R2</c> (Table M.35, held): the contents are 4 + 6 × n
+/// <item><description><c>G2</c> (Table M.35, held): the contents are 4 + 6 × n
 /// bytes.</description></item>
 /// </list>
 /// <para>
@@ -457,16 +457,16 @@ internal sealed class Jpeg2000Rule : IConformanceRule
 
         // The codestream the layer takes its channels from. Without a creg box the layer is one
         // codestream, the first (M.11.7.7, M.9.2.2); a creg box naming exactly one codestream names
-        // that one. Anything else (rows R1 and R2 failing, or several codestreams) leaves the
+        // that one. Anything else (rows G1 and G2 failing, or several codestreams) leaves the
         // channels unnumbered.
         var numberable = true;
         var codestream = 0;
         if (layer is { Creg.Count: > 0 })
         {
             var registration = layer.Creg.Slice(data);
-            if (layer.Creg.Count > 1) // R1
+            if (layer.Creg.Count > 1) // G1
                 numberable = false;
-            else if ((registration.Length - CregHeaderSize) % CregEntrySize != 0) // R2
+            else if ((registration.Length - CregHeaderSize) % CregEntrySize != 0) // G2
                 numberable = false;
             else if ((registration.Length - CregHeaderSize) / CregEntrySize != 1)
                 numberable = false;
