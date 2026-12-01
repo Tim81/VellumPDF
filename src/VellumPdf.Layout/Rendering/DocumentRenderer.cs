@@ -560,9 +560,9 @@ public sealed partial class DocumentRenderer
         // that is its twin, and an anchor that a list draws twice.
         ScanLists(listRun);
 
-        // The characters of every level of every list are read, whether or not the list is later
-        // drawn as its twin: which lists end up as twins is also decided during the layout, so no
-        // prediction is made here (TextStyle.FallbackFonts states the rule).
+        // The characters of the items below the second level are read whether or not the list is
+        // later drawn as its twin: which lists end up as twins is also decided during the layout,
+        // so no prediction is made here. TextStyle.FallbackFonts states which items are read.
         _navigation.ReadDrawnLevels();
         _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
 

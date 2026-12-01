@@ -26,10 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
     under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
-    read before the layout too, and a list's items at levels 3 to 100 and its first 100,000 items
-    below the second level (with `DrawNestedListLevels` on; a chain problem there is refused even
-    in a list the document then lays out as its twin, and an item past those limits is not read,
-    which `TextStyle.FallbackFonts` states). Running-band text and
+    read before the layout too, and so are the items of a list below its second level, with
+    `DrawNestedListLevels` on, to the limits `TextStyle.FallbackFonts` states (a chain problem
+    there is refused even in a list the document then lays out as its twin; a list inside a
+    renderer of yours is checked only where it is drawn). Running-band text and
     the label of a page reference are checked as they are drawn, after which the document cannot
     be saved again. Without a claim, a character no
     font covers is drawn as before and reported as `NotdefGlyph` or `UnencodableCharacter`, with the

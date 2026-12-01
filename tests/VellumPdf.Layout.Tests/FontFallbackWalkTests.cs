@@ -296,9 +296,9 @@ public sealed class FontFallbackWalkTests
         RefusedBeforeLayoutThenSaves(f, "List 1 (item 0, child 0, below the second level)");
     }
 
-    // With the setting on, every level of every list is read before the layout, whether or not the
-    // list is later drawn as its twin (TextStyle.FallbackFonts states the rule), so a chain problem
-    // below the second level is refused before the layout, retryably, in a document the layout then
+    // With the setting on, the items below the second level are read before the layout whether or
+    // not the list is later drawn as its twin (TextStyle.FallbackFonts states which items), so a
+    // chain problem there is refused before the layout, retryably, in a document the layout then
     // lays out with two levels. The caller's renderer is found wherever it sits.
     private sealed class CallersRenderer(IRenderer inner) : IRenderer
     {
@@ -478,6 +478,138 @@ public sealed class FontFallbackWalkTests
         var f = TwinWithAChainAfterItems(ListItemWalk.MaxItemsBelowSecondLevel);
         Assert.NotEmpty(ShowLines(Save(f.Doc)));
         Assert.Contains(f.Doc.Diagnostics, d => d.Message.Contains("renderer of yours", StringComparison.Ordinal));
+    }
+
+    // The cap is counted over the whole list in reading order, not for each second-level item:
+    // 60,000 items under the first, then the item at the given position under the second. The
+    // 100,000th is read and the 100,001st is not.
+    [Theory]
+    [InlineData(40_000, true)]
+    [InlineData(40_001, false)]
+    public void TheDeepItemCap_IsCountedOverTheSecondLevelItemsOfOneList(int position, bool read)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var first = new ListItem("a");
+        var under1 = new ListItem("b");
+        for (var i = 0; i < 60_000; i++) under1.AddChild(new ListItem("c"));
+        var under2 = new ListItem("b");
+        for (var i = 1; i < position; i++) under2.AddChild(new ListItem("c"));
+        under2.AddChild(new ListItem("deep⚹", f.Chain()));
+        first.AddChild(under1).AddChild(under2);
+        f.Doc.Add(new ListElement().Add(first));
+        f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+
+        if (read) RefusedBeforeLayoutThenSaves(f, "List 0 (item 0, child 1, below the second level)");
+        else Assert.NotEmpty(ShowLines(Save(f.Doc)));
+    }
+
+    // The cap counts paths: one item that its parent holds 100,000 times is 100,000 items, so the
+    // item after them is the 100,001st although only two distinct items were built.
+    [Theory]
+    [InlineData(ListItemWalk.MaxItemsBelowSecondLevel - 1, true)]
+    [InlineData(ListItemWalk.MaxItemsBelowSecondLevel, false)]
+    public void TheDeepItemCap_CountsAnItemOnceForEachPathToIt(int paths, bool read)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var shared = new ListItem("c");
+        var second = new ListItem("b");
+        for (var i = 0; i < paths; i++) second.AddChild(shared);
+        second.AddChild(new ListItem("deep⚹", f.Chain()));
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+        f.Doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x"))));
+
+        if (read) RefusedBeforeLayoutThenSaves(f, "List 0 (item 0, child 0, below the second level)");
+        else Assert.NotEmpty(ShowLines(Save(f.Doc)));
+    }
+
+    // The levels 1 and 2 are read whatever the setting.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnItemAtTheSecondLevel_IsReadWhateverTheSetting(bool everyLevel)
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = everyLevel;
+        var second = new ListItem("deep⚹", f.Chain());
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListElement().Add(first));
+
+        RefusedBeforeLayoutThenSaves(f, "List 0 (item 0, child 0)");
+    }
+
+    // A ListRenderer the document holds directly is a list the document holds, read as a
+    // ListElement is.
+    [Fact]
+    public void AListRendererAddedDirectly_IsReadBelowTheSecondLevel()
+    {
+        var f = Setup();
+        f.Doc.DrawNestedListLevels = true;
+        var second = new ListItem("b");
+        second.AddChild(new ListItem("deep⚹", f.Chain()));
+        var first = new ListItem("a");
+        first.AddChild(second);
+        f.Doc.Add(new ListRenderer(new ListElement().Add(first)));
+
+        RefusedBeforeLayoutThenSaves(f, "List 0 (item 0, child 0, below the second level)");
+    }
+
+    // A list inside a renderer of yours is not read before the layout at any level. It is checked
+    // where it is drawn, which is its first two levels, so a character no font covers at the third
+    // level is saved, and at the second level is refused after the layout started.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AListInsideARendererOfYours_IsCheckedOnlyWhereItIsDrawn(bool everyLevel)
+    {
+        static ListElement Build(Fonts f, int level)
+        {
+            var third = new ListItem(level == 3 ? "deep⚹" : "deep", f.Chain());
+            var second = new ListItem(level == 2 ? "deep⚹" : "b", f.Chain());
+            second.AddChild(third);
+            var first = new ListItem("a", f.Chain());
+            first.AddChild(second);
+            return new ListElement().Add(first);
+        }
+
+        var deep = Setup();
+        deep.Doc.DrawNestedListLevels = everyLevel;
+        deep.Doc.Add(new CallersRenderer(new ListRenderer(Build(deep, 3))));
+        Assert.NotEmpty(ShowLines(Save(deep.Doc)));
+
+        var shallow = Setup();
+        shallow.Doc.DrawNestedListLevels = everyLevel;
+        shallow.Doc.Add(new CallersRenderer(new ListRenderer(Build(shallow, 2))));
+        var e = Assert.Throws<InvalidOperationException>(() => Save(shallow.Doc));
+        Assert.Contains("U+26B9", e.Message, StringComparison.Ordinal);
+        var again = Assert.Throws<InvalidOperationException>(() => Save(shallow.Doc));
+        Assert.Contains("cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    // An item with a null text has no text to read, and its marker is not read either: the walk
+    // looks only at the items it can read a text from, and goes on to their children.
+    [Fact]
+    public void ANullTextItemBelowTheSecondLevel_ReadsNoMarker()
+    {
+        var pdf = new PdfDocument();
+        var chain = OwnChain(pdf);
+
+        static ListElement Build(string? text, TextStyle chain)
+        {
+            var second = new ListItem("b");
+            second.AddChild(new ListItem(text!, chain));
+            var first = new ListItem("a");
+            first.AddChild(second);
+            return new ListElement().Add(first);
+        }
+
+        // The text "ab" and the marker U+25AA of level 3 are three lookups; a null text reads none.
+        Assert.Equal(3, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(Build("ab", chain)), deepDrawn: true));
+        Assert.Equal(0, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(Build(null, chain)), deepDrawn: true));
     }
 
     // A third-level item that sets no style inherits the chain of its second-level parent, and is

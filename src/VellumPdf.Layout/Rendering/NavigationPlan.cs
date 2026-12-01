@@ -272,9 +272,9 @@ internal sealed class NavigationPlan
     // is refused where its text is read, with its own exception.
     //
     // This reads the first two levels of a list. The items below are read for their links here, and
-    // for their chain by ReadDrawnLevels when the document draws every level, whether or not a list
-    // ends up as its twin. The text and the marker are read only for an item whose resolved style
-    // holds a chain, so an item without one costs a style read.
+    // for their chain by ReadDrawnLevels with the setting on, whether or not a list ends up as its
+    // twin (TextStyle.FallbackFonts says which items). The text and the marker are read only for
+    // an item whose resolved style holds a chain, so an item without one costs a style read.
     private void NoteItem(ListItem item, ElementSite site, TextStyle? inherited, ListElement? list, int level, int ordinal)
     {
         NoteStyle(item.Style, site);
@@ -453,13 +453,11 @@ internal sealed class NavigationPlan
         ListElement List, int Index, int Item, int Child, ListItem Second, TextStyle SecondStyle);
 
     /// <summary>
-    /// With every level drawn, checks the text and the marker of every item below the second level,
-    /// in the style it draws in, in every list, before any layout. A list that is later laid out as
-    /// its twin is read too, because a list can become its twin during the layout and nothing here
-    /// can predict that. The read is the walk's: it covers the levels 3 to 100 and the first
-    /// 100,000 items below the second level of each list, the children of an item with a null text
-    /// included, and stops at level 101 and at item 100,001. A list laid out with every level
-    /// refuses what is past those limits, and a twin leaves it unread.
+    /// With every level drawn, checks the text and the marker of the items below the second level
+    /// of the lists the document holds, in the style each draws in, before any layout. A list that
+    /// is later laid out as its twin is read too, because a list can become its twin during the
+    /// layout and nothing here can predict that. Which items that is, and what happens past the
+    /// limits of the walk, is stated once, on <see cref="TextStyle.FallbackFonts"/>.
     /// </summary>
     internal void ReadDrawnLevels()
     {

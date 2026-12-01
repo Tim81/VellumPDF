@@ -71,12 +71,13 @@ public enum LayoutDiagnosticCode
     /// character with the first font of its chain that covers it, so the report is for a character
     /// no font of the chain covers, and its message names the fallback fonts that were tried. The
     /// item is one per character and primary font, so when two styles share a primary font and
-    /// differ in their chains, its message is built at the first synchronisation after the character
-    /// is drawn, which follows each part of an element drawn on one page, each item of a list and
-    /// each running band, and names the fallback fonts of the first style with a chain that drew it
-    /// up to then. A chain met after that, on a later page, in a later item of a list or in a later
-    /// element does not change it, so a chainless paragraph, or a chainless item of a list, that
-    /// draws the character first lists it without fonts tried. Under a claim that character is refused by the save, not
+    /// differ in their chains, its message is built at the first synchronisation after the
+    /// character is drawn, and names the fallback fonts of the first style with a chain that drew
+    /// it up to then. A synchronisation follows each part of an element drawn on one page and each
+    /// running band, and in a list comes before and after each marker. A chain met after that, on
+    /// a later page, in a later item of a list or in a later element does not change the message,
+    /// so a chainless paragraph, or a chainless item of a list, that draws the character first
+    /// lists it without fonts tried. Under a claim that character is refused by the save, not
     /// reported.</para>
     /// </remarks>
     NotdefGlyph = 102,
@@ -305,14 +306,13 @@ public enum LayoutDiagnosticCode
     /// with the new layout, and this reports each second-level item that holds children, in one
     /// report for the list. The save looks one level below the second for it and no deeper, so it
     /// does not read a loop or a deep chain, and the list itself refuses nothing there. The checks
-    /// of anchors and links read every item as they always did, and a
-    /// <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> chain below the second level is
-    /// refused as that property states, with the setting on, in a twin too. A list laid out as
-    /// its twin reports it with the setting on too, and the message names why the document chose
-    /// that layout where it knows. It is reported only for a list the document draws from its first
-    /// item. Strict mode refuses it. A list laid out with every level does not report it: its items
-    /// are drawn, or the save is refused. <b>Do not pass</b> an item below the second level
-    /// without turning the setting on, because 3.0 draws every level.
+    /// of anchors and links read every item as they always did, and which items the save reads for
+    /// a <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> chain is on that property. A
+    /// list laid out as its twin reports it with the setting on too, and the message names why the
+    /// document chose that layout where it knows. It is reported only for a list the document
+    /// draws from its first item. Strict mode refuses it. A list laid out with every level does not
+    /// report it: its items are drawn, or the save is refused. <b>Do not pass</b> an item below the
+    /// second level without turning the setting on, because 3.0 draws every level.
     /// </remarks>
     NestedListLevelsNotDrawn = 209,
 
