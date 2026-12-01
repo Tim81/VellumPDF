@@ -31,6 +31,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
             StructType = HeadingStructType(heading.Level),
             ElementLanguage = heading.Language,
             RunOwner = "A heading",
+            AnchorOwner = heading,
         };
     }
 
@@ -95,6 +96,10 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         sink.Report(_heading, _occupied);
         if (_heading.Anchor is { } anchor)
             sink.ReportAnchor(_heading, anchor, _occupied);
+
+        // The runs' anchors are the inner paragraph's to report: it holds the lines, and a split
+        // heading wraps the piece that holds the first of them.
+        ((IPlacementSource)_inner).ReportPlacements(sink);
     }
 
     internal Heading Element => _heading;

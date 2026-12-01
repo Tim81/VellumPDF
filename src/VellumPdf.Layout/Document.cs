@@ -313,6 +313,11 @@ public sealed class Document : IDisposable
     /// warning that <see cref="StrictDiagnostics"/> saves; text extraction returns the value
     /// written. <b>Do not pass</b> U+FEFF, which is also a byte order mark, to such a
     /// document.</para>
+    /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
+    /// under a claim the save throws for a Standard 14 primary font, a character no font of the
+    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and a
+    /// private-use character under PDF/A-2a. See <see cref="TextStyle.FallbackFonts"/> for when each
+    /// is raised.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when
@@ -610,7 +615,9 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. When an anchor or a link below
     /// the second level of such a list is refused is on <see cref="ListItem.Anchor"/>.
     /// <see cref="LayoutContext.DrawNestedListLevels"/> says which lists those are, and how a
-    /// renderer of yours passes the value on and what a list renderer keeps.</para>
+    /// renderer of yours passes the value on and what a list renderer keeps. The refusals of a
+    /// <see cref="TextStyle.FallbackFonts"/> chain are not among these: that property says which
+    /// items the save reads for one.</para>
     /// <para>A document in which no second-level item holds children is unchanged by this setting,
     /// except that an item of the second level that was given a null child is refused, as one of
     /// the first level is, in a list laid out with the new layout.</para>
@@ -1392,7 +1399,7 @@ public sealed class Document : IDisposable
     /// <para><b>A page reference this renderer holds is refused after the layout.</b> The walk that
     /// finds the references does not see inside a renderer of yours, so the label of one it holds
     /// is never resolved and the save throws <see cref="InvalidOperationException"/> naming the
-    /// anchor, once the layout has run. A link it registers for a name no element holds, or under
+    /// anchor, once the layout has run. A link it registers for a name no element or run holds, or under
     /// PDF/UA-1, throws the same way, and in a document that holds a page reference a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many
@@ -1923,13 +1930,13 @@ public sealed class Document : IDisposable
     /// The document has already been written, or has no pages, or an element's input cannot be laid
     /// out, or <see cref="Encrypt"/> is combined with a PDF/A <see cref="Conformance"/>, or with
     /// PDF/UA-1 when the settings leave out <see cref="PdfPermissions.Extract"/>; see
-    /// <see cref="Conformance"/>. It is also raised when two elements hold the same <c>Anchor</c>
-    /// or a <see cref="PageBreak"/> holds a <see cref="PageBreak.PageLabel"/> with no element after
-    /// it, or a <see cref="PageLabelRange"/> band cannot be drawn in this document (a zoned band
-    /// whose logos do not fit, a Standard 14 font that draws text under a PDF/A or PDF/UA claim, a
-    /// URI link under PDF/UA-1), all before any layout, so the document stays saveable; and when an
-    /// anchor's element was
-    /// never drawn, after the layout, so the document cannot be saved again. It is also raised when
+    /// <see cref="Conformance"/>. It is also raised when two elements, or an element and a run,
+    /// hold the same <c>Anchor</c> or a <see cref="PageBreak"/> holds a
+    /// <see cref="PageBreak.PageLabel"/> with no element after it, or a <see cref="PageLabelRange"/>
+    /// band cannot be drawn in this document (a zoned band whose logos do not fit, a Standard 14
+    /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
+    /// any layout, so the document stays saveable; and when an anchor's element or line was never
+    /// drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
     /// whose save threw once its layout had started. For the element inputs, the boundary
@@ -1937,7 +1944,12 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an item
     /// whose <see cref="LayoutDiagnostic.Severity"/> is
     /// <see cref="LayoutDiagnosticSeverity.Error"/>, or dropped an error report past the channel's
-    /// limit; nothing is written and the document cannot be saved again.
+    /// limit; nothing is written and the document cannot be saved again. A style's
+    /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend, for a
+    /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
+    /// claim, for a character the chain cannot draw correctly: before any layout for
+    /// the text of an element, so the document stays saveable, and as it is drawn for a running
+    /// band or a page reference, after which it cannot be saved again.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Many unrelated conditions share this type, so <b>do not</b> switch on the parameter name to
@@ -1949,11 +1961,12 @@ public sealed class Document : IDisposable
     /// that refuses its own input reports a name of its own choosing, which is not always the
     /// property you set. A pie chart names the property; an image names a private field of its
     /// renderer (#481). Read the boundary documentation on the property instead, where each element
-    /// has it. The header or footer of the document whose height is negative or not a finite
-    /// number, while a <see cref="PageLabelRange"/> sets a band of that kind, is refused before any
-    /// layout and reports <c>header</c> or <c>footer</c>. A registered font with a value that makes a
-    /// font metric non-finite, such as a
-    /// <c>unitsPerEm</c> of 0, reports <c>value</c>; see <see cref="UseTrueTypeFont"/>. Text that
+    /// has it. A <see cref="TextStyle.FallbackFonts"/> entry that another document embedded reports
+    /// <c>FallbackFonts</c>, before any layout. The header or footer of the document whose height
+    /// is negative or not a finite number, while a <see cref="PageLabelRange"/> sets a band of that
+    /// kind, is refused before any layout and reports <c>header</c> or <c>footer</c>. A registered
+    /// font with a value that makes a font metric non-finite, such as a <c>unitsPerEm</c> of 0,
+    /// reports <c>value</c>; see <see cref="UseTrueTypeFont"/>. Text that
     /// holds an unpaired surrogate and is measured in an embedded font raises it too, and reports
     /// <c>s</c>.
     /// </exception>

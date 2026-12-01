@@ -323,6 +323,9 @@ public sealed class Cell
     /// pagination is.</summary>
     internal bool HoldsReferences => _firstReference is not null;
 
+    /// <summary>Whether a run of the cell holds an <see cref="TextRun.Anchor"/>.</summary>
+    internal bool HoldsRunAnchors { get; }
+
     /// <summary>
     /// What the layout wraps, measures and draws: the runs with each reference replaced by its
     /// label. For a cell with no reference, the runs as the constructor read them.
@@ -456,5 +459,6 @@ public sealed class Cell
         Content = TextRunList.Concat(copy);
         _runText = new CellRunText(copy);
         _firstReference = copy.Find(static r => r.IsReference);
+        HoldsRunAnchors = copy.Exists(static r => r.Anchor is not null);
     }
 }

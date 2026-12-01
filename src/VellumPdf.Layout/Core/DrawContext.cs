@@ -66,6 +66,10 @@ public sealed class DrawContext
     /// </exception>
     public bool Tagged => _document.Tagged;
 
+    /// <summary>The document a font handle must belong to, or null for a context built without
+    /// one.</summary>
+    internal object? OwningDocument => _document;
+
     /// <summary>Creates a draw context bound to the current page, its canvas, and the owning document.</summary>
     /// <remarks>
     /// Nothing is checked, and every argument is stored. A null <paramref name="page"/> leaves

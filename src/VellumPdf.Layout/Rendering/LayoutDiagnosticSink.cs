@@ -30,6 +30,33 @@ internal sealed class LayoutDiagnosticSink
 
     private ListWalkState? _listWalk;
 
+    // The styles with a fallback chain whose font-level checks the emitter has already made in
+    // this save, so each runs once per style instance.
+    private HashSet<Core.TextStyle>? _chainStylesChecked;
+
+    // The fallback fonts a character was looked up in, by the primary font's resource name ("" for
+    // a Standard 14 font) and the code point, so a report of the character names them. The first
+    // note for a pair stays; at most MaxItems pairs are kept.
+    private Dictionary<(string, int), string>? _fontsTried;
+
+    /// <summary>Notes the fallback fonts tried for a character the primary draws as a
+    /// substitute.</summary>
+    internal void NoteFontsTried(string primaryResource, int codePoint, string fallbackNames)
+    {
+        _fontsTried ??= [];
+        if (_fontsTried.Count < MaxItems) _fontsTried.TryAdd((primaryResource, codePoint), fallbackNames);
+    }
+
+    private string TriedSuffix(string primaryResource, int codePoint) =>
+        _fontsTried is not null && _fontsTried.TryGetValue((primaryResource, codePoint), out var names)
+            ? " or in its fallback fonts " + names
+            : string.Empty;
+
+    /// <summary>Notes that the emitter checked <paramref name="style"/>'s chain; false when it
+    /// already had.</summary>
+    internal bool NoteChainChecked(Core.TextStyle style) =>
+        (_chainStylesChecked ??= new HashSet<Core.TextStyle>(ReferenceEqualityComparer.Instance)).Add(style);
+
     /// <summary>
     /// The items the list walk has visited in this save. A list takes part only when it reports, so
     /// the order of the walk is the order in which lists are drawn.
@@ -154,12 +181,18 @@ internal sealed class LayoutDiagnosticSink
         for (; _syncedCount < warnings.Count; _syncedCount++)
         {
             if (!report) continue;
+            // The closure over the fonts-tried notes is made only when a chain left some, so a
+            // document without one keeps the allocation-free report.
             Report(
                 LayoutDiagnosticCode.UnencodableCharacter,
                 warnings[_syncedCount].CodePoint,
-                static codePoint => string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"U+{codePoint:X4} is not in WinAnsiEncoding and is written as '?' for each UTF-16 code unit."));
+                _fontsTried is null
+                    ? static codePoint => string.Create(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        $"U+{codePoint:X4} is not in WinAnsiEncoding and is written as '?' for each UTF-16 code unit.")
+                    : codePoint => string.Create(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        $"U+{codePoint:X4} is not in WinAnsiEncoding{TriedSuffix(string.Empty, (int)codePoint)} and is written as '?' for each UTF-16 code unit."));
         }
 
         SyncNotdefGlyphs(canvas);
@@ -186,7 +219,8 @@ internal sealed class LayoutDiagnosticSink
             Report(
                 LayoutDiagnosticCode.NotdefGlyph,
                 subject,
-                _ => NotdefMessage(entry),
+                _ => NotdefMessage(entry, entry.FontResourceName is { } r && entry.Character is { } c
+                    ? TriedSuffix(r, c.Value) : string.Empty),
                 increase,
                 perElement: false,
                 clause: ClauseFor(LayoutDiagnosticCode.NotdefGlyph, Conformance));
@@ -209,11 +243,11 @@ internal sealed class LayoutDiagnosticSink
         return ordinal;
     }
 
-    private static string NotdefMessage(NotdefGlyphWarning entry) =>
+    private static string NotdefMessage(NotdefGlyphWarning entry, string tried) =>
         entry.Character is { } rune
             ? string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"U+{rune.Value:X4} has no glyph in {entry.FontName} ({entry.FontResourceName}) and is drawn as glyph 0 (.notdef).")
+                $"U+{rune.Value:X4} has no glyph in {entry.FontName} ({entry.FontResourceName}){tried} and is drawn as glyph 0 (.notdef).")
             : string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"Glyph 0 (.notdef) was drawn in font {entry.FontResourceName ?? "(none selected)"} from glyph ids passed to PdfCanvas.ShowGlyphs, so the character is not known.");

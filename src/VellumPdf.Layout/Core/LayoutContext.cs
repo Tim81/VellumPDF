@@ -90,11 +90,13 @@ public sealed class LayoutContext
     /// Where in the list the fault sits does not change what is refused. With it false the list
     /// draws two levels, as it always did.</para>
     /// <para><b>A list laid out as it was before the fixes <see cref="Elements.ListElement"/> names
-    /// (its twin) draws two levels whatever this says, and refuses nothing below them.</b> That
-    /// is a list a renderer of yours lays out; a list that holds an entry no page holds, at any
-    /// level; a list whose layout with every level would take it past the continuation limit; and
-    /// every list of a document that holds a renderer of yours, an entry in a font it cannot draw,
-    /// or an element near the continuation limit. It looks one level below the second for items
+    /// (its twin) draws two levels whatever this says, and the list itself refuses nothing below
+    /// them.</b> The refusals of a <see cref="TextStyle.FallbackFonts"/> chain are not among
+    /// these: that property says which items the save reads for one. A twin is a list a renderer
+    /// of yours lays out; a list that holds an entry no page holds, at any level; a list whose
+    /// layout with every level would take it past the continuation limit; and every list of a
+    /// document that holds a renderer of yours, an entry in a font it cannot draw, or an element
+    /// near the continuation limit. It looks one level below the second for items
     /// that hold children and reports them once as
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, with this true or false; the
     /// message says which. So a renderer of yours that passes the value on changes the report, and

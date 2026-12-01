@@ -175,4 +175,15 @@ public static class Standard14Metrics
         foreach (var c in text) w += GetWidth(font, c);
         return w / 1000.0 * pointSize;
     }
+
+    /// <summary>
+    /// The width of a range of <paramref name="text"/> in thousandths of a point at 1 pt, summed
+    /// the way <see cref="MeasureString"/> sums it before it scales.
+    /// </summary>
+    internal static double MeasureUnits(Standard14 font, string text, int start, int length)
+    {
+        var w = 0.0;
+        for (var i = start; i < start + length; i++) w += GetWidth(font, text[i]);
+        return w;
+    }
 }
