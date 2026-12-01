@@ -136,8 +136,8 @@ namespace VellumPdf.Images;
 /// deeper than 38 bits</b> (the principle above), with <see cref="InvalidDataException"/>, in every document, and the
 /// depths of a file with a palette or a JPX <c>cmap</c> box are not read for that either. A <c>bpcc</c> box with
 /// more entries than the image has channels is not a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2, wants one entry
-/// per channel); its extra entries are not channels and are not judged as such, and the file is refused when one
-/// of them is deeper than 38 bits. This loader neither refuses nor reports the other findings. A
+/// per channel); its extra entries are not channels and are not judged as such, and a file whose depths are read
+/// is refused when one of them is deeper than 38 bits. This loader neither refuses nor reports the other findings. A
 /// <c>VellumPdf.Layout</c> save reports them under a PDF/A-2 claim as
 /// <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and strict mode refuses it. A document built on
 /// this loader and <c>VellumPdf.Kernel</c> alone has no such report. <b>Do not pass</b> such a file to a

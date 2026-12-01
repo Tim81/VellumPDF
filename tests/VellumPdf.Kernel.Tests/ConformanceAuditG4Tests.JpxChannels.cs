@@ -1125,6 +1125,16 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
+    public void Iso32000_2_7_4_9_ACdefBoxThatDescribesEveryChannelHasOneReadingAndItsColourChannelsAreJudgedForDepth()
+    {
+        // Every channel is named, so there is one reading, and its third colour channel is 49 bits deep.
+        var deep = Jp2File(JpxCodestream(16, 16, 3), 3, 16, [7, 7, 0x30], cdef: Channels(3));
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(deep));
+        Assert.Contains("a colour channel is 49 bits deep", e.Message);
+        Assert.DoesNotContain("valid under neither reading", e.Message);
+    }
+
+    [Fact]
     public void Iso19005_2_6_2_8_3_AnOpacityChannelOfMoreThanThirtyEightBitsIsNotReported()
     {
         // bpcc 8, 8, 8 and 49 bits, with a cdef box that makes the fourth an opacity channel: 6.2.8.3 covers colour
