@@ -523,4 +523,45 @@ public sealed class RunAnchorRegistrationTests
 
         Assert.Equal(new Dest(1, Top(0)), Dests(LinkSupport.Save(doc))["s"]);
     }
+
+    // A link to a name that only a renderer of yours draws is refused before any layout, as it is
+    // for an element anchor on main; the name is written only when nothing links to it.
+    [Fact]
+    public void ALinkToAnItemBelowTheSecondLevel_drawnByARendererOfYours_isRefusedBeforeTheLayout()
+    {
+        var deep = DeepItem(R(), out var top);
+        using var doc = NewPage(width: 220);
+        doc.Add(PageOf("s"));
+        doc.Add(new Banner(new ListRenderer(new ListElement().Add(deep))));
+        doc.Add(new PageBreak());
+        doc.Add(new ListElement().Add(top));
+
+        Assert.Throws<InvalidOperationException>(() => LinkSupport.Save(doc));
+
+        // Nothing was laid out, so the document saves once the link is gone.
+        using var without = NewPage(width: 220);
+        var deep2 = DeepItem(R(), out var top2);
+        without.Add(new Banner(new ListRenderer(new ListElement().Add(deep2))));
+        without.Add(new PageBreak());
+        without.Add(new ListElement().Add(top2));
+        Assert.Equal(new Dest(1, Top(0)), Dests(LinkSupport.Save(without))["s"]);
+    }
+
+    // A cell the document holds is registered whether or not its row span pushes it, so a link to it
+    // resolves when a renderer of yours draws it; only an item below the second level is refused.
+    [Fact]
+    public void ALinkToACellPushedPastTheLastColumn_drawnByARendererOfYours_resolvesToThatLine()
+    {
+        var cell = CellOf(R());
+        using var doc = NewPage(width: 220);
+        doc.Add(PageOf("s"));
+        doc.Add(new Banner(new TableRenderer(TableOf(cell))));
+        doc.Add(new PageBreak());
+        var pushed = new TableElement { DefaultCellStyle = C }.SetColumnWidths(150);
+        pushed.AddRow().AddCell(new Cell("tall") { RowSpan = 2 });
+        pushed.AddRow().AddCell(cell);
+        doc.Add(pushed);
+
+        AssertRegistered(LinkSupport.Save(doc), "s", new Dest(1, Top(0)));
+    }
 }

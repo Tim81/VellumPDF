@@ -158,8 +158,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// accepted.</para>
     /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in
     /// an element that a renderer of yours draws, whatever the element. Today the name is ignored
-    /// and a link to it is refused as naming no element or run; 3.0 will refuse the anchor
-    /// itself.</para>
+    /// and a link to it is refused as naming no element or run, and a link to a run in an item below
+    /// the second level that the document holds and a renderer of yours draws is refused as well,
+    /// though the document without the link writes the name. 3.0 will refuse the anchor itself.</para>
     /// <para>The destination's top has the range <see cref="Paragraph.Anchor"/> states, and a
     /// value outside it is raised from the save as <see cref="ArgumentOutOfRangeException"/>
     /// naming <c>top</c>.</para>
