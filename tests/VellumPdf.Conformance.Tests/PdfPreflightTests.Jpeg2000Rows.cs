@@ -23,7 +23,9 @@ public sealed partial class PdfPreflightTests
         return Jp2Box("ihdr", [.. payload]);
     }
 
-    /// <summary>A File Type box of the given brand and compatibility codes (four characters each).</summary>
+    /// <summary>
+    /// A File Type box of a brand and compatibility codes (four characters each).
+    /// </summary>
     private static byte[] Jp2Ftyp(string brand, params string[] compatible)
     {
         var payload = new List<byte>();
@@ -45,7 +47,9 @@ public sealed partial class PdfPreflightTests
         return Jp2Box("colr", [.. payload]);
     }
 
-    /// <summary>A bpcc box of raw bytes, each depth minus one with the sign in the top bit.</summary>
+    /// <summary>
+    /// A bpcc box of raw bytes, each depth minus one with the sign in the top bit.
+    /// </summary>
     private static byte[] Jp2BpccRaw(params int[] ssiz) => Jp2Box("bpcc", [.. ssiz.Select(s => (byte)s)]);
 
     /// <summary>
@@ -84,7 +88,9 @@ public sealed partial class PdfPreflightTests
     private static byte[] Jp2Top(int nc, params byte[][] topLevel)
         => Jp2Of(Math.Min(nc, 16), [Jp2Ihdr(nc, 7), Jp2Srgb()], topLevel);
 
-    /// <summary>A pclr box of raw field values: NE, one B byte per column, then the value bytes.</summary>
+    /// <summary>
+    /// A pclr box of raw field values: NE, one B byte per column, then the value bytes.
+    /// </summary>
     private static byte[] Jp2PclrRaw(int entries, byte[] columns, int valueBytes)
     {
         var payload = new List<byte>();
@@ -98,9 +104,11 @@ public sealed partial class PdfPreflightTests
     private static byte[] Jp2PclrOf(int entries, params int[] depths)
         => Jp2PclrRaw(entries, [.. depths.Select(d => (byte)(d - 1))], entries * depths.Sum(d => (d + 7) / 8));
 
-    // A second colr box, of METH 4 and APPROX 1, which only test 3 reports. Files that carry it show that a box left unread
-    // does not stop the other tests: the rule's catch-all would otherwise hide a throw as "nothing".
-    private static readonly byte[] _meth4 = Jp2Box("colr", [4, 0, 1]);
+    // A second colr box, of METH 4 and APPROX 1 (one byte of METHDAT, which M.11.7.2 asks for),
+    // that
+    // only test 3 reports. Files that carry it show that a box left unread does not stop the other
+    // tests: the rule's catch-all would otherwise hide a throw as "nothing".
+    private static readonly byte[] _meth4 = Jp2Box("colr", [4, 0, 1, 0]);
 
     private static byte[] Jp2Cdefs(params (int Cn, int Typ, int Asoc)[] entries) => Jp2Box("cdef", Jp2Cdef(entries));
 
@@ -159,7 +167,8 @@ public sealed partial class PdfPreflightTests
     [InlineData(0x87, false)]   // 8 bits, signed
     public void Jpeg2000_RowI4_ABpcOutsideTableI6_IsReadAndReportedByTest5(int bpc, bool outsideRange)
     {
-        // Two components: two colour channels (test 1) whenever the box is read. A depth outside 1 to
+        // Two components: two colour channels (test 1) whenever the box is read. A depth outside 1
+        // to
         // 38 is test 5's own finding, which refusing the box would hide.
         var file = Jp2Of(2, [Jp2Ihdr(2, bpc), Jp2Srgb()]);
         AssertRead(file, outsideRange ? [Jp2Rule1, Jp2Rule5] : [Jp2Rule1]);
@@ -170,7 +179,8 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1, Jp2Rule5);
 
-        // No bpcc, or one too short: the depths are unknown, so test 5 has nothing to compare, and the
+        // No bpcc, or one too short: the depths are unknown, so test 5 has nothing to compare, and
+        // the
         // two colour channels are still counted.
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2Srgb()]), Jp2Rule1);
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7), Jp2Srgb()]), Jp2Rule1);
@@ -179,11 +189,14 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowI5_AJpchIhdrWithBpc255TakesItsBpccFromTheJpchNotFromTheJp2h()
     {
-        // jp2h: depths 8 and 4. The jpch's ihdr says 255 and the jpch holds no bpcc box: M.11.5.1 puts
+        // jp2h: depths 8 and 4. The jpch's ihdr says 255 and the jpch holds no bpcc box: M.11.5.1
+        // puts
         // the box in the superbox of the ihdr it explains, so the jp2h's is not borrowed.
         var jp2h = new[] { Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3), Jp2Srgb() };
         AssertRead(Jp2Of(2, jp2h, [Jp2Box("jpch", Jp2Ihdr(2, 0xFF))]), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, [Jp2Box("jpch", [.. Jp2Ihdr(2, 0xFF), .. Jp2BpccRaw(7, 3)])]), Jp2Rule1, Jp2Rule5);
+        AssertRead(
+            Jp2Of(2, jp2h, [Jp2Box("jpch", [.. Jp2Ihdr(2, 0xFF), .. Jp2BpccRaw(7, 3)])]),
+            Jp2Rule1, Jp2Rule5);
     }
 
     [Fact]
@@ -191,7 +204,8 @@ public sealed partial class PdfPreflightTests
     {
         // The codestream has three components and the ihdr says two: two colour channels.
         AssertRead(Jp2Of(3, [Jp2Ihdr(2, 7), Jp2Srgb()]), Jp2Rule1);
-        // The codestream's components are 8 bits and the ihdr says 4: the depths are the ihdr's, all
+        // The codestream's components are 8 bits and the ihdr says 4: the depths are the ihdr's,
+        // all
         // the same, so nothing to report beyond the count.
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 3), Jp2Srgb()]), Jp2Rule1);
     }
@@ -229,39 +243,6 @@ public sealed partial class PdfPreflightTests
         AssertRead(Jp2Of(2, [Jp2Box("ihdr", [.. payload]), Jp2Srgb()]), Jp2Rule1);
     }
 
-    // ── ftyp (I.5.2, M.6.1.3, M.8): the rule does not read the File Type box ──────────────────────
-
-    [Fact]
-    public void Jpeg2000_RowF1_NoFileTypeBoxTwoOrOneAfterTheJp2h_ChangeNothing()
-    {
-        var jp2h = new[] { Jp2Ihdr(2, 7), Jp2Srgb() };
-        AssertRead(Jp2Of(2, jp2h), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, fileType: []), Jp2Rule1);
-        AssertRead(
-            Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jp2 ", "jp2 "), Jp2Ftyp("jpx ", "jpx ")]), Jp2Rule1);
-        AssertRead(
-            Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jpx ", "jpx "), Jp2Ftyp("jp2 ", "jp2 ")]), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, [Jp2Ftyp("jp2 ", "jp2 ")], fileType: []), Jp2Rule1);
-    }
-
-    [Fact]
-    public void Jpeg2000_RowF2_AJp2FilesCompatibilityListWithoutJp2_ChangesNothing()
-    {
-        var jp2h = new[] { Jp2Ihdr(2, 7), Jp2Srgb() };
-        AssertRead(Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jp2 ")]), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jp2 ", "jpx ")]), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, fileType: [Jp2Box("ftyp", [(byte)'j', (byte)'p'])]), Jp2Rule1);
-    }
-
-    [Fact]
-    public void Jpeg2000_RowF3_AJpxFilesCompatibilityListWithoutJpx_ChangesNothing()
-    {
-        var jp2h = new[] { Jp2Ihdr(2, 7), Jp2Srgb() };
-        AssertRead(Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jpx ", "jp2 ")]), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jpx ")]), Jp2Rule1);
-        AssertRead(Jp2Of(2, jp2h, fileType: [Jp2Ftyp("jpx ", "jpxb")]), Jp2Rule1);
-    }
-
     // ── bpcc (I.5.3.2, M.11.5.2) ──────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -278,8 +259,10 @@ public sealed partial class PdfPreflightTests
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1, Jp2Rule5);
 
         // Two: the depths are unknown, and the 8 and 4 bits of the first are not read.
-        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1);
-        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 7), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1);
+        AssertRead(
+            Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1);
+        AssertRead(
+            Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 7), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1);
     }
 
     [Fact]
@@ -301,12 +284,32 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowB4_BpccHoldsOneByteForEachComponent()
     {
+        // Each box here sits beside a BPC of 255; with another BPC the box is not read (row B3).
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3), Jp2Srgb()]), Jp2Rule1, Jp2Rule5);
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7), Jp2Srgb()]), Jp2Rule1);
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(), Jp2Srgb()]), Jp2Rule1);
 
         // One byte too many: the first two would be 8 and 4 bits, so only the row can refuse it.
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, 3, 3), Jp2Srgb()]), Jp2Rule1);
+
+        // One byte too few for three components: a reader that repeated the last entry would take
+        // 8, 16 and 16 bits and report test 5, so only a refusal gives nothing.
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 0xFF), Jp2BpccRaw(7, 15), Jp2Srgb()]));
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 0xFF), Jp2BpccRaw(7, 7, 3), Jp2Srgb()]), Jp2Rule5);
+    }
+
+    [Fact]
+    public void Jpeg2000_RowB4_AJpchBpccOfAnotherLength_IsRefusedToo()
+    {
+        // The jp2h says 8 bits; the jpch's own ihdr says 255 and its bpcc holds 8, 8 and 4 bits
+        // when it has NC (3) bytes, which is test 5. Two bytes or four give no depth.
+        var jp2h = new[] { Jp2Ihdr(3, 7), Jp2Srgb() };
+        AssertRead(
+            Jp2Of(3, jp2h, [Jp2Box("jpch", [.. Jp2Ihdr(3, 0xFF), .. Jp2BpccRaw(7, 7, 3)])]),
+            Jp2Rule5);
+        AssertRead(Jp2Of(3, jp2h, [Jp2Box("jpch", [.. Jp2Ihdr(3, 0xFF), .. Jp2BpccRaw(7, 7)])]));
+        AssertRead(
+            Jp2Of(3, jp2h, [Jp2Box("jpch", [.. Jp2Ihdr(3, 0xFF), .. Jp2BpccRaw(7, 7, 3, 3)])]));
     }
 
     [Fact]
@@ -320,7 +323,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowB6_ABpccOfAJpxCodestreamWithATransformation_IsReadAsWritten()
     {
-        // jpch: depths 4 and 8, as after an inverse transformation; the codestream's own are 8 and 8.
+        // jpch: depths 4 and 8, as after an inverse transformation; the codestream's own are 8 and
+        // 8.
         var jpch = Jp2Box("jpch", [.. Jp2Ihdr(2, 0xFF), .. Jp2BpccRaw(3, 7)]);
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb()], [jpch]), Jp2Rule1, Jp2Rule5);
     }
@@ -333,42 +337,48 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_RowB7_ABpccEntryOutsideTableI8_IsReadAndReportedByTest5(int entry, bool outside)
     {
         // The other entry is 8 bits, so test 5 reports either way; the finding says which half.
-        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, entry), Jp2Srgb()]), Jp2Rule1, Jp2Rule5);
+        AssertRead(
+            Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(7, entry), Jp2Srgb()]), Jp2Rule1, Jp2Rule5);
         var uniform = Jp2Of(2, [Jp2Ihdr(2, 0xFF), Jp2BpccRaw(entry, entry), Jp2Srgb()]);
         AssertRead(uniform, outside ? [Jp2Rule1, Jp2Rule5] : [Jp2Rule1]);
     }
 
-    // ── colr (I.5.3.3, M.11.7.2) ──────────────────────────────────────────────────────────────────
+    // ── colr, as tests 2 to 4 read it (the table has no rows for it) ─────────────────────────────
 
     private static byte[] Jp2OfColr(params byte[][] colr) => Jp2Of(2, [Jp2Ihdr(2, 7), .. colr]);
 
     [Fact]
-    public void Jpeg2000_RowK1_AColrOfFewerThanThreeBytes_IsNotCounted()
+    public void Jpeg2000_Colr_AColrWithNoMethdat_IsNotCounted()
     {
-        // _meth4 has APPROX 1. A second box with APPROX 1 breaks test 2; the same box cut to two
-        // bytes has no APPROX, so it is not a colour specification the tests count.
-        AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(1, 1, 0, 0, 0, 16)), Jp2Rule1, Jp2Rule2);
+        // _meth4 has APPROX 1. A second box with APPROX 1 breaks test 2; the same box cut to 3, 2
+        // or no bytes has no METHDAT (M.11.7.2: its length may not be 0), so tests 2 to 4 do not
+        // count it. A box of METH 9 and APPROX 1 is a second APPROX 1 when it has one METHDAT byte.
+        AssertRead(
+            Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(1, 1, 0, 0, 0, 16)), Jp2Rule1, Jp2Rule2);
+        AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(9, 1, 0)), Jp2Rule1, Jp2Rule2);
+        AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(9, 1)), Jp2Rule1);
         AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Box("colr", [1, 0])), Jp2Rule1);
         AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Box("colr", [])), Jp2Rule1);
     }
 
     [Fact]
-    public void Jpeg2000_RowK2_AMethOutsideTableM22_IsCountedAndJudgedByTest3()
+    public void Jpeg2000_Colr_AMethOutsideTableM22_IsCountedAndJudgedByTest3()
     {
         // METH 9 with APPROX 1 and _meth4's APPROX 1: two of them, so test 2 counts the METH 9 box.
-        AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(9, 1)), Jp2Rule1, Jp2Rule2);
+        AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(9, 1, 0)), Jp2Rule1, Jp2Rule2);
     }
 
     [Fact]
-    public void Jpeg2000_RowK3_AnApproxOtherThanOne_IsNotCountedAsOne()
+    public void Jpeg2000_Colr_AnApproxOtherThanOne_IsNotCountedAsOne()
     {
         // With _meth4 these have one APPROX of 1; a value of 0 or 5 is not a second one.
         AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(1, 5, 0, 0, 0, 16)), Jp2Rule1);
-        AssertRead(Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(1, 1, 0, 0, 0, 16)), Jp2Rule1, Jp2Rule2);
+        AssertRead(
+            Jp2OfColr(Jp2Colr(1, 0, 0, 0, 0, 16), Jp2Colr(1, 1, 0, 0, 0, 16)), Jp2Rule1, Jp2Rule2);
     }
 
     [Fact]
-    public void Jpeg2000_RowK4_TheEnumeratedColourSpaceIsTheFourBytesAfterApproxOfAMeth1Box()
+    public void Jpeg2000_Colr_TheEnumeratedColourSpaceIsTheFourBytesAfterApproxOfAMeth1Box()
     {
         AssertRead(Jp2OfColr(Jp2Colr(1, 2, 0, 0, 0, 19)), Jp2Rule1, Jp2Rule4);
 
@@ -381,13 +391,14 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
-    public void Jpeg2000_RowK5_AnEnumeratedColourSpaceOtherThan161718_IsReadAndOnly19IsReported()
+    public void Jpeg2000_Colr_AnEnumeratedColourSpaceOtherThan161718_IsReadAndOnly19IsReported()
     {
         AssertRead(Jp2OfColr(Jp2Colr(1, 2, 0, 0, 0, 20)), Jp2Rule1);
         AssertRead(Jp2OfColr(Jp2Colr(1, 2, 0, 0, 0, 17)), Jp2Rule1);
 
         // Every box is read, not only the first: the CIEJab box comes second.
-        AssertRead(Jp2OfColr(Jp2Colr(1, 2, 0, 0, 0, 17), Jp2Colr(1, 3, 0, 0, 0, 19)), Jp2Rule1, Jp2Rule4);
+        AssertRead(
+            Jp2OfColr(Jp2Colr(1, 2, 0, 0, 0, 17), Jp2Colr(1, 3, 0, 0, 0, 19)), Jp2Rule1, Jp2Rule4);
     }
 
     // ── pclr (I.5.3.4) ────────────────────────────────────────────────────────────────────────────
@@ -404,7 +415,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowP1_AJpchHoldingTwoPclrBoxes_ReadsTheFirst()
     {
-        // jp2h has one component and no palette. The first jpch pclr has two columns, the second three.
+        // jp2h has one component and no palette. The first jpch pclr has two columns, the second
+        // three.
         var jpch = Jp2Box("jpch", [.. Jp2PclrOf(2, 8, 8), .. Jp2PclrOf(2, 8, 8, 8), .. _twoColumns]);
         AssertRead(Jp2Top(1, jpch), Jp2Rule1);
 
@@ -446,7 +458,8 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_RowP4_NpcIsOneTo255AndEveryColumnHasItsByte()
     {
         // NPC 0 with a mapping that uses no column: only the row can refuse it.
-        AssertRead(Jp2With(2, Jp2PclrRaw(1, [], 0), Jp2Cmap((0, 0, 0), (1, 0, 0)), _meth4), Jp2Rule3);
+        AssertRead(
+            Jp2With(2, Jp2PclrRaw(1, [], 0), Jp2Cmap((0, 0, 0), (1, 0, 0)), _meth4), Jp2Rule3);
         AssertRead(
             Jp2With(1, Jp2Box("pclr", [0x00, 0x01, 0x03, 0x07, 0x07]), _twoColumns, _meth4), Jp2Rule3); // NPC 3, two B bytes
         AssertRead(Jp2With(1, Jp2PclrOf(1, [.. Enumerable.Repeat(8, 255)]), _twoColumns), Jp2Rule1);
@@ -565,14 +578,19 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2With(2, Jp2Cdefs((0, 0, 1), (1, 0, 2))), Jp2Rule1);
         AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(0))));
-        AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(3, (0, 0, 1), (1, 0, 2))), _meth4), Jp2Rule3);
+        AssertRead(
+            Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(3, (0, 0, 1), (1, 0, 2))), _meth4),
+            Jp2Rule3);
         AssertRead(Jp2With(2, Jp2Box("cdef", Jp2CdefDeclaring(1, (0, 0, 1), (1, 0, 2)))));
         AssertRead(Jp2With(2, Jp2Box("cdef", [0x00])));
 
         // With no channel at all (an empty mapping box) no description is missing, so only N = 0
         // keeps the box from being read as a list of zero colour channels.
-        AssertRead(Jp2With(1, Jp2PclrOf(2, 8, 8), Jp2Box("cmap", []), Jp2Box("cdef", Jp2CdefDeclaring(0))));
-        AssertRead(Jp2With(1, Jp2PclrOf(2, 8, 8), Jp2Box("cmap", []), Jp2Box("cdef", Jp2CdefDeclaring(1, (0, 0, 1)))),
+        AssertRead(
+            Jp2With(1, Jp2PclrOf(2, 8, 8), Jp2Box("cmap", []), Jp2Box("cdef", Jp2CdefDeclaring(0))));
+        AssertRead(
+            Jp2With(
+                1, Jp2PclrOf(2, 8, 8), Jp2Box("cmap", []), Jp2Box("cdef", Jp2CdefDeclaring(1, (0, 0, 1)))),
             Jp2Rule1);
     }
 
@@ -583,7 +601,8 @@ public sealed partial class PdfPreflightTests
     [InlineData(65534, false)]
     public void Jpeg2000_RowD3_ATypeInTheReservedRangeIsNotRead(int type, bool read)
     {
-        // Channels 0 and 1 are colour, channel 2 has the type: two colour channels when the box is read.
+        // Channels 0 and 1 are colour, channel 2 has the type: two colour channels when the box is
+        // read.
         var file = Jp2With(3, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, type, 0)));
         if (read)
             AssertRead(file, Jp2Rule1);
@@ -603,7 +622,9 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_RowD4_TheUnspecifiedPairMayRepeat_AndOneChannelMayRepeatAPair()
     {
         // 65535 / 65535 on two channels: two colour channels remain.
-        AssertRead(Jp2With(4, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 65535, 65535), (3, 65535, 65535))), Jp2Rule1);
+        AssertRead(
+            Jp2With(4, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 65535, 65535), (3, 65535, 65535))),
+            Jp2Rule1);
         // The same channel listed twice with one pair is one channel with that pair.
         AssertRead(Jp2With(2, Jp2Cdefs((0, 0, 1), (0, 0, 1), (1, 0, 2))), Jp2Rule1);
     }
@@ -660,7 +681,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_ADescriptionOfAChannelThatDoesNotExist_DescribesNothing()
     {
-        // Channel 7 is not a channel: ignored, not a reason to distrust the box (and not read by D3).
+        // Channel 7 is not a channel: ignored, not a reason to distrust the box (and not read by
+        // D3).
         AssertRead(Jp2With(2, Jp2Cdefs((0, 0, 1), (1, 0, 2), (7, 0, 3))), Jp2Rule1);
         AssertRead(Jp2With(2, Jp2Cdefs((0, 0, 1), (1, 0, 2), (7, 5, 3))), Jp2Rule1);
     }
@@ -700,7 +722,8 @@ public sealed partial class PdfPreflightTests
     {
         AssertRead(Jp2Top(3, Jp2Layer(Jp2Opct(1))), Jp2Rule1);
         AssertRead(Jp2Top(3, Jp2Layer(Jp2Opct(3))));
-        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Box("opct", []))]), Jp2Rule3);
+        AssertRead(
+            Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), _meth4], [Jp2Layer(Jp2Box("opct", []))]), Jp2Rule3);
     }
 
     [Fact]
@@ -847,13 +870,14 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_APaletteColumnsSignBitIsNotPartOfItsDepthOrItsWidth()
     {
-        // B bytes 0x07 and 0x87: two 8-bit columns, the second signed. Read as a depth, 0x87 would be
+        // B bytes 0x07 and 0x87: two 8-bit columns, the second signed. Read as a depth, 0x87 would
+        // be
         // 136 bits (a finding of test 5) and four bytes of values would not fill two entries (P5).
         var file = Jp2With(1, Jp2PclrRaw(2, [0x07, 0x87], 4), Jp2Cmap((0, 1, 0), (0, 1, 1)));
         AssertRead(file, Jp2Rule1);
     }
 
-    // ── D3 to D6 are asked of every file, whatever its File Type box lists ────────────────────────
+    // ── D3 to D6 are asked of every file, whatever its File Type box lists ───────────────────────
 
     [Fact]
     public void Jpeg2000_RowsD3ToD6_AreAskedWhateverTheFileTypeBoxLists()
@@ -881,8 +905,8 @@ public sealed partial class PdfPreflightTests
             AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb(), reserved], fileType: shape));
             AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), repeated], fileType: shape));
             AssertRead(Jp2Of(4, [Jp2Ihdr(4, 7), Jp2Srgb(), twoOpacity], fileType: shape));
-            AssertRead(
-                Jp2Of(3, [Jp2Ihdr(3, 0xFF), Jp2BpccRaw(7, 7, 0x87), Jp2Srgb(), signedOpacity], fileType: shape));
+            var signed = new[] { Jp2Ihdr(3, 0xFF), Jp2BpccRaw(7, 7, 0x87), Jp2Srgb(), signedOpacity };
+            AssertRead(Jp2Of(3, signed, fileType: shape));
         }
     }
 
@@ -891,10 +915,12 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowD5_ANonColourAssociationIsNotColourOne_AndOneChannelWithBothTypesIsBoth()
     {
-        // Association 0 (the whole image) is not a colour: two channels of opacity and premultiplied
+        // Association 0 (the whole image) is not a colour: two channels of opacity and
+        // premultiplied
         // opacity for it are read, and two colour channels remain.
         AssertRead(Jp2With(4, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 1, 0), (3, 2, 0))), Jp2Rule1);
-        // One channel described as opacity and as premultiplied opacity for the same colour has both.
+        // One channel described as opacity and as premultiplied opacity for the same colour has
+        // both.
         AssertRead(Jp2With(3, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 1, 1), (2, 2, 1))));
         // The same channel described as opacity twice for one colour has one type.
         AssertRead(Jp2With(3, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 1, 1), (2, 1, 1))), Jp2Rule1);
@@ -907,16 +933,22 @@ public sealed partial class PdfPreflightTests
         var cdef = Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 1, 0));
 
         // Unsigned index component, one signed column (the opacity channel's): refused.
-        AssertRead(Jp2Of(1, [Jp2Ihdr(1, 7), Jp2Srgb(), Jp2PclrRaw(1, [7, 7, 0x87], 3), cmap, cdef]));
+        AssertRead(
+            Jp2Of(1, [Jp2Ihdr(1, 7), Jp2Srgb(), Jp2PclrRaw(1, [7, 7, 0x87], 3), cmap, cdef]));
         // Unsigned columns: read, whatever the sign of the index component.
-        AssertRead(Jp2Of(1, [Jp2Ihdr(1, 7), Jp2Srgb(), Jp2PclrRaw(1, [7, 7, 7], 3), cmap, cdef]), Jp2Rule1);
-        AssertRead(Jp2Of(1, [Jp2Ihdr(1, 0x87), Jp2Srgb(), Jp2PclrRaw(1, [7, 7, 7], 3), cmap, cdef]), Jp2Rule1);
+        AssertRead(
+            Jp2Of(1, [Jp2Ihdr(1, 7), Jp2Srgb(), Jp2PclrRaw(1, [7, 7, 7], 3), cmap, cdef]),
+            Jp2Rule1);
+        AssertRead(
+            Jp2Of(1, [Jp2Ihdr(1, 0x87), Jp2Srgb(), Jp2PclrRaw(1, [7, 7, 7], 3), cmap, cdef]),
+            Jp2Rule1);
     }
 
     [Fact]
     public void Jpeg2000_RowD8_ACdefThatLacksAColourTheSpecificationRequires_IsReadAsWritten()
     {
-        // sRGB requires three colours; the box marks two as colour and one as opacity. It still says
+        // sRGB requires three colours; the box marks two as colour and one as opacity. It still
+        // says
         // which channels are colour, and there are two.
         AssertRead(Jp2With(3, Jp2Cdefs((0, 0, 1), (1, 0, 2), (2, 1, 0))), Jp2Rule1);
     }

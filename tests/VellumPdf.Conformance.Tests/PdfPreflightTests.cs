@@ -6460,6 +6460,8 @@ public sealed partial class PdfPreflightTests
                 var colr = new List<byte> { meth, 0x00, approx }; // METH, PREC, APPROX
                 if (meth == 1 && enumCs.HasValue)
                     Jp2Append32(colr, (uint)enumCs.Value);
+                else
+                    colr.Add(0x00); // one byte of METHDAT: 15444-2 M.11.7.2 does not allow none
                 colrContent.AddRange(Jp2MakeBox(0x636F6C72u, [.. colr]));
             }
         }

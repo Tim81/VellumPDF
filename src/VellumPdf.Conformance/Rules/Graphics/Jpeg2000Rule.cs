@@ -24,46 +24,34 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// entries of the mapping box, a palette channel having the depth of its palette column.
 /// </para>
 /// <para>
-/// <strong>Which boxes are trusted.</strong> The table below lists each requirement the
-/// clauses put on the File Type box (<c>ftyp</c>), <c>ihdr</c>, <c>bpcc</c>, <c>colr</c>,
-/// <c>pclr</c>, <c>cmap</c>, <c>cdef</c>, <c>opct</c> and <c>creg</c>, where it applies, and
-/// what failing it does. Of a <c>colr</c> box it covers the layout and the three fields the
-/// tests read (METH, APPROX and the enumerated colour space); the precedence field and the
-/// profile or vendor data are not read and have no row. It has no row for the superboxes
-/// <c>jp2h</c>, <c>jpch</c> and <c>jplh</c> themselves (how many there are, where in the file)
-/// or for the signature and codestream boxes. ISO/IEC 15444-1 I.5.2 and I.5.3.1 to I.5.3.6
-/// were read on NEN Connect and are a paraphrase; ISO/IEC 15444-2 M.6.1.3, M.8, M.11.5.1,
-/// M.11.5.2, M.11.6, M.11.7, M.11.7.2 and M.11.7.5 to M.11.7.7 are held. An effect of
+/// <strong>Which boxes are trusted.</strong> The table below covers seven boxes, the ones whose
+/// contents decide which channels the rule counts and how deep they are: <c>ihdr</c>,
+/// <c>bpcc</c>, <c>pclr</c>, <c>cmap</c>, <c>cdef</c>, <c>opct</c> and <c>creg</c>. For each it
+/// lists the requirements the clauses its rows cite put on the box, where the requirement
+/// applies, and what failing it does. It has no row for any other box: the <c>colr</c> box is
+/// described after the table, the superboxes <c>jp2h</c>, <c>jpch</c> and <c>jplh</c>
+/// themselves (how many there are, where in the file), the signature box and the codestream
+/// boxes have none, and the rule does not read the File Type box. ISO/IEC 15444-1 I.5.3.1 to
+/// I.5.3.2 and I.5.3.4 to I.5.3.6 were read on NEN Connect and are a paraphrase; ISO/IEC 15444-2
+/// M.11.5.1, M.11.5.2, M.11.6, M.11.7 and M.11.7.5 to M.11.7.7 are held. An effect of
 /// "untrusted" means the box is not read when the row fails, and a box the rule would read is
 /// left unread for no other reason. An unread <c>ihdr</c> leaves the component count and
-/// depths unknown, so tests 1 and 5 report nothing; an unread <c>pclr</c>, <c>cmap</c> or
-/// <c>creg</c> leaves the channels unnumbered; an unread <c>cdef</c> or <c>opct</c> leaves
-/// the colour channels unknown, so test 1 and the uniformity half of test 5 report nothing,
-/// while the range half of test 5 still checks every component depth and every numbered
-/// channel depth. An effect of "none" means the requirement is listed, the box is read as
-/// written, and the row gives the reason. A failing row stops only the reading that needs its
-/// box, so an unread <c>ihdr</c>, <c>pclr</c>, <c>cmap</c> or <c>creg</c> also leaves the
-/// <c>cdef</c> and <c>opct</c> rows unasked, and tests 2 to 4 still run. Each row has a
-/// test in <c>PdfPreflightTests.Jpeg2000Rows.cs</c>. In the table jp2h is the JP2 Header box,
-/// jpch a Codestream Header box and jplh a Compositing Layer Header box. Read, with no row: a
+/// depths unknown, so tests 1 and 5 report nothing. "Component depths unknown" means a
+/// <c>bpcc</c> box the file needs is unread: test 1 still counts the colour channels, and test 5
+/// reports nothing for a file that has a channel taken straight from a component, since it has
+/// no depth to check. An unread <c>pclr</c>, <c>cmap</c> or <c>creg</c> leaves the channels
+/// unnumbered; an unread <c>cdef</c> or <c>opct</c> leaves the colour channels unknown, so test
+/// 1 and the uniformity half of test 5 report nothing, while the range half of test 5 still
+/// checks every component depth and every numbered channel depth. An unread <c>ihdr</c>,
+/// <c>pclr</c>, <c>cmap</c> or <c>creg</c> also leaves the <c>cdef</c> and <c>opct</c> rows
+/// unasked. An effect of "none" means the requirement is listed, the box is read as written,
+/// and the row gives the reason. Each row has a test in
+/// <c>PdfPreflightTests.Jpeg2000Rows.cs</c>. In the table jp2h is the JP2 Header box, jpch a
+/// Codestream Header box and jplh a Compositing Layer Header box. Read, with no row: a
 /// <c>cmap</c> of no entries (no channels) and a <c>cdef</c> description naming a channel the
 /// file does not have.
 /// </para>
 /// <list type="bullet">
-/// <item><description><strong>ftyp (ISO/IEC 15444-1 I.5.2; 15444-2 M.6.1.3 and
-/// M.8)</strong></description></item>
-/// <item><description><c>F1</c>: a file has one and only one File Type box, straight after the
-/// signature box (I.5.2); a file that starts with a signature box holds one (M.6.1.3). Applies
-/// to a JP2 file; for a JPX file the held text gives no count and no position. Effect: none. The
-/// box says which readers can read the file and gives no channel and no depth, so the rule does
-/// not read it, and a file with none, with two, or with one after the <c>jp2h</c> is read like
-/// any other.</description></item>
-/// <item><description><c>F2</c>: a file that conforms to 15444-1 lists at least one compatibility
-/// code, and "jp2 " is one of them (I.5.2). Applies to a JP2 file. Effect: none, as
-/// F1.</description></item>
-/// <item><description><c>F3</c>: a file completely defined by 15444-2 has "jpx " as its brand, and
-/// a file that conforms to it lists at least one compatibility code, "jpx " among them (M.8).
-/// Applies to a JPX file. Effect: none, as F1.</description></item>
 /// <item><description><strong>ihdr (ISO/IEC 15444-1 I.5.3.1)</strong></description></item>
 /// <item><description><c>I1</c>: <c>ihdr</c> is the first box of its header (I.5.3.1).
 /// Applies to <c>jp2h</c>; not asked of a <c>jpch</c>, whose contents open with a label box
@@ -101,14 +89,16 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// Effect: none. The rule finds the box by its type.</description></item>
 /// <item><description><c>B2</c>: at most one <c>bpcc</c> (I.5.3.2). Applies to <c>jp2h</c> only;
 /// M.11.5.2 gives a <c>jpch</c> the structure of the box and no count, so a <c>jpch</c> holding
-/// two is read from its first. Effect: <c>bpcc</c> untrusted, so the component depths are
-/// unknown.</description></item>
+/// two is read from its first. Effect: <c>bpcc</c> untrusted; when BPC is 255 the component
+/// depths are unknown. With another BPC the box is not read (B3) and nothing
+/// changes.</description></item>
 /// <item><description><c>B3</c>: the box is absent when all components have one depth and sign,
 /// that is when BPC is not 255 (I.5.3.2). Applies as I2. Effect: none. With a BPC other than 255
 /// the depths are the BPC field's and the box is not read.</description></item>
 /// <item><description><c>B4</c>: the contents are one byte for each of the NC components, so the
-/// box is 8 + NC bytes long (I.5.3.2). Applies as I2. Effect: <c>bpcc</c> untrusted, so the
-/// component depths are unknown.</description></item>
+/// box is 8 + NC bytes long (I.5.3.2). Applies as I2. Effect: <c>bpcc</c> untrusted; when BPC
+/// is 255 the component depths are unknown, whether the box is shorter or longer than NC
+/// bytes. With another BPC nothing changes.</description></item>
 /// <item><description><c>B5</c>: each entry equals the Ssiz of its component in the first
 /// codestream (I.5.3.2). Applies as I2. Effect: none, as I6.</description></item>
 /// <item><description><c>B6</c>: when the codestream is not JPEG 2000, or uses neither the
@@ -119,28 +109,6 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// being the sign; other values are reserved (I.5.3.2, Table I.8; Table M.20 for the BPC field
 /// of <c>ihdr</c>). Applies as I2. Effect: none, as I4: a depth outside 1 to 38 is what test 5
 /// reports.</description></item>
-/// <item><description><strong>colr (I.5.3.3, M.11.7.2)</strong></description></item>
-/// <item><description><c>K1</c>: the contents open with METH, PREC and APPROX, one byte each, and
-/// METHDAT follows (I.5.3.3; Table M.24). Applies to the <c>colr</c> boxes of a <c>jp2h</c>, the
-/// only ones the rule reads. Effect: a box of fewer than 3 bytes is not counted by tests 2
-/// to 4.</description></item>
-/// <item><description><c>K2</c>: METH is 1 to 4 in a JPX file, 1 and 2 being the JP2 methods;
-/// other values are reserved, and a reader ignores the whole box (Table M.22, M.11.7.2). Applies
-/// as K1. Effect: none. The rule counts every box of 3 bytes or more for test 2 and test 3 judges
-/// its METH, as 19005-2 asks.</description></item>
-/// <item><description><c>K3</c>: APPROX is 1 to 4 and other values are reserved (Table M.23);
-/// 0 is illegal in a JPX file (M.11.7.2). Applies as K1. Effect: none. Test 2 counts the boxes
-/// whose APPROX is 1, and no other value changes that count.</description></item>
-/// <item><description><c>K4</c>: with METH 1 METHDAT is the 4-byte enumerated colour space, the
-/// last field of a JP2 file's box (a JPX file's may be followed by the parameters of M.11.7.4);
-/// with METH 2 it is the profile, also last, and there is no enumerated colour space (I.5.3.3).
-/// Applies as K1. Effect: the rule reads the enumerated colour space from the 4 bytes after
-/// APPROX when METH is 1 and never otherwise; a METH 1 box of fewer than 7 bytes has none, so
-/// test 4 reports nothing for it, and bytes after the field are ignored.</description></item>
-/// <item><description><c>K5</c>: in the first <c>colr</c> box of a JP2 file the enumerated colour
-/// space is 16, 17 or 18 (I.5.3.3, Table I.10); a JPX file's boxes may also hold the values of
-/// M.11.7.3.1 (Table M.25). Applies as K1. Effect: none. Test 4 asks about 19 and reads every
-/// box.</description></item>
 /// <item><description><strong>pclr (I.5.3.4)</strong></description></item>
 /// <item><description><c>P1</c>: at most one <c>pclr</c> (I.5.3.4). Applies to <c>jp2h</c>
 /// only; M.11.6 gives a <c>jpch</c> the structure of the box and no count, so a <c>jpch</c>
@@ -249,6 +217,17 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// channels unnumbered.</description></item>
 /// </list>
 /// <para>
+/// <strong>The colour specification box.</strong> Tests 2 to 4 read the <c>colr</c> boxes of
+/// the <c>jp2h</c> and no others, and the table has no row for the box. A box is read when it
+/// holds METH, PREC and APPROX, one byte each, and at least one byte of METHDAT: ISO/IEC 15444-2
+/// M.11.7.2 says the length of METHDAT may not be 0, so a box of 3 bytes or fewer is not
+/// counted by any of the three tests. Tests 2 and 3 take APPROX and METH from those bytes and
+/// ask nothing else of their values (a reserved METH is what test 3 reports). Test 4 takes the
+/// enumerated colour space from the 4 bytes after APPROX of a box whose METH is 1 and that holds
+/// all four: for METH 1 it opens METHDAT (I.5.3.3, M.11.7.2), and the EP field of M.11.7.3.1
+/// and M.11.7.4 follows it and is not read. PREC and the profile or vendor data are not read.
+/// </para>
+/// <para>
 /// <strong>Scope.</strong> The rule reads the first compositing layer header (M.9.2.2, held).
 /// A layer without a <c>creg</c> box is made of one codestream (M.11.7.7), and so is one
 /// whose <c>creg</c> names exactly one; that is the baseline case, read like any other, with
@@ -257,14 +236,14 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <c>bpcc</c>, <c>pclr</c> and <c>cmap</c> one by one (M.5.2.1), except that a <c>bpcc</c>
 /// goes with its <c>ihdr</c> (M.11.5.1), and the layer header's <c>cdef</c> or <c>opct</c>
 /// overrides the <c>jp2h</c> definition (M.11.7). Two <c>bpcc</c>, <c>pclr</c>, <c>cmap</c> or
-/// <c>cdef</c> boxes in one <c>jpch</c> or <c>jplh</c> are not counted, because no sentence read gives
-/// that count outside <c>jp2h</c>; the first of each is read, and in a <c>jp2h</c> that a
+/// <c>cdef</c> boxes in one <c>jpch</c> or <c>jplh</c> are not counted, because no sentence read
+/// gives that count outside <c>jp2h</c>; the first of each is read, and in a <c>jp2h</c> that a
 /// <c>jpch</c> overrides the replaced boxes are not read at all. Rows D3 to D6 are asked of
 /// every file. M.11.7.5 lets any channel have any colour or type in a JPX file that is not
 /// readable by a JP2 reader, and in a codestream of a JPX file that such a reader will not
-/// read. The rule does not follow that: it does not read the File Type box (rows F1 to F3) and
-/// does not decide which codestream a JP2 reader reads. A JPX file that uses the freedom can
-/// have its <c>cdef</c> left unread, which leaves findings out and adds none. A JPX baseline
+/// read. The rule follows neither half: it does not read the File Type box and does not decide
+/// which codestream a JP2 reader reads. A JPX file that uses the freedom can have its
+/// <c>cdef</c> left unread, which leaves findings out and adds none. A JPX baseline
 /// file has none of these overrides (M.9.2.7), so reading them is what a reader of a file
 /// outside that profile does, not a claim that such a file is baseline. A layer built from
 /// several codestreams takes its channels from each in turn (M.5.1.2); this rule does not
@@ -338,8 +317,8 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// do not apply (no <c>colr</c> boxes exist); -1 and -5 are fully checked via the SIZ marker.
 /// </para>
 /// <para>
-/// Cites ISO 19005-2:2011 §6.2.8.3, ISO/IEC 15444-1 §I.5.2, I.5.3.1 to I.5.3.6 and Table A.11,
-/// ISO/IEC 15444-2:2004 §M.5, M.6.1.3, M.8, M.9.2 and M.11, and ISO 32000-2 7.4.9. ISO 19005-2
+/// Cites ISO 19005-2:2011 §6.2.8.3, ISO/IEC 15444-1 §I.5.3.1 to I.5.3.6 and Table A.11,
+/// ISO/IEC 15444-2:2004 §M.5, M.9.2 and M.11, and ISO 32000-2 7.4.9. ISO 19005-2
 /// and ISO/IEC 15444-1 are not held in the repository; they were read on NEN Connect and the
 /// readings above are paraphrases.
 /// </para>
@@ -645,8 +624,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         // one (M.11.6, M.5.2.1).
         var header = numberable ? ReadCodestreamHeader(data, codestream) : null;
 
-        // A bpcc box goes with the ihdr it explains (M.11.5.1: the superbox that holds the ihdr holds
-        // it); without a jpch ihdr it is the jpch's or, failing that, the jp2h one.
+        // A bpcc box goes with the ihdr it explains (M.11.5.1: the superbox that holds the ihdr
+        // holds it); without a jpch ihdr it is the jpch's or, failing that, the jp2h one.
         var ihdrFromJp2h = header is not { Ihdr.Count: > 0 };
         var ihdr = ihdrFromJp2h ? jp2h.Ihdr : header!.Ihdr;
         var bpcc = !ihdrFromJp2h ? header!.Bpcc : header is { Bpcc.Count: > 0 } ? header.Bpcc : jp2h.Bpcc;
@@ -679,7 +658,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         bool[]? componentSigned = null;
         if (nc > 0)
         {
-            // B2: P1 and C1 count the boxes of a jp2h only, so a jpch holding two reads the first.
+            // B2 counts the boxes of a jp2h only, as rows P1 and C1 do; a jpch holding two reads
+            // the first.
             var bpccBytes = bpcc.Count == 0 || (bpccFromJp2h && bpcc.Count > 1)
                 ? ReadOnlySpan<byte>.Empty
                 : bpcc.Slice(data);
@@ -833,9 +813,11 @@ internal sealed class Jpeg2000Rule : IConformanceRule
                     header.Creg.Add(payloadOffset, boxEnd);
                     break;
                 case BoxTypeColr:
-                    // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) | ICC...]
+                    // colr payload: METH(1) PREC(1) APPROX(1) METHDAT, with METH 1 putting EnumCS
+                    // first in METHDAT. 15444-2 M.11.7.2: the length of METHDAT may not be 0, so a
+                    // box of 3 bytes is malformed and is not counted by tests 2 to 4.
                     var payload = data[payloadOffset..boxEnd];
-                    if (payload.Length >= 3)
+                    if (payload.Length >= 4)
                     {
                         uint? enumCs = null;
                         if (payload[0] == 1 && payload.Length >= 7)
@@ -1020,9 +1002,10 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     // Reads the colour channels from a cdef payload: N(2) then N entries of Cn(2) Typ(2) Asoc(2).
     // A channel is colour when any of its descriptions has Typ 0. A description naming a channel
     // the file does not have describes nothing and is skipped by every row below but D2. Rows D2
-    // to D7 of the class remarks; null when one fails. D3 to D6 are asked of every file, including
-    // a JPX file whose File Type box lists no "jp2 ", where M.11.7.5 frees the colour and type of a
-    // channel (the class remarks name that as a limit).
+    // to D7 of the class remarks; null when one fails. D3 to D6 are asked of every file. M.11.7.5
+    // frees the colour and type of a channel in a JPX file that is not readable by a JP2 reader and
+    // in a codestream of a JPX file that such a reader will not read; the rule follows neither half
+    // (the class remarks name that as a limit).
     private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, ChannelSet channels)
     {
         if (payload.Length < 2)
