@@ -979,54 +979,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the colour channels from the channel definition (`cdef`) box: a channel is colour when any
   description of it has type 0, and every channel is colour when the file has no such box. A JPX
   file's first compositing layer header replaces that box with its own `cdef` or an Opacity box, and
-  the codestream header (`jpch`) of the layer's codestream overrides `ihdr`, `bpcc`, `pclr` and
-  `cmap` one by one. A grey plus opacity file, or RGB with an opacity channel of another depth, no
-  longer gets either finding.
-  One table, in the class remarks of `Jpeg2000Rule`, covers seven boxes, the ones whose contents
+  the codestream header (`jpch`) of the layer's codestream overrides `ihdr`, `pclr` and `cmap` one
+  by one, a `bpcc` going with its `ihdr`.
+  One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones whose contents
   decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`,
-  `cdef`, `opct` and `creg`. A row gives a requirement that ISO/IEC 15444-1 I.5.3.1, I.5.3.2 and
-  I.5.3.4 to I.5.3.6 or 15444-2 M.11.5.1, M.11.5.2, M.11.6, M.11.7 and M.11.7.5 to M.11.7.7 put on
-  one of them, the boxes (`jp2h`, `jpch`, `jplh`) it applies to, and what failing it does; every row
-  has a test. The table has no row for the `colr` box, the File Type box or the superboxes
-  themselves, and the rule does not read the File Type box. Tests 2 to 4 read the `colr` boxes of
-  the `jp2h` that hold METH, PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2: its
-  length may not be 0), so a `colr` box of 3 bytes or fewer is no longer counted.
-  A refused box is, for example, a `cdef` with a repeated type and association pair (other than
-  65535 with 65535), a reserved type, a channel with no description, one channel described as both
-  opacity and premultiplied opacity for one colour, premultiplied opacity from a signed component,
-  or bytes other than its count gives; a `bpcc` box of other than NC bytes or a second one in a
-  `jp2h` (a longer one used to be read from its first NC bytes); a palette whose bytes are not NE
-  values of NPC columns of their own width; a mapping of type 2 to 255, or with a palette column
-  under type 0; a chroma key without its values. The "at most one" rows count the boxes of a `jp2h`
-  only, because 15444-2 gives a `jpch` and a `jplh` the structure of these boxes and no count: the
-  first of two there is read. The rows for a reserved type, a repeated pair, a second opacity
-  channel and a signed opacity channel are asked of every file. 15444-2 M.11.7.5 lets any channel
-  have any colour or type in a JPX file no JP2 reader can read, and in a codestream such a reader
-  will not read; the rule follows neither half, so a box such a file uses can be left unread, which
-  leaves findings out and adds none.
-  A file whose layer is built from several codestreams is not numbered, and a file with a `jpch` or
-  `creg` box for one codestream is read like any other. A `cdef` description naming no channel is
-  ignored. The 1-to-38 range is checked on every component and every numbered channel, so a
-  palette's index component of 40 bits is a finding again. A cross-reference box and a colour group
-  box in a header are not followed. Tests 2, 3 and 4 already ran whether or not the image dictionary
-  has `/ColorSpace`; the parity tests now pin that for two APPROX 0 boxes, METH 4 and CIEJab against
-  veraPDF, which skips them when it does.
+  `cdef`, `opct` and `creg`. Each row gives one requirement from the clause it cites, where it
+  applies, and what failing it does, and each row has a test. The class remarks also list what the
+  rule does not follow. Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold METH,
+  PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2: its length may not be 0), so a
+  `colr` box whose contents are 3 bytes or fewer is no longer counted. Tests 2, 3 and 4 already ran
+  whether or not the image dictionary has `/ColorSpace`; the parity tests now pin that for two
+  APPROX 0 boxes, METH 4 and CIEJab against veraPDF, which skips them when it does.
   **This changes what preflight reports, not what any save writes. Findings disappear and also
   appear.** Over 359 generated variants, each run with and without `/ColorSpace` and through the
-  image loader, 172 variants differ from main in at least one run. In the direct runs 126 lose a
+  image loader, 171 variants differ from main in at least one run. In the direct runs 125 lose a
   finding, 42 gain one and one goes from 6.2.8.3-1 to 6.2.8.3-5; three differ in the loader run
   only. The loader re-emits the signature, File Type, `jp2h` and first codestream box and drops the
   other top-level boxes, so a compositing layer header and a codestream header are not in the file
-  it writes, and its run reads the `jp2h` alone. Files with two colour channels and an opacity
-  channel, an opacity channel alone, a palette of two or five columns, palette columns of 16, 16 and
-  8 bits, a 39-bit column, an Opacity box of type 0 on one channel, an opacity channel described for
-  two colours, and a codestream header that carries its own palette, `ihdr` or `bpcc` gain a
-  finding. Grey plus opacity, grey 8-bit plus opacity of another depth, RGB plus a 16-bit opacity
-  channel, palette files whose channels main counted as components, and every file with a box that
-  fails an "untrusted" row (a `cdef` with no entries or a count its bytes do not hold, an `ihdr`
-  that is not the first box of `jp2h` or not 14 bytes, an Opacity box of a reserved type, and the
-  like) lose one. Where veraPDF disagrees, `ConformanceCatalog` and
-  `docs/conformance-divergences.md` (row D7) say so.
+  it writes, and its run reads the `jp2h` alone. Among the variants that gain a finding are files
+  with two colour channels and an opacity channel, an opacity channel alone, a palette of two or
+  five columns, palette columns of 16, 16 and 8 bits, a 39-bit column, an Opacity box of type 0 on
+  one channel, an opacity channel described for two colours, and a codestream header that carries
+  its own palette, `ihdr` or `bpcc`. Among those that lose one are grey plus opacity, grey 8-bit
+  plus opacity of another depth, RGB plus a 16-bit opacity channel, palette files whose channels
+  main counted as components, and files with a `cdef` that repeats a type and association pair,
+  has a reserved type, leaves a channel undescribed or declares a count its bytes do not hold, an
+  `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
+  type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
+  D7) say so.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's

@@ -146,21 +146,14 @@ the component mapping box when the file has a palette), and takes the colour cha
 channel definition (`cdef`) box: a channel is colour when any description of it has type 0, and
 every channel is colour when the file has no such box. A JPX file's first compositing layer header
 replaces that box with its own `cdef` or an Opacity box (15444-2 M.11.7, M.9.2.2), and the
-codestream header of the layer's codestream overrides `ihdr`, `bpcc`, `pclr` and `cmap`. A box is
-read unless a row of the table in the class remarks of `Jpeg2000Rule` whose effect is "untrusted"
-fails for it. The table covers seven boxes, the ones whose content decides which channels the rule
-counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`, `cdef`, `opct` and `creg`. Each row
-names the boxes (`jp2h`, `jpch`, `jplh`) it applies to and what failing it does, and each row has a
-test. The "at most one" rows count the boxes of a `jp2h` only. The rows for reserved types,
-repeated pairs, a second opacity channel and signed opacity are asked of every file. 15444-2
-M.11.7.5 frees the colour and type of a channel in a JPX file that is not readable by a JP2 reader,
-and in a codestream of a JPX file that such a reader will not read; the rule follows neither half,
-so a box such a file uses can be left unread. Tests 2 to 4 read the `colr` boxes of the `jp2h` that
-hold METH, PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2 says its length may not
-be 0), and the table has no row for them. A file whose first layer is built from several
-codestreams is not numbered either. A cross-reference box in a header is not followed, so a `cdef`
-kept behind one is read as if the file had none, and the colour specifications of a colour group
-box in a layer header are not read in place of the `jp2h` ones.
+codestream header of the layer's codestream overrides `ihdr`, `pclr` and `cmap`, a `bpcc` going
+with its `ihdr`. One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones
+whose contents decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`,
+`pclr`, `cmap`, `cdef`, `opct` and `creg`. Each row gives one requirement from the clause it cites,
+where it applies, and what failing it does, and each row has a test. The class remarks also list
+what the rule does not follow. Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold
+METH, PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2 says its length may not be
+0), and the table has no row for them.
 veraPDF's tests 1 and 5 count and compare every channel. A JP2 file with one grey and one opacity
 channel, or an RGB file whose opacity channel has another depth, passes here and fails there; a
 file with two colour channels and an opacity channel, or with no colour channel, fails here and
