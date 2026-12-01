@@ -952,11 +952,14 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <exception cref="InvalidOperationException">
     /// A style of an item sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1 or
     /// the layout in progress holds no element or run with that anchor; see
-    /// <see cref="ParagraphRenderer.Draw"/>.
+    /// <see cref="ParagraphRenderer.Draw"/>. An item style with
+    /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// A position written here is <c>NaN</c> or infinite, which
-    /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null).
+    /// <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null). A
+    /// <see cref="TextStyle.FallbackFonts"/> entry of an item style that belongs to another document
+    /// is refused too, with <c>ParamName</c> <c>FallbackFonts</c>.
     /// </exception>
     public void Draw(DrawContext ctx)
     {
@@ -1331,13 +1334,14 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private static bool CanDrawEntry(ListLayoutRun? run, TextStyle markerStyle, ListItem item)
     {
         if (!ListLayoutRun.CanDraw(run, markerStyle)) return false;
-        if (item.OwnRuns is not { } runs) return true;
+        if (item.OwnRuns is not { } runs) return item.HasNullText || ListLayoutRun.CanDrawText(run, markerStyle, item.Text);
 
         for (var i = 0; i < runs.Count; i++)
         {
             // A reference draws its label, whatever the label turns out to be.
             if (!runs[i].HoldsText) continue;
             if (runs[i].Style is not { } style || !ListLayoutRun.CanDraw(run, style)) return false;
+            if (!runs[i].IsReference && !ListLayoutRun.CanDrawText(run, style, runs[i].Text)) return false;
         }
 
         return true;

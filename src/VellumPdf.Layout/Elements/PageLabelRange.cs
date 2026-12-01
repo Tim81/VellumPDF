@@ -129,7 +129,10 @@ public sealed class PageLabelRange
     /// that is not white space is refused even when the draw would write no link over it, such as a
     /// <c>{chapter}</c> that resolves to nothing or a zero-width character; a band of only white
     /// space, which the document's band draws no link over either, is not refused. A style that
-    /// links to an anchor is refused as the document's band is. When any range has a header, the
+    /// links to an anchor is refused as the document's band is, and so is a
+    /// <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> entry that another document
+    /// embedded. That property says what else the save refuses about a chain, and when. When any
+    /// range has a header, the
     /// save also throws <see cref="ArgumentException"/> if <see cref="Document.Header"/> has a
     /// height that is negative or not finite, because the largest of the heights is what every page
     /// reserves. A cut text is reported and, in strict mode,
@@ -169,7 +172,8 @@ public sealed class PageLabelRange
     /// Raised from this setter, not from the save, for a null template, a template that holds an
     /// unpaired surrogate, or when <see cref="NoHeader"/> is <see langword="true"/>. Raised from the
     /// save, before any layout, when <see cref="Document.Header"/> has a negative or non-finite height
-    /// and a range holds a header. Raised after the layout, with <c>ParamName</c> <c>handle</c>, when the
+    /// and a range holds a header, and, with <c>ParamName</c> <c>FallbackFonts</c>, for an entry
+    /// another document embedded. Raised after the layout, with <c>ParamName</c> <c>handle</c>, when the
     /// band's font is an embedded one that another document made, and, with <c>ParamName</c> <c>s</c>
     /// and no handle named, when its chapter title holds an unpaired surrogate in an embedded font.
     /// The document cannot be saved again after either.

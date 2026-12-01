@@ -96,6 +96,15 @@ public sealed class EmbeddedFontHandle
     /// </summary>
     internal ushort PeekGlyphId(int codePoint) => Embedder.PeekGlyphId(codePoint);
 
+    /// <summary>Whether the font's cmap holds <paramref name="codePoint"/>; see
+    /// <see cref="TrueTypeFontEmbedder.Covers"/>.</summary>
+    internal bool Covers(int codePoint) => Embedder.Covers(codePoint);
+
+    /// <summary>The width of a range of <paramref name="text"/> in thousandths of a point at 1 pt;
+    /// see <see cref="TrueTypeFontEmbedder.MeasureUnits"/>.</summary>
+    internal double MeasureUnits(string text, int start, int length, bool register) =>
+        Embedder.MeasureUnits(text, start, length, register);
+
     /// <summary>
     /// Converts every Unicode scalar in <paramref name="text"/> to glyph ids and writes
     /// them into <paramref name="buffer"/>. Returns the number of glyph ids written.

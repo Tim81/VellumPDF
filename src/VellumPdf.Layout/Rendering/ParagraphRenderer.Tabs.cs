@@ -156,7 +156,7 @@ public sealed partial class ParagraphRenderer
         return result;
     }
 
-    private static double SpaceWidth(TextStyle style) => style.FontRef.MeasureString(" ", style.FontSize);
+    private static double SpaceWidth(TextStyle style) => style.MeasureString(" ");
 
     /// <summary>
     /// The wrap for a paragraph that has tab stops. It is the greedy wrap of <see cref="WordWrap"/>
@@ -181,8 +181,8 @@ public sealed partial class ParagraphRenderer
             if (tokens[k].Kind is not (TokenKind.WordStart or TokenKind.WordContinue))
                 continue;
             var style = tokens[k].Style!;
-            _ = style.FontRef.MeasureString(" ", style.FontSize);
-            tokenWidth[k] = style.FontRef.MeasureString(tokens[k].Text, style.FontSize);
+            _ = style.MeasureString(" ");
+            tokenWidth[k] = style.MeasureString(tokens[k].Text);
         }
 
         var cur = new List<Frag>();
@@ -417,7 +417,7 @@ public sealed partial class ParagraphRenderer
                             var style = tokens[k].Style!;
                             decimalOffset = segmentW + (at == 0
                                 ? 0.0
-                                : style.FontRef.MeasureString(tokens[k].Text[..at], style.FontSize));
+                                : style.MeasureString(tokens[k].Text[..at]));
                         }
                     }
                     segmentW += tokenWidth[k];

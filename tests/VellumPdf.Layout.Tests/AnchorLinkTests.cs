@@ -392,8 +392,10 @@ public sealed class AnchorLinkTests
     [Fact]
     public void AStyleThatCopiesForAReference_copiesEveryPublicPropertyThatCanBeSet()
     {
+        using var owner = new Document();
         var source = new TextStyle
         {
+            FallbackFonts = [owner.UseTrueTypeFont(FontReportSupport.DejaVuBytes)],
             FontRef = new FontReference(VellumPdf.Fonts.Standard14.Courier),
             FontSize = 17.5,
             Leading = 21,
@@ -405,7 +407,7 @@ public sealed class AnchorLinkTests
         // WithLinkAnchor must copy it, and the loop below checks that it does.
         var settable = typeof(TextStyle).GetProperties().Where(p => p.SetMethod is { IsPublic: true })
             .Select(p => p.Name).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["Color", "Font", "FontRef", "FontSize", "Leading", "LinkAnchor", "LinkUri"], settable);
+        Assert.Equal(["Color", "FallbackFonts", "Font", "FontRef", "FontSize", "Leading", "LinkAnchor", "LinkUri"], settable);
 
         // Every property with a public setter other than the two links carries across, which a
         // property added later must do as well: the reflection finds it, and a mismatch names it.

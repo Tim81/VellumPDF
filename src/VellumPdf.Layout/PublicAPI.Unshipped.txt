@@ -254,6 +254,8 @@ static VellumPdf.Layout.Elements.BandZone.Logo(VellumPdf.Layout.Elements.LayoutI
 const VellumPdf.Layout.Elements.ListItem.MaxNestingDepth = 100 -> int
 VellumPdf.Layout.Core.LayoutContext.BreakLongWordsAtPlaces.get -> bool
 VellumPdf.Layout.Core.LayoutContext.BreakLongWordsAtPlaces.init -> void
+VellumPdf.Layout.Core.TextStyle.FallbackFonts.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Fonts.EmbeddedFontHandle!>!
+VellumPdf.Layout.Core.TextStyle.FallbackFonts.init -> void
 VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.init -> void
 VellumPdf.Layout.Document.DrawNestedListLevels.get -> bool

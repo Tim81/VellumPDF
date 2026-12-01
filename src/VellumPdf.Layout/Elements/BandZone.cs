@@ -79,7 +79,13 @@ public sealed class BandZone
     /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, for a font size
     /// that is not a finite number of at least 5e-6 (a smaller size is written as 0), and for a colour
     /// channel that is not a number from 0 to 1. A font handle that another document made is refused
-    /// by the save. A tab, a line feed
+    /// by the save. A run's style with <see cref="TextStyle.FallbackFonts"/> is read by the save
+    /// before any layout, so a handle of another document, a font no chain can extend and a
+    /// Standard 14 font under a claim are refused while the document can still be saved. The text
+    /// of the zone is checked as it is drawn, because it is resolved for each page: a character the
+    /// chain cannot draw correctly under a claim is refused after the layout started, and the
+    /// document cannot be saved again; see <see cref="TextStyle.FallbackFonts"/>. A tab, a line
+    /// feed
     /// or another white-space control character in a run is drawn as one space, as in a template.
     /// <para>The sequence is copied, so changing it afterwards changes nothing.</para>
     /// </remarks>

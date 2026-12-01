@@ -72,8 +72,10 @@ public enum ListStyle
 /// so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the text of
 /// its parent. Everything a list laid out with every level decides (its size, which entries fit a
 /// page, anchors, pagination) sees every level. A list laid out as it was before the fixes below
-/// draws two levels whatever the setting, refuses nothing below them, and reports the items it
-/// leaves out as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>.</para>
+/// draws two levels whatever the setting, refuses nothing below them for itself, and reports the
+/// items it leaves out as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. The refusals
+/// of a <see cref="TextStyle.FallbackFonts"/> chain are not among its own: that property says which
+/// items the save reads for one.</para>
 /// <para>The last item a list draws on a page keeps all of its lines: the draw pass offers each
 /// item the height the layout pass did.</para>
 /// <para>An item is placed when its marker and its text are both placed. When only one of them

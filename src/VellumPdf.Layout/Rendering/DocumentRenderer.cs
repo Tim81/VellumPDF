@@ -570,7 +570,7 @@ public sealed partial class DocumentRenderer
         // The same walk reads every link to an anchor and every page reference, so a name no
         // element holds, and a link under a PDF/UA-1 claim, are refused here too.
         _navigation = NavigationPlan.Build(
-            _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _rangeBands?.Sites);
+            _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites);
         listRun.Navigation = _navigation;
         if (_navigation.References is { } references)
         {
@@ -584,6 +584,11 @@ public sealed partial class DocumentRenderer
         // it, so the document stays saveable: a link to an anchor below the second level in a list
         // that is its twin, and an anchor that a list draws twice.
         ScanLists(listRun);
+
+        // The characters of the items below the second level are read whether or not the list is
+        // later drawn as its twin: which lists end up as twins is also decided during the layout,
+        // so no prediction is made here. TextStyle.FallbackFonts states which items are read.
+        _navigation.ReadDrawnLevels();
         _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
 
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
@@ -1031,9 +1036,15 @@ public sealed partial class DocumentRenderer
             if (renderer is ListRenderer list)
             {
                 if (listBefore && ContinuationBoundOf(renderer) > ContinuationLimit)
+                {
                     listRun.NoteNearTheLimit();
+                }
+
                 listBefore = true;
-                if (ListRenderer.HoldsUndrawableEntry(list.Element, listRun, DrawNestedListLevels)) listRun.NoteUndrawable();
+                if (ListRenderer.HoldsUndrawableEntry(list.Element, listRun, DrawNestedListLevels))
+                {
+                    listRun.NoteUndrawable();
+                }
             }
             else if (renderer.GetType().Assembly != typeof(ListRenderer).Assembly)
             {
@@ -2275,10 +2286,10 @@ public sealed partial class DocumentRenderer
         if (ctx.Tagged) canvas.BeginArtifactMarkedContent();
         canvas.BeginText();
         TextEmitter.SelectedFont? bandFont = null;
-        TextEmitter.SelectFont(ctx, canvas, style, ref bandFont);
+        TextEmitter.SelectFont(ctx, canvas, style, drawn, ref bandFont);
         canvas.SetFillColorRgb(style.Color.R, style.Color.G, style.Color.B);
         canvas.SetTextMatrix(1, 0, 0, 1, x, pdfY);
-        TextEmitter.Show(canvas, style, drawn);
+        TextEmitter.Show(ctx, canvas, style, drawn, ref bandFont);
         canvas.EndText();
         if (ctx.Tagged) canvas.EndMarkedContent();
 

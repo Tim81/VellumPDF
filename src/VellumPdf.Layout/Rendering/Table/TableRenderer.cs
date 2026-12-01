@@ -779,7 +779,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (string.IsNullOrEmpty(text)) return 1;
 
         var words = text.Split(' ');
-        var spaceW = style.FontRef.MeasureString(" ", style.FontSize);
+        var spaceW = style.MeasureString(" ");
 
         // The length of the line under way, as WrapLine's buffer holds it: an empty word at the
         // start of a line leaves the buffer empty, so the next word starts a line again.
@@ -789,7 +789,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         foreach (var word in words)
         {
-            var ww = style.FontRef.MeasureString(word, style.FontSize);
+            var ww = style.MeasureString(word);
             if (length > 0)
             {
                 var joined = lineW + spaceW + ww;
@@ -842,7 +842,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var fragmentW = 0.0;
         foreach (var rune in word.EnumerateRunes())
         {
-            var charW = style.FontRef.MeasureString(RuneString(rune), style.FontSize);
+            var charW = style.MeasureString(RuneString(rune));
             if (open)
             {
                 var grown = fragmentW + charW;
@@ -1751,14 +1751,17 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// refused here and not in <see cref="Layout"/>,</b> because each is checked where it is
     /// written; a table that is laid out and not drawn is not refused for either. See
     /// <see cref="Document"/>. A style of a cell or run sets <see cref="TextStyle.LinkAnchor"/>,
-    /// and the document is PDF/UA-1 or the layout in progress holds no element or run with that anchor;
-    /// see <see cref="ParagraphRenderer.Draw"/>.
+    /// and the document is PDF/UA-1 or the layout in progress holds no element or run with that
+    /// anchor; see <see cref="ParagraphRenderer.Draw"/>. A cell style with
+    /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// A cell background, the table's border colour or a coordinate written here is <c>NaN</c> or
     /// infinite, which <see cref="VellumPdf.Canvas.PdfCanvas"/> refuses (<c>ParamName</c> is null).
     /// A row background reaches here unchecked only if the row was put into the table some way
-    /// other than <see cref="TableElement.Add(Row)"/>, which refuses such a channel.
+    /// other than <see cref="TableElement.Add(Row)"/>, which refuses such a channel. A
+    /// <see cref="TextStyle.FallbackFonts"/> entry of a cell style that belongs to another document
+    /// is refused too, with <c>ParamName</c> <c>FallbackFonts</c>.
     /// </exception>
     public void Draw(DrawContext ctx)
     {
@@ -2123,7 +2126,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // A fresh reference, so the font operator is written for every cell.
         TextEmitter.SelectedFont? cellFont = null;
-        TextEmitter.SelectFont(ctx, canvas, openStyle, ref cellFont);
+        TextEmitter.SelectFont(
+            ctx, canvas, openStyle,
+            wrappedLines.Count > firstLine
+                ? (wrappedLines as CellRunLines)?.Fragments[firstLine] is { Length: > 0 } first ? first[0].Text : wrappedLines[firstLine]
+                : string.Empty,
+            ref cellFont);
 
         // Where the text colour is written, so a cell that is never drawn is not refused for it.
         // The font size is checked in Layout.
@@ -2150,12 +2158,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var lineW = 0.0;
             if (fragments is null)
             {
-                lineW = cs.FontRef.MeasureString(line, cs.FontSize);
+                lineW = cs.MeasureString(line);
             }
             else
             {
                 foreach (var fragment in fragments)
-                    lineW += fragment.Style.FontRef.MeasureString(fragment.Text, fragment.Style.FontSize);
+                    lineW += fragment.Style.MeasureString(fragment.Text);
             }
 
             // Floored at the cell's own left edge (#473), the same clamp #472 applied to a
@@ -2181,7 +2189,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             if (fragments is null || fragments.Length == 0)
             {
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
-                TextEmitter.Show(canvas, openStyle, line);
+                TextEmitter.Show(ctx, canvas, openStyle, line, ref cellFont);
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2198,7 +2206,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var lineTop = innerBox.Y + lineIdx * lineHeight;
             foreach (var fragment in fragments)
             {
-                TextEmitter.SelectFont(ctx, canvas, fragment.Style, ref cellFont);
+                TextEmitter.SelectFont(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
                 if (!SameColor(currentColor, fragment.Style.Color))
                 {
                     canvas.SetFillColorRgb(fragment.Style.Color.R, fragment.Style.Color.G, fragment.Style.Color.B);
@@ -2206,9 +2214,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
 
                 canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
-                TextEmitter.Show(canvas, fragment.Style, fragment.Text);
+                TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
 
-                var fragmentW = fragment.Style.FontRef.MeasureString(fragment.Text, fragment.Style.FontSize);
+                var fragmentW = fragment.Style.MeasureString(fragment.Text);
                 if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)
                 {
                     var left = Math.Max(x, cellX);
@@ -2425,13 +2433,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (string.IsNullOrEmpty(text)) { result.Add(string.Empty); return result; }
 
         var words = text.Split(' ');
-        var spaceW = style.FontRef.MeasureString(" ", style.FontSize);
+        var spaceW = style.MeasureString(" ");
         var lineBuilder = new System.Text.StringBuilder();
         var lineW = 0.0;
 
         foreach (var word in words)
         {
-            var ww = style.FontRef.MeasureString(word, style.FontSize);
+            var ww = style.MeasureString(word);
             if (lineBuilder.Length == 0)
             {
                 if (ww > maxWidth)
@@ -2535,7 +2543,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         foreach (var rune in word.EnumerateRunes())
         {
             var ch = rune.ToString();
-            var charW = style.FontRef.MeasureString(ch, style.FontSize);
+            var charW = style.MeasureString(ch);
             if (fragment.Length > 0 && fragmentW + charW > maxWidth)
             {
                 lines.Add(fragment.ToString());
@@ -2579,7 +2587,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     {
         var measured = new LongWordBreaks.Word(word.Length);
         foreach (var rune in word.EnumerateRunes())
-            measured.Add(rune, style.FontRef.MeasureString(RuneString(rune), style.FontSize));
+            measured.Add(rune, style.MeasureString(RuneString(rune)));
         return measured;
     }
 
