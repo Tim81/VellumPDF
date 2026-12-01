@@ -10,7 +10,9 @@ namespace VellumPdf.Layout.Elements;
 /// Text supports <c>{page}</c> (the current page number, or its label when the document defines
 /// page-label ranges) and <c>{pages}</c> (total page count)
 /// tokens, which are substituted at render time. With <see cref="ChapterToken"/> set, a save
-/// also substitutes <c>{chapter}</c>, the title of the chapter the page is in.
+/// also substitutes <c>{chapter}</c>, the title of the chapter the page is in, and with
+/// <see cref="RangePagesToken"/> set, <c>{rangepages}</c>, the number of pages in the page's
+/// page-label range.
 /// </summary>
 /// <remarks>
 /// A null template throws from <see cref="Resolve"/> / save (#531). Overlong text is
@@ -24,6 +26,14 @@ namespace VellumPdf.Layout.Elements;
 /// text. <c>{pages}</c> stays the number of pages in the document, a recto break's blank page
 /// included, and that blank page has no band. <see cref="Resolve"/> is given the number and knows no
 /// range, so it never substitutes a label.</para>
+/// <para><b>A band is the document's, or a page-label range's.</b> <see cref="Document.Header"/> and
+/// <see cref="Document.Footer"/> are drawn on every page that has no band of a range's own; a
+/// <see cref="PageLabelRange"/> can carry a header and a footer for its pages, or none. Both kinds of
+/// band are drawn, tokenised, cut and reported alike, and the height reserved on every page is the
+/// largest over all of them; see <see cref="PageLabelRange.Header"/>. With
+/// <see cref="RangePagesToken"/> set, <c>{rangepages}</c> prints the page count of the range the
+/// page is in, which is how a body whose pages restart at 1 can print "page 1 of 12" for its own
+/// twelve pages; see that property for what a range's pages are.</para>
 /// <para><b>A band built from three <see cref="BandZone"/> values draws a left, a centre and a right
 /// zone on one line.</b> Each zone holds styled runs or a logo, and each run resolves the same
 /// tokens as a template, through the same scan and the same passes, so a zone that holds
@@ -57,8 +67,8 @@ namespace VellumPdf.Layout.Elements;
 /// space before the overflow is cut after the last whole token or literal character that fits, which
 /// can mid-word split literal text but never a token. A zone of which nothing fits is dropped. The
 /// cut is reported through <see cref="Document.BandTruncations"/> and
-/// <see cref="LayoutDiagnosticCode.BandTruncated"/> as for a string band, once per band, naming the
-/// page that lost the most; its counts are the characters of every zone of that page added together.
+/// <see cref="LayoutDiagnosticCode.BandTruncated"/> as for a string band, once per band and kind, naming
+/// the page that lost the most; its counts are the characters of every zone of that page added together.
 /// <b>The save refuses these before it draws:</b> logos that cannot stand side by side with the
 /// gap between them, a logo wider than the content box or that would be written with no area, and a
 /// height below the text box plus the rule's width and clearance. Each throws
@@ -113,8 +123,37 @@ public sealed class RunningBand
     /// </exception>
     public bool ChapterToken { get; init; }
 
-    /// <summary>Text template — may contain {page} and/or {pages}, and {chapter} when
-    /// <see cref="ChapterToken"/> is set.</summary>
+    /// <summary>
+    /// Whether a save substitutes <c>{rangepages}</c> in <see cref="Template"/> and in the runs of a
+    /// zoned band: the number of pages in the page-label range the page is in. The default is
+    /// <see langword="false"/>, which leaves the text <c>{rangepages}</c> as given, as a band has
+    /// always done.
+    /// </summary>
+    /// <remarks>
+    /// <b>The property itself refuses nothing, and it is read when a save lays the document
+    /// out.</b> A band with the property set and no <c>{rangepages}</c> in its text saves the same
+    /// bytes as with it unset. <see cref="Resolve"/> is given no range and leaves the token as
+    /// written, whether or not the property is set; a save substitutes it.
+    /// <para>A range's pages are those from the page it starts on to the page before the next range
+    /// starts, or to the last page of the document. The count is decimal whatever the range's
+    /// <see cref="PageLabelRange.Style"/>. The blank page a <see cref="PageBreak.Recto"/> break
+    /// inserts belongs to the range before the break and is counted there, as <c>{pages}</c> counts
+    /// it, and it draws no band, so no count shows on it. The pages before the first range form one
+    /// range of their own, which draws the document's bands and counts its own pages. A document
+    /// with no range at all prints what <c>{pages}</c> prints. A <see cref="PageLabelRange"/> used at
+    /// two breaks is two ranges, each counting its own pages. The count is of the pages as the last
+    /// counting pass laid them out, so it follows the same passes <c>{pages}</c> does, and a page
+    /// reference that moves the start of a range moves the count with it.</para>
+    /// <para>The token costs what <c>{pages}</c> costs, and it is exactly as reliable: nothing
+    /// compares the drawing pass with the counting pass for it, and nothing refuses it. A renderer
+    /// of your own that answers differently on the drawing pass than it did on the counting pass
+    /// leaves the count as the last counting pass laid it out.</para>
+    /// </remarks>
+    public bool RangePagesToken { get; init; }
+
+    /// <summary>Text template — may contain {page} and/or {pages}, {chapter} when
+    /// <see cref="ChapterToken"/> is set, and {rangepages} when <see cref="RangePagesToken"/> is
+    /// set.</summary>
     /// <remarks>
     /// A band is one line: a tab, a line feed, a carriage return, a form feed or any other
     /// white-space control character in the template is drawn as one space and measured as one,
@@ -148,7 +187,7 @@ public sealed class RunningBand
     /// drawn in full. Courier measures U+007F at 600 units where Helvetica measures it at zero. In
     /// an embedded font the other control characters take the font's own widths: Calibri measures
     /// U+0000 at zero, and Arial measures every C0 control at 750 units.</para>
-    /// <para>You get one report per band per render, naming the page that lost the most rather
+    /// <para>You get one report per band and kind per render, naming the page that lost the most rather
     /// than the first page cut. A <c>{page}</c> or <c>{pages}</c> token lengthens the resolved
     /// text as the number gains digits, so the worst page is the one that tells you how much
     /// shorter the template has to be.</para>
@@ -548,7 +587,15 @@ public sealed class RunningBand
     /// with the band's <see cref="ChapterToken"/>.
     /// </summary>
     internal BandTemplate[][] ZoneTemplates =>
-        _zoneTemplates ??= [.. _zones!.Select(z => z!.Runs.Select(r => BandTemplate.Compile(r.Text, ChapterToken)).ToArray())];
+        _zoneTemplates ??= [.. _zones!.Select(z => z!.Runs.Select(r => BandTemplate.Compile(r.Text, ChapterToken, RangePagesToken)).ToArray())];
+
+    private bool? _usesRangePages;
+
+    /// <summary>
+    /// Whether the band prints <c>{rangepages}</c>: the token is on and the text holds it. Read once,
+    /// because a page asks and a zoned band would add up every run each time.
+    /// </summary>
+    internal bool UsesRangePages => _usesRangePages ??= RangePagesToken && CountOf(BandToken.RangePages) > 0;
 
     /// <summary>How often a token occurs in the band, over the template or over every run.</summary>
     internal int CountOf(BandToken token) =>
@@ -568,17 +615,22 @@ public sealed class RunningBand
     /// the text box and the rule, a logo that would be written with no area, and logos that cannot
     /// stand side by side. Does nothing for a string band. Called once by each save.
     /// </summary>
-    internal void ValidateZones(RunningBandKind kind, double contentWidth)
+    internal void ValidateZones(RunningBandKind kind, double contentWidth, string? owner = null)
     {
         if (!IsZoned) return;
 
+        // The band's name in a message: "The header band's logo" for the document's, and for a range's
+        // band "The logo of the header of the range ...", with the owner as the caller names it. A
+        // possessive on a name that ends in a clause reads badly, so a range's band takes "of".
         var name = kind == RunningBandKind.Header ? "header" : "footer";
+        string Of(string thing) => owner is null ? $"The {name} band's {thing}" : $"The {thing} of {owner}";
         var height = EffectiveHeight;
         var need = TextHeight + RuleClearance;
         if (height < need)
             throw new InvalidOperationException(
-                FormattableString.Invariant(
-                    $"The {name} band's height ({height}) cannot hold its content: its text box is {TextHeight} tall") +
+                (owner is null
+                    ? FormattableString.Invariant($"The {name} band's height ({height}) cannot hold its content: its text box is {TextHeight} tall")
+                    : FormattableString.Invariant($"The height ({height}) of {owner} cannot hold its content: its text box is {TextHeight} tall")) +
                 (Rule is { } r
                     ? FormattableString.Invariant($" and its rule is {r.Width} wide with a clearance of {RuleGap}, which needs {need}.")
                     : FormattableString.Invariant($", which needs {need}.")));
@@ -592,11 +644,11 @@ public sealed class RunningBand
             if (!(LogoHeight >= 5e-6) || !(widths[z] >= 5e-6))
                 throw new InvalidOperationException(
                     FormattableString.Invariant(
-                        $"The {name} band's logo would be {widths[z]} wide and {LogoHeight} tall, which is written as no area. Give the band a height that leaves the logo at least 5e-6 points each way."));
+                        $"{Of("logo")} would be {widths[z]} wide and {LogoHeight} tall, which is written as no area. Give the band a height that leaves the logo at least 5e-6 points each way."));
             if (widths[z] > contentWidth)
                 throw new InvalidOperationException(
                     FormattableString.Invariant(
-                        $"The {name} band's logo is {widths[z]} wide at the band's height, and the content box is {contentWidth} wide."));
+                        $"{Of("logo")} is {widths[z]} wide at the band's height, and the content box is {contentWidth} wide."));
         }
 
         // The gap is kept between neighbours that both draw something. Swapping the left and right
@@ -609,7 +661,7 @@ public sealed class RunningBand
             || (center > 0 && right > 0 && right + ZoneGap > centerStart))
             throw new InvalidOperationException(
                 FormattableString.Invariant(
-                    $"The {name} band's logos do not fit side by side in a content box {contentWidth} wide with a gap of {ZoneGap}."));
+                    $"{Of("logos")} do not fit side by side in a content box {contentWidth} wide with a gap of {ZoneGap}."));
     }
 
     /// <summary>Returns the effective band height (leading + small padding).</summary>
@@ -667,5 +719,5 @@ public sealed class RunningBand
     /// is read-only, so the scan never goes stale. A null template is refused here, with the
     /// exception <see cref="Resolve"/> throws, at the point the band is first drawn.
     /// </summary>
-    internal BandTemplate Compiled => _compiled ??= BandTemplate.Compile(Template, ChapterToken);
+    internal BandTemplate Compiled => _compiled ??= BandTemplate.Compile(Template, ChapterToken, RangePagesToken);
 }

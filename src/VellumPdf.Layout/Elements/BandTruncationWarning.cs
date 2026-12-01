@@ -8,11 +8,11 @@ namespace VellumPdf.Layout.Elements;
 public enum RunningBandKind
 {
     /// <summary>The band drawn at the top of every page.</summary>
-    /// <remarks>Corresponds to <see cref="Document.Header"/>.</remarks>
+    /// <remarks>Corresponds to <see cref="Document.Header"/> or the header of a page-label range.</remarks>
     Header,
 
     /// <summary>The band drawn at the bottom of every page.</summary>
-    /// <remarks>Corresponds to <see cref="Document.Footer"/>.</remarks>
+    /// <remarks>Corresponds to <see cref="Document.Footer"/> or the footer of a page-label range.</remarks>
     Footer,
 }
 

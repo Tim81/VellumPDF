@@ -195,6 +195,52 @@ public sealed class FontFallbackWalkTests
         Assert.Contains($"The footer band, zone {zone}, run {run}", e.Message, StringComparison.Ordinal);
     }
 
+    // The bands of a page-label range are read before the layout as the document's own bands are:
+    // a handle another document made is refused retryably, naming the range, and the same save
+    // is refused again, which the layout having started would not allow.
+    [Theory]
+    [InlineData(RunningBandKind.Header, false)]
+    [InlineData(RunningBandKind.Footer, false)]
+    [InlineData(RunningBandKind.Header, true)]
+    [InlineData(RunningBandKind.Footer, true)]
+    public void AForeignHandleInARangeBand_IsRefusedBeforeLayout(
+        RunningBandKind kind, bool zoned)
+    {
+        var f = Setup(PdfConformance.None);
+        using var other = NewDocument(PdfConformance.None);
+        var foreign = new TextStyle { FontRef = f.Sans, FallbackFonts = [other.UseTrueTypeFont(DejaVuBytes)] };
+        RunningBand Band(TextStyle style) => zoned ? Zoned(style) : new RunningBand("range", style);
+        void Build(TextStyle style)
+        {
+            var range = kind == RunningBandKind.Header
+                ? new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = Band(style) }
+                : new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = Band(style) };
+            f.Doc.Add(new Paragraph("body"));
+            f.Doc.Add(new PageBreak { PageLabel = range });
+            f.Doc.Add(new Paragraph("more"));
+        }
+
+        Build(foreign);
+        var e = Assert.Throws<ArgumentException>(() => Save(f.Doc));
+        Assert.Equal("FallbackFonts", e.ParamName);
+        var named = kind == RunningBandKind.Header ? "The header of " : "The footer of ";
+        Assert.Contains(named, e.Message, StringComparison.Ordinal);
+        if (zoned) Assert.Contains(", zone 0, run 0", e.Message, StringComparison.Ordinal);
+        var again = Assert.Throws<ArgumentException>(() => Save(f.Doc));
+        Assert.Equal("FallbackFonts", again.ParamName);
+
+        // The same fonts with a chain this document owns save in a document that holds that band.
+        var g = Setup(PdfConformance.None);
+        var good = new Fonts(g.Doc, g.Sans, g.Dejavu).Chain();
+        var range2 = kind == RunningBandKind.Header
+            ? new PageLabelRange(PdfPageLabelStyle.Decimal) { Header = Band(good) }
+            : new PageLabelRange(PdfPageLabelStyle.Decimal) { Footer = Band(good) };
+        g.Doc.Add(new Paragraph("body"));
+        g.Doc.Add(new PageBreak { PageLabel = range2 });
+        g.Doc.Add(new Paragraph("more"));
+        Assert.NotEmpty(ShowLines(Save(g.Doc)));
+    }
+
     [Theory]
     [InlineData((int)Standard14.Symbol, PdfConformance.None)]
     [InlineData((int)Standard14.ZapfDingbats, PdfConformance.None)]

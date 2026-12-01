@@ -318,7 +318,13 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// A running band's resolved text was cut to fit the content box. It mirrors
-    /// <see cref="Document.BandTruncations"/>, and there is one item per band.
+    /// <see cref="Document.BandTruncations"/>, and there is one item per band and kind: the document's
+    /// header, its footer, and each band a page-label range carries. A band object that the document
+    /// and a range, or two ranges, use as the same kind (both as a header, or both as a footer) is one
+    /// band and counts once; one object used as a header in one place and as a footer in another is
+    /// reported once for each. A range's band is named by the range in the message, and a band the
+    /// document also uses is named as the document's. The items are in the order of
+    /// <see cref="Document.BandTruncations"/>.
     /// </summary>
     /// <remarks>
     /// Text the caller wrote is lost, so strict mode refuses it.

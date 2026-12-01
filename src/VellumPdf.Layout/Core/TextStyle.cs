@@ -420,8 +420,9 @@ public sealed class TextStyle
     /// <para><b>The save refuses a style whose chain cannot be written correctly</b>, with the
     /// exceptions below, from the elements that hold the style before any layout runs, so the
     /// document stays saveable once the style is changed. That covers the styles of a string
-    /// band and of each run of a zoned band, and a cell's own style whether or not its text is
-    /// built from runs. The items of a list are read as the paragraph below says. The text of a
+    /// band and of each run of a zoned band, whether the band is the document's or a
+    /// <see cref="VellumPdf.Layout.Elements.PageLabelRange"/>'s, and a cell's own style whether or
+    /// not its text is built from runs. The items of a list are read as the paragraph below says. The text of a
     /// running band, a page reference's label and a renderer of yours that draws the style are
     /// checked as they are drawn, after the layout started, and the document cannot be saved
     /// again. The refusals are:

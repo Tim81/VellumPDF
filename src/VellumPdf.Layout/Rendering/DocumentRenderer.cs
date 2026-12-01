@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using VellumPdf.Canvas;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
@@ -16,7 +17,9 @@ namespace VellumPdf.Layout.Rendering;
 ///
 /// When <see cref="Header"/> or <see cref="Footer"/> are set a two-pass render
 /// is performed: pass 1 counts pages (layout only, no PDF objects created);
-/// pass 2 draws all pages including the running bands with {page}/{pages} resolved.
+/// pass 2 draws all pages including the running bands with {page}/{pages} resolved. A document that
+/// holds page-label ranges with bands of their own is rendered the same way; a renderer built
+/// directly has no such range, because only <see cref="Document"/> gives one.
 /// </summary>
 /// <remarks>
 /// The page size and margins are checked in the constructor, which also throws for a null
@@ -92,9 +95,9 @@ public sealed partial class DocumentRenderer
             + FormattableString.Invariant(
                 $"On a {_pageSize.Height:F1}pt page, {_margins.Vertical:F1}pt of margins and ")
             + FormattableString.Invariant(
-                $"{reserved:F1}pt of running bands (header {HeaderHeight:F1}pt, footer ")
+                $"{reserved:F1}pt of running bands (header {HeaderHeight:F1}pt{ReserveNote(RunningBandKind.Header)}, footer ")
             + FormattableString.Invariant(
-                $"{FooterHeight:F1}pt) leave a content area {ContentArea.Height:F1}pt tall. ")
+                $"{FooterHeight:F1}pt{ReserveNote(RunningBandKind.Footer)}) leave a content area {ContentArea.Height:F1}pt tall. ")
             + "Reduce the element's content, lower the band heights, reduce the margins, or "
             + "increase the page size.");
     }
@@ -126,11 +129,21 @@ public sealed partial class DocumentRenderer
     private BandTruncationWarning? _headerTruncation;
     private BandTruncationWarning? _footerTruncation;
 
+    // The bands page-label ranges carry, or null when no range sets one. A band the document and a
+    // range share reports through the document's slot, so it is reported once; every other range
+    // band has a slot of its own, indexed as RangeBandSet.Sites is.
+    private RangeBandSet? _rangeBands;
+    private BandTruncationWarning?[]? _rangeTruncations;
+
     // Each band's template, scanned once and resolved lazily for every page, so a long template
     // costs what is drawn from it rather than its length on each page. Kept per renderer because
     // BandText holds the page's buffer; the compiled template itself belongs to the RunningBand.
     private BandText? _headerText;
     private BandText? _footerText;
+
+    // The same for the bands of the ranges that are not the document's band of their kind. A range
+    // band never changes, so one entry serves the whole layout.
+    private Dictionary<RunningBand, BandText?>? _rangeTexts;
 
     // The chapter a band's {chapter} prints, followed through the drawing pass only. Both bands
     // show the same one, so the tracker is shared. All three are null until a level-0 heading is
@@ -199,11 +212,16 @@ public sealed partial class DocumentRenderer
     internal IReadOnlyList<TextEncodingWarning> TextEncodingWarnings => _textEncodingWarnings;
 
     /// <summary>
-    /// Running bands whose text was cut to fit the content box, at most one report per band, each
-    /// naming the page that lost the most.
+    /// Running bands whose text was cut to fit the content box, at most one report per band and kind,
+    /// each naming the page that lost the most.
     /// </summary>
     /// <remarks>
-    /// Empty until <see cref="Render"/> has run. A cut band loses text the caller wrote, so
+    /// The list is in a fixed order: the document's header, then its footer, then the bands of the
+    /// page-label ranges in the order the ranges are set, which is <see cref="Document.PageLabel"/>
+    /// first and then the breaks in the order they were added, not the order of the pages they label,
+    /// and within one range its header before its footer. A band object used as the same kind in
+    /// more than one place is listed where it is first met in that order.
+    /// <para>Empty until <see cref="Render"/> has run. A cut band loses text the caller wrote, so
     /// <see cref="Document.StrictDiagnostics"/> refuses a save that cut one, and
     /// <see cref="Document.Diagnostics"/> also lists it as
     /// <see cref="LayoutDiagnosticCode.BandTruncated"/>. This list stays as it is until 3.0, and
@@ -213,15 +231,15 @@ public sealed partial class DocumentRenderer
     /// negative font size, is not cut or reported (see <see cref="RunningBand.Template"/>), and
     /// neither is any band when the content width is <c>NaN</c>. Resolved text that fits exactly
     /// can still be cut, because the running total can exceed the whole-string width by a rounding
-    /// error.
+    /// error.</para>
     /// </remarks>
     public IReadOnlyList<BandTruncationWarning> BandTruncations
     {
         get
         {
             var result = new List<BandTruncationWarning>(2);
-            if (_headerTruncation is { } header) result.Add(header);
-            if (_footerTruncation is { } footer) result.Add(footer);
+            foreach (var (warning, _, _) in TruncationReports())
+                result.Add(warning);
             return result;
         }
     }
@@ -499,7 +517,12 @@ public sealed partial class DocumentRenderer
         _guard = null;
         _navigation = new NavigationPlan();
         _labels = new PageLabelMap();
-        _trackChapters = WantsChapter(Header) || WantsChapter(Footer);
+        _measureLabels = new PageLabelMap();
+        _rangeBands = RangeBandSet.Scan(_renderers, DocumentPageLabel);
+        _rangeTruncations = _rangeBands is null ? null : new BandTruncationWarning?[_rangeBands.Sites.Count];
+        _rangeTexts = null;
+        _rangeZones = null;
+        _trackChapters = WantsChapter(Header) || WantsChapter(Footer) || RangeBandWantsChapter();
         _chapterBefore = _chapterFirst = _chapterLatest = null;
         ChapterNotes = 0;
 
@@ -508,14 +531,15 @@ public sealed partial class DocumentRenderer
         var bandContentWidth = _pageSize.Width - _margins.Horizontal;
         Header?.ValidateZones(RunningBandKind.Header, bandContentWidth);
         Footer?.ValidateZones(RunningBandKind.Footer, bandContentWidth);
+        if (_rangeBands is not null) CheckRangeBands(_rangeBands, bandContentWidth);
 
         var contentArea = ContentArea;
         if (contentArea.Width <= 0 || contentArea.Height <= 0)
             throw new ArgumentException(
                 FormattableString.Invariant(
                     $"The computed content area has no positive size ({contentArea.Width:F1}×{contentArea.Height:F1}pt). ") +
-                "The margins, header, and footer together exceed the page dimensions. " +
-                "Reduce the margins or band heights.",
+                "The margins, header, and footer together exceed the page dimensions." + RangeReserveSentence() +
+                " Reduce the margins or band heights.",
                 "margins");
 
         // The check above refuses before any renderer has measured, so the document is still
@@ -545,7 +569,8 @@ public sealed partial class DocumentRenderer
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
         // element holds, and a link under a PDF/UA-1 claim, are refused here too.
-        _navigation = NavigationPlan.Build(_renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf);
+        _navigation = NavigationPlan.Build(
+            _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites);
         listRun.Navigation = _navigation;
         if (_navigation.References is { } references)
         {
@@ -586,7 +611,7 @@ public sealed partial class DocumentRenderer
             // drawing pass prints names the page its target is drawn on.
             totalPages = MeasureUntilStable(dependents);
         }
-        else if (Header is not null || Footer is not null)
+        else if (Header is not null || Footer is not null || HasRangeBands)
         {
             // One measuring run: the same loop as the drawing pass, with no PDF objects created.
             totalPages = RunPass(measure: true, totalPages: 0);
@@ -648,19 +673,20 @@ public sealed partial class DocumentRenderer
 
     private void ReportBandTruncations()
     {
-        foreach (var warning in BandTruncations)
+        foreach (var (warning, subject, range) in TruncationReports())
         {
             _sink.CurrentKind = warning.Band == RunningBandKind.Header
                 ? LayoutElementKind.Header
                 : LayoutElementKind.Footer;
             _sink.CurrentIndex = null;
             _sink.CurrentPage = warning.PageNumber;
+            var band = warning.Band.ToString().ToLowerInvariant();
             _sink.Report(
                 LayoutDiagnosticCode.BandTruncated,
-                (long)warning.Band,
+                subject,
                 string.Create(
                     System.Globalization.CultureInfo.InvariantCulture,
-                    $"The {warning.Band.ToString().ToLowerInvariant()} band's text was cut to fit the content width: {warning.DrawnCharacters} of {warning.ResolvedCharacters} characters drawn on the page that lost the most."));
+                    $"{(range is null ? $"The {band} band's text" : $"The {band} of {range}")} was cut to fit the content width: {warning.DrawnCharacters} of {warning.ResolvedCharacters} characters drawn on the page that lost the most."));
         }
 
         _sink.CurrentKind = LayoutElementKind.Document;
@@ -689,8 +715,77 @@ public sealed partial class DocumentRenderer
     // The page's chapter: the first one that starts on it, else the one in force from before.
     private string? ChapterOnPage => _chapterFirst ?? _chapterBefore;
 
-    private double HeaderHeight => Header?.EffectiveHeight ?? 0;
-    private double FooterHeight => Footer?.EffectiveHeight ?? 0;
+    // The height reserved on every page. With no range band of a kind this is the document band's
+    // own height, read on each use as it always was, so a document that uses no range band keeps its
+    // bytes whatever that height is. With one, it is the largest height of the document's band and
+    // the range bands; the save refused a document band whose height is not a number of at least
+    // zero before this was read, and a band a caller's renderer swaps in during the drawing pass
+    // that is not finite does not widen it.
+    private double HeaderHeight => Reserve(Header, _rangeBands is { HasHeader: true } set ? set.HeaderMax : null);
+    private double FooterHeight => Reserve(Footer, _rangeBands is { HasFooter: true } set ? set.FooterMax : null);
+
+    private static double Reserve(RunningBand? band, double? range)
+    {
+        var own = band?.EffectiveHeight ?? 0;
+        if (range is not { } largest) return own;
+        return double.IsFinite(own) && own > largest ? own : largest;
+    }
+
+    private bool HasRangeBands => _rangeBands is { Sites.Count: > 0 };
+
+    // Names the band that sets a kind's reserve when it is a range's: the one strictly taller than
+    // the document's, so a tie names the document's band. Empty otherwise, which keeps the messages
+    // of a document with no range band as they were.
+    private string ReserveNote(RunningBandKind kind)
+    {
+        if (_rangeBands is not { } set) return "";
+        var (has, largest, site, own) = kind == RunningBandKind.Header
+            ? (set.HasHeader, set.HeaderMax, set.HeaderTallest, Header?.EffectiveHeight ?? 0)
+            : (set.HasFooter, set.FooterMax, set.FooterTallest, Footer?.EffectiveHeight ?? 0);
+        return has && site is { } tallest && largest > own ? $", set by {tallest.Subject}" : "";
+    }
+
+    private string RangeReserveSentence()
+    {
+        var header = ReserveNote(RunningBandKind.Header);
+        var footer = ReserveNote(RunningBandKind.Footer);
+        if (header.Length == 0 && footer.Length == 0) return "";
+        return FormattableString.Invariant($" The reserve is {HeaderHeight:F1}pt for the header{header} and {FooterHeight:F1}pt for the footer{footer}.");
+    }
+
+    private bool RangeBandWantsChapter()
+    {
+        if (_rangeBands is not { } set) return false;
+        foreach (var site in set.Sites)
+            if (WantsChapter(site.Band)) return true;
+        return false;
+    }
+
+    // What the save refuses about the bands of the ranges before any layout runs, so that the
+    // document stays saveable once it is fixed. A refusal that needs the text waits for the draw.
+    private void CheckRangeBands(RangeBandSet set, double contentWidth)
+    {
+        // The reserve is the largest of the document's band and the ranges', so the document's band
+        // must be a height the comparison can read.
+        if (set.HasHeader && Header is { } header) RequireReadableHeight(header, "header");
+        if (set.HasFooter && Footer is { } footer) RequireReadableHeight(footer, "footer");
+
+        foreach (var site in set.Sites)
+            site.Band.ValidateZones(site.Kind, contentWidth, site.Subject);
+
+        RangeBandChecks.Run(set.Sites, _pdf.Conformance);
+
+        static void RequireReadableHeight(RunningBand band, string name)
+        {
+            var height = band.EffectiveHeight;
+            if (double.IsFinite(height) && height >= 0) return;
+            throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"The document's {name} has a height of {height}, and a page-label range sets a {name} too, so the height reserved on every page is the larger of the two and cannot be worked out from a height that is negative or not a finite number. ") +
+                "Nothing has been laid out, so the document can be saved once the height is a finite number of at least zero.",
+                name);
+        }
+    }
 
     private LayoutBox ContentArea => new(
         _margins.Left,
@@ -718,7 +813,7 @@ public sealed partial class DocumentRenderer
             var (kind, index, reportPage) = (_sink.CurrentKind, _sink.CurrentIndex, _sink.CurrentPage);
 
             // Draw header/footer for this page.
-            if (Header is not null || Footer is not null)
+            if (Header is not null || Footer is not null || HasRangeBands)
             {
                 var pageNumber = _pdf.Pages.Count; // pages already added
                 DrawRunningBands(_currentCanvas, _currentRendererCtx!, _currentPage!, pageNumber, totalPages);
@@ -838,6 +933,12 @@ public sealed partial class DocumentRenderer
     // when its break is applied, which is before any page it labels is finished, so a running
     // band reads the label of its own page from here.
     private PageLabelMap _labels = new();
+
+    // The same ranges as the last measuring run found them, by kernel page index, so that a band's
+    // {rangepages} reads where each range ended and not only where it started. The drawing pass
+    // cannot know where the range it is in ends, because a page is drawn when it is finished, before
+    // the next range starts.
+    private PageLabelMap _measureLabels = new();
 
     /// <summary>
     /// The page-label range that starts at the first page of the layout, or null. Set by
@@ -1110,6 +1211,8 @@ public sealed partial class DocumentRenderer
             _measureArea = ContentArea;
             _measureY = _margins.Top + HeaderHeight;
             MeasureRuns++;
+            _measureLabels = new PageLabelMap();
+            if (DocumentPageLabel is { } firstRange) _measureLabels.Add(_pagesBefore, firstRange);
         }
         else
         {
@@ -1357,11 +1460,15 @@ public sealed partial class DocumentRenderer
 
         // A labelled break starts its range at the page the element after it lands on, which is
         // the page the cursor is on now, after the blank page a recto break adds. Only the drawing
-        // pass keeps the ranges; the measuring pass reports the same placements for a plan.
-        if (!_measuring && _pendingBreakers is not null)
+        // pass keeps the ranges the file is given; the measuring pass keeps its own, for the page
+        // count of a range.
+        if (_pendingBreakers is not null)
+        {
+            var labels = _measuring ? _measureLabels : _labels;
             foreach (var breaker in _pendingBreakers)
                 if (breaker is PageBreakRenderer { PageBreak.PageLabel: { } range })
-                    _labels.Add(_pagesBefore + _pageIndex, range);
+                    labels.Add(_pagesBefore + _pageIndex, range);
+        }
 
         _pendingBreakers = null;
         if (ownBreak)
@@ -1948,39 +2055,105 @@ public sealed partial class DocumentRenderer
         _sink.Conformance = _pdf.Conformance;
         _sink.CurrentIndex = null;
 
-        if (Header is not null)
+        var (header, footer) = BandsOn(pageNumber);
+
+        if (header is not null)
         {
             _sink.CurrentKind = LayoutElementKind.Header;
             var bandY = _margins.Top;
-            var bandHeight = Header.EffectiveHeight;
-            if (Header.IsZoned)
+            var bandHeight = header.EffectiveHeight;
+            if (header.IsZoned)
                 DrawZonedBand(
-                    ctx, canvas, Header, RunningBandKind.Header, ref _headerZones, pageNumber, totalPages, bandY, bandHeight);
+                    ctx, canvas, header, RunningBandKind.Header, ref ZoneSlot(header, RunningBandKind.Header),
+                    pageNumber, totalPages, bandY, bandHeight);
             else
             {
                 var text = ResolveBand(
-                    Header, ref _headerText, pageNumber, totalPages, LabelFor(Header, pageNumber), ChapterOnPage);
-                DrawBandText(ctx, canvas, text, Header, RunningBandKind.Header, pageNumber, bandY, bandHeight);
+                    header, ref TextSlot(header, RunningBandKind.Header), pageNumber, totalPages,
+                    LabelFor(header, pageNumber), ChapterOnPage, RangePagesFor(header, pageNumber));
+                DrawBandText(ctx, canvas, text, header, RunningBandKind.Header, pageNumber, bandY, bandHeight);
             }
         }
 
         _sink.SyncEncodingWarnings(canvas, report: true);
 
-        if (Footer is not null)
+        if (footer is not null)
         {
             _sink.CurrentKind = LayoutElementKind.Footer;
-            var bandY = _pageSize.Height - _margins.Bottom - Footer.EffectiveHeight;
-            var bandHeight = Footer.EffectiveHeight;
-            if (Footer.IsZoned)
+            var bandY = _pageSize.Height - _margins.Bottom - footer.EffectiveHeight;
+            var bandHeight = footer.EffectiveHeight;
+            if (footer.IsZoned)
                 DrawZonedBand(
-                    ctx, canvas, Footer, RunningBandKind.Footer, ref _footerZones, pageNumber, totalPages, bandY, bandHeight);
+                    ctx, canvas, footer, RunningBandKind.Footer, ref ZoneSlot(footer, RunningBandKind.Footer),
+                    pageNumber, totalPages, bandY, bandHeight);
             else
             {
                 var text = ResolveBand(
-                    Footer, ref _footerText, pageNumber, totalPages, LabelFor(Footer, pageNumber), ChapterOnPage);
-                DrawBandText(ctx, canvas, text, Footer, RunningBandKind.Footer, pageNumber, bandY, bandHeight);
+                    footer, ref TextSlot(footer, RunningBandKind.Footer), pageNumber, totalPages,
+                    LabelFor(footer, pageNumber), ChapterOnPage, RangePagesFor(footer, pageNumber));
+                DrawBandText(ctx, canvas, text, footer, RunningBandKind.Footer, pageNumber, bandY, bandHeight);
             }
         }
+    }
+
+    // The bands a page draws: the document's, unless the range the page is in sets its own or says it
+    // has none. The range is read from the map the file's labels come from, at the page's kernel
+    // index, so a band and the label it prints for {page} cannot disagree. Each kind is decided on its
+    // own: a range that sets only a footer keeps the document's header.
+    private (RunningBand? Header, RunningBand? Footer) BandsOn(int pageNumber)
+    {
+        if (_rangeBands is null) return (Header, Footer);
+
+        var at = _labels.IndexAt(pageNumber - 1);
+        if (at < 0) return (Header, Footer);
+
+        var range = _labels.Ranges[at].Range;
+        return (
+            range.NoHeader ? null : range.Header ?? Header,
+            range.NoFooter ? null : range.Footer ?? Footer);
+    }
+
+    // The cache slot of a band's text. The document's band keeps the slot it has always had, which a
+    // renderer's replacement of Header or Footer between two pages relies on; a range's other bands
+    // are kept by instance.
+    private ref BandText? TextSlot(RunningBand band, RunningBandKind kind)
+    {
+        if (ReferenceEquals(band, kind == RunningBandKind.Header ? Header : Footer))
+            return ref kind == RunningBandKind.Header ? ref _headerText : ref _footerText;
+
+        _rangeTexts ??= [];
+        ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(_rangeTexts, band, out _);
+        return ref slot;
+    }
+
+    private Dictionary<RunningBand, ZoneTexts?>? _rangeZones;
+
+    private ref ZoneTexts? ZoneSlot(RunningBand band, RunningBandKind kind)
+    {
+        if (ReferenceEquals(band, kind == RunningBandKind.Header ? Header : Footer))
+            return ref kind == RunningBandKind.Header ? ref _headerZones : ref _footerZones;
+
+        _rangeZones ??= [];
+        ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(_rangeZones, band, out _);
+        return ref slot;
+    }
+
+    // What {rangepages} prints on a page, or 0 for a band that holds no such token, which asks for
+    // nothing.
+    private int RangePagesFor(RunningBand band, int pageNumber) =>
+        band.UsesRangePages ? RangePagesOn(pageNumber - 1) : 0;
+
+    // The pages of the range the page at this kernel index is in, from the last measuring run's
+    // ranges: from the page the range starts on to the page before the next range starts, or to the
+    // last page of the layout. Pages before the first range are a range of their own, which starts
+    // at this layout's first page; with no range at all that is every page, as {pages} counts them.
+    private int RangePagesOn(int pageIndex)
+    {
+        var ranges = _measureLabels.Ranges;
+        var at = _measureLabels.IndexAt(pageIndex);
+        var start = at < 0 ? _pagesBefore : ranges[at].Start;
+        var end = at + 1 < ranges.Count ? ranges[at + 1].Start : _pagesBefore + _measurePages;
+        return end - start;
     }
 
     // A null template is refused here, where the band is first drawn, as RunningBand.Resolve
@@ -1988,11 +2161,11 @@ public sealed partial class DocumentRenderer
     // settable, and a renderer's Draw can replace one between two pages of the same render.
     private static BandText ResolveBand(
         RunningBand band, ref BandText? cache, int pageNumber, int totalPages, string? pageLabel,
-        string? chapter)
+        string? chapter, int rangePages)
     {
         if (cache is null || !ReferenceEquals(cache.Template, band.Compiled))
             cache = new BandText(band.Compiled);
-        cache.Reset(pageNumber, totalPages, pageLabel, chapter);
+        cache.Reset(pageNumber, totalPages, pageLabel, chapter, rangePages);
         return cache;
     }
 
@@ -2032,7 +2205,7 @@ public sealed partial class DocumentRenderer
 
         BandCharactersProduced += text.Produced;
 
-        if (drawn.Length < text.Length) RecordTruncation(kind, pageNumber, drawn.Length, text.Length);
+        if (drawn.Length < text.Length) RecordTruncation(band, kind, pageNumber, drawn.Length, text.Length);
 
         // Nothing fits, so nothing is emitted — not an empty text object, and not the marked-content
         // pair either. Returning before SetFont also matters: setting a font registers the font as
@@ -2138,16 +2311,45 @@ public sealed partial class DocumentRenderer
     /// page that lost the most is the one that tells a caller how much shorter the template must
     /// be. Comparing on the dropped count keeps that decision O(1) and needs no history.
     /// </summary>
-    private void RecordTruncation(RunningBandKind kind, int pageNumber, int drawn, int resolved)
+    private void RecordTruncation(RunningBand band, RunningBandKind kind, int pageNumber, int drawn, int resolved)
     {
         var report = new BandTruncationWarning(kind, pageNumber, drawn, resolved);
-        ref var slot = ref kind == RunningBandKind.Header
-            ? ref _headerTruncation
-            : ref _footerTruncation;
+        ref var slot = ref TruncationSlot(band, kind);
 
         if (slot is not { } existing || report.DroppedCharacters > existing.DroppedCharacters)
             slot = report;
     }
+
+    // One slot per band of a kind: the document's, which a range that holds the same instance shares,
+    // and one for every other band a range carries.
+    private ref BandTruncationWarning? TruncationSlot(RunningBand band, RunningBandKind kind)
+    {
+        if (_rangeBands is { } set && !ReferenceEquals(band, kind == RunningBandKind.Header ? Header : Footer))
+        {
+            var at = set.IndexOf(kind, band);
+            if (at >= 0) return ref _rangeTruncations![at];
+        }
+
+        return ref kind == RunningBandKind.Header ? ref _headerTruncation : ref _footerTruncation;
+    }
+
+    // The reports in the order they are listed: the document's header, its footer, then the range
+    // bands in the order their ranges are set. A range band's subject is its own, so the
+    // diagnostics hold one item per band and kind; the document's keep the subject they have always
+    // had.
+    private IEnumerable<(BandTruncationWarning Warning, long Subject, string? Range)> TruncationReports()
+    {
+        if (_headerTruncation is { } header) yield return (header, (long)header.Band, null);
+        if (_footerTruncation is { } footer) yield return (footer, (long)footer.Band, null);
+        if (_rangeBands is null || _rangeTruncations is null) yield break;
+
+        for (var i = 0; i < _rangeTruncations.Length; i++)
+            if (_rangeTruncations[i] is { } warning)
+                yield return (warning, RangeBandSubject + i, _rangeBands.Sites[i].Range);
+    }
+
+    // Past the two values RunningBandKind has, which are the subjects of the document's bands.
+    private const long RangeBandSubject = 2;
 
     /// <summary>
     /// The longest prefix of <paramref name="text"/> whose advance width fits

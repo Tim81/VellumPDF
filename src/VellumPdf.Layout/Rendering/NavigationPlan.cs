@@ -70,11 +70,12 @@ internal sealed class NavigationPlan
     /// reference, and refuses before any layout what the elements alone decide: a link under a
     /// PDF/UA-1 claim, a style that sets two links, a name no element holds, and a name only an
     /// item below the second level of a list holds. The running bands are read through
-    /// <paramref name="header"/> and <paramref name="footer"/>.
+    /// <paramref name="header"/> and <paramref name="footer"/>, and those of the page-label ranges
+    /// through <paramref name="rangeBands"/>.
     /// </summary>
     internal static NavigationPlan Build(
         IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer,
-        bool deepDrawn = false, PdfDocument? pdf = null)
+        bool deepDrawn = false, PdfDocument? pdf = null, IReadOnlyList<RangeBandSite>? rangeBands = null)
     {
         var plan = new NavigationPlan
         {
@@ -149,6 +150,18 @@ internal sealed class NavigationPlan
         if (footer is not null) plan.NoteChain(footer.Style, null, FallbackTextRule.Drawn, "the footer band");
         if (header is { IsZoned: true }) plan.NoteZones(header, "the header band");
         if (footer is { IsZoned: true }) plan.NoteZones(footer, "the footer band");
+
+        // The bands of the page-label ranges are read as the document's are, and named by their range.
+        if (rangeBands is not null)
+            foreach (var site in rangeBands)
+            {
+                var (band, kind, range) = site;
+                plan.NoteStyle(
+                    band.Style,
+                    new ElementSite(kind == RunningBandKind.Header ? LayoutElementKind.Header : LayoutElementKind.Footer, 0, Range: range));
+                plan.NoteChain(band.Style, null, FallbackTextRule.Drawn, site.Subject);
+                if (band.IsZoned) plan.NoteZones(band, site.Subject);
+            }
 
         plan.RefuseUnknownLinks();
         return plan;
