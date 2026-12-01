@@ -1033,9 +1033,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   whose name has as many components as it has colour channels, or that has a palette, writes the
   same bytes as before, and so does a JP2 file with one `colr` box that is not a device space where
   the name the channel count chooses has as many components as the colour channels. A `cdef` box
-  that leaves a channel undescribed is not used, so a file that main wrote with a name of fewer
-  components than its channels, beside such a box, is refused (an sRGB file of four channels whose
-  `cdef` box describes channels 0 to 2 is one).
+  that leaves a channel undescribed has two counts, and the file is refused only when main's name
+  fits neither (as the `JpxImageLoader` documentation states), so no such file that main wrote
+  with a name fitting either count changes.
 
 - **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
   (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of

@@ -844,30 +844,52 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Contains($"its cdef box marks {colour} ordinary colour channels", e.Message);
     }
 
+    // A cdef box that leaves a channel undescribed has two counts: the channels its type 0 entries name, and every
+    // channel. The name is kept when it fits either, and the file is refused only when it fits neither.
     [Theory]
-    [InlineData(4, 12, new[] { 0, 1, 2, 2 }, "DeviceCMYK")] // channel 3 undescribed: four colour channels, a CMYK box
-    [InlineData(3, 16, new[] { 0, 1 }, "DeviceRGB")] // channel 2 undescribed: three colour channels
+    [InlineData(4, 12, new[] { 0, 1, 2, 2 }, "DeviceCMYK")] // every channel: four; the box names three
+    [InlineData(3, 16, new[] { 0, 1 }, "DeviceRGB")] // every channel: three; the box names two
     [InlineData(4, 12, new[] { 0, 1, 9 }, "DeviceCMYK")]
     [InlineData(3, 12, new[] { 0 }, "DeviceRGB")]
-    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedIsNotUsedAndEveryChannelIsAColourChannel(int channels,
+    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedKeepsANameThatFitsTheCountOfEveryChannel(int channels,
         int enumerated, int[] colourEntries, string name)
     {
-        // I.5.3.6 asks for a complete list; the box is not used, as if it were absent, and the file is not refused for it.
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         Assert.Equal(name, ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef)));
     }
 
     [Theory]
-    [InlineData(4, 16, new[] { 0, 1, 2 })] // RGB over four channels, the fourth undescribed: four colour channels, DeviceRGB has three
-    [InlineData(2, 17, new[] { 0 })]
-    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedCountsEveryChannelAndTheNameMustHaveThatMany(int channels,
-        int enumerated, int[] colourEntries)
+    [InlineData(4, 16, new[] { 0, 1, 2 }, "DeviceRGB")] // the box names three colour channels, which DeviceRGB has
+    [InlineData(2, 17, new[] { 0 }, "DeviceGray")] // the box names one, which DeviceGray has; every channel would be two
+    [InlineData(5, 17, new[] { 3 }, "DeviceGray")]
+    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedKeepsANameThatFitsTheChannelsItNames(int channels,
+        int enumerated, int[] colourEntries, string name)
+    {
+        var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
+        Assert.Equal(name, ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef)));
+    }
+
+    [Theory]
+    [InlineData(5, 16, new[] { 0, 1, 9 }, 2)] // names two (channel 9 is outside), every channel is five, DeviceRGB has three
+    [InlineData(2, 17, new[] { 4 }, 0)] // names none, every channel is two, DeviceGray has one
+    [InlineData(6, 17, new[] { 0, 1 }, 2)]
+    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedIsRefusedWhenTheNameFitsNeitherCount(int channels,
+        int enumerated, int[] colourEntries, int named)
     {
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its ihdr box has {channels} channels and a cdef box that does not describe every one of them, so " +
-            "the box is not used and every channel is a colour channel", e.Message);
+        Assert.Contains($"its ihdr box has {channels} channels and a cdef box that does not describe every one of them, " +
+            $"so it has {channels} colour channels counting every channel and {named} counting those the box names", e.Message);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_ALoneSyccBoxIsLeftWithNoColorSpaceWhenEitherCountOfAnIncompleteCdefBoxFitsIt()
+    {
+        // Every channel is four, the box names three: sYCC has three, so it fits the second count.
+        var jp2 = Jp2File(JpxCodestream(16, 16, 4), 4, null, boxes: [(1, 18)], cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3)]);
+        Assert.Null(Written(ImageFile(PdfConformance.None, new Kind("jp2-sycc-incomplete", jp2, 16, 16, "DeviceRGB", 8,
+            "JPXDecode"))).Dict.Get(N("ColorSpace")));
     }
 
     [Theory]
@@ -964,9 +986,12 @@ public sealed partial class ConformanceAuditG4Tests
         // bpcc 8, 8, 8 and 49 bits, with a cdef box that makes the fourth an opacity channel: only colour channels count.
         var opacity = Jp2File(JpxCodestream(16, 16, 4), 4, 16, [7, 7, 7, 0x30], cdef: Channels(3, 1));
         Assert.NotNull(JpxImageLoader.Load(opacity));
-        // A cdef box that leaves channel 3 undescribed is not used, so every channel is a colour channel.
+        // A cdef box that leaves channel 3 undescribed has two counts, and only the channels it names are judged:
+        // channel 3 is deeper than 38 bits under one reading only, so the file is kept. Channel 2 is named.
         var undescribed = Jp2File(JpxCodestream(16, 16, 4), 4, 12, [7, 7, 7, 0x30], cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3)]);
-        Assert.Contains("49 bits deep", Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(undescribed)).Message);
+        Assert.NotNull(JpxImageLoader.Load(undescribed));
+        var named = Jp2File(JpxCodestream(16, 16, 4), 4, 12, [7, 7, 0x30, 7], cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3)]);
+        Assert.Contains("49 bits deep", Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(named)).Message);
         // A palette changes which stored components are colour channels, and the palette is not read.
         var palette = Jp2File(JpxCodestream(16, 16, 1), 1, 16, [0x30], palette: true);
         Assert.NotNull(JpxImageLoader.Load(palette));
