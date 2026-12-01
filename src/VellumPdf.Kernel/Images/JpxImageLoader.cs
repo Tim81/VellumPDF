@@ -76,15 +76,17 @@ namespace VellumPdf.Images;
 /// (I.5.3.6 bounds the channel number of an entry by no sentence). Opacity, premultiplied opacity and unspecified
 /// entries are not counted. When there is no readable <c>cdef</c> box, every channel is a colour channel. A
 /// <c>cdef</c> box that leaves a channel undescribed is not a complete list, which I.5.3.6 asks for. That clause
-/// does not define "complete", so the loader reads such a box both ways and the file has two defensible counts:
-/// the channels that the box names with a type 0 entry, and every channel. This is a reading and not a quoted
-/// requirement, and the loader creates no refusal from it: a name that has as many components as either count is
-/// kept, and the file is refused only when the name fits neither, because its output is then invalid under both
-/// readings. A box that describes every channel has the one count. The channels come from the <c>ihdr</c> box
-/// (from the codestream, when the <c>jp2h</c> box has no usable <c>ihdr</c> box). The space has to have exactly
-/// that many components. Where a name is written, it is the name chosen above, and <c>DeviceCMYK</c> replaces it
-/// where a <c>colr</c> box names CMYK and there are four colour channels. If no fit exists, the file is invalid under
-/// 7.4.9 and is refused with <see cref="InvalidDataException"/>.</para>
+/// does not define "complete", so the loader reads such a box both ways and the file has two readings: the channels
+/// that the box names with a type 0 entry, and every channel. This is a reading and not a quoted requirement, and
+/// the loader creates no refusal from the incompleteness itself.
+/// <b>A reading of an incomplete <c>cdef</c> box keeps the file only if the whole file is valid under that same
+/// reading: the name written has that reading's colour-channel count, and every colour channel of that reading is 1
+/// to 38 bits deep (ISO 32000-2, 7.4.9).</b> The file is kept when at least one reading passes both checks, and is
+/// refused with <see cref="InvalidDataException"/> when none does, the message naming for each reading the check it
+/// fails. A box that describes every channel, and a file with no box, have one reading, judged the same way. The
+/// channels come from the <c>ihdr</c> box (from the codestream, when the <c>jp2h</c> box has no usable <c>ihdr</c>
+/// box). The space has to have exactly that many components. Where a name is written, it is the name chosen above,
+/// and <c>DeviceCMYK</c> replaces it where a <c>colr</c> box names CMYK and there are four colour channels.</para>
 /// <para><b>A file with no allowed colour specification is refused</b> with <see cref="InvalidDataException"/>,
 /// whatever the channels and the <c>ColorSpace</c> are. ISO 32000-2, 7.4.9, limits the image data to the JPX
 /// baseline set of features except enumerated colour space 19, and ISO/IEC 15444-2:2004, M.9.2.4, asks of that set
@@ -130,9 +132,12 @@ namespace VellumPdf.Images;
 /// JP2 file with no <c>jp2h</c> box or no usable <c>ihdr</c> box), else from the <c>ihdr</c> box, which gives no
 /// depth when its BPC field is 255 and there is no <c>bpcc</c> box; a file with a palette or a JPX <c>cmap</c> box
 /// is not compared. ISO 32000-2, 7.4.9, requires none of the first four. It does require bits per sample "between
-/// 1 to 38 inclusive", so <b>a colour channel deeper than 38 bits is refused</b> with
-/// <see cref="InvalidDataException"/> in every document, and the depths of a file with a palette or a JPX
-/// <c>cmap</c> box are not read for that either. This loader neither refuses nor reports the other findings. A
+/// 1 to 38 inclusive", so <b>a file is refused when every reading that its name fits has a colour channel
+/// deeper than 38 bits</b> (the principle above), with <see cref="InvalidDataException"/>, in every document, and the
+/// depths of a file with a palette or a JPX <c>cmap</c> box are not read for that either. A <c>bpcc</c> box with
+/// more entries than the image has channels is not a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2, wants one entry
+/// per channel); its extra entries are not channels and are not judged as such, and the file is refused when one
+/// of them is deeper than 38 bits. This loader neither refuses nor reports the other findings. A
 /// <c>VellumPdf.Layout</c> save reports them under a PDF/A-2 claim as
 /// <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and strict mode refuses it. A document built on
 /// this loader and <c>VellumPdf.Kernel</c> alone has no such report. <b>Do not pass</b> such a file to a
@@ -695,7 +700,7 @@ public static class JpxImageLoader
     }
 
     // The number of components of an enumerated colour space that a lone colr box may name, which is a baseline space
-    // other than the device spaces 12, 16 and 17 and other than CIEJab (see LoneSpace and IsBaselineEnumerated): CIELab
+    // other than the device spaces 12, 16 and 17 and other than CIEJab (see LoneSpace and IsAllowedEnumerated): CIELab
     // (14, "the three components" in ISO/IEC 15444-2:2004, Table M.25) and sYCC (18), e-sRGB (20), ROMM-RGB (21) and
     // e-sYCC (24), which Table M.25 names by reference to the documents that define them and so gives no count; their
     // colour models (a luma and two chroma channels, or red, green and blue) have three.
@@ -708,7 +713,8 @@ public static class JpxImageLoader
     // cdef payload: N(2), then N entries of Cn(2) Typ(2) Asoc(2). Typ 0 is an ordinary colour channel; opacity,
     // premultiplied opacity and unspecified entries are not counted. A box too short for its own N is skipped, so
     // the first box long enough is the one read and a file with none is judged by its channel count alone. Which
-    // channels the entries cover decides later whether the box is used at all (ColrSurvey.UsableOrdinaryChannels).
+    // channels the entries cover decides later which readings of the colour channels the file has
+    // (ColrSurvey.Readings).
     private static void TryParseCdef(byte[] data, int offset, int length, ColrSurvey colr)
     {
         if (colr.OrdinaryChannels is not null)
@@ -745,6 +751,13 @@ public static class JpxImageLoader
         return false;
     }
 
+    // One way of reading which channels of the image are colour channels, as the class summary of JpxImageLoader
+    // states once. Label says which, for a refusal message.
+    private sealed record ColourReading(string Label, int[] Channels)
+    {
+        public int Count => Channels.Length;
+    }
+
     // What the jp2h box of a JP2 file holds: the number of colr boxes and how many of them have an APPROX of 1,
     // whether any colr box has a method other than 1, 2 or 3, every enumerated colour space in file order,
     // whether any box carries an ICC profile and its components, whether there is a palette or a cmap box, the bpcc
@@ -752,6 +765,11 @@ public static class JpxImageLoader
     // channels (null when there is none). colrEnum above keeps the last enumerated value, as it always has.
     private sealed class ColrSurvey
     {
+        // ISO 32000-2, 7.4.9: bits per sample "between 1 to 38 inclusive".
+        private const int MaxDepth = 38;
+
+        private ColourReading[]? _readings;
+
         public int Boxes { get; set; }
         public int Approx1Boxes { get; set; }
         public int AllowedBoxes { get; set; }
@@ -770,7 +788,13 @@ public static class JpxImageLoader
         public int[]? CodestreamDepths { get; set; }
         public List<int>? OrdinaryChannels { get; set; }
         public HashSet<int>? DescribedChannels { get; set; }
+
+        // The colour channel count of a file written with no ColorSpace, for the PDF/A report.
         public int? UnnamedColourChannels { get; set; }
+
+        // The reading under which the file is kept: the first that passes the name check of the path taken and the
+        // depth check. Null until a path has chosen one; the first reading stands in for it then.
+        public ColourReading? Kept { get; set; }
 
         // A pclr box, or in a JPX file a cmap box alone (ISO/IEC 15444-2:2004, M.5.1.2 numbers the channels by the
         // cmap entries and no sentence ties the box to a pclr box there), changes which stored components the
@@ -795,40 +819,69 @@ public static class JpxImageLoader
                     string.Join(", ", NotAllowed) + ")";
             throw new InvalidDataException(
                 $"JP2 file: {which}, and ISO 32000-2, 7.4.9, allows image data in a PDF file only the JPX baseline " +
-                "set of ISO/IEC 15444-2:2004, M.9.2.4, other than enumerated colour space 19 (CIEJab), CMYK (12) " +
-                "and an ICC profile, so no ColorSpace makes the file valid.");
+                "set of ISO/IEC 15444-2:2004, M.9.2.4, other than enumerated colour space 19 (CIEJab), plus CMYK (12), " +
+                "so a file needs an allowed colour specification: CMYK (12), an ICC profile, or enumerated 14, 16, 17, " +
+                "18, 20, 21 or 24, and no ColorSpace makes the file valid.");
         }
 
-        // The colour channels, as the class summary of JpxImageLoader states once: the channels that the image has
-        // and that a type 0 entry of a usable cdef box names, or every channel when there is no usable cdef box.
-        public List<int>? UsableOrdinaryChannels(int channels)
+        // Whether the usable cdef box describes every channel the image has (with any type), which is the one case
+        // in which the box is a complete list in the sense of the class summary.
+        public bool CdefDescribesEveryChannel(int channels)
         {
             if (OrdinaryChannels is null || DescribedChannels is null)
-                return null;
+                return false;
             for (var channel = 0; channel < channels; channel++)
                 if (!DescribedChannels.Contains(channel))
-                    return null;
-            return OrdinaryChannels;
+                    return false;
+            return true;
         }
 
-        public int ColourChannels(int channels) =>
-            UsableOrdinaryChannels(channels) is { } ordinary
-                ? ordinary.Where(c => c < channels).Distinct().Count()
-                : channels;
+        // The readings of the colour channels, as the class summary of JpxImageLoader states once. No readable cdef
+        // box: every channel, one reading. A box that describes every channel: the channels that a type 0 entry
+        // names (distinct, and only those the image has), one reading. A box that leaves a channel undescribed: both,
+        // every channel first. The first reading of the list is the one a name is tried against first.
+        public IReadOnlyList<ColourReading> Readings(int channels)
+        {
+            if (_readings is not null)
+                return _readings;
+            int[] every = [.. Enumerable.Range(0, channels)];
+            if (OrdinaryChannels is null)
+                return _readings = [new ColourReading("counting every channel", every)];
+            int[] named = [.. OrdinaryChannels.Where(c => c < channels).Distinct()];
+            return _readings = CdefDescribesEveryChannel(channels)
+                ? [new ColourReading("counting those its cdef box names", named)]
+                : [new ColourReading("counting every channel", every),
+                    new ColourReading("counting those the box names", named)];
+        }
 
-        // The second count of a cdef box that leaves a channel undescribed: the distinct channels the image has that
-        // a type 0 entry names. Null for a box that describes every channel and for no box (one count only).
-        public int? NamedColourChannels(int channels) =>
-            OrdinaryChannels is { } named && UsableOrdinaryChannels(channels) is null
-                ? named.Where(c => c < channels).Distinct().Count()
-                : null;
+        // The first reading whose colour-channel count the path accepts (nameFits) and, when the file has more than
+        // one reading, whose colour channels are all 1 to 38 bits deep. A file with one reading is judged on depth
+        // afterwards (RefuseDepthOutsideRange), so a name that fits no count is reported before the depth is.
+        public ColourReading? FirstValid(int channels, Func<ColourReading, bool> nameFits)
+        {
+            var readings = Readings(channels);
+            return readings.FirstOrDefault(r => nameFits(r) && (readings.Count == 1 || DepthOutsideRange(r, channels) is null));
+        }
 
-        // Whether a space of this many components has as many components as a colour count of the file.
-        public bool Fits(int components, int channels) =>
-            components == ColourChannels(channels) || components == NamedColourChannels(channels);
+        // What the refusal says when no reading is valid: for each reading, the checks it fails. nameFailure gives the
+        // failed name check of a reading, or null when the name fits it.
+        public string FailuresPerReading(int channels, Func<ColourReading, string?> nameFailure) =>
+            string.Join("; ", Readings(channels).Select(r =>
+            {
+                var failures = new List<string>();
+                if (nameFailure(r) is { } name)
+                    failures.Add(name);
+                if (DepthOutsideRange(r, channels) is { } deep)
+                    failures.Add(DepthSentence(deep));
+                return $"{r.Label} ({r.Count} colour channel{(r.Count == 1 ? "" : "s")}), {string.Join(" and ", failures)}";
+            }));
 
-        // What ISO 19005-2, 6.2.8.3, does not allow and this loader passes through. The depths of a file whose
-        // channels are remapped are not judged, because its colour channels are not read.
+        public static string DepthSentence(int deepest) =>
+            $"a colour channel is {deepest} bits deep, and ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive";
+
+        // What ISO 19005-2, 6.2.8.3, does not allow and this loader passes through, judged under the reading that is
+        // kept. The depths of a file whose channels are remapped are not judged, because its colour channels are not
+        // read.
         public Jp2Findings Findings(int channels)
         {
             var found = Jp2Findings.None;
@@ -838,36 +891,48 @@ public static class JpxImageLoader
                 found |= Jp2Findings.ColourMethod;
             if (UnnamedColourChannels is not (null or 1 or 3 or 4))
                 found |= Jp2Findings.ColourChannelCount;
-            if (!ChannelsRemapped && ColourDepthsOf(channels) is { } depths && depths.Distinct().Count() > 1)
+            if (DepthsOf(Kept ?? Readings(channels)[0], channels) is { } depths && depths.Distinct().Count() > 1)
                 found |= Jp2Findings.ColourDepths;
             return found;
         }
 
-        // ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive, so a file with a colour channel deeper
-        // than that is invalid in a PDF file and is refused. Where a cdef box has two counts only the channels it names
-        // are judged, because a deeper channel among them is deeper under both readings.
+        // ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive. A file with one reading is refused when
+        // a colour channel of it is deeper than that; a file with two readings has been kept only under one whose
+        // channels are all in range (FirstValid), so there is nothing left to refuse here. A bpcc box with more
+        // entries than the image has channels is not a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2: one entry per
+        // channel); the extra entries are no channels, so they are not judged as such, and a deep one refuses the file.
         public void RefuseDepthOutsideRange(int channels)
         {
-            const int MaxDepth = 38;
-            if (!ChannelsRemapped && ColourDepthsOf(channels, narrow: true) is { } depths && depths.Max() > MaxDepth)
+            if (ChannelsRemapped)
+                return;
+            if (Bpcc is { } bpcc && bpcc.Length > channels && bpcc.Skip(channels).Max(b => (b & 0x7F) + 1) is var extra &&
+                extra > MaxDepth)
                 throw new InvalidDataException(
-                    $"JP2 file: a colour channel is {depths.Max()} bits deep, and ISO 32000-2, 7.4.9, allows bits " +
-                    "per sample from 1 to 38 inclusive.");
+                    $"JP2 file: its bpcc box has {bpcc.Length} entries and the image has {channels} channels, so it is not " +
+                    "a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2: one entry per channel), and an entry past the last " +
+                    $"channel is {extra} bits deep, where ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive.");
+            if (DepthOutsideRange(Kept ?? Readings(channels)[0], channels) is { } deep)
+                throw new InvalidDataException($"JP2 file: {DepthSentence(deep)}.");
         }
 
+        // The deepest colour channel of a reading when it is deeper than 38 bits, else null.
+        private int? DepthOutsideRange(ColourReading reading, int channels) =>
+            DepthsOf(reading, channels) is { } depths && depths.Max() > MaxDepth ? depths.Max() : null;
+
         // The bit depth is the low 7 bits of a bpcc entry or an Ssiz byte, plus one (the top bit is the sign). Only
-        // the colour channels count, as ColourChannels counts them. The depths come from the bpcc box, else from the
-        // codestream when the loader had to read the dimensions from it, else from the ihdr box, which holds one
-        // depth for all channels. A depth the file gives only in the codestream while its ihdr box says otherwise is
-        // not compared. Null when the file gives no depth, or no colour channel.
-        private int[]? ColourDepthsOf(int channels, bool narrow = false)
+        // the channels of the reading count, which are channels the image has, so a bpcc entry past the last channel
+        // is never read here (RefuseDepthOutsideRange judges it for what it is). The depths come from the
+        // bpcc box, else from the codestream when the loader had to read the dimensions from it, else from the ihdr
+        // box, which holds one depth for all channels. A depth the file gives only in the codestream while its ihdr
+        // box says otherwise is not compared. Null when the file gives no depth, or the reading has no channel.
+        private int[]? DepthsOf(ColourReading reading, int channels)
         {
+            if (ChannelsRemapped)
+                return null;
             int[]? perChannel = Bpcc is { } bpcc ? [.. bpcc.Select(b => (b & 0x7F) + 1)] : CodestreamDepths;
-            var count = narrow ? NamedColourChannels(channels) ?? ColourChannels(channels) : ColourChannels(channels);
             if (perChannel is null)
-                return IhdrBpc is { } raw and not 0xFF && count > 0 ? [(raw & 0x7F) + 1] : null;
-            var ordinary = narrow && OrdinaryChannels is { } named ? named : UsableOrdinaryChannels(channels);
-            int[] depths = [.. perChannel.Where((_, i) => ordinary is null || ordinary.Contains(i))];
+                return IhdrBpc is { } raw and not 0xFF && reading.Count > 0 ? [(raw & 0x7F) + 1] : null;
+            int[] depths = [.. reading.Channels.Where(i => i < perChannel.Length).Select(i => perChannel[i])];
             return depths.Length == 0 ? null : depths;
         }
     }
@@ -1037,39 +1102,50 @@ public static class JpxImageLoader
     }
 
     // The one colr box of a file names an ICC profile or an enumerated space other than 12, 16 and 17, and is a space
-    // that image data may use (RefuseNoAllowedColourSpecification has refused the others). Two cases:
-    //   - The colour channels, counted as in FitChannels, have as many components as the space, or the space has no
+    // that image data may use (RefuseNoAllowedColourSpecification has refused the others). Two cases, each tried over
+    // the readings of the colour channels (ColrSurvey.FirstValid: the principle of the class summary):
+    //   - A reading valid for the file has as many colour channels as the space has components, or the space has no
     //     count here (an ICC profile whose header cannot be read or names no listed space, an enumerated value
     //     without a count): ColorSpace is left out so the colour specification of the file decides (7.4.9: with no
-    //     ColorSpace the colour space information in the data is used). The count is kept for the PDF/A report, which
-    //     allows only 1, 3 or 4 colour channels.
-    //   - They do not: the device name this loader has always chosen from the channel count, when that name has as many
-    //     components as there are colour channels (7.4.9: a present ColorSpace replaces the specification in the data,
-    //     and the ordinary colour channels shall match its components, so that file is valid). ISO/IEC 15444-1,
-    //     I.5.3.6, ties the channels to the colours of the colour specification only where a cdef box exists, so a
-    //     file with none is not refused for a count that differs from its space. Otherwise no name fits, the file
-    //     written before was invalid, and it is refused.
+    //     ColorSpace the colour space information in the data is used). The count of that reading is kept for the
+    //     PDF/A report, which allows only 1, 3 or 4 colour channels.
+    //   - None does: the device name this loader has always chosen from the channel count, when that name has as many
+    //     components as the colour channels of a valid reading (7.4.9: a present ColorSpace replaces the specification
+    //     in the data, and the ordinary colour channels shall match its components, so that file is valid).
+    //     ISO/IEC 15444-1, I.5.3.6, ties the channels to the colours of the colour specification only where a cdef box
+    //     exists, so a file with none is not refused for a count that differs from its space. Otherwise no name fits,
+    //     the file written before was invalid, and it is refused.
     // A file whose channels are remapped (ChannelsRemapped) has its colour channels unread and is left out as well.
     private static ImageColorSpace? LoneSpace(int channels, bool channelsFromSiz, int? colrEnum, ColrSurvey colr)
     {
         if (colr.ChannelsRemapped)
             return null;
-        var colour = colr.ColourChannels(channels);
         var components = colr.HasIccProfile ? colr.IccComponents : EnumeratedComponentsOf(colr.Enumerated[0]);
-        if (components is null || colr.Fits(components.Value, channels))
+        var named = InferColorSpace(channels, colrEnum);
+        if (colr.FirstValid(channels, r => components is null || r.Count == components) is { } space)
         {
-            colr.UnnamedColourChannels = components is { } c && c == colr.NamedColourChannels(channels) ? c : colour;
+            colr.Kept = space;
+            colr.UnnamedColourChannels = space.Count;
             return null;
         }
-        var named = InferColorSpace(channels, colrEnum);
-        if (colr.Fits(ComponentsOf(named), channels))
+        if (colr.FirstValid(channels, r => r.Count == ComponentsOf(named)) is { } name)
+        {
+            colr.Kept = name;
             return named;
-        var space = colr.HasIccProfile
+        }
+        var spaceText = colr.HasIccProfile
             ? $"an ICC profile of {components} components"
             : $"enumerated colour space {colr.Enumerated[0]}, which has {components} components";
+        if (colr.Readings(channels).Count > 1)
+            throw new InvalidDataException(
+                $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, and the file is valid under neither reading: " +
+                colr.FailuresPerReading(channels, r =>
+                    $"its only colour specification is {spaceText} and {PdfNameOf(named)}, the colour space the " +
+                    $"loader would write instead, has {ComponentsOf(named)} components") +
+                " (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour space).");
         throw new InvalidDataException(
-            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr, colour)}, but its only colour specification is " +
-            $"{space} and {PdfNameOf(named)}, the colour space the loader would write instead, has {ComponentsOf(named)} " +
+            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but its only colour specification is " +
+            $"{spaceText} and {PdfNameOf(named)}, the colour space the loader would write instead, has {ComponentsOf(named)} " +
             "components (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour " +
             "space).");
     }
@@ -1082,37 +1158,52 @@ public static class JpxImageLoader
 
     // Checks the name chosen above against the colour channels (ISO 32000-2, 7.4.9: the ordinary colour channels
     // shall match the components of the colour space), which the class summary defines. The name must have exactly
-    // that many components, and a colr box that names CMYK may supply DeviceCMYK for four. Otherwise the file is
-    // invalid and refused. A file whose channels are remapped (ChannelsRemapped) keeps the name unchecked.
+    // that many components under a reading that is valid for the whole file (ColrSurvey.FirstValid), and a colr box
+    // that names CMYK may supply DeviceCMYK for four. Otherwise the file is invalid and refused. A file whose
+    // channels are remapped (ChannelsRemapped) keeps the name unchecked.
     private static ImageColorSpace FitChannels(
         ImageColorSpace named, int channels, bool channelsFromSiz, ColrSurvey colr, bool cmykBox)
     {
         if (colr.ChannelsRemapped)
             return named;
-        var colour = colr.ColourChannels(channels);
-        if (colr.Fits(ComponentsOf(named), channels))
+        var components = ComponentsOf(named);
+        if (colr.FirstValid(channels, r => r.Count == components) is { } name)
+        {
+            colr.Kept = name;
             return named;
-        if (cmykBox && colr.Fits(4, channels))
+        }
+        if (cmykBox && colr.FirstValid(channels, r => r.Count == 4) is { } cmyk)
+        {
+            colr.Kept = cmyk;
             return ImageColorSpace.DeviceCmyk;
+        }
         var cmapHint = colr.HasCmap && !colr.HasPalette
             ? " The file has a cmap box and no pclr box, which a JP2 file may not have (ISO/IEC 15444-1, I.5.3.4)."
             : "";
+        if (colr.Readings(channels).Count > 1)
+            throw new InvalidDataException(
+                $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, and the file is valid under neither reading: " +
+                colr.FailuresPerReading(channels, r => r.Count == components || (cmykBox && r.Count == 4)
+                    ? null
+                    : $"{PdfNameOf(named)}, the colour space the loader would write, has {components} components") +
+                $" (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour space).{cmapHint}");
         throw new InvalidDataException(
-            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr, colour)}, but {PdfNameOf(named)}, the colour " +
-            $"space the loader would write, has {ComponentsOf(named)} components (ISO 32000-2, 7.4.9: the ordinary " +
+            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but {PdfNameOf(named)}, the colour " +
+            $"space the loader would write, has {components} components (ISO 32000-2, 7.4.9: the ordinary " +
             $"colour channels shall match the components of the colour space).{cmapHint}");
     }
 
     // What the refusal says about the colour channels, true about the input: where the count came from, and what
     // the loader could not see.
-    private static string WhyChannels(int channels, bool channelsFromSiz, ColrSurvey colr, int colour)
+    private static string WhyChannels(int channels, bool channelsFromSiz, ColrSurvey colr)
     {
-        if (colr.UsableOrdinaryChannels(channels) is not null)
-            return $"its cdef box marks {colour} ordinary colour channels";
+        var readings = colr.Readings(channels);
+        if (colr.CdefDescribesEveryChannel(channels))
+            return $"its cdef box marks {readings[0].Count} ordinary colour channels";
         var source = channelsFromSiz ? "codestream has" : "ihdr box has";
         if (colr.OrdinaryChannels is not null)
             return $"its {source} {channels} channels and a cdef box that does not describe every one of them, " +
-                $"so it has {colour} colour channels counting every channel and {colr.NamedColourChannels(channels)} " +
+                $"so it has {readings[0].Count} colour channels counting every channel and {readings[1].Count} " +
                 "counting those the box names with a type 0 entry";
         if (colr.HasCompositingLayerHeader)
             return $"its {source} {channels} channels and no cdef box in its jp2h box, and the jplh box, which may " +

@@ -349,12 +349,14 @@ public enum LayoutDiagnosticCode
     /// of 1 when there are several, a METH of 1, 2 or 3, 1, 3 or 4 colour channels, and one bit depth,
     /// from 1 to 38, for all the colour channels. ISO 32000-2, 7.4.9, requires none of the first four, so
     /// <see cref="VellumPdf.Images.JpxImageLoader"/> writes such a file and the save reports it. It does limit
-    /// bits per sample to 1 through 38, so the loader refuses a file with a deeper colour channel before any
-    /// save and the save never reports it. The report follows the text of 6.2.8.3, which does not depend on the
+    /// bits per sample to 1 through 38, so the loader refuses a file with a deeper colour channel, read as the
+    /// <see cref="VellumPdf.Images.JpxImageLoader"/> documentation states, before any save and the save never
+    /// reports it. The report follows the text of 6.2.8.3, which does not depend on the
     /// image dictionary having a <c>ColorSpace</c>. veraPDF 1.30.4 differs: it checks the APPROX and METH rules
     /// only where the dictionary has no <c>ColorSpace</c>, and it also fails channels that differ only in sign
     /// or that are counted with an opacity channel, which the text does not. The colour channels are those
-    /// that <see cref="VellumPdf.Images.JpxImageLoader"/> defines, and a file with a palette is not compared
+    /// that <see cref="VellumPdf.Images.JpxImageLoader"/> defines, under the reading that the file is kept
+    /// under, and a file with a palette is not compared
     /// because its colour channels are not read. A file written with a device name has 1, 3 or 4 colour
     /// channels already, so the count is reported only for a file written with no <c>ColorSpace</c>. The depths
     /// come from the <c>bpcc</c> box, else from the codestream when the loader took the dimensions from it, else
