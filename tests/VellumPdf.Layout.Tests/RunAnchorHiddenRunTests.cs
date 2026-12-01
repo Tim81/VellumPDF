@@ -13,11 +13,11 @@ using static VellumPdf.Layout.Tests.RunAnchorSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// A run in an element that a renderer of yours draws is ignored, also when the document places a
-/// piece of that element itself: the piece the renderer hands back as its split or its overflow is
-/// a built-in renderer the document reports, and only a run the save read, in the element it was
-/// added with, gets a destination (#719). Each document holds an element anchor, so the document
-/// collects placements.
+/// A run in an element that a renderer of yours draws, and that the document does not hold, is
+/// ignored, also when the document places a piece of that element itself: the piece the renderer
+/// hands back as its split or its overflow is a built-in renderer the document reports, and the
+/// plan registers a run only in the element it found the run in (#719). Each document holds an
+/// element anchor, so the document collects placements.
 /// </summary>
 public sealed class RunAnchorHiddenRunTests
 {

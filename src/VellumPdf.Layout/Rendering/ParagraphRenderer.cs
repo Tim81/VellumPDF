@@ -146,8 +146,15 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (_runAnchors is null) return;
 
         foreach (var placed in RunAnchorsPlaced())
-            sink.ReportAnchor(placed.Run, placed.Name, placed.Box);
+            sink.ReportRunAnchor(placed.Run, AnchorOwner ?? _para, placed.Name, placed.Box);
     }
+
+    /// <summary>
+    /// The element the navigation plan read this renderer's runs in, when that is not the paragraph
+    /// the renderer draws: a heading draws through a paragraph of its own making. Null otherwise.
+    /// A run's anchor counts only when this is the element the plan holds the run in.
+    /// </summary>
+    internal object? AnchorOwner { get; set; }
 
     /// <summary>One anchored run whose line this renderer places: where the line is.</summary>
     internal readonly record struct PlacedRunAnchor(TextRun Run, string Name, int Line, LayoutBox Box);
@@ -291,6 +298,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ParentStructElem = ParentStructElem,
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
+            AnchorOwner = AnchorOwner,
         };
         var split = new ParagraphRenderer(_para, _startLine)
         {
@@ -310,6 +318,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ParentStructElem = ParentStructElem,
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
+            AnchorOwner = AnchorOwner,
         };
         return LayoutResult.Partial(_occupied, split, overflow);
     }

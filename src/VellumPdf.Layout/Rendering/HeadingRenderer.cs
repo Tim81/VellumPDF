@@ -31,6 +31,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
             StructType = HeadingStructType(heading.Level),
             ElementLanguage = heading.Language,
             RunOwner = "A heading",
+            AnchorOwner = heading,
         };
     }
 

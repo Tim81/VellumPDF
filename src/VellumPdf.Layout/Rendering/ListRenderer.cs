@@ -326,8 +326,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         }
 
         if (_runAnchors is not { } placed) return;
-        foreach (var (_, runAnchor) in placed)
-            sink.ReportAnchor(runAnchor.Run, runAnchor.Name, runAnchor.Box);
+        foreach (var (entry, runAnchor) in placed)
+            sink.ReportRunAnchor(runAnchor.Run, built.Items[entry].Item, runAnchor.Name, runAnchor.Box);
     }
 
     // The anchored runs on the lines of this entry's content that the last Layout of its renderer

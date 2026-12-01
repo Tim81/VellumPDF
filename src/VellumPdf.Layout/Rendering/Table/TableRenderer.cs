@@ -2278,7 +2278,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             if (line < firstLine || line >= firstLine + lineCount) continue;
             var top = line == firstLine ? textTop : textTop + (line - firstLine) * leading;
-            sink.ReportAnchor(run, name, new LayoutBox(cellX, top, colW, leading));
+            sink.ReportRunAnchor(run, cell, name, new LayoutBox(cellX, top, colW, leading));
         }
     }
 

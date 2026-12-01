@@ -24,7 +24,7 @@ namespace VellumPdf.Layout.Rendering;
 /// </remarks>
 internal sealed class NavigationPlan
 {
-    private readonly List<(string Name, AnchorSite Site, TextRun? Run)> _anchors = [];
+    private readonly List<(string Name, AnchorSite Site, TextRun? Run, object? Owner)> _anchors = [];
     private Dictionary<string, int>? _byName;
     private HashSet<string>? _registered;
 
@@ -84,11 +84,11 @@ internal sealed class NavigationPlan
                     continue;
                 case ParagraphRenderer paragraph:
                     plan.Add(paragraph.Paragraph.Anchor, LayoutElementKind.Paragraph, i);
-                    plan.NoteRuns(paragraph.Paragraph.Runs, new ElementSite(LayoutElementKind.Paragraph, i));
+                    plan.NoteRuns(paragraph.Paragraph.Runs, new ElementSite(LayoutElementKind.Paragraph, i), paragraph.Paragraph);
                     break;
                 case HeadingRenderer heading:
                     plan.Add(heading.Element.Anchor, LayoutElementKind.Heading, i);
-                    plan.NoteRuns(heading.Element.BackingRuns, new ElementSite(LayoutElementKind.Heading, i));
+                    plan.NoteRuns(heading.Element.BackingRuns, new ElementSite(LayoutElementKind.Heading, i), heading.Element);
                     break;
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
@@ -103,7 +103,7 @@ internal sealed class NavigationPlan
                     for (var item = 0; item < held.Count; item++)
                     {
                         plan.Add(held[item].Anchor, LayoutElementKind.NoteBlock, i, item);
-                        plan.NoteRuns(held[item].Runs, new ElementSite(LayoutElementKind.NoteBlock, i, item));
+                        plan.NoteRuns(held[item].Runs, new ElementSite(LayoutElementKind.NoteBlock, i, item), held[item]);
                     }
 
                     break;
@@ -155,7 +155,7 @@ internal sealed class NavigationPlan
 
     // repeating is true for the runs of a table row that is drawn again on every page, where an
     // anchor would name a place on each of them.
-    private void NoteRuns(IReadOnlyList<TextRun>? runs, ElementSite site, bool repeating = false)
+    private void NoteRuns(IReadOnlyList<TextRun>? runs, ElementSite site, object owner, bool repeating = false)
     {
         if (runs is null) return;
         for (var i = 0; i < runs.Count; i++)
@@ -165,7 +165,7 @@ internal sealed class NavigationPlan
 
             // Read before the null-style skip: a run with no style that yields no word is a marker
             // and still names a place.
-            if (run?.Anchor is { } runAnchor) AddRun(runAnchor, site, i, repeating, run);
+            if (run?.Anchor is { } runAnchor) AddRun(runAnchor, site, i, repeating, run, owner);
             if (run is null || run.Style is null) continue;
             if (run.IsReference) NoteReference(run, site);
             else NoteStyle(run.Style, site);
@@ -211,7 +211,7 @@ internal sealed class NavigationPlan
                 // nothing, and so is each run's.
                 StylesRead++;
                 NoteStyle(cell.Style, site);
-                if (cell.Runs is { } runs) NoteRuns(runs, site, repeating: r < repeated);
+                if (cell.Runs is { } runs) NoteRuns(runs, site, cell, repeating: r < repeated);
             }
         }
     }
@@ -222,7 +222,7 @@ internal sealed class NavigationPlan
     {
         NoteStyle(item.Style, site);
         if (item.HasNullText) return;
-        NoteRuns(item.OwnRuns, site);
+        NoteRuns(item.OwnRuns, site, item);
     }
 
     // A name that no element holds, or that only an item the layout never draws holds, is refused
@@ -297,7 +297,7 @@ internal sealed class NavigationPlan
                             if (below.Item.OwnRuns is { } ownRuns)
                                 for (var run = 0; run < ownRuns.Count; run++)
                                     if (ownRuns[run].Anchor is { } again)
-                                        Add(again, LayoutElementKind.List, index, item, child, deeper: true, run: run, held: ownRuns[run]);
+                                        Add(again, LayoutElementKind.List, index, item, child, deeper: true, run: run, held: ownRuns[run], owner: below.Item);
                         }
 
                         walk.Accept(below);
@@ -363,7 +363,7 @@ internal sealed class NavigationPlan
 
     // An anchor on a run: the site is the element's, with the run's index, and every way the name
     // is refused before a layout is refused here.
-    private void AddRun(string name, ElementSite at, int run, bool repeating, TextRun held)
+    private void AddRun(string name, ElementSite at, int run, bool repeating, TextRun held, object owner)
     {
         var site = new AnchorSite(at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run);
         if (repeating)
@@ -371,12 +371,12 @@ internal sealed class NavigationPlan
                 $"The anchor \"{name}\" is on a run of {site}, a row that is drawn again at the top of every page, " +
                 "so the anchor would name a place on each of them and a name has one. " +
                 "Nothing has been laid out, so the document can be saved once the anchor is on a run of another row.");
-        Add(name, at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run, held);
+        Add(name, at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run, held, owner);
     }
 
     private void Add(
         string? name, LayoutElementKind kind, int index, int item = -1, int child = -1, bool deeper = false,
-        int row = -1, int cell = -1, int run = -1, TextRun? held = null)
+        int row = -1, int cell = -1, int run = -1, TextRun? held = null, object? owner = null)
     {
         if (name is null) return;
 
@@ -396,23 +396,30 @@ internal sealed class NavigationPlan
                 "so the document can be saved once the elements or runs are replaced.");
         }
 
-        _anchors.Add((name, site, held));
+        _anchors.Add((name, site, held, owner));
     }
 
     /// <summary>
     /// Notes that the drawing pass registered a destination for <paramref name="name"/>. Returns
-    /// false when it already had, so a name is never registered twice, and when
-    /// <paramref name="key"/> is a run other than the one the plan holds under that name: the
-    /// document reports every piece it places, including the pieces of an element a renderer of
-    /// the caller's draws, whose runs the save never read and whose names no link was checked
-    /// against.
+    /// false when it already had, so a name is never registered twice.
     /// </summary>
-    internal bool TryRegister(string name, object key)
+    internal bool TryRegister(string name) => (_registered ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+
+    /// <summary>
+    /// Whether a reported anchor is one the plan registered. This is the one registration point of
+    /// a run's anchor: a run's report counts only when the plan holds that run, in the element it
+    /// found the run in, under that name. Every other report of the name is a copy: a run another
+    /// element holds, or the run of an element a renderer of the caller's draws, whose names no
+    /// link was checked against. An element's report is unchanged unless the name is a run's,
+    /// because an element anchor reported twice keeps its first placement as it always did.
+    /// </summary>
+    internal bool Holds(in Placement placement)
     {
-        if (key is TextRun run
-            && !(_byName is not null && _byName.TryGetValue(name, out var held) && ReferenceEquals(_anchors[held].Run, run)))
-            return false;
-        return (_registered ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+        if (placement.Anchor is not { } name) return true;
+        var held = _byName is not null && _byName.TryGetValue(name, out var at) ? _anchors[at] : default;
+        if (placement.Key is TextRun run)
+            return held.Name is not null && ReferenceEquals(held.Run, run) && ReferenceEquals(held.Owner, placement.Owner);
+        return held.Run is null;
     }
 
     /// <summary>
@@ -422,7 +429,7 @@ internal sealed class NavigationPlan
     /// </summary>
     internal void RefuseUnplaced()
     {
-        foreach (var (name, site, _) in _anchors)
+        foreach (var (name, site, _, _) in _anchors)
         {
             if (_registered is not null && _registered.Contains(name)) continue;
             if (site.Run >= 0)
