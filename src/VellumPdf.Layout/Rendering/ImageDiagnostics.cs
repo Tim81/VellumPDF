@@ -39,7 +39,5 @@ internal static class ImageDiagnostics
             Report(2, "has colour channels of different bit depths; PDF/A-2 allows one depth for all colour channels.");
         if (image.Jp2Findings.HasFlag(Jp2Findings.ColourChannelCount))
             Report(3, "has a number of colour channels other than 1, 3 or 4; PDF/A-2 allows only those.");
-        if (image.Jp2Findings.HasFlag(Jp2Findings.ColourDepthRange))
-            Report(4, "has a colour channel whose bit depth is outside 1 to 38; PDF/A-2 allows only that range.");
     }
 }

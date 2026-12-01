@@ -898,8 +898,12 @@ public sealed partial class ConformanceAuditG4Tests
     private static Kind ApproxKind() => new("jp2-approx", Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(2, 0), (1, 18)]),
         16, 16, "DeviceRGB", 8, "JPXDecode");
 
-    /// <summary>A JP2 file of three channels with one colr box whose method is 7.</summary>
-    private static Kind MethodKind() => new("jp2-meth", Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(7, 0)]), 16, 16,
+    /// <summary>
+    /// A JP2 file of three channels with a colr box whose method is 7 and an sRGB box with an APPROX of 1, so that the
+    /// method is the only finding and the file has an allowed colour specification.
+    /// </summary>
+    private static Kind MethodKind() => new("jp2-meth",
+        Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [[7, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 16]]), 16, 16,
         "DeviceRGB", 8, "JPXDecode");
 
     private static LayoutDocumentType DocumentWith(PdfConformance claim, Kind kind, string? alt = "scan")

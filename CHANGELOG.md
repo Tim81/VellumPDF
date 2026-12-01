@@ -982,21 +982,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   precision other than 8, or a frame type other than SOF0, SOF1 and SOF2, which also covers a
   JPEG strip of a TIFF. It throws for a bare JPEG 2000 codestream, or a JP2 file with no `jp2h`
   box, of a channel count other than 1, 3 or 4. For a JP2 file with a `jp2h` box it counts the
-  colour channels, which are the distinct channels that the type 0 entries of its `cdef` box name,
-  never more than the image has, or every channel when it has none (ISO/IEC 15444-1, I.5.3.6), and
-  throws unless the device name it would write has exactly that many components. So two channels or
-  three beside greyscale, one beside sRGB, and two or five with no `colr` box and no `cdef` box are
-  refused, while a greyscale file whose `cdef` box marks one colour and one opacity channel is
-  written as `/DeviceGray`, and so is an RGB file of five channels whose `cdef` box marks three
-  colour channels. A `cdef` box that names a channel twice counts it once, and an entry for a
-  channel the image does not have counts like any other, because I.5.3.6 puts no bound on the
-  channel number of an entry; a colour with no entry is not counted, so an RGB file whose `cdef`
-  box has two entries is refused. Where a `colr` box names CMYK and four colour channels fit no
-  other name, the file is written as `/DeviceCMYK`. A file with a `pclr` box is not checked against
+  colour channels as the `JpxImageLoader` documentation defines them (ISO/IEC 15444-1, I.5.3.6),
+  and throws unless the device name it would write has exactly that many components. So two
+  channels or three beside greyscale, one beside sRGB, and two or five with no `colr` box and no
+  `cdef` box are refused, while a greyscale file whose `cdef` box marks one colour and one opacity
+  channel is written as `/DeviceGray`, and so is an RGB file of five channels whose `cdef` box marks
+  three colour channels. Where a `colr` box names CMYK and four colour channels fit no other name,
+  the file is written as `/DeviceCMYK`. A file with a `pclr` box is not checked against
   its channel count, because a palette changes what the channels are, and neither is a JPX file
   (brand `jpx ` or `jpxb`) with a `cmap` box and no `pclr` box; in a JP2 file such a `cmap` box is
-  not allowed and the file is judged by its channel count. A JP2 file whose only colour
-  specification is enumerated colour space 19 (CIEJab) is refused too, which 7.4.9 excludes. A JP2
+  not allowed and the file is judged by its channel count. A JP2
   file with exactly one `colr` box that holds an ICC profile or names an enumerated space other
   than sRGB, greyscale and CMYK (sYCC, say) is written with no `ColorSpace` when the colour
   channels have as many components as that space (an enumerated space by the colour model it names,
@@ -1005,32 +1000,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the file keeps the name the channel count chooses where that name fits, as before, and is
   refused where it does not, such as an sYCC box beside two or five channels; ISO/IEC 15444-1:2024,
   Annex I, ties the channel count to the colours of the colour space only inside the `cdef` box.
-  An enumerated space outside the JPX baseline set of ISO/IEC 15444-2:2004, M.9.2.4, other than
-  CMYK, is refused when it is the only colour specification, with the value in the message: 7.4.9
-  limits the data to the baseline spaces other than CIEJab, CMYK and ICC profiles, so no
-  `ColorSpace` makes the file valid. The refused values are 0 to 11, 13, 15, 22, 23 and every value
-  above 24, reserved ones included; 14 (CIELab), 18 (sYCC), 20 (e-sRGB), 21 (ROMM-RGB) and 24
-  (e-sYCC) are written as above. A lone vendor box or one too short to read keeps the name. A file
-  with two or more `colr` boxes and none of them a device space keeps the device name it had, because
-  veraPDF 1.30.4 fails such a file of one or three channels under PDF/A-2b without it. A Layout
+  A JP2 file none of whose readable `colr` boxes is an allowed colour specification is refused,
+  whatever its channels and `ColorSpace` are, with the boxes named in the message: 7.4.9 limits
+  the data to the JPX baseline set of features other than enumerated colour space 19 (CIEJab) and
+  ISO/IEC 15444-2:2004, M.9.2.4, asks of that set a colour specification from its list, so no
+  `ColorSpace` makes such a file valid. A colour specification is allowed when it is an ICC profile
+  (method 2 or 3), CMYK (12), or an enumerated space of that list other than CIEJab: sRGB (16),
+  greyscale (17), CIELab (14), sYCC (18), e-sRGB (20), ROMM-RGB (21) and e-sYCC (24). The refused
+  enumerated values are 0 to 11, 13, 15, 19, 22, 23 and every value above 24, reserved ones
+  included, and the refused methods are any other than 1, 2 and 3, so a lone vendor box, two
+  reserved values, and a vendor box beside CIEJab are refused. One allowed box is enough: a file
+  with a vendor box beside an ICC profile, or two or more `colr` boxes of which one is allowed and
+  none a device space, keeps the device name it had, because veraPDF 1.30.4 fails such a file of one
+  or three channels under PDF/A-2b without it. A box too short to read (under 3 bytes, or method 1
+  under 7) is a colour specification of neither kind, so a file with only such boxes is not
+  refused for them. A JP2 file with no `colr` box is not refused for the absence. A Layout
   save under a PDF/A-2 claim reports as the new `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA`
   (501), an error that `StrictDiagnostics` refuses, a JP2 file that ISO 19005-2, 6.2.8.3, does not
   allow: more than one colour specification and not exactly one with an APPROX of 1, a colour
-  specification whose METH is not 1, 2 or 3, colour channels of different bit depth, a number of
-  colour channels other than 1, 3 or 4 for a file written with no `ColorSpace`, or a colour channel
-  deeper than 38 bits. 7.4.9 requires none of the first four, and it limits bits per sample to 1
-  through 38, so the loader writes a file with a deeper channel as before and the report covers it.
-  The depths are read from the `bpcc` box, else from the codestream where the loader takes the
-  dimensions from it, else from the `ihdr` box, which gives none when its BPC is 255 and the file
-  has no `bpcc` box. The report
-  follows the clause, not veraPDF, which checks APPROX and METH only without a `ColorSpace` and
-  also fails a sign-only difference and an opacity channel of another depth. It names the image by
-  its size and the clause and quotes no alternative text; without a claim nothing changes.
+  specification whose METH is not 1, 2 or 3, colour channels of different bit depth, or a number of
+  colour channels other than 1, 3 or 4 for a file written with no `ColorSpace`. 7.4.9 requires none
+  of those four. It does limit bits per sample to 1 through 38, so a JP2 file (or a bare
+  codestream) with a colour channel deeper than that is refused in every document; a file with a
+  palette is not read for it. The depths are read from the `bpcc` box, else from the codestream
+  where the loader takes the dimensions from it, else from the `ihdr` box, which gives none when
+  its BPC is 255 and the file has no `bpcc` box. The report follows the clause, not veraPDF, which
+  checks APPROX and METH only without a `ColorSpace` and also fails a sign-only difference and an
+  opacity channel of another depth. It names the image by its size and the clause and quotes no
+  alternative text; without a claim nothing changes.
   **Deliberate output changes and new refusals:** those inputs, and the new diagnostic under a
   PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every JP2 file
   whose name has as many components as it has colour channels, or that has a palette, writes the
   same bytes as before, and so does a JP2 file with one `colr` box that is not a device space where
-  the name the channel count chooses has as many components as the colour channels.
+  the name the channel count chooses has as many components as the colour channels. A `cdef` box
+  that leaves a channel undescribed is not used, so a file that main wrote with a name of fewer
+  components than its channels, beside such a box, is refused (an sRGB file of four channels whose
+  `cdef` box describes channels 0 to 2 is one).
 
 - **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
   (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of

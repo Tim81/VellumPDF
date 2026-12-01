@@ -337,9 +337,8 @@ public enum LayoutDiagnosticCode
     /// A JPEG 2000 image of a JP2 file was drawn in a document whose conformance is PDF/A-2b,
     /// PDF/A-2u or PDF/A-2a, and the file has more than one colour specification and not exactly one
     /// with an APPROX of 1, or a colour specification whose METH is not 1, 2 or 3, or colour channels
-    /// of different bit depths, or a colour channel whose bit depth is outside 1 to 38, or, for a file
-    /// written with no <c>ColorSpace</c>, a number of colour channels other than 1, 3 or 4. Each distinct
-    /// element and finding is one item. The message names the
+    /// of different bit depths, or, for a file written with no <c>ColorSpace</c>, a number of colour channels
+    /// other than 1, 3 or 4. Each distinct element and finding is one item. The message names the
     /// image by its size in pixels and quotes no alternative text;
     /// <see cref="LayoutDiagnostic.ElementKind"/>, <see cref="LayoutDiagnostic.ElementIndex"/> and
     /// <see cref="LayoutDiagnostic.PageNumber"/> say where it is.
@@ -349,18 +348,17 @@ public enum LayoutDiagnosticCode
     /// <see cref="LayoutDiagnostic.Clause"/>, requires exactly one colour specification with an APPROX
     /// of 1 when there are several, a METH of 1, 2 or 3, 1, 3 or 4 colour channels, and one bit depth,
     /// from 1 to 38, for all the colour channels. ISO 32000-2, 7.4.9, requires none of the first four, so
-    /// <see cref="VellumPdf.Images.JpxImageLoader"/> writes such a file and the save reports it; it does limit bits
-    /// per sample to 1 through 38, so a file with a deeper colour channel is invalid under both and is reported too. The
-    /// report follows the text of 6.2.8.3, which does not depend on the image dictionary having a
-    /// <c>ColorSpace</c>. veraPDF 1.30.4 differs: it checks the APPROX and METH rules only where the
-    /// dictionary has no <c>ColorSpace</c>, and it also fails channels that differ only in sign or
-    /// that are counted with an opacity channel, which the text does not. The depths compared are
-    /// those of the colour channels, the entries of type 0 of the <c>cdef</c> box or every channel
-    /// when there is none, and a file with a palette is not compared because its colour channels are
-    /// not read. A file written with a device name has 1, 3 or 4 colour channels already, so the count
-    /// is reported only for a file written with no <c>ColorSpace</c>. The depths come from the
-    /// <c>bpcc</c> box, else from the codestream when the loader took the dimensions from it, else from
-    /// the <c>ihdr</c> box. Without a PDF/A claim, and under PDF/UA-1, nothing is reported.
+    /// <see cref="VellumPdf.Images.JpxImageLoader"/> writes such a file and the save reports it. It does limit
+    /// bits per sample to 1 through 38, so the loader refuses a file with a deeper colour channel before any
+    /// save and the save never reports it. The report follows the text of 6.2.8.3, which does not depend on the
+    /// image dictionary having a <c>ColorSpace</c>. veraPDF 1.30.4 differs: it checks the APPROX and METH rules
+    /// only where the dictionary has no <c>ColorSpace</c>, and it also fails channels that differ only in sign
+    /// or that are counted with an opacity channel, which the text does not. The colour channels are those
+    /// that <see cref="VellumPdf.Images.JpxImageLoader"/> defines, and a file with a palette is not compared
+    /// because its colour channels are not read. A file written with a device name has 1, 3 or 4 colour
+    /// channels already, so the count is reported only for a file written with no <c>ColorSpace</c>. The depths
+    /// come from the <c>bpcc</c> box, else from the codestream when the loader took the dimensions from it, else
+    /// from the <c>ihdr</c> box. Without a PDF/A claim, and under PDF/UA-1, nothing is reported.
     /// <b>Do not pass</b> such a file to a PDF/A document: <see cref="VellumPdf.Images.JpxImageLoader"/>
     /// alone passes it through unreported, 3.0 will refuse it where the image is created, and #474
     /// tracks the loaders' own report. An image that a custom renderer registers itself is not

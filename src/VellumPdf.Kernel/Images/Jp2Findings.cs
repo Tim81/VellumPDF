@@ -25,7 +25,4 @@ internal enum Jp2Findings
     /// A file written with no <c>/ColorSpace</c> whose colour channels number other than 1, 3 or 4.
     /// </summary>
     ColourChannelCount = 8,
-
-    /// <summary>A colour channel whose bit depth is outside 1 to 38.</summary>
-    ColourDepthRange = 16,
 }

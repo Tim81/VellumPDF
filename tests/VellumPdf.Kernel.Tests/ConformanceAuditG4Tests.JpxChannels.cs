@@ -341,25 +341,98 @@ public sealed partial class ConformanceAuditG4Tests
 
     // ── Which lone colr boxes lose the name ──────────────────────────────────────────────────
 
+    // ISO 32000-2, 7.4.9, limits image data to the JPX baseline set except enumerated colour space 19, and ISO/IEC
+    // 15444-2:2004, M.9.2.4, asks of it a colour specification from a list that holds no vendor method. A file whose
+    // readable colr boxes are none of an ICC profile, an enumerated space of that list other than 19, or CMYK is
+    // refused, whatever the channel count and the ColorSpace are.
     [Theory]
     [InlineData(1, 4, 0)] // a lone vendor colour box (method 4)
     [InlineData(3, 4, 0)]
+    [InlineData(4, 4, 0)]
     [InlineData(3, 7, 0)] // a method the loader does not read
-    public void Iso32000_2_7_4_9_ALoneColourBoxThatIsNotAnIccProfileOrAnEnumeratedSpaceKeepsTheName(int channels, int method,
-        int value)
+    [InlineData(1, 0, 0)]
+    [InlineData(4, 255, 0)]
+    public void Iso32000_2_7_4_9_ALoneVendorOrReservedColourBoxIsRefused(int channels, int method, int value)
     {
         var jp2 = Jp2Of(channels, null, boxes: [(method, value)]);
-        Assert.Equal(channels == 1 ? "DeviceGray" : "DeviceRGB", ColourSpaceWritten(jp2));
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+        Assert.Contains($"its only colour specification is a vendor or reserved colour specification (method {method})", e.Message);
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
+        Assert.Throws<InvalidDataException>(() => ImageFile(PdfConformance.None,
+            new Kind("jp2", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        // A palette does not change that: it says nothing about the colour specification.
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2Of(channels, null, palette: true,
+            boxes: [(method, value)])));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AReservedMethodBoxOfThreeBytesIsAColourSpecificationAndIsRefused()
+    {
+        // Three bytes are the least a colr box needs to be read (METH, PREC, APPROX); METH 9 is no allowed method.
+        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [[9, 0, 0]]);
+        Assert.Contains("method 9", Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
     }
 
     [Theory]
     [InlineData(new byte[] { 1, 0 })] // under 3 bytes
     [InlineData(new byte[] { 1, 0, 0, 0, 0 })] // method 1 with an enumerated value cut short
-    [InlineData(new byte[] { 9, 0, 0 })] // a method the loader does not read
-    public void Iso32000_2_7_4_9_AMalformedLoneColourBoxKeepsTheName(byte[] payload)
+    public void Iso32000_2_7_4_9_AColourBoxTooShortToReadIsNoColourSpecificationOfEitherKindAndKeepsTheName(byte[] payload)
     {
+        // The box cannot be told from an allowed one, so a file with only such boxes is not refused for them.
         var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [payload]);
         Assert.Equal("DeviceRGB", ColourSpaceWritten(jp2));
+    }
+
+    // A colour specification list as "method:value" pairs in file order.
+    private static (int, int)[] ColourBoxList(string boxes) => [.. boxes.Split(',').Select(b =>
+        (int.Parse(b.Split(':')[0], System.Globalization.CultureInfo.InvariantCulture),
+            int.Parse(b.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture)))];
+
+    [Theory]
+    [InlineData("1:1,1:3")] // two reserved values
+    [InlineData("1:19,1:19")] // CIEJab twice
+    [InlineData("1:19,4:0")] // CIEJab and a vendor box
+    [InlineData("4:0,4:0")]
+    [InlineData("4:0,1:1")]
+    [InlineData("1:22,1:23,1:25")] // values beside the baseline list, none on it
+    [InlineData("1:13,7:0")] // 13 and a reserved method
+    public void Iso32000_2_7_4_9_AFileWhoseColourBoxesAreNoneOfThemAnAllowedSpaceIsRefusedAtEveryChannelCount(string boxes)
+    {
+        var colr = ColourBoxList(boxes);
+        foreach (var channels in new[] { 1, 3, 4 })
+        {
+            var jp2 = Jp2Of(channels, null, boxes: colr);
+            var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+            Assert.Contains("none of its colour specifications is one that image data may use", e.Message);
+            Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
+            Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2Of(channels, null, palette: true, boxes: colr)));
+        }
+    }
+
+    [Theory]
+    [InlineData("4:0,2:0", 3)] // a vendor box and an ICC profile
+    [InlineData("4:0,3:0", 1)]
+    [InlineData("4:0,1:12", 4)] // CMYK is allowed
+    [InlineData("1:1,1:16", 3)]
+    [InlineData("1:19,1:14", 3)] // CIEJab beside CIELab
+    [InlineData("1:19,2:0", 1)]
+    [InlineData("1:22,1:24", 3)] // the baseline list ends at 24
+    [InlineData("7:0,1:17", 1)]
+    public void Iso32000_2_7_4_9_AFileWithOneAllowedColourBoxBesideOthersIsNotRefusedForTheOthers(string boxes, int channels)
+    {
+        // The channel count is one that the name written has the components for, so only the colour boxes are in question.
+        Assert.NotNull(JpxImageLoader.Load(Jp2Of(channels, null, boxes: ColourBoxList(boxes))));
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AColourBoxTooShortToReadBesideAVendorBoxStillLeavesNoAllowedSpace()
+    {
+        // The short box is no colour specification, so the vendor box is the only one: refused.
+        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(4, 0)], rawColr: [[1, 0]]);
+        Assert.Contains("its only colour specification is a vendor",
+            Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
+        // Beside an allowed box it is nothing at all.
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, 3), 3, 16, rawColr: [[1, 0]])));
     }
 
     // ── The report quotes no caller text (M4) and covers a band logo (L1) ────────────────────
@@ -554,7 +627,7 @@ public sealed partial class ConformanceAuditG4Tests
         {
             var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, null, boxes: [(1, enumerated)]);
             var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-            Assert.Contains($"only colour specification is enumerated colour space {shown}, which is not in the JPX baseline", e.Message);
+            Assert.Contains($"only colour specification is enumerated colour space {shown}, and ISO 32000-2, 7.4.9, allows", e.Message);
             Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
         }
         var palette = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(1, enumerated)], palette: true);
@@ -740,40 +813,93 @@ public sealed partial class ConformanceAuditG4Tests
     [InlineData(1, 17, new[] { 0, 0 }, "DeviceGray")]
     [InlineData(3, 12, new[] { 0, 1, 2, 2 }, "DeviceRGB")] // three distinct, a CMYK box: not four
     [InlineData(1, 12, new[] { 0, 1, 2, 3 }, "DeviceGray")] // four entries for a one-channel image: capped at one
-    [InlineData(3, 16, new[] { 0, 1, 2, 7 }, "DeviceRGB")] // a fourth entry for a channel the image lacks: capped at three
-    [InlineData(3, 16, new[] { 0, 1, 9 }, "DeviceRGB")] // one definition per colour, the last naming a channel the image lacks
-    [InlineData(3, 16, new[] { 7, 8, 9 }, "DeviceRGB")] // three definitions, none of a channel the image has
+    [InlineData(3, 16, new[] { 0, 0, 1, 2 }, "DeviceRGB")] // channel 0 twice before the last distinct one
+    [InlineData(3, 16, new[] { 0, 1, 1, 2, 2, 2 }, "DeviceRGB")]
+    [InlineData(1, 12, new[] { 0, 0, 0 }, "DeviceGray")]
+    [InlineData(3, 16, new[] { 0, 1, 2, 7 }, "DeviceRGB")] // a fourth entry for a channel the image lacks is ignored
+    [InlineData(3, 16, new[] { 0, 1, 9 }, "DeviceRGB")] // channel 2 undescribed: the box is not used, every channel counts
+    [InlineData(3, 16, new[] { 7, 8, 9 }, "DeviceRGB")] // no entry describes a channel the image has
     [InlineData(1, 17, new[] { 4 }, "DeviceGray")]
-    public void Iso32000_2_7_4_9_ACdefBoxCountsDistinctColourChannelsUpToTheChannelCount(int channels, int enumerated,
-        int[] colourEntries, string name)
+    public void Iso32000_2_7_4_9_ACdefBoxCountsTheDistinctChannelsItNamesAndIgnoresEntriesForChannelsTheImageLacks(int channels,
+        int enumerated, int[] colourEntries, string name)
     {
-        // ISO/IEC 15444-1, I.5.3.6, does not allow one (Typ, Asoc) pair twice, requires a definition for every colour and
-        // puts no bound on Cn. The loader counts the distinct channels the type 0 entries name, at most the channel
-        // count, so an entry for a channel the image lacks still defines its colour (the file is not shown invalid)
-        // while no name is written whose components differ from that number.
+        // The reading is stated once on JpxImageLoader: a type 0 entry counts its channel once, however many entries
+        // name it, and an entry for a channel the image does not have describes nothing. Rows with a repeated channel
+        // before the last distinct one tell this count from one that stops at the first as many entries as there are
+        // channels.
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         Assert.Equal(name, ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef)));
     }
 
     [Theory]
     [InlineData(1, 16, new[] { 0, 1, 2 }, 1)] // one channel cannot hold three colours, whatever the entries say
-    [InlineData(4, 12, new[] { 0, 1, 2, 2 }, 3)] // channel 2 twice leaves three definitions, not the four CMYK has
-    [InlineData(3, 16, new[] { 0, 1 }, 2)] // no definition for the third colour
-    [InlineData(3, 18, new[] { 0, 1 }, 2)] // the lone-sYCC path counts the same way
-    [InlineData(4, 12, new[] { 0, 1, 9 }, 3)]
-    public void Iso32000_2_7_4_9_ACdefBoxWhoseDistinctColourChannelsAreTooFewIsRefused(int channels, int enumerated,
-        int[] colourEntries, int distinct)
+    [InlineData(2, 17, new[] { 0, 1, 7 }, 2)] // greyscale over two described colour channels
+    public void Iso32000_2_7_4_9_ACdefBoxThatDescribesEveryChannelButMarksTheWrongNumberOfColourChannelsIsRefused(int channels,
+        int enumerated, int[] colourEntries, int colour)
+    {
+        // Every channel the image has is named by a type 0 entry, so the box is used and its entries decide.
+        var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
+        var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef);
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+        Assert.Contains($"its cdef box marks {colour} ordinary colour channels", e.Message);
+    }
+
+    [Theory]
+    [InlineData(4, 12, new[] { 0, 1, 2, 2 }, "DeviceCMYK")] // channel 3 undescribed: four colour channels, a CMYK box
+    [InlineData(3, 16, new[] { 0, 1 }, "DeviceRGB")] // channel 2 undescribed: three colour channels
+    [InlineData(4, 12, new[] { 0, 1, 9 }, "DeviceCMYK")]
+    [InlineData(3, 12, new[] { 0 }, "DeviceRGB")]
+    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedIsNotUsedAndEveryChannelIsAColourChannel(int channels,
+        int enumerated, int[] colourEntries, string name)
+    {
+        // I.5.3.6 asks for a complete list; the box is not used, as if it were absent, and the file is not refused for it.
+        var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
+        Assert.Equal(name, ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef)));
+    }
+
+    [Theory]
+    [InlineData(4, 16, new[] { 0, 1, 2 })] // RGB over four channels, the fourth undescribed: four colour channels, DeviceRGB has three
+    [InlineData(2, 17, new[] { 0 })]
+    public void Iso32000_2_7_4_9_ACdefBoxThatLeavesAChannelUndescribedCountsEveryChannelAndTheNameMustHaveThatMany(int channels,
+        int enumerated, int[] colourEntries)
     {
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its cdef box marks {distinct} ordinary colour channels", e.Message);
+        Assert.Contains($"its ihdr box has {channels} channels and a cdef box that does not describe every one of them, so " +
+            "the box is not used and every channel is a colour channel", e.Message);
+    }
+
+    [Theory]
+    [InlineData(65535)]
+    [InlineData(4)]
+    [InlineData(0)]
+    public void Iso32000_2_7_4_9_AnEntryForAChannelTheImageLacksBesideAnOpacityChannelDefinesNoColour(int asoc)
+    {
+        // Every colour already has an entry in range, so an extra type 0 entry for channel 9 (or 5) is ignored: the
+        // colour channels are still three (one for grey), and the name written is the one the box names.
+        byte[] codestream4 = JpxCodestream(16, 16, 4);
+        var rgba = Jp2File(codestream4, 4, 16, cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0), (9, 0, asoc)]);
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(rgba));
+        var graya = Jp2File(JpxCodestream(16, 16, 2), 2, 17, cdef: [(0, 0, 1), (1, 1, 0), (5, 0, asoc)]);
+        Assert.Equal("DeviceGray", ColourSpaceWritten(graya));
+        var five = Jp2File(JpxCodestream(16, 16, 5), 5, 16, cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0), (4, 0xFFFF, 0xFFFF),
+            (9, 0, asoc), (10, 0, asoc == 0 ? 0xFFFF : 0)]);
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(five));
+        // A lone sYCC box or an ICC profile of three colours beside the same box: no ColorSpace, three colour channels.
+        var sycc = Jp2File(codestream4, 4, null, boxes: [(1, 18)], cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0), (9, 0, asoc)]);
+        Assert.Null(Written(ImageFile(PdfConformance.None, new Kind("jp2-sycc-extra", sycc, 16, 16, "DeviceRGB", 8, "JPXDecode")))
+            .Dict.Get(N("ColorSpace")));
+        // No colr box: the name the four channels choose has four components, the colour channels are three: refused.
+        var nocolr = Jp2File(codestream4, 4, null, cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0), (9, 0, asoc)]);
+        Assert.Contains("its cdef box marks 3 ordinary colour channels",
+            Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(nocolr)).Message);
     }
 
     [Fact]
     public void Iso32000_2_7_4_9_ALoneSyccBoxWithACdefBoxThatDefinesThreeColoursIsWrittenWithNoColorSpace()
     {
-        // Three definitions, one naming a channel the image lacks: three colour channels, sYCC has three.
+        // Channel 2 is undescribed, so the box is not used: three channels, three colour channels, and sYCC has three.
         var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(1, 18)], cdef: [(0, 0, 1), (1, 0, 2), (9, 0, 3)]);
         Assert.Null(Written(ImageFile(PdfConformance.None, new Kind("jp2-sycc-cdef", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode")))
             .Dict.Get(N("ColorSpace")));
@@ -801,27 +927,49 @@ public sealed partial class ConformanceAuditG4Tests
     // ── Depths: the range 1 to 38, and the codestream's own depths where the loader reads the dimensions from it ─
 
     [Fact]
-    public void Iso19005_2_6_2_8_3_AColourChannelOfMoreThanThirtyEightBitsIsReported()
+    public void Iso32000_2_7_4_9_AColourChannelOfMoreThanThirtyEightBitsIsRefusedInEveryDocument()
     {
-        // ISO 19005-2, 6.2.8.3, allows a bit depth of 1 to 38 (ISO/IEC 15444-1, Table I.6 gives the field 7 bits and
-        // a value of one less). 38 bits passes; 39 does not, from a bpcc box, an ihdr box, or the codestream.
-        foreach (var (depths, reported) in new[] { (38, false), (39, true), (49, true) })
-        {
-            var bpcc = Jp2File(JpxCodestream(16, 16, 3), 3, 16, [(byte)(depths - 1), (byte)(depths - 1), (byte)(depths - 1)]);
-            var ihdr = Jp2File(JpxCodestream(16, 16, 3, depths - 1), 3, 16);
-            ihdr[ihdr.AsSpan().IndexOf("ihdr"u8) + 4 + 8 + 2] = (byte)(depths - 1);
-            var bare = JpxCodestream(16, 16, 3, depths - 1);
-            var noJp2h = Jp2File(JpxCodestream(16, 16, 1, depths - 1), 1, null, noJp2h: true);
-            foreach (var bytes in new[] { bpcc, ihdr, bare, noJp2h })
+        // ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive (ISO/IEC 15444-1, Table I.6 gives the
+        // field 7 bits and a value of one less). 38 bits passes; 39 does not, from a bpcc box, an ihdr box, or the
+        // codestream, at one, three and four channels, and the Kernel and Layout loaders both refuse it.
+        foreach (var channels in new[] { 1, 3, 4 })
+            foreach (var depth in new[] { 38, 39, 49, 128 })
             {
-                using var doc = DocumentWith(PdfConformance.PdfA2b, new Kind("jp2-depth", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode"));
-                Save(doc);
-                var items = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA).ToArray();
-                Assert.Equal(reported, items.Length == 1);
-                if (reported)
-                    Assert.Contains("a colour channel whose bit depth is outside 1 to 38", items[0].Message);
+                var enumerated = channels == 1 ? 17 : channels == 4 ? 12 : 16;
+                var each = (byte)(depth - 1);
+                var bpcc = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, [.. Enumerable.Repeat(each, channels)]);
+                var ihdr = Jp2File(JpxCodestream(16, 16, channels, depth - 1), channels, enumerated);
+                ihdr[ihdr.AsSpan().IndexOf("ihdr"u8) + 4 + 8 + 2] = each;
+                var bare = JpxCodestream(16, 16, channels, depth - 1);
+                var noJp2h = Jp2File(JpxCodestream(16, 16, channels, depth - 1), channels, null, noJp2h: true);
+                var noIhdr = Jp2File(JpxCodestream(16, 16, channels, depth - 1), channels, enumerated, noIhdr: true);
+                foreach (var bytes in new[] { bpcc, ihdr, bare, noJp2h, noIhdr })
+                {
+                    if (depth == 38)
+                    {
+                        Assert.Equal(Jp2Findings.None, JpxImageLoader.Load(bytes).Jp2Findings);
+                        continue;
+                    }
+                    var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(bytes));
+                    Assert.Contains($"a colour channel is {depth} bits deep, and ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38",
+                        e.Message);
+                    Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(bytes));
+                }
             }
-        }
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_ADepthOverThirtyEightBitsIsOnlyJudgedOnColourChannelsAndOnFilesWhoseChannelsAreRead()
+    {
+        // bpcc 8, 8, 8 and 49 bits, with a cdef box that makes the fourth an opacity channel: only colour channels count.
+        var opacity = Jp2File(JpxCodestream(16, 16, 4), 4, 16, [7, 7, 7, 0x30], cdef: Channels(3, 1));
+        Assert.NotNull(JpxImageLoader.Load(opacity));
+        // A cdef box that leaves channel 3 undescribed is not used, so every channel is a colour channel.
+        var undescribed = Jp2File(JpxCodestream(16, 16, 4), 4, 12, [7, 7, 7, 0x30], cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3)]);
+        Assert.Contains("49 bits deep", Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(undescribed)).Message);
+        // A palette changes which stored components are colour channels, and the palette is not read.
+        var palette = Jp2File(JpxCodestream(16, 16, 1), 1, 16, [0x30], palette: true);
+        Assert.NotNull(JpxImageLoader.Load(palette));
     }
 
     [Fact]
@@ -863,8 +1011,10 @@ public sealed partial class ConformanceAuditG4Tests
     [InlineData(7)]
     public void Iso19005_2_6_2_8_3_AColourSpecificationOfMethodFourOrSevenIsReported(int method)
     {
-        // METH 4 is a vendor colour specification, which 6.2.8.3 does not allow; so is any other value outside 1 to 3.
-        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(method, 0)]);
+        // METH 4 is a vendor colour specification, which 6.2.8.3 does not allow; so is any other value outside 1 to 3. A
+        // file with only such a box is refused (7.4.9), so an sRGB box with an APPROX of 1 stands beside it, and the
+        // method is the only finding.
+        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [[(byte)method, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 16]]);
         using var doc = DocumentWith(PdfConformance.PdfA2b, new Kind("jp2-meth", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode"));
         Save(doc);
         Assert.Contains("method is not 1, 2 or 3",
