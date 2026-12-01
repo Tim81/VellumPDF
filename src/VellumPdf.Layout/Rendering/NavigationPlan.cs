@@ -285,9 +285,9 @@ internal sealed class NavigationPlan
     // is refused where its text is read, with its own exception.
     //
     // This reads the first two levels of a list. The items below are read for their links here, and
-    // for their chain by ReadDrawnLevels with the setting on, whether or not a list ends up as its
-    // twin (TextStyle.FallbackFonts says which items). The text and the marker are read only for
-    // an item whose resolved style holds a chain, so an item without one costs a style read.
+    // for their chain by ReadDrawnLevels (TextStyle.FallbackFonts says which items). The text and
+    // the marker are read only for an item whose resolved style holds a chain, so an item without
+    // one costs a style read.
     private void NoteItem(ListItem item, ElementSite site, TextStyle? inherited, ListElement? list, int level, int ordinal)
     {
         NoteStyle(item.Style, site);
@@ -414,9 +414,8 @@ internal sealed class NavigationPlan
                 NoteItem(second, new ElementSite(LayoutElementKind.List, index, item, child), itemStyle, list, 2, child + 1);
                 if (second.Children is null) continue;
 
-                // With every level drawn, the items below the second are laid out and drawn, so
-                // their text and markers are checked like those of the first two levels
-                // (ReadDrawnLevels), whether or not the list is later laid out as its twin.
+                // ReadDrawnLevels reads the items below this one for a chain; which items, and what
+                // happens past the limits of that walk, is on TextStyle.FallbackFonts.
                 if (_deepDrawn) (_drawnLevels ??= []).Add(new DrawnLevels(list, index, item, child, second, second.Style ?? itemStyle));
 
                 // Below the second level nothing is drawn, so these items matter only for the

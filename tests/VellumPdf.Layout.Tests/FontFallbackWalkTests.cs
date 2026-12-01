@@ -677,6 +677,75 @@ public sealed class FontFallbackWalkTests
         RefusedBeforeLayoutThenSaves(f, "List 0 (item 0, child 0, below the second level)");
     }
 
+    // T > S > A > S: S sits on its own path, so the walk does not read it again at level 4. A list
+    // drawn with every level refuses it, as the layout does, and a twin never draws it there.
+    // The control hangs a new item with the same text under A, which the walk reads and refuses.
+    private static Document ListWithALoop(bool loop, bool twin)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2u);
+        doc.DrawNestedListLevels = true;
+        var dejavu = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes) };
+        var chain = new TextStyle
+        {
+            FontRef = doc.UseTrueTypeFont(Bytes("LiberationSans-Regular.ttf")),
+            FallbackFonts = [doc.UseTrueTypeFont(Bytes("LiberationSerif-Regular.ttf"))],
+        };
+        var top = new ListItem("a", dejavu);
+        var s = new ListItem("b☀");
+        var a = new ListItem("c", chain);
+        s.AddChild(a);
+        a.AddChild(loop ? s : new ListItem("b☀"));
+        top.AddChild(s);
+        doc.Add(new ListElement { DefaultStyle = dejavu }.Add(top));
+        if (twin) doc.Add(new CallersRenderer(new ParagraphRenderer(new Paragraph("x", dejavu))));
+        return doc;
+    }
+
+    [Fact]
+    public void AnItemThatIsItsOwnAncestor_IsNotReadAgainOnThatPath_InATwin()
+    {
+        var control = ListWithALoop(loop: false, twin: true);
+        var refused = Assert.Throws<InvalidOperationException>(() => Save(control));
+        Assert.Contains("U+2600", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("below the second level", refused.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => Save(control));
+
+        Assert.NotEmpty(ShowLines(Save(ListWithALoop(loop: true, twin: true))));
+    }
+
+    // The walk of one second-level item stops at an item already on its path from that item, and
+    // the top-level item is not on that path: it is read once more at level 3, and its child, the
+    // second-level item, is the repeat that ends the walk. Each lookup is one character.
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(1, 8)]
+    [InlineData(2, 7)]
+    [InlineData(3, 9)]
+    public void TheWalkOfALoop_StopsAtAnItemOnItsOwnPath_NotAtTheTopLevelItem(int shape, int lookups)
+    {
+        var pdf = new PdfDocument();
+        var chain = OwnChain(pdf);
+        var top = new ListItem("ab", chain);
+        var second = new ListItem("c");
+        top.AddChild(second);
+        switch (shape)
+        {
+            case 0: second.AddChild(top); break;
+            case 1: second.AddChild(new ListItem("ab")); break;
+            case 2: { var third = new ListItem("d"); second.AddChild(third); third.AddChild(second); break; }
+            default: { var third = new ListItem("d"); second.AddChild(third); third.AddChild(new ListItem("c")); break; }
+        }
+
+        Assert.Equal(lookups, WalkLookups(pdf, PdfConformance.PdfA2u, new ListRenderer(new ListElement(ListStyle.Unordered).Add(top)), deepDrawn: true));
+    }
+
+    [Fact]
+    public void AnItemThatIsItsOwnAncestor_IsRefusedByAListDrawnWithEveryLevel()
+    {
+        var e = Assert.Throws<InvalidOperationException>(() => Save(ListWithALoop(loop: true, twin: false)));
+        Assert.Contains("is its own ancestor", e.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ADeepItemsText_AndMarker_AreCheckedAtEveryLevelTheDocumentDraws()
     {

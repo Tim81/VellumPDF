@@ -422,10 +422,10 @@ public sealed class TextStyle
     /// document stays saveable once the style is changed. That covers the styles of a string
     /// band and of each run of a zoned band, whether the band is the document's or a
     /// <see cref="VellumPdf.Layout.Elements.PageLabelRange"/>'s, and a cell's own style whether or
-    /// not its text is built from runs. The items of a list are read as the paragraph below says. The text of a
-    /// running band, a page reference's label and a renderer of yours that draws the style are
-    /// checked as they are drawn, after the layout started, and the document cannot be saved
-    /// again. The refusals are:
+    /// not its text is built from runs. The items of a list are read as the paragraph below says.
+    /// The text of a running band, a page reference's label and a renderer of yours that draws the
+    /// style are checked as they are drawn, after the layout started, and the document cannot be
+    /// saved again. The refusals are:
     /// an entry another document embedded, whether or not any character needs it;
     /// <see cref="FontRef"/> set to Symbol, ZapfDingbats or a Standard-14 value the enumeration does
     /// not name; and, under a PDF/A or PDF/UA claim, a Standard-14 <see cref="FontRef"/> (ISO
@@ -441,14 +441,16 @@ public sealed class TextStyle
     /// <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> added to it directly. In each it reads
     /// the first two levels, and with <see cref="Document.DrawNestedListLevels"/> on also the items
     /// at levels 3 to 100, in reading order, up to the first 100,000 of them in that list. An item
-    /// counts once for each path to it, and the children of an item with a null text are read.
-    /// It reads them whether or not the document then lays the list out as its twin, which draws
-    /// two levels, so a chain problem in a deep item is refused before any layout, even where the
-    /// item is never drawn. An item at level 101 or deeper, or after the 100,000th in its list, is
-    /// not read: a list drawn with every level refuses it, and a twin saves with an uncovered
-    /// character there. A list inside a renderer of yours is not read at any level. It is checked
-    /// where it is drawn, which is its first two levels, so an uncovered character at level 3 or
-    /// below in it is saved.</para>
+    /// counts once for each path to it, and the children of an item with a null text are read. The
+    /// walk below a second-level item does not read an item that is already on the path from that
+    /// second-level item, so a loop ends where it comes back; the top-level item is not on that
+    /// path. These items are read whether or not the document then lays the list out as its twin,
+    /// which draws two levels, so a chain problem in a deep item is refused before any layout, even
+    /// where the item is never drawn. An item at level 101 or deeper, after the 100,000th in its
+    /// list, or already on its path, is not read: a list drawn with every level refuses it, and a
+    /// twin saves with an uncovered character there. A list inside a renderer of yours is not read
+    /// at any level. It is checked where it is drawn, which is its first two levels, so an
+    /// uncovered character at level 3 or below in it is saved.</para>
     /// <para>Each Unicode scalar of the text is drawn by the first font of <see cref="FontRef"/>
     /// then this list whose cmap holds it, and by <see cref="FontRef"/> when none does. A scalar
     /// the primary reaches only through the stand-in glyph for U+202F or U+2007 does not count as

@@ -305,6 +305,60 @@ public sealed class FontFallbackTests
         Assert.Equal(named, item.Message.Contains("or in its fallback fonts DejaVuSans (TT2)", StringComparison.Ordinal));
     }
 
+    // The bullet is drawn through the list's own synchronisation, once before the marker and once
+    // after it. The fonts below map the letters and not U+2022, so the bullet is drawn as glyph 0.
+    private static int[] Letters()
+    {
+        var l = new List<int> { 0x20, '.' };
+        for (var c = '0'; c <= '9'; c++) l.Add(c);
+        for (var c = 'a'; c <= 'z'; c++) l.Add(c);
+        return [.. l];
+    }
+
+    // The sync after a marker: item text that draws U+2022 in a style with no chain, then a run of
+    // the same item with a chain. The item's report is built after the marker and is the plain one.
+    [Fact]
+    public void AMarkerSync_AfterTheMarker_EndsTheReportOfTheItemBeforeALaterChain()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var plain = new TextStyle { FontRef = doc.UseTrueTypeFont(SyntheticOutlineFont("SynA", Letters())) };
+        var chained = new TextStyle
+        {
+            FontRef = plain.FontRef,
+            FallbackFonts = [doc.UseTrueTypeFont(SyntheticOutlineFont("SynB", 'x'))],
+        };
+        doc.Add(new ListElement().Add(new ListItem([new TextRun("a", plain), new TextRun(" b •", chained)]) { Style = plain }));
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NotdefGlyph, item.Code);
+        Assert.Equal(
+            "U+2022 has no glyph in SynA (TT1) and is drawn as glyph 0 (.notdef).",
+            item.Message);
+    }
+
+    // The sync before a marker: item 1 draws U+2022 in a plain style, so the report of that
+    // character is built before item 2 draws its marker in a chained style. Without the sync before
+    // the marker the chain of item 2 would be the one the report names.
+    [Fact]
+    public void AMarkerSync_BeforeTheMarker_KeepsTheChainOfALaterItemOutOfTheReport()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var a = doc.UseTrueTypeFont(SyntheticOutlineFont("SynA", Letters()));
+        var b = doc.UseTrueTypeFont(SyntheticOutlineFont("SynB", 'x'));
+        var withBullet = new TextStyle { FontRef = doc.UseTrueTypeFont(Bytes("LiberationSans-Regular.ttf")) };
+        doc.Add(new ListElement()
+            .Add(new ListItem([new TextRun("a •", new TextStyle { FontRef = a })]) { Style = withBullet })
+            .Add(new ListItem("b", new TextStyle { FontRef = a, FallbackFonts = [b] })));
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(2, item.Count);
+        Assert.Equal(
+            "U+2022 has no glyph in SynA (TT1) and is drawn as glyph 0 (.notdef).",
+            item.Message);
+    }
+
     [Fact]
     public void AnUncoveredCharacter_WithStrictDiagnostics_RefusesTheSave()
     {

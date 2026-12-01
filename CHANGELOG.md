@@ -27,12 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
     under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
     read before the layout too, on the document or on a page-label range, and so are the items of a
-    list below its second level, with
-    `DrawNestedListLevels` on, to the limits `TextStyle.FallbackFonts` states (a chain problem
-    there is refused even in a list the document then lays out as its twin; a list inside a
-    renderer of yours is checked only where it is drawn). Running-band text and
-    the label of a page reference are checked as they are drawn, after which the document cannot
-    be saved again. Without a claim, a character no
+    list below its second level, with `DrawNestedListLevels` on. Which lists and which items it
+    reads, and what it does past the limits of the walk, is stated once on
+    `TextStyle.FallbackFonts`. Running-band text and the label of a page reference are checked as
+    they are drawn, after which the document cannot be saved again. Without a claim, a character no
     font covers is drawn as before and reported as `NotdefGlyph` or `UnencodableCharacter`, with the
     fallback fonts named in the message.
   - **`new Preformatted(text, style)` refuses a style that holds a list** with `ArgumentException`,
@@ -123,9 +121,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     continuation limit; and every list of a document that holds a renderer of yours, an entry in a
     font it cannot draw, or an element near the continuation limit) draws two levels with the
     setting on or off and looks one level below the second for second-level items that hold
-    children. The list itself refuses nothing below them; a fallback chain there is still refused
-    by the save, as above. `ListItem.Anchor` says which anchor and link checks apply to it, and
-    when.
+    children. The list itself refuses nothing below them. Which items the save reads for a
+    fallback chain is stated on `TextStyle.FallbackFonts`. `ListItem.Anchor` says which anchor and
+    link checks apply to it, and when.
   - **Reported with the setting off, and by a twin with it on:** those items are reported once as
     the new `NestedListLevelsNotDrawn` (209), counted per second-level item, which strict mode
     refuses; with the setting on the message names why the list was laid out as before. A loop or
