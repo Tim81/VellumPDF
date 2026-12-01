@@ -167,8 +167,9 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
-    public void Jpeg2000_CdefNamingAChannelTheCodestreamLacks_ReportsNothingAboutColourChannels()
+    public void Jpeg2000_CdefThatLeavesAChannelUndescribedBesideOneItNamesPastTheLast_IsNotTrusted()
     {
+        // Channel 7 is not a channel and is ignored; channel 1 has no description (row D7).
         var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: Jp2Cdef((0, 0, 1), (7, 0, 2)));
         Assert.Empty(Jp2Findings(jp2.File));
     }
@@ -210,19 +211,21 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
-    public void Jpeg2000_CdefListingAChannelTwice_IsNotTrusted()
+    public void Jpeg2000_CdefDescribingChannel0TwiceAndChannel1Never_IsNotTrusted()
     {
-        // Channel 0 twice, channel 1 never. Trusted without the repeat check, that is two colour
-        // channels (a finding).
+        // Channel 1 has no description (row D7). Trusted, that is two colour channels (a finding).
         var jp2 = BuildJp2(nc: 2, bpc: 8, cdefPayload: Jp2Cdef((0, 0, 1), (0, 0, 1)));
         Assert.Empty(Jp2Findings(jp2.File));
     }
 
     [Fact]
-    public void Jpeg2000_CdefListingAChannelAsColourAndOpacity_IsNotTrusted()
+    public void Jpeg2000_CdefListingAChannelAsColourAndOpacity_CountsItOnce_AsColour()
     {
-        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: Jp2Cdef((0, 0, 1), (0, 1, 0)));
-        Assert.Empty(Jp2Findings(jp2.File));
+        // Channel 0 is described as both and counts once, as colour; channel 1 is colour. Their depths
+        // 8 and 4 differ (and two colour channels are not 3 either: row D4 and D7 are met).
+        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4],
+            cdefPayload: Jp2Cdef((0, 0, 1), (0, 1, 0), (1, 0, 2)));
+        Assert.Equal([Jp2Rule1, Jp2Rule5], Jp2Findings(jp2.File).OrderBy(x => x, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -376,8 +379,11 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
-    public void Jpeg2000_LayerCdef_ReplacesTheJp2hChannelDefinition()
+    public void Jpeg2000_LayerCdef_IsReadAsM117SaysAReaderDoes_ThoughABaselineFileHasNone()
     {
+        // ISO/IEC 15444-2 M.9.2.7 says a JPX baseline file has no jp2h box in its layer header, so
+        // this file is outside the profile. The rule still reads the layer's definition over the jp2h
+        // one, as a reader does (M.11.7).
         var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2)),
             extraTopLevelBoxes: [Jp2Layer(Jp2Box("cdef", Jp2Cdef((0, 0, 1), (1, 1, 0))))]);
         Assert.Empty(Jp2Findings(jp2.File));
@@ -432,19 +438,17 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_ChannelsFromSeveralCodestreams_AreNotNumbered()
     {
-        // Two components would be two colour channels. A codestream registration box in the layer
-        // header, or a codestream header box at the top level, means the channels are not the
-        // components of the one codestream, so nothing is reported about them.
-        var registration = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Box("creg", [0, 0]))]);
-        var header = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Box("jpch", [])]);
+        // Two components would be two colour channels. A layer header whose codestream registration
+        // box names two codestreams takes its channels from both in turn (M.5.1.2), which the rule
+        // does not number.
+        var registration = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Creg(0, 1))]);
         Assert.Empty(Jp2Findings(registration.File));
-        Assert.Empty(Jp2Findings(header.File));
     }
 
     [Fact]
     public void Jpeg2000_WhenChannelsCannotBeNumbered_TheRangeIsStillCheckedOnEveryComponent()
     {
-        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 40], extraTopLevelBoxes: [Jp2Box("jpch", [])]);
+        var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 40], extraTopLevelBoxes: [Jp2Layer(Creg(0, 1))]);
         Assert.Equal([Jp2Rule5], Jp2Findings(jp2.File));
     }
 
