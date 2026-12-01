@@ -163,7 +163,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RowP4_NpcIsOneTo255AndEveryColumnHasItsByte()
     {
-        AssertRead(Jp2With(1, Jp2PclrRaw(1, [], 0), _twoColumns, _meth4), Jp2Rule3);
+        // NPC 0 with a mapping that uses no column: only the row can refuse it.
+        AssertRead(Jp2With(2, Jp2PclrRaw(1, [], 0), Jp2Cmap((0, 0, 0), (1, 0, 0)), _meth4), Jp2Rule3);
         AssertRead(
             Jp2With(1, Jp2Box("pclr", [0x00, 0x01, 0x03, 0x07, 0x07]), _twoColumns, _meth4), Jp2Rule3); // NPC 3, two B bytes
         AssertRead(Jp2With(1, Jp2PclrOf(1, [.. Enumerable.Repeat(8, 255)]), _twoColumns), Jp2Rule1);
