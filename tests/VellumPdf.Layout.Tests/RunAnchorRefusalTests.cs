@@ -423,8 +423,8 @@ public sealed class RunAnchorRefusalTests
     [Fact]
     public void ARunOnALineTheDrawingLeavesOut_isNamedOnlyWhenThePlanHoldsItInThatItem()
     {
-        // No document is known to reach the drawing-time refusal, so the filter is pinned where it
-        // is decided. The plan holds the run in the item the document added.
+        // With the refusal made to return nothing, no other test in this assembly fails, so the
+        // filter is pinned where it is decided. The plan holds the run in the item the document added.
         var run = Run("word", "gone");
         var held = new ListItem([run]);
         var copy = new ListItem([run]);

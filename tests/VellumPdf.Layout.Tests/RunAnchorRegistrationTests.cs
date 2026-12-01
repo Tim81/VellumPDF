@@ -524,8 +524,8 @@ public sealed class RunAnchorRegistrationTests
         Assert.Equal(new Dest(1, Top(0)), Dests(LinkSupport.Save(doc))["s"]);
     }
 
-    // A link to a name that only a renderer of yours draws is refused before any layout, as it is
-    // for an element anchor on main; the name is written only when nothing links to it.
+    // A link to the name of a deep item that a renderer of yours draws is refused before any layout,
+    // though the same document without the link writes the name.
     [Fact]
     public void ALinkToAnItemBelowTheSecondLevel_drawnByARendererOfYours_isRefusedBeforeTheLayout()
     {
