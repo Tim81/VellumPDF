@@ -256,3 +256,13 @@ VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.init -> void
 VellumPdf.Layout.Document.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Document.DrawNestedListLevels.set -> void
+VellumPdf.Layout.Elements.PageLabelRange.Header.get -> VellumPdf.Layout.Elements.RunningBand?
+VellumPdf.Layout.Elements.PageLabelRange.Header.init -> void
+VellumPdf.Layout.Elements.PageLabelRange.Footer.get -> VellumPdf.Layout.Elements.RunningBand?
+VellumPdf.Layout.Elements.PageLabelRange.Footer.init -> void
+VellumPdf.Layout.Elements.PageLabelRange.NoHeader.get -> bool
+VellumPdf.Layout.Elements.PageLabelRange.NoHeader.init -> void
+VellumPdf.Layout.Elements.PageLabelRange.NoFooter.get -> bool
+VellumPdf.Layout.Elements.PageLabelRange.NoFooter.init -> void
+VellumPdf.Layout.Elements.RunningBand.RangePagesToken.get -> bool
+VellumPdf.Layout.Elements.RunningBand.RangePagesToken.init -> void

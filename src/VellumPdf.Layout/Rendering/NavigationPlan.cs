@@ -63,10 +63,12 @@ internal sealed class NavigationPlan
     /// reference, and refuses before any layout what the elements alone decide: a link under a
     /// PDF/UA-1 claim, a style that sets two links, a name no element holds, and a name only an
     /// item below the second level of a list holds. The running bands are read through
-    /// <paramref name="header"/> and <paramref name="footer"/>.
+    /// <paramref name="header"/> and <paramref name="footer"/>, and those of the page-label ranges
+    /// through <paramref name="rangeBands"/>.
     /// </summary>
     internal static NavigationPlan Build(
-        IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer, bool deepDrawn = false)
+        IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer,
+        bool deepDrawn = false, IReadOnlyList<RangeBandSite>? rangeBands = null)
     {
         var plan = new NavigationPlan { _underUa = conformance == PdfConformance.PdfUA1, _deepDrawn = deepDrawn };
         HashSet<ListItem>? deep = null;
@@ -128,6 +130,13 @@ internal sealed class NavigationPlan
         // The bands draw one string in one style, so only a link can sit in one.
         if (header is not null) plan.NoteStyle(header.Style, new ElementSite(LayoutElementKind.Header, 0));
         if (footer is not null) plan.NoteStyle(footer.Style, new ElementSite(LayoutElementKind.Footer, 0));
+
+        // The bands of the page-label ranges are read as the document's are, and named by their range.
+        if (rangeBands is not null)
+            foreach (var (band, kind, range) in rangeBands)
+                plan.NoteStyle(
+                    band.Style,
+                    new ElementSite(kind == RunningBandKind.Header ? LayoutElementKind.Header : LayoutElementKind.Footer, 0, Range: range));
 
         plan.RefuseUnknownLinks();
         return plan;
