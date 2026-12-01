@@ -428,7 +428,11 @@ internal static class LayoutValidation
     /// the DeviceRGB component range of ISO 32000-2:2020, 8.6.4.3. NaN and the infinities are
     /// outside it. The value is tested as given, not as the token <c>PdfCanvas</c> would write.
     /// </summary>
-    internal static void ValidateRunColor(ColorRgb color, int index, string paramName)
+    internal static void ValidateRunColor(ColorRgb color, int index, string paramName) =>
+        ValidateRunColor(color, FormattableString.Invariant($"the run at index {index}"), paramName);
+
+    /// <summary>The same check for a style that is not a numbered run; <paramref name="what"/> names it.</summary>
+    internal static void ValidateRunColor(ColorRgb color, string what, string paramName)
     {
         var channel = !IsUnit(color.R) ? ("red", color.R)
             : !IsUnit(color.G) ? ("green", color.G)
@@ -439,7 +443,7 @@ internal static class LayoutValidation
         throw new ArgumentOutOfRangeException(
             paramName,
             channel.Item2,
-            $"The style of the run at index {index} has a {channel.Item1} channel of " +
+            $"The style of {what} has a {channel.Item1} channel of " +
             $"{FormatExact(channel.Item2)}. ISO 32000-2:2020, 8.6.4.3 says each DeviceRGB component " +
             "is a number from 0.0 to 1.0.");
 

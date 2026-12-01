@@ -21,13 +21,21 @@ internal enum BandToken
     /// compiled with the token on, which <see cref="RunningBand.ChapterToken"/> asks for.
     /// </summary>
     Chapter = 2,
+
+    /// <summary>
+    /// <c>{rangepages}</c>: the number of pages in the page-label range the page is in. Recognised
+    /// only in a template compiled with the token on, which
+    /// <see cref="RunningBand.RangePagesToken"/> asks for.
+    /// </summary>
+    RangePages = 3,
 }
 
 /// <summary>
 /// The one table of tokens the save substitutes. A new token is a new <see cref="BandToken"/>
 /// member, a row here, a value in <see cref="BandText.Reset"/> and a pass in
 /// <c>RunningBand.Resolve</c>, which scans the template on its own. A token that a caller must ask
-/// for, as it must for <c>{chapter}</c>, also needs a test in <see cref="BandTemplate.Compile"/>.
+/// for, as it must for <c>{chapter}</c> and <c>{rangepages}</c>, also needs a test in
+/// <see cref="BandTemplate.Compile"/>.
 /// </summary>
 internal static class BandTokens
 {
@@ -41,6 +49,7 @@ internal static class BandTokens
         ("{page}", BandToken.Page),
         ("{pages}", BandToken.Pages),
         ("{chapter}", BandToken.Chapter),
+        ("{rangepages}", BandToken.RangePages),
     ];
 
     internal static int Count => Table.Length;
@@ -92,11 +101,15 @@ internal sealed class BandTemplate
     /// Whether <c>{chapter}</c> is a token. When false the text stays literal, as it always has, so
     /// a template that holds it is scanned exactly as before the token existed.
     /// </param>
+    /// <param name="rangePagesToken">
+    /// Whether <c>{rangepages}</c> is a token, with the same meaning for false as
+    /// <paramref name="chapterToken"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="template"/> is <see langword="null"/>. <c>ParamName</c> is <c>template</c>,
     /// as for <see cref="RunningBand.Resolve"/>.
     /// </exception>
-    internal static BandTemplate Compile(string template, bool chapterToken = false)
+    internal static BandTemplate Compile(string template, bool chapterToken = false, bool rangePagesToken = false)
     {
         if (template is null) throw new ArgumentNullException("template", "The band's template is null.");
 
@@ -117,6 +130,7 @@ internal sealed class BandTemplate
             foreach (var (text, kind) in BandTokens.Entries)
             {
                 if (kind == BandToken.Chapter && !chapterToken) continue;
+                if (kind == BandToken.RangePages && !rangePagesToken) continue;
                 if (!template.AsSpan(brace).StartsWith(text, StringComparison.Ordinal)) continue;
 
                 if (brace > runStart)
@@ -188,7 +202,12 @@ internal sealed class BandText
     /// token. The caller has already read its control white space as spaces; see
     /// <see cref="LayoutText.ControlSpacesToSpaces"/>.
     /// </param>
-    internal void Reset(int pageNumber, int totalPages, string? pageLabel = null, string? chapter = null)
+    /// <param name="rangePages">
+    /// What <c>{rangepages}</c> prints: the page count of the page's range. Read only by a template
+    /// compiled with that token on.
+    /// </param>
+    internal void Reset(
+        int pageNumber, int totalPages, string? pageLabel = null, string? chapter = null, int rangePages = 0)
     {
         // The label is caller text, so a tab, a line break or a form feed in it is a space, as it
         // is in the template's own text; the replacement keeps the length, so what is measured is
@@ -198,6 +217,7 @@ internal sealed class BandText
             : LayoutText.ControlSpacesToSpaces(pageLabel);
         _values[(int)BandToken.Pages] = totalPages.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _values[(int)BandToken.Chapter] = chapter ?? "";
+        _values[(int)BandToken.RangePages] = rangePages.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         long length = Template.LiteralLength;
         for (var k = 0; k < _values.Length; k++)
