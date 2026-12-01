@@ -17,11 +17,15 @@ public sealed partial class PdfPreflightTests
     private const string Jp2Rule4 = "ISO19005-2:6.2.8.3-4";
     private const string Jp2Rule5 = "ISO19005-2:6.2.8.3-5";
 
-    /// <summary>cdef payload: N(2), then N entries of Cn(2) Typ(2) Asoc(2). Typ 0 is colour, 1 opacity.</summary>
+    /// <summary>
+    /// cdef payload: N(2), then N entries of Cn(2) Typ(2) Asoc(2). Typ 0 is colour, 1 opacity.
+    /// </summary>
     internal static byte[] Jp2Cdef(params (int Cn, int Typ, int Asoc)[] entries)
         => Jp2CdefDeclaring(entries.Length, entries);
 
-    /// <summary>A cdef payload whose declared entry count is not the number of entries written.</summary>
+    /// <summary>
+    /// A cdef payload whose declared entry count is not the number of entries written.
+    /// </summary>
     internal static byte[] Jp2CdefDeclaring(int declared, params (int Cn, int Typ, int Asoc)[] entries)
     {
         var buf = new List<byte>();
@@ -36,7 +40,9 @@ public sealed partial class PdfPreflightTests
         return [.. buf];
     }
 
-    /// <summary>The same builder the preflight tests use, for the veraPDF parity class in this assembly.</summary>
+    /// <summary>
+    /// The same builder the preflight tests use, for the veraPDF parity class in this assembly.
+    /// </summary>
     internal static byte[] Jp2FileForOracle(
         int nc, int[] depths, byte[]? cdefPayload = null,
         IReadOnlyList<(byte Meth, byte Approx, int? EnumCs)>? colrBoxes = null,
@@ -46,7 +52,9 @@ public sealed partial class PdfPreflightTests
             nc, depths[0], depths.Distinct().Count() > 1 ? depths : null, colrBoxes, cdefPayload,
             extraJp2hBoxes, extraTopLevelBoxes).File;
 
-    /// <summary>A one-page PDF/A-2b-shaped file drawing the JPX image, with or without /ColorSpace.</summary>
+    /// <summary>
+    /// A one-page PDF/A-2b-shaped file drawing the JPX image, with or without /ColorSpace.
+    /// </summary>
     internal static byte[] JpxPdfForOracle(byte[] jp2, bool withColorSpace)
         => BuildXObjectPdf(
             "/Type /XObject /Subtype /Image /Width 4 /Height 4 /Filter /JPXDecode"
@@ -83,7 +91,7 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_TwoChannelsWithoutCdef_AreTwoColourChannels_Finding1()
     {
-        // No cdef box means the codestream holds colour channels only (15444-1 I.5.3.6): two of them.
+        // No cdef box means the codestream holds colour channels only (15444-1 I.5.3.6), so two.
         var jp2 = BuildJp2(nc: 2, bpc: 8);
         Assert.Equal([Jp2Rule1], Jp2Findings(jp2.File));
     }
@@ -99,7 +107,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_RgbChannelsOfDifferentDepths_WithCdef_Finding5()
     {
-        // The opacity channel is 8 bits, the same as two colour channels; the third colour channel is 16.
+        // The opacity channel is 8 bits, the same as two colour channels; the third colour channel
+        // is 16.
         var jp2 = BuildJp2(nc: 4, bpc: 8, perComponentBpc: [8, 8, 16, 8],
             cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0)));
         Assert.Equal([Jp2Rule5], Jp2Findings(jp2.File));
@@ -125,7 +134,7 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_TwoColourChannelsAndOpacityWithCdef_Finding1()
     {
-        // Three components, but only two are colour: opacity does not make it three colour channels.
+        // Three components, two colour: opacity does not add a third colour channel.
         var jp2 = BuildJp2(nc: 3, bpc: 8, cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2), (2, 1, 0)));
         Assert.Equal([Jp2Rule1], Jp2Findings(jp2.File));
     }
@@ -222,8 +231,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_CdefListingAChannelAsColourAndOpacity_CountsItOnce_AsColour()
     {
-        // Channel 0 is described as both and counts once, as colour; channel 1 is colour. Their depths
-        // 8 and 4 differ (and two colour channels are not 3 either: row D4 and D7 are met).
+        // Channel 0 is described as both and counts once, as colour; channel 1 is colour. Their
+        // depths 8 and 4 differ (and two colour channels are not 3 either: row D4 and D7 are met).
         var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4],
             cdefPayload: Jp2Cdef((0, 0, 1), (0, 1, 0), (1, 0, 2)));
         Assert.Equal([Jp2Rule1, Jp2Rule5], Jp2Findings(jp2.File).OrderBy(x => x, StringComparer.Ordinal));
@@ -248,8 +257,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_TwoCdefBoxes_AreNotTrusted_WhicheverComesFirst()
     {
-        // One reading of the pair would be two colour channels of depths 8 and 4, the other grey plus
-        // opacity. Neither the first nor the last box is taken.
+        // One reading of the pair would be two colour channels of depths 8 and 4, the other grey
+        // plus opacity. Neither the first nor the last box is taken.
         var greyAndOpacity = Jp2Cdef((0, 0, 1), (1, 1, 0));
         var twoColour = Jp2Cdef((0, 0, 1), (1, 0, 2));
         var first = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: twoColour,
@@ -303,8 +312,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_ComponentDepthsThatThePaletteLevels_AreNotAFinding()
     {
-        // Components of 8, 8 and 4 bits, the third read through an 8-bit palette column: the channels
-        // are 8, 8 and 8 bits.
+        // Components of 8, 8 and 4 bits, the third read through an 8-bit palette column: the
+        // channels are 8, 8 and 8 bits.
         var jp2 = BuildJp2(nc: 3, bpc: 8, perComponentBpc: [8, 8, 4],
             extraJp2hBoxes: [Jp2Pclr(8), Jp2Cmap((0, 0, 0), (1, 0, 0), (2, 1, 0))]);
         Assert.Empty(Jp2Findings(jp2.File));
@@ -383,8 +392,8 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_LayerCdef_IsReadAsM117SaysAReaderDoes_ThoughABaselineFileHasNone()
     {
         // ISO/IEC 15444-2 M.9.2.7 says a JPX baseline file has no jp2h box in its layer header, so
-        // this file is outside the profile. The rule still reads the layer's definition over the jp2h
-        // one, as a reader does (M.11.7).
+        // this file is outside the profile. The rule still reads the layer's definition over the
+        // jp2h one, as a reader does (M.11.7).
         var jp2 = BuildJp2(nc: 2, bpc: 8, perComponentBpc: [8, 4], cdefPayload: Jp2Cdef((0, 0, 1), (1, 0, 2)),
             extraTopLevelBoxes: [Jp2Layer(Jp2Box("cdef", Jp2Cdef((0, 0, 1), (1, 1, 0))))]);
         Assert.Empty(Jp2Findings(jp2.File));
@@ -419,8 +428,8 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_LayerOpacityBoxWithFieldsItsTypeDoesNotAllow_IsNotTrusted()
     {
-        // Types 0 and 1 carry no channel count or values, so a byte after the type is malformed; type 2
-        // carries a channel count that has to be the layer's (3 channels, 2 named).
+        // Types 0 and 1 carry no channel count or values, so a byte after the type is malformed;
+        // type 2 carries a channel count that has to be the layer's (3 channels, 2 named).
         var trailing = BuildJp2(nc: 3, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(0, 5))]);
         var wrongCount = BuildJp2(nc: 2, bpc: 8, extraTopLevelBoxes: [Jp2Layer(Jp2Opct(2, 3, 0, 0, 0))]);
         Assert.Empty(Jp2Findings(trailing.File));
@@ -587,8 +596,8 @@ public sealed class Jpeg2000VeraPdfParityTests
     // The 6.2.8.3 test numbers this library and veraPDF report, as a digit string.
     private static (string Ours, string Vera) Expected(string name, bool withColorSpace) => (name, withColorSpace) switch
     {
-        // veraPDF 6.2.8.3-1 counts every channel; the clause counts colour channels, and the cdef box
-        // makes one of the two channels opacity.
+        // veraPDF 6.2.8.3-1 counts every channel; the clause counts colour channels, and the cdef
+        // box makes one of the two channels opacity.
         ("grey-plus-opacity-cdef", _) => ("", "1"),
 
         // veraPDF 6.2.8.3-5 compares every channel's depth, so the opacity channel's 4 bits fail it
@@ -614,8 +623,8 @@ public sealed class Jpeg2000VeraPdfParityTests
         // veraPDF 6.2.8.3-2 does not look at the colr boxes when the image dictionary has a
         // ColorSpace; the clause does not make the APPROX requirement conditional on it.
         ("two-colr-approx0", true) => ("2", ""),
-        // Without ColorSpace veraPDF reports test 3 as well for two METH 1 boxes; this library does not:
-        // each box's METH is 1, which the clause allows.
+        // Without ColorSpace veraPDF reports test 3 as well for two METH 1 boxes; this library does
+        // not: each box's METH is 1, which the clause allows.
         ("two-colr-approx0", false) => ("2", "23"),
 
         // veraPDF 6.2.8.3-3, same condition.
