@@ -104,7 +104,16 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <see cref="TextStyle.LinkAnchor"/> and <see cref="TextRun.PageReference(string, TextStyle)"/>
     /// resolve a run's name as they resolve an element's, in the passes that measure the document
     /// as well as in the one that draws it. A name held by a run and by an element, or by two
-    /// runs, or by one run instance placed twice, is refused as two elements holding one anchor are.
+    /// runs, or by one run instance added in two places, is refused as two elements holding one
+    /// anchor are.
+    /// <para><b>A run's name is registered once, in the element the save finds the run in, and
+    /// the destination is the first line that element draws the run on.</b> The save reads the
+    /// paragraph, heading, list item, note block paragraph or table cell the document holds and
+    /// records the run in that element instance. A line counts only when that same element
+    /// instance is drawn with the run on it, by the document or by a renderer of yours. The first
+    /// such line in drawing order is the destination, and the page a page reference prints and a
+    /// link opens; every later line of that element, and every line of a copy of the run in
+    /// another element, is ignored.</para>
     /// <para><b>The position is the line where the run's first word character is drawn.</b> The
     /// destination is on that line's page, at the top edge of the line and the left edge of the
     /// page. When the run wraps, or the paragraph splits across pages, it is written once, for the
@@ -131,19 +140,22 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// document cannot be saved again: a run in an item below the second level of a list that is
     /// not drawn with every level (see <see cref="ListItem.Anchor"/>), a run on a line before the
     /// start line of a <see cref="Rendering.ParagraphRenderer"/> you built, a run in a row before
-    /// the start row of a <see cref="Rendering.Table.TableRenderer"/> you built, a run in an item before
-    /// the start item of a <see cref="Rendering.ListRenderer"/> you built, a run in a cell that a
-    /// row span pushes past the last column, and a run on a list line that the layout placed and
-    /// the drawing left out.</para>
-    /// <para><b>These are ignored, with no error:</b> a run in an element that a renderer of yours
-    /// draws, such as a paragraph, a table or a list held by a <see cref="Rendering.ParagraphRenderer"/>,
-    /// <see cref="Rendering.Table.TableRenderer"/> or <see cref="Rendering.ListRenderer"/> you wrap,
-    /// because the save does not read inside it. That holds when the document places a piece of the
-    /// element itself, such as the split or the overflow your renderer hands back: only a run the
-    /// save read, in the element it was added with, gets a destination. Also ignored is an anchor
-    /// on a run made by <see cref="PageReference(string, TextStyle)"/>, which has none. A run in a
-    /// header row that is not the leading run of header rows draws once, as an ordinary row, and
-    /// is accepted.</para>
+    /// the start row of a <see cref="Rendering.Table.TableRenderer"/> you built, a run in an item
+    /// before the start item of a <see cref="Rendering.ListRenderer"/> you built, each when no
+    /// other renderer of the same element draws that line, a run in a cell that a row span pushes
+    /// past the last column, and a run on a list line that the layout placed and the drawing left
+    /// out.</para>
+    /// <para><b>These are ignored, with no error:</b> a run in an element that the document does
+    /// not hold and a renderer of yours draws, such as a paragraph, a table or a list held by a
+    /// <see cref="Rendering.ParagraphRenderer"/>, <see cref="Rendering.Table.TableRenderer"/> or
+    /// <see cref="Rendering.ListRenderer"/> you wrap, because the save does not read inside it.
+    /// That holds when the document places a piece of the element itself, such as the split or
+    /// the overflow your renderer hands back, and when the run instance is also in an element the
+    /// document holds: only the registered element's lines count. The anchor of such an element
+    /// is ignored in the same way when its name is a run's. Also ignored is an anchor on a run
+    /// made by <see cref="PageReference(string, TextStyle)"/>, which has none. A run in a header
+    /// row that is not the leading run of header rows draws once, as an ordinary row, and is
+    /// accepted.</para>
     /// <para><b>Do not pass</b> a run anchor you expect a link or a page reference to resolve in
     /// an element that a renderer of yours draws, whatever the element. Today the name is ignored
     /// and a link to it is refused as naming no element or run; 3.0 will refuse the anchor
