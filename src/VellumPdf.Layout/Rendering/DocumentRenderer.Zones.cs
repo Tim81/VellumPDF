@@ -86,11 +86,12 @@ public sealed partial class DocumentRenderer
 
         var label = LabelFor(band, pageNumber);
         var chapter = ChapterOnPage;
+        var rangePages = RangePagesFor(band, pageNumber);
         long pageLength = 0;
         foreach (var zoneTexts in cache.Texts)
             foreach (var text in zoneTexts)
             {
-                text.Reset(pageNumber, totalPages, label, chapter);
+                text.Reset(pageNumber, totalPages, label, chapter, rangePages);
                 pageLength += text.Length;
             }
 
@@ -189,7 +190,7 @@ public sealed partial class DocumentRenderer
         }
 
         if (drawnCharacters < resolvedCharacters)
-            RecordTruncation(kind, pageNumber, checked((int)drawnCharacters), checked((int)resolvedCharacters));
+            RecordTruncation(band, kind, pageNumber, checked((int)drawnCharacters), checked((int)resolvedCharacters));
 
         var anyText = drawn.Any(zone => zone is not null && zone.Any(s => s.Length > 0));
         var anyLogo = zones.Any(zone => zone.Image is not null);
