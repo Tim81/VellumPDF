@@ -649,8 +649,8 @@ public static class JpxImageLoader
     // counts follow from the definitions in ISO/IEC 15444-2:2004, Table M.25: CIELab "three components", CMY and
     // CMYK as inks (CMYK adds black), YCCK as CMYK recombined with the K sample, bi-level one bit per sample, and the
     // colour models YCbCr, PhotoYCC, sYCC, e-sRGB, ROMM-RGB, YPbPr and e-sYCC three channels each. 16 (sRGB) and
-    // 17 (greyscale) are in ISO/IEC 15444-1, which is not held, so those two are the maintainer's ruling and the
-    // device spaces the loader has always chosen. 19 (CIEJab) has no count here: a file whose only colour
+    // 17 (greyscale) are in ISO/IEC 15444-1, which is not held, so those two rest on being the device spaces
+    // the loader has always chosen, with three and one components. 19 (CIEJab) has no count here: a file whose only colour
     // specification it is is refused before this is asked.
     private static int? EnumeratedComponentsOf(int value) => value switch
     {
