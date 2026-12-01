@@ -1083,7 +1083,7 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(codestream));
     }
 
-    // ISO/IEC 15444-1, Table A.10: bit 14 marks extended capabilities through a CAP marker, such as the HT block coder.
+    // ISO/IEC 15444-1, Table A.10: bit 14 marks extended capabilities through a CAP marker.
     [Theory]
     [InlineData(0x4000)]
     [InlineData(0x4001)]
@@ -1099,8 +1099,10 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     // Part 1 only, Part 2 with nothing required (0x8000), the useful bits 2, 3 and 9, and the multiple component
-    // transformation bit 8, which the baseline allows in its restricted decorrelation form. Bits 0 to 11 mean nothing
-    // without bit 15 (Table A.2 defines them under the prefix 1000), so a value below 0x4000 passes too.
+    // transformation bit 8, which the baseline allows in its restricted decorrelation form. A value below 0x4000 has
+    // the top two bits 00, which ISO/IEC 15444-1, Table A.10, gives to the Part 1 profiles, and Table A.2 of Part 2
+    // defines the capability bits only under the prefix 10, so 0x0FFF and 0x3FFF are not Part 2 capabilities. Bits
+    // 12 and 13 are reserved in Table A.2 and are not examined, with or without bit 15: 0x9000, 0xA000, 0xB000.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -1114,6 +1116,10 @@ public sealed partial class ConformanceAuditG4Tests
     [InlineData(0x8100)]
     [InlineData(0x830C)]
     [InlineData(0x8208)]
+    [InlineData(0x9000)]
+    [InlineData(0xA000)]
+    [InlineData(0xB000)]
+    [InlineData(0x9100)]
     public void Iso32000_2_7_4_9_ARsizWithOnlyBaselineOrUsefulPartTwoBitsIsPassedThroughByteForByte(int rsiz)
     {
         var codestream = JpxCodestream(16, 16, 3, 7, rsiz);
@@ -1123,6 +1129,28 @@ public sealed partial class ConformanceAuditG4Tests
         var jp2 = Written(ImageFile(PdfConformance.None, new Kind("jp2-rsiz", Jp2File(codestream, 3, 16), 16, 16,
             "DeviceRGB", 8, "JPXDecode")));
         Assert.Equal(codestream, Jp2Boxes(jp2.Raw).Single(b => b.Type == "jp2c").Payload);
+    }
+
+    // SOC, a COM segment, then SIZ: the SIZ marker segment does not follow SOC at once.
+    private static byte[] ComBeforeSiz(byte[] codestream) => [0xFF, 0x4F, 0xFF, 0x64, 0, 4, 0, 1, .. codestream[2..]];
+
+    [Theory]
+    [InlineData(0x8001)]
+    [InlineData(0x4000)]
+    public void Iso32000_2_7_4_9_TheRsizOfAnUnexaminedCodestreamIsReadWhereTheLoaderTakesTheDimensionsFromIt(int rsiz)
+    {
+        // The Rsiz check has three reaches: a bare codestream, the jp2c of a JP2 file whose codestream starts SOC then
+        // SIZ, and a JP2 file whose dimensions come from the codestream because it has no jp2h box or no ihdr box,
+        // where SIZ is found by scanning past the COM segment. Here SIZ follows a COM segment.
+        var codestream = ComBeforeSiz(JpxCodestream(16, 16, 3, 7, rsiz));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(codestream));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(codestream, 3, 16, noJp2h: true)));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2File(codestream, 3, 16, noIhdr: true)));
+        // A JP2 file with a usable ihdr box and a codestream that does not start SOC then SIZ is not examined: the
+        // bytes are the ones a 2.3.3 save wrote.
+        var kept = Written(ImageFile(PdfConformance.None, new Kind("jp2-com", Jp2File(codestream, 3, 16), 16, 16, "DeviceRGB", 8,
+            "JPXDecode")));
+        Assert.Equal(codestream, Jp2Boxes(kept.Raw).Single(b => b.Type == "jp2c").Payload);
     }
 
     // ── PNG tRNS: only the low bits of a colour key count when the depth is below 16 ─────────────
