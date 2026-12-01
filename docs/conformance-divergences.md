@@ -147,10 +147,15 @@ channel definition (`cdef`) box: a channel is colour when any description of it 
 every channel is colour when the file has no such box. A JPX file's first compositing layer header
 replaces that box with its own `cdef` or an Opacity box (15444-2 M.11.7, M.9.2.2), and the
 codestream header of the layer's codestream overrides `ihdr`, `bpcc`, `pclr` and `cmap`. A box is
-read unless one row of the table in the class remarks of `Jpeg2000Rule` fails for it (one row for
-each shall the clauses put on it, each with a test); a box that fails a row is not read, and the
-colour-channel half of tests 1 and 5 then reports nothing. A file whose first layer is built from
-several codestreams is not numbered either. A cross-reference box in a header is not followed,
+read unless a row of the table in the class remarks of `Jpeg2000Rule` whose effect is "untrusted"
+fails for it. The table lists each requirement the clauses put on these boxes, the boxes
+(`jp2h`, `jpch`, `jplh`) it applies to and what failing it does, and each row has a test; a box
+that fails an "untrusted" row is not read, and the colour-channel half of tests 1 and 5 then
+reports nothing. The other rows are listed with the reason they change nothing. The "at most one"
+rows count the boxes of a `jp2h` only, and the rows for reserved types, repeated pairs, a second
+opacity channel and signed opacity are not asked of a JPX file whose File Type box does not list
+`jp2 ` (15444-2 M.11.7.5). A file whose first layer is built from several codestreams is not
+numbered either. A cross-reference box in a header is not followed,
 so a `cdef` kept behind one is read as if the file had none, and the colour specifications of a
 colour group box in a layer header are not read in place of the `jp2h` ones.
 veraPDF's tests 1 and 5 count and compare every channel. A JP2 file with one grey and one opacity

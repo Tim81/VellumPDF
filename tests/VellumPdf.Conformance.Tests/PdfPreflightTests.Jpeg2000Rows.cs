@@ -706,11 +706,12 @@ public sealed partial class PdfPreflightTests
     {
         // M.11.7.5 frees the colour and the type of a channel, not its description or the box's bytes.
         const bool noJp2 = false;
-        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), Jp2Cdefs((0, 0, 1))], jp2Compatible: noJp2));
+        var twoColour = Jp2Cdefs((0, 0, 1), (1, 0, 2));
+        // Channel 2 has no description (D7): were the box read, two colour channels would be reported.
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb(), twoColour], jp2Compatible: noJp2));
         AssertRead(
             Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), Jp2Box("cdef", Jp2CdefDeclaring(3, (0, 0, 1), (1, 0, 2)))],
                 jp2Compatible: noJp2));
-        var twoColour = Jp2Cdefs((0, 0, 1), (1, 0, 2));
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), twoColour, twoColour], jp2Compatible: noJp2));
     }
 

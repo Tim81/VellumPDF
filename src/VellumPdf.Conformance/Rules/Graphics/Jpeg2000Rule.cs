@@ -28,18 +28,20 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// clauses put on the boxes this rule reads, where it applies, and what failing it does.
 /// ISO/IEC 15444-1 I.5.3.1 to I.5.3.6 were read on NEN Connect and are a paraphrase; ISO/IEC
 /// 15444-2 M.11.5.1, M.11.6, M.11.7 and M.11.7.5 to M.11.7.7 are held. An effect of
-/// "untrusted" means the box is not read when the row fails, and a box is unread for no other
-/// reason. An unread <c>ihdr</c> leaves the component count and depths unknown, so tests 1
-/// and 5 report nothing; an unread <c>pclr</c>, <c>cmap</c> or <c>creg</c> leaves the
-/// channels unnumbered; an unread <c>cdef</c> or <c>opct</c> leaves the colour channels
-/// unknown, so test 1 and the uniformity half of test 5 report nothing, while the range half
-/// of test 5 still checks every component depth and every numbered channel depth. An effect
-/// of "none" means the requirement is listed, the box is read as written, and the row gives
-/// the reason. A failing row stops nothing else: tests 2 to 4 and the rows of other boxes
-/// still run. Each row has one test in <c>PdfPreflightTests.Jpeg2000Rows.cs</c>. In the table
-/// jp2h is the JP2 Header box, jpch a Codestream Header box and jplh a Compositing Layer
-/// Header box. Read, with no row: a <c>cmap</c> of no entries (no channels) and a <c>cdef</c>
-/// description naming a channel the file does not have.
+/// "untrusted" means the box is not read when the row fails, and a box the rule would read is
+/// left unread for no other reason. An unread <c>ihdr</c> leaves the component count and
+/// depths unknown, so tests 1 and 5 report nothing; an unread <c>pclr</c>, <c>cmap</c> or
+/// <c>creg</c> leaves the channels unnumbered; an unread <c>cdef</c> or <c>opct</c> leaves
+/// the colour channels unknown, so test 1 and the uniformity half of test 5 report nothing,
+/// while the range half of test 5 still checks every component depth and every numbered
+/// channel depth. An effect of "none" means the requirement is listed, the box is read as
+/// written, and the row gives the reason. A failing row stops only the reading that needs its
+/// box, so an unread <c>ihdr</c>, <c>pclr</c>, <c>cmap</c> or <c>creg</c> also leaves the
+/// <c>cdef</c> and <c>opct</c> rows unasked, and tests 2 to 4 still run. Each row has one
+/// test in <c>PdfPreflightTests.Jpeg2000Rows.cs</c>. In the table jp2h is the JP2 Header box,
+/// jpch a Codestream Header box and jplh a Compositing Layer Header box. Read, with no row: a
+/// <c>cmap</c> of no entries (no channels) and a <c>cdef</c> description naming a channel the
+/// file does not have.
 /// </para>
 /// <list type="bullet">
 /// <item><description><strong>ihdr (ISO/IEC 15444-1 I.5.3.1)</strong></description></item>
@@ -253,8 +255,8 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <para>
 /// <strong>Defensive operation:</strong> a truncated box header ends the walk of its header,
 /// and an exception anywhere in the rule is caught and ends the scan; what was not read
-/// produces no finding. A row that fails stops neither the other rows nor the other tests.
-/// Findings are a report: this rule refuses nothing.
+/// produces no finding. A row that fails never stops tests 2 to 4. Findings are a report:
+/// this rule refuses nothing.
 /// </para>
 /// <para>
 /// <strong>Coverage:</strong> both JP2 box files (signature 00 00 00 0C 6A 50 20 20…) and raw
