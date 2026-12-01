@@ -419,4 +419,27 @@ public sealed class RunAnchorRefusalTests
         // Another entry's runs are not read.
         Assert.Null(ListRenderer.FirstNotDrawn(placed, 2, drawn: false, start: 0, end: 0));
     }
+
+    [Fact]
+    public void ARunOnALineTheDrawingLeavesOut_isNamedOnlyWhenThePlanHoldsItInThatItem()
+    {
+        // No document is known to reach the drawing-time refusal, so the filter is pinned where it
+        // is decided. The plan holds the run in the item the document added.
+        var run = Run("word", "gone");
+        var held = new ListItem([run]);
+        var copy = new ListItem([run]);
+        var plan = NavigationPlan.Build([new ListRenderer(new ListElement().Add(held))]);
+        var box = new LayoutBox(0, 0, 10, 10);
+        List<(int, ParagraphRenderer.PlacedRunAnchor)> placed = [(0, new ParagraphRenderer.PlacedRunAnchor(run, "gone", 5, box))];
+
+        Assert.Equal("gone", ListRenderer.FirstNotDrawn(placed, 0, drawn: true, start: 3, end: 5, plan, held));
+
+        // The same run in an item the plan does not hold it in is a copy, and a copy is ignored.
+        Assert.Null(ListRenderer.FirstNotDrawn(placed, 0, drawn: true, start: 3, end: 5, plan, copy));
+
+        // A name the plan does not hold at all is ignored too.
+        var other = Run("word", "other");
+        List<(int, ParagraphRenderer.PlacedRunAnchor)> elsewhere = [(0, new ParagraphRenderer.PlacedRunAnchor(other, "other", 5, box))];
+        Assert.Null(ListRenderer.FirstNotDrawn(elsewhere, 0, drawn: true, start: 3, end: 5, plan, held));
+    }
 }

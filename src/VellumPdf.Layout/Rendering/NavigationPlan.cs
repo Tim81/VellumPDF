@@ -432,6 +432,15 @@ internal sealed class NavigationPlan
     }
 
     /// <summary>
+    /// Whether the plan holds <paramref name="run"/> under <paramref name="name"/> in the element
+    /// <paramref name="owner"/>: the one test <see cref="Holds"/> applies to a run's report, for a
+    /// reader that decides before a report is made.
+    /// </summary>
+    internal bool HoldsRun(TextRun run, string name, object owner) =>
+        _byName is not null && _byName.TryGetValue(name, out var at)
+        && ReferenceEquals(_anchors[at].Run, run) && ReferenceEquals(_anchors[at].Owner, owner);
+
+    /// <summary>
     /// Throws for the first anchor, in the order the elements were added, that the drawing pass
     /// never registered: its element was not drawn, or its piece that holds the first line was not
     /// reported.

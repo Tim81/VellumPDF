@@ -1063,7 +1063,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // would write an empty text object where that left none (#685).
             var placedWithoutText = items[i].Clamped && contentResult.Status == LayoutResult.Outcome.Nothing;
             if (_runAnchors is not null)
-                RefuseRunAnchorsNotDrawn(i, content, contentResult.Status, placedWithoutText);
+                RefuseRunAnchorsNotDrawn(i, items[i].Item, content, contentResult.Status, placedWithoutText);
 
             if (ctx.Tagged && listElem is not null)
             {
@@ -1127,12 +1127,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     // The drawing lays an entry out again, and where that leaves out a line the layout placed (#556),
     // or draws a clamped entry without its text, an anchored run on the line has no destination.
-    // The layout had started, so the document cannot be saved again.
+    // Only a run the navigation plan holds in this entry's item has a destination to lose: the
+    // run of a list that a renderer of yours draws is ignored, as it is everywhere else, so it is
+    // not refused here either. With no plan, which is a draw outside a document's layout, no name
+    // was registered and none is refused. The layout had started, so the document cannot be saved
+    // again.
     private void RefuseRunAnchorsNotDrawn(
-        int entry, ParagraphRenderer content, LayoutResult.Outcome status, bool withoutText)
+        int entry, ListItem item, ParagraphRenderer content, LayoutResult.Outcome status, bool withoutText)
     {
+        if (ListLayoutRun.Current?.Navigation is not { } plan) return;
         var drawn = status != LayoutResult.Outcome.Nothing && !withoutText;
-        if (FirstNotDrawn(_runAnchors!, entry, drawn, content.StartLine, content.EndLine) is { } name)
+        if (FirstNotDrawn(_runAnchors!, entry, drawn, content.StartLine, content.EndLine, plan, item) is { } name)
             throw new InvalidOperationException(
                 $"The anchor \"{name}\" on a run of a list item was never placed, because the line " +
                 "it is on was laid out and then left out when the list entry was drawn. " +
@@ -1141,14 +1146,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     }
 
     // The name of the first anchored run of entry that the layout placed and the drawing did not
-    // draw: the lines drawn are start up to end, or none when the entry was drawn without text.
+    // draw: the lines drawn are start up to end, or none when the entry was drawn without text. A
+    // run that plan does not hold in item is not read.
     internal static string? FirstNotDrawn(
-        List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)> placed, int entry, bool drawn, int start, int end)
+        List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)> placed, int entry, bool drawn, int start, int end,
+        NavigationPlan? plan = null, ListItem? item = null)
     {
         foreach (var (at, anchor) in placed)
         {
             if (at != entry) continue;
             if (drawn && anchor.Line >= start && anchor.Line < end) continue;
+            if (plan is not null && !plan.HoldsRun(anchor.Run, anchor.Name, item!)) continue;
             return anchor.Name;
         }
 
