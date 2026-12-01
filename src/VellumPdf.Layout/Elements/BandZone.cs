@@ -13,14 +13,14 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// <b>What can be known from the zone alone is refused when it is built; what depends on the document
 /// is refused by the save.</b> The constructors and <see cref="Logo"/> throw for a null zone part, a
-/// run with no style, a page reference, a style that sets a link, a
-/// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, a font size that is
-/// not a positive finite number of at least 5e-6, a colour channel outside 0 to 1, an unpaired
-/// surrogate in a run's text, and an image with no area. The save refuses what needs the document: a
-/// font handle that another document made (<see cref="ArgumentException"/>, naming the handle), a
-/// logo that does not fit its band, and a band height too small for the zones; see
-/// <see cref="RunningBand"/>. A zone is immutable, and one instance may be given to more than one
-/// band.
+/// run with no style, a page reference, a style that sets a link, a run that has an
+/// <see cref="TextRun.Anchor"/>, a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration
+/// does not name, a font size that is not a positive finite number of at least 5e-6, a colour
+/// channel outside 0 to 1, an unpaired surrogate in a run's text, and an image with no area. The
+/// save refuses what needs the document: a font handle that another document made
+/// (<see cref="ArgumentException"/>, naming the handle), a logo that does not fit its band, and a
+/// band height too small for the zones; see <see cref="RunningBand"/>. A zone is immutable, and one
+/// instance may be given to more than one band.
 /// <para><b>Do not pass</b> a run in <see cref="VellumPdf.Fonts.Standard14.Symbol"/> or
 /// <see cref="VellumPdf.Fonts.Standard14.ZapfDingbats"/>. Every glyph of those faces measures zero, so
 /// the band can neither cut such a run nor keep the next run of the zone off it: the runs are drawn at
@@ -33,6 +33,9 @@ namespace VellumPdf.Layout.Elements;
 /// </remarks>
 public sealed class BandZone
 {
+    private const string Why =
+        "a band can be drawn on many pages and a name has one destination.";
+
     private readonly TextRun[] _runs;
 
     /// <summary>A zone that draws nothing. It is the value to pass for a side a band leaves empty.</summary>
@@ -69,8 +72,10 @@ public sealed class BandZone
     /// <b>A run that cannot be drawn is refused here.</b> The constructor throws
     /// <see cref="ArgumentException"/> for a null run, a run with no style, a run made by
     /// <see cref="TextRun.PageReference"/>, a style that sets <see cref="TextStyle.LinkUri"/> or
-    /// <see cref="TextStyle.LinkAnchor"/> (a band is decoration and writes no link), and text that
-    /// holds an unpaired surrogate. It throws <see cref="ArgumentOutOfRangeException"/> for a
+    /// <see cref="TextStyle.LinkAnchor"/> (a band is decoration and writes no link), a run that has an
+    /// <see cref="TextRun.Anchor"/> (a band can be drawn on many pages and a name has one
+    /// destination; a run with a link and an anchor is refused for the link), and text that holds
+    /// an unpaired surrogate. It throws <see cref="ArgumentOutOfRangeException"/> for a
     /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, for a font size
     /// that is not a finite number of at least 5e-6 (a smaller size is written as 0), and for a colour
     /// channel that is not a number from 0 to 1. A font handle that another document made is refused
@@ -81,7 +86,7 @@ public sealed class BandZone
     /// <exception cref="ArgumentNullException"><paramref name="runs"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// A run is <see langword="null"/>, has no style, is a page reference, holds an unpaired
-    /// surrogate, or its style sets a link.
+    /// surrogate, has an <see cref="TextRun.Anchor"/>, or its style sets a link.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A run's font size is not a finite number of at least 5e-6, its font is a
@@ -199,6 +204,11 @@ public sealed class BandZone
                 throw new ArgumentException(
                     FormattableString.Invariant(
                         $"The style of the run at index {i} sets a link, which a band does not write."),
+                    nameof(runs));
+            if (run.Anchor is not null)
+                throw new ArgumentException(
+                    FormattableString.Invariant(
+                        $"The run at index {i} has an anchor, which a band does not write: {Why}"),
                     nameof(runs));
             CheckText(run.Text, run.Style, FormattableString.Invariant($"the run at index {i}"), nameof(runs));
         }
