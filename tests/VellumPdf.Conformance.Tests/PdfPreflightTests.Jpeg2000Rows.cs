@@ -34,11 +34,11 @@ public sealed partial class PdfPreflightTests
     private static byte[] Jp2BpccRaw(params int[] ssiz) => Jp2Box("bpcc", [.. ssiz.Select(s => (byte)s)]);
 
     /// <summary>
-    /// A file whose jp2h holds <paramref name="jp2h"/>, followed by <paramref name="topLevel"/> and a
-    /// codestream of <paramref name="components"/> 8-bit components. The jp2h also holds a colr box
-    /// of METH 4 (<c>_meth4</c>) unless the caller passed it: only test 3 reports it, so a row that
-    /// threw instead of refusing its box would end the scan before test 3 and the file would show
-    /// it (see <see cref="AssertRead"/>). The File Type box lists "jp2 " unless
+    /// A file whose jp2h holds <paramref name="jp2h"/>, followed by <paramref name="topLevel"/>
+    /// and a codestream of <paramref name="components"/> 8-bit components. The jp2h also holds a
+    /// colr box of METH 4 (<c>_meth4</c>) unless the caller passed it: only test 3 reports it, so
+    /// a row that threw instead of refusing its box would end the scan before test 3 and the
+    /// file would show it (see <see cref="AssertRead"/>). The File Type box lists "jp2 " unless
     /// <paramref name="jp2Compatible"/> is false, so a JP2 reader can read the file.
     /// </summary>
     private static byte[] Jp2Of(
@@ -94,9 +94,10 @@ public sealed partial class PdfPreflightTests
     private static byte[] Jp2Cdefs(params (int Cn, int Typ, int Asoc)[] entries) => Jp2Box("cdef", Jp2Cdef(entries));
 
     /// <summary>
-    /// Asserts the findings of a file built by <see cref="Jp2Of"/>. Test 3 must be among them: it
-    /// proves the scan got past every row, so a row that threw would fail here. It is dropped before
-    /// the comparison unless the caller expects it, so <paramref name="expected"/> lists the rest.
+    /// Asserts the findings of a file built by <see cref="Jp2Of"/>. Test 3 must be among them:
+    /// it proves the scan got past every row, so a row that threw would fail here. It is dropped
+    /// before the comparison unless the caller expects it, so <paramref name="expected"/> lists
+    /// the rest.
     /// </summary>
     private static void AssertRead(byte[] jp2, params string[] expected)
     {
