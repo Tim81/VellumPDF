@@ -1411,6 +1411,10 @@ public sealed partial class DocumentRenderer
         _placements.Enter(accepted, _pageIndex);
         source.ReportPlacements(_placements);
 
+        // A run anchor is kept only for the run the plan holds in the element it found it in, in
+        // both passes alike, so a destination and a page reference read one registration.
+        if (_navigation.HasAnchors) _placements.DropUnheldRuns(first, _navigation);
+
         // The drawing pass turns each anchor placement into a named destination, from the same
         // report the measuring pass made, so the destination and a page reference to the same
         // element cannot disagree. It is the one place an anchor becomes a destination (#600 adds

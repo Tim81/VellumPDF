@@ -170,7 +170,8 @@ public sealed partial class ParagraphRenderer
         IReadOnlyList<TabStop> stops,
         List<LineFragment[]> lines,
         List<LineEnd> ends,
-        bool atPlaces)
+        bool atPlaces,
+        RunAnchorMap? anchors = null)
     {
         // Each piece is measured once, in its own style. Measuring a piece in an embedded font
         // records its glyphs, and so does the space measured beside it, as the plain wrap does.
@@ -228,6 +229,7 @@ public sealed partial class ParagraphRenderer
         // change and a fragment of its own.
         void PushWord(int first, int end, bool addSpace, double? startX, LineLeader? leader)
         {
+            anchors?.Place(first, end, lines.Count);
             var piece = tokens[first];
             if (cur.Count > 0 && startX is null && leader is null && cur[^1].Text.Length > 0 &&
                 cur[^1].Style == piece.Style)
@@ -263,7 +265,7 @@ public sealed partial class ParagraphRenderer
         {
             if (wordW > maxWidth)
             {
-                unresolved = HardBreakWord(tokens, first, end, maxWidth, lines, ends, atPlaces);
+                unresolved = HardBreakWord(tokens, first, end, maxWidth, lines, ends, atPlaces, anchors);
                 pen = 0.0;
                 return;
             }

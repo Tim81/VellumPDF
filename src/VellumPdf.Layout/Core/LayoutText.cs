@@ -26,6 +26,16 @@ internal static class LayoutText
     internal static bool IsControlSpace(char c) =>
         char.IsWhiteSpace(c) && char.GetUnicodeCategory(c) != UnicodeCategory.SpaceSeparator;
 
+    /// <summary>
+    /// True for a white-space character that ends a word in a paragraph: every character for which
+    /// <see cref="char.IsWhiteSpace(char)"/> is true except the no-break spaces. The paragraph's
+    /// wrap maps each of them to U+0020 before it splits words, and an anchored run that holds
+    /// only such characters yields no word, so the paragraph and a table cell decide that with
+    /// this one predicate.
+    /// </summary>
+    internal static bool IsWordSeparator(char c) =>
+        char.IsWhiteSpace(c) && !VellumPdf.Fonts.NoBreakSpaces.IsNoBreakSpace(c);
+
     /// <summary>True when <paramref name="text"/> holds a control space.</summary>
     internal static bool HasControlSpace(string? text)
     {

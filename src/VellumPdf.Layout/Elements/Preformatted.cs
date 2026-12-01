@@ -223,6 +223,7 @@ public sealed class Preformatted
     /// <see cref="ArgumentException"/> for an empty name, one longer than 127 characters, or one
     /// with a character outside <c>A-Z a-z 0-9 . _ - :</c>, as <see cref="Paragraph.Anchor"/> does,
     /// and for the same reason.
+    /// <para>A name held by a <see cref="TextRun.Anchor"/> counts as held by an element here.</para>
     /// <para><b>A repeated anchor is refused by the save, before any layout.</b> The save throws
     /// <see cref="InvalidOperationException"/> naming the anchor and the kind and zero-based
     /// position of both elements that hold it, whatever their kinds: a paragraph and a block

@@ -21,6 +21,9 @@ internal sealed class CellRunLines : List<string>
     /// <summary>The stretches of each line, in drawing order, parallel to the list.</summary>
     internal List<CellFragment[]> Fragments { get; } = [];
 
+    /// <summary>The range of the cell's wrapped text each line holds, parallel to the list.</summary>
+    internal List<(int Start, int End)>? Ranges { get; set; }
+
     internal void AddLine(CellFragment[] fragments)
     {
         Add(fragments.Length switch
@@ -55,6 +58,10 @@ internal sealed class CellRunText
     private readonly double[] _spaceWidths;
     private string? _spaced;
 
+    // The anchored runs and where each starts in Text, for a cell that holds any; a run with no
+    // text starts where the text so far ends. Null for a cell with none, so it costs nothing.
+    private readonly List<(TextRun Run, int Offset)>? _anchored;
+
     internal CellRunText(IReadOnlyList<TextRun> runs)
     {
         var text = new StringBuilder();
@@ -62,6 +69,7 @@ internal sealed class CellRunText
         var starts = new List<int>();
         foreach (var run in runs)
         {
+            if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
             if (styles.Count == 0 || !ReferenceEquals(styles[^1], run.Style))
             {
@@ -142,7 +150,48 @@ internal sealed class CellRunText
         var lines = new CellRunLines();
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
+        if (_anchored is not null) lines.Ranges = ranges;
         return lines;
+    }
+
+    /// <summary>True when a run of the cell holds an anchor.</summary>
+    internal bool HasAnchors => _anchored is not null;
+
+    /// <summary>
+    /// The line of <paramref name="lines"/> each anchored run's first word character is on. A word
+    /// character is one that <see cref="LayoutText.IsWordSeparator"/> is false for, which is the
+    /// paragraph's reading, so a marker of an em space lands on the same word in a cell as in a
+    /// paragraph even though the cell's wrap splits words at U+0020 only. A run with none of its
+    /// own, or none after it in the cell, is on the cell's last line.
+    /// </summary>
+    internal List<(TextRun Run, string Name, int Line)> AnchorLines(CellRunLines lines, bool honourBreaks)
+    {
+        var found = new List<(TextRun, string, int)>();
+        if (_anchored is null || lines.Ranges is not { } ranges) return found;
+
+        var d = Derived(honourBreaks);
+        foreach (var (run, offset) in _anchored)
+        {
+            var at = offset;
+            while (at < d.Length && LayoutText.IsWordSeparator(d[at])) at++;
+
+            var line = ranges.Count - 1;
+            if (at < d.Length)
+            {
+                for (var k = 0; k < ranges.Count; k++)
+                {
+                    if (at >= ranges[k].Start && at < ranges[k].End)
+                    {
+                        line = k;
+                        break;
+                    }
+                }
+            }
+
+            found.Add((run, run.Anchor!, line));
+        }
+
+        return found;
     }
 
     /// <summary>The widest word and the widest line, each line measured on its own.</summary>

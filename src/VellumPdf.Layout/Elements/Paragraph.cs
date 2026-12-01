@@ -304,6 +304,9 @@ public sealed class Paragraph
     /// narrower than ISO 32000-2, 7.9.6 needs, so that a name is the same bytes in every encoding
     /// and within the limits ISO 19005-2, 6.1.13 puts on a name (127 bytes) and a string (32,767
     /// bytes). Names are compared byte by byte, so <c>Intro</c> and <c>intro</c> differ.
+    /// <para>A run has an anchor of its own, <see cref="TextRun.Anchor"/>, which names a line inside
+    /// the paragraph and shares this namespace: a name held by a run and by an element is a repeated
+    /// anchor.</para>
     /// <para><b>A repeated anchor is refused by the save, before any layout.</b>
     /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> naming the anchor and the kind and zero-based

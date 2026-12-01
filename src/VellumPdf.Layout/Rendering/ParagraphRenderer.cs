@@ -86,6 +86,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // made it.
     private ReferenceReads? _reads;
 
+    // The line each anchored run's first word character is drawn on, built with the wrap and
+    // rebuilt with it when a page reference's label changes, since a wider label can move a run to
+    // another line. Null when no run holds an anchor. Both halves of a split carry it, because the
+    // piece that holds the line reports it.
+    private RunAnchorLine[]? _runAnchors;
+
     // Pagination window: only lines[_startLine.._endLine) are in this renderer.
     private readonly int _startLine;
     private int _endLine;  // exclusive
@@ -137,7 +143,49 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     {
         if (_startLine == 0 && _para.Anchor is { } anchor)
             sink.ReportAnchor(_para, anchor, _occupied);
+        if (_runAnchors is null) return;
+
+        foreach (var placed in RunAnchorsPlaced())
+            sink.ReportRunAnchor(placed.Run, AnchorOwner ?? _para, placed.Name, placed.Box);
     }
+
+    /// <summary>
+    /// The element the navigation plan read this renderer's runs in, when that is not the paragraph
+    /// the renderer draws: a heading draws through a paragraph of its own making. Null otherwise.
+    /// A run's anchor counts only when this is the element the plan holds the run in.
+    /// </summary>
+    internal object? AnchorOwner { get; set; }
+
+    /// <summary>One anchored run whose line this renderer places: where the line is.</summary>
+    internal readonly record struct PlacedRunAnchor(TextRun Run, string Name, int Line, LayoutBox Box);
+
+    /// <summary>
+    /// The anchored runs whose first word character is on a line this renderer places, which are
+    /// the lines from its start line up to its end line, so a split paragraph reports a run from
+    /// the one piece that holds its line. The box is the line itself: its top is the placed area's
+    /// top plus the lines above it in this piece, which for the first line of the piece is the
+    /// area's own top, the y the element's anchor is written at.
+    /// </summary>
+    internal List<PlacedRunAnchor> RunAnchorsPlaced()
+    {
+        var found = new List<PlacedRunAnchor>();
+        if (_runAnchors is null) return found;
+        foreach (var anchor in _runAnchors)
+        {
+            if (anchor.Line < _startLine || anchor.Line >= _endLine) continue;
+            var top = anchor.Line == _startLine ? _occupied.Y : _occupied.Y + (anchor.Line - _startLine) * _lineHeight;
+            found.Add(new PlacedRunAnchor(
+                anchor.Run, anchor.Name, anchor.Line, new LayoutBox(_occupied.X, top, _occupied.Width, _lineHeight)));
+        }
+
+        return found;
+    }
+
+    /// <summary>The first line this renderer places.</summary>
+    internal int StartLine => _startLine;
+
+    /// <summary>One past the last line this renderer placed in its last layout.</summary>
+    internal int EndLine => _endLine;
 
     // ── Phase 1: Layout ───────────────────────────────────────────────────────
 
@@ -241,6 +289,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _atPlaces = _atPlaces,
             _bound = _bound,
             _lineEnds = _lineEnds,
+            _runAnchors = _runAnchors,
             _lineHeight = _lineHeight,
             _lineHeightTaken = true,
             _nullStyleRuns = _nullStyleRuns,
@@ -249,6 +298,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ParentStructElem = ParentStructElem,
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
+            AnchorOwner = AnchorOwner,
         };
         var split = new ParagraphRenderer(_para, _startLine)
         {
@@ -256,6 +306,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _atPlaces = _atPlaces,
             _bound = _bound,
             _lineEnds = _lineEnds,
+            _runAnchors = _runAnchors,
             _endLine = _endLine,
             _lineHeight = _lineHeight,
             _lineHeightTaken = true,
@@ -267,6 +318,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             ParentStructElem = ParentStructElem,
             ElementLanguage = ElementLanguage,
             RunOwner = RunOwner,
+            AnchorOwner = AnchorOwner,
         };
         return LayoutResult.Partial(_occupied, split, overflow);
     }
@@ -307,7 +359,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var stops = StopsWithin(_para, width, out _tabStopsBeyond);
         _reads = null;
         var runs = PageReferences.Effective(_para.Runs, ref _reads);
-        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces);
+        var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
+        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors);
+        _runAnchors = anchors?.Resolve(_lines.Count);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
     }
@@ -387,7 +441,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1, or the
-    /// layout in progress for it holds no element with that anchor. <b>A link to an anchor is
+    /// layout in progress for it holds no element or run with that anchor. <b>A link to an anchor is
     /// checked where it is registered</b>, so a renderer of yours that the walk over the added
     /// elements cannot see is refused here, after the layout started. A style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here for what only drawing can check: a font
@@ -907,7 +961,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var needsNorm = false;
         foreach (var c in s)
         {
-            if (c != '\n' && !NoBreakSpaces.IsNoBreakSpace(c) && char.IsWhiteSpace(c))
+            if (c != '\n' && LayoutText.IsWordSeparator(c))
             {
                 needsNorm = true;
                 break;
@@ -919,7 +973,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         foreach (var c in s)
         {
             // \n is the hard-break sentinel; a no-break space is a non-breaking word character.
-            if (c != '\n' && !NoBreakSpaces.IsNoBreakSpace(c) && char.IsWhiteSpace(c))
+            if (c != '\n' && LayoutText.IsWordSeparator(c))
                 sb.Append(' ');
             else
                 sb.Append(c);
@@ -951,10 +1005,15 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // tabs of the runs, each with the style it is drawn in. A break has no style, and a run of
     // white space alone yields no word token, so the style of a word token is one that draws text.
     // A tab token, made only when there are tab stops, carries its run's style and draws no text.
+    //
+    // When marks is given, it receives, for each run that holds an anchor, the token and the offset
+    // in it of the run's first word character. A run that yields no word has none of its own, so
+    // its mark waits for the next word character of any run; a mark nothing follows is the end.
     private static List<(string Text, TextStyle? Style, TokenKind Kind)> Tokenise(
-        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns)
+        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, List<RunMark>? marks = null)
     {
         nullStyleRuns = 0;
+        List<TextRun>? pending = null;
         // Flatten all runs into a sequence of word pieces and line breaks. Pieces of one word that
         // share a style instance are joined here, before anything is measured, so that two runs
         // sharing an instance measure and draw as the single run holding their text would. A piece
@@ -963,6 +1022,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var openWord = false;
         foreach (var run in runs)
         {
+            if (marks is not null && run.Anchor is not null) (pending ??= []).Add(run);
+
             // Normalise line endings: \r\n => \n, lone \r => \n.
             var normalised = run.Text.Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -1009,7 +1070,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                         if (run.Style is null)
                             throw new ArgumentNullException("Style", "A paragraph run with text has a null style.");
 
-                        if (openWord && ReferenceEquals(tokens[^1].Style, run.Style))
+                        var joins = openWord && ReferenceEquals(tokens[^1].Style, run.Style);
+                        if (pending is { Count: > 0 })
+                        {
+                            foreach (var anchored in pending)
+                                marks!.Add(joins
+                                    ? new RunMark(anchored, tokens.Count - 1, tokens[^1].Text.Length)
+                                    : new RunMark(anchored, tokens.Count, 0));
+                            pending.Clear();
+                        }
+
+                        if (joins)
                             tokens[^1] = (tokens[^1].Text + segment, run.Style, tokens[^1].Kind);
                         else
                             tokens.Add((segment, run.Style, openWord ? TokenKind.WordContinue : TokenKind.WordStart));
@@ -1021,6 +1092,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             // A null style that yielded a word threw above, so what is left here yielded none.
             if (run.Style is null) nullStyleRuns++;
         }
+
+        if (pending is { Count: > 0 })
+            foreach (var anchored in pending)
+                marks!.Add(new RunMark(anchored, -1, 0));
 
         return tokens;
     }
@@ -1087,13 +1162,14 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The wrap, cutting a word wider than the line after a place when atPlaces is set.
     internal static (List<LineFragment[]> Lines, List<LineEnd> Ends) WordWrapWith(
         IReadOnlyList<TextRun> runs, double maxWidth, out int nullStyleRuns,
-        IReadOnlyList<TabStop>? stops, bool atPlaces)
+        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null)
     {
         var tabbed = stops is not null;
         var lines = new List<LineFragment[]>();
         var ends = new List<LineEnd>();
 
-        var tokens = Tokenise(runs, tabbed, out nullStyleRuns);
+        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, anchors?.Marks);
+        anchors?.Begin(tokens.Count);
 
         if (tokens.Count == 0)
         {
@@ -1103,7 +1179,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         }
 
         if (tabbed)
-            return WrapWithTabs(tokens, maxWidth, stops!, lines, ends, atPlaces);
+            return WrapWithTabs(tokens, maxWidth, stops!, lines, ends, atPlaces, anchors);
 
         // Greedy wrap
         var lineFrags = new List<(string Word, TextStyle Style, double Width)>();
@@ -1170,11 +1246,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 if (wordW > maxWidth)
                 {
                     // Hard-break oversized word
-                    unresolved = HardBreakWord(tokens, ti, tj, maxWidth, lines, ends, atPlaces);
+                    unresolved = HardBreakWord(tokens, ti, tj, maxWidth, lines, ends, atPlaces, anchors);
                     lineWidth = 0.0;
                 }
                 else
                 {
+                    anchors?.Place(ti, tj, lines.Count);
                     for (var k = ti; k < tj; k++)
                         lineFrags.Add((tokens[k].Text, tokens[k].Style!, pieceWidths[k - ti]));
                     lineWidth = wordW;
@@ -1190,6 +1267,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 if (lineWidth + prevSpaceW + wordW <= maxWidth)
                 {
                     // Fits — append to current line
+                    anchors?.Place(ti, tj, lines.Count);
                     // Merge the first piece into the same fragment if styles match; otherwise new
                     // fragment. Every further piece is a style change, so it is a fragment of its
                     // own.
@@ -1218,11 +1296,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                     if (wordW > maxWidth)
                     {
-                        unresolved = HardBreakWord(tokens, ti, tj, maxWidth, lines, ends, atPlaces);
+                        unresolved = HardBreakWord(tokens, ti, tj, maxWidth, lines, ends, atPlaces, anchors);
                         lineWidth = 0.0;
                     }
                     else
                     {
+                        anchors?.Place(ti, tj, lines.Count);
                         for (var k = ti; k < tj; k++)
                             lineFrags.Add((tokens[k].Text, tokens[k].Style!, pieceWidths[k - ti]));
                         lineWidth = wordW;
@@ -1265,9 +1344,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         double maxWidth,
         List<LineFragment[]> lines,
         List<LineEnd> ends,
-        bool atPlaces)
+        bool atPlaces,
+        RunAnchorMap? anchors = null)
     {
-        if (atPlaces) return HardBreakWordAtPlaces(tokens, first, end, maxWidth, lines, ends);
+        // The word starts on the line the next one added will be.
+        anchors?.Place(first, end, lines.Count);
+        if (atPlaces) return HardBreakWordAtPlaces(tokens, first, end, maxWidth, lines, ends, anchors);
 
         var lineFragments = new List<LineFragment>();
         var fragment = new System.Text.StringBuilder();
@@ -1292,6 +1374,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             CloseFragment();
             fragmentStyle = style;
 
+            var offset = 0;
             foreach (var rune in tokens[k].Text.EnumerateRunes())
             {
                 var ch = rune.ToString();
@@ -1303,7 +1386,11 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     ends.Add(LineEnd.Forced);
                     lineFragments.Clear();
                     lineW = 0.0;
+
+                    // This rune opens the line just added to the list.
+                    anchors?.Cut(k, offset, lines.Count);
                 }
+                offset += rune.Utf16SequenceLength;
                 fragment.Append(ch);
                 fragmentW += charW;
                 lineW += charW;
@@ -1335,7 +1422,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         int end,
         double maxWidth,
         List<LineFragment[]> lines,
-        List<LineEnd> ends)
+        List<LineEnd> ends,
+        RunAnchorMap? anchors)
     {
         // Each character is measured once, in order, so the fonts record the glyphs they always
         // did, and the cut is chosen from the widths.
@@ -1366,6 +1454,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var pieceAt = 0;
         for (var s = 0; s < starts.Count; s++)
         {
+            if (s > 0 && anchors is not null)
+            {
+                // The line about to be added opens at rune starts[s], which sits in one piece.
+                var cutPiece = 0;
+                while (starts[s] >= pieceEnds[cutPiece]) cutPiece++;
+                var pieceStart = cutPiece == 0 ? 0 : pieceEnds[cutPiece - 1];
+                var utf16 = 0;
+                for (var r = pieceStart; r < starts[s]; r++) utf16 += runes[r].Utf16SequenceLength;
+                anchors.Cut(first + cutPiece, utf16, lines.Count);
+            }
+
             var lineEnd = s + 1 < starts.Count ? starts[s + 1] : runes.Length;
             lineFragments.Clear();
             fragment.Clear();
