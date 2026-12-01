@@ -449,4 +449,78 @@ public sealed class RunAnchorRegistrationTests
 
         Assert.Contains("was never placed", Assert.Throws<InvalidOperationException>(() => LinkSupport.Save(doc)).Message, StringComparison.Ordinal);
     }
+
+    private static ListItem DeepItem(TextRun run, out ListItem top)
+    {
+        // top > middle > deep: the item that holds the run is on the third level.
+        var deep = new ListItem([new TextRun("deep ", C), run]);
+        var middle = new ListItem("middle");
+        middle.AddChild(deep);
+        top = new ListItem("top");
+        top.AddChild(middle);
+        return deep;
+    }
+
+    private static TableElement PushedPast(TextRun run)
+    {
+        // Row 0's cell spans two rows, so row 1's only cell is pushed past the last column.
+        var table = new TableElement { DefaultCellStyle = C }.SetColumnWidths(150);
+        table.AddRow().AddCell(new Cell("tall") { RowSpan = 2 });
+        table.AddRow().AddCell(CellOf(run));
+        return table;
+    }
+
+    [Fact]
+    public void AnItemBelowTheSecondLevel_drawnByNoRenderer_isRefusedAfterTheLayout()
+    {
+        DeepItem(R(), out var top);
+        using var doc = NewPage(width: 220);
+        doc.Add(new ListElement().Add(top));
+
+        var message = Assert.Throws<InvalidOperationException>(() => LinkSupport.Save(doc)).Message;
+
+        Assert.Contains("was never placed", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnItemBelowTheSecondLevel_drawnByARendererOfYours_isSavedWithItsDestination()
+    {
+        // The document's own list draws two levels, so it never draws the item. The list the
+        // renderer of yours holds starts at the item and draws it, and that line is the destination.
+        var deep = DeepItem(R(), out var top);
+        using var doc = NewPage(width: 220);
+        doc.Add(new Banner(new ListRenderer(new ListElement().Add(deep))));
+        doc.Add(new PageBreak());
+        doc.Add(new ListElement().Add(top));
+
+        Assert.Equal(new Dest(1, Top(0)), Dests(LinkSupport.Save(doc))["s"]);
+    }
+
+    [Fact]
+    public void ACellPushedPastTheLastColumn_drawnByNoRenderer_isRefusedAfterTheLayout()
+    {
+        using var doc = NewPage(width: 220);
+        doc.Add(PushedPast(R()));
+
+        var message = Assert.Throws<InvalidOperationException>(() => LinkSupport.Save(doc)).Message;
+
+        Assert.Contains("was never placed", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACellPushedPastTheLastColumn_drawnByARendererOfYours_isSavedWithItsDestination()
+    {
+        // The same cell instance is the only cell of a row in the table the renderer of yours holds,
+        // where it is not pushed, so that table draws it.
+        var cell = CellOf(R());
+        using var doc = NewPage(width: 220);
+        doc.Add(new Banner(new TableRenderer(TableOf(cell))));
+        doc.Add(new PageBreak());
+        var pushed = new TableElement { DefaultCellStyle = C }.SetColumnWidths(150);
+        pushed.AddRow().AddCell(new Cell("tall") { RowSpan = 2 });
+        pushed.AddRow().AddCell(cell);
+        doc.Add(pushed);
+
+        Assert.Equal(new Dest(1, Top(0)), Dests(LinkSupport.Save(doc))["s"]);
+    }
 }

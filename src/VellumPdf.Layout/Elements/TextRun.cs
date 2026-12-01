@@ -136,15 +136,15 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// gets the message for the link. A run in a table row that repeats as a header is refused by
     /// the save before any layout, because it would be drawn on every page. A name that is repeated
     /// is refused by the save before any layout as well, so the document can still be saved once it
-    /// is fixed. A run anchor whose line is never drawn is refused after the layout, and the
-    /// document cannot be saved again: a run in an item below the second level of a list that is
-    /// not drawn with every level (see <see cref="ListItem.Anchor"/>), a run on a line before the
-    /// start line of a <see cref="Rendering.ParagraphRenderer"/> you built, a run in a row before
-    /// the start row of a <see cref="Rendering.Table.TableRenderer"/> you built, a run in an item
-    /// before the start item of a <see cref="Rendering.ListRenderer"/> you built, each when no
-    /// other renderer of the same element draws that line, a run in a cell that a row span pushes
-    /// past the last column, and a run on a list line that the layout placed and the drawing left
-    /// out.</para>
+    /// is fixed. A run anchor whose line no renderer draws, neither the document's nor one of
+    /// yours, is refused after the layout, and the document cannot be saved again: a run in an item
+    /// below the second level of a list that is not drawn with every level (see
+    /// <see cref="ListItem.Anchor"/>), a run on a line before the start line of a
+    /// <see cref="Rendering.ParagraphRenderer"/> you built, a run in a row before the start row of
+    /// a <see cref="Rendering.Table.TableRenderer"/> you built, a run in an item before the start
+    /// item of a <see cref="Rendering.ListRenderer"/> you built, a run in a cell that a row span
+    /// pushes past the last column, and a run on a list line that the layout placed and the drawing
+    /// left out.</para>
     /// <para><b>These are ignored, with no error:</b> a run in an element that the document does
     /// not hold and a renderer of yours draws, such as a paragraph, a table or a list held by a
     /// <see cref="Rendering.ParagraphRenderer"/>, <see cref="Rendering.Table.TableRenderer"/> or

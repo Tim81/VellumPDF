@@ -32,11 +32,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Refused by the save before any layout, so the document can be saved once it is fixed:** a name
     held by two runs or by a run and an element, one run instance added in two places, and a run in a
     table row that repeats as a header, because it would be drawn on every page.
-  - **Refused after the layout, and the document cannot be saved again:** a run whose line is never
-    drawn, such as one in an item below the second level of a list that does not draw it, on a line
-    before the start line of a `ParagraphRenderer` you built and drawn by no other renderer of that
-    paragraph, in a cell that a row span pushes past the last column, or on a list line that the
-    drawing leaves out. A run in an element that the document does not hold and a renderer of yours
+  - **Refused after the layout, and the document cannot be saved again:** a run whose line no
+    renderer draws, neither the document's nor one of yours, such as one in an item below the
+    second level of a list that does not draw it, on a line before the start line of a
+    `ParagraphRenderer` you built, in a cell that a row span pushes past the last column, or on a
+    list line that the drawing leaves out. A run in an element that the document does not hold and a renderer of yours
     draws (a paragraph, a table or a list) is ignored, also when the document places a piece of that
     element itself, such as the overflow your renderer hands back.
   - An anchor changes no measurement, wrapping or content stream: a document with no run anchor
