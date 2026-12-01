@@ -70,8 +70,8 @@ public sealed class BandZone
     /// <see cref="ArgumentException"/> for a null run, a run with no style, a run made by
     /// <see cref="TextRun.PageReference"/>, a style that sets <see cref="TextStyle.LinkUri"/> or
     /// <see cref="TextStyle.LinkAnchor"/> (a band is decoration and writes no link), a run that has an
-    /// <see cref="TextRun.Anchor"/> (a band is drawn on every page, so the name would have no one
-    /// place; a run with a link and an anchor is refused for the link), and text that holds an
+    /// <see cref="TextRun.Anchor"/> (a band can be drawn on many pages and a name has one
+    /// destination; a run with a link and an anchor is refused for the link), and text that holds an
     /// unpaired surrogate. It throws <see cref="ArgumentOutOfRangeException"/> for a
     /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, for a font size
     /// that is not a finite number of at least 5e-6 (a smaller size is written as 0), and for a colour
@@ -205,7 +205,7 @@ public sealed class BandZone
             if (run.Anchor is not null)
                 throw new ArgumentException(
                     FormattableString.Invariant(
-                        $"The run at index {i} has an anchor, which a band does not write: a band is drawn on every page."),
+                        $"The run at index {i} has an anchor, which a band does not write: a band can be drawn on many pages and a name has one destination."),
                     nameof(runs));
             CheckText(run.Text, run.Style, FormattableString.Invariant($"the run at index {i}"), nameof(runs));
         }

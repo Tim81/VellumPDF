@@ -442,4 +442,39 @@ public sealed class RunAnchorRefusalTests
         List<(int, ParagraphRenderer.PlacedRunAnchor)> elsewhere = [(0, new ParagraphRenderer.PlacedRunAnchor(other, "other", 5, box))];
         Assert.Null(ListRenderer.FirstNotDrawn(elsewhere, 0, drawn: true, start: 3, end: 5, plan, held));
     }
+
+    [Fact]
+    public void TheListEntryRefusal_readsOnlyTheRunsThePlanHoldsInTheItem()
+    {
+        // No document reaches this refusal, so it is called as the drawing calls it. The same
+        // placement is refused for the item the plan holds the run in, and ignored for a copy:
+        // a call that leaves out the plan and the item refuses both.
+        var run = Run("word", "gone");
+        var held = new ListItem([run]);
+        var copy = new ListItem([run]);
+        var plan = NavigationPlan.Build([new ListRenderer(new ListElement().Add(held))]);
+        var box = new LayoutBox(0, 0, 10, 10);
+        var content = new ParagraphRenderer(new Paragraph("x", C));
+
+        ListRenderer Renderer() => new(new ListElement().Add(held))
+        {
+            _runAnchors = [(0, new ParagraphRenderer.PlacedRunAnchor(run, "gone", 5, box))],
+        };
+
+        using var pdf = new PdfDocument();
+        var layout = ListLayoutRun.Begin(pdf, out var previous);
+        try
+        {
+            layout.Navigation = plan;
+            var ex = Assert.Throws<InvalidOperationException>(
+                () => Renderer().RefuseRunAnchorsNotDrawn(0, held, content, LayoutResult.Outcome.Nothing, withoutText: false));
+            Assert.Contains("\"gone\"", ex.Message, StringComparison.Ordinal);
+
+            Renderer().RefuseRunAnchorsNotDrawn(0, copy, content, LayoutResult.Outcome.Nothing, withoutText: false);
+        }
+        finally
+        {
+            ListLayoutRun.End(previous);
+        }
+    }
 }

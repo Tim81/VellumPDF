@@ -24,7 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     marker.
   - **Refused with `ArgumentException`:** a name outside the rule of `Paragraph.Anchor`, from the
     `init` accessor, and any run with an anchor in a `BandZone`, from its constructor, because a band
-    is drawn on every page (a run that also sets a link gets the message for the link).
+    can be drawn on many pages and a name has one destination (a run that also sets a link gets the
+    message for the link).
   - **A name is registered once.** The save records each run in the element it finds it in, and the
     destination, the page a page reference prints and the target of a link are the first line that
     element draws the run on, by the document or by a renderer of yours. A copy of the run in another
@@ -36,9 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     renderer draws, neither the document's nor one of yours, such as one in an item below the
     second level of a list that does not draw it, on a line before the start line of a
     `ParagraphRenderer` you built, in a cell that a row span pushes past the last column, or on a
-    list line that the drawing leaves out. A run in an element that the document does not hold and a renderer of yours
-    draws (a paragraph, a table or a list) is ignored, also when the document places a piece of that
-    element itself, such as the overflow your renderer hands back.
+    list line that the drawing leaves out. A run in an element that the document does not hold and a
+    renderer of yours draws (a paragraph, a table or a list) is ignored, also when the document
+    places a piece of that element itself, such as the overflow your renderer hands back.
   - An anchor changes no measurement, wrapping or content stream: a document with no run anchor
     saves the bytes it saved before, and one with them differs only in its named destinations.
 

@@ -107,8 +107,8 @@ even when the paragraph starts on an earlier page. A run that draws no word, an 
 example, names the line where the next word is drawn. A name that two places hold, a link to a name
 nobody holds, and a run anchor in a table row that repeats as a header are refused when the
 document is saved. A run anchor in a running band is refused earlier, by the `BandZone`
-constructor, because a band is drawn on every page. `TextRun.Anchor` lists each refusal and says
-which of them leaves the document saveable.
+constructor, because a band can be drawn on many pages and a name has one destination. `TextRun.Anchor`
+lists each refusal and says which of them leaves the document saveable.
 
 ---
 

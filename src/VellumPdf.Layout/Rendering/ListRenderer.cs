@@ -248,7 +248,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // shared by every piece of the list and is laid out again by the probes and by Draw, so what it
     // holds when the placements are reported is not what this piece placed. Null when no placed
     // line holds an anchor.
-    private List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)>? _runAnchors;
+    internal List<(int Entry, ParagraphRenderer.PlacedRunAnchor Anchor)>? _runAnchors;
 
     /// <summary>Creates a renderer for the list, optionally starting at <paramref name="startItem"/> for pagination.</summary>
     /// <remarks>
@@ -1132,7 +1132,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // not refused here either. With no plan, which is a draw outside a document's layout, no name
     // was registered and none is refused. The layout had started, so the document cannot be saved
     // again.
-    private void RefuseRunAnchorsNotDrawn(
+    internal void RefuseRunAnchorsNotDrawn(
         int entry, ListItem item, ParagraphRenderer content, LayoutResult.Outcome status, bool withoutText)
     {
         if (ListLayoutRun.Current?.Navigation is not { } plan) return;

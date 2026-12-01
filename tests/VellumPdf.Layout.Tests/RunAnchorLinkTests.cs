@@ -92,6 +92,27 @@ public sealed class RunAnchorLinkTests
 
     // ── Below the second level of a list ──────────────────────────────────────────────────────
 
+    [Fact]
+    public void ARangeBandLinkToARunBelowTheSecondLevel_isRefusedBeforeLayout_andTheDocumentStaysSaveable()
+    {
+        // The band sites of a page-label range are read with the document's own, so a range band
+        // that links to a run no renderer draws is refused before any layout, as the document's
+        // band is. With the sites left out, the refusal came after the layout instead.
+        using var doc = DeepDocument(setting: false, withCallerRenderer: false, link: false);
+        doc.PageLabel = new PageLabelRange(VellumPdf.Document.PdfPageLabelStyle.Decimal)
+        {
+            Footer = new RunningBand("f {page}", Linked("d")),
+        };
+
+        var first = Assert.Throws<InvalidOperationException>(() => LinkSupport.Save(doc)).Message;
+        Assert.Contains("Nothing has been laid out", first, StringComparison.Ordinal);
+        Assert.Contains("Footer band of the range", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot be saved again", first, StringComparison.Ordinal);
+
+        var second = Assert.Throws<InvalidOperationException>(() => LinkSupport.Save(doc)).Message;
+        Assert.Equal(first, second);
+    }
+
     private static Document DeepDocument(bool setting, bool withCallerRenderer, bool link)
     {
         var doc = NewPage(width: Wide);
