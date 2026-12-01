@@ -8,6 +8,77 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
+  (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
+  covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
+  follow each other on the line without a repositioning, a word that mixes fonts is one word for the
+  line breaks, and every width is the sum of the pieces' widths, so alignment, justification, column
+  widths and link rectangles follow it. It works in paragraphs, headings, list items and markers,
+  table cells, running bands and page references. Each font writes its own ToUnicode map, so text
+  extraction returns the characters. A style with no list measures and draws as before and saves to
+  the same bytes.
+  - **The accessor refuses a null list (`ArgumentNullException`), a null entry and more than 64
+    entries (`ArgumentException`)**, with `ParamName` `value`, and keeps a copy.
+  - **The save refuses, before any layout, what the elements alone decide**, so the document can be
+    saved once the style is changed: an entry another document embedded (`ArgumentException`,
+    `ParamName` `FallbackFonts`), a `FontRef` that is Symbol, ZapfDingbats or a Standard-14 value the
+    enumeration does not name, and under a PDF/A or PDF/UA claim a Standard 14 `FontRef`, a character
+    no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
+    U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
+    under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
+    read before the layout too, on the document or on a page-label range, and so are the items of a
+    list below its second level, with `DrawNestedListLevels` on. Which lists and which items it
+    reads, and what it does past the limits of the walk, is stated once on
+    `TextStyle.FallbackFonts`. Running-band text and the label of a page reference are checked as
+    they are drawn, after which the document cannot be saved again. Without a claim, a character no
+    font covers is drawn as before and reported as `NotdefGlyph` or `UnencodableCharacter`, with the
+    fallback fonts named in the message.
+  - **`new Preformatted(text, style)` refuses a style that holds a list** with `ArgumentException`,
+    `ParamName` `style`, because the block draws in the style's own font.
+  - **`TextStyle.MeasureString` follows the list** and keeps its two exceptions: a null text throws
+    `NullReferenceException`, and an unpaired surrogate on an embedded `FontRef` throws
+    `ArgumentException` with `ParamName` `s`.
+  - **Not covered:** a combining mark whose base comes from another font is placed for that base;
+    line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
+    ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
+    library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; the fonts' embedding permissions are not
+    read.
+- **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
+  not at the paragraph that holds it, and until now a link or a page reference could only name an
+  element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
+  `TextRun.PageReference` resolve to it as they do to an element's, in the passes that measure the
+  document as well as in the one that draws it. The destination is on the page of the line that holds
+  the run's first word character, at that line's top edge, so a run on the first line of a paragraph
+  writes the destination the paragraph's own `Anchor` writes, and a page reference prints the page of
+  the word and not the page the paragraph starts on. A run that wraps, or a paragraph that splits,
+  is written once, for the line the first character lands on. A paragraph, heading, list item at
+  any level, note block paragraph and table cell can hold one.
+  - **A run that draws no word is a marker.** Its text is empty or holds only white space, line
+    breaks or tabs, and it lands on the line where the next word character is drawn, or on the last
+    line of its element or cell when none follows. A run of no-break spaces draws a word and is not a
+    marker.
+  - **Refused with `ArgumentException`:** a name outside the rule of `Paragraph.Anchor`, from the
+    `init` accessor, and any run with an anchor in a `BandZone`, from its constructor, because a band
+    can be drawn on many pages and a name has one destination (a run that also sets a link gets the
+    message for the link).
+  - **A name is registered once.** The save records each run in the element it finds it in, and the
+    destination, the page a page reference prints and the target of a link are the first line that
+    element draws the run on, by the document or by a renderer of yours. A copy of the run in another
+    element is ignored. `TextRun.Anchor` states the rule.
+  - **Refused by the save before any layout, so the document can be saved once it is fixed:** a name
+    held by two runs or by a run and an element, one run instance added in two places, and a run in a
+    table row that repeats as a header, because it would be drawn on every page.
+  - **Refused after the layout, and the document cannot be saved again:** a run whose line no
+    renderer draws, neither the document's nor one of yours, such as one in an item below the
+    second level of a list that does not draw it, on a line before the start line of a
+    `ParagraphRenderer` you built, in a cell that a row span pushes past the last column, or on a
+    list line that the drawing leaves out. A run in an element that the document does not hold and a
+    renderer of yours draws (a paragraph, a table or a list) is ignored, also when the document
+    places a piece of that element itself, such as the overflow your renderer hands back.
+  - An anchor changes no measurement, wrapping or content stream: a document with no run anchor
+    saves the bytes it saved before, and one with them differs only in its named destinations.
+
 - **A header and a footer per page-label range, and `{rangepages}` (#789).** A `PageLabelRange`
   can carry its own `Header` and `Footer` for the pages of the range, or say it has none with
   `NoHeader` and `NoFooter`. A range that sets none of the four draws the document's bands, each
@@ -84,9 +155,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     page holds, at any level; one whose layout with every level would take it past the
     continuation limit; and every list of a document that holds a renderer of yours, an entry in a
     font it cannot draw, or an element near the continuation limit) draws two levels with the
-    setting on or off, refuses nothing below them, and looks one level below the second for
-    second-level items that hold children. `ListItem.Anchor` says which anchor and link checks
-    apply to it, and when.
+    setting on or off and looks one level below the second for second-level items that hold
+    children. The list itself refuses nothing below them. Which items the save reads for a
+    fallback chain is stated on `TextStyle.FallbackFonts`. `ListItem.Anchor` says which anchor and
+    link checks apply to it, and when.
   - **Reported with the setting off, and by a twin with it on:** those items are reported once as
     the new `NestedListLevelsNotDrawn` (209), counted per second-level item, which strict mode
     refuses; with the setting on the message names why the list was laid out as before. A loop or

@@ -223,6 +223,7 @@ public sealed class Preformatted
     /// <see cref="ArgumentException"/> for an empty name, one longer than 127 characters, or one
     /// with a character outside <c>A-Z a-z 0-9 . _ - :</c>, as <see cref="Paragraph.Anchor"/> does,
     /// and for the same reason.
+    /// <para>A name held by a <see cref="TextRun.Anchor"/> counts as held by an element here.</para>
     /// <para><b>A repeated anchor is refused by the save, before any layout.</b> The save throws
     /// <see cref="InvalidOperationException"/> naming the anchor and the kind and zero-based
     /// position of both elements that hold it, whatever their kinds: a paragraph and a block
@@ -281,7 +282,9 @@ public sealed class Preformatted
     /// <see cref="TextStyle.FontRef"/> that is a <see cref="Standard14"/> value the enumeration
     /// does not name, or Symbol or ZapfDingbats, which have no WinAnsiEncoding glyphs and measure
     /// as zero wide; and a <see cref="TextStyle.LinkUri"/> or a <see cref="TextStyle.LinkAnchor"/>,
-    /// because a link on a block that is not drawn as text runs would be dropped without a word.
+    /// because a link on a block that is not drawn as text runs would be dropped without a word, and
+    /// a style whose <see cref="TextStyle.FallbackFonts"/> is not empty, because the block draws
+    /// every character in the style's own font and would never use them.
     /// <para><b>The 1e30 ceiling on the font size is there for ISO 32000-1, Annex C, Table C.1.</b>
     /// It gives a real number a magnitude of at most 3.403 × 10^38, and PDF/A-2, 6.1.13 applies the
     /// limit. The block writes the size in <c>Tf</c> and in each baseline, and writes the marker's
@@ -406,6 +409,11 @@ public sealed class Preformatted
             throw Refused("The style has a LinkUri. A preformatted block does not draw links, so it would be dropped.");
         if (style.LinkAnchor is not null)
             throw Refused("The style has a LinkAnchor. A preformatted block does not draw links, so it would be dropped.");
+
+        if (style.HasChain)
+            throw Refused(
+                "The style has FallbackFonts. A preformatted block draws every character in the style's own " +
+                "font, so a fallback font would never be used.");
 
         static bool IsUnit(double channel) => channel is >= 0 and <= 1;
     }

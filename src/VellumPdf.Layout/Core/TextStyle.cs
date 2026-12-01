@@ -7,10 +7,12 @@ namespace VellumPdf.Layout.Core;
 
 /// <summary>Typography properties applied to a run of text.</summary>
 /// <remarks>
-/// Refusals on <see cref="FontSize"/>, <see cref="Leading"/> and <see cref="FontRef"/>, and the
-/// exception on <see cref="LinkUri"/>, fire from calls such as
+/// Refusals on <see cref="FontSize"/>, <see cref="Leading"/>, <see cref="FontRef"/> and
+/// <see cref="LinkUri"/> fire from calls such as
 /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>, the other save overloads and
-/// <see cref="VellumPdf.Layout.Rendering.DocumentRenderer.Render"/>, not from the property setter.
+/// <see cref="VellumPdf.Layout.Rendering.DocumentRenderer.Render"/>, not from the property setter,
+/// except where a member's own documentation says its init accessor throws, as
+/// <see cref="FallbackFonts"/> does.
 /// </remarks>
 public sealed class TextStyle
 {
@@ -41,6 +43,8 @@ public sealed class TextStyle
     /// <see cref="VellumPdf.Document.PdfDocument.RegisterEmbeddedFontUsage"/>. A
     /// Standard-14 value the enumeration does not name makes the save throw once the font is
     /// selected on a page, which an empty table cell or list item with this style also does.
+    /// <see cref="FallbackFonts"/> names the fonts that draw a character this font has no glyph
+    /// for.
     /// <para><see cref="Standard14.Symbol"/> and <see cref="Standard14.ZapfDingbats"/> measure
     /// every character as zero width at any finite size (#470). A paragraph set wholly in either
     /// font is therefore never wrapped. A centred or right-aligned line set wholly in either font
@@ -358,23 +362,25 @@ public sealed class TextStyle
 
     /// <summary>
     /// When non-null, text in this style links to the anchor of that name: the page and position of
-    /// the element whose <c>Anchor</c> property holds the name.
+    /// the element whose <c>Anchor</c> property holds the name, or of the run whose
+    /// <see cref="Elements.TextRun.Anchor"/> does.
     /// </summary>
     /// <remarks>
-    /// <b>A name no element holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
+    /// <b>A name no element or run holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
     /// throws <see cref="InvalidOperationException"/> naming the anchor and the style's site before
     /// any layout runs, so the document can still be saved once the name is fixed. So does a style
     /// that sets both this and <see cref="LinkUri"/>, and any style with this set when the
     /// document's <c>Conformance</c> is PDF/UA-1, whose links need a Link structure element the
     /// library does not write for them; PDF/A-2a and PDF/A-2u accept the link. A name only an item
-    /// below the second level of a list holds is refused too when that item is not drawn, and
+    /// below the second level of a list holds, itself or through a run, is refused too when that
+    /// item is not drawn, and
     /// <see cref="Elements.ListItem.Anchor"/> says when that is, and when it is refused. An
-    /// anchor whose element the layout does not draw is refused after the layout, and the document
-    /// cannot be saved again.
+    /// anchor whose element or line the layout does not draw is refused after the layout, and the
+    /// document cannot be saved again; <see cref="Elements.TextRun.Anchor"/> lists the lines.
     /// <para><b>The save checks every style an element of the document holds</b>, wherever it sits
     /// and whether or not the layout draws it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such
-    /// a renderer draws to a name no element holds, or to any anchor under PDF/UA-1, is refused
+    /// a renderer draws to a name no element or run holds, or to any anchor under PDF/UA-1, is refused
     /// where it registers the link, after the layout started, and the document cannot be saved
     /// again. <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a style with this set
     /// from its constructor, with <see cref="ArgumentException"/>.</para>
@@ -395,6 +401,124 @@ public sealed class TextStyle
     /// </exception>
     public string? LinkAnchor { get; init; }
 
+    // An empty array literal is Array.Empty, which needs no static field: TextStyle.Default is
+    // built before any field declared below it.
+    private EmbeddedFontHandle[] _fallbackFonts = [];
+    private IReadOnlyList<EmbeddedFontHandle> _fallbackView = [];
+
+    /// <summary>The most entries <see cref="FallbackFonts"/> holds.</summary>
+    internal const int MaxFallbackFonts = 64;
+
+    /// <summary>
+    /// The embedded fonts that draw a character <see cref="FontRef"/> has no glyph for, tried in
+    /// the order given. Empty by default.
+    /// </summary>
+    /// <remarks>
+    /// <b>A list that is null, holds a null entry or holds more than 64 entries is refused from
+    /// this accessor.</b> It throws <see cref="ArgumentNullException"/> for a null list and
+    /// <see cref="ArgumentException"/> naming the index of a null entry or the length of a long
+    /// list, with <c>ParamName</c> <c>value</c> in each case. The accessor stores a read-only copy,
+    /// so changing the list you passed afterwards changes nothing.
+    /// <para><b>The save refuses a style whose chain cannot be written correctly</b>, with the
+    /// exceptions below, from the elements that hold the style before any layout runs, so the
+    /// document stays saveable once the style is changed. That covers the styles of a string
+    /// band and of each run of a zoned band, whether the band is the document's or a
+    /// <see cref="VellumPdf.Layout.Elements.PageLabelRange"/>'s, and a cell's own style whether or
+    /// not its text is built from runs. The items of a list are read as the paragraph below says.
+    /// The text of a running band, a page reference's label and a renderer of yours that draws the
+    /// style are checked as they are drawn, after the layout started, and the document cannot be
+    /// saved again. The refusals are:
+    /// an entry another document embedded, whether or not any character needs it;
+    /// <see cref="FontRef"/> set to Symbol, ZapfDingbats or a Standard-14 value the enumeration does
+    /// not name; and, under a PDF/A or PDF/UA claim, a Standard-14 <see cref="FontRef"/> (ISO
+    /// 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1), a character no font of the chain covers (ISO
+    /// 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or U+FFFE under PDF/A-2u, PDF/A-2a
+    /// or PDF/UA-1 (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7), and a private-use character
+    /// under PDF/A-2a (ISO 19005-2, 6.2.11.7.3, which asks for <c>/ActualText</c> the library does
+    /// not write). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
+    /// U+10FFFD.</para>
+    /// <para><b>A list item is refused before the layout only where the save reads it.</b> The save
+    /// reads the lists the document holds itself: a
+    /// <see cref="VellumPdf.Layout.Elements.ListElement"/> added to the document, or a
+    /// <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> added to it directly. In each it reads
+    /// the first two levels, and with <see cref="Document.DrawNestedListLevels"/> on also the items
+    /// at levels 3 to 100, in reading order, up to the first 100,000 of them in that list. An item
+    /// counts once for each path to it, and the children of an item with a null text are read. The
+    /// walk below a second-level item does not read an item that is already on the path from that
+    /// second-level item, so a loop ends where it comes back; the top-level item is not on that
+    /// path. These items are read whether or not the document then lays the list out as its twin,
+    /// which draws two levels, so a chain problem in a deep item is refused before any layout, even
+    /// where the item is never drawn. An item at level 101 or deeper, after the 100,000th in its
+    /// list, or already on its path, is not read: a list drawn with every level refuses it, and a
+    /// twin saves with an uncovered character there. A list inside a renderer of yours is not read
+    /// at any level. It is checked where it is drawn, which is its first two levels, so an
+    /// uncovered character at level 3 or below in it is saved.</para>
+    /// <para>Each Unicode scalar of the text is drawn by the first font of <see cref="FontRef"/>
+    /// then this list whose cmap holds it, and by <see cref="FontRef"/> when none does. A scalar
+    /// the primary reaches only through the stand-in glyph for U+202F or U+2007 does not count as
+    /// covered by it, so a font later in the chain that holds the character draws it, and the
+    /// primary's stand-in draws it when none does. Consecutive scalars of one font are one piece;
+    /// <see cref="MeasureString"/> sums the pieces, and the pieces follow each other on the line
+    /// without a repositioning. A word that mixes fonts is one word for the line breaks. Text
+    /// extraction returns the characters, each font writing its own ToUnicode map.</para>
+    /// <para>Without a claim, a character no font covers is drawn as glyph 0 by an embedded
+    /// <see cref="FontRef"/> and as <c>?</c> by a Standard-14 one, and the save reports it as
+    /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.NotdefGlyph"/> or
+    /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.UnencodableCharacter"/> with the fonts
+    /// tried.</para>
+    /// <para>Not covered by this property: an entry equal to an earlier one or to
+    /// <see cref="FontRef"/> is never reached, but it counts toward the 64 and is looked up; a
+    /// combining mark whose base another font draws is positioned for that base, not for the mark's
+    /// own font; a C0 or C1 control character, which a Standard-14 primary counts as covered; the
+    /// fonts' embedding permissions; a font whose outlines the save refuses; a renderer of yours,
+    /// which draws without this list; and <see cref="FontReference.MeasureString"/>, which measures
+    /// one font. Line height comes from <see cref="FontSize"/> and <see cref="Leading"/>, and a
+    /// zoned band's text box from <see cref="FontRef"/>, so a fallback font with a taller ascent
+    /// is placed on the primary's baseline and box. A variable font is drawn and measured at its
+    /// default instance. An entry must be an embedded font: the library does not embed the
+    /// Standard 14 fonts, and under a claim an unembedded font fails ISO 19005-2, 6.2.11.4.1 and
+    /// ISO 14289-1, 7.21.4.1, which require every font used to be embedded.</para>
+    /// <para>A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a style with a
+    /// non-empty list from its constructor.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// Raised from this accessor, not from the save, when the list is null. <c>ParamName</c> is
+    /// <c>value</c>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from this accessor when an entry is null or the list holds more than 64 entries, with
+    /// <c>ParamName</c> <c>value</c>, and from the save, with <c>ParamName</c>
+    /// <c>FallbackFonts</c>, when an entry belongs to another document.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save and the other save overloads, not from this accessor, for the
+    /// refusals in the remarks, except the entry of another document.
+    /// </exception>
+    public IReadOnlyList<EmbeddedFontHandle> FallbackFonts
+    {
+        get => _fallbackView;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Count > MaxFallbackFonts)
+                throw new ArgumentException(
+                    $"A style takes at most {MaxFallbackFonts} fallback fonts, and the list holds {value.Count}.",
+                    nameof(value));
+            var copy = new EmbeddedFontHandle[value.Count];
+            for (var i = 0; i < copy.Length; i++)
+                copy[i] = value[i]
+                    ?? throw new ArgumentException($"The fallback font at index {i} is null.", nameof(value));
+            _fallbackFonts = copy;
+            _fallbackView = Array.AsReadOnly(copy);
+        }
+    }
+
+    /// <summary>The chain as the array the layout reads; never null, never changes.</summary>
+    internal EmbeddedFontHandle[] FallbackFontArray => _fallbackFonts;
+
+    /// <summary>True when <see cref="FallbackFonts"/> holds an entry.</summary>
+    internal bool HasChain => _fallbackFonts.Length != 0;
+
     /// <summary>
     /// A copy of this style that links to <paramref name="anchor"/>. It copies every public
     /// property that can be set, and clears <see cref="LinkUri"/>, which a link to an
@@ -407,10 +531,14 @@ public sealed class TextStyle
         Leading = Leading,
         Color = Color,
         LinkAnchor = anchor,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
     };
 
     /// <summary>Measures a string using whichever font this style references.</summary>
     /// <remarks>
+    /// With <see cref="FallbackFonts"/> the width is the sum of the widths of the pieces each font
+    /// draws, every piece measured in its own font at <see cref="FontSize"/>.
     /// A null string throws <see cref="NullReferenceException"/> from the font metrics, not
     /// <see cref="ArgumentNullException"/>. A non-finite <see cref="FontSize"/> is multiplied
     /// through; this call does not refuse it. On an embedded font, measuring adds the characters to
@@ -424,5 +552,6 @@ public sealed class TextStyle
     /// unit from U+D800 to U+DFFF without its partner. <c>ParamName</c> is <c>s</c>. A Standard-14
     /// font measures such text without an exception.
     /// </exception>
-    public double MeasureString(string text) => FontRef.MeasureString(text, FontSize);
+    public double MeasureString(string text) =>
+        _fallbackFonts.Length == 0 ? FontRef.MeasureString(text, FontSize) : FontPieces.Measure(this, text);
 }

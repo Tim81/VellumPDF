@@ -31,37 +31,91 @@ internal static class TextEmitter
     /// does not name is never reported: reading its name is what makes the save throw, and the
     /// report would turn that exception into the strict refusal.
     /// </remarks>
-    internal static void SelectFont(DrawContext ctx, PdfCanvas canvas, TextStyle style, ref SelectedFont? current)
+    internal static void SelectFont(DrawContext ctx, PdfCanvas canvas, TextStyle style, ref SelectedFont? current) =>
+        Select(ctx, canvas, style.FontRef, style.FontSize, ref current);
+
+    /// <summary>
+    /// <see cref="SelectFont(DrawContext, PdfCanvas, TextStyle, ref SelectedFont?)"/> for text that
+    /// may hold characters of a fallback chain: selects the font of the text's first piece, so a
+    /// text that starts in a fallback font is selected in it. A style with no chain selects what
+    /// the overload without text selects.
+    /// </summary>
+    internal static void SelectFont(
+        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current)
+    {
+        if (!style.HasChain)
+        {
+            SelectFont(ctx, canvas, style, ref current);
+            return;
+        }
+
+        GuardStyle(ctx, style);
+        Select(ctx, canvas, FontPieces.FirstFont(style, text), style.FontSize, ref current);
+    }
+
+    private static void Select(DrawContext ctx, PdfCanvas canvas, FontReference font, double size, ref SelectedFont? current)
     {
         // NaN and the infinities format without throwing and never equal a stored token, so the
         // canvas still refuses them.
-        var sizeToken = PdfNumberFormat.FormatReal(style.FontSize);
+        var sizeToken = PdfNumberFormat.FormatReal(size);
         if (current.HasValue
-            && FontRefEqual(current.Value.Font, style.FontRef)
+            && FontRefEqual(current.Value.Font, font)
             && current.Value.SizeToken == sizeToken)
             return;
 
-        if (style.FontRef.IsEmbedded)
+        if (font.IsEmbedded)
         {
-            var resourceName = ctx.UseEmbeddedFont(style.FontRef.Embedded);
-            canvas.SetFontByName(resourceName, style.FontSize);
+            var resourceName = ctx.UseEmbeddedFont(font.Embedded);
+            canvas.SetFontByName(resourceName, size);
         }
         else
         {
-            var fontResource = ctx.GetFont(style.Font);
-            canvas.SetFont(fontResource, style.FontSize);
-            if (ctx.Diagnostics is { } sink && sink.Conformance != PdfConformance.None && Enum.IsDefined(style.Font))
+            var fontResource = ctx.GetFont(font.Standard14);
+            canvas.SetFont(fontResource, size);
+            if (ctx.Diagnostics is { } sink && sink.Conformance != PdfConformance.None && Enum.IsDefined(font.Standard14))
                 sink.Report(
                     LayoutDiagnosticCode.UnembeddedFont,
-                    (long)style.Font,
+                    (long)font.Standard14,
                     static font => new PdfFontResource((Standard14)font, "F").BaseFontName
                         + " is a Standard 14 font and is not embedded. Give this element a style with an embedded"
                         + " font; SetDefaultFont applies only to Document.Add(string).",
                     perElement: true,
                     clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.UnembeddedFont, sink.Conformance));
         }
-        current = new SelectedFont(style.FontRef, sizeToken);
+        current = new SelectedFont(font, sizeToken);
     }
+
+    // The font-level refusals of a chain, once per style instance per save when the context has a
+    // sink and every time when it has none. The walk before the layout makes the same checks for
+    // the styles the elements hold, so this one reaches only what the walk could not read.
+    private static void GuardStyle(DrawContext ctx, TextStyle style)
+    {
+        if (ctx.Diagnostics is { } sink && !sink.NoteChainChecked(style)) return;
+        FallbackChecks.CheckStyle(style, ctx.OwningDocument, ctx.Conformance, DrawSite(ctx));
+    }
+
+    // A character no font of the chain covers is drawn as a substitute by the primary, which the
+    // report of it then names along with the fonts that were tried.
+    private static void NoteUncovered(LayoutDiagnosticSink sink, TextStyle style, string text, int start, int length)
+    {
+        var names = string.Join(
+            ", ", style.FallbackFontArray.Select(h => $"{h.PostScriptName} ({h.ResourceName})"));
+        var resource = style.FontRef.IsEmbedded ? style.FontRef.Embedded.ResourceName : string.Empty;
+        for (var i = start; i < start + length;)
+        {
+            var scalar = char.IsHighSurrogate(text[i]) && i + 1 < start + length && char.IsLowSurrogate(text[i + 1])
+                ? char.ConvertToUtf32(text[i], text[i + 1])
+                : text[i];
+            i += scalar > 0xFFFF ? 2 : 1;
+            if (!char.IsSurrogate((char)Math.Min(scalar, 0xFFFF)) && FontPieces.IsUncovered(style, scalar))
+                sink.NoteFontsTried(resource, scalar, names);
+        }
+    }
+
+    private static FallbackSite DrawSite(DrawContext ctx) =>
+        ctx.Diagnostics is { } sink
+            ? new FallbackSite(new ElementSite(sink.CurrentKind, sink.CurrentIndex ?? 0))
+            : "A text style";
 
     /// <summary>
     /// Shows <paramref name="text"/> in the style's font: an embedded font as a glyph run that the
@@ -73,6 +127,41 @@ internal static class TextEmitter
             canvas.ShowEmbeddedText(style.FontRef.Embedded, text);
         else
             canvas.ShowText(text);
+    }
+
+    /// <summary>
+    /// <see cref="Show(PdfCanvas, TextStyle, string)"/> for text that may hold characters of a
+    /// fallback chain: each piece is shown in its own font, selected when it differs from
+    /// <paramref name="current"/>, with no change of the text matrix between pieces. Under a
+    /// claim, a piece is checked before it is written, so a refused character never reaches the
+    /// canvas. A style with no chain shows what the overload without a context shows.
+    /// </summary>
+    internal static void Show(
+        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current)
+    {
+        if (!style.HasChain)
+        {
+            Show(canvas, style, text);
+            return;
+        }
+
+        GuardStyle(ctx, style);
+        var claim = ctx.Conformance;
+        var pieces = new FontPieces(style, text);
+        while (pieces.MoveNext())
+        {
+            if (claim != PdfConformance.None)
+                FallbackChecks.CheckText(style, text, pieces.Start, pieces.Length, FallbackTextRule.Drawn, claim, DrawSite(ctx));
+
+            if (pieces.HasUncovered && ctx.Diagnostics is { } sink)
+                NoteUncovered(sink, style, text, pieces.Start, pieces.Length);
+            Select(ctx, canvas, pieces.Font, style.FontSize, ref current);
+            var piece = pieces.Start == 0 && pieces.Length == text.Length ? text : text.Substring(pieces.Start, pieces.Length);
+            if (pieces.Font.IsEmbedded)
+                canvas.ShowEmbeddedText(pieces.Font.Embedded, piece);
+            else
+                canvas.ShowText(piece);
+        }
     }
 
     /// <summary>

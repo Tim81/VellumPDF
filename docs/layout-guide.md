@@ -71,6 +71,67 @@ a guard test keeps the two copies byte-identical.
 
 ---
 
+## Fallback fonts
+
+`TextStyle.FallbackFonts` lists embedded fonts for the characters `FontRef` has no glyph for. Each
+character is drawn by the first font of `FontRef`, then the list, whose cmap holds it; a character
+no font holds is drawn by `FontRef` as glyph 0, or as `?` for a Standard 14 font.
+
+```csharp
+var text = doc.UseTrueTypeFont(File.ReadAllBytes("LiberationSans-Regular.ttf"));
+var symbols = doc.UseTrueTypeFont(File.ReadAllBytes("DejaVuSans.ttf"));
+var style = new TextStyle { FontRef = text, FallbackFonts = [symbols] };
+doc.Add(new Paragraph("Sun ☉ and moon ☽", style));
+```
+
+Under a PDF/A or PDF/UA claim the save refuses a character no font of the chain covers, so a
+document that claims conformance cannot silently write glyph 0. Every font in the list must come
+from the document that saves the page, and a block of `Preformatted` text does not take a list. See
+the remarks of `TextStyle.FallbackFonts` for each refusal and for when it is raised.
+
+---
+
+## Anchors, links and page references
+
+An `Anchor` names a place so a link or a page reference can point at it. `Paragraph`, `Heading`,
+`ListElement`, `ListItem`, `TableElement`, `LayoutImage`, `NoteBlock` and `Preformatted` have one,
+and so does a `TextRun`, which names the line its first word is drawn on. `LineSeparator` and
+`PieChart` have none.
+All of them share one namespace of names: 1 to 127 characters from `A-Z a-z 0-9 . _ - :`, each
+held once in the document.
+
+```csharp
+var style = new TextStyle { Font = Standard14.Helvetica, FontSize = 11 };
+var link = new TextStyle { Font = Standard14.Helvetica, FontSize = 11, LinkAnchor = "tolerance" };
+
+doc.Add(new Paragraph(
+[
+    new TextRun("The limit is explained on page ", style),
+    TextRun.PageReference("tolerance", style),
+    new TextRun(", see ", style),
+    new TextRun("tolerances", link),
+    new TextRun(".", style),
+]));
+
+doc.Add(new PageBreak());
+doc.Add(new Paragraph(
+[
+    new TextRun("A long paragraph that runs over two pages, and somewhere in it the word ", style),
+    new TextRun("tolerance", style) { Anchor = "tolerance" },
+    new TextRun(" is defined.", style),
+]));
+```
+
+The reference prints the page the word is on and the link opens the page at the top of its line,
+even when the paragraph starts on an earlier page. A run that draws no word, an empty one for
+example, names the line where the next word is drawn. A name that two places hold, a link to a name
+nobody holds, and a run anchor in a table row that repeats as a header are refused when the
+document is saved. A run anchor in a running band is refused earlier, by the `BandZone`
+constructor, because a band can be drawn on many pages and a name has one destination.
+`TextRun.Anchor` lists each refusal and says which of them leaves the document saveable.
+
+---
+
 ## Running headers and footers
 
 `Document.Header` and `Document.Footer` are drawn on every page. A band holds a template with

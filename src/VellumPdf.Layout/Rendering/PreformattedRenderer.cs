@@ -198,7 +198,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         for (var k = _startLine; k < _endLine; k++)
         {
             if (_lines[k].Continued)
-                DrawMarker(ctx, canvas, style, area.X + style.FontRef.MeasureString(_lines[k].Text, size), Baseline(ctx, area, size, k));
+                DrawMarker(ctx, canvas, style, area.X + style.MeasureString(_lines[k].Text), Baseline(ctx, area, size, k));
         }
     }
 

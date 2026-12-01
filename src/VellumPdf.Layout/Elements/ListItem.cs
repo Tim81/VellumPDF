@@ -150,6 +150,9 @@ public sealed class ListItem
     /// yours holds it, or every list of the document is laid out as its twin) gets the checks of
     /// the setting off, which are those of 2.3.3: it knows the item is not drawn, so a link to
     /// its anchor is refused before the layout, and the anchor itself after it.</para>
+    /// <para>The anchor of a run of the item, <see cref="TextRun.Anchor"/>, follows the same
+    /// rule: an item below the second level that is not drawn leaves its runs' anchors unplaced,
+    /// and a list the document knows to be its twin refuses a link to them before the layout.</para>
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this

@@ -282,6 +282,33 @@ public sealed class TrueTypeFontEmbedder
         return total / 1000.0 * pointSize;
     }
 
+    /// <summary>
+    /// Whether the font's cmap maps <paramref name="codePoint"/> to a glyph other than 0. The raw
+    /// table is read, so the stand-in <see cref="PeekGlyphId"/> returns for U+202F and U+2007 does
+    /// not count as coverage, and nothing is registered.
+    /// </summary>
+    internal bool Covers(int codePoint) => _cmap.GetGlyphId(codePoint) != 0;
+
+    /// <summary>
+    /// The width, in thousandths of a point at 1 pt, of <paramref name="length"/> UTF-16 code units
+    /// of <paramref name="text"/> from <paramref name="start"/>: the sum
+    /// <see cref="MeasureString"/> scales. An unpaired surrogate throws the
+    /// <see cref="ArgumentException"/> <see cref="MeasureString"/> throws, with the same
+    /// <c>ParamName</c>. With <paramref name="register"/> false nothing is added to the subset.
+    /// </summary>
+    internal double MeasureUnits(string text, int start, int length, bool register)
+    {
+        var total = 0.0;
+        var end = start + length;
+        for (var i = start; i < end;)
+        {
+            var cp = char.ConvertToUtf32(text, i);
+            total += GetAdvanceWidth(register ? GetGlyphId(cp) : PeekGlyphId(cp));
+            i += char.IsHighSurrogate(text[i]) ? 2 : 1;
+        }
+        return total;
+    }
+
     // The name without the subset tag, as a glyph-0 report names the font.
     internal string PostScriptName =>
         _name.PostScriptName ?? _name.FamilyName ?? "Unknown";

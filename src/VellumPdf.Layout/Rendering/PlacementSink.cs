@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
 
 namespace VellumPdf.Layout.Rendering;
 
@@ -38,8 +39,10 @@ internal interface IPlacementSource
 /// <param name="Box">The area the placed part occupies.</param>
 /// <param name="Anchor">The caller's anchor name when this placement is where that anchor lands
 /// (#262), otherwise null. The drawing pass registers a named destination for it.</param>
+/// <param name="Owner">For the anchor of a run, the element the renderer drew the run in: the
+/// paragraph, heading, note block paragraph, list item or cell. Null for every other placement.</param>
 internal readonly record struct Placement(
-    object Key, int PageIndex, double Y, IRenderer Renderer, LayoutBox Box, string? Anchor = null);
+    object Key, int PageIndex, double Y, IRenderer Renderer, LayoutBox Box, string? Anchor = null, object? Owner = null);
 
 /// <summary>
 /// Collects the placements of one pass. The loop says which renderer is reporting and on which page
@@ -81,5 +84,38 @@ internal sealed class PlacementSink
     {
         _placements ??= [];
         _placements.Add(new Placement(key, _pageIndex, box.Y, _renderer!, box, anchor));
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="run"/>, which holds the anchor <paramref name="anchor"/> and
+    /// was drawn in <paramref name="owner"/>, has its first word on the line at the top of
+    /// <paramref name="box"/>. The document keeps the report only when the navigation plan holds
+    /// that run in that element (see <see cref="DropUnheldRuns"/>).
+    /// </summary>
+    internal void ReportRunAnchor(TextRun run, object owner, string anchor, LayoutBox box)
+    {
+        _placements ??= [];
+        _placements.Add(new Placement(run, _pageIndex, box.Y, _renderer!, box, anchor, owner));
+    }
+
+    /// <summary>
+    /// Removes, from the reports made since <paramref name="first"/>, every run anchor that
+    /// <paramref name="plan"/> does not hold in the element that reported it, and every element
+    /// anchor whose name the plan holds on a run. This is the one place a run anchor is accepted,
+    /// so no later reader of the placements, a destination or a page reference, can see a copy of
+    /// the run that the plan does not hold.
+    /// </summary>
+    internal void DropUnheldRuns(int first, NavigationPlan plan)
+    {
+        if (_placements is null) return;
+        var kept = first;
+        for (var i = first; i < _placements.Count; i++)
+        {
+            var placement = _placements[i];
+            if (placement.Anchor is not null && !plan.Holds(placement)) continue;
+            _placements[kept++] = placement;
+        }
+
+        _placements.RemoveRange(kept, _placements.Count - kept);
     }
 }

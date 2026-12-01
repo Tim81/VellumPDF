@@ -67,6 +67,18 @@ public enum LayoutDiagnosticCode
     /// <para>What is drawn is whatever the font's <c>.notdef</c> glyph holds. <b>Do not pass</b>
     /// text the font cannot draw to a PDF/A or PDF/UA document; give the element a font that covers
     /// it.</para>
+    /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> draws a
+    /// character with the first font of its chain that covers it, so the report is for a character
+    /// no font of the chain covers, and its message names the fallback fonts that were tried. The
+    /// item is one per character and primary font, so when two styles share a primary font and
+    /// differ in their chains, its message is built at the first synchronisation after the
+    /// character is drawn, and names the fallback fonts of the first style with a chain that drew
+    /// it up to then. A synchronisation follows each part of an element drawn on one page and each
+    /// running band, and in a list comes before and after each marker. A chain met after that, on
+    /// a later page, in a later item of a list or in a later element does not change the message,
+    /// so a chainless paragraph, or a chainless item of a list, that draws the character first
+    /// lists it without fonts tried. Under a claim that character is refused by the save, not
+    /// reported.</para>
     /// </remarks>
     NotdefGlyph = 102,
 
@@ -84,6 +96,8 @@ public enum LayoutDiagnosticCode
     /// marks. Text is substituted, so strict mode refuses it. Text the library wrote itself, such
     /// as a list marker, is not listed when the document draws the list; a list drawn through a
     /// <see cref="Core.DrawContext"/> you built can list it.
+    /// <para>A style with <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> reports only a
+    /// character no font of its chain covers, and the message names the fallback fonts tried.</para>
     /// </remarks>
     UnencodableCharacter = 103,
 
@@ -291,13 +305,14 @@ public enum LayoutDiagnosticCode
     /// unless the document sets <see cref="Document.DrawNestedListLevels"/> and lays the list out
     /// with the new layout, and this reports each second-level item that holds children, in one
     /// report for the list. The save looks one level below the second for it and no deeper, so it
-    /// does not read a loop or a deep chain, and the list refuses nothing there; the checks of
-    /// anchors and links read every item as they always did. A list laid out as
-    /// its twin reports it with the setting on too, and the message names why the document chose
-    /// that layout where it knows. It is reported only for a list the document draws from its first
-    /// item. Strict mode refuses it. A list laid out with every level does not report it: its items
-    /// are drawn, or the save is refused. <b>Do not pass</b> an item below the second level
-    /// without turning the setting on, because 3.0 draws every level.
+    /// does not read a loop or a deep chain, and the list itself refuses nothing there. The checks
+    /// of anchors and links read every item as they always did, and which items the save reads for
+    /// a <see cref="VellumPdf.Layout.Core.TextStyle.FallbackFonts"/> chain is on that property. A
+    /// list laid out as its twin reports it with the setting on too, and the message names why the
+    /// document chose that layout where it knows. It is reported only for a list the document
+    /// draws from its first item. Strict mode refuses it. A list laid out with every level does not
+    /// report it: its items are drawn, or the save is refused. <b>Do not pass</b> an item below the
+    /// second level without turning the setting on, because 3.0 draws every level.
     /// </remarks>
     NestedListLevelsNotDrawn = 209,
 

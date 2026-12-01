@@ -229,10 +229,10 @@ public sealed partial class DocumentRenderer
 
                 var style = zones[z].Runs[r].Style;
                 canvas.BeginText();
-                TextEmitter.SelectFont(ctx, canvas, style, ref bandFont);
+                TextEmitter.SelectFont(ctx, canvas, style, drawn[z][r], ref bandFont);
                 canvas.SetFillColorRgb(style.Color.R, style.Color.G, style.Color.B);
                 canvas.SetTextMatrix(1, 0, 0, 1, runX, baseline);
-                TextEmitter.Show(canvas, style, drawn[z][r]);
+                TextEmitter.Show(ctx, canvas, style, drawn[z][r], ref bandFont);
                 canvas.EndText();
                 runX += drawnWidths[z][r];
             }
