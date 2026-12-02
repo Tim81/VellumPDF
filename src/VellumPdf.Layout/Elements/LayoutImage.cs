@@ -316,7 +316,8 @@ public sealed class LayoutImage
     /// than CIEJab); and a JP2 file with a colour channel deeper than 38 bits, as <see cref="JpxImageLoader"/> reads
     /// the depths, which it does not for a file with a palette or a JPX <c>cmap</c> box, for a depth that only the
     /// codestream shows beside a usable <c>ihdr</c> box, or for an <c>ihdr</c> BPC of 255 with no <c>bpcc</c> box
-    /// (<see cref="JpxImageLoader.Load(byte[])"/> lists the cases). <b>Nothing else is promised to be refused.</b>
+    /// (<see cref="JpxImageLoader.Load(byte[])"/> lists the cases); and a JP2 file whose <c>bpcc</c> box has a
+    /// number of entries other than its channel count. <b>Nothing else is promised to be refused.</b>
     /// The loaders do not check every requirement of ISO 32000-2, 7.4.9: a JP2 file with no <c>colr</c> box, for
     /// one, is written. A JP2 file with exactly one <c>colr</c> box that names an ICC profile or an enumerated colour
     /// space that is not sRGB, greyscale or CMYK, such as sYCC, is written with no <c>/ColorSpace</c>, so the colour

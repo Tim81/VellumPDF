@@ -1106,22 +1106,73 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal("DeviceCMYK", ColourSpaceWritten(jp2));
     }
 
+    // The enumerated colour space the name of each channel count is written for: greyscale, sRGB, CMYK.
+    private static int EnumeratedFor(int channels) => channels switch { 1 => 17, 3 => 16, _ => 12 };
+
+    private static byte[] BpccOf(int count, bool deepLast) =>
+        [.. Enumerable.Range(0, count).Select(i => (byte)(deepLast && i == count - 1 ? 38 : 7))];
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Iso32000_2_7_4_9_ABpccBoxWithMoreEntriesThanChannelsIsNotAConformingFileAndItsExtraEntriesAreNoChannels(bool cdef)
+    [InlineData(1, 1, false, false)]
+    [InlineData(1, 2, false, false)]
+    [InlineData(1, 1, true, false)]
+    [InlineData(1, -1, false, false)]
+    [InlineData(3, 1, false, false)]
+    [InlineData(3, 2, false, false)]
+    [InlineData(3, 1, true, false)]
+    [InlineData(3, -1, false, false)]
+    [InlineData(3, -2, false, false)]
+    [InlineData(3, -1, true, false)]
+    [InlineData(4, 1, false, false)]
+    [InlineData(4, 2, false, false)]
+    [InlineData(4, 1, true, false)]
+    [InlineData(4, -1, false, false)]
+    [InlineData(4, -1, true, false)]
+    [InlineData(3, 1, false, true)]
+    [InlineData(3, -1, false, true)]
+    public void Iso32000_2_7_4_9_ABpccBoxWhoseEntryCountIsNotTheChannelCountIsRefusedWhateverItsDepths(
+        int channels, int difference, bool deepLast, bool palette)
     {
-        // ISO/IEC 15444-1, I.5.3.2: one entry per channel. An entry past the last channel is no colour channel, so a
-        // deep one refuses the file for the box and says so, and a shallow one is not judged at all.
-        (int, int, int)[]? entries = cdef ? [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 0, 4)] : null;
-        var deep = Jp2File(JpxCodestream(16, 16, 3), 3, 16, [7, 7, 7, 38], cdef: entries);
-        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(deep));
-        Assert.Contains("its bpcc box has 4 entries and the image has 3 channels, so it is not a conforming JP2 file", e.Message);
+        // ISO/IEC 15444-1, I.5.3.2: one entry per channel, so the count equals NC, longer or shorter. The box is
+        // refused for its count and the message says nothing of a depth, also where the last entry is 39 bits deep.
+        var count = channels + difference;
+        var bytes = Jp2File(JpxCodestream(16, 16, channels), channels, EnumeratedFor(channels), BpccOf(count, deepLast),
+            palette: palette);
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(bytes));
+        Assert.Contains($"its bpcc box has {count} entries and the image has {channels} channels, so it is not a conforming JP2 file", e.Message);
         Assert.Contains("I.5.3.2", e.Message);
+        Assert.DoesNotContain("bits deep", e.Message);
         Assert.DoesNotContain("a colour channel is", e.Message);
-        var shallow = Jp2File(JpxCodestream(16, 16, 3), 3, 16, [7, 7, 7, 15], cdef: entries);
-        Assert.Equal("DeviceRGB", ColourSpaceWritten(shallow));
-        Assert.Equal(Jp2Findings.None, JpxImageLoader.Load(shallow).Jp2Findings);
+    }
+
+    [Theory]
+    [InlineData(1, false, false)]
+    [InlineData(3, false, false)]
+    [InlineData(4, false, false)]
+    [InlineData(3, true, false)]
+    [InlineData(3, false, true)]
+    public void Iso32000_2_7_4_9_ABpccBoxWithOneEntryPerChannelIsWritten(int channels, bool differentDepths, bool palette)
+    {
+        // The control of the test above: the count is NC, so the file keeps the bytes it was written with.
+        byte[] bpcc = differentDepths ? [.. BpccOf(channels, false).Select(b => (byte)(b - 3))] : BpccOf(channels, false);
+        if (differentDepths)
+            bpcc[0] = 7;
+        var bytes = Jp2File(JpxCodestream(16, 16, channels), channels, EnumeratedFor(channels), bpcc, palette: palette);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2", bytes, 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal(bytes, image.Raw);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_ABpccBoxIsCountedAgainstTheCodestreamWhenTheJp2hBoxHasNoUsableIhdr()
+    {
+        // With no ihdr box the channel count is the codestream's: three, so a four-entry box is refused and a
+        // three-entry one is written.
+        var longer = Jp2File(JpxCodestream(16, 16, 3), 3, 16, BpccOf(4, false), noIhdr: true);
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(longer));
+        Assert.Contains("its bpcc box has 4 entries and the image has 3 channels", e.Message);
+        var equal = Jp2File(JpxCodestream(16, 16, 3), 3, 16, BpccOf(3, false), noIhdr: true);
+        var image = Written(ImageFile(PdfConformance.None, new Kind("jp2", equal, 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal(equal, image.Raw);
     }
 
     [Fact]

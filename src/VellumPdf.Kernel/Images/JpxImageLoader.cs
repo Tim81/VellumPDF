@@ -134,10 +134,12 @@ namespace VellumPdf.Images;
 /// is not compared. ISO 32000-2, 7.4.9, requires none of the first four. It does require bits per sample "between
 /// 1 to 38 inclusive", so <b>a file is refused when every reading that its name fits has a colour channel
 /// deeper than 38 bits</b> (the principle above), with <see cref="InvalidDataException"/>, in every document, and the
-/// depths of a file with a palette or a JPX <c>cmap</c> box are not read for that either. A <c>bpcc</c> box with
-/// more entries than the image has channels is not a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2, wants one entry
-/// per channel); its extra entries are not channels and are not judged as such, and a file whose depths are read
-/// is refused when one of them is deeper than 38 bits. This loader neither refuses nor reports the other findings. A
+/// depths of a file with a palette or a JPX <c>cmap</c> box are not read for that either. <b>A file whose <c>bpcc</c>
+/// box has a number of entries other than the channel count is refused</b>, with <see cref="InvalidDataException"/>,
+/// in every document, whatever depths its entries hold: ISO/IEC 15444-1, I.5.3.2, gives one entry per channel, and
+/// ISO 32000-2, 7.4.9, requires JPX file structures in a PDF file to conform to the JPEG 2000 specification. The
+/// channel count is the <c>ihdr</c> box's, or the codestream's where the loader takes the dimensions from it, and a
+/// file with a palette is judged the same way. This loader neither refuses nor reports the other findings. A
 /// <c>VellumPdf.Layout</c> save reports them under a PDF/A-2 claim as
 /// <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and strict mode refuses it. A document built on
 /// this loader and <c>VellumPdf.Kernel</c> alone has no such report. <b>Do not pass</b> such a file to a
@@ -207,8 +209,8 @@ public static class JpxImageLoader
     /// box, with a channel count other than 1, 3 or 4, for a JP2 file with a <c>jp2h</c> box whose
     /// colour channels the colour space does not fit, whether a device name or the lone <c>colr</c> box (see
     /// the class summary), for a JP2 file none of whose readable <c>colr</c> boxes is an allowed colour
-    /// specification, and for a JP2 file with a colour channel deeper than 38 bits (the class summary says what
-    /// each is).
+    /// specification, for a JP2 file with a colour channel deeper than 38 bits, and for a JP2 file whose
+    /// <c>bpcc</c> box has a number of entries other than the channel count (the class summary says what each is).
     /// </exception>
     /// <remarks>
     /// <b>A channel count that no device colour space has is refused</b> for a bare codestream
@@ -220,8 +222,8 @@ public static class JpxImageLoader
     /// <c>ColorSpace</c> is left out, because the file has exactly one <c>colr</c> box that is not a device space,
     /// the file is refused only when neither that box's space nor the name the channel count chooses has as many
     /// components as the colour channels. <b>A JP2 file none of whose readable <c>colr</c> boxes is an allowed
-    /// colour specification is refused</b>, as is one with a colour channel deeper than 38 bits: no
-    /// <c>ColorSpace</c> makes either valid. A file with CIEJab beside an ICC profile or another allowed
+    /// colour specification is refused</b>, as is one with a colour channel deeper than 38 bits or a <c>bpcc</c>
+    /// box of a wrong entry count: no <c>ColorSpace</c> makes any of them valid. A file with CIEJab beside an ICC profile or another allowed
     /// space is not refused for it, and is written with the name the channel count chooses. The class summary lists
     /// what is written for each colour specification and what counts as allowed.
     /// <para><b>A codestream whose <c>Rsiz</c> requires a Part 2 capability outside the JPX
@@ -270,8 +272,8 @@ public static class JpxImageLoader
     /// box, with a channel count other than 1, 3 or 4, for a JP2 file with a <c>jp2h</c> box whose
     /// colour channels the colour space does not fit, whether a device name or the lone <c>colr</c> box (see
     /// the class summary), for a JP2 file none of whose readable <c>colr</c> boxes is an allowed colour
-    /// specification, and for a JP2 file with a colour channel deeper than 38 bits (the class summary says what
-    /// each is).
+    /// specification, for a JP2 file with a colour channel deeper than 38 bits, and for a JP2 file whose
+    /// <c>bpcc</c> box has a number of entries other than the channel count (the class summary says what each is).
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// Thrown when <paramref name="options"/> requests <see cref="ImageDecodeMode.DecodeToRaster"/>.
@@ -461,6 +463,7 @@ public static class JpxImageLoader
             jp2 = BuildMinimalJp2(width, height, nc, bpc, colrEnum ?? EnumCsForComponents(nc), jp2cBox);
         }
 
+        colr.RefuseBpccCountNotNc(nc);
         colr.RefuseDepthOutsideRange(nc);
 
         // What the loader passes through but PDF/A-2 6.2.8.3 does not allow is recorded for the Layout
@@ -896,21 +899,26 @@ public static class JpxImageLoader
             return found;
         }
 
+        // ISO/IEC 15444-1, I.5.3.2: a bpcc box has one entry per component, so its entry count equals the ihdr NC
+        // (the codestream's component count when the jp2h box has no usable ihdr box). ISO 32000-2, 7.4.9, wants a
+        // JPX file in a PDF file to conform to the JPEG 2000 specification, so a box of any other count is refused,
+        // whatever depths its entries hold. A palette does not change the rule: the count is of stored components.
+        public void RefuseBpccCountNotNc(int channels)
+        {
+            if (Bpcc is { } bpcc && bpcc.Length != channels)
+                throw new InvalidDataException(
+                    $"JP2 file: its bpcc box has {bpcc.Length} entries and the image has {channels} channels, so it is not " +
+                    "a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2: one entry per channel), and ISO 32000-2, 7.4.9, " +
+                    "requires JPX file structures in a PDF file to conform to the JPEG 2000 specification.");
+        }
+
         // ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive. A file with one reading is refused when
         // a colour channel of it is deeper than that; a file with two readings has been kept only under one whose
-        // channels are all in range (FirstValid), so there is nothing left to refuse here. A bpcc box with more
-        // entries than the image has channels is not a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2: one entry per
-        // channel); the extra entries are no channels, so they are not judged as such, and a deep one refuses the file.
+        // channels are all in range (FirstValid), so there is nothing left to refuse here.
         public void RefuseDepthOutsideRange(int channels)
         {
             if (ChannelsRemapped)
                 return;
-            if (Bpcc is { } bpcc && bpcc.Length > channels && bpcc.Skip(channels).Max(b => (b & 0x7F) + 1) is var extra &&
-                extra > MaxDepth)
-                throw new InvalidDataException(
-                    $"JP2 file: its bpcc box has {bpcc.Length} entries and the image has {channels} channels, so it is not " +
-                    "a conforming JP2 file (ISO/IEC 15444-1, I.5.3.2: one entry per channel), and an entry past the last " +
-                    $"channel is {extra} bits deep, where ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive.");
             if (DepthOutsideRange(Kept ?? Readings(channels)[0], channels) is { } deep)
                 throw new InvalidDataException($"JP2 file: {DepthSentence(deep)}.");
         }
@@ -920,10 +928,10 @@ public static class JpxImageLoader
             DepthsOf(reading, channels) is { } depths && depths.Max() > MaxDepth ? depths.Max() : null;
 
         // The bit depth is the low 7 bits of a bpcc entry or an Ssiz byte, plus one (the top bit is the sign). Only
-        // the channels of the reading count, which are channels the image has, so a bpcc entry past the last channel
-        // is never read here (RefuseDepthOutsideRange judges it for what it is). The depths come from the
-        // bpcc box, else from the codestream when the loader had to read the dimensions from it, else from the ihdr
-        // box, which holds one depth for all channels. A depth the file gives only in the codestream while its ihdr
+        // the channels of the reading count. The bpcc box has one entry per channel here, because
+        // RefuseBpccCountNotNc has refused any other count. The depths come from the bpcc box, else from the
+        // codestream when the loader had to read the dimensions from it, else from the ihdr box, which holds one
+        // depth for all channels. A depth the file gives only in the codestream while its ihdr
         // box says otherwise is not compared. Null when the file gives no depth, or the reading has no channel.
         private int[]? DepthsOf(ColourReading reading, int channels)
         {
