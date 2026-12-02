@@ -323,6 +323,63 @@ public sealed class ListElement
 
     private string? _anchor;
 
+    /// <summary>
+    /// A caption drawn with the list, above its first item, or <see langword="null"/>, the default,
+    /// for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs are
+    /// empty or hold white space only, because it would draw nothing and be tagged as an empty
+    /// <c>Caption</c> element.
+    /// <para>The caption is laid out at the content width of the list, inside its margins, and is
+    /// drawn above the first item. A list that splits across pages shows it once, with the first
+    /// part, and the caption is not left at the bottom of a page without the first item. In a
+    /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
+    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a caption.
+    /// The save throws <see cref="InvalidOperationException"/> when the caption is taller than the
+    /// content area of a page, or when the caption and the first item do not fit an empty page. The
+    /// layout finds that, so the document cannot be saved again afterwards.</para>
+    /// <para>The caption's runs are read before the layout as a paragraph's are. <see cref="Anchor"/>
+    /// names the top of the caption, which is the top of the list as drawn.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor when the caption holds no visible text.
+    /// </exception>
+    public Caption? Caption
+    {
+        get => _caption;
+        init => _caption = Elements.Caption.Validate(value, nameof(Caption));
+    }
+
+    private Caption? _caption;
+
+    /// <summary>Where <see cref="Caption"/> is drawn. A list takes <see cref="CaptionPlacement.Before"/> only.</summary>
+    /// <remarks>
+    /// <b>The placement After is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a value
+    /// the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). ISO 32000-1,
+    /// 14.8.4.3.3, Table 336 says the immediate children of a list should be an optional caption
+    /// followed by one or more list items, and the library writes what that clause describes.
+    /// Setting <see cref="CaptionPlacement.Before"/>, the default, is accepted and changes nothing.
+    /// <para><b>Do not</b> rely on the refusal being permanent: ISO 32000-2 lets a list caption be the
+    /// last child as well, and a later major version that writes the 2.0 structure namespace can
+    /// accept After.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for After, and for a value the enumeration does not name.
+    /// </exception>
+    public CaptionPlacement CaptionPlacement
+    {
+        get => _captionPlacement;
+        init => _captionPlacement = Elements.Caption.ValidatePlacement(
+            value, CaptionPlacement.After, true, nameof(CaptionPlacement),
+            "A list takes its caption before its items only. ISO 32000-1, 14.8.4.3.3, Table 336 says the " +
+            "immediate children of a list should be an optional caption followed by one or more list items.");
+    }
+
+    private CaptionPlacement _captionPlacement = CaptionPlacement.Before;
+
     /// <summary>Text style applied to items that have no explicit style.</summary>
     /// <remarks>
     /// Used by a top-level item with no style of its own, and through that item by its children.

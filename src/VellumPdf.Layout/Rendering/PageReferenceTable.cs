@@ -13,7 +13,7 @@ namespace VellumPdf.Layout.Rendering;
 /// a message.</summary>
 internal readonly record struct ElementSite(
     LayoutElementKind Kind, int Index, int Item = -1, int Child = -1, int Row = -1, int Cell = -1,
-    bool Deeper = false, string? Range = null)
+    bool Deeper = false, string? Range = null, bool Caption = false)
 {
     public override string ToString()
     {
@@ -30,6 +30,7 @@ internal readonly record struct ElementSite(
 
         if (Row >= 0)
             text += $" (row {Row.ToString(CultureInfo.InvariantCulture)}, cell {Cell.ToString(CultureInfo.InvariantCulture)})";
+        if (Caption) text += " (caption)";
         return text;
     }
 }

@@ -108,9 +108,11 @@ internal sealed class NavigationPlan
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
                     plan.WalkTable(table.Element, i);
+                    plan.WalkCaption(table.Element.Caption, LayoutElementKind.Table, i);
                     break;
                 case LayoutImageRenderer image:
                     plan.Add(image.Element.Anchor, LayoutElementKind.Image, i);
+                    plan.WalkCaption(image.Element.Caption, LayoutElementKind.Image, i);
                     break;
                 case NoteBlockRenderer noteBlock:
                     plan.Add(noteBlock.Element.Anchor, LayoutElementKind.NoteBlock, i);
@@ -127,6 +129,7 @@ internal sealed class NavigationPlan
                     break;
                 case ListRenderer list:
                     plan.WalkList(list.Element, i, ref deep);
+                    plan.WalkCaption(list.Element.Caption, LayoutElementKind.List, i);
                     break;
             }
 
@@ -248,6 +251,16 @@ internal sealed class NavigationPlan
         new($"{site} links to the anchor \"{name}\", which a PDF/UA-1 claim refuses: the link would be " +
             "untagged, and ISO 14289-1, 7.18.5 does not allow that. Nothing has been laid out, so the document " +
             "can be saved once the link is removed or the claim changed.");
+
+    // The runs of a caption are read as a paragraph's are, in the paragraph the caption's renderer
+    // lays out, so a link, an anchor, a page reference or a fallback chain in a caption is refused or
+    // registered here, before any layout, and not at the draw.
+    private void WalkCaption(Caption? caption, LayoutElementKind kind, int index)
+    {
+        if (caption is null) return;
+        var body = caption.Body;
+        NoteRuns(body.Runs, new ElementSite(kind, index, Caption: true), body, FallbackTextRule.Paragraph);
+    }
 
     private void WalkTable(TableElement table, int index)
     {
@@ -537,22 +550,22 @@ internal sealed class NavigationPlan
     // is refused before a layout is refused here.
     private void AddRun(string name, ElementSite at, int run, bool repeating, TextRun held, object owner)
     {
-        var site = new AnchorSite(at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run);
+        var site = new AnchorSite(at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run, at.Caption);
         if (repeating)
             throw new InvalidOperationException(
                 $"The anchor \"{name}\" is on a run of {site}, a row that is drawn again at the top of every page, " +
                 "so the anchor would name a place on each of them and a name has one. " +
                 "Nothing has been laid out, so the document can be saved once the anchor is on a run of another row.");
-        Add(name, at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run, held, owner);
+        Add(name, at.Kind, at.Index, at.Item, at.Child, at.Deeper, at.Row, at.Cell, run, held, owner, at.Caption);
     }
 
     private void Add(
         string? name, LayoutElementKind kind, int index, int item = -1, int child = -1, bool deeper = false,
-        int row = -1, int cell = -1, int run = -1, TextRun? held = null, object? owner = null)
+        int row = -1, int cell = -1, int run = -1, TextRun? held = null, object? owner = null, bool caption = false)
     {
         if (name is null) return;
 
-        var site = new AnchorSite(kind, index, item, child, deeper, row, cell, run);
+        var site = new AnchorSite(kind, index, item, child, deeper, row, cell, run, caption);
         _byName ??= new Dictionary<string, int>(StringComparer.Ordinal);
         if (!_byName.TryAdd(name, _anchors.Count))
         {
@@ -632,7 +645,8 @@ internal sealed class NavigationPlan
 
     /// <summary>The kind and zero-based position of an element in the order added, for a message.</summary>
     private readonly record struct AnchorSite(
-        LayoutElementKind Kind, int Index, int Item, int Child, bool Deeper, int Row = -1, int Cell = -1, int Run = -1)
+        LayoutElementKind Kind, int Index, int Item, int Child, bool Deeper, int Row = -1, int Cell = -1, int Run = -1,
+        bool Caption = false)
     {
         public override string ToString()
         {
@@ -647,6 +661,7 @@ internal sealed class NavigationPlan
 
             if (Row >= 0)
                 text += $" (row {Row.ToString(CultureInfo.InvariantCulture)}, cell {Cell.ToString(CultureInfo.InvariantCulture)})";
+            if (Caption) text += " (caption)";
             if (Run >= 0)
                 text += $" (run {Run.ToString(CultureInfo.InvariantCulture)})";
             return text;

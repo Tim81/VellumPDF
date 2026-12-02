@@ -249,6 +249,63 @@ public sealed class LayoutImage
     private string? _anchor;
 
     /// <summary>
+    /// A caption drawn below the image, or <see langword="null"/>, the default, for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs are
+    /// empty or hold white space only, because it would draw nothing and be tagged as an empty
+    /// <c>Caption</c> element.
+    /// <para>The caption is laid out at the content width, inside the image's margins, and its gap
+    /// is <see cref="Caption.Spacing"/>. The image and the caption move to the next page together
+    /// when they do not fit what is left of this one. With <see cref="FitToPage"/> the image is
+    /// scaled to the content height of a page less the height of the caption and the gap, so the
+    /// two share a page. The size the caption takes is measured at the content width of the area
+    /// the image is offered, so it does not depend on the fitted width.</para>
+    /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
+    /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
+    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption. The save
+    /// throws <see cref="InvalidOperationException"/> when the caption is taller than the content
+    /// area of a page, and when a fixed-size image and its caption do not fit an empty page. The
+    /// layout finds that, so the document cannot be saved again afterwards.</para>
+    /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
+    /// move it.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor when the caption holds no visible text.
+    /// </exception>
+    public Caption? Caption
+    {
+        get => _caption;
+        init => _caption = Elements.Caption.Validate(value, nameof(Caption));
+    }
+
+    private Caption? _caption;
+
+    /// <summary>Where <see cref="Caption"/> is drawn. An image takes <see cref="CaptionPlacement.After"/> only.</summary>
+    /// <remarks>
+    /// <b>The placement Before is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a value
+    /// the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). The caption
+    /// is written as the sibling that follows the figure, and this version writes no sibling that
+    /// precedes it. The default is After.
+    /// <para><b>Do not</b> rely on the refusal being permanent: a later major version can accept
+    /// Before.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for Before, and for a value the enumeration does not name.
+    /// </exception>
+    public CaptionPlacement CaptionPlacement
+    {
+        get => _captionPlacement;
+        init => _captionPlacement = Elements.Caption.ValidatePlacement(
+            value, CaptionPlacement.Before, true, nameof(CaptionPlacement),
+            "An image takes its caption after the image only, as the sibling that follows the Figure.");
+    }
+
+    private CaptionPlacement _captionPlacement = CaptionPlacement.After;
+
+    /// <summary>
     /// Optional alternate text for the PDF /Figure structure element (tagged PDF).
     /// Used as the <c>/Alt</c> entry on the Figure struct elem when tagging is enabled.
     /// If null, a generic fallback "Figure" is used.

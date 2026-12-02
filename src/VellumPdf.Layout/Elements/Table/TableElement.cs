@@ -233,6 +233,62 @@ public sealed class TableElement
 
     private string? _anchor;
 
+    /// <summary>
+    /// A caption drawn with the table, or <see langword="null"/>, the default, for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs are
+    /// empty or hold white space only, because it would draw nothing and be tagged as an empty
+    /// <c>Caption</c> element. A caption that holds a page reference is not refused for this.
+    /// <para>The caption is laid out at the width of the table, which is the sum of its resolved
+    /// column widths, and is drawn <see cref="CaptionPlacement"/> the table. A table that splits
+    /// across pages shows it once: with the first part when it is placed before, with the last part
+    /// when after. The caption is kept with the rows: a caption placed before is not left at the
+    /// bottom of a page without the first row, and a caption placed after is not left at the top of
+    /// a page without the last row, so that row moves with it.</para>
+    /// <para>In a tagged document the <c>Caption</c> element is the first or last child of the
+    /// <c>Table</c> element of the part that shows it, as ISO 32000-1, Table 337 allows. The
+    /// <c>Table</c> element of each other part is as it was without a caption. The save throws
+    /// <see cref="InvalidOperationException"/> when the caption is taller than the content area of a
+    /// page, or when the caption and the rows that must stay with it do not fit an empty page. The
+    /// layout finds that, so the document cannot be saved again afterwards.</para>
+    /// <para>The caption's runs are read before the layout as a paragraph's are: a link, an anchor
+    /// or a page reference in it is refused or resolved as it would be in a paragraph.
+    /// <see cref="Anchor"/> still names the top of the table together with a caption placed before
+    /// it, so a link to the table shows the caption.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor when the caption holds no visible text.
+    /// </exception>
+    public Caption? Caption
+    {
+        get => _caption;
+        init => _caption = Elements.Caption.Validate(value, nameof(Caption));
+    }
+
+    private Caption? _caption;
+
+    /// <summary>Whether <see cref="Caption"/> is drawn above or below the table.</summary>
+    /// <remarks>
+    /// The default is <see cref="CaptionPlacement.Before"/>. <b>A value that is not a member of
+    /// the enumeration is refused:</b> this <c>init</c> accessor throws
+    /// <see cref="ArgumentOutOfRangeException"/>. Both members are accepted for a table, as ISO
+    /// 32000-1, Table 337 lets a table have a caption as its first or last child. The value does
+    /// nothing while <see cref="Caption"/> is null.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Raised from this <c>init</c> accessor for a value the enumeration does not name.
+    /// </exception>
+    public CaptionPlacement CaptionPlacement
+    {
+        get => _captionPlacement;
+        init => _captionPlacement = Elements.Caption.ValidatePlacement(
+            value, CaptionPlacement.After, false, nameof(CaptionPlacement), string.Empty);
+    }
+
+    private CaptionPlacement _captionPlacement = CaptionPlacement.Before;
+
     /// <summary>The rows in the table, in render order.</summary>
     /// <remarks>
     /// A table that resolves to no columns is refused at save: no rows, or every row empty.

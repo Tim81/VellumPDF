@@ -14,6 +14,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
 
     private double _w, _h;
     private LayoutBox _occupied;
+    private CaptionBlock? _caption;
 
     /// <summary>Creates a renderer for the given layout image.</summary>
     /// <remarks>
@@ -49,6 +50,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     {
         if (_img.Anchor is { } anchor)
             sink.ReportAnchor(_img, anchor, _occupied.Deflate(_img.Margins));
+        _caption?.ReportPlacements(sink);
     }
 
     internal LayoutImage Element => _img;
@@ -129,6 +131,28 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         // stream non-invertible (#478).
         LayoutValidation.ValidateImageExtent(_w, _h);
 
+        // The caption's lines are measured at the width of the area the image is offered, which
+        // neither the size of the image nor a fit changes, so the fit below has no circle to run in.
+        // The room it is measured in is the largest page the layout knows of: a caption that fits
+        // that and not this area moves on with the image, and one that fits neither is refused.
+        _caption = null;
+        var reserve = 0.0;
+        CaptionBlock? caption = null;
+        if (_img.Caption is { } captionElement)
+        {
+            var page = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height;
+            caption = CaptionBlock.Measure(
+                captionElement, area.X, area.Width, Math.Max(page, area.Height), ctx.BreakLongWordsAtPlaces);
+            if (caption is null)
+            {
+                return ctx.AtPageTop
+                    ? LayoutResult.Nothing("The image's caption does not fit the content height of an empty page.")
+                    : LayoutResult.Nothing();
+            }
+
+            reserve = caption.Reserve;
+        }
+
         if (_img.FitToPage)
         {
             // Fitted to the box every fresh page offers and not to the area left on this one, so
@@ -139,7 +163,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             // Only the height is read: under mirrored margins the box's X differs from page to
             // page. A caller-built context carries no such box, and the area offered is the only
             // one known.
-            var fit = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height;
+            var fit = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height - reserve;
 
             // A box with no positive height cannot hold a scaled image, so the image is left as
             // sized and refused as too tall. NaN fails the comparison and is left the same way.
@@ -153,18 +177,26 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             }
         }
 
-        if (_h > area.Height)
+        if (_h + reserve > area.Height)
         {
             // The reason is read only when the retry on a fresh page also answers Nothing, which
             // is a call at a page top, so any other call skips building the string.
             return ctx.AtPageTop
-                ? LayoutResult.Nothing(TooTallReason(area.Height))
+                ? LayoutResult.Nothing(TooTallReason(area.Height - reserve) + CaptionShare(reserve))
                 : LayoutResult.Nothing();
         }
 
+        // The image is drawn in the box it reserves, and the caption below it, inside the box the
+        // layout answers with.
         _occupied = ctx.Area.WithHeight(_h + _img.Margins.Vertical);
-        return LayoutResult.Full(_occupied);
+        _caption = caption?.PlaceAt(area.Y + _h + _img.Caption!.Spacing);
+        return LayoutResult.Full(ctx.Area.WithHeight(_h + _img.Margins.Vertical + reserve));
     }
+
+    private static string CaptionShare(double reserve) =>
+        reserve > 0
+            ? $" The caption and its gap take {Pt(reserve)} of the height, which the figure above leaves out."
+            : string.Empty;
 
     // Names the axis that overflowed and both numbers, because the document's own sentence cannot:
     // it does not know the image. The height is the area's less the image's margins, which the
@@ -272,5 +304,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             };
             ctx.RegisterStructElem(elem);
         }
+
+        // The caption follows the Figure as its sibling: 32000-1 gives a figure no containment
+        // rule for one, and the Tagged PDF best-practice guide asks for the sibling that follows.
+        if (_caption is { } caption && caption.Draw(ctx, null) is { } captionElem)
+            ctx.RegisterStructElemTree(captionElem);
     }
 }

@@ -5,6 +5,7 @@ using VellumPdf.Canvas;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements.Table;
+using CaptionPlacement = VellumPdf.Layout.Elements.CaptionPlacement;
 
 namespace VellumPdf.Layout.Rendering.Table;
 
@@ -45,6 +46,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private double[] _colWidths = [];
     private double[] _rowHeights = [];
     private LayoutBox _occupied;
+
+    // The caption this piece shows: above the rows in the piece that starts the table, below them in
+    // the piece that ends it, and null in every other piece. Layout sets it and gives it to the
+    // piece that is drawn.
+    private CaptionBlock? _caption;
+
+    // The height the caption of this call takes from the rows, for the reason a refusal gives.
+    private double _captionReserve;
 
     // A row cut between two of its lines. The overflow renderer of a cut row carries the lines the
     // row was wrapped into and the line each of its cells resumes at, so a row of L lines over P
@@ -228,12 +237,22 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // the top and reports nothing either.
     void IPlacementSource.ReportPlacements(PlacementSink sink)
     {
+        // The destination is the top of the unit, so a caption placed before the rows is in view.
         if (!_continuation && _startRow == 0 && _table.Anchor is { } anchor)
-            sink.ReportAnchor(_table, anchor, _occupied);
+            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied);
+        (_laidOutBy ?? this)._caption?.ReportPlacements(sink);
 
         // The anchors of cell runs are reported from the rows this piece draws, in the order Draw
         // draws them. A table the twin laid out is drawn by the twin, and so is reported by it.
         ReportRunAnchors(sink);
+    }
+
+    private bool CaptionBefore => (_laidOutBy ?? this)._caption is not null && _table.CaptionPlacement == CaptionPlacement.Before;
+
+    private LayoutBox WithCaptionAbove(LayoutBox body)
+    {
+        var caption = (_laidOutBy ?? this)._caption!;
+        return new LayoutBox(body.X, caption.Y, body.Width, body.Bottom - caption.Y);
     }
 
     private bool? _holdsRunAnchors;
@@ -350,6 +369,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         if (_readsUnbrokenForTheLimit) _placedAsTwin = context.IsPlacedAsTwin(this);
 
+        _caption = null;
+        _captionReserve = 0;
         var area = context.Area.Deflate(_table.Margins);
         if (area.Width <= 0) return LayoutResult.Nothing();
 
@@ -488,7 +509,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 _content = null;
                 _decidedFor = key;
                 if (fresh is not null && !_readsUnbrokenForTheLimit)
-                    _reportBound = Math.Max(oneLineBound, ContinuationBoundOf(fresh));
+                    _reportBound = Math.Max(oneLineBound, ContinuationBoundOf(fresh)) + (_table.Caption is null ? 0 : 2);
             }
 
             // Every first call of a placement reports, not only the call that made the decision:
@@ -497,6 +518,41 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // which fixes the twin. Removed in 3.0 (#688).
             if (fresh is not null && mode == ContinuationMode.Undecided)
                 context.Session!.Report(this, _reportBound);
+        }
+
+        // The caption is laid out at the width the table resolved to, which no height changes. Before
+        // the rows it takes the top of the piece that starts the table, and the rows are laid out
+        // below it and its gap. After the rows it takes the bottom of the piece that ends the
+        // table, so the last row is fitted above it, and moves to the next page with it when the
+        // two do not fit together. A caption that fits a page and not what is left of this one
+        // moves on with the rows; one that fits no page is refused.
+        var captionAfter = 0.0;
+        CaptionBlock? captionBlock = null;
+        if (_table.Caption is { } captionElement && _colWidths.Length > 0)
+        {
+            var page = (context.FreshPageArea ?? context.Area).Deflate(_table.Margins).Height;
+            var tableWidth = _colWidths.Sum();
+            captionBlock = CaptionBlock.Measure(captionElement, area.X, tableWidth, Math.Max(page, area.Height), _atPlaces);
+            if (captionBlock is null)
+                return context.AtPageTop
+                    ? LayoutResult.Nothing("The table's caption does not fit the content height of an empty page.")
+                    : LayoutResult.Nothing();
+
+            if (_table.CaptionPlacement == CaptionPlacement.After)
+            {
+                captionAfter = captionBlock.Reserve;
+                _captionReserve = captionAfter;
+            }
+            else if (!_continuation && _startRow == 0)
+            {
+                _caption = captionBlock.PlaceAt(area.Y);
+                _captionReserve = captionBlock.Reserve;
+                area = new LayoutBox(area.X, area.Y + captionBlock.Reserve, area.Width, area.Height - captionBlock.Reserve);
+                if (!(area.Height > 0))
+                    return context.AtPageTop
+                        ? LayoutResult.Nothing("The table's caption and its first row do not fit the content height of an empty page together.")
+                        : LayoutResult.Nothing();
+            }
         }
 
         // The repeatable header is the leading contiguous run of IsHeader rows — see
@@ -515,6 +571,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var refusal = new RefusalContext(fresh, headerRowIndices, headerHeight, lastHeaderRow);
 
         var y = area.Y;
+
+        // Where a row may end: the last row of the table stops above the caption that follows it.
+        double BottomFor(int row) => row == rows.Count - 1 ? area.Bottom - captionAfter : area.Bottom;
         var lastFit = dataStartRow - 1;
         var runHeight = headerHeight;
         var next = dataStartRow;
@@ -524,7 +583,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (resumed)
         {
             // The cut row goes first, with as much of it as this area holds.
-            var slice = CutRow(rows[_startRow], _resumeLines!, _resumeFrom!, y + runHeight, area.Bottom, style);
+            var slice = CutRow(rows[_startRow], _resumeLines!, _resumeFrom!, y + runHeight, BottomFor(_startRow), style);
             if (slice.TotalLines == 0)
                 return NothingFor(dataStartRow, refusal, style);
 
@@ -541,7 +600,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             for (var r = next; r < rows.Count; r++)
             {
-                if (y + runHeight + _rowHeights[r] > area.Bottom + 0.001)
+                // The last row leaves room for a caption below it.
+                var limit = area.Bottom + 0.001;
+                if (r == rows.Count - 1) limit -= captionAfter;
+                if (y + runHeight + _rowHeights[r] > limit)
                 {
                     breakRow = r;
                     break;
@@ -557,7 +619,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (breakRow >= 0 && CanCut(breakRow, refusal, style))
         {
             var lines = WrapRow(rows[breakRow], breakRow, area.Width, style);
-            var slice = CutRow(rows[breakRow], lines, new int[lines.Cells.Length], y + runHeight, area.Bottom, style);
+            var slice = CutRow(rows[breakRow], lines, new int[lines.Cells.Length], y + runHeight, BottomFor(breakRow), style);
             if (slice.TotalLines > 0)
             {
                 runHeight += slice.Height;
@@ -585,7 +647,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         _occupied = area.WithHeight(runHeight);
 
         if (tail is null && lastFit == rows.Count - 1)
-            return LayoutResult.Full(_occupied);
+        {
+            if (captionBlock is not null && _table.CaptionPlacement == CaptionPlacement.After)
+            {
+                _caption = captionBlock.PlaceAt(_occupied.Bottom + captionBlock.Caption.Spacing);
+                return LayoutResult.Full(_occupied.WithHeight(_occupied.Height + captionBlock.Reserve));
+            }
+
+            return LayoutResult.Full(_caption is null ? _occupied : WithCaptionAbove(_occupied));
+        }
 
         // Partial
         var split = Carrying(new TableRenderer(_table, _startRow)
@@ -594,6 +664,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             _occupied = _occupied,
             _headSlice = head,
             _tailSlice = tail,
+            _caption = _caption,
         });
         var overflow = tail is null
             ? Carrying(new TableRenderer(_table, lastFit + 1) { _continuation = true })
@@ -603,7 +674,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 _resumeLines = tail.Source,
                 _resumeFrom = tail.Next(),
             });
-        return LayoutResult.Partial(_occupied, split, overflow);
+        return LayoutResult.Partial(_caption is null ? _occupied : WithCaptionAbove(_occupied), split, overflow);
     }
 
     /// <summary>
@@ -1630,8 +1701,20 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <see cref="LayoutResult.Nothing()"/>, with the reason when the content starting at
     /// <paramref name="row"/> could not be placed on a fresh page either.
     /// </summary>
-    private LayoutResult NothingFor(int row, RefusalContext ctx, TextStyle style) =>
-        RefusalReason(row, ctx, style) is { } reason ? LayoutResult.Nothing(reason) : LayoutResult.Nothing();
+    private LayoutResult NothingFor(int row, RefusalContext ctx, TextStyle style)
+    {
+        var reason = RefusalReason(row, ctx, style);
+        if (_captionReserve > 0)
+        {
+            // The caption took part of the page the rows needed, which the reason above, worked out
+            // for a page without it, does not say.
+            var share = $"The table's caption and its gap take {Pt(_captionReserve)} of the content height, " +
+                "and the rows that stay with the caption do not fit what is left.";
+            reason = reason is null ? share : reason + " " + share;
+        }
+
+        return reason is not null ? LayoutResult.Nothing(reason) : LayoutResult.Nothing();
+    }
 
     /// <summary>
     /// Why the content starting at data row <paramref name="r"/> cannot be placed on a page of its
@@ -1804,6 +1887,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (ctx is { Tagged: true })
             tableElem = new PdfStructElem("Table");
 
+        // A caption placed before the rows is the first thing drawn, and the first child of Table.
+        var captionBefore = _table.CaptionPlacement == CaptionPlacement.Before;
+        if (ctx is not null && captionBefore)
+            _caption?.Draw(ctx, tableElem);
+
         var rowY = area.Y;
 
         // Which rows this page draws, resolved before any of them is drawn. A RowSpan is measured
@@ -1850,6 +1938,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             rowY += HeightOf(r);
             if (_tailSlice?.Row == r) break;
         }
+
+        if (ctx is not null && !captionBefore)
+            _caption?.Draw(ctx, tableElem);
 
         // Register the complete Table struct elem tree with the document.
         if (tableElem is not null)
