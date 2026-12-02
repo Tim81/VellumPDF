@@ -31,8 +31,7 @@ namespace VellumPdf.Layout.Elements;
 /// the one after; the last element's gap is not part of the box. The box is as tall as the elements
 /// are, margins included. <see cref="Position"/> aligns it to an edge or corner of
 /// <see cref="RelativeTo"/>, and <see cref="OffsetX"/> and <see cref="OffsetY"/> move it inward from
-/// the edge it is aligned to. The box is the layout box, not the ink: margins count, and text
-/// that overhangs its line does not.</para>
+/// the edge it is aligned to. The box is the layout box, not the ink: margins count.</para>
 /// <para><b>What the save refuses.</b> The save throws <see cref="InvalidOperationException"/>
 /// naming the block when any part of its box lies outside the page, when it holds no element, when
 /// an <see cref="IsArtifact"/> block holds a link, an anchor or a page reference, and when an
@@ -173,13 +172,13 @@ public sealed class AnchoredBlock
     /// save throws <see cref="InvalidOperationException"/> naming the block, before any layout, in
     /// every document and not only a tagged one, so turning tagging on does not make a saved
     /// document invalid. A link annotation over an artifact would be an untagged link over
-    /// content that is not content, ISO 14289-1, 7.18.1 does not allow it, and an anchor or a
-    /// page reference would name or point at a place no structure element holds. The test reads
+    /// content that is not content, which ISO 14289-1, 7.18.1 and 7.18.5 do not allow, and an anchor
+    /// or a page reference would name or point at a place no structure element holds. The test reads
     /// <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on a
     /// <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a page
-    /// reference run. In a document that is not tagged the flag changes nothing in the file.
+    /// reference run. In a document that is not tagged the flag writes no marked content.
     /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use it
-    /// for text a reader needs: a screen reader skips an artifact, so the text is lost to them.</para>
+    /// for text a reader needs: an artifact is outside the structure tree a screen reader reads, so the text is lost to them.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this accessor, before any layout, for a block that holds a

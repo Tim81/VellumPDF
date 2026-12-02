@@ -127,7 +127,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
                 throw new InvalidOperationException(
                     $"{Name} is an artifact and holds {found} (element {i.ToString(CultureInfo.InvariantCulture)} of the block). " +
                     "An artifact is outside the structure tree, so a link over it would be untagged " +
-                    "(ISO 14289-1, 7.18.1) and an anchor or a page reference would name a place no structure " +
+                    "(ISO 14289-1, 7.18.1 and 7.18.5) and an anchor or a page reference would name a place no structure " +
                     "element holds. Nothing has been laid out, so the document can be saved once the block is " +
                     "no longer an artifact or the link is removed.");
         }
@@ -192,7 +192,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             $"{Name} ({_block.Position} of the {(_block.RelativeTo == AnchorFrame.Page ? "page" : "content area")}, " +
             $"offsets {Pt(_block.OffsetX)} and {Pt(_block.OffsetY)}, width {Pt(_block.Width)}) lies outside the " +
             $"{Pt(page.Width)} by {Pt(page.Height)} point page: it spans x {Pt(left)} to {Pt(right)}, and {vertical}. " +
-            "A block must lie wholly on the page, because content outside the page is not drawn. " + tail);
+            "A block must lie wholly on the page, because a reader may discard content outside the page (ISO 32000-2, 14.11.2.1). " + tail);
     }
 
     /// <summary>
