@@ -180,6 +180,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// from this property, when another run or element holds the same name, when the run is in a
     /// repeating header row, or, after the layout, when its line is never drawn. Only the last
     /// leaves the document unable to be saved again.
+    /// Also raised, before any layout and in every document, when the name starts with <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names the element.
     /// </exception>
     public string? Anchor
     {
@@ -247,6 +248,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this method, for the refusals above and for pagination that does not settle.
+    /// Also raised, before any layout and in every document, when the name starts with <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names the element.
     /// </exception>
     public static TextRun PageReference(string anchor, TextStyle style)
     {

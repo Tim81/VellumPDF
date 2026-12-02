@@ -8,6 +8,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`TableOfContents` and `IndexElement` generate a table of contents and an index (#294).**
+  `Document.Add(new TableOfContents { Depth = 2 })` lists the document's `Heading` elements, one
+  line each: the title, a dot leader and the label of the heading's page, both title and label
+  linking to the heading. A line stays on one page. The labels come from the same layout passes a
+  `TextRun.PageReference` takes, so a page-label range shows its own label. `Depth` is 1 to 6
+  (default 3) and lists levels 0 to `Depth - 1`; `Heading.InContents = false` leaves a heading out,
+  and a negative level is never listed. `IndentPerLevel`, `Leader`, `EntryStyle`, `LevelStyles`,
+  `EntrySpacing`, `SpaceAfter` and `BreakBefore` shape it. A heading with no `Anchor` is given a
+  named destination whose name starts with `_vellum-`.
+  `IndexElement` is built from explicit `IndexEntry(term, anchors)` values. It prints one line per
+  term with each distinct page label once, in ascending page order, each linking to the first anchor
+  of that term on that page. Terms sort ordinally unless `TermComparer` is set.
+  - **The save refuses, before any layout, with `InvalidOperationException` naming the element**: an
+    empty index or a table that lists no heading, a listed heading with an empty title, an
+    `EntryStyle` that sets a link, an indent that leaves a line no width, an index anchor no element
+    holds, and a document that claims PDF/UA-1. The PDF/UA-1 refusal is there because the lines'
+    links would be untagged (ISO 14289-1, 7.18.5) and the library does not write `TOC`, `TOCI` or
+    `Link` structure yet; that is planned for v2.5. An index label that prints as an empty string
+    (a page-label range with no style and no prefix) and a line taller than a page are refused after
+    the layout has started, as a page reference to such a page is.
+  - **A name that starts with `_vellum-` is refused on any anchor, in every document**:
+    `Paragraph.Anchor` and the other element anchors, `TextRun.Anchor`, `TextStyle.LinkAnchor`,
+    `TextRun.PageReference` and an index entry's anchors. It can break a document that used such a
+    name before; rename the anchor.
+  - **Tagged documents:** under PDF/A-2a each line is a `P` with one marked-content sequence and the
+    leader is an artifact outside it. No `TOC`, `TOCI`, `Reference` or `Link` element is written.
+  - New `LayoutElementKind.TableOfContents` (13) and `LayoutElementKind.Index` (14). Documents with
+    neither element are laid out as before.
+
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces

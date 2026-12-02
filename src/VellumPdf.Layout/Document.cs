@@ -1306,6 +1306,72 @@ public sealed class Document : IDisposable
     }
 
     /// <summary>
+    /// Adds a table of contents, built at the save from the headings of this document. Returns this
+    /// document for chaining.
+    /// </summary>
+    /// <remarks>
+    /// <b>A null table is refused.</b> It throws <see cref="ArgumentNullException"/> from this
+    /// call. The headings are read by the save, so a heading added after the table, or after this
+    /// call returns, is listed too. The table is listed in <see cref="Diagnostics"/> as
+    /// <see cref="LayoutElementKind.TableOfContents"/>, and so is what its lines report. Which
+    /// headings are listed, what a line holds and what the save refuses before any layout are on
+    /// <see cref="TableOfContents"/>: a PDF/UA-1 claim, no listed heading, an empty title, a link
+    /// in a style, an indent that leaves no width, and a name that starts with the reserved
+    /// prefix elsewhere in the document.
+    /// <para>The page numbers are those of a <see cref="TextRun.PageReference(string, TextStyle)"/>,
+    /// so the layout is measured again until they stop changing, and the save throws
+    /// <see cref="InvalidOperationException"/> naming the unstable entry when they do not settle
+    /// within five measuring runs. A heading that has no anchor gets a destination the library
+    /// names; see <see cref="Heading.InContents"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="contents"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, for the refusals above before any layout, and after the layout has started when a line
+    /// is taller than a page and when the page numbers do not settle. For each heading listed the
+    /// save raises what <see cref="Add(Heading)"/> documents.
+    /// </exception>
+    public Document Add(TableOfContents contents)
+    {
+        ArgumentNullException.ThrowIfNull(contents);
+        _content.Add(new TableOfContentsRenderer(contents));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an index, built at the save from its entries and the pages their anchors are on.
+    /// Returns this document for chaining.
+    /// </summary>
+    /// <remarks>
+    /// <b>A null index is refused.</b> It throws <see cref="ArgumentNullException"/> from this
+    /// call. The entries are read by the save, so an entry added later is printed. The index is
+    /// listed in <see cref="Diagnostics"/> as <see cref="LayoutElementKind.Index"/>. What a line
+    /// holds, the order and what the save refuses before any layout are on
+    /// <see cref="IndexElement"/>: a PDF/UA-1 claim, no entry, a link in the style, and an anchor
+    /// no element holds or that starts with the reserved prefix.
+    /// <para>The page labels are those of a <see cref="TextRun.PageReference(string, TextStyle)"/>,
+    /// so the layout is measured again until they stop changing, and the save throws
+    /// <see cref="InvalidOperationException"/> naming the term when they do not settle within five
+    /// measuring runs.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="index"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, for the refusals above before any layout, and after the layout has started when a line
+    /// is taller than a page, when a label would print nothing and when the labels do not settle.
+    /// </exception>
+    public Document Add(IndexElement index)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        _content.Add(new IndexRenderer(index));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a page break: the next element starts on a new page, or on the next right-hand page
     /// when <see cref="PageBreak.Recto"/> is set. Returns this document for chaining.
     /// </summary>

@@ -542,6 +542,11 @@ public sealed partial class DocumentRenderer
                 " Reduce the margins or band heights.",
                 "margins");
 
+        // The generated elements are built from the headings and refused here, before any renderer
+        // has measured, for the reason the next comment gives. This comes before every walk below,
+        // which reads the lines it builds and the destinations it names.
+        GeneratedContents.Prepare(_renderers, contentArea, _pdf.Conformance);
+
         // The check above refuses before any renderer has measured, so the document is still
         // saveable once the caller has fixed what it names: a save that fails after the layout
         // started cannot be retried, one refused before it can. The preformatted elements are
@@ -668,6 +673,8 @@ public sealed partial class DocumentRenderer
         PieChartRenderer => LayoutElementKind.PieChart,
         PreformattedRenderer => LayoutElementKind.Preformatted,
         NoteBlockRenderer => LayoutElementKind.NoteBlock,
+        TableOfContentsRenderer => LayoutElementKind.TableOfContents,
+        IndexRenderer => LayoutElementKind.Index,
         _ => LayoutElementKind.Custom,
     };
 
@@ -1126,6 +1133,14 @@ public sealed partial class DocumentRenderer
 
                 return total;
 
+            case TableOfContentsRenderer contents:
+                // A line is placed whole or the block ends before it, so every piece but the last
+                // places at least one line.
+                return total + contents.Paragraphs.Count;
+
+            case IndexRenderer index:
+                return total + index.EntryCount;
+
             case ListRenderer list:
                 // The levels the list draws: two, or every level when DrawNestedListLevels is on,
                 // so
@@ -1325,6 +1340,9 @@ public sealed partial class DocumentRenderer
             {
                 // A label that prints nothing is refused once the labels have settled.
                 references?.RefuseBlankLabels();
+                foreach (var dependent in dependents)
+                    if (dependent is IndexRenderer index)
+                        index.RefuseBlankLabels();
                 return pages;
             }
 

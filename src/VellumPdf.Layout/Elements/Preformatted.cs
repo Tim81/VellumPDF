@@ -257,6 +257,7 @@ public sealed class Preformatted
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, before any layout, when another element in
     /// the document holds the same anchor.
+    /// Also raised, before any layout and in every document, when the name starts with <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names the element.
     /// </exception>
     public string? Anchor
     {
