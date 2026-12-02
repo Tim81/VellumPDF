@@ -297,6 +297,21 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
+    public void Jpeg2000_RowB2_AJpchHoldingTwoBpccBoxesAndNoIhdr_ReadsNeither()
+    {
+        // jp2h: BPC 255 and no bpcc. The jpch holds two bpcc boxes, the first of 8, 8 and 16
+        // bits, and no ihdr: M.11.5.1 puts a bpcc in the superbox of its ihdr, so neither is read
+        // (I5) and the depths stay unknown.
+        var two = Jp2Box("jpch", [.. Jp2BpccRaw(7, 7, 15), .. Jp2BpccRaw(7, 7, 7)]);
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 0xFF), Jp2Srgb()], [two]));
+
+        // Control: with its own ihdr the jpch is read from its first bpcc, which is test 5.
+        var withIhdr = Jp2Box(
+            "jpch", [.. Jp2Ihdr(3, 0xFF), .. Jp2BpccRaw(7, 7, 15), .. Jp2BpccRaw(7, 7, 7)]);
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [withIhdr]), Jp2Rule5);
+    }
+
+    [Fact]
     public void Jpeg2000_RowB3_ABpccNextToABpcOtherThan255_IsNotRead()
     {
         // BPC says 8 bits for both components; the bpcc says 8 and 4, which would be test 5.
@@ -823,6 +838,17 @@ public sealed partial class PdfPreflightTests
     }
 
     [Fact]
+    public void Jpeg2000_RowG1_AFailingCregAlsoStopsTheJpchBeingRead()
+    {
+        // The jpch ihdr says 39 bits (BPC 0x26), a depth test 5 reports. With one valid creg the
+        // jpch is read and the finding appears; with two creg boxes the channels are not numbered
+        // and the jpch is not read, so tests 1 and 5 read the jp2h (8 bits) alone.
+        var jpch = Jp2Box("jpch", Jp2Ihdr(3, 0x26));
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [Jp2Layer(Creg(0)), jpch]), Jp2Rule5);
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [Jp2Layer(Creg(0), Creg(0)), jpch]));
+    }
+
+    [Fact]
     public void Jpeg2000_RowG2_CregContentsAreFourBytesAndWholeSixByteEntries()
     {
         AssertRead(Jp2Top(2, Jp2Layer(Creg(0))), Jp2Rule1);
@@ -909,7 +935,7 @@ public sealed partial class PdfPreflightTests
         AssertRead(file, Jp2Rule1);
     }
 
-    // ── D3 to D6 are asked of every file, whatever its File Type box lists ───────────────────────
+    // ── D3 to D6 are asked whatever the File Type box lists ───────────────────────
 
     [Fact]
     public void Jpeg2000_RowsD3ToD6_AreAskedWhateverTheFileTypeBoxLists()
@@ -940,6 +966,20 @@ public sealed partial class PdfPreflightTests
             var signed = new[] { Jp2Ihdr(3, 0xFF), Jp2BpccRaw(7, 7, 0x87), Jp2Srgb(), signedOpacity };
             AssertRead(Jp2Of(3, signed, fileType: shape));
         }
+    }
+
+    [Fact]
+    public void Jpeg2000_RowsD3ToD6_AreNotAskedOfAJp2hCdefAnOpacityBoxReplaces()
+    {
+        // The layer's Opacity box (type 2, a chroma key) governs, so the jp2h cdef, whose type 5
+        // fails D3, is never asked and the two colour channels are counted.
+        var reserved = Jp2Cdefs((0, 0, 1), (1, 5, 0));
+        var layer = Jp2Layer(Jp2Opct(2, 2, 0, 0));
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), reserved], [layer]), Jp2Rule1);
+
+        // Control: with no layer header the same cdef is the governing one, fails D3 and is not
+        // read, so no colour channels are counted.
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), reserved]));
     }
 
     // ── cdef rows that change nothing, and the two that need a closer reading ─────────────────────

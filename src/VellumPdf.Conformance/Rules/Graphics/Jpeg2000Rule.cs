@@ -26,9 +26,10 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <para>
 /// <strong>The table of boxes.</strong> It covers seven boxes, the ones whose contents decide
 /// which channels the rule counts and how deep they are: <c>ihdr</c>, <c>bpcc</c>, <c>pclr</c>,
-/// <c>cmap</c>, <c>cdef</c>, <c>opct</c> and <c>creg</c>. Each row gives one requirement from
-/// the clause it cites, where it applies, and what failing it does. In it jp2h is the JP2
-/// Header box, jpch a Codestream Header box and jplh a Compositing Layer Header box.
+/// <c>cmap</c>, <c>cdef</c>, <c>opct</c> and <c>creg</c>. Each row gives a requirement of the
+/// clause it cites, or says it is a definition or a reading, where it applies, and what
+/// failing it does. In it jp2h is the JP2 Header box, jpch a Codestream Header box and jplh a
+/// Compositing Layer Header box.
 /// ISO/IEC 15444-1 I.5.3.1 to I.5.3.2 and I.5.3.4 to I.5.3.6 were read on NEN Connect and are
 /// a paraphrase; ISO/IEC 15444-2 M.11.5.1, M.11.5.2, M.11.6, M.11.7 and M.11.7.5 to M.11.7.7
 /// are held. The colour specification box (<c>colr</c>) is described after the table.
@@ -74,7 +75,8 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// Effect: none. The rule finds the box by its type.</description></item>
 /// <item><description><c>B2</c>: at most one <c>bpcc</c> (I.5.3.2). Applies to <c>jp2h</c> only;
 /// M.11.5.2 gives a <c>jpch</c> the structure of the box and no count, so a <c>jpch</c> holding
-/// two is read from its first. Effect: when BPC is 255 the component depths are
+/// two beside its own <c>ihdr</c> is read from its first, and one with no <c>ihdr</c> is not read
+/// (I5). Effect: when BPC is 255 the component depths are
 /// unknown, as I5. With another BPC the box is not read (B3) and nothing
 /// changes.</description></item>
 /// <item><description><c>B3</c>: the box is absent when all components have one depth and sign,
@@ -195,10 +197,11 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <item><description><strong>creg (M.11.7.7, held)</strong></description></item>
 /// <item><description><c>G1</c>: a layer header holds zero or one <c>creg</c>. Applies to
 /// <c>jplh</c>, the only place the box is found. Effect: the channels are not numbered, as
-/// P1.</description></item>
+/// P1, and the <c>jpch</c> is not read either, so tests 1 and 5 read the <c>jp2h</c>
+/// alone.</description></item>
 /// <item><description><c>G2</c>: the contents are 4 + 6 × n bytes with n at least 1 (Table
-/// M.35, Figure M.23, which opens with CDN0). Applies to <c>jplh</c>. Effect: the
-/// channels are not numbered, as P1.</description></item>
+/// M.35, Figure M.23, which opens with CDN0). Applies to <c>jplh</c>. Effect: as
+/// G1.</description></item>
 /// </list>
 /// <para>
 /// <strong>The colour specification box.</strong> Tests 2 to 4 read the <c>colr</c> boxes of
@@ -232,16 +235,18 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <item><description>Two <c>bpcc</c>, <c>pclr</c>, <c>cmap</c> or <c>cdef</c> boxes in one
 /// <c>jpch</c> or <c>jplh</c> are not counted, because no sentence read of M.11.5.2, M.11.6,
 /// M.11.7 or M.11.7.5 gives that count outside <c>jp2h</c>; the first of each is
-/// read.</description></item>
+/// read, except that a <c>bpcc</c> of a <c>jpch</c> with no <c>ihdr</c> is not read
+/// (above).</description></item>
 /// <item><description>M.11.7.5 frees the colour and type of channels in a JPX file that a JP2
 /// reader cannot read and in a codestream such a reader will not read; the rule follows neither
 /// half, since it does not read the File Type box and does not decide which codestream a JP2
-/// reader reads, and it asks rows D3 to D6 of every file.</description></item>
+/// reader reads, and it asks rows D3 to D6 whatever that box lists (as D1 says, only when the
+/// channels are numbered).</description></item>
 /// <item><description>A JPX baseline file has none of these overrides (M.9.2.7); the rule reads
 /// them as a reader of a file outside that profile does.</description></item>
 /// <item><description>A layer built from several codestreams takes its channels from each in
-/// turn (M.5.1.2); the rule does not number those channels and reports no colour-channel finding
-/// for the file.</description></item>
+/// turn (M.5.1.2); the rule does not number those channels, as G1, and reads no
+/// <c>jpch</c>.</description></item>
 /// <item><description>A cross-reference box in a header (M.5.2.2) and a colour group box
 /// (<c>cgrp</c>, M.11.7.1) in a layer header are not followed.</description></item>
 /// </list>
@@ -630,8 +635,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         var cmap = cmapFromJp2h ? jp2h.Cmap : header!.Cmap;
 
         // The components: their number and depths, from ihdr and, when BPC is 0xFF, bpcc. Rows
-        // I1 to I3 gate ihdr and rows B2 and B4 gate bpcc; the depths stay null without a bpcc
-        // that passes them.
+        // I1 to I3 gate ihdr and rows B2 and B4 gate bpcc; with BPC 0xFF the depths stay null
+        // without a bpcc that passes them.
         var nc = 0;
         var bpcRaw = (byte)0;
         if (ihdr.Count > 0 && (!ihdrFromJp2h || jp2h.FirstChildType == BoxTypeIhdr)) // I1
@@ -854,9 +859,9 @@ internal sealed class Jpeg2000Rule : IConformanceRule
 
     // Numbers the channels. Without a palette, channel i is component i. With one, the Component
     // Mapping box lists the channels: an entry is a component used directly or one column of the
-    // palette, whose depth and sign are the column's own (ISO/IEC 15444-2 M.5.1.2). Rows P1 to P6
-    // and C1 to C6 of the class remarks; null when one of them fails. P1 and C1
-    // count the boxes of a jp2h only, so a jpch holding two reads the first.
+    // palette, whose depth and sign are the column's own (ISO/IEC 15444-2 M.5.1.2). Rows P1 to P5
+    // and C1 to C6 of the class remarks; null when one of them fails (P6 does not null the set).
+    // P1 and C1 count the boxes of a jp2h only, so a jpch holding two reads the first.
     private static ChannelSet? ResolveChannels(
         int nc, int[]? componentDepths, bool[]? componentSigned, BoxSlot pclr, BoxSlot cmap,
         bool pclrFromJp2h, bool cmapFromJp2h, ReadOnlySpan<byte> data)
@@ -996,10 +1001,10 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     // Reads the colour channels from a cdef payload: N(2) then N entries of Cn(2) Typ(2) Asoc(2).
     // A channel is colour when any of its descriptions has Typ 0. A description naming a channel
     // the file does not have describes nothing and is skipped by every row below but D2. Rows D2
-    // to D7 of the class remarks; null when one fails. D3 to D6 are asked of every file. M.11.7.5
-    // frees the colour and type of a channel in a JPX file that is not readable by a JP2 reader and
-    // in a codestream of a JPX file that such a reader will not read; the rule follows neither half
-    // (the class remarks name that as a limit).
+    // to D7 of the class remarks; null when one fails. D3 to D6 are asked whatever the File Type
+    // box lists. M.11.7.5 frees the colour and type of a channel in a JPX file that is not
+    // readable by a JP2 reader and in a codestream of a JPX file that such a reader will not read;
+    // the rule follows neither half (the class remarks name that as a limit).
     private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, ChannelSet channels)
     {
         if (payload.Length < 2)
