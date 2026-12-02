@@ -902,7 +902,7 @@ public static class JpxImageLoader
         // ISO/IEC 15444-1, I.5.3.2: a bpcc box has one entry per component, so its entry count equals the ihdr NC
         // (the codestream's component count when the jp2h box has no usable ihdr box). ISO 32000-2, 7.4.9, wants a
         // JPX file in a PDF file to conform to the JPEG 2000 specification, so a box of any other count is refused,
-        // whatever depths its entries hold. A palette does not change the rule: the count is of stored components.
+        // whatever depths its entries hold. A palette does not change the rule, which compares the box with the ihdr NC.
         public void RefuseBpccCountNotNc(int channels)
         {
             if (Bpcc is { } bpcc && bpcc.Length != channels)
