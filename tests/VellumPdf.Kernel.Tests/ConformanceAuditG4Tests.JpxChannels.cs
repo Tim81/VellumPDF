@@ -505,7 +505,8 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso19005_2_6_2_8_3_AFileWithAPaletteHasNoDepthsComparedBecauseItsColourChannelsAreNotRead()
     {
-        var kind = new Kind("jp2-pal", Jp2File(JpxCodestream(16, 16, 1), 1, 16, [7, 3], palette: true), 16, 16, "DeviceRGB", 8,
+        // Two stored components, so the bpcc box has the one entry per component that I.5.3.2 gives.
+        var kind = new Kind("jp2-pal", Jp2File(JpxCodestream(16, 16, 2), 2, 16, [7, 3], palette: true), 16, 16, "DeviceRGB", 8,
             "JPXDecode");
         using var doc = DocumentWith(PdfConformance.PdfA2b, kind);
         Save(doc);
