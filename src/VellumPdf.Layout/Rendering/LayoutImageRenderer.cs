@@ -68,8 +68,8 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// the too-tall exception, naming the caption's share, when they do not fit an empty page.
     /// The caption is drawn by this renderer, after the image.</para>
     /// <para>With <see cref="LayoutImage.FitToPage"/> set, an image taller than the content height
-    /// of a fresh page, less the image's margins and the caption's height and gap, is scaled down to
-    /// that height, and the document
+    /// of a fresh page, less the image's margins and the caption's height and gap, is scaled down
+    /// to that height, and the document
     /// supplies that page. A context you build with the public constructor carries none, so there
     /// the image is fitted to <paramref name="ctx"/>'s own <see cref="LayoutContext.Area"/>, less
     /// the image's margins.
@@ -138,9 +138,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         LayoutValidation.ValidateImageExtent(_w, _h);
 
         // The caption's lines are measured at the width of the area the image is offered, which
-        // neither the size of the image nor a fit changes, so the fit below has no circle to run in.
-        // The room it is measured in is the largest page the layout knows of: a caption that fits
-        // that and not this area moves on with the image, and one that fits neither is refused.
+        // neither the size of the image nor a fit changes, so the fit below has no circle to run
+        // in. The room it is measured in is the largest page the layout knows of: a caption that
+        // fits that and not this area moves on with the image, and one that fits neither is
+        // refused.
         _caption = null;
         var reserve = 0.0;
         CaptionBlock? caption = null;

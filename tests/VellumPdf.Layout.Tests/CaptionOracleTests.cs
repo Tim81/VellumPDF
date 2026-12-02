@@ -14,10 +14,10 @@ namespace VellumPdf.Layout.Tests;
 
 /// <summary>
 /// External oracles for captions (#295): veraPDF checks the PDF/UA-1, PDF/A-2a and PDF/A-2u claims,
-/// qpdf the syntax and pdftotext the order a reader extracts. Each test first asserts that the saved
-/// file holds the captions where they are meant to be, so a verdict is never about a file that
-/// leaves the feature out. Files go in a directory made under the temp path, because veraPDF can
-/// run as another user.
+/// qpdf the syntax and pdftotext the order a reader extracts. Each test first asserts that the
+/// saved file holds the captions where they are meant to be, so a verdict is never about a file
+/// that leaves the feature out. Files go in a directory made under the temp path, because veraPDF
+/// can run as another user.
 /// </summary>
 public sealed class CaptionOracleTests : IDisposable
 {
@@ -131,8 +131,8 @@ public sealed class CaptionOracleTests : IDisposable
     }
 
     /// <summary>
-    /// pdftotext reads each caption once, before the rows of a table and the items of a list, after the
-    /// rows of a table whose caption is placed after, and after the image.
+    /// pdftotext reads each caption once, before the rows of a table and the items of a list, after
+    /// the rows of a table whose caption is placed after, and after the image.
     /// </summary>
     [Fact]
     public void Pdftotext_readsEachCaptionOnce_inTheOrderOfItsPlacement()

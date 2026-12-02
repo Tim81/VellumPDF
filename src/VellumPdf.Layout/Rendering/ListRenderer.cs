@@ -408,8 +408,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// out one way, whatever called it (#688).</para>
     /// <para>With <see cref="ListElement.Caption"/> set, the renderer that starts the list lays the
     /// caption out at the list's content width, reserves its height and gap above the first entry,
-    /// and draws it, on the twin and under a renderer of yours as well. The first entry moves to the
-    /// next page with the caption when the two do not fit together, and a call at the top of a
+    /// and draws it, on the twin and under a renderer of yours as well. The first entry moves to
+    /// the next page with the caption when the two do not fit together, and a call at the top of a
     /// page that cannot hold them answers <see cref="LayoutResult.Outcome.Nothing"/>, which the
     /// save refuses naming the caption. Every later piece is laid out without it.</para>
     /// <para>When the document calls this method, the exceptions it lists reach you from the
@@ -554,7 +554,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private LayoutContext ChildContext(LayoutContext context, ParagraphRenderer child, LayoutBox area) =>
         _unclamped ? context.WithArea(area) : context.Address(this, child, area);
 
-    // The box a piece answers with: the entries' box, and the caption above it when the piece shows one.
+    // The box a piece answers with: the entries' box, and the caption above it when the piece shows
+    // one.
     private LayoutBox WithCaption(LayoutBox body) =>
         _caption is { } caption ? new LayoutBox(body.X, caption.Y, body.Width, body.Bottom - caption.Y) : body;
 
@@ -841,8 +842,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         return LayoutResult.Full(WithCaption(_occupied));
     }
 
-    // Nothing, for the first entry of a list that has a caption: the reason names the caption, which
-    // the document reads only when the retry at the top of a page answers Nothing as well.
+    // Nothing, for the first entry of a list that has a caption: the reason names the caption,
+    // which the document reads only when the retry at the top of a page answers Nothing as well.
     private LayoutResult NothingWithCaption(LayoutContext context) =>
         _caption is not null && context.AtPageTop
             ? LayoutResult.Nothing(CaptionDoesNotFit)

@@ -28,8 +28,8 @@ public sealed class CaptionTests
     // ── The structure tree ───────────────────────────────────────────────────
 
     /// <summary>
-    /// A caption placed before a table is the table's first child and holds a P; one placed after is
-    /// its last child. The rows are as they are without a caption.
+    /// A caption placed before a table is the table's first child and holds a P; one placed after
+    /// is its last child. The rows are as they are without a caption.
     /// </summary>
     [Fact]
     public void ATableHoldsItsCaptionAsItsFirstOrLastChild()
@@ -76,8 +76,8 @@ public sealed class CaptionTests
     }
 
     /// <summary>
-    /// A list holds its caption as its first child, ahead of the items, and a list that splits shows
-    /// it once.
+    /// A list holds its caption as its first child, ahead of the items, and a list that splits
+    /// shows it once.
     /// </summary>
     [Fact]
     public void AListHoldsItsCaptionAsItsFirstChild()
@@ -96,7 +96,8 @@ public sealed class CaptionTests
         Assert.Equal(1, PageTexts(pdf).SelectMany(p => p).Count(t => t == "List 1"));
     }
 
-    /// <summary>The caption of an image follows the Figure as its sibling, and the Alt text is the image's own.</summary>
+    /// <summary>The caption of an image follows the Figure as its sibling, and the Alt text is the
+    /// image's own.</summary>
     [Fact]
     public void AnImageCaptionIsTheSiblingThatFollowsTheFigure()
     {
@@ -125,8 +126,8 @@ public sealed class CaptionTests
     // ── Geometry ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The caption's top is the area's top, 20, so its baseline is a font size below it, at 300 - 20 -
-    /// 10 = 270, and the first row starts 12 + 6 = 18 pt lower than it would.
+    /// The caption's top is the area's top, 20, so its baseline is a font size below it, at 300 -
+    /// 20 - 10 = 270, and the first row starts 12 + 6 = 18 pt lower than it would.
     /// </summary>
     [Fact]
     public void ABeforeCaptionStandsAtTheTopAndTheRowsStartBelowItAndItsGap()
@@ -163,7 +164,8 @@ public sealed class CaptionTests
         Assert.Equal("20", tm[^1].Split(' ')[0]);
     }
 
-    /// <summary>The caption wraps at the width of the table, 200 pt, 33 Courier characters a line.</summary>
+    /// <summary>The caption wraps at the width of the table, 200 pt, 33 Courier characters a
+    /// line.</summary>
     [Fact]
     public void ATableCaptionWrapsAtTheTableWidth()
     {
@@ -173,7 +175,8 @@ public sealed class CaptionTests
         Assert.Equal([new string('a', 33), new string('b', 5), "R01"], texts);
     }
 
-    /// <summary>Alignment is a paragraph's: a right-aligned two-character caption ends at the table's right edge.</summary>
+    /// <summary>Alignment is a paragraph's: a right-aligned two-character caption ends at the
+    /// table's right edge.</summary>
     [Fact]
     public void TheCaptionIsAlignedInTheTableWidth()
     {
@@ -188,9 +191,9 @@ public sealed class CaptionTests
     private static Paragraph Lines(int count) => new(NoteBlockSupport.Lines(count), Courier10);
 
     /// <summary>
-    /// Twenty lines of 12 pt leave 20 pt on a 260 pt page: a row fits, a row under a caption does not.
-    /// The caption goes to the next page with the row, and never stands alone at the bottom of the
-    /// first.
+    /// Twenty lines of 12 pt leave 20 pt on a 260 pt page: a row fits, a row under a caption does
+    /// not. The caption goes to the next page with the row, and never stands alone at the bottom of
+    /// the first.
     /// </summary>
     [Fact]
     public void ABeforeCaptionMovesWithTheFirstRow()
@@ -277,9 +280,9 @@ public sealed class CaptionTests
     // ── FitToPage ────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// A 900 pt square image fitted to a 260 pt content height, less 12 + 6 for the caption, is 242 pt,
-    /// drawn from y 300 - 20 - 242 = 38. The caption starts at 20 + 242 + 6 = 268, so its baseline is
-    /// 300 - 268 - 10 = 22, and it ends at the bottom of the content box.
+    /// A 900 pt square image fitted to a 260 pt content height, less 12 + 6 for the caption, is 242
+    /// pt, drawn from y 300 - 20 - 242 = 38. The caption starts at 20 + 242 + 6 = 268, so its
+    /// baseline is 300 - 268 - 10 = 22, and it ends at the bottom of the content box.
     /// </summary>
     [Fact]
     public void FitToPageLeavesRoomForTheCaptionAndItsGap()
@@ -293,7 +296,8 @@ public sealed class CaptionTests
 
     // ── Refusals ─────────────────────────────────────────────────────────────
 
-    /// <summary>A caption taller than the content box is refused from the save, naming the caption.</summary>
+    /// <summary>A caption taller than the content box is refused from the save, naming the
+    /// caption.</summary>
     [Fact]
     public void ACaptionTallerThanAPageIsRefused()
     {
@@ -335,7 +339,8 @@ public sealed class CaptionTests
         Assert.Contains("The caption and its gap take 18pt", ex.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The table's rows and its caption that do not fit an empty page together are refused.</summary>
+    /// <summary>The table's rows and its caption that do not fit an empty page together are
+    /// refused.</summary>
     [Fact]
     public void ATableRowThatFitsAPageAloneAndNotWithItsCaptionIsRefusedByName()
     {
@@ -401,8 +406,8 @@ public sealed class CaptionTests
     // ── Reading the caption before the layout ────────────────────────────────
 
     /// <summary>
-    /// A link in a caption is refused before any layout under PDF/UA-1, as in a paragraph, naming the
-    /// caption, and the document saves once the claim is dropped.
+    /// A link in a caption is refused before any layout under PDF/UA-1, as in a paragraph, naming
+    /// the caption, and the document saves once the claim is dropped.
     /// </summary>
     [Fact]
     public void ALinkInACaptionIsRefusedBeforeTheLayoutUnderPdfUa1_AndTheRetrySaves()
@@ -458,8 +463,8 @@ public sealed class CaptionTests
     }
 
     /// <summary>
-    /// The anchor of a captioned table names the top of the unit, the caption's top when the caption
-    /// is before the rows, and the same point without a caption.
+    /// The anchor of a captioned table names the top of the unit, the caption's top when the
+    /// caption is before the rows, and the same point without a caption.
     /// </summary>
     [Fact]
     public void TheAnchorOfACaptionedElementIsTheTopOfTheUnit()
@@ -484,8 +489,8 @@ public sealed class CaptionTests
     }
 
     /// <summary>
-    /// A renderer of the caller's that forwards to the public renderer still draws and tags the caption,
-    /// once, and so does a list laid out as its twin.
+    /// A renderer of the caller's that forwards to the public renderer still draws and tags the
+    /// caption, once, and so does a list laid out as its twin.
     /// </summary>
     [Fact]
     public void TheCaptionIsDrawnWhenTheRendererIsReachedThroughACallersRenderer()
@@ -514,9 +519,9 @@ public sealed class CaptionTests
     }
 
     /// <summary>
-    /// The continuation bound of a captioned element is a number and two more than that of the element
-    /// without the caption, so no element of the document makes the lists before it lay out as their
-    /// twins (a renderer the bound does not know answers the largest number).
+    /// The continuation bound of a captioned element is a number and two more than that of the
+    /// element without the caption, so no element of the document makes the lists before it lay out
+    /// as their twins (a renderer the bound does not know answers the largest number).
     /// </summary>
     [Fact]
     public void TheBoundOfACaptionedElementIsTwoMoreThanTheBoundWithoutIt()

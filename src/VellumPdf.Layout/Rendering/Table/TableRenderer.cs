@@ -47,8 +47,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private double[] _rowHeights = [];
     private LayoutBox _occupied;
 
-    // The caption this piece shows: above the rows in the piece that starts the table, below them in
-    // the piece that ends it, and null in every other piece. Layout sets it and gives it to the
+    // The caption this piece shows: above the rows in the piece that starts the table, below them
+    // in the piece that ends it, and null in every other piece. Layout sets it and gives it to the
     // piece that is drawn.
     private CaptionBlock? _caption;
 
@@ -526,11 +526,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 context.Session!.Report(this, _reportBound);
         }
 
-        // The caption is laid out at the width the table resolved to, which no height changes. Before
-        // the rows it takes the top of the piece that starts the table, and the rows are laid out
-        // below it and its gap. After the rows it takes the bottom of the piece that ends the
-        // table, so the last row is fitted above it, and moves to the next page with it when the
-        // two do not fit together. A caption that fits a page and not what is left of this one
+        // The caption is laid out at the width the table resolved to, which no height changes.
+        // Before the rows it takes the top of the piece that starts the table, and the rows are
+        // laid out below it and its gap. After the rows it takes the bottom of the piece that ends
+        // the table, so the last row is fitted above it, and moves to the next page with it when
+        // the two do not fit together. A caption that fits a page and not what is left of this one
         // moves on with the rows; one that fits no page is refused.
         var captionAfter = 0.0;
         CaptionBlock? captionBlock = null;

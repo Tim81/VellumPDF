@@ -238,8 +238,8 @@ public sealed class TableElement
     /// </summary>
     /// <remarks>
     /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs are
-    /// empty or hold white space only, because it would draw nothing and be tagged as an empty
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs
+    /// are empty or hold white space only, because it would draw nothing and be tagged as an empty
     /// <c>Caption</c> element. A caption that holds a page reference is not refused for this.
     /// <para>The caption is laid out at the width of the table, which is the sum of its resolved
     /// column widths, and is drawn <see cref="CaptionPlacement"/> the table. A table that splits
@@ -250,9 +250,9 @@ public sealed class TableElement
     /// <para>In a tagged document the <c>Caption</c> element is the first or last child of the
     /// <c>Table</c> element of the part that shows it, as ISO 32000-1, Table 337 allows. The
     /// <c>Table</c> element of each other part is as it was without a caption. The save throws
-    /// <see cref="InvalidOperationException"/> when the caption is taller than the content area of a
-    /// page, or when the caption and the rows that must stay with it do not fit an empty page. The
-    /// layout finds that, so the document cannot be saved again afterwards.</para>
+    /// <see cref="InvalidOperationException"/> when the caption is taller than the content area of
+    /// a page, or when the caption and the rows that must stay with it do not fit an empty page.
+    /// The layout finds that, so the document cannot be saved again afterwards.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are: a link, an anchor
     /// or a page reference in it is refused or resolved as it would be in a paragraph.
     /// <see cref="Anchor"/> still names the top of the table together with a caption placed before

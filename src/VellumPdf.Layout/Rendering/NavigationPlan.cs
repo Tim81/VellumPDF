@@ -253,8 +253,8 @@ internal sealed class NavigationPlan
             "can be saved once the link is removed or the claim changed.");
 
     // The runs of a caption are read as a paragraph's are, in the paragraph the caption's renderer
-    // lays out, so a link, an anchor, a page reference or a fallback chain in a caption is refused or
-    // registered here, before any layout, and not at the draw.
+    // lays out, so a link, an anchor, a page reference or a fallback chain in a caption is refused
+    // or registered here, before any layout, and not at the draw.
     private void WalkCaption(Caption? caption, LayoutElementKind kind, int index)
     {
         if (caption is null) return;

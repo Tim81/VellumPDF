@@ -256,8 +256,8 @@ public sealed class LayoutImage
     /// </summary>
     /// <remarks>
     /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs are
-    /// empty or hold white space only, because it would draw nothing and be tagged as an empty
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs
+    /// are empty or hold white space only, because it would draw nothing and be tagged as an empty
     /// <c>Caption</c> element.
     /// <para>The caption is laid out at the content width, inside the image's margins, and its gap
     /// is <see cref="Caption.Spacing"/>. The image and the caption move to the next page together
@@ -267,10 +267,10 @@ public sealed class LayoutImage
     /// the image is offered, so it does not depend on the fitted width.</para>
     /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
     /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
-    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption. The save
-    /// throws <see cref="InvalidOperationException"/> when the caption is taller than the content
-    /// area of a page, and when a fixed-size image and its caption do not fit an empty page. The
-    /// layout finds that, so the document cannot be saved again afterwards.</para>
+    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption. The
+    /// save throws <see cref="InvalidOperationException"/> when the caption is taller than the
+    /// content area of a page, and when a fixed-size image and its caption do not fit an empty
+    /// page. The layout finds that, so the document cannot be saved again afterwards.</para>
     /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
     /// move it.</para>
     /// </remarks>
@@ -285,18 +285,20 @@ public sealed class LayoutImage
 
     private Caption? _caption;
 
-    /// <summary>Where <see cref="Caption"/> is drawn. An image takes <see cref="CaptionPlacement.After"/> only.</summary>
+    /// <summary>Where <see cref="Caption"/> is drawn. An image takes
+    /// <see cref="CaptionPlacement.After"/> only.</summary>
     /// <remarks>
     /// <b>The placement Before is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a value
-    /// the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). The caption
-    /// is written as the sibling that follows the figure, and this version writes no sibling that
-    /// precedes it. The default is After.
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a
+    /// value the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). The
+    /// caption is written as the sibling that follows the figure, and this version writes no
+    /// sibling that precedes it. The default is After.
     /// <para><b>Do not</b> rely on the refusal being permanent: a later major version can accept
     /// Before.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// Raised from this <c>init</c> accessor for Before, and for a value the enumeration does not name.
+    /// Raised from this <c>init</c> accessor for Before, and for a value the enumeration does not
+    /// name.
     /// </exception>
     public CaptionPlacement CaptionPlacement
     {

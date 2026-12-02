@@ -29,7 +29,8 @@ internal static class CaptionSupport
 
     internal static Caption Cap(string text = "Table 1. Totals") => new(text, Courier10);
 
-    /// <summary>A table of one column, with rows <c>R01</c>, <c>R02</c>, ... each one 20 pt tall.</summary>
+    /// <summary>A table of one column, with rows <c>R01</c>, <c>R02</c>, ... each one 20 pt
+    /// tall.</summary>
     internal static TableElement Table(int rows, Caption? caption, CaptionPlacement placement = CaptionPlacement.Before) =>
         Fill(new TableElement { DefaultCellStyle = Courier10, Caption = caption, CaptionPlacement = placement }, rows);
 
@@ -60,10 +61,12 @@ internal static class CaptionSupport
     internal static List<List<string>> PageTexts(byte[] pdf) =>
         [.. PreformattedSupport.PageContents(pdf).Select(Shown)];
 
-    /// <summary>The elements of the structure tree, as <see cref="NoteBlockSupport.StructTree"/> prints it.</summary>
+    /// <summary>The elements of the structure tree, as <see cref="NoteBlockSupport.StructTree"/>
+    /// prints it.</summary>
     internal static string Tree(byte[] pdf) => StructTree(pdf);
 
-    /// <summary>The tree of every Table element, one per page part, in the order the objects are written.</summary>
+    /// <summary>The tree of every Table element, one per page part, in the order the objects are
+    /// written.</summary>
     internal static List<string> Subtrees(byte[] pdf, string type)
     {
         var tree = StructTree(pdf);
