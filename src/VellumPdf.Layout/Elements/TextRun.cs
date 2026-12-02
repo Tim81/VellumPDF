@@ -256,7 +256,57 @@ public sealed class TextRun(string Text, TextStyle Style)
         return new TextRun(string.Empty, style) { ReferenceAnchor = anchor };
     }
 
-    /// <summary>The anchor a page reference names, or null for any other run.</summary>
+    /// <summary>
+    /// A run that prints the automatic number of the heading holding <paramref name="anchor"/>, and
+    /// optionally its title, and links to that heading.
+    /// </summary>
+    /// <remarks>
+    /// The label is the number without <see cref="HeadingNumbering.Suffix"/>, as in <c>1.2</c>, or,
+    /// with <paramref name="includeTitle"/>, the number, <see cref="HeadingNumbering.TitleSeparator"/>
+    /// and <see cref="Heading.Text"/>. It is fixed before any layout and does not change with the
+    /// pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/> does, in
+    /// <paramref name="style"/> with the link added; it is a link under PDF/A and without a claim.
+    /// <para><b>These are refused when the document is saved, before any layout, with
+    /// <see cref="InvalidOperationException"/> naming the element that holds the run:</b> any such
+    /// run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal an internal link
+    /// gets there (the link would be untagged); a document with no
+    /// <see cref="Document.HeadingNumbering"/>; an anchor no element holds; an anchor held by an
+    /// element that is not a <see cref="Heading"/>, or by a run inside one; a heading whose
+    /// <see cref="Heading.Numbered"/> is false; and a run inside a <see cref="Heading"/>, whose
+    /// text is fixed when it is built. A <paramref name="style"/> that sets
+    /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is refused as for a page
+    /// reference. The run is refused in a running band, as a page reference is, by the constructor
+    /// of <see cref="BandZone"/>.</para>
+    /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
+    /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
+    /// </remarks>
+    /// <param name="anchor">The <see cref="Heading.Anchor"/> of the heading.</param>
+    /// <param name="style">The style of the label.</param>
+    /// <param name="includeTitle">Whether the heading's text follows its number.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
+    /// <paramref name="style"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="anchor"/> is empty, longer than 127
+    /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>.</exception>
+    public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(style);
+        VellumPdf.Document.DestinationName.Validate(anchor, nameof(anchor));
+        return new TextRun(string.Empty, style)
+        {
+            ReferenceAnchor = anchor,
+            ReferencesHeading = true,
+            IncludesTitle = includeTitle,
+        };
+    }
+
+    /// <summary>True for a run made by <see cref="HeadingReference"/>, whose label is fixed.</summary>
+    internal bool ReferencesHeading { get; private init; }
+
+    /// <summary>For a heading reference, whether the heading's text follows the number.</summary>
+    internal bool IncludesTitle { get; private init; }
+
+    /// <summary>The anchor a page or heading reference names, or null for any other run.</summary>
     internal string? ReferenceAnchor { get; private init; }
 
     internal bool IsReference => ReferenceAnchor is not null;

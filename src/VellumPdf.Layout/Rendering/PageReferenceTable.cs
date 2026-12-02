@@ -48,6 +48,18 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     /// <summary>The placeholder before the first resolve, as every run starts.</summary>
     internal string Label { get; private set; } = "1";
 
+    /// <summary>
+    /// True for a heading reference, whose label the walk fixed before any layout, so no resolve
+    /// changes it.
+    /// </summary>
+    internal bool IsFixed { get; private set; }
+
+    internal void SetFixed(string label)
+    {
+        IsFixed = true;
+        SetLabel(label);
+    }
+
     /// <summary>True for a reference the walk over the added elements did not find.</summary>
     internal bool OnDemand { get; init; }
 
@@ -130,6 +142,27 @@ internal sealed class PageReferenceTable : IPlanDependent
     private readonly List<string[]> _states = [];
     private Dictionary<Cell, CellView>? _cells;
 
+    /// <summary>The longest label of a heading reference, which a resolve never changes.</summary>
+    internal int FixedLabelBound { get; private set; }
+
+    /// <summary>Whether any reference is a page reference, whose label the pagination decides.</summary>
+    internal bool HasPageReferences
+    {
+        get
+        {
+            foreach (var entry in _walk)
+                if (!entry.Run.ReferencesHeading) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Gives the heading reference <paramref name="run"/> its label, once, before any layout.</summary>
+    internal void SetFixedLabel(TextRun run, string label)
+    {
+        EntryFor(run).SetFixed(label);
+        FixedLabelBound = Math.Max(FixedLabelBound, label.Length);
+    }
+
     /// <summary>Incremented each time a resolve changes a label.</summary>
     internal long Epoch { get; private set; }
 
@@ -180,6 +213,8 @@ internal sealed class PageReferenceTable : IPlanDependent
         var changed = false;
         foreach (var entry in _walk)
         {
+            if (entry.IsFixed) continue;
+
             // A name the plan does not hold is an anchor whose element was never placed. The label
             // stays as it was; RefuseUnplaced names the anchor once the drawing pass is over.
             if (!plan.TryGetAnchorPage(entry.Anchor, out var page)) continue;

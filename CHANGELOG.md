@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
+  a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`
+  (`1`, `1.1`, `1.1.1`); a part restarts at `Start` after a shallower heading. Each level has its own
+  `HeadingNumberFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
+  `AA`, `AB`, which differs from the repeated letters of a page label from 28 on). The number is
+  drawn in front of the text in the heading's own structure element and marked-content sequence, and
+  starts the outline title unless `Heading.BookmarkTitle` is set; `{chapter}` keeps the title without
+  it. `Heading.Numbered = false` leaves a heading out without advancing a counter. Numbers are
+  assigned in the walk before any layout and recomputed on every save, never stored in the heading,
+  so a retry after a refusal and a heading added twice both come out right. A document without
+  `HeadingNumbering` saves to the same bytes as before.
+  - **The save refuses, before any layout, with `InvalidOperationException` naming the heading:** a
+    numbered heading at a level below 0 or above 5, and a Roman part above 3999. Under
+    `PdfConformance.PdfUA1` it also refuses any heading, numbered or not, that skips a level or opens
+    the document below level 0 (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes
+    with `0` (`1.0.1`).
+  - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
+    when asked, links to the heading as a page reference does, and resolves before any layout. The
+    save refuses it, with `InvalidOperationException`, under PDF/UA-1 (the internal-link refusal), in
+    a document with no `HeadingNumbering`, on an anchor that is not a heading's own or whose heading
+    has `Numbered = false`, and inside a heading.
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces

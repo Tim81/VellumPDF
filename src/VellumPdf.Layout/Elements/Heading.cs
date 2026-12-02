@@ -109,6 +109,9 @@ public sealed class Heading
     /// the runs, and a <see cref="TextRun.PageReference(string, TextStyle)"/> has none, so the runs
     /// "See " and " end" around a reference give the title <c>See</c> and <c>end</c> joined by two
     /// spaces. Set this property to give the outline the title you want.</para>
+    /// <para>With <see cref="Document.HeadingNumbering"/> on, a null value gives an outline title of
+    /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
+    /// set here is used as given, without the number.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -118,6 +121,20 @@ public sealed class Heading
     /// Raised from the save, not from this property, as described above.
     /// </exception>
     public string? BookmarkTitle { get; init; }
+
+    /// <summary>
+    /// Whether the heading takes part in <see cref="Document.HeadingNumbering"/>. The default,
+    /// <see langword="true"/>, numbers it. With <see langword="false"/> it gets no number and does
+    /// not advance any counter, so the next numbered heading continues where the last one stopped.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused here.</b> It has no effect while the document has no
+    /// <see cref="Document.HeadingNumbering"/>. A heading with this false is still read by the
+    /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> to its anchor is refused at the
+    /// save, because it has no number to print.
+    /// </remarks>
+    public bool Numbered { get; init; } = true;
 
     /// <summary>Whether the heading's bookmark is shown open (the default) or closed in the outline.</summary>
     /// <remarks>

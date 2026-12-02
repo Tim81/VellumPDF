@@ -653,6 +653,20 @@ public sealed class Document : IDisposable
     public bool DrawNestedListLevels { get; set; }
 
     /// <summary>
+    /// How the document numbers its headings automatically. <see langword="null"/>, the default,
+    /// numbers none, and every document saves as it did without the property.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused by this property.</b> It is read by each save, so changing it between
+    /// two saves that could not complete, for example after a refused heading, takes effect on the
+    /// next. The refusals, the numbers and what they do to the outline and to
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
+    /// <see cref="Elements.HeadingNumbering"/>. They are raised from the save, before any layout,
+    /// as <see cref="InvalidOperationException"/>.
+    /// </remarks>
+    public HeadingNumbering? HeadingNumbering { get; set; }
+
+    /// <summary>
     /// Optional header band drawn at the top of every page.
     /// Set via <see cref="SetHeader"/> for a fluent API.
     /// Supports {page} and {pages} tokens, {chapter} when
@@ -1748,6 +1762,7 @@ public sealed class Document : IDisposable
             MirrorMargins = MirrorMargins,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            HeadingNumbering = HeadingNumbering,
             DocumentPageLabel = PageLabel,
         };
         foreach (var r in _content) renderer.Add(r);
