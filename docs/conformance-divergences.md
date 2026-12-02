@@ -149,11 +149,11 @@ replaces that box with its own `cdef` or an Opacity box (15444-2 M.11.7, M.9.2.2
 codestream header of the layer's codestream overrides `ihdr`, `pclr` and `cmap`, a `bpcc` going
 with its `ihdr`. One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones
 whose contents decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`,
-`pclr`, `cmap`, `cdef`, `opct` and `creg`. Each row gives one requirement from the clause it cites,
-where it applies, and what failing it does, and each row has a test. The class remarks also list
-what the rule does not follow. Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold
-METH, PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2 says its length may not be
-0), and the table has no row for them.
+`pclr`, `cmap`, `cdef`, `opct` and `creg`. Each row gives a requirement of the clause it cites, or
+says it is a definition or a reading, where it applies, and what failing it does, and each row has
+a test. The class remarks also list what the rule does not follow. Tests 2 to 4 read the `colr`
+boxes of the `jp2h` whose contents hold METH, PREC, APPROX and at least one byte of METHDAT
+(15444-2 M.11.7.2 says its length may not be 0), and the table has no row for them.
 veraPDF's tests 1 and 5 count and compare every channel. A JP2 file with one grey and one opacity
 channel, or an RGB file whose opacity channel has another depth, passes here and fails there; a
 file with two colour channels and an opacity channel, or with no colour channel, fails here and

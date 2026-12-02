@@ -983,9 +983,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   by one, a `bpcc` going with its `ihdr`.
   One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones whose contents
   decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`,
-  `cdef`, `opct` and `creg`. Each row gives one requirement from the clause it cites, where it
-  applies, and what failing it does, and each row has a test. The class remarks also list what the
-  rule does not follow. Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold METH,
+  `cdef`, `opct` and `creg`. Each row gives a requirement of the clause it cites, or says it is a
+  definition or a reading, where it applies, and what failing it does, and each row has a test.
+  The class remarks also list what the rule does not follow. Tests 2 to 4 read the `colr` boxes of
+  the `jp2h` whose contents hold METH,
   PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2: its length may not be 0), so a
   `colr` box whose contents are 3 bytes or fewer is no longer counted. Tests 2, 3 and 4 already ran
   whether or not the image dictionary has `/ColorSpace`; the parity tests now pin that for two
