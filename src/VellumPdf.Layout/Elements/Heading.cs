@@ -301,6 +301,10 @@ public sealed class Heading
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>. The annotation covers that run and
     /// also a space that opens the next run, because the space belongs to the run before it, as in
     /// a <see cref="Paragraph"/>.</para>
+    /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> in the runs is
+    /// refused</b> when the document is saved, before any layout, with
+    /// <see cref="InvalidOperationException"/>, whatever heading it names: <see cref="Text"/> and the
+    /// outline title built from it are fixed here and have no place for the label.</para>
     /// <para>The style of a run that draws no text, one that is empty or holds only white space,
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
     /// not throw here.</para>

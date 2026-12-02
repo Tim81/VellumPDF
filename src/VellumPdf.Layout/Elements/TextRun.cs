@@ -272,8 +272,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// gets there (the link would be untagged); a document with no
     /// <see cref="Document.HeadingNumbering"/>; an anchor no element holds; an anchor held by an
     /// element that is not a <see cref="Heading"/>, or by a run inside one; a heading whose
-    /// <see cref="Heading.Numbered"/> is false; and a run inside a <see cref="Heading"/>, whose
-    /// text is fixed when it is built. A <paramref name="style"/> that sets
+    /// <see cref="Heading.Numbered"/> is false; and a run in the runs of any
+    /// <see cref="Heading"/>, the target or another one, because <see cref="Heading.Text"/>, from
+    /// which the outline title is built, is fixed when the heading is built and has no place for
+    /// the label. Put the reference in a paragraph, a table cell or a list item. A <paramref name="style"/> that sets
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is refused as for a page
     /// reference. The run is refused in a running band, as a page reference is, by the constructor
     /// of <see cref="BandZone"/>.</para>

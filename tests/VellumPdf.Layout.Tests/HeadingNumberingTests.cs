@@ -546,6 +546,17 @@ public sealed class HeadingNumberingTests
     }
 
     [Fact]
+    public void AReference_inAStyleThatSetsALink_isRefusedAsAPageReferenceIs()
+    {
+        using var doc = NewDoc(Numbering());
+        doc.Add(H("One", 0, "one"));
+        var linked = new TextStyle { Font = Standard14.Helvetica, FontSize = 12, LinkUri = "https://example.com/" };
+        doc.Add(new Paragraph([TextRun.HeadingReference("one", linked)]));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("always a link to its own anchor", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheFactory_refusesNullAndABadAnchor()
     {
         Assert.Throws<ArgumentNullException>(() => TextRun.HeadingReference(null!, Plain));

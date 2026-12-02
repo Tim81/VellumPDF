@@ -19,16 +19,19 @@ namespace VellumPdf.Layout.Elements;
 /// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure
 /// type stops at <c>H6</c>; a value above 3999 in a Roman level; and, under
-/// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, any heading (numbered or not) that
-/// descends more than one level below the one before it, or a first heading that is not at level
-/// 0, as ISO 14289-1, 7.4.2 requires. All throw <see cref="InvalidOperationException"/> naming the
+/// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, any heading (numbered or not) whose
+/// tag skips a level below the previous heading's, or a first heading whose tag is not <c>H1</c>,
+/// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
+/// to 4 are <c>H1</c> to <c>H5</c>, and every other level, negative ones included, is <c>H6</c>.
+/// All throw <see cref="InvalidOperationException"/> naming the
 /// heading. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
 /// <para>Numbers are worked out afresh on every save and are never stored in a
 /// <see cref="Heading"/> or its runs. One heading instance added twice gets a number for each
 /// placement. A heading with <see cref="Heading.Numbered"/> false has no number and does not
-/// advance any counter. A heading inside an element a caller's own renderer holds is not seen.</para>
+/// advance any counter. A heading inside an element a caller's own renderer holds is not
+/// seen.</para>
 /// <para>The letters of <see cref="HeadingNumberFormat.UpperAlpha"/> differ from the repeated
 /// letters of a page label from 28 on; see that member.</para>
 /// </remarks>
@@ -40,7 +43,8 @@ public sealed class HeadingNumbering
     private string _titleSeparator = " ";
     private string _suffix = "";
 
-    /// <summary>The format of each level, level 0 first. The default is decimal for every level.</summary>
+    /// <summary>The format of each level, level 0 first. The default is decimal for every
+    /// level.</summary>
     /// <remarks>
     /// <b>A null list, an empty list and a value <see cref="HeadingNumberFormat"/> does not name
     /// are refused</b> by this <c>init</c> accessor, with <see cref="ArgumentNullException"/>,
@@ -72,7 +76,8 @@ public sealed class HeadingNumbering
         }
     }
 
-    /// <summary>The value the first heading of a level gets, and a level restarts at. Default 1.</summary>
+    /// <summary>The value the first heading of a level gets, and a level restarts at. Default
+    /// 1.</summary>
     /// <remarks>
     /// <b>A value below 1 is refused</b> by this <c>init</c> accessor with
     /// <see cref="ArgumentOutOfRangeException"/>, because no format writes 0 or a negative number.
@@ -103,7 +108,8 @@ public sealed class HeadingNumbering
         init => _separator = value ?? throw new ArgumentNullException(nameof(value));
     }
 
-    /// <summary>The text between the whole number and the heading's text. Default one space.</summary>
+    /// <summary>The text between the whole number and the heading's text. Default one
+    /// space.</summary>
     /// <remarks>
     /// Null is refused by this <c>init</c> accessor with <see cref="ArgumentNullException"/>. It is
     /// drawn after <see cref="Suffix"/>, and is also what a cross-reference puts between a number
@@ -117,7 +123,8 @@ public sealed class HeadingNumbering
         init => _titleSeparator = value ?? throw new ArgumentNullException(nameof(value));
     }
 
-    /// <summary>The text drawn after the whole number, such as a full stop. Default empty.</summary>
+    /// <summary>The text drawn after the whole number, such as a full stop. Default
+    /// empty.</summary>
     /// <remarks>
     /// Null is refused by this <c>init</c> accessor with <see cref="ArgumentNullException"/>. The
     /// suffix is drawn and is part of the outline title, but a cross-reference does not print it:
