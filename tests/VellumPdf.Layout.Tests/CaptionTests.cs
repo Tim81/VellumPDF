@@ -301,15 +301,21 @@ public sealed class CaptionTests
 
         using var table = Doc();
         table.Add(Table(1, tall));
-        Assert.Contains("caption", Assert.Throws<InvalidOperationException>(() => Save(table)).Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "The table's caption does not fit the content height of an empty page.",
+            Assert.Throws<InvalidOperationException>(() => Save(table)).Message, StringComparison.Ordinal);
 
         using var list = Doc();
         list.Add(List(1, tall));
-        Assert.Contains("caption", Assert.Throws<InvalidOperationException>(() => Save(list)).Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "The list's caption does not fit the content height of an empty page.",
+            Assert.Throws<InvalidOperationException>(() => Save(list)).Message, StringComparison.Ordinal);
 
         using var image = Doc();
         image.Add(Image(10, 10, tall, width: 60));
-        Assert.Contains("caption", Assert.Throws<InvalidOperationException>(() => Save(image)).Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "The image's caption does not fit the content height of an empty page.",
+            Assert.Throws<InvalidOperationException>(() => Save(image)).Message, StringComparison.Ordinal);
     }
 
     /// <summary>

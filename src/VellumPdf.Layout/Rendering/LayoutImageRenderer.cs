@@ -62,8 +62,14 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// <see cref="InvalidOperationException"/> saying the element is too tall to fit. This method
     /// raises the image's size refusals itself. When the document calls this method, they reach you
     /// from the save.
+    /// <para>With <see cref="LayoutImage.Caption"/> set, the caption is laid out at the content
+    /// width and reserves its height and gap below the image: an image and its caption that do not
+    /// fit the area answer <see cref="LayoutResult.Outcome.Nothing"/> together, and the save throws
+    /// the too-tall exception, naming the caption's share, when they do not fit an empty page.
+    /// The caption is drawn by this renderer, after the image.</para>
     /// <para>With <see cref="LayoutImage.FitToPage"/> set, an image taller than the content height
-    /// of a fresh page, less the image's margins, is scaled down to that height, and the document
+    /// of a fresh page, less the image's margins and the caption's height and gap, is scaled down to
+    /// that height, and the document
     /// supplies that page. A context you build with the public constructor carries none, so there
     /// the image is fitted to <paramref name="ctx"/>'s own <see cref="LayoutContext.Area"/>, less
     /// the image's margins.

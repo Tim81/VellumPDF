@@ -8,6 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A table, a list and an image can hold a `Caption` (#295).** `TableElement.Caption`,
+  `ListElement.Caption` and `LayoutImage.Caption` take a `Caption`, which holds runs as a paragraph
+  does and has a `Spacing` gap (6 points by default) and an `Alignment`. Each element has a
+  `CaptionPlacement`: a table takes `Before` or `After`, a list `Before`, an image `After`. The
+  renderers lay the caption out, keep it with the element and draw it, so a renderer of yours that
+  forwards to `TableRenderer`, `ListRenderer` or `LayoutImageRenderer` draws it too.
+  - **Tagging.** A tagged document holds the caption as `Caption > P`: the first or last child of the
+    `Table` (ISO 32000-1, Table 337), the first child of the `L` (Table 336), and, for an image, the
+    sibling that follows the `Figure`, because ISO 32000-1 gives a figure no containment rule. An
+    untagged document draws the same text and writes no structure.
+  - **A caption is kept with what it describes.** It is not left alone at the bottom or top of a
+    page: a table or list that moves to the next page takes its caption with it, and when a caption
+    placed after a table does not fit under the last row, that row moves with it. A table or list
+    that splits shows the caption once, in the first part when placed before and in the last part
+    when placed after. `FitToPage` scales an image to the content height of a page less the
+    caption's height and its gap.
+  - **Refused.** The `init` accessors throw `ArgumentException` for a caption with no visible text,
+    for `After` on a list (ISO 32000-1, 14.8.4.3.3, Table 336 says a list's children should be an
+    optional caption followed by the items) and for `Before` on an image, and
+    `ArgumentOutOfRangeException` for a placement the enumeration does not name and for a `Spacing`
+    that is not finite or is negative. The save throws `InvalidOperationException` naming the caption
+    when it is taller than a page, or when the element and its caption do not fit an empty page. The
+    layout finds that, so the document cannot be saved again afterwards.
+  - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
+    refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
+    can be linked to. A document with no caption saves to the bytes it saved to before.
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces

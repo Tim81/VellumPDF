@@ -135,6 +135,9 @@ public sealed class LayoutImage
     /// unchanged to get the document's behaviour.</para>
     /// <para>When no positive height is left once the margins are taken off, the image is not
     /// scaled and the save throws the too-tall exception, as it does without this member.</para>
+    /// <para>With a <see cref="Caption"/>, the height an image is fitted to is the content height
+    /// of a fresh page, less <see cref="Margins"/>, the caption's height and its
+    /// <see cref="Caption.Spacing"/>, so the image and its caption share the page.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

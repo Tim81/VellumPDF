@@ -297,6 +297,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// cut keeps cutting under such a context only at the width it was cut at. At another width
     /// the saved lines are dropped and the row is laid out again from its first line, which
     /// under a context without the box is not cut.</para>
+    /// <para>With <see cref="TableElement.Caption"/> set, this renderer lays the caption out at the
+    /// width the columns resolve to and draws it, so a renderer of yours that forwards to this one
+    /// draws it too. A caption placed before the rows is reserved at the top of the part that
+    /// starts the table, and one placed after the rows at the bottom of the part that ends it;
+    /// the last row moves to the next page with the caption when the two do not fit together.
+    /// Every other part is laid out without it.</para>
     /// <para>A carriage return or line feed in a cell ends a line. A table can make some cells give
     /// up their breaks, among them cells in rows that are neither header rows nor joined by a
     /// <see cref="Cell.RowSpan"/>, and the save reports each as
