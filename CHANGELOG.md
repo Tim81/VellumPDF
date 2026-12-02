@@ -20,15 +20,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   so a retry after a refusal and a heading added twice both come out right. A document without
   `HeadingNumbering` saves to the same bytes as before.
   - **The save refuses, before any layout, with `InvalidOperationException` naming the heading:** a
-    numbered heading at a level below 0 or above 5, and a Roman part above 3999. Under
-    `PdfConformance.PdfUA1` it also refuses any heading, numbered or not, that skips a level or opens
-    the document below level 0 (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes
-    with `0` (`1.0.1`).
+    numbered heading at a level below 0 or above 5 (a heading with `Numbered = false` is not read
+    at any level), a Roman part above 3999, and a numbered heading whose first run has a style with
+    a font size or colour channel that is not finite or a `Standard14` value the enumeration does
+    not name, because the number is drawn in that style even when the run draws no text. Under
+    `PdfConformance.PdfUA1` it also refuses any heading, numbered or not, that skips a level or
+    whose first heading is not at level 0 (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level
+    composes with `0` (`1.0.1`).
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and resolves before any layout. The
     save refuses it, with `InvalidOperationException`, under PDF/UA-1 (the internal-link refusal), in
     a document with no `HeadingNumbering`, on an anchor that is not a heading's own or whose heading
-    has `Numbered = false`, and inside a heading.
+    has `Numbered = false`, inside a heading, and for a label character that no font of a
+    `FallbackFonts` chain covers under a PDF/A or PDF/UA-1 claim.
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces

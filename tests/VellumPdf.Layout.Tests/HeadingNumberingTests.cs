@@ -271,7 +271,9 @@ public sealed class HeadingNumberingTests
         var pdf = Save(doc);
         Assert.True(Regex.Matches(System.Text.Encoding.Latin1.GetString(pdf), "/Type /Page\\b").Count >= 2);
         Assert.Equal(1, Lines(pdf).Count(l => l.StartsWith("1 word", StringComparison.Ordinal)));
-        Assert.Single(OutlineTitles(pdf));
+
+        // The split piece draws the outline entry, so the number has to reach it.
+        Assert.StartsWith("1 word word", Assert.Single(OutlineTitles(pdf)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -554,6 +556,7 @@ public sealed class HeadingNumberingTests
         doc.Add(new Paragraph([TextRun.HeadingReference("one", linked)]));
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.Contains("always a link to its own anchor", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("The heading reference to the anchor", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -574,6 +577,215 @@ public sealed class HeadingNumberingTests
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { Separator = null! });
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { TitleSeparator = null! });
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { Suffix = null! });
+    }
+
+    // ── The style the number is drawn in ─────────────────────────────────────
+
+    private static TextStyle BadStyle(string kind) => kind switch
+    {
+        "size" => new TextStyle { Font = Standard14.Helvetica, FontSize = double.NaN },
+        "colour" => new TextStyle { Font = Standard14.Helvetica, FontSize = 12, Color = new ColorRgb(double.NaN, 0, 0) },
+        _ => new TextStyle { Font = (Standard14)99, FontSize = 12 },
+    };
+
+    [Theory]
+    [InlineData("size", "a font size of NaN")]
+    [InlineData("colour", "a text colour whose red channel is NaN")]
+    [InlineData("font", "the undefined Standard-14 value 99")]
+    public void ANumberedHeading_whoseFirstRunDrawsNoText_isRefusedForAStyleItCannotBeDrawnIn(string kind, string cause)
+    {
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun("", BadStyle(kind)), new TextRun("Title", Plain)]));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("Heading 0", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(cause, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+
+        // Raised before any layout: the same document saves once the cause is gone, and a retry
+        // does not report an earlier save that stopped halfway.
+        var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains(cause, again.Message, StringComparison.Ordinal);
+        doc.HeadingNumbering = null;
+        Assert.Equal(["Title"], Lines(Save(doc)));
+    }
+
+    [Theory]
+    [InlineData("size")]
+    [InlineData("colour")]
+    [InlineData("font")]
+    public void TheStyleOfAFirstRunThatDrawsNoText_isNotCheckedWhenTheHeadingIsNotNumbered(string kind)
+    {
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun("", BadStyle(kind)), new TextRun("Title", Plain)]) { Numbered = false });
+        Assert.Equal(["Title"], Lines(Save(doc)));
+    }
+
+    [Fact]
+    public void AValidStyleOnAFirstRunThatDrawsNoText_numbersTheHeading()
+    {
+        using var doc = NewDoc(Numbering());
+        var courier = new TextStyle { Font = Standard14.Courier, FontSize = 30 };
+        doc.Add(new Heading([new TextRun("", courier), new TextRun("Title", Plain)]));
+        Assert.Equal(["1 Title"], Lines(Save(doc)));
+    }
+
+    // ── A label or a separator a chain cannot draw ───────────────────────────
+
+    private static string Liberation => Path.Combine(FontReportSupport.FontsDir, "LiberationSans-Regular.ttf");
+
+    [Fact]
+    public void AHeadingReferenceLabel_aChainCannotDraw_isRefusedBeforeLayout()
+    {
+        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+        doc.HeadingNumbering = Numbering();
+        var dejavu = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
+        var sans = doc.UseTrueTypeFont(File.ReadAllBytes(Liberation));
+        doc.Add(new Heading("Snow \u2603", new TextStyle { FontRef = dejavu, FontSize = 12 }) { Anchor = "s" });
+        doc.Add(new Paragraph([TextRun.HeadingReference("s", new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = [sans] }, includeTitle: true)]));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("U+2603", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Paragraph 1, the label of the heading reference at run 0", ex.Message, StringComparison.Ordinal);
+
+        // Before any layout: the refusal repeats, and the save works once the claim is lifted.
+        Assert.Contains("U+2603", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+        doc.Conformance = PdfConformance.None;
+        Assert.NotEmpty(Save(doc));
+    }
+
+    [Fact]
+    public void ASeparatorAChainCannotDraw_isRefusedBeforeLayout_naming_theNumber()
+    {
+        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+        doc.HeadingNumbering = new HeadingNumbering { Separator = "\u2603" };
+        var sans = doc.UseTrueTypeFont(File.ReadAllBytes(Liberation));
+        var chained = new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = [sans] };
+        doc.Add(new Heading("A", chained));
+        doc.Add(new Heading("Sub", chained) { Level = 1 });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("U+2603", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Heading 1, the number drawn before its text", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("run 0", ex.Message, StringComparison.Ordinal);
+
+        doc.Conformance = PdfConformance.None;
+        Assert.NotEmpty(Save(doc));
+    }
+
+    [Fact]
+    public void ASeparatorNoChainCovers_isNotRefused_asARunIsNot()
+    {
+        // PDF/A-2b with an embedded font and no chain: saved, as the same character in a run is.
+        using var claimed = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+        claimed.HeadingNumbering = new HeadingNumbering { Separator = "\u2603" };
+        var sans = claimed.UseTrueTypeFont(File.ReadAllBytes(Liberation));
+        var style = new TextStyle { FontRef = sans, FontSize = 12 };
+        claimed.Add(new Heading("A", style));
+        claimed.Add(new Heading("Sub", style) { Level = 1 });
+        Assert.NotEmpty(Save(claimed));
+
+        // A Standard 14 font with no claim: saved, and the encoding warning is reported once, for
+        // the one separator in the document.
+        using var plain = NewDoc(new HeadingNumbering { Separator = "\u2603" });
+        plain.Add(H("A"));
+        plain.Add(H("Sub", 1));
+        Save(plain);
+        Assert.Single(plain.TextEncodingWarnings);
+    }
+
+    // ── What a reference does not disturb ────────────────────────────────────
+
+    [Fact]
+    public void AHeadingReference_keepsItsNumber_besideAPageReferenceToTheSameHeading()
+    {
+        // Start 7 makes the number differ from the page the heading is on, which is 1.
+        using var doc = NewDoc(new HeadingNumbering { Start = 7 });
+        doc.Add(H("One", 0, "one"));
+        doc.Add(new Paragraph([
+            new TextRun("see ", Plain), TextRun.HeadingReference("one", Plain),
+            new TextRun(" on page ", Plain), TextRun.PageReference("one", Plain)]));
+        Assert.Contains("see 7 on page 1", Lines(Save(doc)));
+    }
+
+    private static int MeasureRunsOf(bool withHeadingReference)
+    {
+        var renderer = new DocumentRenderer(NewPdf(), Page, Margins) { HeadingNumbering = Numbering() };
+        renderer.Add(new HeadingRenderer(new Heading("One", Body) { Anchor = "one" }));
+        List<TextRun> runs = withHeadingReference ? [TextRun.HeadingReference("one", Body)] : [new TextRun("1", Body)];
+        renderer.Add(new ParagraphRenderer(new Paragraph(runs)));
+        Render(renderer);
+        return renderer.MeasureRuns;
+    }
+
+    [Fact]
+    public void ADocumentWhoseOnlyReferenceIsAHeadingReference_takesNoMoreMeasureRunsThanOneWithText()
+    {
+        Assert.Equal(MeasureRunsOf(false), MeasureRunsOf(true));
+    }
+
+    [Fact]
+    public void TheLabelBound_coversTheLongestHeadingReferenceLabel()
+    {
+        var title = new string('x', 100);
+        var renderer = new DocumentRenderer(NewPdf(), Page, Margins) { HeadingNumbering = Numbering() };
+        renderer.Add(new HeadingRenderer(new Heading(title, Body) { Anchor = "t" }));
+        renderer.Add(new ParagraphRenderer(new Paragraph([TextRun.HeadingReference("t", Body, includeTitle: true)])));
+        Render(renderer);
+
+        // "1", the title separator and the title.
+        Assert.True(renderer.ReferenceTable!.LabelBound >= 1 + 1 + 100, $"bound {renderer.ReferenceTable.LabelBound}");
+    }
+
+    [Fact]
+    public void TheContinuationBound_ofANumberedHeading_countsTheNumberItDraws()
+    {
+        var heading = new HeadingRenderer(new Heading("abc", Body));
+        NavigationPlan.Build([heading], PdfConformance.None, null, null, numbering: Numbering());
+        var probe = new DocumentRenderer(new PdfDocument(), Page, Margins);
+
+        // 2, the three characters of the title and "1 ".
+        Assert.Equal(2 + 3 + 2, probe.ContinuationBoundOf(heading));
+    }
+
+    [Fact]
+    public void AControlCharacterInATitle_readsAsASpaceInTheLabel()
+    {
+        var renderer = new DocumentRenderer(NewPdf(), Page, Margins) { HeadingNumbering = Numbering() };
+        renderer.Add(new HeadingRenderer(new Heading("Tab\there", Body) { Anchor = "t" }));
+        renderer.Add(new ParagraphRenderer(new Paragraph([TextRun.HeadingReference("t", Body, includeTitle: true)])));
+        Render(renderer);
+        Assert.Equal("1 Tab here", renderer.ReferenceTable!.ResolvedText);
+    }
+
+    [Fact]
+    public void UnnumberedHeadings_atAnyLevel_takePartInNothing_whenTheDocumentNumbers()
+    {
+        using var doc = NewDoc(Numbering());
+        doc.Add(H("Minus", -1, numbered: false));
+        doc.Add(H("One"));
+        doc.Add(H("Six", 6, numbered: false));
+        doc.Add(H("Seven", 7, numbered: false));
+        doc.Add(H("Two"));
+        Assert.Equal(["Minus", "1 One", "Six", "Seven", "2 Two"], Lines(Save(doc)));
+    }
+
+    [Fact]
+    public void AnEmptyHeading_doesNotDrawTheWhiteSpaceThatEndsItsNumber_butTheOutlineKeepsIt()
+    {
+        using var doc = NewDoc(new HeadingNumbering { TitleSeparator = ": " });
+        doc.Add(new Heading("", Plain));
+        var pdf = Save(doc);
+        Assert.Equal(["1:"], Lines(pdf));
+        Assert.Equal(["1: "], OutlineTitles(pdf));
+    }
+
+    [Fact]
+    public void AHeadingReferenceInABand_isRefusedAsAHeadingReference()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new BandZone([TextRun.HeadingReference("a", Plain)]));
+        Assert.Contains("is a heading reference", ex.Message, StringComparison.Ordinal);
+        var page = Assert.Throws<ArgumentException>(() => new BandZone([TextRun.PageReference("a", Plain)]));
+        Assert.Contains("is a page reference", page.Message, StringComparison.Ordinal);
     }
 
     // ── No numbering: the bytes ──────────────────────────────────────────────

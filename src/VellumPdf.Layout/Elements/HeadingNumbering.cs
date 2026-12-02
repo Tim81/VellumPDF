@@ -18,7 +18,8 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>These are refused when the document is saved, before any layout, so the document can
 /// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure
-/// type stops at <c>H6</c>; a value above 3999 in a Roman level; and, under
+/// type stops at <c>H6</c>; a value above 3999 in a Roman level; a numbered heading whose first
+/// run has a style the number cannot be drawn in; and, under
 /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, any heading (numbered or not) whose
 /// tag skips a level below the previous heading's, or a first heading whose tag is not <c>H1</c>,
 /// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
@@ -27,6 +28,16 @@ namespace VellumPdf.Layout.Elements;
 /// heading. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
+/// <para>The number is drawn in the style of the heading's first run, without that run's link,
+/// whether or not the run draws text. With numbering on, a numbered heading is therefore refused
+/// when that style has a font size or a colour channel that is not finite, or a
+/// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, as a run that
+/// draws text is, although a document without numbering does not read the style of a run that
+/// draws no text.</para>
+/// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
+/// at any level.</b> The level and style refusals above read numbered headings only; the PDF/UA-1
+/// level check reads every heading. A heading at level -1, 6 or 7 with
+/// <see cref="Heading.Numbered"/> false saves.</para>
 /// <para>Numbers are worked out afresh on every save and are never stored in a
 /// <see cref="Heading"/> or its runs. One heading instance added twice gets a number for each
 /// placement. A heading with <see cref="Heading.Numbered"/> false has no number and does not
@@ -55,6 +66,10 @@ public sealed class HeadingNumbering
     /// <exception cref="ArgumentNullException">The list is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The list is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An entry is not a defined value.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this accessor, when a Roman format gives a part above 3999.
+    /// </exception>
     public IReadOnlyList<HeadingNumberFormat> Formats
     {
         get => Array.AsReadOnly(_formats);
@@ -80,10 +95,18 @@ public sealed class HeadingNumbering
     /// 1.</summary>
     /// <remarks>
     /// <b>A value below 1 is refused</b> by this <c>init</c> accessor with
-    /// <see cref="ArgumentOutOfRangeException"/>, because no format writes 0 or a negative number.
-    /// It applies to every level.
+    /// <see cref="ArgumentOutOfRangeException"/>, because a part of 0 stands for a level no
+    /// heading has reached, and a skipped level is written as <c>0</c>. It applies to every
+    /// level.
+    /// <para>A Roman level whose part would pass 3999 is refused by the save with
+    /// <see cref="InvalidOperationException"/>, so a large value can be accepted here and refused
+    /// there.</para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this accessor, when a Roman part would pass 3999.
+    /// </exception>
     public int Start
     {
         get => _start;
@@ -98,8 +121,15 @@ public sealed class HeadingNumbering
     /// <remarks>
     /// <b>A null string is refused</b> by this <c>init</c> accessor with
     /// <see cref="ArgumentNullException"/>. An empty string joins the parts without a gap. The text
-    /// is drawn as run text is, so a character the heading's font cannot draw is refused as in any
-    /// run. Do not pass control characters; their drawing is that of any run text.
+    /// is drawn in the number's style and handled as that style handles any character in a run:
+    /// <b>it is refused only where a run in that style would be</b>. That is a style with a
+    /// <see cref="Core.TextStyle.FallbackFonts"/> chain under a PDF/A or PDF/UA-1 claim, for a
+    /// character the chain refuses (see that member), and the save raises it before any layout, as
+    /// <see cref="InvalidOperationException"/> naming the heading and its number. In a style with
+    /// no chain a character the font cannot draw is not refused: the save writes the font's
+    /// missing glyph, or, in a Standard 14 font, reports a text encoding warning, as it does for a
+    /// run. Do not pass control characters; their drawing is
+    /// that of any run text.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     public string Separator
@@ -113,8 +143,9 @@ public sealed class HeadingNumbering
     /// <remarks>
     /// Null is refused by this <c>init</c> accessor with <see cref="ArgumentNullException"/>. It is
     /// drawn after <see cref="Suffix"/>, and is also what a cross-reference puts between a number
-    /// and the title it prints. A heading with no text still gets it, so the drawn text of an
-    /// empty heading is the number followed by this text.
+    /// and the title it prints. A heading with no text still gets it, but white space at the end
+    /// of a line is not drawn, so the text drawn for an empty heading is the number, the suffix and
+    /// this text without trailing white space; the outline title keeps it.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     public string TitleSeparator

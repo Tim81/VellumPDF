@@ -330,6 +330,13 @@ public sealed class Document : IDisposable
     /// reports them as <see cref="LayoutDiagnosticCode.UnembeddedFont"/> and
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the same calls, not from this setter, before any layout, when this is
+    /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a heading
+    /// skips a level or the first heading is not at level 0, or a
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is anywhere in the document;
+    /// see <see cref="Elements.HeadingNumbering"/>.
+    /// </exception>
     public PdfConformance Conformance
     {
         get => _pdf.Conformance;
@@ -657,13 +664,22 @@ public sealed class Document : IDisposable
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused by this property.</b> It is read by each save, so changing it between
+    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between
     /// two saves that could not complete, for example after a refused heading, takes effect on the
     /// next. The refusals, the numbers and what they do to the outline and to
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
     /// <see cref="Elements.HeadingNumbering"/>. They are raised from the save, before any layout,
     /// as <see cref="InvalidOperationException"/>.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, before any layout, when a heading that takes part in the numbering is refused (a
+    /// level below 0 or above 5, a Roman part above 3999, a first run whose style cannot be drawn
+    /// in, or, under <see cref="PdfConformance.PdfUA1"/>, a skipped level), or a
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is refused; the list is on
+    /// <see cref="Elements.HeadingNumbering"/>. With <see langword="null"/> a heading reference is
+    /// refused.
+    /// </exception>
     public HeadingNumbering? HeadingNumbering { get; set; }
 
     /// <summary>

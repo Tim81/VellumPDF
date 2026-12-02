@@ -40,7 +40,7 @@ internal sealed class NavigationPlan
     // document numbers nothing. Numbers is also what a table of contents reads.
     private HeadingNumbering? _numbering;
     private int _previousTag = -1;
-    private List<(TextRun Run, ElementSite Site)>? _headingRefs;
+    private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index)>? _headingRefs;
 
     /// <summary>The heading numbers of this save, or null when the document numbers nothing.</summary>
     internal HeadingNumberTable? Numbers { get; private set; }
@@ -220,7 +220,7 @@ internal sealed class NavigationPlan
             if (run is null || run.Style is null) continue;
             if (links)
             {
-                if (run.IsReference) NoteReference(run, site, owner);
+                if (run.IsReference) NoteReference(run, site, owner, rule, i);
                 else NoteStyle(run.Style, site);
             }
 
@@ -244,7 +244,7 @@ internal sealed class NavigationPlan
         if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site);
     }
 
-    private void NoteReference(TextRun run, ElementSite site, object owner)
+    private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index)
     {
         var name = run.ReferenceAnchor!;
         if (_underUa) throw UnderUa(name, site);
@@ -260,12 +260,12 @@ internal sealed class NavigationPlan
                     $"{site} holds a heading reference to the anchor \"{name}\" inside a heading, whose text is " +
                     "fixed when the heading is built. Nothing has been laid out, so the document can be saved " +
                     "once the reference is moved to a paragraph, a table cell or a list item.");
-            (_headingRefs ??= []).Add((run, site));
+            (_headingRefs ??= []).Add((run, site, rule, index));
         }
 
         if (run.Style.LinkUri is not null || run.Style.LinkAnchor is not null)
             throw new InvalidOperationException(
-                $"The page reference to the anchor \"{name}\" in {site} is given a style that sets " +
+                $"The {(run.ReferencesHeading ? "heading" : "page")} reference to the anchor \"{name}\" in {site} is given a style that sets " +
                 (run.Style.LinkUri is not null ? "LinkUri" : "LinkAnchor") +
                 ", but a reference is always a link to its own anchor. " +
                 "Nothing has been laid out, so the document can be saved once the style is replaced.");
@@ -324,16 +324,35 @@ internal sealed class NavigationPlan
                 "of that depth could match, because the structure types stop at H6. Nothing has been laid out, so " +
                 "the document can be saved once the level is between 0 and 5 or Numbered is false.");
 
-        var number = Numbers.Assign(heading.Level, where);
-        var prefix = number + _numbering.Suffix + _numbering.TitleSeparator;
-
         // Drawn in the heading's first style without its link: the number is not part of a link
-        // the first run is.
+        // the first run is. The first run may draw no text, and a style a run that draws no text
+        // is never read for would then be the number's, so it gets the checks a drawing run's
+        // style gets (#301), here, while the document can still be saved again.
         var first = heading.BackingRuns[0].Style;
         var style = first.LinkUri is null && first.LinkAnchor is null ? first : first.WithoutLink();
+        var owner = $"The style the number of the heading {where} is drawn in, that of its first run,";
+        try
+        {
+            LayoutValidation.ValidateStyle(style, owner);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidOperationException(
+                e.Message + " Nothing has been laid out, so the document can be saved once the style is fixed.", e);
+        }
+
+        if (!style.FontRef.IsEmbedded && !Enum.IsDefined(style.FontRef.Standard14))
+            throw new InvalidOperationException(
+                $"{owner} sets FontRef to the undefined Standard-14 value " +
+                $"{((int)style.FontRef.Standard14).ToString(CultureInfo.InvariantCulture)}, which cannot be " +
+                "drawn. Nothing has been laid out, so the document can be saved once the style is fixed.");
+
+        var number = Numbers.Assign(heading.Level, where);
+        var prefix = number + _numbering.Suffix + _numbering.TitleSeparator;
         var run = new TextRun(prefix, style);
         renderer.ApplyNumber(run);
-        NoteRuns([run], site, heading, FallbackTextRule.Paragraph, links: false);
+        NoteChain(style, prefix, FallbackTextRule.Paragraph,
+            new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
         Numbers.Add(new HeadingNumber(renderer, index, number, prefix), heading.Anchor);
     }
 
@@ -342,7 +361,7 @@ internal sealed class NavigationPlan
     private void ResolveHeadingReferences()
     {
         if (_headingRefs is null || Numbers is null || _numbering is null) return;
-        foreach (var (run, site) in _headingRefs)
+        foreach (var (run, site, rule, index) in _headingRefs)
         {
             var name = run.ReferenceAnchor!;
             if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
@@ -360,7 +379,13 @@ internal sealed class NavigationPlan
 
             var label = number.Number;
             if (run.IncludesTitle) label += _numbering.TitleSeparator + number.Renderer.Element.Text;
-            References!.SetFixedLabel(run, LayoutText.ControlSpacesToSpaces(label));
+            label = LayoutText.ControlSpacesToSpaces(label);
+
+            // The label is fixed here, so a character its chain cannot draw is refused here, as the
+            // same character in a direct run is, and not after the layout.
+            NoteChain(run.Style, label, rule, new FallbackSite(
+                site, Label: $"{site}, the label of the heading reference at run {index.ToString(CultureInfo.InvariantCulture)}"));
+            References!.SetFixedLabel(run, label);
         }
     }
 

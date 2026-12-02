@@ -277,8 +277,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// which the outline title is built, is fixed when the heading is built and has no place for
     /// the label. Put the reference in a paragraph, a table cell or a list item. A <paramref name="style"/> that sets
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is refused as for a page
-    /// reference. The run is refused in a running band, as a page reference is, by the constructor
-    /// of <see cref="BandZone"/>.</para>
+    /// reference. The label is known before any layout, so a character of it that no font of the
+    /// style's <see cref="TextStyle.FallbackFonts"/> chain covers is refused before any layout under a
+    /// PDF/A or PDF/UA-1 claim, as the same character in a direct run is. The run is refused in a
+    /// running band, as a page reference is, by the constructor of <see cref="BandZone"/>.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
     /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
     /// </remarks>
@@ -289,6 +291,11 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <paramref name="style"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="anchor"/> is empty, longer than 127
     /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this method, before any layout, for each refusal the remarks list, and when the label
+    /// holds a character the style's fallback chain refuses under a claim.
+    /// </exception>
     public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
     {
         ArgumentNullException.ThrowIfNull(anchor);
