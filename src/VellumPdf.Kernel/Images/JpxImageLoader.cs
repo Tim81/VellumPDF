@@ -223,8 +223,8 @@ public static class JpxImageLoader
     /// the file is refused only when neither that box's space nor the name the channel count chooses has as many
     /// components as the colour channels. <b>A JP2 file none of whose readable <c>colr</c> boxes is an allowed
     /// colour specification is refused</b>, as is one with a colour channel deeper than 38 bits or a <c>bpcc</c>
-    /// box of a wrong entry count: no <c>ColorSpace</c> makes any of them valid. A file with CIEJab beside an ICC profile or another allowed
-    /// space is not refused for it, and is written with the name the channel count chooses. The class summary lists
+    /// box of a wrong entry count: no <c>ColorSpace</c> makes any of them valid. A file with CIEJab beside an ICC profile or
+    /// another allowed space is not refused for it, and is written with the name the channel count chooses. The class summary lists
     /// what is written for each colour specification and what counts as allowed.
     /// <para><b>A codestream whose <c>Rsiz</c> requires a Part 2 capability outside the JPX
     /// baseline set is refused, and so is one with the extended capabilities bit set.</b> The call
