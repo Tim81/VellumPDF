@@ -508,8 +508,7 @@ public sealed class AnchoredBlockTests
         doc.Margins = new EdgeInsets(20, 100, 20, 10);
         doc.MirrorMargins = true;
         // Recto: content area x 10..200 (width 190), so a block 190 wide at the left edge fits. On a
-        // left-hand page the area starts at 100 and the box ends at 290, still inside; a block at
-        // the right edge ends at 300 - 10... the failing case is the offset below.
+        // left-hand page the area is x 100..290, so the same block at an offset of 15 spans 115 to 305.
         doc.Add(Block("RECTO", width: 190, frame: AnchorFrame.ContentArea));
         doc.Add(new PageBreak());
         doc.Add(Block("VERSO", width: 190, frame: AnchorFrame.ContentArea, x: 15));
@@ -518,6 +517,27 @@ public sealed class AnchoredBlockTests
 
         Assert.Contains("anchored block at element 2", message, StringComparison.Ordinal);
         Assert.Contains("x 115 to 305", message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A right-aligned content-area block that would start left of the page on the recto page is not
+    /// refused before layout when it lands on a left-hand page, where it fits: with mirrored margins
+    /// the check waits for the page.
+    /// </summary>
+    [Fact]
+    public void AMirroredContentAreaBlockThatFitsTheLeftHandPageIsNotRefusedByTheRectoFrame()
+    {
+        using var doc = NewDoc(300, 400);
+        doc.Margins = new EdgeInsets(20, 100, 20, 10);
+        doc.MirrorMargins = true;
+        doc.Add(new Paragraph("RECTO", Courier10));
+        doc.Add(new PageBreak());
+        // Recto frame: right edge 200 - 50 = 150, left -40. Left-hand page: right 290 - 50 = 240, left 50.
+        doc.Add(Block("VERSO", width: 190, position: AnchorPosition.TopRight, frame: AnchorFrame.ContentArea, x: 50));
+
+        var pages = PageContents(Save(doc));
+
+        Assert.Equal(50, TextAt(pages[1]).Single(t => t.Text.StartsWith("VERSO", StringComparison.Ordinal)).X, 5);
     }
 
     [Fact]
