@@ -55,4 +55,8 @@ public enum LayoutElementKind
     /// <summary>A note block, added with
     /// <see cref="VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.NoteBlock)"/>.</summary>
     NoteBlock = 12,
+
+    /// <summary>An anchored block, added with
+    /// <see cref="VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.AnchoredBlock)"/>.</summary>
+    AnchoredBlock = 15,
 }

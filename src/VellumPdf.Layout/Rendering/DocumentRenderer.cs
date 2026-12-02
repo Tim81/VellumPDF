@@ -565,6 +565,14 @@ public sealed partial class DocumentRenderer
             }
         }
 
+        // A block placed against the page is refused here for what the page and the block alone
+        // decide, so the document stays saveable once the block is changed. The content area is the
+        // first page's, which is the recto's; a block that depends on the page waits for the layout.
+        var pageBox = new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height);
+        for (var i = 0; i < _renderers.Count; i++)
+            if (_renderers[i] is AnchoredBlockRenderer anchored)
+                anchored.Validate(i, pageBox, contentArea, MirrorMargins);
+
         // What the elements alone decide about anchors and label ranges is refused here too, so the
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
@@ -668,6 +676,7 @@ public sealed partial class DocumentRenderer
         PieChartRenderer => LayoutElementKind.PieChart,
         PreformattedRenderer => LayoutElementKind.Preformatted,
         NoteBlockRenderer => LayoutElementKind.NoteBlock,
+        AnchoredBlockRenderer => LayoutElementKind.AnchoredBlock,
         _ => LayoutElementKind.Custom,
     };
 
@@ -1169,7 +1178,10 @@ public sealed partial class DocumentRenderer
 
                 return total;
 
-            case LayoutImageRenderer or LineSeparatorRenderer or PieChartRenderer or PageBreakRenderer:
+            // A block never returns a Partial: it answers Full with no height, and refuses an element
+            // that does not fit the page, so it takes one placement and no continuation.
+            case LayoutImageRenderer or LineSeparatorRenderer or PieChartRenderer or PageBreakRenderer
+                or AnchoredBlockRenderer:
                 return total;
 
             default:
@@ -1583,8 +1595,9 @@ public sealed partial class DocumentRenderer
         {
             var next = _renderers[last + 1];
             if (next is IPageBreakSource { BreakBefore: not PageBreakMode.None }) break;
-            if (next is IKeepSource { KeepWithNext: true })
+            if (next is IKeepSource { KeepWithNext: true } or AnchoredBlockRenderer)
             {
+                // A block takes no space, so a request to stay with the next element reaches past it.
                 last++;
                 continue;
             }
@@ -1854,6 +1867,15 @@ public sealed partial class DocumentRenderer
 
     private void PlaceRenderer(IRenderer renderer, int totalPages)
     {
+        // An anchored block takes no space and never splits, so it needs none of the continuation
+        // machinery below; it is placed on the page the cursor is on once the gap before it is spent.
+        if (renderer is AnchoredBlockRenderer anchored)
+        {
+            SpendPendingSpace(totalPages);
+            PlaceAnchored(anchored);
+            return;
+        }
+
         // Read once, from the element the caller added: the overflow this loop continues with
         // holds the same element and must not ask again.
         var keepTogether = renderer is IKeepSource { KeepTogether: true };
@@ -1866,6 +1888,26 @@ public sealed partial class DocumentRenderer
         // After the placement, from the element the caller added: a probe never reaches here, and
         // the pieces of a split are not asked.
         _pendingSpace = renderer is ISpaceAfterSource source ? source.SpaceAfter : 0;
+    }
+
+    // Places a block against the page the cursor is on. The block counts as placed on that page, so
+    // a page that holds only blocks is not blank and a page break after it starts a new page, and it
+    // leaves the cursor where it is. A simulated placement, which only asks where later elements
+    // start, needs neither the layout nor the drawing.
+    private void PlaceAnchored(AnchoredBlockRenderer block)
+    {
+        if (!_measuring) EnsurePage();
+        if (!_simulating)
+        {
+            var area = PlaceArea;
+            block.SetPage(new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height), area);
+            block.Layout(new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces });
+        }
+
+        _placedOnPage = true;
+        NoteFirstPiece();
+        ReportPlacements(block);
+        if (!_measuring) DrawRenderer(block);
     }
 
     // Moves the cursor down by the gap the element before asked for, or to the top of the next page

@@ -122,6 +122,26 @@ internal sealed class NavigationPlan
                     }
 
                     break;
+                case AnchoredBlockRenderer anchored:
+                    // The elements of a block are walked as the elements of the flow are, so a link
+                    // under PDF/UA-1, an unknown anchor and a font chain are refused before any layout.
+                    var inside = anchored.Element.Content;
+                    for (var item = 0; item < inside.Count; item++)
+                    {
+                        var site = new ElementSite(LayoutElementKind.AnchoredBlock, i, item);
+                        switch (inside[item])
+                        {
+                            case Paragraph paragraph:
+                                plan.Add(paragraph.Anchor, LayoutElementKind.AnchoredBlock, i, item);
+                                plan.NoteRuns(paragraph.Runs, site, paragraph, FallbackTextRule.Paragraph);
+                                break;
+                            case LayoutImage image:
+                                plan.Add(image.Anchor, LayoutElementKind.AnchoredBlock, i, item);
+                                break;
+                        }
+                    }
+
+                    break;
                 case PreformattedRenderer block:
                     plan.Add(block.Element.Anchor, LayoutElementKind.Preformatted, i);
                     break;

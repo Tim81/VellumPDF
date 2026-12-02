@@ -270,3 +270,34 @@ VellumPdf.Layout.Elements.PageLabelRange.NoFooter.get -> bool
 VellumPdf.Layout.Elements.PageLabelRange.NoFooter.init -> void
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.get -> bool
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.init -> void
+VellumPdf.Layout.Core.AnchorFrame
+VellumPdf.Layout.Core.AnchorFrame.ContentArea = 1 -> VellumPdf.Layout.Core.AnchorFrame
+VellumPdf.Layout.Core.AnchorFrame.Page = 0 -> VellumPdf.Layout.Core.AnchorFrame
+VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.BottomCenter = 7 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.BottomLeft = 6 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.BottomRight = 8 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.Center = 4 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.MiddleLeft = 3 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.MiddleRight = 5 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.TopCenter = 1 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.TopLeft = 0 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Core.AnchorPosition.TopRight = 2 -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.AnchoredBlock! block) -> VellumPdf.Layout.Document!
+VellumPdf.Layout.Elements.AnchoredBlock
+VellumPdf.Layout.Elements.AnchoredBlock.Add(VellumPdf.Layout.Elements.LayoutImage! image) -> VellumPdf.Layout.Elements.AnchoredBlock!
+VellumPdf.Layout.Elements.AnchoredBlock.Add(VellumPdf.Layout.Elements.LineSeparator! separator) -> VellumPdf.Layout.Elements.AnchoredBlock!
+VellumPdf.Layout.Elements.AnchoredBlock.Add(VellumPdf.Layout.Elements.Paragraph! paragraph) -> VellumPdf.Layout.Elements.AnchoredBlock!
+VellumPdf.Layout.Elements.AnchoredBlock.AnchoredBlock(double width) -> void
+VellumPdf.Layout.Elements.AnchoredBlock.IsArtifact.get -> bool
+VellumPdf.Layout.Elements.AnchoredBlock.IsArtifact.init -> void
+VellumPdf.Layout.Elements.AnchoredBlock.OffsetX.get -> double
+VellumPdf.Layout.Elements.AnchoredBlock.OffsetX.init -> void
+VellumPdf.Layout.Elements.AnchoredBlock.OffsetY.get -> double
+VellumPdf.Layout.Elements.AnchoredBlock.OffsetY.init -> void
+VellumPdf.Layout.Elements.AnchoredBlock.Position.get -> VellumPdf.Layout.Core.AnchorPosition
+VellumPdf.Layout.Elements.AnchoredBlock.Position.init -> void
+VellumPdf.Layout.Elements.AnchoredBlock.RelativeTo.get -> VellumPdf.Layout.Core.AnchorFrame
+VellumPdf.Layout.Elements.AnchoredBlock.RelativeTo.init -> void
+VellumPdf.Layout.Elements.AnchoredBlock.Width.get -> double
+VellumPdf.Layout.LayoutElementKind.AnchoredBlock = 15 -> VellumPdf.Layout.LayoutElementKind

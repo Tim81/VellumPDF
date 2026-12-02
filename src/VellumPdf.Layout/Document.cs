@@ -1306,6 +1306,46 @@ public sealed class Document : IDisposable
     }
 
     /// <summary>
+    /// Adds a block that is placed against the page or the content area instead of in the flow.
+    /// Returns this document for chaining.
+    /// </summary>
+    /// <remarks>
+    /// <b>A null block is refused.</b> It throws <see cref="ArgumentNullException"/> from this
+    /// call. What the block holds is read by the save, so an element added to it later is drawn. The
+    /// block takes no space: the elements before and after it keep the positions they have without
+    /// it. It is drawn on the page the flow has reached at this point, over the content already on
+    /// that page; see <see cref="AnchoredBlock"/> for the page rule, what draws over it, the box and
+    /// the tagging. The block is listed in <see cref="Diagnostics"/> as
+    /// <see cref="LayoutElementKind.AnchoredBlock"/>, and so is what its elements report.
+    /// <para>The save refuses a block before any layout, so the document stays saveable once the
+    /// block is changed, when it holds no element, when its width and offsets put its left or right
+    /// edge outside the page, or its top edge below the page for a top position (or its bottom edge
+    /// above the page for a bottom one), and when an artifact block holds a link, an anchor or a
+    /// page reference. A block against the content area of a document with
+    /// <see cref="MirrorMargins"/> on is not checked for its horizontal extent here, because the
+    /// content area differs from page to page.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="block"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, for the block: before any layout, in the cases above and when a tab stop of a paragraph
+    /// lies beyond the block's width; after the layout has started, when an element is taller than
+    /// the page, when any part of the block's box lies outside the page of the page it landed on,
+    /// and the document cannot then be saved again. For each element the block holds, the save
+    /// raises the exceptions <see cref="Add(Paragraph)"/>, <see cref="Add(LineSeparator)"/> and
+    /// <see cref="Add(LayoutImage)"/> document, whatever their type, with the diagnostics listed
+    /// under <see cref="LayoutElementKind.AnchoredBlock"/>.
+    /// </exception>
+    public Document Add(AnchoredBlock block)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        _content.Add(new AnchoredBlockRenderer(block));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a page break: the next element starts on a new page, or on the next right-hand page
     /// when <see cref="PageBreak.Recto"/> is set. Returns this document for chaining.
     /// </summary>
