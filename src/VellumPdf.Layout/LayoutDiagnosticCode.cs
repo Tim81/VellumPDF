@@ -352,7 +352,8 @@ public enum LayoutDiagnosticCode
     /// and neither exempts the Standard 14. The save writes the file unchanged.
     /// <see cref="Document.SetDefaultFont(Core.TextStyle)"/> applies only to
     /// <see cref="Document.Add(string, Core.TextStyle?)"/> with a string, so a paragraph, heading,
-    /// list, table or running band without its own embedded style reaches this.
+    /// list, table, running band, <see cref="Elements.TableOfContents"/> or <see cref="Elements.IndexElement"/>
+    /// without its own embedded style reaches this.
     /// <para>A selection is reported when the font operator is written, whether or not any text
     /// follows it, so an empty table cell in Helvetica is reported. That follows the validator,
     /// which flags a selected font even when no glyph is shown; ISO 14289-1, 7.21.4.1, counts a
@@ -365,8 +366,8 @@ public enum LayoutDiagnosticCode
     /// <see cref="IndexOutOfRangeException"/>, and the human-readable text of a one-dimensional
     /// barcode, which is set in <c>Barcode1D.TextFont</c> (Helvetica by default) and selected
     /// without this channel. <b>Do not pass</b> a style with a Standard
-    /// 14 font to an element of a PDF/A or PDF/UA document, and set the style of lists, tables and
-    /// running bands yourself.</para>
+    /// 14 font to an element of a PDF/A or PDF/UA document, and set the style of lists, tables,
+    /// running bands, tables of contents and indexes yourself.</para>
     /// </remarks>
     UnembeddedFont = 601,
 

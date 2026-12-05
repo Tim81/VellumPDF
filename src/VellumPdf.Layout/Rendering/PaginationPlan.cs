@@ -15,6 +15,7 @@ internal sealed class PaginationPlan
 {
     private readonly Dictionary<object, (int PageIndex, double Y)>? _targets;
     private Dictionary<string, int>? _anchors;
+    private Dictionary<string, (int PageIndex, int Order)>? _anchorOrder;
     private readonly PageLabelMap? _labels;
     private readonly int _pagesBefore;
 
@@ -123,6 +124,45 @@ internal sealed class PaginationPlan
         }
 
         return _anchors.TryGetValue(name, out pageIndex);
+    }
+
+    /// <summary>
+    /// The page index of the first placement that holds the anchor <paramref name="name"/>, and its
+    /// position among the anchor placements of the run, which follows the order the elements stand
+    /// in the document: a smaller order is earlier on the same page and on an earlier one. The
+    /// placeholder answers true with (0, 0) for every name; any other plan answers false for a name
+    /// nothing reported.
+    /// </summary>
+    internal bool TryGetAnchorOrder(string name, out int pageIndex, out int order)
+    {
+        if (_targets is null)
+        {
+            pageIndex = 0;
+            order = 0;
+            return true;
+        }
+
+        if (_anchorOrder is null)
+        {
+            _anchorOrder = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
+            var position = 0;
+            foreach (var p in Placements)
+            {
+                if (p.Anchor is { } anchor)
+                    _anchorOrder.TryAdd(anchor, (p.PageIndex, position));
+                position++;
+            }
+        }
+
+        if (_anchorOrder.TryGetValue(name, out var found))
+        {
+            (pageIndex, order) = found;
+            return true;
+        }
+
+        pageIndex = 0;
+        order = 0;
+        return false;
     }
 
     /// <summary>
