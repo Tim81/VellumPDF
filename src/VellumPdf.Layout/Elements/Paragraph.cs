@@ -348,6 +348,9 @@ public sealed class Paragraph
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, when another element in the document holds the
     /// same anchor, or when the element is never drawn.
+    /// Also raised, before any layout and in every document, when the name starts with
+    /// <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names
+    /// the element.
     /// </exception>
     public string? Anchor
     {

@@ -22,11 +22,10 @@ jobs:
     runs-on: ubuntu-24.04
     # A hung test (a real one, or a DoesNotHang-named guard whose own assertion turned out not to
     # bound it) would otherwise run to GitHub's 360-minute default and burn the runner quietly
-    # instead of failing loudly. Every test project runs once per target framework (net10.0 and
-    # net11.0). The first CI run on both (build job 29m0s, Test step 23m22s, 14,214 tests) put 60
-    # at about twice the job time, which leaves room for a slow runner without letting a hang run
-    # on for hours.
-    timeout-minutes: 60
+    # instead of failing loudly. 90 rests on the 23 runs measured in #801: the build job took up
+    # to 60.3 minutes, the Test step up to 49.7, and the poppler install up to 13.2. It is a
+    # stopgap while #801 cuts the job's time; set the limit again there, not here.
+    timeout-minutes: 90
     env:
       # Every pinned oracle version in one place, referenced by both the install steps and the
       # version-assert step below, so bumping one means editing one line rather than two.
