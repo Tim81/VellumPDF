@@ -194,6 +194,29 @@ public sealed class AnchoredBlockEdgeTests
     }
 
     /// <summary>
+    /// The refusal prints the written edge that is past the page on the other three sides too: a
+    /// right position one written step too far in has its left edge at -0.00001, a top position one
+    /// step too low has its bottom edge at 400.00001, and a bottom position one step too high has its
+    /// top edge at -0.00001.
+    /// </summary>
+    [Theory]
+    [InlineData(AnchorPosition.TopRight, true, "it spans x -0.00001 to 99.99999")]
+    [InlineData(AnchorPosition.TopLeft, false, "its top edge is at 376.00001 and its bottom edge at 400.00001")]
+    [InlineData(AnchorPosition.BottomLeft, false, "its top edge is at -0.00001 and its bottom edge at 23.99999")]
+    public void ARefusalPrintsTheOtherThreeEdgesAsWritten(AnchorPosition position, bool horizontal, string expected)
+    {
+        using var doc = Page();
+        doc.Add(new AnchoredBlock(100)
+        {
+            Position = position,
+            OffsetX = horizontal ? 200.00001 : 0,
+            OffsetY = horizontal ? 0 : 376.00001,
+        }.Add(new Paragraph("AA\nBB", Courier10)));
+
+        Assert.Contains(expected, Message(() => Save(doc)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A block whose elements fill the page height exactly is placed: a paragraph of 1 to 20 lines
     /// and then an image exactly as tall as the room under it, on a page 841.89 high, where the
     /// recomputed sum of the paragraph and the room is a step off 841.89 in some cases.
