@@ -985,12 +985,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`,
   `cdef`, `opct` and `creg`. Each row gives a requirement of the clause it cites, or says it is a
   definition or a reading, where it applies, and what failing it does, and each row has a test.
-  The class remarks also list what the rule does not follow. Tests 2 to 4 read the `colr` boxes of
-  the `jp2h` whose contents hold METH,
-  PREC, APPROX and at least one byte of METHDAT (15444-2 M.11.7.2: its length may not be 0), so a
-  `colr` box whose contents are 3 bytes or fewer is no longer counted. Tests 2, 3 and 4 already ran
-  whether or not the image dictionary has `/ColorSpace`; the parity tests now pin that for two
-  APPROX 0 boxes, METH 4 and CIEJab against veraPDF, which skips them when it does.
+  The class remarks also say which header boxes the rule reads and list what it does not follow.
+  Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold METH, PREC, APPROX and at
+  least one byte of METHDAT (15444-2 M.11.7.2: its length may not be 0), so a `colr` box whose
+  contents are 3 bytes or fewer is no longer counted. Tests 2, 3 and 4 already ran whether or not
+  the image dictionary has `/ColorSpace`; the parity tests now pin that for two APPROX 0 boxes, METH
+  4 and CIEJab against veraPDF, which skips them when it does.
   **This changes what preflight reports, not what any save writes. Findings disappear and also
   appear.** Over 359 generated variants, each run with and without `/ColorSpace` and through the
   image loader, 171 variants differ from main in at least one run. In the direct runs 125 lose a
