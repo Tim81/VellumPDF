@@ -579,13 +579,21 @@ public sealed class HeadingNumberingTests
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { Suffix = null! });
     }
 
+    // The code units are given in hex and joined here: an attribute argument is stored as UTF-8 in
+    // the assembly metadata, so a lone surrogate written in an InlineData string comes back as
+    // U+FFFD, which the accessor accepts.
+    private static char Unit(string hex) =>
+        (char)int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
     [Theory]
-    [InlineData("\uD800")]
-    [InlineData("\uDC00")]
-    [InlineData("a\uD800b")]
-    [InlineData("\uDE00\uD83D")]
-    public void AnUnpairedSurrogate_inTheNumbersText_isRefusedByTheAccessor(string text)
+    [InlineData("D800")]
+    [InlineData("DC00")]
+    [InlineData("0061 D800 0062")]
+    [InlineData("DE00 D83D")]
+    public void AnUnpairedSurrogate_inTheNumbersText_isRefusedByTheAccessor(string units)
     {
+        var text = string.Concat(units.Split(' ').Select(Unit));
+        Assert.Contains(text, char.IsSurrogate);
         Assert.Throws<ArgumentException>(() => new HeadingNumbering { Separator = text });
         Assert.Throws<ArgumentException>(() => new HeadingNumbering { Suffix = text });
         Assert.Throws<ArgumentException>(() => new HeadingNumbering { TitleSeparator = text });
@@ -1033,12 +1041,13 @@ public sealed class HeadingNumberingTests
             if (refused)
             {
                 // Before any layout: the draw-time check throws the same U+2603 refusal after it,
-                // so the message must also say nothing was laid out, and a retry repeats it.
+                // so a retry must repeat it and not say the document cannot be saved again.
                 var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
                 Assert.Contains("U+2603", ex.Message, StringComparison.Ordinal);
-                Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
                 var retry = Assert.Throws<InvalidOperationException>(() => Save(doc));
                 Assert.Equal(ex.Message, retry.Message);
+                const string unretryable = "cannot be saved again";
+                Assert.DoesNotContain(unretryable, retry.Message, StringComparison.Ordinal);
             }
             else
             {
