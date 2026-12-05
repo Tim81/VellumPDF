@@ -64,7 +64,17 @@ public sealed class DrawContext
     /// <exception cref="NullReferenceException">
     /// Raised from this getter when this context was constructed with a null document.
     /// </exception>
-    public bool Tagged => _document.Tagged;
+    public bool Tagged => !_untagged && _document.Tagged;
+
+    // True in the context an artifact-mode AnchoredBlock draws its elements through. The document
+    // may be tagged while this stays false: every built-in renderer decides its marked content and
+    // structure elements from Tagged, so an element drawn through it writes neither, and the
+    // artifact the block opens holds no marked content of its own.
+    private bool _untagged;
+
+    /// <summary>The same page, canvas and document, read as untagged by the built-in renderers.</summary>
+    internal DrawContext WithoutTagging() =>
+        new(Canvas, PageBounds, RendererContext, _document, _page) { Diagnostics = Diagnostics, _untagged = true };
 
     /// <summary>The document a font handle must belong to, or null for a context built without
     /// one.</summary>

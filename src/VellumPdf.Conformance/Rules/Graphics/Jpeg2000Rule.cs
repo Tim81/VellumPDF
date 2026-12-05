@@ -11,9 +11,249 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// </summary>
 /// <remarks>
 /// <para>
+/// <strong>Colour channels.</strong> Tests 1 and 5 speak of colour channels, not of every
+/// component the codestream carries. A channel is a colour channel when the channel definition
+/// (<c>cdef</c>) gives it a description of type 0 (ISO/IEC 15444-1 Table I.16, "colour image
+/// data"; read on NEN Connect, paraphrased here), and every channel is one when no definition
+/// applies. A channel with a description of type 0 and another of an opacity type counts once, as
+/// colour. Type 65535 ("not specified") is not colour. A description whose channel index names no
+/// channel describes nothing and is ignored. An Opacity (<c>opct</c>) box of type 0 or 1 makes the
+/// last channel opacity and the others colour, and one of type 2 (a chroma key) leaves every
+/// channel colour (ISO/IEC 15444-2 M.11.7.6). Channels are numbered as M.5.1.2 numbers them: by
+/// component or, with a palette (<c>pclr</c>) and a component mapping (<c>cmap</c>) box, by the
+/// entries of the mapping box, a palette channel having the depth of its palette column.
+/// </para>
+/// <para>
+/// <strong>The table of boxes.</strong> It covers seven boxes, the ones whose contents decide
+/// which channels the rule counts and how deep they are: <c>ihdr</c>, <c>bpcc</c>, <c>pclr</c>,
+/// <c>cmap</c>, <c>cdef</c>, <c>opct</c> and <c>creg</c>. Each row gives a requirement of the
+/// clause it cites, or says it is a definition or a reading, where it applies, and what
+/// failing it does. In it jp2h is the JP2 Header box, jpch a Codestream Header box and jplh a
+/// Compositing Layer Header box.
+/// ISO/IEC 15444-1 I.5.3.1 to I.5.3.2 and I.5.3.4 to I.5.3.6 were read on NEN Connect and are
+/// a paraphrase; ISO/IEC 15444-2 M.11.5.1, M.11.5.2, M.11.6, M.11.7 and M.11.7.5 to M.11.7.7
+/// are held. The colour specification box (<c>colr</c>) is described after the table.
+/// </para>
+/// <list type="bullet">
+/// <item><description><strong>ihdr (ISO/IEC 15444-1 I.5.3.1)</strong></description></item>
+/// <item><description><c>I1</c>: <c>ihdr</c> is the first box of its header (I.5.3.1).
+/// Applies to <c>jp2h</c>; not asked of a <c>jpch</c>, whose contents open with a label box
+/// (Figure M.13). Effect: the rule does not read the <c>ihdr</c>, so it has no component
+/// count and tests 1 and 5 report nothing.</description></item>
+/// <item><description><c>I2</c>: the box is 22 bytes, so its contents are 14 (I.5.3.1).
+/// Applies to <c>jp2h</c> and to <c>jpch</c> (M.11.5.1: format and structure identical).
+/// Effect: as I1.</description></item>
+/// <item><description><c>I3</c>: NC is 1 to 16384 (I.5.3.1, Table I.5). Applies as I2.
+/// Effect: as I1.</description></item>
+/// <item><description><c>I4</c>: BPC is 255 or has a depth of 1 to 38 in its low 7 bits, the
+/// top bit being the sign; other values are reserved (Table I.6, Table M.20). Applies as I2.
+/// Effect: none. A depth outside 1 to 38 is what test 5 reports, and refusing the box would
+/// hide it.</description></item>
+/// <item><description><c>I5</c>: when BPC is 255 a <c>bpcc</c> box is present (I.5.3.1), in
+/// the header that holds the <c>ihdr</c> (M.11.5.1). Applies as I2. Effect: the component depths
+/// are unknown. Test 1 still counts the colour channels. Test 5 reports nothing for a file
+/// that takes any channel straight from a component, and still tests a file whose channels
+/// all come from palette columns.</description></item>
+/// <item><description><c>I6</c>: NC equals Csiz and BPC equals the Ssiz depths of the first
+/// codestream; an <c>ihdr</c> that contradicts it is not conforming (I.5.3.1). In a JPX file
+/// BPC is the depth after any inverse multiple component or non-linearity transformation
+/// (M.11.5.1), so it equals the Ssiz depth only when the codestream uses neither. Applies as
+/// I2. Effect: none. The rule does not read the SIZ marker of the codestream, so the box is read
+/// as written.</description></item>
+/// <item><description><c>I7</c>: C is 7 (I.5.3.1). Applies to the <c>jp2h</c> of a JP2 file.
+/// For a JPX file Table M.19 of M.11.5.1 lists 0 to 9 and Table M.21 of the same clause gives
+/// 7, so the held text contradicts itself and no row rests on either. Effect: none. C names
+/// the compression, which gives no channel and no depth.</description></item>
+/// <item><description><c>I8</c>: UnkC is 0 or 1 and IPR is 0 or 1 (I.5.3.1). Applies as I2.
+/// Effect: none. Neither changes a channel or a depth.</description></item>
+/// <item><description><c>I9</c>: HEIGHT and WIDTH are 1 to 4294967295 and equal Ysiz - YOsiz and
+/// Xsiz - XOsiz of the codestream (I.5.3.1, Table I.5). Applies as I2. Effect: none. The rule
+/// reads no image size.</description></item>
+/// <item><description><strong>bpcc (I.5.3.2, M.11.5.2)</strong></description></item>
+/// <item><description><c>B1</c>: the box follows <c>ihdr</c> (I.5.3.2). Applies as I2; in a
+/// <c>jp2h</c> I1 already puts <c>ihdr</c> first, and M.11.6 gives a <c>jpch</c> no order.
+/// Effect: none. The rule finds the box by its type.</description></item>
+/// <item><description><c>B2</c>: at most one <c>bpcc</c> (I.5.3.2). Applies to <c>jp2h</c> only;
+/// M.11.5.2 gives a <c>jpch</c> the structure of the box and no count (Scope and limits says
+/// which box of a <c>jpch</c> is read). Effect: when BPC is 255 the component depths are
+/// unknown, as I5. With another BPC the box is not read (B3) and nothing
+/// changes.</description></item>
+/// <item><description><c>B3</c>: the box is absent when all components have one depth and sign,
+/// that is when BPC is not 255 (I.5.3.2). Applies as I2. Effect: none. With a BPC other than 255
+/// the depths are the BPC field's and the box is not read.</description></item>
+/// <item><description><c>B4</c>: the contents are one byte for each of the NC components, so the
+/// box is 8 + NC bytes long (I.5.3.2). Applies as I2. Effect: as B2, whether the box is
+/// shorter or longer than NC bytes.</description></item>
+/// <item><description><c>B5</c>: each entry equals the Ssiz of its component in the first
+/// codestream (I.5.3.2). Applies as I2. Effect: none, as I6.</description></item>
+/// <item><description><c>B6</c>: when the codestream is not JPEG 2000, or uses neither the
+/// multiple component nor the non-linearity extension, each entry matches the codestream's own
+/// bits per component; otherwise it is the depth after the inverse transformation (M.11.5.2).
+/// Applies as I2. Effect: none, as I6.</description></item>
+/// <item><description><c>B7</c>: each entry has a depth of 1 to 38 in its low 7 bits, the top bit
+/// being the sign; other values are reserved (I.5.3.2, Table I.8; Table M.20 for the BPC field
+/// of <c>ihdr</c>). Applies as I2. Effect: none, as I4: a depth outside 1 to 38 is what test 5
+/// reports.</description></item>
+/// <item><description><strong>pclr (I.5.3.4)</strong></description></item>
+/// <item><description><c>P1</c>: at most one <c>pclr</c> (I.5.3.4). Applies to <c>jp2h</c>
+/// only; M.11.6 gives a <c>jpch</c> the structure of the box and no count (Scope and limits says
+/// which box of a <c>jpch</c> is read). Effect: the channels are not numbered, so test 1 and the
+/// uniformity half of test 5 report nothing and the range half of test 5 tests the component
+/// depths only.</description></item>
+/// <item><description><c>P2</c>: <c>pclr</c> is present exactly when <c>cmap</c> is
+/// (I.5.3.4). Applies to <c>jp2h</c>. For a <c>jpch</c> the rule asks it of the pair it
+/// reads, the <c>jpch</c> boxes replacing the <c>jp2h</c> ones one by one (M.5.2.1): a
+/// reading, since M.11.6 gives only structure. Effect: as P1.</description></item>
+/// <item><description><c>P3</c>: the contents hold NE and NPC, and NE is 1 to 1024 (I.5.3.4,
+/// Table I.12). Applies to <c>jp2h</c> and to <c>jpch</c> (M.11.6: the structure is that of
+/// I.5.3.4). Effect: as P1.</description></item>
+/// <item><description><c>P4</c>: NPC is 1 to 255 and the contents hold one B byte for each
+/// column (I.5.3.4). Applies as P3. Effect: as P1.</description></item>
+/// <item><description><c>P5</c>: the contents are 3 + NPC + NE × the sum of the columns'
+/// depths each rounded up to whole bytes, that is NPC × NE values (I.5.3.4, Figure I.11).
+/// Applies as P3. Effect: as P1.</description></item>
+/// <item><description><c>P6</c>: each B has a depth of 1 to 38 in its low 7 bits, the top bit
+/// being the sign; other values are reserved (Table I.13). Applies as P3. Effect: none, as
+/// I4: a column depth outside 1 to 38 is a depth test 5 reports.</description></item>
+/// <item><description><strong>cmap (I.5.3.5)</strong></description></item>
+/// <item><description><c>C1</c>: at most one <c>cmap</c> (I.5.3.5). Applies to <c>jp2h</c>
+/// only, as P1. Effect: as P1.</description></item>
+/// <item><description><c>C2</c>: the contents are a whole number of 4-byte entries (I.5.3.5,
+/// Figure I.12). Applies to <c>jp2h</c> and to <c>jpch</c> (M.11.6). Effect: as
+/// P1.</description></item>
+/// <item><description><c>C3</c>: every MTYP is 0 or 1; 2 to 255 are reserved (I.5.3.5).
+/// Applies as C2. Effect: as P1.</description></item>
+/// <item><description><c>C4</c>: PCOL is 0 when MTYP is 0 (I.5.3.5). Applies as C2. Effect:
+/// as P1.</description></item>
+/// <item><description><c>C5</c>: (a definition, not a shall) CMP is the index of the
+/// component, so it is below NC (I.5.3.5). Applies as C2. Effect: as P1,
+/// because a channel built from a component that does not exist has no depth to
+/// take.</description></item>
+/// <item><description><c>C6</c>: (a definition, not a shall) when MTYP is 1, PCOL is the
+/// index of the palette column, so it is below NPC (I.5.3.5). Applies as C2. Effect:
+/// as C5.</description></item>
+/// <item><description><strong>cdef (I.5.3.6)</strong></description></item>
+/// <item><description><c>D1</c>: at most one <c>cdef</c> (I.5.3.6). Applies to <c>jp2h</c>
+/// only; M.11.7 and M.11.7.5 give a layer header's box the structure and the binary format
+/// and no count (Scope and limits says which box of a <c>jplh</c> is read). Effect: the colour
+/// channels are unknown, so test 1 and the uniformity half of test 5 report nothing; the range
+/// half of test 5 does not depend on them. The row is asked only when the channels are
+/// numbered.</description></item>
+/// <item><description><c>D2</c>: N is 1 to 65535 and the contents are 2 + 6 × N bytes
+/// (I.5.3.6, Figure I.13, Table I.19). Applies to <c>jp2h</c> and to <c>jplh</c> (M.11.7,
+/// M.11.7.5). Effect: as D1.</description></item>
+/// <item><description><c>D3</c>: no description has a reserved type; Typ is 0, 1, 2 or 65535
+/// (Table I.16). A description naming a channel the file does not have describes nothing and
+/// is not asked. Applies to <c>jp2h</c> and <c>jplh</c>. Effect: as D1.</description></item>
+/// <item><description><c>D4</c>: no two channels have the same (type, association) pair,
+/// except 65535 / 65535 (I.5.3.6); one channel may carry a pair twice. Applies as D3. Effect:
+/// as D1.</description></item>
+/// <item><description><c>D5</c>: a colour (association 1 to 65534) has at most one opacity
+/// channel or one premultiplied-opacity channel, not both (I.5.3.6); one channel described
+/// with both types for one colour counts as both. Applies as D3. Effect: as
+/// D1.</description></item>
+/// <item><description><c>D6</c>: a channel described as opacity (type 1) comes from an
+/// unsigned component (Table I.16). Premultiplied opacity (type 2) is defined as type 1 with
+/// the opacity multiplied into the colour channels, so the rule asks the same of it; that is a
+/// reading, since the sentence stands in the type 1 row. For a palette channel the rule asks
+/// the sign of the palette column, reading "the related palette component mapped to this
+/// channel" in the type 1 row as speaking of the column; the index component's sign is not
+/// asked. Not asked when the sign is unknown. Applies as D3. Effect: as
+/// D1.</description></item>
+/// <item><description><c>D7</c>: (a reading of "complete list" in I.5.3.6) every channel has
+/// at least one description. Applies to <c>jp2h</c> and <c>jplh</c>. Effect: as
+/// D1.</description></item>
+/// <item><description><c>D8</c>: there is one channel definition for every colour the colour
+/// specification requires (I.5.3.6). Applies to <c>jp2h</c> and <c>jplh</c>. Effect: none. A
+/// box that lacks one still says which channels are colour, so test 1 counts that box's
+/// colour channels, and an RGB file whose box marks two colour channels is
+/// reported.</description></item>
+/// <item><description><c>D9</c>: <c>cdef</c> does not exist when the codestream holds only
+/// colour channels in colour order (I.5.3.6). Applies to <c>jp2h</c>. Effect: none. A box
+/// that lists those channels marks every channel colour, which is what no box
+/// means.</description></item>
+/// <item><description><c>D10</c>: with a multiple component transformation in the codestream
+/// the image is RGB, with R, G and B as channels 0, 1 and 2 (I.5.3.6). Applies to
+/// <c>jp2h</c>. Effect: none. It relates the box to the codestream's COD marker, which the
+/// rule does not read, so the box is read as written.</description></item>
+/// <item><description><strong>opct (ISO/IEC 15444-2 M.11.7.6, held)</strong></description></item>
+/// <item><description><c>O1</c>: a layer header holds zero or one <c>opct</c>. Applies to
+/// <c>jplh</c>, the only place the box is found. Effect: as D1.</description></item>
+/// <item><description><c>O2</c>: a layer header with an <c>opct</c> has no <c>cdef</c>.
+/// Applies to <c>jplh</c>. Effect: as D1.</description></item>
+/// <item><description><c>O3</c>: Otyp is 0, 1 or 2; other values are reserved (Table M.33).
+/// Applies to <c>jplh</c>. Effect: as D1.</description></item>
+/// <item><description><c>O4</c>: for Otyp 0 and 1 the contents are the Otyp byte alone (Table
+/// M.33). The row for value 1 says "Otyp is 0" where it means 1, and Table M.34 states the
+/// NCH condition the wrong way round; the rule reads both as the row for value 0 and Figure
+/// M.22 do. Applies to <c>jplh</c>. Effect: as D1.</description></item>
+/// <item><description><c>O5</c>: for Otyp 2 the contents hold NCH, and NCH is the number of
+/// channels of the layer (Table M.33). Applies to <c>jplh</c>. Effect: as D1.</description></item>
+/// <item><description><c>O6</c>: for Otyp 2 the contents are 2 + the sum of the channels'
+/// depths each rounded up to whole bytes (Table M.33, Figure M.22; Table M.34 has no PR
+/// field). Not asked when a channel depth is unknown. Applies to <c>jplh</c>. Effect:
+/// as D1.</description></item>
+/// <item><description><strong>creg (M.11.7.7, held)</strong></description></item>
+/// <item><description><c>G1</c>: a layer header holds zero or one <c>creg</c>. Applies to
+/// <c>jplh</c>, the only place the box is found. Effect: the channels are not numbered, as
+/// P1, and no <c>jpch</c> is read (Scope and limits), so the range half of test 5 tests the
+/// <c>jp2h</c> component depths alone.</description></item>
+/// <item><description><c>G2</c>: the contents are 4 + 6 × n bytes with n at least 1 (Table
+/// M.35, Figure M.23, which opens with CDN0). Applies to <c>jplh</c>. Effect: as
+/// G1.</description></item>
+/// </list>
+/// <para>
+/// <strong>The colour specification box.</strong> Tests 2 to 4 read the <c>colr</c> boxes of
+/// the <c>jp2h</c> and no others, and the table has no row for the box. A box is read when its
+/// contents hold METH, PREC and APPROX, one byte each, and at least one byte of METHDAT:
+/// ISO/IEC 15444-2 M.11.7.2 says the length of METHDAT may not be 0, so a box whose contents are
+/// 3 bytes or fewer is not counted by any of the three tests. Tests 2 and 3 take APPROX and METH
+/// from those bytes and ask nothing else of their values (a reserved METH is what test 3
+/// reports). Test 4 takes the enumerated colour space from the 4 bytes after APPROX of a box
+/// whose METH is 1 and that holds all four: for METH 1 EnumCS opens METHDAT (I.5.3.3; Figure M.17
+/// and Table M.26 of M.11.7.3.1), and the EP field after it (M.11.7.3.1, M.11.7.4) is not read.
+/// PREC and the profile or vendor data are not read.
+/// </para>
+/// <para>
+/// <strong>Scope and limits.</strong>
+/// </para>
+/// <list type="bullet">
+/// <item><description>The rule reads the first compositing layer header
+/// (M.9.2.2).</description></item>
+/// <item><description>The rule reads the <c>jp2h</c>. It reads the codestream header
+/// (<c>jpch</c>) of the layer's codestream, and takes a <c>cdef</c> or <c>opct</c> from the layer
+/// header, only when the layer header has no <c>creg</c> or its one <c>creg</c> passes G1 and G2
+/// and has exactly one entry: the layer is then made of one codestream (M.11.7.7), the
+/// <c>jpch</c> is numbered as M.11.6 numbers them, and it overrides the <c>jp2h</c> boxes
+/// <c>ihdr</c>, <c>pclr</c> and <c>cmap</c> one by one (M.5.2.1). The layer header's <c>cdef</c>
+/// or <c>opct</c> overrides the <c>jp2h</c> definition (M.11.7). A <c>bpcc</c> goes with the
+/// <c>ihdr</c> it explains (M.11.5.1), so a <c>jpch</c> <c>bpcc</c> is read only beside a
+/// <c>jpch</c> <c>ihdr</c>.</description></item>
+/// <item><description>Of the seven box types in the table, the rule takes each only from the
+/// headers the standard places it in: <c>ihdr</c>, <c>bpcc</c>, <c>pclr</c>, <c>cmap</c> and
+/// <c>cdef</c> from the <c>jp2h</c>; <c>ihdr</c>, <c>bpcc</c>, <c>pclr</c> and <c>cmap</c> from a
+/// <c>jpch</c> (Figure M.13); <c>cdef</c>, <c>opct</c> and <c>creg</c> from a <c>jplh</c>
+/// (Figure M.14, M.11.7.6, M.11.7.7). A box of one of those types in another header is not read.
+/// Of a type it takes from a header, the rule uses the first box, unless a row counts that type
+/// there. Rows B2, P1, C1 and D1 count in a <c>jp2h</c> only,
+/// because no sentence read of M.11.5.2, M.11.6, M.11.7 or M.11.7.5 gives that count outside
+/// it.</description></item>
+/// <item><description>M.11.7.5 frees the colour and type of channels in a JPX file that a JP2
+/// reader cannot read and in a codestream such a reader will not read; the rule follows neither
+/// half, since it does not read the File Type box and does not decide which codestream a JP2
+/// reader reads, and it asks rows D3 to D6 whatever that box lists (as D1 says, only when the
+/// channels are numbered).</description></item>
+/// <item><description>A JPX baseline file has none of these overrides (M.9.2.7); the rule reads
+/// them as a reader of a file outside that profile does.</description></item>
+/// <item><description>A layer built from several codestreams takes its channels from each in
+/// turn (M.5.1.2); the rule does not number those channels, as G1.</description></item>
+/// <item><description>A cross-reference box in a header (M.5.2.2) and a colour group box
+/// (<c>cgrp</c>, M.11.7.1) in a layer header are not followed.</description></item>
+/// </list>
+/// <para>
 /// <strong>§6.2.8.3-1 (colour channels):</strong>
-/// The number of colour channels in the JPEG2000 data shall be 1, 3, or 4.
-/// NC is read from the <c>ihdr</c> box (JP2 box file) or Csiz from the SIZ marker (raw codestream).
+/// The number of colour channels in the JPEG2000 data shall be 1, 3, or 4. A JP2 file counts them
+/// as above; a raw codestream has no <c>cdef</c> box, so Csiz from the SIZ marker is the count.
 /// </para>
 /// <para>
 /// <strong>§6.2.8.3-2 (APPROX field):</strong>
@@ -33,20 +273,41 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// </para>
 /// <para>
 /// <strong>§6.2.8.3-5 (bit depth):</strong>
-/// The bit depth of the JPEG2000 data shall have a value in the range 1 to 38. All colour channels
-/// shall have the same bit depth. If the <c>ihdr</c> BPC field is 0xFF, the per-component bit depths
-/// are read from the <c>bpcc</c> box; for a raw codestream they come from the Ssiz fields in SIZ.
+/// The bit depth of the JPEG2000 data shall have a value in the range 1 to 38, and all colour
+/// channels shall have the same bit depth. The uniformity requirement is checked on the colour
+/// channels only, so an opacity channel of another depth is not a finding. The sign bit is not
+/// part of the depth (ISO/IEC 15444-1 Table A.11 keeps the two apart). If the <c>ihdr</c> BPC
+/// field is 0xFF, the per-component bit depths are read from the <c>bpcc</c> box; for a raw
+/// codestream they come from the Ssiz fields in SIZ.
 /// </para>
 /// <para>
-/// <strong>Scope:</strong> JPXDecode image XObjects that page content draws via <c>Do</c>
-/// (matching <see cref="ForbiddenXObjectRule"/>). An XObject present in resources but never drawn
-/// is not checked, which matches veraPDF's content-usage scoping. One drawn inside a form XObject
-/// is not checked either, and veraPDF 1.30.2 and 1.30.4 do refuse a violating one there (#418).
+/// <strong>Independent of the image dictionary:</strong> tests 2, 3 and 4 inspect the
+/// <c>colr</c> boxes whether or not the image dictionary has a <c>ColorSpace</c> entry. The
+/// clause conditions none of them on it (read on NEN Connect, paraphrased). The dictionary's
+/// <c>ColorSpace</c> determines how a reader interprets the samples and the JPX data's own
+/// specifications are then ignored (ISO 32000-2 7.4.9), but a conforming file still has to carry a
+/// well-formed set of specifications.
 /// </para>
 /// <para>
-/// <strong>Defensive operation:</strong> any parse failure, truncation, or unexpected structure in
-/// the JP2 data silently stops the scan and produces no finding. Malformed input never triggers a
-/// spurious violation.
+/// <strong>Where veraPDF differs (1.30.2 and 1.30.4):</strong> its tests 1 and 5 count and compare
+/// every channel, with or without a <c>cdef</c> box, so a grey plus opacity file, or an RGB file
+/// whose opacity channel has another depth, fails there and passes here. Two colour channels
+/// and an opacity channel fail test 1 here and pass there. Its tests 2, 3 and 4 do
+/// not inspect the <c>colr</c> boxes when the image dictionary has a <c>ColorSpace</c> entry, so
+/// the same file fails here and passes there. The parity tests name each case.
+/// </para>
+/// <para>
+/// <strong>Scope of the images:</strong> JPXDecode image XObjects that page content draws via
+/// <c>Do</c> (matching <see cref="ForbiddenXObjectRule"/>). An XObject present in resources but
+/// never drawn is not checked, which matches veraPDF's content-usage scoping. One drawn inside a
+/// form XObject is not checked either, and veraPDF 1.30.2 and 1.30.4 do refuse a violating one
+/// there (#418).
+/// </para>
+/// <para>
+/// <strong>Defensive operation:</strong> a truncated box header ends the walk of its header,
+/// and an exception anywhere in the rule is caught and ends the scan; what was not read
+/// produces no finding. A row that fails never stops tests 2 to 4. Findings are a report:
+/// this rule refuses nothing.
 /// </para>
 /// <para>
 /// <strong>Coverage:</strong> both JP2 box files (signature 00 00 00 0C 6A 50 20 20…) and raw
@@ -54,12 +315,10 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// do not apply (no <c>colr</c> boxes exist); -1 and -5 are fully checked via the SIZ marker.
 /// </para>
 /// <para>
-/// Cites ISO 19005-2:2011 §6.2.8.3 and ISO 15444-1 §A.5.1 / §I.5.3. Its behaviour was checked
-/// against veraPDF's PDF/A-2 profile, and ISO 19005-2 was not held when it was written. The
-/// 2026-11-21 audit against the clause text (#418) found the five checks agree with the clause and
-/// the scope narrower: only <c>JPXDecode</c> images that page content draws with <c>Do</c> are
-/// examined. Cross-validated against veraPDF 1.30.2: a conformant JP2 (NC=3, METH=1, EnumCS=16,
-/// uniform BPC=8, single colr with APPROX=0) passes all five rules with zero findings.
+/// Cites ISO 19005-2:2011 §6.2.8.3, ISO/IEC 15444-1 §I.5.3.1 to I.5.3.6 and Table A.11,
+/// ISO/IEC 15444-2:2004 §M.5, M.9.2 and M.11, and ISO 32000-2 7.4.9. ISO 19005-2
+/// and ISO/IEC 15444-1 are not held in the repository; they were read on NEN Connect and the
+/// readings above are paraphrases.
 /// </para>
 /// </remarks>
 internal sealed class Jpeg2000Rule : IConformanceRule
@@ -81,6 +340,30 @@ internal sealed class Jpeg2000Rule : IConformanceRule
     private const uint BoxTypeIhdr = 0x69686472u; // "ihdr"
     private const uint BoxTypeBpcc = 0x62706363u; // "bpcc"
     private const uint BoxTypeColr = 0x636F6C72u; // "colr"
+    private const uint BoxTypeCdef = 0x63646566u; // "cdef"
+    private const uint BoxTypePclr = 0x70636C72u; // "pclr"
+    private const uint BoxTypeCmap = 0x636D6170u; // "cmap"
+    private const uint BoxTypeJpch = 0x6A706368u; // "jpch"
+    private const uint BoxTypeJplh = 0x6A706C68u; // "jplh"
+    private const uint BoxTypeOpct = 0x6F706374u; // "opct"
+    private const uint BoxTypeCreg = 0x63726567u; // "creg"
+
+    // ihdr contents (ISO/IEC 15444-1 Table I.5): HEIGHT(4) WIDTH(4) NC(2) BPC(1) C(1) UnkC(1)
+    // IPR(1).
+    private const int IhdrSize = 14;
+    private const int MaxComponents = 16384;
+
+    // A cdef entry is Cn(2) Typ(2) Asoc(2); the box opens with a 2-byte entry count N.
+    private const int CdefEntrySize = 6;
+    private const ushort CdefTypeColour = 0;
+    private const ushort CdefTypeOpacity = 1;
+    private const ushort CdefTypePremultiplied = 2;
+    private const ushort CdefTypeUnspecified = 65535;
+
+    // A creg box is XS(2) YS(2), then CDN(2) XR(1) YR(1) XO(1) YO(1) for each codestream
+    // (Table M.35).
+    private const int CregHeaderSize = 4;
+    private const int CregEntrySize = 6;
 
     // JPEG2000 SOC marker (start of codestream) and SIZ marker.
     private const ushort MarkerSOC = 0xFF4F;
@@ -283,104 +566,157 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         // Clauses -2, -3, -4 do not apply to raw codestreams (no colr boxes).
     }
 
+
     // ── JP2 box file path ──────────────────────────────────────────────────────────────────────────
 
     private void CheckJp2BoxFile(PreflightContext context, ReadOnlySpan<byte> data)
     {
-        // Walk top-level boxes to find jp2h.
+        // Walk the top-level boxes for the first jp2h and the first jplh (the compositing layer a
+        // reader renders, ISO/IEC 15444-2 M.9.2.2).
+        var jp2hSlot = new BoxSlot();
+        var jplhSlot = new BoxSlot();
         var pos = 0;
         while (pos < data.Length)
         {
             if (!ReadBoxHeader(data, pos, out var boxType, out var payloadOffset, out var boxEnd))
-                return;
-
-            if (boxType == BoxTypeJp2h)
-            {
-                // Found the jp2h superbox — parse its children.
-                CheckJp2hBox(context, data[payloadOffset..boxEnd]);
-                return;
-            }
-
-            if (boxEnd <= pos)
-                return; // safety: prevent infinite loop
-            pos = boxEnd;
-        }
-        // No jp2h found → silent skip (defensive).
-    }
-
-    private void CheckJp2hBox(PreflightContext context, ReadOnlySpan<byte> jp2hPayload)
-    {
-        int nc = 0;
-        var bpcRaw = (byte)0;
-        var bpcBoxBytes = ReadOnlySpan<byte>.Empty;
-        var colrBoxes = new List<ColrBox>();
-
-        // Parse child boxes of jp2h.
-        var pos = 0;
-        while (pos < jp2hPayload.Length)
-        {
-            if (!ReadBoxHeader(jp2hPayload, pos, out var boxType, out var payloadOffset, out var boxEnd))
                 break;
 
-            var payload = jp2hPayload[payloadOffset..boxEnd];
+            if (boxType == BoxTypeJp2h)
+                jp2hSlot.Add(payloadOffset, boxEnd);
+            else if (boxType == BoxTypeJplh)
+                jplhSlot.Add(payloadOffset, boxEnd);
 
-            if (boxType == BoxTypeIhdr)
+            if (boxEnd <= pos)
+                break; // safety: prevent infinite loop
+            pos = boxEnd;
+        }
+
+        // No jp2h found → silent skip (defensive).
+        if (jp2hSlot.Count == 0)
+            return;
+
+        var jp2h = ReadHeader(data, jp2hSlot.Start, jp2hSlot.End);
+        var layer = jplhSlot.Count == 0 ? null : ReadHeader(data, jplhSlot.Start, jplhSlot.End);
+
+        // The codestream the layer takes its channels from. Without a creg box the layer is one
+        // codestream, the first (M.11.7.7, M.9.2.2); a creg box of exactly one entry names that
+        // codestream. Anything else (rows G1 and G2 failing, or several codestreams) leaves the
+        // channels unnumbered.
+        var numberable = true;
+        var codestream = 0;
+        if (layer is { Creg.Count: > 0 })
+        {
+            var registration = layer.Creg.Slice(data);
+            if (layer.Creg.Count > 1) // G1
+                numberable = false;
+            else if (registration.Length < CregHeaderSize + CregEntrySize
+                || (registration.Length - CregHeaderSize) % CregEntrySize != 0) // G2
+                numberable = false;
+            else if ((registration.Length - CregHeaderSize) / CregEntrySize != 1)
+                numberable = false;
+            else
+                codestream = ReadUInt16(registration, CregHeaderSize);
+        }
+
+        // That codestream's own header, when the file has one: it overrides the jp2h boxes one by
+        // one (M.11.6, M.5.2.1).
+        var header = numberable ? ReadCodestreamHeader(data, codestream) : null;
+
+        // A bpcc box goes with the ihdr it explains (M.11.5.1: the superbox that holds the ihdr
+        // holds it), so the rule takes it from the header of the ihdr it reads. A jpch bpcc next
+        // to no jpch ihdr is not read.
+        var ihdrFromJp2h = header is not { Ihdr.Count: > 0 };
+        var ihdr = ihdrFromJp2h ? jp2h.Ihdr : header!.Ihdr;
+        var bpcc = ihdrFromJp2h ? jp2h.Bpcc : header!.Bpcc;
+        var bpccFromJp2h = ihdrFromJp2h;
+        var pclrFromJp2h = header is not { Pclr.Count: > 0 };
+        var cmapFromJp2h = header is not { Cmap.Count: > 0 };
+        var pclr = pclrFromJp2h ? jp2h.Pclr : header!.Pclr;
+        var cmap = cmapFromJp2h ? jp2h.Cmap : header!.Cmap;
+
+        // The components: their number and depths, from ihdr and, when BPC is 0xFF, bpcc. Rows
+        // I1 to I3 gate ihdr and rows B2 and B4 gate bpcc; with BPC 0xFF the depths stay null
+        // without a bpcc that passes them.
+        var nc = 0;
+        var bpcRaw = (byte)0;
+        if (ihdr.Count > 0 && (!ihdrFromJp2h || jp2h.FirstChildType == BoxTypeIhdr)) // I1
+        {
+            var payload = ihdr.Slice(data);
+            if (payload.Length == IhdrSize) // I2
             {
-                // ihdr payload: Height(4) Width(4) NC(2) BPC(1) C(1) UnkC(1) IPR(1) = 14 bytes
-                if (payload.Length >= 14)
+                var declared = ReadUInt16(payload, 8);
+                if (declared is >= 1 and <= MaxComponents) // I3
                 {
-                    nc = ReadUInt16(payload, 8);
+                    nc = declared;
                     bpcRaw = payload[10];
                 }
             }
-            else if (boxType == BoxTypeBpcc)
-            {
-                // bpcc payload: one byte per component (bit-depth-1 | sign-bit).
-                bpcBoxBytes = payload;
-            }
-            else if (boxType == BoxTypeColr)
-            {
-                // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) | ICC...]
-                if (payload.Length >= 3)
-                {
-                    var meth = payload[0];
-                    var approx = payload[2];
-                    uint? enumCs = null;
-                    if (meth == 1 && payload.Length >= 7)
-                        enumCs = ReadUInt32(payload, 3);
-                    colrBoxes.Add(new ColrBox(meth, approx, enumCs));
-                }
-            }
-
-            if (boxEnd <= pos)
-                break;
-            pos = boxEnd;
         }
 
-        // §6.2.8.3-1: NC must be 1, 3, or 4.
-        if (nc is not (1 or 3 or 4) && nc != 0)
+        int[]? componentDepths = null;
+        bool[]? componentSigned = null;
+        if (nc > 0)
+        {
+            // B2 counts the boxes of a jp2h only, as rows P1 and C1 do.
+            var bpccBytes = bpcc.Count == 0 || (bpccFromJp2h && bpcc.Count > 1)
+                ? ReadOnlySpan<byte>.Empty
+                : bpcc.Slice(data);
+            if (bpcRaw != 0xFF)
+            {
+                componentDepths = new int[nc];
+                componentSigned = new bool[nc];
+                Array.Fill(componentDepths, (bpcRaw & 0x7F) + 1);
+                Array.Fill(componentSigned, (bpcRaw & 0x80) != 0);
+            }
+            else if (bpccBytes.Length == nc) // B4
+            {
+                componentDepths = new int[nc];
+                componentSigned = new bool[nc];
+                for (var i = 0; i < nc; i++)
+                {
+                    componentDepths[i] = (bpccBytes[i] & 0x7F) + 1;
+                    componentSigned[i] = (bpccBytes[i] & 0x80) != 0;
+                }
+            }
+        }
+
+        // The channels, numbered as ISO/IEC 15444-2 M.5.1.2 numbers them, and the colour channels
+        // among them. Either is null when a row fails, which leaves the tests that need it (-1 and
+        // the uniformity half of -5) with nothing to report.
+        ChannelSet? channels = null;
+        int[]? colourChannels = null;
+        if (nc > 0 && numberable)
+        {
+            channels = ResolveChannels(
+                nc, componentDepths, componentSigned, pclr, cmap, pclrFromJp2h, cmapFromJp2h, data);
+            if (channels is not null)
+                colourChannels = ResolveColourChannels(channels, jp2h.Cdef, layer, data);
+        }
+
+        // §6.2.8.3-1: the number of colour channels must be 1, 3, or 4.
+        if (colourChannels is not null && colourChannels.Length is not (1 or 3 or 4))
         {
             context.Report(RuleId1, ClauseRef, PreflightSeverity.Error,
-                $"The JPEG2000 data has {nc} colour channel(s); the number shall be 1, 3, or 4.");
+                $"The JPEG2000 data has {colourChannels.Length} colour channel(s); the number shall be 1, 3, or 4.");
         }
 
         // §6.2.8.3-2: if more than one colr box, exactly one shall have APPROX==1.
-        if (colrBoxes.Count > 1)
+        if (jp2h.Colr.Count > 1)
         {
             var approxOneCount = 0;
-            foreach (var colr in colrBoxes)
+            foreach (var colr in jp2h.Colr)
                 if (colr.Approx == 1)
                     approxOneCount++;
             if (approxOneCount != 1)
             {
                 context.Report(RuleId2, ClauseRef, PreflightSeverity.Error,
-                    $"The JPEG2000 data has {colrBoxes.Count} colour space specifications "
+                    $"The JPEG2000 data has {jp2h.Colr.Count} colour space specifications "
                     + $"but {approxOneCount} have APPROX=0x01; exactly one shall have APPROX=0x01.");
             }
         }
 
         // §6.2.8.3-3: every colr box METH must be 0x01, 0x02, or 0x03.
-        foreach (var colr in colrBoxes)
+        foreach (var colr in jp2h.Colr)
         {
             if (colr.Meth is not (1 or 2 or 3))
             {
@@ -392,7 +728,7 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         }
 
         // §6.2.8.3-4: JPEG2000 enumerated colour space 19 (CIEJab) shall not be used.
-        foreach (var colr in colrBoxes)
+        foreach (var colr in jp2h.Colr)
         {
             if (colr.Meth == 1 && colr.EnumCs == EnumCsCieJab)
             {
@@ -402,47 +738,336 @@ internal sealed class Jpeg2000Rule : IConformanceRule
             }
         }
 
-        // §6.2.8.3-5: bit depths in range 1..38 and all equal.
-        if (nc > 0)
+        // §6.2.8.3-5: bit depths in range 1..38 and all colour channels equal. The range is tested
+        // on the component depths and the channel depths the rule has (a palette's index component
+        // has its own depth, and so has each column); the uniformity requirement is on the colour
+        // channels only, so an opacity channel of another depth is not a finding.
+        var allInRange = true;
+        foreach (var d in componentDepths ?? [])
+            if (d is < 1 or > 38)
+                allInRange = false;
+        foreach (var d in channels?.Depths ?? [])
+            if (d is < 1 or > 38)
+                allInRange = false;
+
+        var uniform = true;
+        if (colourChannels is { Length: > 0 } && channels?.Depths is { } channelDepths)
         {
-            int[]? bitDepths;
-            if (bpcRaw == 0xFF)
+            var firstDepth = channelDepths[colourChannels[0]];
+            foreach (var c in colourChannels)
+                if (channelDepths[c] != firstDepth)
+                    uniform = false;
+        }
+
+        if (!allInRange || !uniform)
+        {
+            var msg = !allInRange
+                ? "The bit depth of one or more JPEG2000 channels is outside the permitted range of 1 to 38."
+                : "All colour channels in the JPEG2000 data shall have the same bit depth.";
+            context.Report(RuleId5, ClauseRef, PreflightSeverity.Error, msg);
+        }
+    }
+
+    // The boxes of one header (a jp2h, jpch or jplh), by type: how many of each there were and
+    // where the first one's contents lie, in the file's own offsets.
+    private static Header ReadHeader(ReadOnlySpan<byte> data, int start, int end)
+    {
+        var header = new Header();
+        var scope = data[..end];
+        var pos = start;
+        var first = true;
+        while (pos < end)
+        {
+            if (!ReadBoxHeader(scope, pos, out var boxType, out var payloadOffset, out var boxEnd))
+                break;
+
+            if (first)
             {
-                // Per-component bit depths from bpcc box.
-                if (bpcBoxBytes.IsEmpty || bpcBoxBytes.Length < nc)
-                    return; // Can't verify — missing bpcc; skip defensively.
-                bitDepths = new int[nc];
-                for (var i = 0; i < nc; i++)
-                    bitDepths[i] = (bpcBoxBytes[i] & 0x7F) + 1;
+                header.FirstChildType = boxType;
+                first = false;
+            }
+
+            switch (boxType)
+            {
+                case BoxTypeIhdr:
+                    header.Ihdr.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypeBpcc:
+                    header.Bpcc.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypeCdef:
+                    header.Cdef.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypePclr:
+                    header.Pclr.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypeCmap:
+                    header.Cmap.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypeOpct:
+                    header.Opct.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypeCreg:
+                    header.Creg.Add(payloadOffset, boxEnd);
+                    break;
+                case BoxTypeColr:
+                    // colr payload: METH(1) PREC(1) APPROX(1) METHDAT, with METH 1 putting EnumCS
+                    // first in METHDAT. 15444-2 M.11.7.2: the length of METHDAT may not be 0, so
+                    // contents of 3 bytes or fewer are not counted by tests 2 to 4.
+                    var payload = data[payloadOffset..boxEnd];
+                    if (payload.Length >= 4)
+                    {
+                        uint? enumCs = null;
+                        if (payload[0] == 1 && payload.Length >= 7)
+                            enumCs = ReadUInt32(payload, 3);
+                        header.Colr.Add(new ColrBox(payload[0], payload[2], enumCs));
+                    }
+
+                    break;
+            }
+
+            if (boxEnd <= pos)
+                break;
+            pos = boxEnd;
+        }
+
+        return header;
+    }
+
+    // The Codestream Header box of codestream `number` (M.11.6 numbers them by order in the file),
+    // or null when the file has no such box.
+    private static Header? ReadCodestreamHeader(ReadOnlySpan<byte> data, int number)
+    {
+        var seen = 0;
+        var pos = 0;
+        while (pos < data.Length)
+        {
+            if (!ReadBoxHeader(data, pos, out var boxType, out var payloadOffset, out var boxEnd))
+                return null;
+
+            if (boxType == BoxTypeJpch && seen++ == number)
+                return ReadHeader(data, payloadOffset, boxEnd);
+
+            if (boxEnd <= pos)
+                return null;
+            pos = boxEnd;
+        }
+
+        return null;
+    }
+
+    // Numbers the channels. Without a palette, channel i is component i. With one, the Component
+    // Mapping box lists the channels: an entry is a component used directly or one column of the
+    // palette, whose depth and sign are the column's own (ISO/IEC 15444-2 M.5.1.2). Rows P1 to P5
+    // and C1 to C6 of the class remarks; null when one of them fails (P6 does not null the set).
+    // P1 and C1 count the boxes of a jp2h only.
+    private static ChannelSet? ResolveChannels(
+        int nc, int[]? componentDepths, bool[]? componentSigned, BoxSlot pclr, BoxSlot cmap,
+        bool pclrFromJp2h, bool cmapFromJp2h, ReadOnlySpan<byte> data)
+    {
+        if ((pclrFromJp2h && pclr.Count > 1) || (cmapFromJp2h && cmap.Count > 1)) // P1, C1
+            return null;
+        if ((pclr.Count == 0) != (cmap.Count == 0)) // P2
+            return null;
+        if (pclr.Count == 0)
+            return new ChannelSet(nc, componentDepths, componentSigned);
+
+        // pclr: NE(2) NPC(1), one B byte per column (depth - 1, sign in the top bit), then the
+        // values, entry by entry, each as wide as its column's depth rounded up to whole bytes.
+        var palette = pclr.Slice(data);
+        if (palette.Length < 3) // P3
+            return null;
+        int entries = ReadUInt16(palette, 0);
+        if (entries is < 1 or > 1024) // P3
+            return null;
+        int columns = palette[2];
+        if (columns == 0 || palette.Length < 3 + columns) // P4
+            return null;
+        long entryBytes = 0;
+        for (var c = 0; c < columns; c++)
+            entryBytes += ((palette[3 + c] & 0x7F) + 8) / 8;
+        if (palette.Length != 3 + columns + entries * entryBytes) // P5
+            return null;
+
+        // cmap: one entry per channel, CMP(2) MTYP(1) PCOL(1); MTYP 0 uses the component directly,
+        // 1 maps it through palette column PCOL.
+        var mapping = cmap.Slice(data);
+        if (mapping.Length % 4 != 0) // C2
+            return null;
+
+        var count = mapping.Length / 4;
+        var depths = new int[count];
+        var signed = new bool[count];
+        var depthsKnown = true;
+        for (var i = 0; i < count; i++)
+        {
+            int component = ReadUInt16(mapping, i * 4);
+            int type = mapping[i * 4 + 2];
+            int column = mapping[i * 4 + 3];
+            if (type > 1) // C3
+                return null;
+            if (type == 0 && column != 0) // C4
+                return null;
+            if (component >= nc) // C5
+                return null;
+            if (type == 1)
+            {
+                if (column >= columns) // C6
+                    return null;
+                depths[i] = (palette[3 + column] & 0x7F) + 1;
+                signed[i] = (palette[3 + column] & 0x80) != 0;
+            }
+            else if (componentDepths is null || componentSigned is null)
+            {
+                depthsKnown = false;
             }
             else
             {
-                // Uniform bit depth from ihdr BPC.
-                var depth = (bpcRaw & 0x7F) + 1;
-                bitDepths = new int[nc];
-                for (var i = 0; i < nc; i++)
-                    bitDepths[i] = depth;
-            }
-
-            var allInRange = true;
-            var uniform = true;
-            var firstDepth = bitDepths[0];
-            for (var i = 0; i < bitDepths.Length; i++)
-            {
-                if (bitDepths[i] is < 1 or > 38)
-                    allInRange = false;
-                if (bitDepths[i] != firstDepth)
-                    uniform = false;
-            }
-
-            if (!allInRange || !uniform)
-            {
-                var msg = !allInRange
-                    ? "The bit depth of one or more JPEG2000 colour channels is outside the permitted range of 1 to 38."
-                    : "All colour channels in the JPEG2000 data shall have the same bit depth.";
-                context.Report(RuleId5, ClauseRef, PreflightSeverity.Error, msg);
+                depths[i] = componentDepths[component];
+                signed[i] = componentSigned[component];
             }
         }
+
+        return new ChannelSet(count, depthsKnown ? depths : null, depthsKnown ? signed : null);
+    }
+
+    // The colour channels among the numbered channels, as channel indexes, or null when a
+    // row of the governing definition fails. A compositing layer's Opacity box or channel definition
+    // replaces the jp2h channel definition (ISO/IEC 15444-2 M.11.7); with neither, every channel is
+    // colour. Rows D1 to D7 and O1 to O6 of the class remarks. D1 counts the boxes of a jp2h only.
+    private static int[]? ResolveColourChannels(
+        ChannelSet channels, BoxSlot jp2hCdef, Header? layer, ReadOnlySpan<byte> data)
+    {
+        if (layer is { Opct.Count: > 0 })
+        {
+            if (layer.Opct.Count > 1) // O1
+                return null;
+            if (layer.Cdef.Count > 0) // O2
+                return null;
+            return ReadOpacityColourChannels(layer.Opct.Slice(data), channels);
+        }
+
+        if (layer is { Cdef.Count: > 0 })
+            return ReadCdefColourChannels(layer.Cdef.Slice(data), channels);
+
+        if (jp2hCdef.Count > 1) // D1
+            return null;
+        return jp2hCdef.Count == 1
+            ? ReadCdefColourChannels(jp2hCdef.Slice(data), channels)
+            : AllChannels(channels.Count);
+    }
+
+    private static int[] AllChannels(int count)
+    {
+        var all = new int[count];
+        for (var i = 0; i < count; i++)
+            all[i] = i;
+        return all;
+    }
+
+    // Opacity box (ISO/IEC 15444-2 M.11.7.6): Otyp 0 and 1 make the last channel (premultiplied)
+    // opacity and the others colour; Otyp 2 is a chroma key over all channels, so all are colour.
+    // A layer of one channel under Otyp 0 or 1 has no colour channel, which test 1 reports.
+    private static int[]? ReadOpacityColourChannels(ReadOnlySpan<byte> payload, ChannelSet channels)
+    {
+        if (payload.Length == 0) // O3: no Otyp
+            return null;
+        switch (payload[0])
+        {
+            case 0 or 1:
+                return payload.Length == 1 // O4
+                    ? AllChannels(Math.Max(channels.Count - 1, 0))
+                    : null;
+            case 2:
+                if (payload.Length < 2 || payload[1] != channels.Count) // O5
+                    return null;
+                if (channels.Depths is { } depths)
+                {
+                    long expected = 2;
+                    foreach (var depth in depths)
+                        expected += (depth + 7) / 8;
+                    if (payload.Length != expected) // O6
+                        return null;
+                }
+
+                return AllChannels(channels.Count);
+            default: // O3
+                return null;
+        }
+    }
+
+    // Reads the colour channels from a cdef payload: N(2) then N entries of Cn(2) Typ(2) Asoc(2).
+    // A channel is colour when any of its descriptions has Typ 0. A description naming a channel
+    // the file does not have describes nothing and is skipped by every row below but D2. Rows D2
+    // to D7 of the class remarks; null when one fails. D3 to D6 are asked whatever the File Type
+    // box lists. M.11.7.5 frees the colour and type of a channel in a JPX file that is not
+    // readable by a JP2 reader and in a codestream of a JPX file that such a reader will not read;
+    // the rule follows neither half (the class remarks name that as a limit).
+    private static int[]? ReadCdefColourChannels(ReadOnlySpan<byte> payload, ChannelSet channels)
+    {
+        if (payload.Length < 2)
+            return null;
+        var declared = ReadUInt16(payload, 0);
+        if (declared == 0 || 2L + (long)declared * CdefEntrySize != payload.Length) // D2
+            return null;
+
+        var described = new bool[channels.Count];
+        var colour = new bool[channels.Count];
+        var pairHolder = new Dictionary<uint, int>();
+        var opacityHolder = new Dictionary<int, (int Channel, int Type)>();
+        for (var i = 0; i < declared; i++)
+        {
+            var offset = 2 + i * CdefEntrySize;
+            int channel = ReadUInt16(payload, offset);
+            int type = ReadUInt16(payload, offset + 2);
+            int association = ReadUInt16(payload, offset + 4);
+            if (channel >= channels.Count)
+                continue;
+            if (type is > CdefTypePremultiplied and < CdefTypeUnspecified) // D3
+                return null;
+
+            described[channel] = true;
+            if (type == CdefTypeColour)
+                colour[channel] = true;
+
+            // D4: one channel per (type, association) pair, apart from 65535 / 65535.
+            if (!(type == CdefTypeUnspecified && association == CdefTypeUnspecified))
+            {
+                var pair = ((uint)type << 16) | (uint)association;
+                if (pairHolder.TryGetValue(pair, out var holder) && holder != channel)
+                    return null;
+                pairHolder[pair] = channel;
+            }
+
+            if (type is not (CdefTypeOpacity or CdefTypePremultiplied))
+                continue;
+
+            // D5: one opacity channel for each colour, of one of the two types.
+            if (association is >= 1 and <= 65534)
+            {
+                if (opacityHolder.TryGetValue(association, out var holder)
+                    && (holder.Channel != channel || holder.Type != type))
+                {
+                    return null;
+                }
+
+                opacityHolder[association] = (channel, type);
+            }
+
+            // D6: opacity, plain or premultiplied, comes from an unsigned component.
+            if (channels.Signed is { } signed && signed[channel])
+                return null;
+        }
+
+        foreach (var d in described) // D7
+            if (!d)
+                return null;
+
+        var result = new List<int>();
+        for (var c = 0; c < colour.Length; c++)
+            if (colour[c])
+                result.Add(c);
+        return [.. result];
     }
 
     // ── JP2 box parsing helpers ────────────────────────────────────────────────────────────────────
@@ -516,7 +1141,63 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         return ((ulong)hi << 32) | lo;
     }
 
+
     // ── Data types ─────────────────────────────────────────────────────────────────────────────────
+
+    // The place of one kind of box inside the file: how many boxes of the type a header held and
+    // where the first one's contents lie. A span cannot be kept in a field, so the offsets are.
+    private sealed class BoxSlot
+    {
+        public int Count { get; private set; }
+
+        public int Start { get; private set; }
+
+        public int End { get; private set; }
+
+        public void Add(int start, int end)
+        {
+            if (Count++ == 0)
+            {
+                Start = start;
+                End = end;
+            }
+        }
+
+        public ReadOnlySpan<byte> Slice(ReadOnlySpan<byte> file) => file[Start..End];
+    }
+
+    // The boxes of one header that this rule reads, and the type of the header's first child box.
+    private sealed class Header
+    {
+        public BoxSlot Ihdr { get; } = new();
+
+        public BoxSlot Bpcc { get; } = new();
+
+        public BoxSlot Cdef { get; } = new();
+
+        public BoxSlot Pclr { get; } = new();
+
+        public BoxSlot Cmap { get; } = new();
+
+        public BoxSlot Opct { get; } = new();
+
+        public BoxSlot Creg { get; } = new();
+
+        public List<ColrBox> Colr { get; } = [];
+
+        public uint FirstChildType { get; set; }
+    }
+
+    // The channels of the first layer: how many, and their depths and signs (null when a component
+    // depth is unknown).
+    private sealed class ChannelSet(int count, int[]? depths, bool[]? signed)
+    {
+        public int Count { get; } = count;
+
+        public int[]? Depths { get; } = depths;
+
+        public bool[]? Signed { get; } = signed;
+    }
 
     private sealed class ColrBox(byte meth, byte approx, uint? enumCs)
     {
