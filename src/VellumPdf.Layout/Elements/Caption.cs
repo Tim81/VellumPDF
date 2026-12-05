@@ -42,15 +42,19 @@ public enum CaptionPlacement
 /// reserved on the side the caption sits: before the element, off the top of the page where the
 /// element starts, and after it, off the bottom of the page where it ends. The save throws
 /// <see cref="InvalidOperationException"/> when the element's renderer, given an empty page less
-/// that reserve, would place nothing of the element, or only part of a list's first entry. Below
-/// other content the element moves to the next page instead. What the renderer places first, or
-/// with the caption after, last, is its own decision. The element's own vertical margins come off
-/// the page as well, and a caption whose lines are taller than the content height less those
-/// margins is refused the same way.</para>
-/// <para><b>The message names the caption only where a built-in renderer lays the element
-/// out.</b> Under a renderer of yours that builds or narrows its own
-/// <see cref="Core.LayoutContext"/>, the save throws the general too-tall exception, which
-/// does not name it. The layout finds this, so it comes after the layout has started, and the
+/// that reserve, would place nothing of the element, or only part of a list's first entry. A
+/// table row that fits an empty page whole is not cut to make room for the caption: if it does not
+/// fit whole beside the caption, the save is refused. Below other content the element moves to the
+/// next page instead. What the renderer places first, or last with the caption after, is its own
+/// decision. The element's own vertical margins come off the page as well, and a caption whose
+/// lines are taller than the content height less those margins is refused the same way.</para>
+/// <para><b>A refusal raised by a built-in renderer names the caption.</b> Under a renderer of
+/// yours that builds or narrows its own <see cref="Core.LayoutContext"/> and returns the result
+/// unchanged, a table's refusal still names it, but a list or an image is refused with the
+/// general too-tall message instead, because their reasons need the page-top flag that such a
+/// context does not carry. A renderer of yours that answers its own
+/// <see cref="Core.LayoutResult.Outcome.Nothing"/> gives the general message for every
+/// element. The layout finds the refusal, so it comes after the layout has started, and the
 /// document cannot be saved again.</para>
 /// </remarks>
 public sealed class Caption

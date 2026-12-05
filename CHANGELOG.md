@@ -35,10 +35,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Refused by the save.** `InvalidOperationException` when the element's renderer, given an empty
     page less the caption's lines and gap (off the top before the element, off the bottom after it),
     would place nothing of the element, or only part of a list's first entry. Below other content
-    the element moves to the next page instead. The `Caption` remarks give the rule once, and say
-    that the message names the caption only where a built-in renderer lays the element out. A list
-    without a caption keeps its layout and its `ListEntryPartDropped` report. The layout finds this,
-    so the document cannot be saved again afterwards.
+    the element moves to the next page instead. A table row that fits an empty page whole is not
+    cut for the caption. The `Caption` remarks give the rule once, and say which message names the
+    caption: a built-in renderer's refusal does, and under a context a renderer of yours builds or
+    narrows a list or an image gives the general too-tall message. A list without a caption keeps
+    its layout and its `ListEntryPartDropped` report. The layout finds this, so the document cannot
+    be saved again afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
     refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.

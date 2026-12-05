@@ -1075,12 +1075,142 @@ public sealed class CaptionBoundaryTests
         }
 
         using var plain = Of(Row(null));
-        Assert.Equal(2, PageCount(plain));
+        var plainPages = PageTexts(Save(plain));
+        Assert.Equal(2, plainPages.Count);
+        Assert.Equal(21, plainPages[0].Count(l => l.StartsWith('L')));
+        Assert.Equal(9, plainPages[1].Count(l => l.StartsWith('L')));
         using var captioned = Of(Row(new Caption("Table 1", Courier10) { Spacing = 100 }));
         var pages = PageTexts(Save(captioned));
         Assert.Equal(3, pages.Count);
         Assert.Equal(12, pages[0].Count(l => l.StartsWith('L')));
         Assert.Equal(12, pages[1].Count(l => l.StartsWith('L')));
         Assert.Equal(6, pages[2].Count(l => l.StartsWith('L')));
+    }
+
+    /// <summary>
+    /// A renderer of the caller's that passes the built-in renderer a context it built or
+    /// narrowed, and returns the result unchanged.
+    /// </summary>
+    private sealed class PassingThrough(IRenderer inner, string how) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var a = context.Area;
+            var area = how == "inset"
+                ? new LayoutBox(a.X + 5, a.Y + 5, a.Width - 10, a.Height - 10)
+                : new LayoutBox(a.X, a.Y, a.Width, a.Height);
+            return inner.Layout(how == "new" ? new LayoutContext(area) : context.WithArea(area));
+        }
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
+    /// <summary>
+    /// A refusal that the built-in renderer raises and the caller's renderer returns unchanged
+    /// keeps the caption's reason for a table under a context the caller built or narrowed. A
+    /// list and an image give the general too-tall message there, because their reasons need the
+    /// page-top flag that such a context does not carry, and name the caption under the
+    /// document's own context.
+    /// </summary>
+    [Theory]
+    [InlineData("new")]
+    [InlineData("with")]
+    [InlineData("inset")]
+    public void ARefusalPassedThroughABuiltContextNamesTheCaptionForATableAndNotForAListOrImage(
+        string how)
+    {
+        const string General = "An element is too tall to fit on a single page";
+
+        foreach (var placement in new[] { CaptionPlacement.Before, CaptionPlacement.After })
+        {
+            using var table = Doc();
+            table.Add(new PassingThrough(
+                new Rendering.Table.TableRenderer(Padded("a", 119, placement)), how));
+            Assert.Contains(
+                "The table's caption and its gap take 18.0pt",
+                Refusal(table), StringComparison.Ordinal);
+        }
+
+        using var list = Doc();
+        list.Add(new PassingThrough(new Rendering.ListRenderer(MixedFirst(true, 240, true)), how));
+        var listMessage = Refusal(list);
+        Assert.StartsWith(General, listMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("caption", listMessage, StringComparison.OrdinalIgnoreCase);
+
+        using var image = Doc();
+        image.Add(new PassingThrough(
+            new Rendering.LayoutImageRenderer(Image(10, 10, Cap("Figure 1"), width: 250)), how));
+        var imageMessage = Refusal(image);
+        Assert.StartsWith(General, imageMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("caption", imageMessage, StringComparison.OrdinalIgnoreCase);
+
+        using var direct = Doc();
+        direct.Add(MixedFirst(true, 240, true));
+        Assert.Contains("The list's caption", Refusal(direct), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A row of 20 lines is 240 pt and fits an empty page whole. It is not cut to make room for
+    /// the caption: it saves up to a gap of 8 (a reserve of 20) and is refused from 8.5, where an
+    /// empty page less the reserve could have held it cut.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Placements))]
+    public void ARowOfTwentyLinesThatFitsAPageIsRefusedAndNotCutFromGapEightAndAHalf(
+        CaptionPlacement placement)
+    {
+        TableElement Rows(double gap)
+        {
+            var table = new TableElement
+            {
+                DefaultCellStyle = Courier10,
+                Caption = new Caption("Table 1", Courier10) { Spacing = gap },
+                CaptionPlacement = placement,
+            };
+            table.SetColumnWidths(100, 100);
+            var row = table.AddRow();
+            var lines = string.Join((char)10, Enumerable.Range(0, 20).Select(i => "L" + i));
+            row.AddCell(new Cell(lines) { Padding = EdgeInsets.Zero });
+            row.AddCell(new Cell("x") { Padding = EdgeInsets.Zero });
+            return table;
+        }
+
+        using var fits = Of(Rows(8));
+        Assert.Equal(1, PageCount(fits));
+
+        using var over = Of(Rows(8.5));
+        Assert.Contains(
+            "The table's caption and its gap take 20.5pt", Refusal(over), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// With the caption after the rows, only the last row keeps the reserve. Two rows, the first
+    /// of H pt and the second of 12, saved with the first on page 1 and the second with its
+    /// caption on page 2 for every H up to the page, which a reserve on every row would refuse
+    /// from 242 pt.
+    /// </summary>
+    [Theory]
+    [InlineData(242.5)]
+    [InlineData(250)]
+    [InlineData(260)]
+    public void ARowBeforeTheLastRowKeepsNoAfterReserve(double firstRow)
+    {
+        var table = new TableElement
+        {
+            DefaultCellStyle = Courier10,
+            Caption = new Caption("CAPT", Courier10),
+            CaptionPlacement = CaptionPlacement.After,
+        };
+        table.SetColumnWidths(200);
+        var pad = (firstRow - 12) / 2;
+        table.AddRow().AddCell(new Cell("ROWA") { Padding = new EdgeInsets(pad, 0, pad, 0) });
+        table.AddRow().AddCell(new Cell("ROWB") { Padding = EdgeInsets.Zero });
+        using var doc = Of(table);
+        var pages = PageTexts(Save(doc));
+        Assert.Equal(2, pages.Count);
+        Assert.Contains("ROWA", pages[0]);
+        Assert.DoesNotContain("CAPT", pages[0]);
+        Assert.Contains("ROWB", pages[1]);
+        Assert.Contains("CAPT", pages[1]);
     }
 }

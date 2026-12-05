@@ -258,8 +258,9 @@ public sealed class TableElement
     /// <c>Table</c> element of each other part is as it was without a caption.</para>
     /// <para><b>The save refuses a table whose caption leaves an empty page no room to place
     /// anything of it.</b> It throws <see cref="InvalidOperationException"/> as the remarks of
-    /// <see cref="Elements.Caption"/> give, which also say which message names the caption.
-    /// Below other content the table moves to the next page.</para>
+    /// <see cref="Elements.Caption"/> give, which also say which message names the caption. A
+    /// row that fits an empty page whole is not cut for the caption, so it is refused when it does
+    /// not fit whole beside it. Below other content the table moves to the next page.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are: a link, an anchor
     /// or a page reference in it is refused or resolved as it would be in a paragraph.
     /// <see cref="Anchor"/> still names the top of the table together with a caption placed before
