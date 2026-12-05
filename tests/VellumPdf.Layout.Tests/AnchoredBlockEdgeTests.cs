@@ -423,6 +423,12 @@ public sealed class AnchoredBlockEdgeTests
         Assert.Equal("Document", StructTree(one));
         Assert.Equal("Document", StructTree(two));
         Assert.Equal("Document(Div(P))", StructTree(text));
+
+        LayoutImage Image() => new(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 20, AltText = "logo" };
+        var flowImage = Tag(d => d.Add(Image()));
+        var blockImage = Tag(d => d.Add(new AnchoredBlock(100).Add(Image())));
+        Assert.Equal("Document(Figure)", StructTree(flowImage));
+        Assert.Equal(StructTree(flowImage), StructTree(blockImage));
         Assert.Contains("/Artifact BMC", Assert.Single(PageContents(one)), StringComparison.Ordinal);
     }
 
@@ -448,5 +454,62 @@ public sealed class AnchoredBlockEdgeTests
         var message = Message(() => Save(offset));
         Assert.Contains("lies outside", message, StringComparison.Ordinal);
         Assert.Contains("cannot be saved again", message, StringComparison.Ordinal);
+
+        // Anchored to the content area of a page with a 20 pt top margin, the same image reaches 20 pt
+        // past the bottom of the page.
+        using var area = Page();
+        area.Add(new AnchoredBlock(100) { RelativeTo = AnchorFrame.ContentArea }
+            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+            {
+                Width = 50,
+                Height = 1000,
+                FitToPage = true,
+            }));
+        Assert.Contains("cannot be saved again", Message(() => Save(area)), StringComparison.Ordinal);
+    }
+
+    // ── Drawing order and the box ────────────────────────────────────────────
+
+    /// <summary>The running header and footer are drawn after the block, so over it.</summary>
+    [Fact]
+    public void TheRunningHeaderAndFooterAreDrawnAfterTheBlock()
+    {
+        using var doc = Page();
+        doc.Header = new RunningBand("HDR", Courier10);
+        doc.Footer = new RunningBand("FTR", Courier10);
+        doc.Add(Block("ZZ"));
+        doc.Add(new Paragraph("BODY", Courier10));
+
+        var shown = Shown(Assert.Single(PageContents(Save(doc))));
+
+        Assert.Equal(["ZZ", "BODY"], shown.Where(t => t is "ZZ" or "BODY"));
+        Assert.True(shown.IndexOf("ZZ") < shown.IndexOf("HDR"), string.Join(",", shown));
+        Assert.True(shown.IndexOf("ZZ") < shown.IndexOf("FTR"), string.Join(",", shown));
+    }
+
+    /// <summary>
+    /// A paragraph's top margin is part of the box, so it lowers the text of a block at the top of the
+    /// page by its size; its bottom margin adds no space, as in the flow, so it moves nothing at
+    /// either end.
+    /// </summary>
+    [Fact]
+    public void AParagraphsTopMarginIsInsideTheBoxAndItsBottomMarginAddsNothing()
+    {
+        static double BaselineY(AnchorPosition position, EdgeInsets margins)
+        {
+            using var doc = Page();
+            doc.Add(new AnchoredBlock(100) { Position = position }
+                .Add(new Paragraph("AA", Courier10) { Margins = margins }));
+            return TextAt(Assert.Single(PageContents(Save(doc)))).Single().Y;
+        }
+
+        var none = new EdgeInsets(0);
+        var top = new EdgeInsets(10, 0, 0, 0);
+        var bottom = new EdgeInsets(0, 0, 10, 0);
+
+        Assert.Equal(-10, BaselineY(AnchorPosition.TopLeft, top) - BaselineY(AnchorPosition.TopLeft, none), 5);
+        Assert.Equal(0, BaselineY(AnchorPosition.TopLeft, bottom) - BaselineY(AnchorPosition.TopLeft, none), 5);
+        Assert.Equal(0, BaselineY(AnchorPosition.BottomLeft, bottom) - BaselineY(AnchorPosition.BottomLeft, none), 5);
+        Assert.Equal(0, BaselineY(AnchorPosition.BottomLeft, top) - BaselineY(AnchorPosition.BottomLeft, none), 5);
     }
 }

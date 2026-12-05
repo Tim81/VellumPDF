@@ -18,9 +18,9 @@ namespace VellumPdf.Layout.Elements;
 /// after the previous element does not fit in what is left of its page, the block is on the next
 /// page, with the element that follows. The block counts as placed on its page, so a page that
 /// holds only blocks is not blank: a <see cref="PageBreak"/>, or a break before the next element,
-/// starts a new page after it, where without the block there would be no second page. A block is
-/// transparent to a keep request: a paragraph that asks <see cref="Paragraph.KeepWithNext"/> stays
-/// with the next element that is not a block.
+/// starts a new page after it, so a block before a page break can add a page to a document that
+/// would otherwise end on its first. A block is transparent to a keep request: a paragraph that
+/// asks <see cref="Paragraph.KeepWithNext"/> stays with the next element that is not a block.
 /// <para><b>What it covers:</b> the block is drawn when it is reached, on top of the flow content
 /// already on that page. Flow content added after it, and the running header and footer, are
 /// drawn later and over it. Overlap with flow text is allowed and the layout does not report it;
@@ -29,9 +29,11 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>The box:</b> each element is laid out in <see cref="Width"/>, one under the next, with
 /// the <see cref="Paragraph.SpaceAfter"/> (or the matching property) of an element between it and
 /// the one after; the last element's gap is not part of the box. The box is as tall as the
-/// elements are, margins included. <see cref="Position"/> aligns it to an edge or corner of
-/// <see cref="RelativeTo"/>, and <see cref="OffsetX"/> and <see cref="OffsetY"/> move it inward
-/// from the edge it is aligned to. The box is the layout box, not the ink: margins count.</para>
+/// elements are, a paragraph's top margin included; the bottom edge of
+/// <see cref="Paragraph.Margins"/> adds no space, as it does not in the flow.
+/// <see cref="Position"/> aligns the box to an edge or corner of <see cref="RelativeTo"/>, and
+/// <see cref="OffsetX"/> and <see cref="OffsetY"/> move it inward from the edge it is aligned to.
+/// The box is the layout box, not the ink.</para>
 /// <para><b>What the save refuses:</b> the save throws <see cref="InvalidOperationException"/>
 /// naming the block. The refusals fall in two groups, and this is the only place that lists them.
 /// <i>Before any layout</i>, so the document can be saved once the block is changed:
@@ -60,7 +62,7 @@ namespace VellumPdf.Layout.Elements;
 /// element. No <c>Placement</c> attribute is written. Of its values,
 /// <c>Block</c> and <c>Inline</c> describe stacking and packing in the flow, <c>Before</c> has
 /// other content stacked after the element, and <c>Start</c> and <c>End</c> have other content
-/// laid out as a runaround (ISO 32000-2, 14.8.5.4.2); the flow does not move for this block.
+/// laid out as a runaround (ISO 32000-2, 14.8.5.4.2); the flow does not make room for this block.
 /// With <see cref="IsArtifact"/> the block is drawn as one generic artifact, with no structure
 /// element and no marked-content id, and nothing in it is tagged.</para>
 /// </remarks>
@@ -194,7 +196,7 @@ public sealed class AnchoredBlock
     /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use
     /// it for text a reader needs: real content has to be tagged and an artifact is not in the
     /// structure tree (ISO 14289-1, 7.1), and a processor may skip content it does not consider
-    /// relevant (ISO 32000-2, 14.8.2.2.1), although a conforming PDF/UA reader makes artifacts
+    /// relevant (ISO 32000-2, 14.8.2.2.1), although a conforming interactive reader makes artifacts
     /// available to assistive technology (ISO 14289-1, 8.1).</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -208,10 +210,11 @@ public sealed class AnchoredBlock
     /// <summary>Appends a paragraph and returns this block for chaining.</summary>
     /// <remarks>
     /// <b>A null paragraph is refused here, and so is a paragraph that sets a page break, a keep
-    /// request or a line count.</b> The block has no page to break, and a paragraph taller than
-    /// the page is refused by the save. What else the paragraph holds is checked by the save as it
-    /// is at the top level, and so is a tab stop beyond <see cref="Width"/>. The paragraph's
-    /// margins are kept: they are part of the box. The same instance added twice is drawn twice.
+    /// request or a line count.</b> The block has no page to break, and a paragraph that does not
+    /// fit the page is refused by the save. What else the paragraph holds is checked by the save as
+    /// it is at the top level, and so is a tab stop beyond <see cref="Width"/> less the paragraph's
+    /// own margins. The paragraph's margins are kept, and the class remarks say what they add to
+    /// the box. The same instance added twice is drawn twice.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="paragraph"/> is <see langword="null"/>.
