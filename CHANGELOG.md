@@ -987,20 +987,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   channels or three beside greyscale, one beside sRGB, and two or five with no `colr` box and no
   `cdef` box are refused, while a greyscale file whose `cdef` box marks one colour and one opacity
   channel is written as `/DeviceGray`, and so is an RGB file of five channels whose `cdef` box marks
-  three colour channels. Where an enumerated `colr` box names CMYK (12) and four colour channels fit no other name,
-  the file is written as `/DeviceCMYK`. A file with a `pclr` box is not checked against
-  its channel count, because a palette changes what the channels are, and neither is a JPX file
-  (brand `jpx ` or `jpxb`) with a `cmap` box and no `pclr` box; in a JP2 file such a `cmap` box is
-  not allowed and the file is judged by its channel count. A JP2
-  file with exactly one `colr` box that holds an ICC profile or names an enumerated space other
-  than sRGB, greyscale and CMYK (sYCC, say) is written with no `ColorSpace` when the colour
-  channels have as many components as that space (an enumerated space by the colour model it names,
-  an ICC profile by the colour space in its header), so the file's own specification decides. When
-  they do not, 7.4.9 still allows a `ColorSpace` with as many components as the colour channels, so
-  the file keeps the name the channel count chooses where that name fits and is refused where it
-  does not, such as an sYCC box beside two or five channels (the `JpxImageLoader` documentation
-  states the exceptions: a profile with no readable count, and a palette); ISO/IEC 15444-1:2024,
-  Annex I, ties the channel count to the colours of the colour space only inside the `cdef` box.
+  three colour channels. A file with a `pclr` box, or a JPX file (brand `jpx ` or `jpxb`) with a
+  `cmap` box and no `pclr` box, is not checked against its channel count, because those boxes change
+  what the channels are; in a JP2 file a `cmap` box without `pclr` is not allowed and the file is
+  judged by its channel count. Which `ColorSpace` name, if any, a JP2 or JPX image is written with
+  is decided by the rule in the `JpxImageLoader` class summary, and where that rule gives no name
+  the image is written with no `ColorSpace`, also when it was written with a device name before. The
+  image is refused where the rule finds no colour space or name with as many components as the
+  colour channels. ISO/IEC 15444-1:2024, Annex I, ties the channel count to the colours of the
+  colour space only inside the `cdef` box.
   A JP2 file none of whose readable `colr` boxes is an allowed colour specification is refused,
   whatever its channels and `ColorSpace` are, with the boxes named in the message: 7.4.9 limits
   the data to the JPX baseline set of features other than enumerated colour space 19 (CIEJab) and
@@ -1034,21 +1029,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   difference and an opacity channel of another depth. It names the image by its size and the clause
   and quotes no alternative text; without a claim nothing changes.
   **Deliberate output changes and new refusals:** those inputs, and the new diagnostic under a
-  PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every JP2 file
-  whose name has as many components as it has colour channels writes the same bytes as before, and
-  so does a JP2 file with one `colr` box that is not a device space where the name the channel count
-  chooses has as many components as the colour channels. A `cdef` box that leaves a channel
-  undescribed has two readings of its colour channels, and the file keeps the bytes written before
-  only under a reading whose colour-channel count the name has and whose colour channels are all 1
-  to 38 bits deep (as the `JpxImageLoader` documentation states); it is refused when no reading
-  passes both checks, with a message that names, for each reading, only the checks it fails. A
-  reading with no colour channel fails the name check under every colour specification, so a file
-  with a lone ICC profile whose component count the loader cannot read is no longer kept under such
-  a reading, and is refused when no other reading passes. A JP2 file with a palette is not compared
-  with its channel count and its depths are not read, but the refusals above for its colour
-  specifications and for the entry count of its `bpcc` box apply to it. One with exactly one `colr`
-  box that is not a device space is written with no `ColorSpace`, where it was written with a
-  device name.
+  PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) writes the same bytes
+  as before, and a JP2 or JPX image is written with the name, or with no `ColorSpace`, that the
+  `JpxImageLoader` rule gives. A `cdef` box that leaves a channel undescribed has two readings of
+  its colour channels, and the file is kept only under a reading whose colour-channel count the
+  file's colour space has and whose colour channels are all 1 to 38 bits deep (as the
+  `JpxImageLoader` documentation states); it is refused when no reading passes both checks, with a
+  message that names, for each reading, only the checks it fails. A reading with no colour channel
+  fails the name check under every colour specification, so a file with a lone ICC profile whose
+  component count the loader cannot read is no longer kept under such a reading, and is refused when
+  no other reading passes. A JP2 file with a palette is not compared with its channel count and its
+  depths are not read, but the refusals above for its colour specifications and for the entry count
+  of its `bpcc` box apply to it.
 
 - **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
   (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of

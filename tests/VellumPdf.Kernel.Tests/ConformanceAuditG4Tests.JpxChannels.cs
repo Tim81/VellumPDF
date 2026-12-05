@@ -133,6 +133,7 @@ public sealed partial class ConformanceAuditG4Tests
             jp2 = Jp2FileWithIhdrChannels(jp2, 0);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
         Assert.Contains($"its ihdr box has {Counted(channels, "channel")} and no cdef box, so every one is a colour channel", e.Message);
+        AssertNoPluralOfOne(e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
         Assert.Throws<InvalidDataException>(() => ImageFile(PdfConformance.None,
             new Kind("jp2", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode")));
@@ -238,7 +239,9 @@ public sealed partial class ConformanceAuditG4Tests
     {
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: Channels(colour, others));
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its cdef box marks {Counted(colour, "ordinary colour channel")}", e.Message);
+        Assert.Contains(
+            $"its cdef box marks {Counted(colour, "ordinary colour channel")},", e.Message);
+        AssertNoPluralOfOne(e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
     }
 
@@ -605,6 +608,7 @@ public sealed partial class ConformanceAuditG4Tests
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, null, boxes: [(1, enumerated)]);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
         Assert.Contains($"its ihdr box has {Counted(channels, "channel")} and no cdef box, so every one is a colour channel", e.Message);
+        AssertNoPluralOfOne(e.Message);
         Assert.Contains($"only colour specification is enumerated colour space {enumerated}", e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
     }
@@ -842,7 +846,9 @@ public sealed partial class ConformanceAuditG4Tests
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its cdef box marks {Counted(colour, "ordinary colour channel")}", e.Message);
+        Assert.Contains(
+            $"its cdef box marks {Counted(colour, "ordinary colour channel")},", e.Message);
+        AssertNoPluralOfOne(e.Message);
     }
 
     // A cdef box that leaves a channel undescribed has two counts: the channels its type 0 entries name, and every
@@ -1060,8 +1066,33 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Contains("the file is valid under neither reading", e.Message);
         Assert.Contains(everyChannel, e.Message);
         Assert.Contains(namedChannels, e.Message);
+        AssertNoPluralOfOne(e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
         Assert.NotEmpty(label);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AnIncompleteCdefBoxOverOneChannelCountsItInTheSingular()
+    {
+        // One channel and a cdef box with no entry: the every-channel reading has one colour
+        // channel and the named reading none, and the sentence that gives both counts says
+        // "1 colour channel counting".
+        var jp2 = Jp2File(JpxCodestream(16, 16, 1), 1, 16, cdef: []);
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+        Assert.Contains("so it has 1 colour channel counting every channel and 0 counting " +
+            "those the box names", e.Message);
+        AssertNoPluralOfOne(e.Message);
+    }
+
+    // A count of 1 takes the singular noun in the messages that quote one. The text is searched for
+    // each noun the loader counts, so a message right for some counts and wrong for 1 fails here.
+    private static void AssertNoPluralOfOne(string message)
+    {
+        string[] plurals =
+            [" 1 components", " 1 channels", " 1 colour channels", " 1 ordinary colour channels",
+                " 1 entries"];
+        foreach (var plural in plurals)
+            Assert.DoesNotContain(plural, message);
     }
 
     private const string Deep39 =

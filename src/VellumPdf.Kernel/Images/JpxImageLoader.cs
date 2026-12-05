@@ -54,10 +54,12 @@ namespace VellumPdf.Images;
 ///   channel count chooses, as above.</description></item>
 ///   <item><term>A JP2 file with exactly one <c>colr</c> box, which holds an ICC profile (method 2 or 3)
 ///   or an enumerated colour space other than 12, 16 and 17, such as sYCC (18)</term><description>
-///   <c>ColorSpace</c> is left out, so the colour specification in the file decides, when the colour channels
-///   have as many components as that space (see below). When they do not, the file is written with the name the
-///   channel count chooses, as above, if that name has as many components as there are colour channels, and refused
-///   otherwise. An enumerated space outside the JPX baseline set, other than CMYK, is refused whatever the channels
+///   <c>ColorSpace</c> is left out, so the colour specification in the file decides, when the
+///   colour channels have as many components as that space, when the space has no component count
+///   here, or when a palette or a JPX <c>cmap</c> box remaps the channels (see below). When none of
+///   those holds, the file is written with the name the channel count chooses, as above, if that
+///   name has as many components as there are colour channels, and refused otherwise. An enumerated
+///   space outside the JPX baseline set, other than CMYK, is refused whatever the channels
 ///   are (see below). A box too short to read does not count: the channel count chooses.</description></item>
 ///   <item><term>A JP2 file with two or more <c>colr</c> boxes, none naming a device space and at least one an
 ///   allowed space (see below)</term><description>the channel count chooses, as above. veraPDF 1.30.4 passes such
