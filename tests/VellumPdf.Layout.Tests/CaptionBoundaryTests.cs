@@ -1213,4 +1213,54 @@ public sealed class CaptionBoundaryTests
         Assert.Contains("ROWB", pages[1]);
         Assert.Contains("CAPT", pages[1]);
     }
+
+    /// <summary>
+    /// A renderer of the caller's that lays the element out under the document's context and
+    /// answers its own <see cref="LayoutResult.Nothing()"/> where the built-in renderer does.
+    /// </summary>
+    private sealed class OwnNothing(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var result = inner.Layout(context);
+            return result.Status == LayoutResult.Outcome.Nothing ? LayoutResult.Nothing() : result;
+        }
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
+    /// <summary>
+    /// A refusal that a renderer of the caller's answers with its own Nothing carries no reason,
+    /// so the save throws the general too-tall message for a table with the caption before or
+    /// after, a list and an image, on an empty page. The same elements under the built-in
+    /// renderer alone name the caption.
+    /// </summary>
+    [Theory]
+    [InlineData("table-before")]
+    [InlineData("table-after")]
+    [InlineData("list")]
+    [InlineData("image")]
+    public void ARendererThatAnswersItsOwnNothingGivesTheGeneralMessageForEveryElement(string kind)
+    {
+        IRenderer Built() => kind switch
+        {
+            "table-before" => new Rendering.Table.TableRenderer(
+                Padded("a", 119, CaptionPlacement.Before)),
+            "table-after" => new Rendering.Table.TableRenderer(
+                Padded("a", 119, CaptionPlacement.After)),
+            "list" => new Rendering.ListRenderer(MixedFirst(true, 240, true)),
+            _ => new Rendering.LayoutImageRenderer(Image(10, 10, Cap("Figure 1"), width: 250)),
+        };
+
+        using var own = Doc();
+        own.Add(new OwnNothing(Built()));
+        var message = Refusal(own);
+        Assert.StartsWith(
+            "An element is too tall to fit on a single page", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("caption", message, StringComparison.OrdinalIgnoreCase);
+
+        using var builtIn = Doc();
+        builtIn.Add(Built());
+        Assert.Contains("caption", Refusal(builtIn), StringComparison.OrdinalIgnoreCase);
+    }
 }
