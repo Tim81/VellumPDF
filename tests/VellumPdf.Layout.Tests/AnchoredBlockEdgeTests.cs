@@ -15,9 +15,9 @@ namespace VellumPdf.Layout.Tests;
 
 /// <summary>
 /// The anchored block at the page edges and in the refusals: a block exactly on an edge is never
-/// refused by its own arithmetic, an edge that rounds past the page's edge always is, each refusal is raised
-/// before or after the layout as the class remarks say, and the rest of the keep and tab-stop
-/// paths the first round of tests left open.
+/// refused by its own arithmetic, an edge that rounds past the page's edge always is, each refusal
+/// is raised before or after the layout as the class remarks say, and the rest of the keep and
+/// tab-stop paths the first round of tests left open.
 /// </summary>
 public sealed class AnchoredBlockEdgeTests
 {
@@ -195,9 +195,9 @@ public sealed class AnchoredBlockEdgeTests
 
     /// <summary>
     /// The refusal prints the rounded edge that is past the page on the other three sides too: a
-    /// right position one step of 0.00001 too far in has its left edge at -0.00001, a top position one
-    /// step too low has its bottom edge at 400.00001, and a bottom position one step too high has its
-    /// top edge at -0.00001.
+    /// right position one step of 0.00001 too far in has its left edge at -0.00001, a top position
+    /// one step too low has its bottom edge at 400.00001, and a bottom position one step too high
+    /// has its top edge at -0.00001.
     /// </summary>
     [Theory]
     [InlineData(AnchorPosition.TopRight, true, "it spans x -0.00001 to 99.99999")]
@@ -262,8 +262,8 @@ public sealed class AnchoredBlockEdgeTests
     /// the page, which only a negative margin can cause: a top position under a top margin of -10
     /// starts above the page, a bottom position under a bottom margin of -10 ends below it, and
     /// with the margin at 0, which puts that edge on the page edge, each is placed. A margin of
-    /// -0.00001 (one step of 0.00001) is refused too. The edge is known before the layout, so the refusal
-    /// comes before it and a second save gives the same message.
+    /// -0.00001 (one step of 0.00001) is refused too. The edge is known before the layout, so the
+    /// refusal comes before it and a second save gives the same message.
     /// </summary>
     [Theory]
     [InlineData(AnchorPosition.TopLeft, true)]
@@ -594,19 +594,25 @@ public sealed class AnchoredBlockEdgeTests
         LayoutImage Image() => new(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 20, AltText = "logo" };
         var flowImage = Tag(d => d.Add(Image()));
         var blockImage = Tag(d => d.Add(new AnchoredBlock(100).Add(Image())));
-        var separatorAndImage = Tag(d => d.Add(new AnchoredBlock(100).Add(new LineSeparator()).Add(Image())));
+        var separatorAndImage = Tag(d => d.Add(
+            new AnchoredBlock(100).Add(new LineSeparator()).Add(Image())));
         Assert.Equal("Document(Div(Figure))", StructTree(separatorAndImage));
         Assert.Equal("Document(Figure)", StructTree(flowImage));
         Assert.Equal(StructTree(flowImage), StructTree(blockImage));
         Assert.Contains("/Artifact BMC", Assert.Single(PageContents(one)), StringComparison.Ordinal);
     }
 
-    // ── The rounding of the edges ────────────────────────────────────────────
+    // ── The rounding of the edges ──────────────────
 
     private static Document ImagesAt(double pageHeight, string set, double offsetY)
     {
         LayoutImage Img(double height, double gap = 0) =>
-            new(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = height, SpaceAfter = gap };
+            new(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+            {
+                Width = 50,
+                Height = height,
+                SpaceAfter = gap,
+            };
         var doc = NewDoc(300, pageHeight);
         var block = new AnchoredBlock(100) { OffsetY = offsetY };
         _ = set switch
@@ -671,16 +677,21 @@ public sealed class AnchoredBlockEdgeTests
     /// A page-fitted image is never enlarged and is scaled down to the page's height less what is
     /// above it in the block. The block lays its elements out in the room under its top (top
     /// position) or above its bottom edge (bottom position), so an image taller than the room left
-    /// after the elements above it is refused after the layout has started: a 300 pt image at offset
-    /// 100 on a 400 pt page ends on the bottom edge and one step of 0.00001 more does not, a 288 pt
-    /// image under a 12 pt paragraph is placed and a 290 pt one is not, and a bottom position with
-    /// offset 100 takes 300 pt and refuses 350 pt.
+    /// after the elements above it is refused after the layout has started: a 300 pt image at
+    /// offset 100 on a 400 pt page ends on the bottom edge and one step of 0.00001 more does not, a
+    /// 288 pt image under a 12 pt paragraph is placed and a 290 pt one is not, and a bottom
+    /// position with offset 100 takes 300 pt and refuses 350 pt.
     /// </summary>
     [Fact]
     public void AFitToPageImageInABlockWithATopOffsetIsRefusedAfterLayoutOnlyWhenTallerThanTheRoom()
     {
         AnchoredBlock Sized(double height) => new AnchoredBlock(100) { OffsetY = 100 }
-            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = height, FitToPage = true });
+            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+            {
+                Width = 50,
+                Height = height,
+                FitToPage = true,
+            });
         foreach (var height in new[] { 50.0, 200, 300 })
         {
             using var fits = Page();
@@ -694,22 +705,35 @@ public sealed class AnchoredBlockEdgeTests
 
         AnchoredBlock UnderText(double height) => new AnchoredBlock(100) { OffsetY = 100 }
             .Add(new Paragraph("AA", Courier10))
-            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = height, FitToPage = true });
+            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+            {
+                Width = 50,
+                Height = height,
+                FitToPage = true,
+            });
         using var underFits = Page();
         underFits.Add(UnderText(288));
         Assert.Single(PageContents(Save(underFits)));
         using var underOver = Page();
         underOver.Add(UnderText(290));
-        Assert.Contains("cannot be saved again", Message(() => Save(underOver)), StringComparison.Ordinal);
+        Assert.Contains(
+            "cannot be saved again", Message(() => Save(underOver)), StringComparison.Ordinal);
 
-        AnchoredBlock FromBottom(double height) => new AnchoredBlock(100) { Position = AnchorPosition.BottomLeft, OffsetY = 100 }
-            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = height, FitToPage = true });
+        AnchoredBlock FromBottom(double height) =>
+            new AnchoredBlock(100) { Position = AnchorPosition.BottomLeft, OffsetY = 100 }
+            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+            {
+                Width = 50,
+                Height = height,
+                FitToPage = true,
+            });
         using var bottomFits = Page();
         bottomFits.Add(FromBottom(300));
         Assert.Single(PageContents(Save(bottomFits)));
         using var bottomOver = Page();
         bottomOver.Add(FromBottom(350));
-        Assert.Contains("cannot be saved again", Message(() => Save(bottomOver)), StringComparison.Ordinal);
+        Assert.Contains(
+            "cannot be saved again", Message(() => Save(bottomOver)), StringComparison.Ordinal);
 
         AnchoredBlock Make(double offset) => new AnchoredBlock(100) { OffsetY = offset }
             .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = 1000, FitToPage = true });

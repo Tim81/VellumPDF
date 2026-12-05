@@ -489,7 +489,8 @@ public sealed class AnchoredBlockTests
         over.Add(Block(width: 300.00001, position: AnchorPosition.TopRight));
         Assert.Contains("lies outside", Message(() => Save(over)), StringComparison.Ordinal);
 
-        // The box ends at 376 + 24 = 400, the bottom edge, and one step of 0.00001 lower it is outside.
+        // The box ends at 376 + 24 = 400, the bottom edge, and one step of 0.00001 lower it is
+        // outside.
         using var edge = Page();
         edge.Add(new AnchoredBlock(20) { OffsetY = 376 }.Add(new Paragraph("AA\nBB", Courier10)));
         Assert.Single(PageContents(Save(edge)));
