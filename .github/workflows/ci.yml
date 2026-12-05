@@ -279,7 +279,7 @@ jobs:
           # run genuinely failed to produce.
           rm -f "${{ runner.temp }}/oracle-invocations".*
           rm -rf "${{ runner.temp }}/coverage"
-          dotnet test VellumPdf.slnx -c Release --no-build --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet
+          dotnet test VellumPdf.slnx -c Release --no-build --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet --coverlet-single-hit
 
       - name: Assert oracle invocation floors
         # #227 made a missing oracle tool fail loudly instead of passing vacuously; it says nothing
