@@ -1322,10 +1322,10 @@ public sealed class Document : IDisposable
     /// so the layout is measured again until they stop changing, and the save throws
     /// <see cref="InvalidOperationException"/> when they do not settle: as soon as what a run
     /// prints and links, for every page reference and every index in the document, is what a run
-    /// two or more runs back printed and linked, and otherwise within five measuring runs. The message names each line whose
-    /// label differs between the runs that repeat (or, at the fifth run, between the last two), up
-    /// to three, with the labels that line alone read in each run, and counts the rest. A heading
-    /// that has no anchor gets a destination the library names; see
+    /// two or more runs back printed and linked, and otherwise within five measuring runs. The
+    /// message names each line whose label differs between the runs that repeat (or, at the fifth
+    /// run, between the last two), up to three, with the labels that line alone read in each run,
+    /// and counts the rest. A heading that has no anchor gets a destination the library names; see
     /// <see cref="Heading.InContents"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">

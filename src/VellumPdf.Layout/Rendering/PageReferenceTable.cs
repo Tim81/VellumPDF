@@ -236,8 +236,8 @@ internal sealed class PageReferenceTable : IPlanDependent
     /// <summary>
     /// The message for a plan that does not settle: each reference whose strings differ between two
     /// of the runs from <paramref name="from"/>, counted from 0, to the last, by site and anchor,
-    /// with the strings it read in each run, then <paramref name="others"/>, the same for a plan dependent that is not a reference. Three are
-    /// named in all, and the rest are counted. <paramref name="nameOf"/> gives the words that stand
+    /// with the strings it read in each run, then <paramref name="others"/>, the same for a plan
+    /// dependent that is not a reference. Three are named in all, and the rest are counted. <paramref name="nameOf"/> gives the words that stand
     /// for an anchor the library named itself, so that the message names what the caller wrote.
     /// </summary>
     internal string DescribeUnstable(

@@ -186,8 +186,8 @@ public sealed class GeneratedContentsCycleTests
     }
 
     // Each pass moves one more link target to page 2, so the labels keep changing past the fifth
-    // pass. Each line is named with its own history: the lines that stood still for the passes before
-    // theirs are not given the history of the line that changed last.
+    // pass. Each line is named with its own history: a line that stood still for the passes before
+    // its own change is not given the history of the line that changed last.
     [Fact]
     public void AnIndexThatIsStillChangingAtTheCap_namesEachLineWithItsOwnHistory()
     {
