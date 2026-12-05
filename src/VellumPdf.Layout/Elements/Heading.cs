@@ -92,8 +92,10 @@ public sealed class Heading
     /// below 0 or above 5 is refused</b> by the save, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the heading; under
     /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> a level that skips is refused for
-    /// every heading. A heading with <see cref="Numbered"/> false is not read by the first
-    /// refusal at any level.</para>
+    /// every heading. <b>A heading with <see cref="Numbered"/> false is not refused for its
+    /// level</b>: the refusal exists because no number can be composed for such a level, and that
+    /// heading gets none. It is tagged as without numbering, <c>H6</c> for a level below 0 or above
+    /// 4, and under PDF/UA-1 the level check still reads it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
     /// under the most recent earlier heading whose level is exactly one less, and puts it at the
     /// top level when there is none; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
@@ -146,8 +148,9 @@ public sealed class Heading
     /// not advance any counter, so the next numbered heading continues where the last one stopped.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused by this setter.</b> It has no effect while the document has no
-    /// <see cref="Document.HeadingNumbering"/>. A heading with this false is still read by the
+    /// <b>Nothing is refused by this setter.</b> A heading with this false is not refused for a
+    /// level below 0 or above 5, because it gets no number to compose from the level. The property
+    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A heading with this false is still read by the
     /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> to its anchor is refused at the
     /// save, because it has no number to print.

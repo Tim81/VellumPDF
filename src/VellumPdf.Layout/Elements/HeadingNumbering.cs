@@ -35,9 +35,10 @@ namespace VellumPdf.Layout.Elements;
 /// draws text is, although a document without numbering does not read the style of a run that
 /// draws no text.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
-/// at any level.</b> The level and style refusals above read numbered headings only; the PDF/UA-1
-/// level check reads every heading. A heading at level -1, 6 or 7 with
-/// <see cref="Heading.Numbered"/> false saves.</para>
+/// at any level.</b> The level and style refusals above read numbered headings only, because
+/// they exist for the number: none can be composed for a level below 0 or above 5, and that
+/// heading gets none. The PDF/UA-1 level check reads every heading. A heading at level -1, 6 or 7
+/// with <see cref="Heading.Numbered"/> false saves, tagged as it is without numbering.</para>
 /// <para>Numbers are worked out afresh on every save and are never stored in a
 /// <see cref="Heading"/> or its runs. One heading instance added twice gets a number for each
 /// placement. A heading with <see cref="Heading.Numbered"/> false has no number and does not
