@@ -1106,11 +1106,11 @@ public sealed class CaptionBoundaryTests
     }
 
     /// <summary>
-    /// A refusal that the built-in renderer raises and the caller's renderer returns unchanged
-    /// keeps the caption's reason for a table under a context the caller built or narrowed. A
-    /// list and an image give the general too-tall message there, because their reasons need the
-    /// page-top flag that such a context does not carry, and name the caption under the
-    /// document's own context.
+    /// A table's refusal for a row that does not fit beside the caption names the caption under a
+    /// context the caller built or narrowed and returned unchanged, before and after the rows. A
+    /// list and an image give the general too-tall message there. The list under the document's
+    /// own context names the caption. The other reasons and the image under the document's own
+    /// context are in <see cref="CaptionGridTests"/>.
     /// </summary>
     [Theory]
     [InlineData("new")]
@@ -1185,9 +1185,9 @@ public sealed class CaptionBoundaryTests
 
     /// <summary>
     /// With the caption after the rows, only the last row keeps the reserve. Two rows, the first
-    /// of H pt and the second of 12, saved with the first on page 1 and the second with its
-    /// caption on page 2 for every H up to the page, which a reserve on every row would refuse
-    /// from 242 pt.
+    /// of H pt and the second of 12, save with the first on page 1 and the second with its
+    /// caption on page 2 for H of 242.5, 250 and 260 pt, which a reserve on every row would
+    /// refuse above 242 pt.
     /// </summary>
     [Theory]
     [InlineData(242.5)]
