@@ -987,7 +987,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   channels or three beside greyscale, one beside sRGB, and two or five with no `colr` box and no
   `cdef` box are refused, while a greyscale file whose `cdef` box marks one colour and one opacity
   channel is written as `/DeviceGray`, and so is an RGB file of five channels whose `cdef` box marks
-  three colour channels. Where a `colr` box names CMYK and four colour channels fit no other name,
+  three colour channels. Where an enumerated `colr` box names CMYK (12) and four colour channels fit no other name,
   the file is written as `/DeviceCMYK`. A file with a `pclr` box is not checked against
   its channel count, because a palette changes what the channels are, and neither is a JPX file
   (brand `jpx ` or `jpxb`) with a `cmap` box and no `pclr` box; in a JP2 file such a `cmap` box is
@@ -997,8 +997,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   channels have as many components as that space (an enumerated space by the colour model it names,
   an ICC profile by the colour space in its header), so the file's own specification decides. When
   they do not, 7.4.9 still allows a `ColorSpace` with as many components as the colour channels, so
-  the file keeps the name the channel count chooses where that name fits, as before, and is
-  refused where it does not, such as an sYCC box beside two or five channels; ISO/IEC 15444-1:2024,
+  the file keeps the name the channel count chooses where that name fits and is refused where it
+  does not, such as an sYCC box beside two or five channels (the `JpxImageLoader` documentation
+  states the exceptions: a profile with no readable count, and a palette); ISO/IEC 15444-1:2024,
   Annex I, ties the channel count to the colours of the colour space only inside the `cdef` box.
   A JP2 file none of whose readable `colr` boxes is an allowed colour specification is refused,
   whatever its channels and `ColorSpace` are, with the boxes named in the message: 7.4.9 limits
@@ -1045,7 +1046,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with a lone ICC profile whose component count the loader cannot read is no longer kept under such
   a reading, and is refused when no other reading passes. A JP2 file with a palette is not compared
   with its channel count and its depths are not read, but the refusals above for its colour
-  specifications and for the entry count of its `bpcc` box apply to it.
+  specifications and for the entry count of its `bpcc` box apply to it. One with exactly one `colr`
+  box that is not a device space is written with no `ColorSpace`, where it was written with a
+  device name.
 
 - **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
   (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of

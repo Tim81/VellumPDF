@@ -132,7 +132,7 @@ public sealed partial class ConformanceAuditG4Tests
         if (channels == 0)
             jp2 = Jp2FileWithIhdrChannels(jp2, 0);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its ihdr box has {channels} channels and no cdef box, so every one is a colour channel", e.Message);
+        Assert.Contains($"its ihdr box has {Counted(channels, "channel")} and no cdef box, so every one is a colour channel", e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
         Assert.Throws<InvalidDataException>(() => ImageFile(PdfConformance.None,
             new Kind("jp2", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode")));
@@ -182,7 +182,7 @@ public sealed partial class ConformanceAuditG4Tests
         // pass a check of the name alone, so only this refusal stops them.
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, null, noJp2h: true);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"no jp2h box has {channels} channels", e.Message);
+        Assert.Contains($"no jp2h box has {Counted(channels, "channel")}", e.Message);
     }
 
     // ── A cdef box says which channels are ordinary colour channels ───────────────────────────
@@ -238,7 +238,7 @@ public sealed partial class ConformanceAuditG4Tests
     {
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: Channels(colour, others));
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its cdef box marks {colour} ordinary colour channels", e.Message);
+        Assert.Contains($"its cdef box marks {Counted(colour, "ordinary colour channel")}", e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
     }
 
@@ -604,7 +604,7 @@ public sealed partial class ConformanceAuditG4Tests
     {
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, null, boxes: [(1, enumerated)]);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its ihdr box has {channels} channels and no cdef box, so every one is a colour channel", e.Message);
+        Assert.Contains($"its ihdr box has {Counted(channels, "channel")} and no cdef box, so every one is a colour channel", e.Message);
         Assert.Contains($"only colour specification is enumerated colour space {enumerated}", e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
     }
@@ -700,7 +700,7 @@ public sealed partial class ConformanceAuditG4Tests
     {
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(Jp2WithColr(channels, IccColr(space))));
         Assert.Contains("its only colour specification is an ICC profile of", e.Message);
-        Assert.Contains($"its ihdr box has {channels} channels", e.Message);
+        Assert.Contains($"its ihdr box has {Counted(channels, "channel")}", e.Message);
     }
 
     // ICC.1:2010, Table 19: the data colour spaces and their numbers of colours. A profile of each, beside the one
@@ -842,7 +842,7 @@ public sealed partial class ConformanceAuditG4Tests
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its cdef box marks {colour} ordinary colour channels", e.Message);
+        Assert.Contains($"its cdef box marks {Counted(colour, "ordinary colour channel")}", e.Message);
     }
 
     // A cdef box that leaves a channel undescribed has two counts: the channels its type 0 entries name, and every
@@ -880,8 +880,8 @@ public sealed partial class ConformanceAuditG4Tests
         var cdef = colourEntries.Select((cn, i) => (cn, 0, i + 1)).ToArray();
         var jp2 = Jp2File(JpxCodestream(16, 16, channels), channels, enumerated, cdef: cdef);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its ihdr box has {channels} channels and a cdef box that does not describe every one of them, " +
-            $"so it has {channels} colour channels counting every channel and {named} counting those the box names", e.Message);
+        Assert.Contains($"its ihdr box has {Counted(channels, "channel")} and a cdef box that does not describe every one of them, " +
+            $"so it has {Counted(channels, "colour channel")} counting every channel and {named} counting those the box names", e.Message);
     }
 
     [Fact]
@@ -1040,7 +1040,7 @@ public sealed partial class ConformanceAuditG4Tests
                 $"{Every}3 colour channels), a colour channel is 39 bits deep", $"{Named}0 colour channels), {RgbName}" },
             { "entry-for-channel-5-ihdr39", WithIhdrDepth(Jp2File(JpxCodestream(16, 16, 1), 1, 17, cdef: [(5, 0, 1)]), 39),
                 $"{Every}1 colour channel), a colour channel is 39 bits deep",
-                $"{Named}0 colour channels), DeviceGray, the colour space the loader would write, has 1 components" },
+                $"{Named}0 colour channels), DeviceGray, the colour space the loader would write, has 1 component" },
             // An entry for a channel the image lacks leaves channel 2 undescribed
             { "entry-for-channel-9-ihdr39", WithIhdrDepth(Jp2File(JpxCodestream(16, 16, 3), 3, 16,
                 cdef: [(0, 0, 1), (1, 0, 2), (9, 0, 3)]), 39),
@@ -1212,6 +1212,9 @@ public sealed partial class ConformanceAuditG4Tests
     // The enumerated colour space the name of each channel count is written for: greyscale, sRGB, CMYK.
     private static int EnumeratedFor(int channels) => channels switch { 1 => 17, 3 => 16, _ => 12 };
 
+    // A count with its noun in the number the loader's messages give it ("1 channel", "2 channels").
+    private static string Counted(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
     private static byte[] BpccOf(int count, bool deepLast) =>
         [.. Enumerable.Range(0, count).Select(i => (byte)(deepLast && i == count - 1 ? 38 : 7))];
 
@@ -1242,7 +1245,8 @@ public sealed partial class ConformanceAuditG4Tests
         var bytes = Jp2File(JpxCodestream(16, 16, channels), channels, EnumeratedFor(channels), BpccOf(count, deepLast),
             palette: palette);
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(bytes));
-        Assert.Contains($"its bpcc box has {count} entries and the image has {channels} channels, so it is not a conforming JP2 file", e.Message);
+        var entries = count == 1 ? "1 entry" : $"{count} entries";
+        Assert.Contains($"its bpcc box has {entries} and the image has {Counted(channels, "channel")}, so it is not a conforming JP2 file", e.Message);
         Assert.Contains("I.5.3.2", e.Message);
         Assert.DoesNotContain("bits deep", e.Message);
         Assert.DoesNotContain("a colour channel is", e.Message);
@@ -1302,7 +1306,8 @@ public sealed partial class ConformanceAuditG4Tests
             { "short-name-fails", Jp2File(three, 3, 17, [7, 7]), 2 },
             { "long-lone-icc-no-colour-channel", Jp2File(three, 3, null, [7, 7, 7, 7], rawColr: [IccColr("XXXX")],
                 cdef: [(0, 1, 0), (1, 1, 0), (2, 1, 0)]), 4 },
-            // A vendor colr box is refused for the colour specification, whatever the box count
+            // A vendor colr box is refused for the colour specification too, but the count comes first and
+            // is the message given
             { "short-vendor-colr", Jp2File(three, 3, null, [7, 7], rawColr: [[7, 0, 0, 0, 0, 0, 0]]), 2 },
         };
     }
@@ -1315,7 +1320,8 @@ public sealed partial class ConformanceAuditG4Tests
         // The count is judged first, so a file that also fails a reading check gets the count message and not
         // one that names a depth or a colour space.
         var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
-        Assert.Contains($"its bpcc box has {count} entries and the image has 3 channels", e.Message);
+        var entries = count == 1 ? "1 entry" : $"{count} entries";
+        Assert.Contains($"its bpcc box has {entries} and the image has 3 channels", e.Message);
         Assert.DoesNotContain("bits deep", e.Message);
         Assert.DoesNotContain("valid under neither reading", e.Message);
         Assert.NotEmpty(label);
