@@ -451,9 +451,9 @@ public static class JpxImageLoader
         // With no jp2h box the loader writes the colr box itself, from the channel count alone.
         if (jp2hBoxStart < 0)
             RefuseUnmatchableChannelCount(nc);
-        // Before the colour space: the readings read the depths of a bpcc box, which gives one depth
-        // per channel only when it has one entry per channel, and a file with the wrong count is
-        // refused for that count.
+        // Before the colour space: the readings read the depths of a bpcc box, which gives one
+        // depth per channel only when it has one entry per channel, and a file with the wrong
+        // count is refused for that count.
         colr.RefuseBpccCountNotNc(nc);
         var cs = ColorSpaceOf(nc, channelsFromSiz, colrEnum, colr);
         var jp2cBox = data[jp2cBoxStart..(jp2cBoxStart + jp2cBoxTotal)];
@@ -898,8 +898,8 @@ public static class JpxImageLoader
         // refusal on depth alone cites the depth clause in its own sentence.
         public string NameMatchCitation(int channels, Func<ColourReading, string?> nameFailure) =>
             Readings(channels).Any(r => nameFailure(r) is not null)
-                ? " (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour " +
-                    "space)"
+                ? " (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components " +
+                    "of the colour space)"
                 : "";
 
         public static string DepthSentence(int deepest) =>
@@ -1180,15 +1180,17 @@ public static class JpxImageLoader
         string NameFailure(ColourReading r) =>
             $"its only colour specification is {spaceText} and {instead}" +
             (components is null
-                ? ", and a colour space has at least one component but this reading has no colour channel"
+                ? ", and a colour space has at least one component but this reading has no " +
+                    "colour channel"
                 : "");
         if (colr.Readings(channels).Count > 1)
         {
             string? Failure(ColourReading r) =>
                 SpaceFits(r) || r.Count == ComponentsOf(named) ? null : NameFailure(r);
             throw new InvalidDataException(
-                $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, and the file is valid under " +
-                $"neither reading: {colr.FailuresPerReading(channels, Failure)}" +
+                $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, " +
+                "and the file is valid under neither reading: " +
+                $"{colr.FailuresPerReading(channels, Failure)}" +
                 $"{colr.NameMatchCitation(channels, Failure)}.");
         }
         throw new InvalidDataException(
@@ -1228,7 +1230,8 @@ public static class JpxImageLoader
             ? " The file has a cmap box and no pclr box, which a JP2 file may not have (ISO/IEC 15444-1, I.5.3.4)."
             : "";
         var wouldWrite =
-            $"{PdfNameOf(named)}, the colour space the loader would write, has {components} components" +
+            $"{PdfNameOf(named)}, the colour space the loader would write, has " +
+            $"{components} components" +
             (cmykBox && named != ImageColorSpace.DeviceCmyk
                 ? ", and DeviceCMYK, which a colr box that names CMYK allows, has 4 components"
                 : "");
@@ -1237,13 +1240,15 @@ public static class JpxImageLoader
             string? Failure(ColourReading r) =>
                 r.Count == components || (cmykBox && r.Count == 4) ? null : wouldWrite;
             throw new InvalidDataException(
-                $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, and the file is valid under " +
-                $"neither reading: {colr.FailuresPerReading(channels, Failure)}" +
+                $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, " +
+                "and the file is valid under neither reading: " +
+                $"{colr.FailuresPerReading(channels, Failure)}" +
                 $"{colr.NameMatchCitation(channels, Failure)}.{cmapHint}");
         }
         throw new InvalidDataException(
-            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but {wouldWrite} (ISO 32000-2, 7.4.9: " +
-            $"the ordinary colour channels shall match the components of the colour space).{cmapHint}");
+            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but {wouldWrite} " +
+            "(ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the " +
+            $"colour space).{cmapHint}");
     }
 
     // What the refusal says about the colour channels, true about the input: where the count came from, and what
