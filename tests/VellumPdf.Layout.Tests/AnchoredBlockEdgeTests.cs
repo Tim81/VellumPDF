@@ -634,6 +634,22 @@ public sealed class AnchoredBlockEdgeTests
     }
 
     /// <summary>
+    /// An edge is rounded through the digits the canvas formats, not from its binary value: for the
+    /// first offset the bottom edge is a hair below 400.000005, the tie between 400 and 400.00001,
+    /// and its digits still round up, so the block is past a 400 pt page; the second offset is
+    /// well below the tie and is placed.
+    /// </summary>
+    [Fact]
+    public void AnEdgeIsRoundedThroughItsDigitsNotItsBinaryValue()
+    {
+        using var refused = ImagesAt(400, "A", 344.0600049999996);
+        Assert.Contains("lies outside", Message(() => Save(refused)), StringComparison.Ordinal);
+
+        using var placed = ImagesAt(400, "A", 344.06000499999);
+        Assert.Single(PageContents(Save(placed)));
+    }
+
+    /// <summary>
     /// The page edge is rounded as the box edge is: on a page 300.000006 wide a block whose right
     /// edge is the page's own right edge is placed, though the unrounded page width is below the
     /// rounded edge.
