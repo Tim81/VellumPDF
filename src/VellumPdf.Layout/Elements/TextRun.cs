@@ -180,6 +180,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// from this property, when another run or element holds the same name, when the run is in a
     /// repeating header row, or, after the layout, when its line is never drawn. Only the last
     /// leaves the document unable to be saved again.
+    /// Also raised, before any layout and in every document, when the name starts with
+    /// <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names
+    /// the element.
     /// </exception>
     public string? Anchor
     {
@@ -210,8 +213,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para><b>Pagination that does not settle is refused once the layout has started.</b> The
     /// save measures the document at most five times before the pass that draws it, and throws
     /// <see cref="InvalidOperationException"/> while it measures: earlier when the labels of all
-    /// references, taken together, are the labels of a pass two or more passes back, and at the
-    /// fifth pass when they are still changing.</para>
+    /// references, taken together with those of an index in the document, are the labels of a pass
+    /// two or more passes back, and at the fifth pass when they are still changing.</para>
     /// <para><b>A label that is empty or only white space is refused</b> once the labels settle,
     /// because it prints nothing. A reference in an item below the second level of a list is
     /// checked and not drawn unless <see cref="VellumPdf.Layout.Document.DrawNestedListLevels"/> is
@@ -247,6 +250,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this method, for the refusals above and for pagination that does not settle.
+    /// Also raised, before any layout and in every document, when the name starts with
+    /// <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names
+    /// the element.
     /// </exception>
     public static TextRun PageReference(string anchor, TextStyle style)
     {
