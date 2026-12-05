@@ -1020,30 +1020,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   allow: more than one colour specification and not exactly one with an APPROX of 1, a colour
   specification whose METH is not 1, 2 or 3, colour channels of different bit depth, or a number of
   colour channels other than 1, 3 or 4 for a file written with no `ColorSpace`. 7.4.9 requires none
-  of those four. It does limit bits per sample to 1 through 38, so a JP2 file (or a bare
-  codestream) is refused in every document when every reading of its channels that the name fits has
-  a colour channel deeper than that (the `JpxImageLoader` documentation states the readings); a file with a palette is not read for it. A JP2 file whose `bpcc` box has a number
-  of entries other than the channel count is refused too, longer or shorter and whatever depths the
-  entries hold: ISO/IEC 15444-1, I.5.3.2, gives one entry per channel, and 7.4.9 requires JPX file
-  structures in a PDF file to conform to that specification. The depths are read from the `bpcc` box, else from the codestream
-  where the loader takes the dimensions from it, else from the `ihdr` box, which gives none when
-  its BPC is 255 and the file has no `bpcc` box. The report follows the clause, not veraPDF, which
-  checks APPROX and METH only without a `ColorSpace` and also fails a sign-only difference and an
-  opacity channel of another depth. It names the image by its size and the clause and quotes no
-  alternative text; without a claim nothing changes.
+  of those four. It does limit bits per sample to 1 through 38, so a JP2 file (or a bare codestream)
+  is refused in every document when every reading of its channels that the name fits has a colour
+  channel deeper than that (the `JpxImageLoader` documentation states the readings); a file with a
+  palette is not read for it. A JP2 file whose `bpcc` box has a number of entries other than the
+  channel count is refused too, longer or shorter and whatever depths the entries hold: ISO/IEC
+  15444-1, I.5.3.2, gives one entry per channel, and 7.4.9 requires JPX file structures in a PDF
+  file to conform to that specification. The depths are read from the `bpcc` box, else from the
+  codestream where the loader takes the dimensions from it, else from the `ihdr` box, which gives
+  none when its BPC is 255 and the file has no `bpcc` box. The report follows the clause, not
+  veraPDF, which checks APPROX and METH only without a `ColorSpace` and also fails a sign-only
+  difference and an opacity channel of another depth. It names the image by its size and the clause
+  and quotes no alternative text; without a claim nothing changes.
   **Deliberate output changes and new refusals:** those inputs, and the new diagnostic under a
   PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) and every JP2 file
-  whose name has as many components as it has colour channels, or that has a palette, writes the
-  same bytes as before, and so does a JP2 file with one `colr` box that is not a device space where
-  the name the channel count chooses has as many components as the colour channels. A `cdef` box
-  that leaves a channel undescribed has two readings of its colour channels, and the file keeps
-  main's bytes only under a reading whose colour-channel count the name has and whose colour
-  channels are all 1 to 38 bits deep (as the `JpxImageLoader` documentation states); it is refused
-  when no reading passes both checks, with a message that names, for each reading, only the checks it
-  fails. A reading with no colour channel fails the name check under every colour specification, so a
-  file with a lone ICC profile whose component count the loader cannot read is no longer kept under such
-  a reading, and is refused when no other reading passes. A JP2
-  file with a palette keeps main's bytes too, unless its `bpcc` box has the wrong entry count.
+  whose name has as many components as it has colour channels writes the same bytes as before, and
+  so does a JP2 file with one `colr` box that is not a device space where the name the channel count
+  chooses has as many components as the colour channels. A `cdef` box that leaves a channel
+  undescribed has two readings of its colour channels, and the file keeps the bytes written before
+  only under a reading whose colour-channel count the name has and whose colour channels are all 1
+  to 38 bits deep (as the `JpxImageLoader` documentation states); it is refused when no reading
+  passes both checks, with a message that names, for each reading, only the checks it fails. A
+  reading with no colour channel fails the name check under every colour specification, so a file
+  with a lone ICC profile whose component count the loader cannot read is no longer kept under such
+  a reading, and is refused when no other reading passes. A JP2 file with a palette is not compared
+  with its channel count and its depths are not read, but the refusals above for its colour
+  specifications and for the entry count of its `bpcc` box apply to it.
 
 - **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
   (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of
