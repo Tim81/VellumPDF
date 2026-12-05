@@ -920,6 +920,9 @@ public sealed class HeadingNumberingTests
             cellDoc.Add(table);
             var ex = Assert.Throws<InvalidOperationException>(() => Save(cellDoc));
             Assert.Contains("U+2003", ex.Message, StringComparison.Ordinal);
+
+            // Before any layout: the draw-time check raises the same refusal, after it.
+            Assert.DoesNotContain("cannot be saved again", Assert.Throws<InvalidOperationException>(() => Save(cellDoc)).Message, StringComparison.Ordinal);
         }
 
         var (paragraphDoc, chained2, plain2) = LabelDocument(true, "A\u2003B");
