@@ -48,7 +48,10 @@ namespace VellumPdf.Layout.Elements;
 /// holding that text gets, comes after the layout, so the document cannot be saved again. A
 /// character the style cannot draw and nothing refuses is drawn as a run draws it. The same
 /// holds for the label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>,
-/// which holds the number and, with the title, <see cref="TitleSeparator"/>.</para>
+/// which holds the number and, with the title, <see cref="TitleSeparator"/>. The title it copies
+/// is the exception: an unpaired surrogate in it is refused after the layout with
+/// <see cref="ArgumentException"/>, as
+/// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> says.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that
@@ -150,7 +153,7 @@ public sealed class HeadingNumbering
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this accessor, as the class remarks say: before any layout for a character the
     /// fallback chain of the number's style refuses under a claim, in the number or in the
-    /// number-only label of a heading reference, drawn in the reference's style.
+    /// label of a heading reference, drawn in the reference's style.
     /// </exception>
     public string Separator
     {

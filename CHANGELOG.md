@@ -38,7 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     a document with no `HeadingNumbering`, on an anchor that is not a heading's own or whose heading
     has `Numbered = false`, inside a heading, and for a label character that no font of a
     `FallbackFonts` chain covers under a PDF/A claim, where the layout reads a direct run in that
-    item.
+    item. A printed title that holds an unpaired surrogate fails the save after the layout, with
+    `ArgumentException`, in a style that measures it in an embedded font, as a direct run of that
+    text does.
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces

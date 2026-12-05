@@ -580,7 +580,7 @@ public sealed class HeadingNumberingTests
     }
 
     // The code units are given in hex and joined here: an attribute argument is stored as UTF-8 in
-    // the assembly metadata, so a lone surrogate written in an InlineData string comes back as
+    // the assembly metadata, so a lone surrogate written in an InlineData string is read back as
     // U+FFFD, which the accessor accepts.
     private static char Unit(string hex) =>
         (char)int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
@@ -590,6 +590,8 @@ public sealed class HeadingNumberingTests
     [InlineData("DC00")]
     [InlineData("0061 D800 0062")]
     [InlineData("DE00 D83D")]
+    [InlineData("D83D DE00 DC00")]
+    [InlineData("D83D DE00 D800")]
     public void AnUnpairedSurrogate_inTheNumbersText_isRefusedByTheAccessor(string units)
     {
         var text = string.Concat(units.Split(' ').Select(Unit));
@@ -1056,17 +1058,75 @@ public sealed class HeadingNumberingTests
         }
     }
 
-    // A leaf at the given level of a list whose levels are all drawn: a heading reference label
-    // there is read as a direct run holding the same text is, with the limits of that read.
-    private static Document DeepLabelDocument(int level, bool reference)
+    // The label copies the heading's text. A lone surrogate there is refused from the save, after
+    // the layout, as a direct run of the same text is, and only in a style that embeds its font.
+    private static Document SurrogateTitleDocument(
+        bool embedded, bool reference, bool includeTitle)
     {
-        var (doc, chained, plain) = LabelDocument(true, "Snow \u2603");
+        var doc = FontReportSupport.NewDocument(PdfConformance.None);
+        doc.HeadingNumbering = Numbering();
+        var style = embedded
+            ? new TextStyle
+            {
+                FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+                FontSize = 12,
+            }
+            : Plain;
+        var title = "A" + Unit("D800");
+        var text = includeTitle ? "1 " + title : "1";
+        doc.Add(new Heading(title, Plain) { Anchor = "h" });
+        var run = reference
+            ? TextRun.HeadingReference("h", style, includeTitle)
+            : new TextRun(text, style);
+        doc.Add(new Paragraph([run]));
+        return doc;
+    }
+
+    [Theory]
+    [InlineData(true, true, "after layout", typeof(ArgumentException))]
+    [InlineData(true, false, "saved", null)]
+    [InlineData(false, true, "saved", null)]
+    [InlineData(false, false, "saved", null)]
+    public void AHeadingReferenceThatPrintsATitleWithALoneSurrogate_failsTheSaveAsADirectRunDoes(
+        bool embedded, bool includeTitle, string outcome, Type? exception)
+    {
+        using var viaReference = SurrogateTitleDocument(embedded, true, includeTitle);
+        using var direct = SurrogateTitleDocument(embedded, false, includeTitle);
+        Assert.Equal(outcome, Outcome(direct));
+        Assert.Equal(outcome, Outcome(viaReference));
+        if (exception is null) return;
+
+        using var again = SurrogateTitleDocument(embedded, true, includeTitle);
+        Assert.IsType(exception, Record.Exception(() => Save(again)));
+        var retry = Assert.Throws<InvalidOperationException>(() => Save(again));
+        Assert.Contains("cannot be saved again", retry.Message, StringComparison.Ordinal);
+    }
+
+    // A leaf at the given level of a list whose levels are all drawn: a heading reference label
+    // there is read as a direct run holding the same text is, with the limits of that read. The
+    // number-only label sits under a level-1 heading, so its number holds the separator.
+    private static Document DeepLabelDocument(
+        int level, bool reference, string title = "Snow ☃", bool includeTitle = true)
+    {
+        var (doc, chained, plain) = LabelDocument(true, title);
         doc.DrawNestedListLevels = true;
         if (!reference) doc.HeadingNumbering = null;
-        doc.Add(new Heading("Snow \u2603", plain) { Anchor = "s" });
+        string text;
+        if (includeTitle)
+        {
+            doc.Add(new Heading(title, plain) { Anchor = "s" });
+            text = "1 " + title;
+        }
+        else
+        {
+            doc.Add(new Heading("Parent", plain));
+            doc.Add(new Heading("Child", plain) { Level = 1, Anchor = "s" });
+            text = "1☃1";
+        }
+
         var node = reference
-            ? new ListItem([TextRun.HeadingReference("s", chained, includeTitle: true)])
-            : new ListItem([new TextRun("1 Snow \u2603", chained)]);
+            ? new ListItem([TextRun.HeadingReference("s", chained, includeTitle)])
+            : new ListItem([new TextRun(text, chained)]);
         for (var l = level - 1; l >= 1; l--) node = new ListItem("x", plain).AddChild(node);
         doc.Add(new ListElement().Add(node));
         return doc;
@@ -1083,6 +1143,31 @@ public sealed class HeadingNumberingTests
         using var direct = DeepLabelDocument(level, reference: false);
         Assert.Equal(outcome, Outcome(direct));
         Assert.Equal(outcome, Outcome(viaReference));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(9)]
+    [InlineData(50)]
+    [InlineData(100)]
+    public void ANumberOnlyLabelInADeepListItem_isRefusedBeforeLayout_asADirectRunIs(int level)
+    {
+        using var viaReference = DeepLabelDocument(level, reference: true, includeTitle: false);
+        using var direct = DeepLabelDocument(level, reference: false, includeTitle: false);
+        Assert.Equal("before layout", Outcome(direct));
+        Assert.Equal("before layout", Outcome(viaReference));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(9)]
+    public void ADeepLabelWithAnEmSpace_isReadByTheRuleOfAList_asADirectRunIs(int level)
+    {
+        // A list reads an em space as a space, as a paragraph does; a cell reads it as itself.
+        using var viaReference = DeepLabelDocument(level, reference: true, title: "A B");
+        using var direct = DeepLabelDocument(level, reference: false, title: "A B");
+        Assert.Equal("saved", Outcome(direct));
+        Assert.Equal("saved", Outcome(viaReference));
     }
 
     [Fact]

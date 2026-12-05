@@ -673,8 +673,15 @@ public sealed class Document : IDisposable
     /// <see cref="Elements.HeadingNumbering"/>. Unless that page says otherwise they are raised
     /// from the save as <see cref="InvalidOperationException"/>, before any layout except where it
     /// says a refusal comes after it. An unpaired surrogate in the number's text is refused
-    /// earlier, by the accessor that sets it, as <see cref="ArgumentException"/>.
+    /// earlier, by the accessor that sets it, as <see cref="ArgumentException"/>; one in the title
+    /// a heading reference prints is refused by the save, after the layout, as
+    /// <see cref="ArgumentException"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, after the layout, for the unpaired surrogate in a printed title that
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> describes.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// setter, before any layout, when a heading that takes part in the numbering is refused (a

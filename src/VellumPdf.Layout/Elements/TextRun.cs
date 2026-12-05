@@ -292,8 +292,15 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <param name="includeTitle">Whether the heading's text follows its number.</param>
     /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
     /// <paramref name="style"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="anchor"/> is empty, longer than 127
-    /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="anchor"/> is empty, longer than 127 characters, or holds a character outside
+    /// <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
+    /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// method, after the layout, when <paramref name="includeTitle"/> is <see langword="true"/> and
+    /// the text of the heading holds an unpaired surrogate and <paramref name="style"/> measures it
+    /// in an embedded font, as a direct run of that text does; the document cannot be saved again.
+    /// The method cannot refuse it, because the heading's text is not known until the save.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this method, before any layout, for each refusal the remarks list except the band
