@@ -224,6 +224,40 @@ public sealed class GeneratedContentsCycleTests
             ex.Message);
     }
 
+    // The labels of a table with no index beside it climb one heading at a time: from 9, the first
+    // label that is two digits wraps one more line and moves the next heading. At the cap the
+    // message names the headings that moved between the last two passes, with the labels each read
+    // in every pass; a heading that moved from "1" to "9" at the first pass and has stood since is
+    // not named.
+    [Fact]
+    public void ATableStillChangingAtTheCap_namesOnlyTheHeadingsThatMovedInTheLastPass()
+    {
+        using var doc = Page();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, null, 9);
+        doc.Add(new TableOfContents
+        {
+            EntryStyle = Entry,
+            EntrySpacing = 0,
+            Leader = TabLeader.None,
+        });
+        doc.Add(new Paragraph("f", Helv(9)) { Margins = new EdgeInsets(219, 0, 0, 0) });
+        for (var i = 0; i < 6; i++)
+        {
+            doc.Add(new Heading("H" + i, Helv(10))
+            {
+                BookmarkTitle = new string('x', 48) + (char)('a' + i),
+            });
+        }
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Equal(
+            "Pagination did not settle: the labels were still changing after 5 layout passes: " +
+            $"the page reference to the heading \"{new string('x', 48)}c\" on TableOfContents 0 " +
+            "read '1', '9', '9', '9', '10'.",
+            ex.Message);
+    }
+
     [Fact]
     public void ATableThatCycles_besideAnIndex_isRefused_namingTheHeadingNotTheGeneratedName()
     {

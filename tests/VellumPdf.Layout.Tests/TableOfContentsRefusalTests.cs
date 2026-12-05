@@ -316,27 +316,20 @@ public sealed class TableOfContentsRefusalTests
     public void ALabelThatPrintsNothing_forAReferenceTheCallerWrote_namesTheAnchorAsWithoutATable()
     {
         using var doc = Page();
+        doc.Add(new Paragraph(
+            [new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
         doc.Add(new TableOfContents { EntryStyle = Entry });
         doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
         doc.Add(new Heading("Chapter", Helv(16)) { Anchor = "chap" });
-        doc.Add(new Paragraph(
-            [new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
-        // The table's own line is first in the walk, so it is the one named; take the caller's
-        // reference alone to see its text.
-        using var alone = Page();
-        alone.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
-        alone.Add(new Paragraph("target", Helv(10)) { Anchor = "chap" });
-        alone.Add(new Paragraph(
-            [new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
-        var plain = Assert.Throws<InvalidOperationException>(() => Save(alone));
-
-        Assert.DoesNotContain("the heading", ex.Message, StringComparison.Ordinal);
+        // The caller's paragraph comes first in the document, so its reference is the first the
+        // layout reads, and the table lists the same heading: the reference is still named by the
+        // anchor the caller gave it, as it is in a document with no table.
         Assert.StartsWith(
-            "The page reference to the anchor 'chap' on Paragraph",
-            plain.Message,
+            "The page reference to the anchor 'chap' on Paragraph 0 would print an empty label",
+            ex.Message,
             StringComparison.Ordinal);
     }
 

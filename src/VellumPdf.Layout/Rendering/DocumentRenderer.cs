@@ -1376,8 +1376,7 @@ public sealed partial class DocumentRenderer
 
     // A table of contents or an index is in the document. Only then does a message name every line
     // that moved within the repeating passes; a document without either names the references that
-    // moved between the last two, as it did before the two elements existed. Removed in 3.0, which
-    // names the whole span for every document.
+    // moved between the last two, as it did before the two elements existed.
     private bool GeneratesLines(List<IndexRenderer> indexes) =>
         indexes.Count > 0 || _renderers.Any(r => r is TableOfContentsRenderer);
 
