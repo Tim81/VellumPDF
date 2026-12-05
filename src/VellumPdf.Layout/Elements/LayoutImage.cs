@@ -145,8 +145,11 @@ public sealed class LayoutImage
     /// positive height is left for the scale, as described above. For a fitted extent the
     /// message names that extent; with no positive height left, it is the too-tall message,
     /// which, for an image the document lays out, names the image's height and the content
-    /// height. A size refused before the scale, such as a <see cref="Width"/> of zero, is
-    /// refused with the message it has without this member.
+    /// height. With a <see cref="Caption"/> that leaves no height for the image, the message
+    /// instead names what the caption and its gap take and the content height, and says to
+    /// shorten the caption or its <see cref="Caption.Spacing"/>. A size refused before the scale,
+    /// such as a <see cref="Width"/> of zero, is refused with the message it has without this
+    /// member.
     /// </exception>
     public bool FitToPage { get; init; }
 
@@ -181,7 +184,9 @@ public sealed class LayoutImage
     /// from this property, when the box the edges leave is too small for the element, in
     /// which case the message says the element is too tall to fit on a page. For an image the
     /// document lays out, its last sentence names the image's height and the content height left
-    /// inside these margins, not the margins themselves. With <see cref="Width"/> null, the width
+    /// inside these margins, not the margins themselves; with a <see cref="Caption"/> the last
+    /// sentence says what the caption and its gap take, or, for a fitted image, to shorten the
+    /// caption or its <see cref="Caption.Spacing"/>. With <see cref="Width"/> null, the width
     /// the edges leave is refused when it is under 5e-6 in magnitude, or not finite, and so is a
     /// height derived from it that is under 5e-6 or not finite. The message then names that width
     /// or height instead.
@@ -274,13 +279,12 @@ public sealed class LayoutImage
     /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
     /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption.</para>
     /// <para><b>The save refuses an image and a caption that do not fit an empty page.</b> It
-    /// throws <see cref="InvalidOperationException"/>, naming the caption, when the caption's
-    /// lines are taller than the content height of a page, and when the image's height, its
-    /// vertical <see cref="Margins"/>, the caption and its gap do not fit the content height of
-    /// an empty page. With <see cref="FitToPage"/> the image is scaled to the height that is
-    /// left, so the caption and its gap refuse it when they take the whole content height; a
-    /// fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a caption.
-    /// The layout finds all this, so the document cannot be saved again afterwards.</para>
+    /// throws <see cref="InvalidOperationException"/>, naming the caption, as the remarks of
+    /// <see cref="Elements.Caption"/> give: the image's vertical <see cref="Margins"/>, the
+    /// caption, its gap and the image's height must fit the content height of an empty page. With
+    /// <see cref="FitToPage"/> the image is scaled to the height that is left, so it is refused
+    /// when the margins, the caption and its gap leave no height; a fitted extent that
+    /// <see cref="FitToPage"/> refuses is refused as it is without a caption.</para>
     /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
     /// move it.</para>
     /// </remarks>

@@ -543,4 +543,256 @@ public sealed class CaptionBoundaryTests
         doc.Add(list);
         Assert.Equal("194", TmPositions(Assert.Single(PageContents(Save(doc))))[0].Split(' ')[0]);
     }
+
+    // ── A list entry whose marker and text differ in height ──────────────────
+
+    private static readonly TextStyle Courier20 = new() { Font = Standard14.Courier, FontSize = 20 };
+
+    /// <summary>The first entry is 24 pt tall in its marker or its text and 12 pt tall in the other.</summary>
+    private static Document BigEntryList(
+        bool textBig, double gap, ListStyle style = ListStyle.OrderedDecimal, bool caption = true, int linesBefore = 0)
+    {
+        var list = new ListElement(style)
+        {
+            DefaultStyle = Courier10,
+            Caption = caption ? new Caption("List 1", Courier10) { Spacing = gap } : null,
+        };
+        list.Add(textBig
+            ? new ListItem([new TextRun("FIRSTITEM", Courier20)]) { Style = Courier10 }
+            : new ListItem([new TextRun("FIRSTITEM", Courier10)]) { Style = Courier20 });
+        list.Add("second");
+        var doc = Doc();
+        if (linesBefore > 0) doc.Add(new Paragraph(Lines(linesBefore), Courier10));
+        doc.Add(list);
+        return doc;
+    }
+
+    private static bool Dropped(Document doc) =>
+        doc.Diagnostics.Any(d => d.Code == LayoutDiagnosticCode.ListEntryPartDropped);
+
+    /// <summary>
+    /// The caption (12), its gap and the taller of the marker line and the text line (24) fill the
+    /// 260 pt box at a gap of 224. At 224.5 the taller part no longer fits under the caption, and the
+    /// save refuses the list and does not draw the entry without that part. A retry of the same
+    /// list with a shorter gap saves with the marker and the text drawn.
+    /// </summary>
+    [Theory]
+    [InlineData(true, ListStyle.OrderedDecimal)]
+    [InlineData(false, ListStyle.OrderedDecimal)]
+    [InlineData(true, ListStyle.Unordered)]
+    [InlineData(false, ListStyle.Unordered)]
+    public void AListEntryWhoseTallerPartDoesNotFitUnderTheCaptionIsRefusedAndNotDropped(bool textBig, ListStyle style)
+    {
+        using var fits = BigEntryList(textBig, 224, style);
+        var pages = PageTexts(Save(fits));
+        Assert.False(Dropped(fits));
+        Assert.Contains("FIRSTITEM", pages[0]);
+        if (style == ListStyle.OrderedDecimal) Assert.Contains("1.", pages[0]);
+
+        foreach (var gap in new[] { 224.5, 230, 236 })
+        {
+            using var over = BigEntryList(textBig, gap, style);
+            var message = Refusal(over);
+            Assert.Contains("The list's caption and its first item do not fit", message, StringComparison.Ordinal);
+            Assert.Contains("marker and the first line of its text", message, StringComparison.Ordinal);
+            Assert.False(Dropped(over));
+        }
+
+        using var retry = BigEntryList(textBig, 200, style);
+        Assert.Contains("FIRSTITEM", PageTexts(Save(retry))[0]);
+    }
+
+    /// <summary>
+    /// Without a caption the same entry is not lost: after 20 lines (240 pt) it moves whole to the
+    /// next page, as it did before captions, and nothing is reported.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSameEntryWithoutACaptionMovesWhole(bool textBig)
+    {
+        using var doc = BigEntryList(textBig, 0, caption: false, linesBefore: 20);
+        var pages = PageTexts(Save(doc));
+        Assert.False(Dropped(doc));
+        Assert.Equal(2, pages.Count);
+        Assert.DoesNotContain("FIRSTITEM", pages[0]);
+        Assert.Contains("FIRSTITEM", pages[1]);
+    }
+
+    // ── The root statement, at its boundaries, with margins ──────────────────
+
+    private static TableElement Tabled(
+        string text, double padding, CaptionPlacement placement, EdgeInsets? margins = null, bool header40 = false)
+    {
+        var table = new TableElement
+        {
+            DefaultCellStyle = Courier10,
+            Caption = Cap(),
+            CaptionPlacement = placement,
+            Margins = margins ?? EdgeInsets.Zero,
+        };
+        table.SetColumnWidths(200);
+        if (header40) table.AddRow(true).AddCell(new Cell("HDR") { Padding = new EdgeInsets(14, 6, 14, 6) });
+        table.AddRow().AddCell(new Cell(text) { Padding = new EdgeInsets(padding, 6, padding, 6) });
+        return table;
+    }
+
+    /// <summary>
+    /// The element's own vertical margins count: with 30 pt of margin above or below, a one-line row
+    /// of 212 pt fits with the 18 pt caption (30 + 18 + 212 = 260) and 213 pt does not.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Placements))]
+    public void ATableCountsItsOwnVerticalMargins(CaptionPlacement placement)
+    {
+        foreach (var margins in new[] { new EdgeInsets(30, 0, 0, 0), new EdgeInsets(0, 0, 30, 0) })
+        {
+            using var fits = Of(Tabled("one", 100, placement, margins));
+            Assert.Equal(1, PageCount(fits));
+            using var over = Of(Tabled("one", 100.5, placement, margins));
+            Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Whether a row is whole is judged in the empty page less the table's margins: with 30 pt above,
+    /// a 3-line row of 235 pt fits 260 but not 230, so it is cut and the table saves, where a row of
+    /// 230 fits whole and, with the caption, is refused.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Placements))]
+    public void ARowIsWholeInThePageLessTheTableMargins(CaptionPlacement placement)
+    {
+        var margins = new EdgeInsets(30, 0, 0, 0);
+        using var cut = Of(Tabled(ThreeLines, 99.5, placement, margins));
+        Assert.True(PageCount(cut) >= 2);
+        using var whole = Of(Tabled(ThreeLines, 97, placement, margins));
+        Assert.Contains("caption", Refusal(whole), StringComparison.Ordinal);
+    }
+
+    /// <summary>With a 30 pt margin above or below, a gap of 206 fits the caption and one line, and 206.5 does not.</summary>
+    [Fact]
+    public void AListCountsItsOwnVerticalMargins()
+    {
+        foreach (var margins in new[] { new EdgeInsets(30, 0, 0, 0), new EdgeInsets(0, 0, 30, 0) })
+        {
+            foreach (var (gap, saves) in new[] { (206.0, true), (206.5, false) })
+            {
+                var list = new ListElement(ListStyle.Unordered)
+                {
+                    DefaultStyle = Courier10,
+                    Margins = margins,
+                    Caption = new Caption("List 1", Courier10) { Spacing = gap },
+                };
+                list.Add("one");
+                using var doc = Doc();
+                doc.Add(list);
+                if (saves) Assert.Equal(1, PageCount(doc));
+                else Assert.Contains("The list's caption and its first item do not fit", Refusal(doc), StringComparison.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A fitted image with 20 pt above and below it takes what the caption, the gap and the 40 pt of
+    /// margins leave: a gap of 207.9 saves, 208 leaves nothing and is refused.
+    /// </summary>
+    [Fact]
+    public void AFittedImageCountsItsOwnVerticalMargins()
+    {
+        foreach (var (gap, saves) in new[] { (207.9, true), (208.0, false) })
+        {
+            var source = ImageFitToPageTests.Image(4, 4).Image;
+            using var doc = Doc();
+            doc.Add(new LayoutImage(source)
+            {
+                FitToPage = true,
+                Margins = new EdgeInsets(20, 0),
+                Caption = new Caption("Figure 1", Courier10) { Spacing = gap },
+                AltText = "A square",
+            });
+            if (saves) Assert.Equal(1, PageCount(doc));
+            else Assert.Contains("leaves no height for the image", Refusal(doc), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A caption is taller than the page when its lines exceed the content height less the element's
+    /// vertical margins: with 10 pt above and below, 20 lines (240) are placed and 21 (252) are not.
+    /// </summary>
+    [Fact]
+    public void TheCaptionLinesAreMeasuredInThePageLessTheElementMargins()
+    {
+        var margins = new EdgeInsets(10, 0);
+        var source = ImageFitToPageTests.Image(4, 4).Image;
+        foreach (var (lines, tall) in new[] { (20, false), (21, true) })
+        {
+            var caption = new Caption(Lines(lines), Courier10);
+
+            using var table = Doc();
+            table.Add(new TableElement { DefaultCellStyle = Courier10, Margins = margins, Caption = caption }.With(1));
+            using var list = Doc();
+            list.Add(new ListElement { DefaultStyle = Courier10, Margins = margins, Caption = caption }.With(1));
+            using var image = Doc();
+            image.Add(new LayoutImage(source) { Width = 4, Margins = margins, Caption = caption, AltText = "A" });
+
+            foreach (var doc in new[] { table, list, image })
+            {
+                var message = Refusal(doc);
+                Assert.Equal(tall, message.Contains("does not fit the content height of an empty page.", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    /// <summary>
+    /// With a 40 pt repeated header, a row is whole when it fits an empty page under the header: 220
+    /// pt fits (40 + 220 = 260), so the header, the row and the caption need 278 and the table is
+    /// refused. At 220.5 the row does not fit under the header, it is cut, and counts as its padding
+    /// and first line. A cut row whose padding and first line leave 40 + 12 + 190 + 18 = 260 saves.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Placements))]
+    public void ARowIsWholeWhenItFitsAnEmptyPageUnderTheRepeatedHeader(CaptionPlacement placement)
+    {
+        using var whole = Of(Tabled(ThreeLines, 92, placement, header40: true));
+        Assert.Contains("caption", Refusal(whole), StringComparison.Ordinal);
+
+        using var cut = Of(Tabled(ThreeLines, 92.25, placement, header40: true));
+        Assert.True(PageCount(cut) >= 2);
+
+        using var cutFits = Of(Tabled(ThreeLines, 95, placement, header40: true));
+        Assert.True(PageCount(cutFits) >= 2);
+        using var cutOver = Of(Tabled(ThreeLines, 95.5, placement, header40: true));
+        Assert.Contains("caption", Refusal(cutOver), StringComparison.Ordinal);
+    }
+
+    /// <summary>Without a header, the same row of 3 lines at padding 103 is whole (242), and 103.5 is not.</summary>
+    [Theory]
+    [MemberData(nameof(Placements))]
+    public void WithoutAHeaderTheRowIsWholeWhenItFitsAnEmptyPage(CaptionPlacement placement)
+    {
+        using var fits = Of(Tabled(ThreeLines, 103, placement));
+        Assert.Equal(1, PageCount(fits));
+        using var over = Of(Tabled(ThreeLines, 103.5, placement));
+        Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
+    }
+
+    // ── The values just inside and just outside what a member takes ──────────
+
+    [Fact]
+    public void AGapJustBelowZeroIsRefused()
+    {
+        foreach (var gap in new[] { -0.5, -0.001, -double.Epsilon })
+            Assert.Equal("Spacing", Assert.Throws<ArgumentOutOfRangeException>(() => new Caption("a") { Spacing = gap }).ParamName);
+        Assert.Equal(0.001, new Caption("a") { Spacing = 0.001 }.Spacing);
+    }
+
+    [Fact]
+    public void TheFirstValueAfterTheLastAlignmentIsRefused()
+    {
+        var last = Enum.GetValues<HorizontalAlignment>().Max();
+        foreach (var value in new[] { (int)last + 1, -1 })
+            Assert.Equal("Alignment", Assert.Throws<ArgumentOutOfRangeException>(() => new Caption("a") { Alignment = (HorizontalAlignment)value }).ParamName);
+        Assert.Equal(last, new Caption("a") { Alignment = last }.Alignment);
+    }
 }

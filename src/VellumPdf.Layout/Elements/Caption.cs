@@ -37,12 +37,22 @@ public enum CaptionPlacement
 /// same text and writes no structure.</para>
 /// <para><b>A caption is kept with what it describes.</b> It never stands alone on a page, and
 /// a table or list that splits across pages shows it once, with the first part when it is placed
-/// before and with the last part when it is placed after. A caption that is taller than a page, or
-/// an element that cannot be placed on an empty page together with its caption, makes the save
-/// throw <see cref="InvalidOperationException"/>. What must fit an empty page differs by element;
-/// see the <c>Caption</c> member of <see cref="Table.TableElement"/>, <see cref="ListElement"/>
-/// and <see cref="LayoutImage"/>. That refusal is found by the layout, so it comes after the
-/// layout has started, and the document cannot be saved again.</para>
+/// before and with the last part when it is placed after.</para>
+/// <para><b>What must fit on one page with a caption.</b> The save throws
+/// <see cref="InvalidOperationException"/>, naming the caption, when the element's own vertical
+/// margins, the caption, its gap and the first piece of the element do not fit the content height
+/// of an empty page. The caption's lines on their own must also fit that height less the
+/// element's vertical margins. The first piece is, for a table, the repeated header rows and the
+/// first data row as the table places it under them, which is the whole row when it fits an
+/// empty page under the header rows and otherwise its padding and its first line, and, with the
+/// caption placed after the rows, the last data row in place of the first. For a list it is the
+/// first item as the list renderer places it, which is its marker and the first line of its text,
+/// whichever is taller. For an image it is the image's height, and with
+/// <see cref="LayoutImage.FitToPage"/> what is left for it, so a fitted image is refused when its
+/// margins, the caption and the gap leave no height. A table row that fits an empty page whole
+/// under the header rows and not with the caption is refused and not cut. A list whose first item
+/// does not fit is refused, and never drawn without a part of that item. The layout finds this,
+/// so it comes after the layout has started, and the document cannot be saved again.</para>
 /// </remarks>
 public sealed class Caption
 {
@@ -136,9 +146,8 @@ public sealed class Caption
     /// <remarks>
     /// <b>A value that is not finite or is below zero is refused.</b> This <c>init</c> accessor
     /// throws <see cref="ArgumentOutOfRangeException"/> naming <c>Spacing</c>. Negative zero is
-    /// accepted and means 0. The
-    /// gap is part of the space the caption reserves, so it counts in whether the caption and the
-    /// element fit together on a page.
+    /// accepted and means 0. The gap is part of the space the caption reserves, so it counts in
+    /// whether the caption and the element fit together on a page.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this <c>init</c> accessor when the value is <c>NaN</c>, infinite or below zero.
@@ -146,7 +155,7 @@ public sealed class Caption
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, when the gap takes the room the element and its caption need on an empty
-    /// page; see the <c>Caption</c> member of the element.
+    /// page; see the remarks of <see cref="Caption"/>.
     /// </exception>
     public double Spacing
     {

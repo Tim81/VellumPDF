@@ -256,17 +256,15 @@ public sealed class TableElement
     /// <para>In a tagged document the <c>Caption</c> element is the first or last child of the
     /// <c>Table</c> element of the part that shows it, as ISO 32000-1, Table 337 allows. The
     /// <c>Table</c> element of each other part is as it was without a caption.</para>
-    /// <para><b>The save refuses a table whose first part does not fit an empty page with its
-    /// caption.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, when
-    /// the caption's lines are taller than the content height of a page, and when the parts that
-    /// must stay with the caption do not fit an empty page. With the caption placed before the
-    /// rows those are the caption, its gap, the repeated header rows and the first data row. With
-    /// it placed after they are the repeated header rows, the last data row and the caption with
-    /// its gap. A data row that fits an empty page whole counts whole, so a row that fits it by
-    /// less than the caption and its gap take is refused and not cut. A data row that does not
-    /// fit an empty page whole is cut between its lines when it can be, and counts as its padding
-    /// and its first line. The layout finds all this, so the document cannot be saved
-    /// again afterwards.</para>
+    /// <para><b>The save refuses a table whose first piece does not fit an empty page with its
+    /// caption.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, as the
+    /// remarks of <see cref="Elements.Caption"/> give: the table's vertical <see cref="Margins"/>,
+    /// the caption, its gap and the repeated header rows with the first data row, or with the
+    /// caption placed after the rows, the last data row, must fit the content height of an empty
+    /// page. A row counts whole when it fits an empty page under the header rows, so a row that
+    /// fits there by less than the caption and its gap take is refused and not cut; a taller row
+    /// is cut between its lines when it can be, and counts as its padding and its first
+    /// line.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are: a link, an anchor
     /// or a page reference in it is refused or resolved as it would be in a paragraph.
     /// <see cref="Anchor"/> still names the top of the table together with a caption placed before

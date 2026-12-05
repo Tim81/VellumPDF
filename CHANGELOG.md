@@ -32,15 +32,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     name and for a `Spacing` that is not finite or is negative. Do not pass a caption of only
     characters that are not white space and show nothing, such as U+200B: it is accepted today and a
     later major version may refuse it.
-  - **Refused by the save.** `InvalidOperationException`, naming the caption, when the caption's
-    lines are taller than the content height of a page, and when what must stay with the caption does
-    not fit an empty page. For a table that is the caption, its gap, the repeated header rows and the
-    first data row (caption before) or the header rows, the last data row and the caption (caption
-    after). A data row that fits an empty page whole counts whole, and one that does not is cut and
-    counts as its padding and first line. For a list it is the caption, its gap and the first line of
-    the first item. For an image it is the image, its vertical margins, the caption and its gap, and
-    with `FitToPage` the caption and its gap must leave some height. The layout finds this, so the
-    document cannot be saved again afterwards.
+  - **Refused by the save.** `InvalidOperationException`, naming the caption, when the element's own
+    vertical margins, the caption, its gap and the first piece of the element do not fit the content
+    height of an empty page, and when the caption's lines do not fit that height less the margins.
+    The first piece is, for a table, the repeated header rows and the first data row as the table
+    places it under them (the last data row with the caption after); for a list, the first item as
+    the list places it, its marker and the first line of its text, whichever is taller; for an
+    image, its height, or with `FitToPage` what is left for it. `Caption` states this once. A list
+    without a caption keeps its layout and its `ListEntryPartDropped` report; with one, that report
+    is replaced by the refusal. The layout finds this, so the document cannot be saved again
+    afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
     refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.

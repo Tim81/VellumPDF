@@ -80,8 +80,11 @@ public enum ListStyle
 /// item the height the layout pass did.</para>
 /// <para>An item is placed when its marker and its text are both placed. When only one of them
 /// fits what is left of a page, or a marker that wraps gets only some of its lines, the item moves
-/// whole to the next page, as it does when neither fits. Text that has no width is not a line that
-/// did not fit: it is discarded, as <see cref="Indent"/> describes, and is not reported.</para>
+/// whole to the next page, as it does when neither fits. At the top of a page it cannot move,
+/// so a list without a caption draws the part that fits and reports the other, and a list whose
+/// caption makes that page top is refused instead; see <see cref="Caption"/>. Text that has no
+/// width is not a line that did not fit: it is discarded, as <see cref="Indent"/> describes, and
+/// is not reported.</para>
 /// <para><b>A list is laid out as it was before the clamp of <see cref="Indent"/> (#476) and this
 /// moving of items (#685) in six cases, and then none of its items is clamped or moved.</b> Each
 /// item stays where it falls, with the part that fits drawn and the other part not.
@@ -339,17 +342,21 @@ public sealed class ListElement
     /// <c>Caption</c> element, and a later major version may refuse it.</para>
     /// <para>The caption is laid out at the content width of the list, inside its margins, and is
     /// drawn above the first item. A list that splits across pages shows it once, with the first
-    /// part, and the caption is not left at the bottom of a page without the first item. In a
+    /// part, and the caption is not left at the bottom of a page without the first item, which
+    /// is its marker and the first line of its text. In a
     /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
     /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a
     /// caption.</para>
-    /// <para><b>The save refuses a list whose caption and first line do not fit an empty
-    /// page.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, when the
-    /// caption's lines are taller than the content height of a page, and when the caption, its gap
-    /// and the first line of the first item do not fit the content height of an empty page. The
-    /// first item need not fit whole: an item that does not fit what is left under the caption is
-    /// split, and counts as its first line. The layout finds all this, so the document cannot be
-    /// saved again afterwards.</para>
+    /// <para><b>The save refuses a list whose caption and first item do not fit an empty
+    /// page.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, as the
+    /// remarks of <see cref="Elements.Caption"/> give: the list's vertical <see cref="Margins"/>,
+    /// the caption, its gap and the first item as the list places it, which is its marker and the
+    /// first line of its text, whichever is taller, must fit the content height of an empty page.
+    /// The first item need not fit whole: an item whose text does not fit what is left under the
+    /// caption is split after that line. A list without a caption keeps the layout it had, and
+    /// reports an item it cannot place with
+    /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/>; a list with a caption is refused
+    /// where that would drop a part of its first item.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are.
     /// <see cref="Anchor"/> names the top of the caption, which is the top of the list as
     /// drawn.</para>

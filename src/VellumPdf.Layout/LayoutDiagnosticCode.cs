@@ -287,7 +287,10 @@ public enum LayoutDiagnosticCode
     /// renderer of yours lays out is laid out that way too, and reports nothing: the document did
     /// not place it. An entry whose text has no width is not reported, and neither is one that
     /// moves to the next page whole. It is reported from the piece of the list that holds the
-    /// entry, once per list however many entries it counts. Strict mode refuses this code.
+    /// entry, once per list however many entries it counts. A list with a
+    /// <see cref="Elements.ListElement.Caption"/> never reports it for its first entry: where the
+    /// caption leaves the page top too short for that entry, the save is refused instead, as
+    /// <see cref="Elements.Caption"/> gives. Strict mode refuses this code.
     /// <b>Do not</b> give an entry a marker or a line of text taller than a page: the part that
     /// does not fit is not drawn.
     /// </remarks>

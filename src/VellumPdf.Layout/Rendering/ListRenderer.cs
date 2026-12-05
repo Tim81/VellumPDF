@@ -560,7 +560,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         _caption is { } caption ? new LayoutBox(body.X, caption.Y, body.Width, body.Bottom - caption.Y) : body;
 
     private const string CaptionDoesNotFit =
-        "The list's caption and its first item do not fit the content height of an empty page together.";
+        "The list's caption and its first item do not fit the content height of an empty page " +
+        "together. The first item is its marker and the first line of its text, whichever is taller.";
 
     private LayoutResult LayOut(LayoutContext context)
     {
@@ -729,6 +730,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 && PartUnplaced(markerResult, contentResult, contentRenderer, area.Width)
                 && !DrawingWouldThrow(ListLayoutRun.Current, entry.MarkerStyle, entry.Item))
                 moveSites++;
+
+            // A caption makes a page top that can be too short for the first entry: the entry's
+            // marker and its first line of text have different heights, the page top under the
+            // caption holds the shorter, and no entry moves at a page top, so the taller part would
+            // be placed anyway and then dropped. A list with a caption is new API, so it is
+            // refused instead of dropping what it holds. The entry is read as this renderer places
+            // it, not re-derived. A list without a caption keeps its layout (#685).
+            if (i == _startItem && _caption is not null && context.AtPageTop
+                && PartUnplaced(markerResult, contentResult, contentRenderer, area.Width))
+                return NothingWithCaption(context);
 
             if ((markerResult.Status == LayoutResult.Outcome.Nothing
                 && contentResult.Status == LayoutResult.Outcome.Nothing) || moves)
