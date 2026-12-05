@@ -874,9 +874,10 @@ public sealed partial class PdfPreflightTests
     [Fact]
     public void Jpeg2000_ABoxInAHeaderThatDoesNotHoldItsType_IsNotRead()
     {
-        // The rule takes opct from a jplh only (M.11.7.6), and cdef from a jp2h or a jplh and not
-        // from a jpch (Figure M.13). Read, an opacity box or a cdef that makes channel 1 opacity
-        // would leave one colour channel and no finding. Neither is read, so both channels count.
+        // The rule takes opct and creg from a jplh only (M.11.7.6, M.11.7.7), cdef from a jp2h or
+        // a jplh and not from a jpch (Figure M.13), and ihdr, pclr and cmap from a jp2h or a jpch
+        // and not from a jplh (Figure M.14). Read, an opacity box or a cdef that makes channel 1
+        // opacity would leave one colour channel and no finding. Neither is read, so both count.
         var opacity = Jp2Opct(0);
         var channel1IsOpacity = Jp2Cdefs((0, 0, 1), (1, 1, 0));
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), opacity]), Jp2Rule1);
@@ -886,6 +887,18 @@ public sealed partial class PdfPreflightTests
         // Controls: the same boxes in the header that holds them are read.
         AssertRead(Jp2Top(2, Jp2Layer(opacity)));
         AssertRead(Jp2Top(2, Jp2Layer(channel1IsOpacity)));
+
+        // A creg in the jp2h does not number the jpch: a creg of two entries there would stop
+        // the jpch being read (G1, G2), and the jpch ihdr of 39 bits is still reported by test 5.
+        var jpch39 = Jp2Box("jpch", Jp2Ihdr(3, 0x26));
+        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb(), Creg(0, 1)], [jpch39]), Jp2Rule5);
+
+        // An ihdr, or a palette with its component mapping, in a jplh is not read: the jp2h one
+        // (8 bits, no palette) governs. Read, the 39-bit depths would be reported by test 5.
+        AssertRead(Jp2Top(3, Jp2Layer(Jp2Ihdr(3, 0x26))));
+        var palette = Jp2PclrRaw(1, [38, 38, 38], 15);
+        var mapping = Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2));
+        AssertRead(Jp2Of(1, [Jp2Ihdr(1, 7), Jp2Srgb()], [Jp2Layer(palette, mapping)]));
     }
 
     [Fact]
