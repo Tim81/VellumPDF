@@ -255,10 +255,15 @@ public sealed class LayoutImage
     /// A caption drawn below the image, or <see langword="null"/>, the default, for none.
     /// </summary>
     /// <remarks>
-    /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs
-    /// are empty or hold white space only, because it would draw nothing and be tagged as an empty
-    /// <c>Caption</c> element.
+    /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
+    /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
+    /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
+    /// false and no run is a page reference, because the caption would draw nothing and be tagged
+    /// as an empty <c>Caption</c> element. A page reference holds text only the layout knows, so a
+    /// caption that holds one is accepted.
+    /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
+    /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
+    /// <c>Caption</c> element, and a later major version may refuse it.</para>
     /// <para>The caption is laid out at the content width, inside the image's margins, and its gap
     /// is <see cref="Caption.Spacing"/>. The image and the caption move to the next page together
     /// when they do not fit what is left of this one. With <see cref="FitToPage"/> the image is
@@ -267,15 +272,25 @@ public sealed class LayoutImage
     /// the image is offered, so it does not depend on the fitted width.</para>
     /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
     /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
-    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption. The
-    /// save throws <see cref="InvalidOperationException"/> when the caption is taller than the
-    /// content area of a page, and when a fixed-size image and its caption do not fit an empty
-    /// page. The layout finds that, so the document cannot be saved again afterwards.</para>
+    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption.</para>
+    /// <para><b>The save refuses an image and a caption that do not fit an empty page.</b> It
+    /// throws <see cref="InvalidOperationException"/>, naming the caption, when the caption's
+    /// lines are taller than the content height of a page, and when the image's height, its
+    /// vertical <see cref="Margins"/>, the caption and its gap do not fit the content height of
+    /// an empty page. With <see cref="FitToPage"/> the image is scaled to the height that is
+    /// left, so the caption and its gap refuse it when they take the whole content height; a
+    /// fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a caption.
+    /// The layout finds all this, so the document cannot be saved again afterwards.</para>
     /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
     /// move it.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// Raised from this <c>init</c> accessor when the caption holds no visible text.
+    /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
+    /// not white space and none is a page reference.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, in the cases the remarks above give. The message names the caption.
     /// </exception>
     public Caption? Caption
     {

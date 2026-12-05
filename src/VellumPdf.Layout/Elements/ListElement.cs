@@ -328,24 +328,38 @@ public sealed class ListElement
     /// for none.
     /// </summary>
     /// <remarks>
-    /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs
-    /// are empty or hold white space only, because it would draw nothing and be tagged as an empty
-    /// <c>Caption</c> element.
+    /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
+    /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
+    /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
+    /// false and no run is a page reference, because the caption would draw nothing and be tagged
+    /// as an empty <c>Caption</c> element. A page reference holds text only the layout knows, so a
+    /// caption that holds one is accepted.
+    /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
+    /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
+    /// <c>Caption</c> element, and a later major version may refuse it.</para>
     /// <para>The caption is laid out at the content width of the list, inside its margins, and is
     /// drawn above the first item. A list that splits across pages shows it once, with the first
     /// part, and the caption is not left at the bottom of a page without the first item. In a
     /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
-    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a caption.
-    /// The save throws <see cref="InvalidOperationException"/> when the caption is taller than the
-    /// content area of a page, or when the caption and the first item do not fit an empty page. The
-    /// layout finds that, so the document cannot be saved again afterwards.</para>
+    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a caption.</para>
+    /// <para><b>The save refuses a list whose caption and first line do not fit an empty
+    /// page.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, when the
+    /// caption's lines are taller than the content height of a page, and when the caption, its gap
+    /// and the first line of the first item do not fit the content height of an empty page. The
+    /// first item need not fit whole: an item that does not fit what is left under the caption is
+    /// split, and counts as its first line. The layout finds all this, so the document cannot be
+    /// saved again afterwards.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are.
     /// <see cref="Anchor"/> names the top of the caption, which is the top of the list as
     /// drawn.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// Raised from this <c>init</c> accessor when the caption holds no visible text.
+    /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
+    /// not white space and none is a page reference.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, in the cases the remarks above give. The message names the caption.
     /// </exception>
     public Caption? Caption
     {

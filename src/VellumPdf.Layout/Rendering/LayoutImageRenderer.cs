@@ -184,13 +184,20 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             }
         }
 
-        if (_h + reserve > area.Height)
+        // The height the image may take is worked out once, by the subtraction the fit above used,
+        // and the image is tested against that figure. Testing `_h + reserve` against the area
+        // instead would add back what the fit took away, and the sum can round above the page for a
+        // fit that is exactly the room (a gap of 8.19 on A4 with 72 pt margins is one such case).
+        var room = area.Height - reserve;
+        if (_h > room)
         {
             // The reason is read only when the retry on a fresh page also answers Nothing, which
             // is a call at a page top, so any other call skips building the string.
-            return ctx.AtPageTop
-                ? LayoutResult.Nothing(TooTallReason(area.Height - reserve) + CaptionShare(reserve))
-                : LayoutResult.Nothing();
+            if (!ctx.AtPageTop) return LayoutResult.Nothing();
+            return LayoutResult.Nothing(
+                reserve > 0 && !(room > 0)
+                    ? NoRoomReason(area.Height, reserve)
+                    : TooTallReason(room, reserve) + CaptionShare(reserve));
         }
 
         // The image is drawn in the box it reserves, and the caption below it, inside the box the
@@ -200,20 +207,32 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         return LayoutResult.Full(ctx.Area.WithHeight(_h + _img.Margins.Vertical + reserve));
     }
 
+    // What the caption took, said after the image's own sentence, which names the height that is
+    // left. The number prints as the ones before it do.
     private static string CaptionShare(double reserve) =>
-        reserve > 0
-            ? $" The caption and its gap take {Pt(reserve)} of the height, which the figure above leaves out."
-            : string.Empty;
+        reserve > 0 ? $" The caption and its gap take {Pt(reserve)}." : string.Empty;
+
+    // The caption and its gap take the whole content height, so no image of any size fits and
+    // FitToPage cannot help: the sentence says that, and does not advise it.
+    private string NoRoomReason(double contentHeight, double reserve)
+    {
+        var label = _img.Margins.Top == 0 && _img.Margins.Bottom == 0
+            ? "content height"
+            : "content height inside its margins";
+        return $"The image's caption and its gap take {Pt(reserve)}, which leaves no height for the " +
+            $"image in the {Pt(contentHeight)} {label}. Shorten the caption or its Spacing.";
+    }
 
     // Names the axis that overflowed and both numbers, because the document's own sentence cannot:
     // it does not know the image. The height is the area's less the image's margins, which the
     // band sentence before it does not take off, so the wording says so when there are margins.
-    private string TooTallReason(double contentHeight)
+    private string TooTallReason(double contentHeight, double reserve = 0)
     {
         var (height, content) = Points(_h, contentHeight);
         var label = _img.Margins.Top == 0 && _img.Margins.Bottom == 0
             ? "content height"
             : "content height inside its margins";
+        if (reserve > 0) label += " less the caption and its gap";
         if (_img.Height is not null)
             return $"LayoutImage.Height {height} exceeds the {content} {label}.";
 

@@ -30,8 +30,8 @@ public enum CaptionPlacement
 /// Whether a document holds one is decided where it is set: an element refuses a caption whose
 /// text is empty or white space only, and a placement it does not support, from the
 /// <c>init</c> accessor that receives it, with <see cref="ArgumentException"/>.
-/// <para>In a tagged document a table and a list hold the caption as their first or last
-/// structure child, as ISO 32000-1 Tables 336 and 337 place it, and an image's caption follows
+/// <para>In a tagged document a table holds the caption as its first or last structure child
+/// (ISO 32000-1, Table 337), a list as its first (Table 336), and an image's caption follows
 /// the image as the next sibling, because 32000-1 gives a figure no containment rule. The
 /// caption's text is in a <c>P</c> inside a <c>Caption</c> element. An untagged document draws the
 /// same text and writes no structure.</para>
@@ -39,8 +39,10 @@ public enum CaptionPlacement
 /// a table or list that splits across pages shows it once, with the first part when it is placed
 /// before and with the last part when it is placed after. A caption that is taller than a page, or
 /// an element that cannot be placed on an empty page together with its caption, makes the save
-/// throw <see cref="InvalidOperationException"/>. That refusal is found by the layout, so it
-/// comes after the layout has started, and the document cannot be saved again.</para>
+/// throw <see cref="InvalidOperationException"/>. What must fit an empty page differs by element;
+/// see the <c>Caption</c> member of <see cref="Table.TableElement"/>, <see cref="ListElement"/>
+/// and <see cref="LayoutImage"/>. That refusal is found by the layout, so it comes after the
+/// layout has started, and the document cannot be saved again.</para>
 /// </remarks>
 public sealed class Caption
 {
@@ -62,6 +64,12 @@ public sealed class Caption
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save of a document that holds the caption, not from this constructor: for a
+    /// style whose font size, font or colour a paragraph's style is refused for, and, before any
+    /// layout, for a style that links under a PDF/UA-1 claim, sets two links, or links to a name no
+    /// element holds. The message names the caption.
+    /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -76,6 +84,11 @@ public sealed class Caption
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save of a document that holds the caption, not from this constructor, for
+    /// the reasons the other constructor lists, and for a run anchor another element already holds.
+    /// The message names the caption.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {
@@ -97,10 +110,23 @@ public sealed class Caption
 
     /// <summary>How the caption's lines are aligned in the width it is given.</summary>
     /// <remarks>
-    /// The default is <see cref="HorizontalAlignment.Left"/>. The alignment is a paragraph's, and
-    /// a value the enumeration does not name is refused by the save as a paragraph's is.
+    /// The default is <see cref="HorizontalAlignment.Left"/>. <b>A value that is not a member of
+    /// the enumeration is refused:</b> this <c>init</c> accessor throws
+    /// <see cref="ArgumentOutOfRangeException"/> naming <c>Alignment</c>.
     /// </remarks>
-    public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Raised from this <c>init</c> accessor for a value the enumeration does not name.
+    /// </exception>
+    public HorizontalAlignment Alignment
+    {
+        get => _alignment;
+        init => _alignment = Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(Alignment), value, "The caption alignment is not a member of HorizontalAlignment.");
+    }
+
+    private HorizontalAlignment _alignment = HorizontalAlignment.Left;
 
     /// <summary>
     /// The gap, in points, between the caption and the element it describes. The default is 6, half
@@ -109,17 +135,26 @@ public sealed class Caption
     /// </summary>
     /// <remarks>
     /// <b>A value that is not finite or is below zero is refused.</b> This <c>init</c> accessor
-    /// throws <see cref="ArgumentOutOfRangeException"/>. Negative zero is accepted and means 0. The
+    /// throws <see cref="ArgumentOutOfRangeException"/> naming <c>Spacing</c>. Negative zero is
+    /// accepted and means 0. The
     /// gap is part of the space the caption reserves, so it counts in whether the caption and the
     /// element fit together on a page.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this <c>init</c> accessor when the value is <c>NaN</c>, infinite or below zero.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, when the gap takes the room the element and its caption need on an empty
+    /// page; see the <c>Caption</c> member of the element.
+    /// </exception>
     public double Spacing
     {
         get => _spacing;
-        init => _spacing = LayoutValidation.SpaceAfter(value);
+        init => _spacing = double.IsFinite(value) && value >= 0
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(Spacing), value, "A caption's Spacing must be finite and not negative.");
     }
 
     // The paragraph the renderers lay out. Built once, on first use, because Alignment is an init
@@ -127,7 +162,7 @@ public sealed class Caption
     // this one object, which is also the owner the navigation walk registers run anchors under.
     internal Paragraph Body => _body ??= new Paragraph(NumberPrefix is { Count: > 0 } prefix ? [.. prefix, .. _runs] : _runs)
     {
-        Alignment = Alignment,
+        Alignment = _alignment,
     };
 
     // The hook for numbering a caption: runs drawn before the caption's own, in the same paragraph
@@ -145,8 +180,9 @@ public sealed class Caption
 
     private IReadOnlyList<TextRun>? _numberPrefix;
 
-    // Whether the caption draws nothing a reader could see: no run holds a character that is not
-    // white space, and none is a page reference, whose label is known only to the layout.
+    // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page
+    // reference, whose label is known only to the layout. A character that is not white space and
+    // shows nothing, U+200B for one, is not blank here.
     internal bool IsBlank()
     {
         foreach (var run in _runs)

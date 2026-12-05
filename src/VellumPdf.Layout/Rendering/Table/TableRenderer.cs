@@ -1714,7 +1714,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             // The caption took part of the page the rows needed, which the reason above, worked out
             // for a page without it, does not say.
-            var share = $"The table's caption and its gap take {Pt(_captionReserve)} of the content height, " +
+            var share = $"The table's caption and its gap take {CaptionPt(_captionReserve)} of the content height, " +
                 "and the rows that stay with the caption do not fit what is left.";
             reason = reason is null ? share : reason + " " + share;
         }
@@ -1767,6 +1767,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     private static string Pt(double points) =>
         points.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "pt";
+
+    // The caption's gap can be any finite value, and "F1" prints a magnitude of 1e15 or more with
+    // every digit (309 of them for double.MaxValue), so such a figure prints as the shortest
+    // string that round-trips.
+    private static string CaptionPt(double points) =>
+        Math.Abs(points) >= 1e15
+            ? points.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "pt"
+            : Pt(points);
 
     private static string RowRange(int first, int last) =>
         first == last ? $"table row {first}" : $"table rows {first} to {last}";

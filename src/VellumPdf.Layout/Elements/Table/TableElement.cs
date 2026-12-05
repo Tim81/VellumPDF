@@ -237,29 +237,50 @@ public sealed class TableElement
     /// A caption drawn with the table, or <see langword="null"/>, the default, for none.
     /// </summary>
     /// <remarks>
-    /// <b>A caption with no visible text is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, for a caption whose runs
-    /// are empty or hold white space only, because it would draw nothing and be tagged as an empty
-    /// <c>Caption</c> element. A caption that holds a page reference is not refused for this.
+    /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
+    /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
+    /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
+    /// false and no run is a page reference, because the caption would draw nothing and be tagged
+    /// as an empty <c>Caption</c> element. A page reference holds text only the layout knows, so a
+    /// caption that holds one is accepted.
+    /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
+    /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
+    /// <c>Caption</c> element, and a later major version may refuse it.</para>
     /// <para>The caption is laid out at the width of the table, which is the sum of its resolved
-    /// column widths, and is drawn <see cref="CaptionPlacement"/> the table. A table that splits
+    /// column widths, and is drawn above or below the table as <see cref="CaptionPlacement"/>
+    /// says. A table that splits
     /// across pages shows it once: with the first part when it is placed before, with the last part
     /// when after. The caption is kept with the rows: a caption placed before is not left at the
     /// bottom of a page without the first row, and a caption placed after is not left at the top of
     /// a page without the last row, so that row moves with it.</para>
     /// <para>In a tagged document the <c>Caption</c> element is the first or last child of the
     /// <c>Table</c> element of the part that shows it, as ISO 32000-1, Table 337 allows. The
-    /// <c>Table</c> element of each other part is as it was without a caption. The save throws
-    /// <see cref="InvalidOperationException"/> when the caption is taller than the content area of
-    /// a page, or when the caption and the rows that must stay with it do not fit an empty page.
-    /// The layout finds that, so the document cannot be saved again afterwards.</para>
+    /// <c>Table</c> element of each other part is as it was without a caption.</para>
+    /// <para><b>The save refuses a table whose first part does not fit an empty page with its
+    /// caption.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, when
+    /// the caption's lines are taller than the content height of a page, and when the parts that
+    /// must stay with the caption do not fit an empty page. With the caption placed before the
+    /// rows those are the caption, its gap, the repeated header rows and the first data row. With
+    /// it placed after they are the repeated header rows, the last data row and the caption with
+    /// its gap. A data row that fits an empty page whole counts whole, so a row that fits it by
+    /// less than the caption and its gap take is refused and not cut. A data row that does not
+    /// fit an empty page whole is cut between its lines when it can be, and counts as its padding
+    /// and its first line. The layout finds all this, so the document cannot be saved
+    /// again afterwards.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are: a link, an anchor
     /// or a page reference in it is refused or resolved as it would be in a paragraph.
     /// <see cref="Anchor"/> still names the top of the table together with a caption placed before
     /// it, so a link to the table shows the caption.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// Raised from this <c>init</c> accessor when the caption holds no visible text.
+    /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
+    /// not white space and none is a page reference.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, in the cases the remarks above give: a caption taller than the content
+    /// height of a page, and a first part that does not fit an empty page with the caption. The
+    /// message names the caption.
     /// </exception>
     public Caption? Caption
     {
@@ -275,10 +296,16 @@ public sealed class TableElement
     /// the enumeration is refused:</b> this <c>init</c> accessor throws
     /// <see cref="ArgumentOutOfRangeException"/>. Both members are accepted for a table, as ISO
     /// 32000-1, Table 337 lets a table have a caption as its first or last child. The value does
-    /// nothing while <see cref="Caption"/> is null.
+    /// nothing while <see cref="Caption"/> is null. It decides which rows must fit with the
+    /// caption, as the remarks of <see cref="Caption"/> describe.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this <c>init</c> accessor for a value the enumeration does not name.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, when the table and its caption do not fit an empty page; see
+    /// <see cref="Caption"/>.
     /// </exception>
     public CaptionPlacement CaptionPlacement
     {
