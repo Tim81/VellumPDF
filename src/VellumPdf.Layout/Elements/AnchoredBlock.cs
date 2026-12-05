@@ -49,11 +49,13 @@ namespace VellumPdf.Layout.Elements;
 /// (its height is known only then), and an element that does not fit in the room the page has
 /// left under the elements above it in the block, gaps included. A block does not split, so the
 /// elements of a block have to fit the page height together.
-/// <b>Whether an edge is outside the page is judged on what the file says.</b> An edge of the box
-/// is outside when its coordinate, as the file writes it (the canvas writes at most five
-/// decimals), lies past the page edge as written, and an edge written as the page's own edge is
-/// inside. The same rule decides every edge, before the layout and after it, so two positions that
-/// the file writes alike are both inside or both outside.</para>
+/// <b>Whether an edge is outside the page is decided on rounded values.</b> Each edge of the box
+/// is computed from the block's position and size and rounded to five decimals, as the canvas
+/// rounds every number it writes, and is compared with the page edge rounded the same way; an
+/// edge past the page is refused, and an edge that rounds to the page's own edge is inside. The
+/// same rule decides every edge, before the layout and after it. It is a rule about the layout
+/// box: the file holds a position and a size for each element, and the rule says nothing about
+/// the sum of those tokens.</para>
 /// <para><b>What it may hold:</b> a paragraph, a line separator and an image, through the
 /// <c>Add</c> overloads; no other element has one, so a heading, a list, a table or another block
 /// cannot be added. A heading inside a block would escape the outline, <c>{chapter}</c> and any
@@ -62,15 +64,16 @@ namespace VellumPdf.Layout.Elements;
 /// keep request.</para>
 /// <para><b>Tagging:</b> by default the content is real content, in reading order at the position
 /// where the block was added, whatever its position on the page. A tagged document gets the tags
-/// the same elements get in the flow, and when more than one of the elements is tagged they are
-/// grouped in one <c>Div</c> structure element (a line separator is an artifact, so a block of
-/// separators has none). No <c>Placement</c> attribute is written. ISO 32000-2, 14.8.5.4.2 gives
-/// the attribute the default <c>Block</c> for a block-level structure element, so an absent one
-/// reads as <c>Block</c>, as it does for the same elements in the flow. None of its values
-/// describes a position set by coordinates: <c>Block</c> and <c>Inline</c> describe stacking and
-/// packing in the flow, <c>Before</c> has other content stacked after the element, and
-/// <c>Start</c> and <c>End</c> have other content laid out as a runaround, and the flow does not
-/// make room for this block.
+/// the same elements get in the flow. A block with more than one element draws them in one
+/// <c>Div</c> structure element, which is in the structure tree when at least one of the elements
+/// is tagged; a line separator is an artifact, so a block of separators has no <c>Div</c>, and a
+/// block of one element has none. No <c>Placement</c> attribute is written. ISO 32000-2, 14.8.5.4.2 gives
+/// the attribute the default <c>Block</c> for a block-level structure element, which a <c>P</c>
+/// is (14.8.4.5); it states no default for a grouping element such as the <c>Div</c> (14.8.4.4).
+/// None of its values describes a position set by coordinates: <c>Block</c> and <c>Inline</c>
+/// describe stacking and packing in the flow, <c>Before</c> has other content stacked after the
+/// element, and <c>Start</c> and <c>End</c> have other content laid out as a runaround. The flow
+/// does not make room for this block.
 /// With <see cref="IsArtifact"/> the block is drawn as one generic artifact, with no structure
 /// element and no marked-content id, and nothing in it is tagged.</para>
 /// </remarks>
@@ -250,8 +253,8 @@ public sealed class AnchoredBlock
         if (property is not null)
             throw new ArgumentException(
                 $"A paragraph inside an anchored block cannot set {property}. The block is " +
-                $"outside " +
-                "the flow, so a page break, a keep request or a line count has no place in it.",
+                "outside the flow, so a page break, a keep request or a line count has no place " +
+                "in it.",
                 nameof(paragraph));
         _content.Add(paragraph);
         return this;
@@ -284,11 +287,12 @@ public sealed class AnchoredBlock
     /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled down to fit the page's height
     /// less what the elements above it in the block use, and is never enlarged, whatever the
     /// block's offset.
-    /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image taller than the room
-    /// under the block's top.</b> In a block that starts below the top of the page (an
-    /// <see cref="OffsetY"/> above zero, or the content area of a page with a top margin) such an
-    /// image has its bottom edge past the page, and the save refuses it after the layout has
-    /// started. An image no taller than that room is placed.</para>
+    /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image taller than the room the
+    /// block leaves it.</b> The block lays its elements out from top to bottom in the room under
+    /// its top (a top position) or above its bottom edge (a bottom position), and an element that
+    /// does not fit is refused after the layout has started. A page-fitted image is scaled to the
+    /// page's height less the elements above it in the block, so in a block that does not start at
+    /// the top of the page it can be taller than that room.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="image"/> is <see langword="null"/>.

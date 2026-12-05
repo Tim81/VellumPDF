@@ -26,8 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     remains real content.
   - **Real content is the default.** It sits in reading order where the block was added, whatever
     its position on the page. A paragraph or an image is tagged as in the flow, a line separator is
-    an artifact as it is in the flow, several tagged elements share one `Div`, and no `Placement`
-    attribute is written (an absent one reads as `Block`, ISO 32000-2, 14.8.5.4.2). `IsArtifact`
+    an artifact as it is in the flow, a block with more than one element is one `Div`, which is in
+    the structure tree when at least one of its elements is tagged, and no `Placement` attribute is
+    written (ISO 32000-2, 14.8.5.4.2 states a `Block` default for a block-level element such as a
+    paragraph, and none for a `Div`). `IsArtifact`
     draws the block as one generic artifact instead, with no marked-content
     id and no structure element inside it.
   - **The save refuses** (`InvalidOperationException` naming the block) a box with any part

@@ -170,18 +170,19 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         position is AnchorPosition.BottomLeft or AnchorPosition.BottomCenter
             or AnchorPosition.BottomRight;
 
-    // What the file holds for a coordinate: the canvas writes at most five decimals, so two values
-    // that format to the same token are the same position to a reader.
-    private static double Written(double value) =>
+    // A value rounded as PdfNumberFormat.FormatReal rounds every number the canvas writes (at most
+    // five decimals), read back as a double. The edges below are layout-space distances from the
+    // page's top-left corner, not the tokens the file holds for the box (a position and a size).
+    private static double Rounded(double value) =>
         double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture);
 
     // The one test of whether a box edge lies on the page, used before the layout and after it.
-    // The edge and the page extent are both compared as written, so an edge that is written as the
-    // page's own edge is on the page, and one written past it is not.
+    // The edge and the page extent are both rounded the same way and then compared, so an edge
+    // that rounds to the page's own edge is on the page, and one that rounds past it is not.
     private static bool OnPage(double edge, double extent)
     {
-        var written = Written(edge);
-        return written >= 0 && written <= Written(extent);
+        var rounded = Rounded(edge);
+        return rounded >= 0 && rounded <= Rounded(extent);
     }
 
     // The left and right edge of the block in the frame. A right position takes the right edge from
@@ -205,9 +206,9 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         }
     }
 
-    // The token the file holds for a value, so a message shows the same number the test read. A
-    // value written as "-0" is printed as 0: it is the same position, and "-0" reads as off the
-    // page.
+    // A value as the test read it (rounded to at most five decimals), so a message shows the same
+    // number. A value that rounds to "-0" is printed as 0: it is the same position, and "-0" reads
+    // as off the page.
     private static string Pt(double value)
     {
         var text = PdfNumberFormat.FormatReal(value);
@@ -237,8 +238,8 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
     /// Lays the elements out, finds the block's position on the page it is on and answers with a
     /// box of no height, so that the cursor does not move. Throws
     /// <see cref="InvalidOperationException"/> when an element does not fit in the room the page
-    /// has left under the elements above it, or when an edge of the box, as written to the file,
-    /// lies past the page.
+    /// has left under the elements above it, or when an edge of the box, rounded to five decimals,
+    /// lies past the page edge rounded the same way.
     /// </summary>
     public LayoutResult Layout(LayoutContext context)
     {
@@ -260,9 +261,9 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
         Stack(context, left, top);
 
-        // Every edge is tested as written, the same way before the layout and after it: a box whose
-        // edge is written as the page's edge is on the page, whatever the last bits of the sums
-        // that placed it.
+        // Every edge is rounded and tested the same way before the layout and after it: a box whose
+        // edge rounds to the page's edge is on the page, whatever the last bits of the sums that
+        // placed it.
         var bottom = top + height;
         if (!(OnPage(left, _page.Width) && OnPage(right, _page.Width)
             && OnPage(top, _page.Height) && OnPage(bottom, _page.Height)))

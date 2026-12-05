@@ -471,7 +471,7 @@ public sealed class AnchoredBlockTests
 
     /// <summary>
     /// The page's own edge is inside: a block as wide as the page, one at the bottom edge and one
-    /// that ends exactly on the right edge are placed; a width one written step (0.00001) wider
+    /// that ends exactly on the right edge are placed; a width one step of 0.00001 wider
     /// than the page is not.
     /// </summary>
     [Fact]
@@ -489,7 +489,7 @@ public sealed class AnchoredBlockTests
         over.Add(Block(width: 300.00001, position: AnchorPosition.TopRight));
         Assert.Contains("lies outside", Message(() => Save(over)), StringComparison.Ordinal);
 
-        // The box ends at 376 + 24 = 400, the bottom edge, and one written step lower it is outside.
+        // The box ends at 376 + 24 = 400, the bottom edge, and one step of 0.00001 lower it is outside.
         using var edge = Page();
         edge.Add(new AnchoredBlock(20) { OffsetY = 376 }.Add(new Paragraph("AA\nBB", Courier10)));
         Assert.Single(PageContents(Save(edge)));
