@@ -40,13 +40,14 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>The number's text is refused or reported as a direct run of the same text in the
 /// same style would be, and at the same point of the save.</b> The text is the formatted parts
 /// with <see cref="Separator"/>, <see cref="Suffix"/> and <see cref="TitleSeparator"/>. What the
-/// fallback chain of the style refuses under a claim (see <see cref="Core.TextStyle.FallbackFonts"/>)
-/// is refused before any layout, as <see cref="InvalidOperationException"/> naming the heading
-/// and its number. What <see cref="Document.StrictDiagnostics"/> turns into a refusal, and any
-/// other refusal a run in that style gets, comes after the layout, so the document cannot be
-/// saved again. A character the style cannot draw and nothing refuses is drawn as a run draws it.
-/// The same holds for the label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>,
-/// which holds the number and, with the title, <see cref="TitleSeparator"/>.</para>
+/// fallback chain of the style refuses under a claim (see
+/// <see cref="Core.TextStyle.FallbackFonts"/>) is refused before any layout, as
+/// <see cref="InvalidOperationException"/> naming the heading and its number. What
+/// <see cref="Document.StrictDiagnostics"/> turns into a refusal, and any other refusal a run in
+/// that style gets, comes after the layout, so the document cannot be saved again. A character
+/// the style cannot draw and nothing refuses is drawn as a run draws it. The same holds for the
+/// label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, which holds
+/// the number and, with the title, <see cref="TitleSeparator"/>.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that

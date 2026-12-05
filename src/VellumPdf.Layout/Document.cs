@@ -332,8 +332,8 @@ public sealed class Document : IDisposable
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
-    /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a heading's
-    /// tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
+    /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a
+    /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
     /// <see cref="HeadingNumbering"/> is set, a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is in an element the walk
     /// before the layout reads, which is each built-in element that holds runs; see

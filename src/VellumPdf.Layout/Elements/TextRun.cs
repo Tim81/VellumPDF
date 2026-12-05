@@ -281,7 +281,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// style's <see cref="TextStyle.FallbackFonts"/> chain covers is refused before any layout under a
     /// PDF/A claim, as the same character in a direct run is, and only where the walk reads the
     /// item that holds the run for its chain, as it does for a direct run (see
-    /// <see cref="TextStyle.FallbackFonts"/>). Under PDF/UA-1 the run is refused first, as above.</para>
+    /// <see cref="TextStyle.FallbackFonts"/>). Under PDF/UA-1 the run is refused first, as
+    /// above.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
