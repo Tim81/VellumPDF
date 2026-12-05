@@ -255,43 +255,36 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var position = _block.Position;
         var fitsHorizontally = FitsHorizontally(frame, _page.Width, left, right);
 
-        // A block that fits can still be a rounding step off the page edge it is meant to touch, so
-        // the position is clamped to the page once the test has passed.
-        if (fitsHorizontally) left = Math.Clamp(left, 0, _page.Width - _block.Width);
-
-        // A top position knows where the block starts before it is laid out. The others need its
-        // height, so the elements are laid out once at the top to measure it and again where they
-        // go.
+        // The elements are laid out once at the top of the page to measure the box, and again where
+        // they go. The height is the one measured at the top, for every position: laid out at the
+        // final top, it would be the difference of two rounded sums and could differ from the
+        // measured one by a rounding step.
+        var height = Stack(context, left, 0);
         double top;
-        double height;
         bool fits;
         if (IsTop(position))
         {
             top = frame.Y + _block.OffsetY;
-            height = Stack(context, left, top);
             fits = top <= _page.Height - height;
+        }
+        else if (IsBottom(position))
+        {
+            top = frame.Bottom - _block.OffsetY - height;
+            fits = _block.OffsetY <= frame.Bottom - height;
         }
         else
         {
-            height = Stack(context, left, 0);
-            if (IsBottom(position))
-            {
-                top = frame.Bottom - _block.OffsetY - height;
-                fits = _block.OffsetY <= frame.Bottom - height;
-            }
-            else
-            {
-                top = frame.Y + (frame.Height - height) / 2;
-                fits = top >= 0 && top <= _page.Height - height;
-            }
-
-            if (fits) top = Math.Clamp(top, 0, _page.Height - height);
-            Stack(context, left, top);
+            top = frame.Y + (frame.Height - height) / 2;
+            fits = top >= 0 && top <= _page.Height - height;
         }
+
+        Stack(context, left, top);
 
         // Each side is tested against the page with the value the block is placed by: the distance
         // from an edge is compared with the room left, never a recomputed sum of the position and
-        // the size, which can round to a step past the page edge it was meant to touch.
+        // the size, which can round to a step past the page edge it was meant to touch. A block
+        // that fits can sit a rounding step off that edge, which is far below the five decimals the
+        // canvas writes.
         var bottom = top + height;
         if (!(fitsHorizontally && fits))
             throw Outside(

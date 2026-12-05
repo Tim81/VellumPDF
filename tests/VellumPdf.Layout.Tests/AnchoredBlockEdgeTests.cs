@@ -43,23 +43,23 @@ public sealed class AnchoredBlockEdgeTests
         var failures = new List<string>();
         var cases = 0;
         foreach (var position in new[] { AnchorPosition.BottomLeft, AnchorPosition.BottomCenter, AnchorPosition.BottomRight })
-        foreach (var size in new[] { 9.0, 10, 11, 12, 14 })
-        for (var lines = 1; lines <= 25 && (lines * size * 1.2) < height; lines++)
-        {
-            cases++;
-            using var doc = NewDoc(300, height);
-            doc.Add(new AnchoredBlock(100) { Position = position }
-                .Add(new Paragraph(Zs(lines), new TextStyle { Font = Standard14.Helvetica, FontSize = size })));
-            try
-            {
-                var shown = Shown(Assert.Single(PageContents(Save(doc))));
-                if (shown.Count != lines) failures.Add($"{position} {size} x{lines}: {shown.Count} lines");
-            }
-            catch (InvalidOperationException e)
-            {
-                failures.Add($"{position} {size} x{lines}: {e.Message[..Math.Min(120, e.Message.Length)]}");
-            }
-        }
+            foreach (var size in new[] { 9.0, 10, 11, 12, 14 })
+                for (var lines = 1; lines <= 25 && (lines * size * 1.2) < height; lines++)
+                {
+                    cases++;
+                    using var doc = NewDoc(300, height);
+                    doc.Add(new AnchoredBlock(100) { Position = position }
+                        .Add(new Paragraph(Zs(lines), new TextStyle { Font = Standard14.Helvetica, FontSize = size })));
+                    try
+                    {
+                        var shown = Shown(Assert.Single(PageContents(Save(doc))));
+                        if (shown.Count != lines) failures.Add($"{position} {size} x{lines}: {shown.Count} lines");
+                    }
+                    catch (InvalidOperationException e)
+                    {
+                        failures.Add($"{position} {size} x{lines}: {e.Message[..Math.Min(120, e.Message.Length)]}");
+                    }
+                }
 
         Assert.True(cases >= 300, cases.ToString(CultureInfo.InvariantCulture));
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(8)));
@@ -100,31 +100,39 @@ public sealed class AnchoredBlockEdgeTests
     /// <summary>
     /// A top position whose offset is the page height less the box's height ends on the bottom
     /// edge, and a bottom position with that offset starts on the top edge: both are placed on a page
-    /// 841.89 high for boxes of 1 to 60 lines of 12 pt.
+    /// 841.89 high for boxes of 1 to 60 lines of 13.2 pt (Helvetica 11), whose heights are not
+    /// binary fractions. The height is the one the paragraph lays out to.
     /// </summary>
     [Fact]
     public void ABlockThatTouchesTheTopOrBottomEdgeOfAnA4HighPageIsNeverRefusedByItsOwnArithmetic()
     {
         const double pageHeight = 841.89;
+        var style = new TextStyle { Font = Standard14.Helvetica, FontSize = 11 };
         var failures = new List<string>();
+        var cases = 0;
         for (var lines = 1; lines <= 60; lines++)
         {
+            var paragraph = new Paragraph(Zs(lines), style);
+            var measured = new Rendering.ParagraphRenderer(paragraph)
+                .Layout(new LayoutContext(new LayoutBox(0, 0, 100, 10000))).OccupiedArea!.Value.Height;
             foreach (var position in new[] { AnchorPosition.TopLeft, AnchorPosition.BottomLeft })
             {
+                cases++;
                 using var doc = NewDoc(300, pageHeight);
-                doc.Add(new AnchoredBlock(100) { Position = position, OffsetY = pageHeight - (12 * lines) }
-                    .Add(new Paragraph(Zs(lines), Courier10)));
+                doc.Add(new AnchoredBlock(100) { Position = position, OffsetY = pageHeight - measured }
+                    .Add(new Paragraph(Zs(lines), style)));
                 try
                 {
                     Assert.Equal(lines, Shown(Assert.Single(PageContents(Save(doc)))).Count);
                 }
                 catch (InvalidOperationException e)
                 {
-                    failures.Add($"{position} x{lines}: {e.Message[..Math.Min(120, e.Message.Length)]}");
+                    failures.Add($"{position} x{lines}: {e.Message[..Math.Min(160, e.Message.Length)]}");
                 }
             }
         }
 
+        Assert.Equal(120, cases);
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(8)));
     }
 

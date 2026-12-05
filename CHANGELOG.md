@@ -12,27 +12,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   area instead of in the flow (#313).** `Document.Add(AnchoredBlock)` takes a block with a width, a
   frame (`RelativeTo`: `AnchorFrame.Page` or `AnchorFrame.ContentArea`), one of nine `AnchorPosition`
   values, and an `OffsetX` and `OffsetY` that move it inward from the edge it is aligned to. The
-  block takes no space, so the elements before and after it are where they are without it, and a
-  title page or a colophon no longer needs a top margin to reach its place.
+  block takes no space in the flow, so a title page or a colophon no longer needs a top margin to
+  reach its place. A box that ends exactly on a page edge is placed, and one a rounding step past
+  it is refused.
   - **The block is on the page the flow has reached when it is added.** The gap the element before
     it asked for is spent first, so a gap that does not fit moves the block to the next page with
     the element after it, and a keep run that has moved takes the block with it. A paragraph that
-    asks `KeepWithNext` stays with the next element that is not a block. A page that holds only
-    blocks is not blank: a `PageBreak` after it starts a new page. The block is drawn on top of what
-    the page holds; flow content added after it, and the running header and footer, are drawn over
-    it. Overlap with flow text is allowed, and covered text remains real content.
+    asks `KeepWithNext` stays with the next element that is not a block. The block counts as placed
+    on its page, so a page that holds only blocks is not blank: a `PageBreak`, or a break before the
+    next element, after it starts a second page, where the same document without the block has one.
+    The block is drawn on top of what the page holds; flow content added after it, and the running
+    header and footer, are drawn over it. Overlap with flow text is allowed, and covered text
+    remains real content.
   - **Real content is the default.** It sits in reading order where the block was added, whatever
-    its position on the page. One element is its own tag, several are one `Div`, and no `Placement`
-    attribute is written. `IsArtifact` draws the block as one generic artifact instead, with no
-    marked-content id and no structure element inside it.
-  - **The save refuses a block with any part outside the page** (`InvalidOperationException`
-    naming the block), an empty block, an element taller than the page, and an artifact block that
-    holds a link, an anchor or a page reference, in an untagged document as well as a tagged one. The
-    horizontal extent, the anchored edge of a top or bottom position, an empty block and an artifact
-    block that holds navigation are refused before any layout, so the document can be saved once the
-    block is changed; the rest, which needs the laid-out height or the page the block landed on,
-    comes after the layout has started and the document cannot then be saved again. Links and anchors
-    inside a real-content block go through the same checks as those in the flow.
+    its position on the page. A paragraph or an image is tagged as in the flow, a line separator is
+    an artifact as it is in the flow, several elements are one `Div`, and no `Placement` attribute
+    is written. `IsArtifact` draws the block as one generic artifact instead, with no marked-content
+    id and no structure element inside it.
+  - **The save refuses** (`InvalidOperationException` naming the block) a box with any part
+    outside the page, an empty block, an element that does not fit in the room the page has left
+    under the elements above it in the block, a tab stop beyond the paragraph's width, and an
+    artifact block that holds a link, an anchor or a page reference, in an untagged document as well
+    as a tagged one. Which of these leave the document saveable once the block is changed and which
+    do not is listed once, in the remarks of `AnchoredBlock`.
   - **New members refuse bad values where they are set:** a width that is not finite or not above
     zero, an offset that is not finite or is negative, a value the two enumerations do not name,
     and an element that sets a page break, a keep request or a line count (`ArgumentException`).
