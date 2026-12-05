@@ -32,22 +32,24 @@ namespace VellumPdf.Layout.Elements;
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
 /// <para>The number is drawn in the style of the heading's first run, without that run's link,
-/// whether or not the run draws text. A document without numbering does not read the style of a
-/// run that draws no text, so with numbering on a numbered heading whose first run is empty is
-/// refused for a style that the same document without numbering saves. An empty first run in a
-/// Standard 14 font under a conformance claim puts the number in that font, and the save reports
-/// the unembedded-font diagnostic it reports for any run in that font.</para>
-/// <para><b>The number's text is refused or reported as a direct run of the same text in the
-/// same style would be, and at the same point of the save.</b> The text is the formatted parts
-/// with <see cref="Separator"/>, <see cref="Suffix"/> and <see cref="TitleSeparator"/>. What the
-/// fallback chain of the style refuses under a claim (see
+/// whether or not the run draws text. <b>That style is checked before any layout</b>, for the
+/// numbered heading, and what it is refused for is in the list above. A document without
+/// numbering does not read the style of a run that draws no text, so with numbering on a
+/// numbered heading whose first run is empty is refused for a style that the same document
+/// without numbering saves. An empty first run in a Standard 14 font under a conformance claim
+/// puts the number in that font, and the save reports the unembedded-font diagnostic it reports
+/// for any run in that font.</para>
+/// <para><b>Once the style is accepted, the number's text is refused or reported as a direct run
+/// of the same text in that style would be, and at the same point of the save.</b> The text is
+/// the formatted parts with <see cref="Separator"/>, <see cref="Suffix"/> and
+/// <see cref="TitleSeparator"/>. What the fallback chain of the style refuses under a claim (see
 /// <see cref="Core.TextStyle.FallbackFonts"/>) is refused before any layout, as
 /// <see cref="InvalidOperationException"/> naming the heading and its number. What
-/// <see cref="Document.StrictDiagnostics"/> turns into a refusal, and any other refusal a run in
-/// that style gets, comes after the layout, so the document cannot be saved again. A character
-/// the style cannot draw and nothing refuses is drawn as a run draws it. The same holds for the
-/// label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, which holds
-/// the number and, with the title, <see cref="TitleSeparator"/>.</para>
+/// <see cref="Document.StrictDiagnostics"/> turns into a refusal, and any other refusal a run
+/// holding that text gets, comes after the layout, so the document cannot be saved again. A
+/// character the style cannot draw and nothing refuses is drawn as a run draws it. The same
+/// holds for the label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>,
+/// which holds the number and, with the title, <see cref="TitleSeparator"/>.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that

@@ -27,9 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     when the run draws no text. Under `PdfConformance.PdfUA1` it also refuses any heading, numbered
     or not, whose tag skips a level below the previous heading's, and a first heading whose tag is
     not `H1` (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes with `0` (`1.0.1`).
-  - **The number's text is refused or reported as a run of the same text in the same style would be,
-    at the same point of the save.** A character the fallback chain of the number's style refuses
-    under a claim is refused before any layout; what `StrictDiagnostics` refuses comes after it.
+  - **Once the number's style is accepted, its text is refused or reported as a run of the same text
+    in that style would be, at the same point of the save.** A character the fallback chain of the
+    number's style refuses under a claim is refused before any layout; what `StrictDiagnostics`
+    refuses comes after it.
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and resolves before any layout. The
     save refuses it, with `InvalidOperationException`, under PDF/UA-1 (the internal-link refusal), in
