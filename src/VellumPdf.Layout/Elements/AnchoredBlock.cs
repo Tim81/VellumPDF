@@ -67,9 +67,10 @@ namespace VellumPdf.Layout.Elements;
 /// the same elements get in the flow. A block with more than one element draws them in one
 /// <c>Div</c> structure element, which is in the structure tree when at least one of the elements
 /// is tagged; a line separator is an artifact, so a block of separators has no <c>Div</c>, and a
-/// block of one element has none. No <c>Placement</c> attribute is written. ISO 32000-2, 14.8.5.4.2 gives
-/// the attribute the default <c>Block</c> for a block-level structure element, which a <c>P</c>
-/// is (14.8.4.5); it states no default for a grouping element such as the <c>Div</c> (14.8.4.4).
+/// block of one element has none. No <c>Placement</c> attribute is written. ISO 32000-2,
+/// 14.8.5.4.2 gives the attribute the default <c>Block</c> for a block-level structure element,
+/// which a <c>P</c> is (14.8.4.5); it states no default for a grouping element such as the
+/// <c>Div</c> (14.8.4.4).
 /// None of its values describes a position set by coordinates: <c>Block</c> and <c>Inline</c>
 /// describe stacking and packing in the flow, <c>Before</c> has other content stacked after the
 /// element, and <c>Start</c> and <c>End</c> have other content laid out as a runaround. The flow
