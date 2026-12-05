@@ -336,7 +336,7 @@ public sealed class Document : IDisposable
     /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
     /// <see cref="HeadingNumbering"/> is set, a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is in an element the walk
-    /// before the layout reads, which is each built-in element that holds runs; see
+    /// before the layout reads, such as a paragraph, a table cell, a list item or a heading; see
     /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
     public PdfConformance Conformance
@@ -670,27 +670,22 @@ public sealed class Document : IDisposable
     /// two saves that could not complete, for example after a refused heading, takes effect on the
     /// next. The refusals, the numbers and what they do to the outline and to
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
-    /// <see cref="Elements.HeadingNumbering"/>. Unless that page says otherwise they are raised
-    /// from the save as <see cref="InvalidOperationException"/>, before any layout except where it
-    /// says a refusal comes after it. An unpaired surrogate in the number's text is refused
-    /// earlier, by the accessor that sets it, as <see cref="ArgumentException"/>; one in the title
-    /// a heading reference prints is refused by the save, after the layout, as
-    /// <see cref="ArgumentException"/>.
+    /// <see cref="Elements.HeadingNumbering"/>, which holds a table of the refusals with their
+    /// exceptions and the point of the save that raises each. The accessors of that class refuse a
+    /// null or an unpaired surrogate themselves; the table says which of the others the save
+    /// raises.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// setter, after the layout, for the unpaired surrogate in a printed title that
-    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> describes.
+    /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it:
+    /// after the layout for the title or the style of a heading reference, before any layout for a
+    /// fallback font another document embedded.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// setter, before any layout, when a heading that takes part in the numbering is refused (a
-    /// level below 0 or above 5, a Roman part above 3999, a first run whose style cannot be drawn
-    /// in, a character of the number's text that the fallback chain of its style refuses, or, under
-    /// <see cref="PdfConformance.PdfUA1"/>, a tag that skips a level), or a
-    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is refused; the list is on
-    /// <see cref="Elements.HeadingNumbering"/>. With <see langword="null"/> a heading reference is
-    /// refused.
+    /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it,
+    /// before any layout, or after it under <see cref="StrictDiagnostics"/>. With
+    /// <see langword="null"/> a heading reference is refused.
     /// </exception>
     public HeadingNumbering? HeadingNumbering { get; set; }
 

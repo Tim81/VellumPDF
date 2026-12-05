@@ -28,19 +28,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     or not, whose tag skips a level below the previous heading's, and a first heading whose tag is
     not `H1` (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes with `0` (`1.0.1`).
   - **Once the number's style is accepted, its text is refused or reported as a run of the same text
-    in that style would be, at the same point of the save.** A character the fallback chain of the
-    number's style refuses under a claim is refused before any layout; what `StrictDiagnostics`
-    refuses comes after it. `Separator`, `Suffix` and `TitleSeparator` refuse an unpaired surrogate
-    in their `init` accessor with `ArgumentException`, as `BandZone` does for a run.
+    in that style would be, at the same point of the save.** `Separator`, `Suffix` and
+    `TitleSeparator` refuse null and an unpaired surrogate in their `init` accessor, as `BandZone`
+    does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
+    the number's text, with its exception and whether the save raises it before or after the layout.
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
-    when asked, links to the heading as a page reference does, and resolves before any layout. The
-    save refuses it, with `InvalidOperationException`, under PDF/UA-1 (the internal-link refusal), in
-    a document with no `HeadingNumbering`, on an anchor that is not a heading's own or whose heading
-    has `Numbered = false`, inside a heading, and for a label character that no font of a
-    `FallbackFonts` chain covers under a PDF/A claim, where the layout reads a direct run in that
-    item. A printed title that holds an unpaired surrogate fails the save after the layout, with
-    `ArgumentException`, in a style that measures it in an embedded font, as a direct run of that
-    text does.
+    when asked, links to the heading as a page reference does, and resolves before any layout. Its
+    refusals, which differ in exception and in when the save raises them, are in the same table:
+    a PDF/UA-1 claim, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
+    an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference
+    inside a heading, a style that sets a link, and what the style's fonts and fallback chain
+    refuse for the label or the printed title.
 - **`TableOfContents` and `IndexElement` generate a table of contents and an index (#294).**
   `Document.Add(new TableOfContents { Depth = 2 })` lists the document's `Heading` elements, one
   line each: the title, a dot leader and the label of the heading's page, both title and label
@@ -65,7 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `TableOfContents` remarks say.
   - **A name that starts with `_vellum-` is refused on any anchor, in every document**:
     `Paragraph.Anchor` and the other element anchors, `TextRun.Anchor`, `TextStyle.LinkAnchor`,
-    `TextRun.PageReference` and an index entry's anchors. It can break a document that used such a
+    `TextRun.PageReference`, `TextRun.HeadingReference` and an index entry's anchors. It can break a document that used such a
     name before; rename the anchor.
   - **Tagged documents:** under PDF/A-2a each line is a `P` with one marked-content sequence and the
     leader is an artifact outside it. No `TOC`, `TOCI`, `Reference` or `Link` element is written.

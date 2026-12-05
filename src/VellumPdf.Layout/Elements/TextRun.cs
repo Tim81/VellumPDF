@@ -275,7 +275,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para><b>These are refused when the document is saved, before any layout, with
     /// <see cref="InvalidOperationException"/> naming the element that holds the run:</b> any such
     /// run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal an internal link
-    /// gets there (the link would be untagged); a document with no
+    /// gets there (the link would be untagged); an anchor that starts with <c>_vellum-</c>, in every
+    /// document, as for <see cref="PageReference(string, TextStyle)"/>; a document with no
     /// <see cref="Document.HeadingNumbering"/>; an anchor no element holds; an anchor held by an
     /// element that is not a <see cref="Heading"/>, or by a run inside one; a heading whose
     /// <see cref="Heading.Numbered"/> is false; and a run in the runs of any
@@ -286,8 +287,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// reference. The label is known before any layout, so a character of it that no font of the
     /// style's <see cref="TextStyle.FallbackFonts"/> chain covers is refused before any layout under a
     /// PDF/A claim, as the same character in a direct run is, and where the layout reads a direct
-    /// run in that item (see <see cref="TextStyle.FallbackFonts"/>). Under PDF/UA-1 the run is
-    /// refused first, as above.</para>
+    /// run in that item (see <see cref="TextStyle.FallbackFonts"/>). When one reference meets two of
+    /// these, the first is raised, in the order the table on <see cref="HeadingNumbering"/> gives.
+    /// The same table gives the exception and the point of the save for these and for the
+    /// refusals that come after the layout.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
@@ -302,16 +305,20 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <paramref name="anchor"/> is empty, longer than 127 characters, or holds a character outside
     /// <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
     /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// method, after the layout, when <paramref name="includeTitle"/> is <see langword="true"/> and
-    /// the text of the heading holds an unpaired surrogate and <paramref name="style"/> measures it
-    /// in an embedded font, as a direct run of that text does; the document cannot be saved again.
-    /// The method cannot refuse it, because the heading's text is not known until the save.
+    /// method, in the cases the table on <see cref="HeadingNumbering"/> names: after the layout,
+    /// when <paramref name="includeTitle"/> is <see langword="true"/> and the text of the heading
+    /// holds an unpaired surrogate and <paramref name="style"/> measures it in an embedded font, or
+    /// when <paramref name="style"/> names an embedded font another document made; and before any
+    /// layout, for a fallback font another document embedded. After the layout the document cannot
+    /// be saved again. The method cannot refuse the title case, because which heading the anchor
+    /// names is not known until the save.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this method, before any layout, for each refusal the remarks list except the band
-    /// zone's, and when the label holds a character the style's fallback chain refuses under a
-    /// PDF/A claim.
+    /// from this method, before any layout, for the refusals the remarks list except the band
+    /// zone's and for the fallback-chain rows of the table on <see cref="HeadingNumbering"/>; after
+    /// the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of the label
+    /// into a refusal.
     /// </exception>
     public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
     {

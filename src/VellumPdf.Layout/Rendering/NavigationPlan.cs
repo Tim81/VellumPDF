@@ -438,9 +438,10 @@ internal sealed class NavigationPlan
             "can be saved once the link is removed or the claim changed.");
 
     // A name the library generates starts with a prefix a caller's own names may not use, so the two
-    // never collide. Every route a caller's name reaches the plan by comes here: an element's anchor,
-    // a run's, a link, a page reference and an index entry's. Only the walk of the generated
-    // elements, which sets _readingGenerated, may carry one.
+    // never collide. The routes a caller's name takes into the plan call this: an element's anchor,
+    // a run's, a link, a page or heading reference and an index entry's. Only the walk of the
+    // generated elements, which sets _readingGenerated, may carry one. The table on
+    // HeadingNumbering gives the order of this refusal among a heading reference's others.
     private void RefuseReserved(string name, string where)
     {
         if (_readingGenerated || !AnchorNames.IsReserved(name)) return;

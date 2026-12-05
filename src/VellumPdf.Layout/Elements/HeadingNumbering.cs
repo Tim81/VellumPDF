@@ -41,17 +41,69 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>Once the style is accepted, the number's text is refused or reported as a direct run
 /// of the same text in that style would be, and at the same point of the save.</b> The text is
 /// the formatted parts with <see cref="Separator"/>, <see cref="Suffix"/> and
-/// <see cref="TitleSeparator"/>. What the fallback chain of the style refuses under a claim (see
-/// <see cref="Core.TextStyle.FallbackFonts"/>) is refused before any layout, as
-/// <see cref="InvalidOperationException"/> naming the heading and its number. What
-/// <see cref="Document.StrictDiagnostics"/> turns into a refusal, and any other refusal a run
-/// holding that text gets, comes after the layout, so the document cannot be saved again. A
-/// character the style cannot draw and nothing refuses is drawn as a run draws it. The same
-/// holds for the label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>,
-/// which holds the number and, with the title, <see cref="TitleSeparator"/>. The title it copies
-/// is the exception: an unpaired surrogate in it is refused after the layout with
-/// <see cref="ArgumentException"/>, as
-/// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> says.</para>
+/// <see cref="TitleSeparator"/>. The same holds for the label of a
+/// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, which holds the number
+/// and, with the title, <see cref="TitleSeparator"/> and the heading's text, drawn in the
+/// reference's own style. The table sets out what each source meets. A character the style cannot
+/// draw, where no row refuses it, is drawn as a run draws it.</para>
+/// <list type="table">
+/// <listheader><term>Source and defect</term><description>Exception, and when the save raises
+/// it</description></listheader>
+/// <item><term>Separator, Suffix or TitleSeparator is null</term><description>
+/// <see cref="ArgumentNullException"/> from the <c>init</c> accessor.</description></item>
+/// <item><term>Separator, Suffix or TitleSeparator holds an unpaired surrogate</term><description>
+/// <see cref="ArgumentException"/> from the <c>init</c> accessor. The accessor takes no document,
+/// so no claim or font reaches it.</description></item>
+/// <item><term>A character of the number's text, or of a reference's label, that no font of the
+/// style's fallback chain covers</term><description><see cref="InvalidOperationException"/> before
+/// any layout, naming the heading and its number or the label. It needs a style whose primary
+/// font is embedded, a chain that lacks the character, and a PDF/A claim for a label or a PDF/A or
+/// PDF/UA-1 claim for a number. A chain that covers it saves. A label in a list item of level 3 or
+/// deeper is read only when <see cref="Document.DrawNestedListLevels"/> is set, and an item past
+/// the depth that read reaches is not read; see <see cref="Core.TextStyle.FallbackFonts"/>.
+/// </description></item>
+/// <item><term>A fallback chain on a Standard 14 primary font, in the style of the number or of a
+/// reference</term><description><see cref="InvalidOperationException"/> before any layout under a
+/// PDF/A or PDF/UA-1 claim, as for any run; saves without a claim. An item past the depth the read
+/// reaches is not read.</description></item>
+/// <item><term>A character the font lacks, with no refusal above</term><description>Saves with the
+/// diagnostic a direct run gets, and <see cref="Document.StrictDiagnostics"/> makes that an
+/// <see cref="InvalidOperationException"/> after the layout, so the document cannot be saved
+/// again.</description></item>
+/// <item><term>The number's style, that of the first run: a font size or colour channel that is
+/// not finite, an undefined <see cref="VellumPdf.Fonts.Standard14"/> value, or an embedded font
+/// another document made under a resource name this document does not define</term><description>
+/// <see cref="InvalidOperationException"/> before any layout, whatever the first run holds and
+/// whatever the claim. An empty first run, a white-space one and a linked one are not refused for
+/// their style.</description>
+/// </item>
+/// <item><term>The title a reference prints holds an unpaired surrogate</term><description>
+/// <see cref="ArgumentException"/> from the save, after the layout, when the reference's style
+/// measures it in an embedded font, as a direct run of that text does; the document cannot be
+/// saved again. A Standard 14 style saves with a diagnostic. The method that makes the reference
+/// cannot refuse it, because which heading the anchor names is not known until the save.
+/// </description></item>
+/// <item><term>The reference's own style names an embedded font another document made, under a
+/// resource name this document does not define</term><description><see cref="ArgumentException"/>
+/// from the save, after the layout, in a paragraph, a table cell and a list item of level 1; the
+/// number's style is refused earlier, as above. A foreign handle in the style's
+/// <see cref="Core.TextStyle.FallbackFonts"/> is an <see cref="ArgumentException"/> before any
+/// layout.</description></item>
+/// <item><term>The reference's anchor</term><description><see cref="InvalidOperationException"/>
+/// before any layout, for the first of these in this order: a PDF/UA-1 claim (the internal-link
+/// refusal), a name that starts with <c>_vellum-</c>, a document with no
+/// <see cref="Document.HeadingNumbering"/>, a reference inside a heading, a style that sets a
+/// link, a fallback chain on a Standard 14 primary under a claim, an anchor held by an element
+/// that is not a heading or by a run, a heading with <see cref="Heading.Numbered"/> false, and a
+/// name no element holds. In a list item of level 3 or deeper the last three come before the
+/// fallback-chain one. A label's fallback-chain refusal for an uncovered character comes after
+/// the anchor ones.
+/// </description></item>
+/// </list>
+/// <para>A refusal marked "before any layout" is raised from the save, so the document can be saved
+/// again once the cause is fixed; one marked "after the layout" is not.
+/// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> repeats the rows that
+/// concern a reference.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that
@@ -151,9 +203,9 @@ public sealed class HeadingNumbering
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this accessor, as the class remarks say: before any layout for a character the
-    /// fallback chain of the number's style refuses under a claim, in the number or in the
-    /// label of a heading reference, drawn in the reference's style.
+    /// from this accessor, for a character of the text that the table in the class remarks lists:
+    /// before any layout for the fallback chain of the number's style, or of a reference's
+    /// style for its label, and after the layout under <see cref="Document.StrictDiagnostics"/>.
     /// </exception>
     public string Separator
     {
@@ -178,9 +230,9 @@ public sealed class HeadingNumbering
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this accessor, as the class remarks say: before any layout for a character the
-    /// fallback chain of the number's style refuses under a claim, and for the label of a heading
-    /// reference that prints the title.
+    /// from this accessor, for a character of the text that the table in the class remarks lists:
+    /// before any layout for the fallback chain of the number's style, or of a reference's
+    /// style for its label, and after the layout under <see cref="Document.StrictDiagnostics"/>.
     /// </exception>
     public string TitleSeparator
     {
@@ -203,8 +255,9 @@ public sealed class HeadingNumbering
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this accessor, as the class remarks say: before any layout for a character the
-    /// fallback chain of the number's style refuses under a claim.
+    /// from this accessor, for a character of the text that the table in the class remarks lists (a
+    /// reference's label does not print the suffix): before any layout for the fallback chain of
+    /// the number's style, and after the layout under <see cref="Document.StrictDiagnostics"/>.
     /// </exception>
     public string Suffix
     {

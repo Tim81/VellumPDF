@@ -1058,8 +1058,8 @@ public sealed class HeadingNumberingTests
         }
     }
 
-    // The label copies the heading's text. A lone surrogate there is refused from the save, after
-    // the layout, as a direct run of the same text is, and only in a style that embeds its font.
+    // The label copies the heading's text. What a lone surrogate there meets is a row of the table
+    // on HeadingNumbering; the rows below check the cases of that row against a direct run.
     private static Document SurrogateTitleDocument(
         bool embedded, bool reference, bool includeTitle)
     {
@@ -1087,7 +1087,7 @@ public sealed class HeadingNumberingTests
     [InlineData(true, false, "saved", null)]
     [InlineData(false, true, "saved", null)]
     [InlineData(false, false, "saved", null)]
-    public void AHeadingReferenceThatPrintsATitleWithALoneSurrogate_failsTheSaveAsADirectRunDoes(
+    public void AHeadingReferenceWhoseTitleHoldsALoneSurrogate_getsTheOutcomeOfADirectRunOfTheSameText(
         bool embedded, bool includeTitle, string outcome, Type? exception)
     {
         using var viaReference = SurrogateTitleDocument(embedded, true, includeTitle);

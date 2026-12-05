@@ -16,9 +16,12 @@ namespace VellumPdf.Layout.Elements;
 /// after it. A negative level is never listed. The lines follow the order the headings were added
 /// in, and each is indented by <see cref="IndentPerLevel"/> for each level.
 /// <para><b>A line.</b> The title is the heading's bookmark title (<see cref="Heading.BookmarkTitle"/>,
-/// else <see cref="Heading.Text"/>) with each control white-space character read as a space, then
-/// the leader, then the label of the heading's page as <see cref="TextRun.PageReference(string, TextStyle)"/>
-/// prints it, so a page-label range shows its own label and the numbers settle in the same layout
+/// else <see cref="Heading.Text"/>) with each control white-space character read as a space, and
+/// without the heading's automatic number when <see cref="Document.HeadingNumbering"/> is set: a
+/// line prints the title and not the number, while the outline entry keeps the number unless
+/// <see cref="Heading.BookmarkTitle"/> is set. The leader follows, then the label of the heading's
+/// page as <see cref="TextRun.PageReference(string, TextStyle)"/> prints it, so a page-label range
+/// shows its own label and the numbers settle in the same layout
 /// passes a page reference takes. The title and the label are both links to the heading. A heading
 /// without an <see cref="Heading.Anchor"/> is given a destination the library names, so the file
 /// holds one more entry in its named destinations for it; those names start with a prefix that a
