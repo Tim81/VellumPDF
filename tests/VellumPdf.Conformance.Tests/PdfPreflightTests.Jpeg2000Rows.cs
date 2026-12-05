@@ -875,9 +875,10 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_ABoxInAHeaderThatDoesNotHoldItsType_IsNotRead()
     {
         // The rule takes opct and creg from a jplh only (M.11.7.6, M.11.7.7), cdef from a jp2h or
-        // a jplh and not from a jpch (Figure M.13), and ihdr, pclr and cmap from a jp2h or a jpch
-        // and not from a jplh (Figure M.14). Read, an opacity box or a cdef that makes channel 1
-        // opacity would leave one colour channel and no finding. Neither is read, so both count.
+        // a jplh and not from a jpch (Figure M.13), and ihdr, bpcc, pclr and cmap from a jp2h or a
+        // jpch and not from a jplh (Figure M.14). Read, an opacity box or a cdef that makes
+        // channel 1 opacity would leave one colour channel and no finding. Neither is read, so
+        // both count.
         var opacity = Jp2Opct(0);
         var channel1IsOpacity = Jp2Cdefs((0, 0, 1), (1, 1, 0));
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), opacity]), Jp2Rule1);
@@ -889,7 +890,8 @@ public sealed partial class PdfPreflightTests
         AssertRead(Jp2Top(2, Jp2Layer(channel1IsOpacity)));
 
         // A creg in the jp2h does not number the jpch: a creg of two entries there would stop
-        // the jpch being read (G1, G2), and the jpch ihdr of 39 bits is still reported by test 5.
+        // the jpch being read (it names two codestreams), and the jpch ihdr of 39 bits is still
+        // reported by test 5.
         var jpch39 = Jp2Box("jpch", Jp2Ihdr(3, 0x26));
         AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb(), Creg(0, 1)], [jpch39]), Jp2Rule5);
 
@@ -899,6 +901,35 @@ public sealed partial class PdfPreflightTests
         var palette = Jp2PclrRaw(1, [38, 38, 38], 15);
         var mapping = Jp2Cmap((0, 1, 0), (0, 1, 1), (0, 1, 2));
         AssertRead(Jp2Of(1, [Jp2Ihdr(1, 7), Jp2Srgb()], [Jp2Layer(palette, mapping)]));
+
+        // A bpcc in a jplh is not read: the jp2h bpcc (8 bits) governs under BPC 255. Control: the
+        // same 39-bit bpcc in the jp2h is read.
+        byte[] Bpcc255(byte[] bpcc, IEnumerable<byte[]>? topLevel = null) =>
+            Jp2Of(3, [Jp2Ihdr(3, 0xFF), bpcc, Jp2Srgb()], topLevel);
+        AssertRead(Bpcc255(Jp2BpccRaw(7, 7, 7), [Jp2Layer(Jp2BpccRaw(38, 38, 38))]));
+        AssertRead(Bpcc255(Jp2BpccRaw(38, 38, 38)), Jp2Rule5);
+
+        // A creg in a jpch is not read: the layer has none, so codestream 0 is numbered and its
+        // jpch (ihdr of 39 bits) is the one read, though its creg names codestream 1, whose jpch
+        // is 8 bits.
+        var named1 = Jp2Box("jpch", [.. Jp2Ihdr(3, 0x26), .. Creg(1)]);
+        AssertRead(Jp2Top(3, Jp2Layer(), named1, Jp2Box("jpch", Jp2Ihdr(3, 7))), Jp2Rule5);
+
+        // An opct in a jpch is not read: both channels count.
+        AssertRead(Jp2Top(2, Jp2Box("jpch", Jp2Opct(0))), Jp2Rule1);
+    }
+
+    [Fact]
+    public void Jpeg2000_OfTwoIhdrBoxesInAHeader_TheRuleUsesTheFirst()
+    {
+        // No row counts ihdr boxes, so the first is the one used. Its 39-bit depth is reported by
+        // test 5; with the 8-bit box first nothing is.
+        var wide = Jp2Ihdr(3, 0x26);
+        var narrow = Jp2Ihdr(3, 7);
+        AssertRead(Jp2Of(3, [wide, narrow, Jp2Srgb()]), Jp2Rule5);
+        AssertRead(Jp2Of(3, [narrow, wide, Jp2Srgb()]));
+        AssertRead(Jp2Top(3, Jp2Box("jpch", [.. wide, .. narrow])), Jp2Rule5);
+        AssertRead(Jp2Top(3, Jp2Box("jpch", [.. narrow, .. wide])));
     }
 
     [Fact]

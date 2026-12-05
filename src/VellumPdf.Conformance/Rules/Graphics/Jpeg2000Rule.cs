@@ -229,12 +229,13 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// or <c>opct</c> overrides the <c>jp2h</c> definition (M.11.7). A <c>bpcc</c> goes with the
 /// <c>ihdr</c> it explains (M.11.5.1), so a <c>jpch</c> <c>bpcc</c> is read only beside a
 /// <c>jpch</c> <c>ihdr</c>.</description></item>
-/// <item><description>The rule takes a box type only from the headers that hold it: <c>ihdr</c>,
-/// <c>bpcc</c>, <c>pclr</c>, <c>cmap</c> and <c>cdef</c> from the <c>jp2h</c>; <c>ihdr</c>,
-/// <c>bpcc</c>, <c>pclr</c> and <c>cmap</c> from a <c>jpch</c> (Figure M.13); <c>cdef</c>,
-/// <c>opct</c> and <c>creg</c> from a <c>jplh</c> (Figure M.14, M.11.7.6, M.11.7.7). A box of
-/// another type in a header is not read. Of a type it takes from a header, the rule uses the first
-/// box, unless a row counts that type there. Rows B2, P1, C1 and D1 count in a <c>jp2h</c> only,
+/// <item><description>Of the seven box types in the table, the rule takes each only from the
+/// headers the standard places it in: <c>ihdr</c>, <c>bpcc</c>, <c>pclr</c>, <c>cmap</c> and
+/// <c>cdef</c> from the <c>jp2h</c>; <c>ihdr</c>, <c>bpcc</c>, <c>pclr</c> and <c>cmap</c> from a
+/// <c>jpch</c> (Figure M.13); <c>cdef</c>, <c>opct</c> and <c>creg</c> from a <c>jplh</c>
+/// (Figure M.14, M.11.7.6, M.11.7.7). A box of one of those types in another header is not read.
+/// Of a type it takes from a header, the rule uses the first box, unless a row counts that type
+/// there. Rows B2, P1, C1 and D1 count in a <c>jp2h</c> only,
 /// because no sentence read of M.11.5.2, M.11.6, M.11.7 or M.11.7.5 gives that count outside
 /// it.</description></item>
 /// <item><description>M.11.7.5 frees the colour and type of channels in a JPX file that a JP2
