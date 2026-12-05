@@ -1099,6 +1099,8 @@ public sealed partial class DocumentRenderer
     //    cluster, which is at least one character. So the lines are at most 1 plus the
     //    characters with a tab counted as TabWidth, which is what the count below is.
     // Removed in 3.0 (#688).
+    private const long CaptionMargin = 2;
+
     internal long ContinuationBoundOf(IRenderer renderer)
     {
         var cap = (long)ContinuationLimit + 1;
@@ -1169,7 +1171,9 @@ public sealed partial class DocumentRenderer
                         total += Math.Max(1, children[c].Text.Length + PageReferences.Count(children[c].OwnRuns) * ReferenceBound);
                 }
 
-                return total;
+                // A caption moves with the first entry, and takes no continuation of its own: it
+                // is laid out whole, in the piece that starts the list. Two are added as margin.
+                return list.Element.Caption is null ? total : total + CaptionMargin;
 
             case TableRenderer table:
                 var rows = table.Element.Rows;
@@ -1182,7 +1186,12 @@ public sealed partial class DocumentRenderer
                             + (cells[c].HoldsReferences ? PageReferences.Count(cells[c].Runs) * ReferenceBound : 0);
                 }
 
-                return total;
+                // The caption moves the first row or the last row to a later page; two are added as
+                // margin, one for each.
+                return table.Element.Caption is null ? total : total + CaptionMargin;
+
+            case LayoutImageRenderer { Element.Caption: not null }:
+                return total + CaptionMargin;
 
             case LayoutImageRenderer or LineSeparatorRenderer or PieChartRenderer or PageBreakRenderer:
                 return total;

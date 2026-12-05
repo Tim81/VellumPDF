@@ -80,8 +80,11 @@ public enum ListStyle
 /// item the height the layout pass did.</para>
 /// <para>An item is placed when its marker and its text are both placed. When only one of them
 /// fits what is left of a page, or a marker that wraps gets only some of its lines, the item moves
-/// whole to the next page, as it does when neither fits. Text that has no width is not a line that
-/// did not fit: it is discarded, as <see cref="Indent"/> describes, and is not reported.</para>
+/// whole to the next page, as it does when neither fits. At the top of a page it cannot move,
+/// so a list without a caption draws the part that fits and reports the other; a list with a
+/// caption is refused where its renderer would do that to its first item, see
+/// <see cref="Caption"/>. Text that has no width is not a line that did not fit: it is discarded,
+/// as <see cref="Indent"/> describes, and is not reported.</para>
 /// <para><b>A list is laid out as it was before the clamp of <see cref="Indent"/> (#476) and this
 /// moving of items (#685) in six cases, and then none of its items is clamped or moved.</b> Each
 /// item stays where it falls, with the part that fits drawn and the other part not.
@@ -322,6 +325,82 @@ public sealed class ListElement
     }
 
     private string? _anchor;
+
+    /// <summary>
+    /// A caption drawn with the list, above its first item, or <see langword="null"/>, the default,
+    /// for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
+    /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
+    /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
+    /// false and no run is a page reference, because the caption would draw nothing and be tagged
+    /// as an empty <c>Caption</c> element. A page reference holds text only the layout knows, so a
+    /// caption that holds one is accepted.
+    /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
+    /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
+    /// <c>Caption</c> element, and a later major version may refuse it.</para>
+    /// <para>The caption is laid out at the content width of the list, inside its margins, and is
+    /// drawn above the first item. A list that splits across pages shows it once, with the first
+    /// part, and the caption is not left at the bottom of a page without the first item. In a
+    /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
+    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a
+    /// caption.</para>
+    /// <para><b>The save refuses a list whose caption leaves an empty page room for only part of
+    /// its first entry, or for none.</b> It throws <see cref="InvalidOperationException"/> as the
+    /// remarks of <see cref="Elements.Caption"/> give, which also say which message names the
+    /// caption. Below other content the list moves to the next page. A list without a caption
+    /// keeps the layout it had and reports an item it cannot place with
+    /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/>.</para>
+    /// <para>The caption's runs are read before the layout as a paragraph's are.
+    /// <see cref="Anchor"/> names the top of the caption, which is the top of the list as
+    /// drawn.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
+    /// not white space and none is a page reference.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, in the cases the remarks above give. See the remarks of
+    /// <see cref="Elements.Caption"/> for which message names the caption.
+    /// </exception>
+    public Caption? Caption
+    {
+        get => _caption;
+        init => _caption = Elements.Caption.Validate(value, nameof(Caption));
+    }
+
+    private Caption? _caption;
+
+    /// <summary>Where <see cref="Caption"/> is drawn. A list takes
+    /// <see cref="CaptionPlacement.Before"/> only.</summary>
+    /// <remarks>
+    /// <b>The placement After is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a
+    /// value the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). ISO
+    /// 32000-1, 14.8.4.3.3, Table 336 says the immediate children of a list should be an optional
+    /// caption followed by one or more list items, and the library writes what that clause
+    /// describes. Setting <see cref="CaptionPlacement.Before"/>, the default, is accepted and
+    /// changes nothing.
+    /// <para><b>Do not</b> rely on the refusal being permanent: ISO 32000-2 lets a list caption be
+    /// the last child as well, and a later major version that writes the 2.0 structure namespace
+    /// can accept After.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for After, and for a value the enumeration does not
+    /// name.
+    /// </exception>
+    public CaptionPlacement CaptionPlacement
+    {
+        get => _captionPlacement;
+        init => _captionPlacement = Elements.Caption.ValidatePlacement(
+            value, CaptionPlacement.After, true, nameof(CaptionPlacement),
+            "A list takes its caption before its items only. ISO 32000-1, 14.8.4.3.3, Table 336 says the " +
+            "immediate children of a list should be an optional caption followed by one or more list items.");
+    }
+
+    private CaptionPlacement _captionPlacement = CaptionPlacement.Before;
 
     /// <summary>Text style applied to items that have no explicit style.</summary>
     /// <remarks>

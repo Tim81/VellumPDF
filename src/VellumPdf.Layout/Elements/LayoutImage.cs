@@ -135,6 +135,9 @@ public sealed class LayoutImage
     /// unchanged to get the document's behaviour.</para>
     /// <para>When no positive height is left once the margins are taken off, the image is not
     /// scaled and the save throws the too-tall exception, as it does without this member.</para>
+    /// <para>With a <see cref="Caption"/>, the height an image is fitted to is the content height
+    /// of a fresh page, less <see cref="Margins"/>, the caption's height and its
+    /// <see cref="Caption.Spacing"/>, so the image and its caption share the page.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -142,8 +145,11 @@ public sealed class LayoutImage
     /// positive height is left for the scale, as described above. For a fitted extent the
     /// message names that extent; with no positive height left, it is the too-tall message,
     /// which, for an image the document lays out, names the image's height and the content
-    /// height. A size refused before the scale, such as a <see cref="Width"/> of zero, is
-    /// refused with the message it has without this member.
+    /// height. With a <see cref="Caption"/> that leaves no height for the image, the message
+    /// instead names what the caption and its gap take and the content height, and says to
+    /// shorten the caption or its <see cref="Caption.Spacing"/>. A size refused before the scale,
+    /// such as a <see cref="Width"/> of zero, is refused with the message it has without this
+    /// member.
     /// </exception>
     public bool FitToPage { get; init; }
 
@@ -178,7 +184,9 @@ public sealed class LayoutImage
     /// from this property, when the box the edges leave is too small for the element, in
     /// which case the message says the element is too tall to fit on a page. For an image the
     /// document lays out, its last sentence names the image's height and the content height left
-    /// inside these margins, not the margins themselves. With <see cref="Width"/> null, the width
+    /// inside these margins, not the margins themselves; with a <see cref="Caption"/> the last
+    /// sentence says what the caption and its gap take, or, for a fitted image, to shorten the
+    /// caption or its <see cref="Caption.Spacing"/>. With <see cref="Width"/> null, the width
     /// the edges leave is refused when it is under 5e-6 in magnitude, or not finite, and so is a
     /// height derived from it that is under 5e-6 or not finite. The message then names that width
     /// or height instead.
@@ -247,6 +255,78 @@ public sealed class LayoutImage
     }
 
     private string? _anchor;
+
+    /// <summary>
+    /// A caption drawn below the image, or <see langword="null"/>, the default, for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
+    /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
+    /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
+    /// false and no run is a page reference, because the caption would draw nothing and be tagged
+    /// as an empty <c>Caption</c> element. A page reference holds text only the layout knows, so a
+    /// caption that holds one is accepted.
+    /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
+    /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
+    /// <c>Caption</c> element, and a later major version may refuse it.</para>
+    /// <para>The caption is laid out at the content width, inside the image's margins, and its gap
+    /// is <see cref="Caption.Spacing"/>. The image and the caption move to the next page together
+    /// when they do not fit what is left of this one. With <see cref="FitToPage"/> the image is
+    /// scaled to the content height of a page less the height of the caption and the gap, so the
+    /// two share a page. The size the caption takes is measured at the content width of the area
+    /// the image is offered, so it does not depend on the fitted width.</para>
+    /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
+    /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
+    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption.</para>
+    /// <para><b>The save refuses an image that the caption leaves an empty page no room for.</b>
+    /// It throws <see cref="InvalidOperationException"/> as the remarks of
+    /// <see cref="Elements.Caption"/> give, which also say which message names the caption. A
+    /// fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a
+    /// caption.</para>
+    /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
+    /// move it.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
+    /// not white space and none is a page reference.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, in the cases the remarks above give. See the remarks of
+    /// <see cref="Elements.Caption"/> for which message names the caption.
+    /// </exception>
+    public Caption? Caption
+    {
+        get => _caption;
+        init => _caption = Elements.Caption.Validate(value, nameof(Caption));
+    }
+
+    private Caption? _caption;
+
+    /// <summary>Where <see cref="Caption"/> is drawn. An image takes
+    /// <see cref="CaptionPlacement.After"/> only.</summary>
+    /// <remarks>
+    /// <b>The placement Before is refused.</b> This <c>init</c> accessor throws
+    /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a
+    /// value the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). The
+    /// caption is written as the sibling that follows the figure, and this version writes no
+    /// sibling that precedes it. The default is After.
+    /// <para><b>Do not</b> rely on the refusal being permanent: a later major version can accept
+    /// Before.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for Before, and for a value the enumeration does not
+    /// name.
+    /// </exception>
+    public CaptionPlacement CaptionPlacement
+    {
+        get => _captionPlacement;
+        init => _captionPlacement = Elements.Caption.ValidatePlacement(
+            value, CaptionPlacement.Before, true, nameof(CaptionPlacement),
+            "An image takes its caption after the image only, as the sibling that follows the Figure.");
+    }
+
+    private CaptionPlacement _captionPlacement = CaptionPlacement.After;
 
     /// <summary>
     /// Optional alternate text for the PDF /Figure structure element (tagged PDF).
