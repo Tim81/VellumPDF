@@ -341,7 +341,8 @@ public sealed class ListElement
     /// drawn above the first item. A list that splits across pages shows it once, with the first
     /// part, and the caption is not left at the bottom of a page without the first item. In a
     /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
-    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a caption.</para>
+    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a
+    /// caption.</para>
     /// <para><b>The save refuses a list whose caption and first line do not fit an empty
     /// page.</b> It throws <see cref="InvalidOperationException"/>, naming the caption, when the
     /// caption's lines are taller than the content height of a page, and when the caption, its gap

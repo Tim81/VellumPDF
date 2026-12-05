@@ -24,13 +24,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     that splits shows the caption once, in the first part when placed before and in the last part
     when placed after. `FitToPage` scales an image to the content height of a page less the
     caption's height and its gap.
-  - **Refused.** The `init` accessors throw `ArgumentException` for a caption with no visible text,
-    for `After` on a list (ISO 32000-1, 14.8.4.3.3, Table 336 says a list's children should be an
-    optional caption followed by the items) and for `Before` on an image, and
-    `ArgumentOutOfRangeException` for a placement the enumeration does not name and for a `Spacing`
-    that is not finite or is negative. The save throws `InvalidOperationException` naming the caption
-    when it is taller than a page, or when the element and its caption do not fit an empty page. The
-    layout finds that, so the document cannot be saved again afterwards.
+  - **Refused where it is set.** The `init` accessors throw `ArgumentException` for a caption whose
+    text is empty or only white space by `char.IsWhiteSpace` (a caption holding a page reference is
+    accepted), for `After` on a list (ISO 32000-1, 14.8.4.3.3, Table 336 says a list's children
+    should be an optional caption followed by the items) and for `Before` on an image. They throw
+    `ArgumentOutOfRangeException` for a placement or a `Caption.Alignment` the enumeration does not
+    name and for a `Spacing` that is not finite or is negative. Do not pass a caption of only
+    characters that are not white space and show nothing, such as U+200B: it is accepted today and a
+    later major version may refuse it.
+  - **Refused by the save.** `InvalidOperationException`, naming the caption, when the caption's
+    lines are taller than the content height of a page, and when what must stay with the caption does
+    not fit an empty page. For a table that is the caption, its gap, the repeated header rows and the
+    first data row (caption before) or the header rows, the last data row and the caption (caption
+    after). A data row that fits an empty page whole counts whole, and one that does not is cut and
+    counts as its padding and first line. For a list it is the caption, its gap and the first line of
+    the first item. For an image it is the image, its vertical margins, the caption and its gap, and
+    with `FitToPage` the caption and its gap must leave some height. The layout finds this, so the
+    document cannot be saved again afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
     refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.
