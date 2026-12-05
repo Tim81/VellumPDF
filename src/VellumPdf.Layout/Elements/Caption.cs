@@ -38,15 +38,20 @@ public enum CaptionPlacement
 /// <para><b>A caption is kept with what it describes.</b> It never stands alone on a page, and
 /// a table or list that splits across pages shows it once, with the first part when it is placed
 /// before and with the last part when it is placed after.</para>
-/// <para><b>What must fit on one page with a caption.</b> The save throws
-/// <see cref="InvalidOperationException"/>, naming the caption, when the element's renderer, laid
-/// out under the caption, would place nothing of the element on an empty page, or would place only
-/// part of a list's first item on the caption's page. The caption, its gap and the element's own
-/// vertical margins are taken off the page before the renderer decides what it places first, so
-/// what that is belongs to the renderer and is not restated here. A caption whose lines are taller
-/// than the content height less the element's vertical margins is refused the same way. The
-/// layout finds this, so it comes after the layout has started, and the document cannot be saved
-/// again.</para>
+/// <para><b>What must fit on one page with a caption.</b> The caption's lines and its gap are
+/// reserved on the side the caption sits: before the element, off the top of the page where the
+/// element starts, and after it, off the bottom of the page where it ends. The save throws
+/// <see cref="InvalidOperationException"/> when the element's renderer, given an empty page less
+/// that reserve, would place nothing of the element, or only part of a list's first entry. Below
+/// other content the element moves to the next page instead. What the renderer places first, or
+/// with the caption after, last, is its own decision. The element's own vertical margins come off
+/// the page as well, and a caption whose lines are taller than the content height less those
+/// margins is refused the same way.</para>
+/// <para><b>The message names the caption only where a built-in renderer lays the element
+/// out.</b> Under a renderer of yours that builds or narrows its own
+/// <see cref="Core.LayoutContext"/>, the save throws the general too-tall exception, which
+/// does not name it. The layout finds this, so it comes after the layout has started, and the
+/// document cannot be saved again.</para>
 /// </remarks>
 public sealed class Caption
 {

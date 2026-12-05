@@ -32,11 +32,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     name and for a `Spacing` that is not finite or is negative. Do not pass a caption of only
     characters that are not white space and show nothing, such as U+200B: it is accepted today and a
     later major version may refuse it.
-  - **Refused by the save.** `InvalidOperationException`, naming the caption, when the element's
-    renderer, laid out under the caption, would place nothing of the element on an empty page or
-    only part of a list's first item. The `Caption` remarks give the rule once. A list without a
-    caption keeps its layout and its `ListEntryPartDropped` report. The layout finds this, so the
-    document cannot be saved again afterwards.
+  - **Refused by the save.** `InvalidOperationException` when the element's renderer, given an empty
+    page less the caption's lines and gap (off the top before the element, off the bottom after it),
+    would place nothing of the element, or only part of a list's first entry. Below other content
+    the element moves to the next page instead. The `Caption` remarks give the rule once, and say
+    that the message names the caption only where a built-in renderer lays the element out. A list
+    without a caption keeps its layout and its `ListEntryPartDropped` report. The layout finds this,
+    so the document cannot be saved again afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
     refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.

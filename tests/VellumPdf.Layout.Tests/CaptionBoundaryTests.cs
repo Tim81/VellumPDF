@@ -996,8 +996,9 @@ public sealed class CaptionBoundaryTests
     /// <summary>
     /// A renderer of the caller's that passes the list a context it built itself gives the list no
     /// page-top information, and the list is refused where the first entry does not fit under the
-    /// caption: gap 224 saves with the whole entry, 224.5 is refused. Without a caption the same
-    /// renderer draws the entry whole, so the caption is what would have dropped part of it.
+    /// caption: gap 224 saves with the whole entry, 224.5 is refused with the general too-tall
+    /// message, which does not name the caption. Without a caption the same renderer draws the
+    /// entry whole, so the caption is what would have dropped part of it.
     /// </summary>
     [Theory]
     [InlineData(true)]
@@ -1014,11 +1015,72 @@ public sealed class CaptionBoundaryTests
         using var over = Doc();
         over.Add(
             new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: true))));
-        Assert.Throws<InvalidOperationException>(() => Save(over));
+        var message = Refusal(over);
+        Assert.StartsWith(
+            "An element is too tall to fit on a single page", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("caption", message, StringComparison.OrdinalIgnoreCase);
 
         using var plain = Doc();
         plain.Add(
             new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: false))));
         Assert.Contains("FIRSTITEM", PageTexts(Save(plain))[0]);
+    }
+
+    /// <summary>
+    /// Only the list's own first entry is checked against the caption. A twin list with an item
+    /// no page holds splits where the caption's page ends; the first entry of the next piece has
+    /// a marker taller than a page and is drawn in part and reported, as it is for a list
+    /// without a caption, and is not refused for a caption that piece does not show.
+    /// </summary>
+    [Fact]
+    public void ALaterPiecesFirstEntryIsNotRefusedForTheCaption()
+    {
+        var huge = new TextStyle { Font = Standard14.Courier, FontSize = 300 };
+        var list = new ListElement(ListStyle.OrderedDecimal)
+        {
+            DefaultStyle = Courier10,
+            Caption = new Caption("List 1", Courier10) { Spacing = 230 },
+        };
+        list.Add("one");
+        list.Add(new ListItem([new TextRun("T", Courier10)]) { Style = huge });
+        using var doc = Doc();
+        doc.Add(list);
+        var pages = PageTexts(Save(doc));
+        Assert.Equal(2, pages.Count);
+        Assert.Contains("one", pages[0]);
+        Assert.Contains("T", pages[1]);
+        Assert.True(Dropped(doc));
+    }
+
+    /// <summary>
+    /// With the caption after the rows, every slice of a cut last row keeps the caption's reserve
+    /// at the bottom of its page. A row of 30 lines is 21 and 9 lines on two pages with no
+    /// caption, and with a gap of 100 (reserve 112) it is 12, 12 and 6 lines on three.
+    /// </summary>
+    [Fact]
+    public void ACutLastRowKeepsTheAfterReserveOnEverySlice()
+    {
+        TableElement Row(Caption? caption)
+        {
+            var table = new TableElement
+            {
+                DefaultCellStyle = Courier10,
+                Caption = caption,
+                CaptionPlacement = CaptionPlacement.After,
+            };
+            table.SetColumnWidths(200);
+            var text = string.Join((char)10, Enumerable.Range(0, 30).Select(i => "L" + i));
+            table.AddRow().AddCell(new Cell(text) { Padding = EdgeInsets.Zero });
+            return table;
+        }
+
+        using var plain = Of(Row(null));
+        Assert.Equal(2, PageCount(plain));
+        using var captioned = Of(Row(new Caption("Table 1", Courier10) { Spacing = 100 }));
+        var pages = PageTexts(Save(captioned));
+        Assert.Equal(3, pages.Count);
+        Assert.Equal(12, pages[0].Count(l => l.StartsWith('L')));
+        Assert.Equal(12, pages[1].Count(l => l.StartsWith('L')));
+        Assert.Equal(6, pages[2].Count(l => l.StartsWith('L')));
     }
 }

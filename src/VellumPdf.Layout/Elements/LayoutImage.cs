@@ -278,10 +278,11 @@ public sealed class LayoutImage
     /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
     /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
     /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption.</para>
-    /// <para><b>The save refuses an image that the caption leaves no room for.</b> It throws
-    /// <see cref="InvalidOperationException"/>, naming the caption, as the remarks of
-    /// <see cref="Elements.Caption"/> give. A fitted extent that <see cref="FitToPage"/> refuses is
-    /// refused as it is without a caption.</para>
+    /// <para><b>The save refuses an image that the caption leaves an empty page no room for.</b>
+    /// It throws <see cref="InvalidOperationException"/> as the remarks of
+    /// <see cref="Elements.Caption"/> give, which also say which message names the caption. A
+    /// fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a
+    /// caption.</para>
     /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
     /// move it.</para>
     /// </remarks>
@@ -291,7 +292,8 @@ public sealed class LayoutImage
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, in the cases the remarks above give. The message names the caption.
+    /// from this property, in the cases the remarks above give. See the remarks of
+    /// <see cref="Elements.Caption"/> for which message names the caption.
     /// </exception>
     public Caption? Caption
     {

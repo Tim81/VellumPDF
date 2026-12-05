@@ -346,10 +346,11 @@ public sealed class ListElement
     /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
     /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a
     /// caption.</para>
-    /// <para><b>The save refuses a list whose caption leaves the renderer room for only part of
-    /// its first item, or for none.</b> It throws <see cref="InvalidOperationException"/>, naming
-    /// the caption, as the remarks of <see cref="Elements.Caption"/> give. A list without a
-    /// caption keeps the layout it had and reports an item it cannot place with
+    /// <para><b>The save refuses a list whose caption leaves an empty page room for only part of
+    /// its first entry, or for none.</b> It throws <see cref="InvalidOperationException"/> as the
+    /// remarks of <see cref="Elements.Caption"/> give, which also say which message names the
+    /// caption. Below other content the list moves to the next page. A list without a caption
+    /// keeps the layout it had and reports an item it cannot place with
     /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/>.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are.
     /// <see cref="Anchor"/> names the top of the caption, which is the top of the list as
@@ -361,7 +362,8 @@ public sealed class ListElement
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, in the cases the remarks above give. The message names the caption.
+    /// from this property, in the cases the remarks above give. See the remarks of
+    /// <see cref="Elements.Caption"/> for which message names the caption.
     /// </exception>
     public Caption? Caption
     {

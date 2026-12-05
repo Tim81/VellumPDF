@@ -411,7 +411,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// and draws it, on the twin and under a renderer of yours as well. The first entry moves to
     /// the next page with the caption when the two do not fit together, and a call at the top of a
     /// page that cannot hold them answers <see cref="LayoutResult.Outcome.Nothing"/>, which the
-    /// save refuses naming the caption. Every later piece is laid out without it.</para>
+    /// save refuses. The refusal names the caption where the document calls this renderer or a
+    /// renderer of yours returns its result unchanged under the document's context, and is the
+    /// general too-tall message under a context a renderer of yours builds or narrows. Every later
+    /// piece is laid out without it.</para>
     /// <para>When the document calls this method, the exceptions it lists reach you from the
     /// save. A list added with <see cref="Document.Add(ListElement)"/> never starts at a negative
     /// item, so <see cref="ArgumentOutOfRangeException"/> reaches the save only from a renderer

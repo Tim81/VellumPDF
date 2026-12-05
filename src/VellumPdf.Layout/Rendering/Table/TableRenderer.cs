@@ -302,7 +302,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// draws it too. A caption placed before the rows is reserved at the top of the part that
     /// starts the table, and one placed after the rows at the bottom of the part that ends it;
     /// the last row moves to the next page with the caption when the two do not fit together.
-    /// Every other part is laid out without it.</para>
+    /// With the caption after the rows, every slice of a last row that is cut keeps the reserve
+    /// at the bottom of its page, so a page that holds such a slice leaves the caption's height
+    /// empty whether or not the caption is drawn on it. Parts that hold no part of the last row are
+    /// laid out without the reserve.</para>
     /// <para>A carriage return or line feed in a cell ends a line. A table can make some cells give
     /// up their breaks, among them cells in rows that are neither header rows nor joined by a
     /// <see cref="Cell.RowSpan"/>, and the save reports each as
