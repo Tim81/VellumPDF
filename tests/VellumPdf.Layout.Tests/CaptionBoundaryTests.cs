@@ -821,13 +821,15 @@ public sealed class CaptionBoundaryTests
         Assert.Equal(last, new Caption("a") { Alignment = last }.Alignment);
     }
 
-    private static readonly TextStyle Courier40 = new() { Font = Standard14.Courier, FontSize = 40 };
+    private static readonly TextStyle Courier40 =
+        new() { Font = Standard14.Courier, FontSize = 40 };
 
-    // ── The rule is the renderer's own outcome ───────────────────────────────
+    // The rule is the renderer's own outcome
 
     private static EdgeInsets Pad(double height) => new((height - 12) / 2, 0, (height - 12) / 2, 0);
 
-    private static TableElement Spanning(int span, double rowHeight, bool header, double? gap, CaptionPlacement placement)
+    private static TableElement Spanning(
+        int span, double rowHeight, bool header, double? gap, CaptionPlacement placement)
     {
         var table = new TableElement
         {
@@ -839,7 +841,8 @@ public sealed class CaptionBoundaryTests
         if (header) table.AddRow(true).AddCell("HDR").AddCell("H2");
         table.AddRow().AddCell(new Cell("SPANTOP") { RowSpan = span, Padding = Pad(rowHeight) })
             .AddCell(new Cell("R0") { Padding = Pad(rowHeight) });
-        for (var r = 1; r < span; r++) table.AddRow().AddCell(new Cell("R" + r) { Padding = Pad(rowHeight) });
+        for (var r = 1; r < span; r++)
+            table.AddRow().AddCell(new Cell("R" + r) { Padding = Pad(rowHeight) });
         table.AddRow().AddCell("TAILA").AddCell("TAILB");
         return table;
     }
@@ -856,11 +859,13 @@ public sealed class CaptionBoundaryTests
     [InlineData(2, 90, true, 48)]
     [InlineData(3, 60, false, 68)]
     [InlineData(3, 60, true, 48)]
-    public void ARowSpanGroupIsHeldTogetherUnderTheCaption(int span, double rowHeight, bool header, double boundary)
+    public void ARowSpanGroupIsHeldTogetherUnderTheCaption(
+        int span, double rowHeight, bool header, double boundary)
     {
         using var fits = Of(Spanning(span, rowHeight, header, boundary, CaptionPlacement.Before));
         Assert.Contains("SPANTOP", PageTexts(Save(fits))[0]);
-        using var over = Of(Spanning(span, rowHeight, header, boundary + 0.5, CaptionPlacement.Before));
+        using var over = Of(
+            Spanning(span, rowHeight, header, boundary + 0.5, CaptionPlacement.Before));
         Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
 
         foreach (var (gap, reaches) in new[] { (boundary, true), (boundary + 0.5, false) })
@@ -894,9 +899,10 @@ public sealed class CaptionBoundaryTests
             };
             table.SetColumnWidths(100, 100);
             var row = table.AddRow();
-            row.AddCell(new Cell(string.Join((char)10, Enumerable.Range(0, 30).Select(i => "a" + i))) { Padding = EdgeInsets.Zero });
-            row.AddCell(new Cell([new TextRun(string.Join((char)10, Enumerable.Range(0, 7).Select(i => "b" + i)), Courier40)])
-            { Padding = EdgeInsets.Zero });
+            var small = string.Join((char)10, Enumerable.Range(0, 30).Select(i => "a" + i));
+            var large = string.Join((char)10, Enumerable.Range(0, 7).Select(i => "b" + i));
+            row.AddCell(new Cell(small) { Padding = EdgeInsets.Zero });
+            row.AddCell(new Cell([new TextRun(large, Courier40)]) { Padding = EdgeInsets.Zero });
             return table;
         }
 
@@ -910,7 +916,8 @@ public sealed class CaptionBoundaryTests
 
     private sealed class Empty : IRenderer
     {
-        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(0));
+        public LayoutResult Layout(LayoutContext context) =>
+            LayoutResult.Full(context.Area.WithHeight(0));
 
         public void Draw(DrawContext ctx)
         {
@@ -927,7 +934,8 @@ public sealed class CaptionBoundaryTests
             var r = inner.Layout(new LayoutContext(new LayoutBox(a.X, a.Y, a.Width, a.Height)));
             return r.Status switch
             {
-                LayoutResult.Outcome.Full => LayoutResult.Full(new LayoutBox(a.X, a.Y, a.Width, r.OccupiedArea!.Value.Height)),
+                LayoutResult.Outcome.Full => LayoutResult.Full(
+                    new LayoutBox(a.X, a.Y, a.Width, r.OccupiedArea!.Value.Height)),
                 LayoutResult.Outcome.Partial => LayoutResult.Partial(
                     new LayoutBox(a.X, a.Y, a.Width, r.OccupiedArea!.Value.Height),
                     new Forwarding(r.SplitRenderer!),
@@ -939,7 +947,8 @@ public sealed class CaptionBoundaryTests
         public void Draw(DrawContext ctx) => inner.Draw(ctx);
     }
 
-    private static ListElement MixedFirst(bool textBig, double gap, bool caption, bool thirdItemNoPageHolds = false)
+    private static ListElement MixedFirst(
+        bool textBig, double gap, bool caption, bool thirdItemNoPageHolds = false)
     {
         var list = new ListElement(ListStyle.OrderedDecimal)
         {
@@ -951,22 +960,27 @@ public sealed class CaptionBoundaryTests
             : new ListItem([new TextRun("FIRSTITEM", Courier10)]) { Style = Courier20 });
         list.Add("second");
         if (thirdItemNoPageHolds)
-            list.Add(new ListItem([new TextRun("T", Courier10)]) { Style = new TextStyle { Font = Standard14.Courier, FontSize = 300 } });
+        {
+            var huge = new TextStyle { Font = Standard14.Courier, FontSize = 300 };
+            list.Add(new ListItem([new TextRun("T", Courier10)]) { Style = huge });
+        }
         return list;
     }
 
     /// <summary>
-    /// A list laid out as its twin places an entry where it falls and never moves it. Below 19 lines
-    /// of other text the first entry does not fit under the caption, and the list moves whole to the
-    /// next page with its caption, as a list moves without a twin. Both twins are by the documented
-    /// cases: an item no page holds, and a renderer of the caller's that draws nothing after the list.
+    /// A list laid out as its twin places an entry where it falls and never moves it. Below 19
+    /// lines of other text the first entry does not fit under the caption, and the list moves
+    /// whole to the next page with its caption, as a list moves without a twin. Both twins are
+    /// by the documented cases: an item no page holds, and a renderer of the caller's that draws
+    /// nothing after the list.
     /// </summary>
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
     [InlineData(false, true)]
-    public void ATwinListUnderACaptionMovesItsFirstEntryWholeToTheNextPage(bool textBig, bool callerRenderer)
+    public void ATwinListUnderACaptionMovesItsFirstEntryWholeToTheNextPage(
+        bool textBig, bool callerRenderer)
     {
         using var doc = Doc();
         doc.Add(new Paragraph(Lines(19), Courier10));
@@ -991,17 +1005,20 @@ public sealed class CaptionBoundaryTests
     public void ARendererThatBuildsItsOwnContextIsRefusedAndNotDropped(bool textBig)
     {
         using var fits = Doc();
-        fits.Add(new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224, caption: true))));
+        fits.Add(
+            new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224, caption: true))));
         var pages = PageTexts(Save(fits));
         Assert.Contains("FIRSTITEM", pages[0]);
         Assert.Contains("1.", pages[0]);
 
         using var over = Doc();
-        over.Add(new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: true))));
+        over.Add(
+            new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: true))));
         Assert.Throws<InvalidOperationException>(() => Save(over));
 
         using var plain = Doc();
-        plain.Add(new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: false))));
+        plain.Add(
+            new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: false))));
         Assert.Contains("FIRSTITEM", PageTexts(Save(plain))[0]);
     }
 }
