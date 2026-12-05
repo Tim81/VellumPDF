@@ -841,11 +841,16 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_RowG1_AFailingCregAlsoStopsTheJpchBeingRead()
     {
         // The jpch ihdr says 39 bits (BPC 0x26), a depth test 5 reports. With one valid creg the
-        // jpch is read and the finding appears; with two creg boxes the channels are not numbered
-        // and the jpch is not read, so tests 1 and 5 read the jp2h (8 bits) alone.
+        // jpch is read and the finding appears. With two creg boxes (G1), a creg of 11 bytes (G2)
+        // or a creg naming two codestreams, the channels are not numbered and no jpch is read, so
+        // the range half of test 5 tests the jp2h depths (8 bits) alone.
         var jpch = Jp2Box("jpch", Jp2Ihdr(3, 0x26));
-        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [Jp2Layer(Creg(0)), jpch]), Jp2Rule5);
-        AssertRead(Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [Jp2Layer(Creg(0), Creg(0)), jpch]));
+        byte[] Build(params byte[][] layerBoxes) =>
+            Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [Jp2Layer(layerBoxes), jpch]);
+        AssertRead(Build(Creg(0)), Jp2Rule5);
+        AssertRead(Build(Creg(0), Creg(0)));
+        AssertRead(Build(Jp2Box("creg", [.. Creg(0).Skip(8), 0])));
+        AssertRead(Build(Creg(0, 1)));
     }
 
     [Fact]
@@ -935,7 +940,7 @@ public sealed partial class PdfPreflightTests
         AssertRead(file, Jp2Rule1);
     }
 
-    // ── D3 to D6 are asked whatever the File Type box lists ───────────────────────
+    // ── D3 to D6 are asked whatever the File Type box lists ───────────────────────────────────────
 
     [Fact]
     public void Jpeg2000_RowsD3ToD6_AreAskedWhateverTheFileTypeBoxLists()
@@ -978,7 +983,20 @@ public sealed partial class PdfPreflightTests
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), reserved], [layer]), Jp2Rule1);
 
         // Control: with no layer header the same cdef is the governing one, fails D3 and is not
-        // read, so no colour channels are counted.
+        // read, so the colour channels are unknown and test 1 reports nothing (D1).
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), reserved]));
+    }
+
+    [Fact]
+    public void Jpeg2000_RowsD3ToD6_AreNotAskedOfAJp2hCdefALayerCdefReplaces()
+    {
+        // The layer's cdef governs, so the jp2h cdef, whose type 5 fails D3, is never asked and
+        // the two colour channels the layer's cdef gives are counted.
+        var reserved = Jp2Cdefs((0, 0, 1), (1, 5, 0));
+        var layer = Jp2Layer(Jp2Cdefs((0, 0, 1), (1, 0, 2)));
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), reserved], [layer]), Jp2Rule1);
+
+        // Control: with no layer header the jp2h cdef governs, fails D3 and is not read.
         AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), reserved]));
     }
 
