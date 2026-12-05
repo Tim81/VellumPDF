@@ -1041,6 +1041,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The JPEG 2000 rule counts colour channels, as ISO 19005-2 6.2.8.3 does (#792).** `Jpeg2000Rule`
+  reported 6.2.8.3-1 for a JP2 file with a component count other than 1, 3 or 4 and 6.2.8.3-5 for
+  any two components of different depths, which is what veraPDF does. The clause limits the colour
+  channels. The rule now numbers the channels as ISO/IEC 15444-2 M.5.1.2 does (through the component
+  mapping box when the file has a palette, a palette channel having its column's depth) and takes
+  the colour channels from the channel definition (`cdef`) box: a channel is colour when any
+  description of it has type 0, and every channel is colour when the file has no such box. In a
+  JPX file the first compositing layer header and the codestream header can replace boxes of the
+  `jp2h`; the class remarks of `Jpeg2000Rule` say which boxes, and when.
+  One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones whose contents
+  decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`,
+  `cdef`, `opct` and `creg`. Each row gives a requirement of the clause it cites, or says it is a
+  definition or a reading, where it applies, and what failing it does, and each row has a test.
+  The class remarks also list what the rule does not follow.
+  Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold METH, PREC, APPROX and at
+  least one byte of METHDAT (15444-2 M.11.7.2: its length may not be 0), so a `colr` box whose
+  contents are 3 bytes or fewer is no longer counted. Tests 2, 3 and 4 already ran whether or not
+  the image dictionary has `/ColorSpace`; the parity tests now pin that for two APPROX 0 boxes, METH
+  4 and CIEJab against veraPDF, which skips them when it does.
+  **This changes what preflight reports, not what any save writes. Findings disappear and also
+  appear.** Over 359 generated variants, each run with and without `/ColorSpace` and through the
+  image loader, 171 variants differ from main in at least one run. In the direct runs 125 lose a
+  finding, 42 gain one and one goes from 6.2.8.3-1 to 6.2.8.3-5; three differ in the loader run
+  only. The loader re-emits the signature, File Type, `jp2h` and first codestream box and drops the
+  other top-level boxes, so a compositing layer header and a codestream header are not in the file
+  it writes, and its run reads the `jp2h` alone. Among the variants that gain a finding are files
+  with two colour channels and an opacity channel, an opacity channel alone, a palette of two or
+  five columns, palette columns of 16, 16 and 8 bits, a 39-bit column, an Opacity box of type 0 on
+  one channel, an opacity channel described for two colours, and a codestream header that carries
+  its own palette, `ihdr` or `bpcc`. Among those that lose one are grey plus opacity, grey 8-bit
+  plus opacity of another depth, RGB plus a 16-bit opacity channel, palette files whose channels
+  main counted as components, and files with a `cdef` that repeats a type and association pair,
+  has a reserved type, leaves a channel undescribed or declares a count its bytes do not hold, an
+  `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
+  type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
+  D7) say so.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
