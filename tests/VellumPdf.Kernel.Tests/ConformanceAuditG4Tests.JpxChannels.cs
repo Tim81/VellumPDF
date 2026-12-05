@@ -1027,6 +1027,13 @@ public sealed partial class ConformanceAuditG4Tests
                 cdef: [(0, 0, 1), (1, 0, 2), (2, 0, 3)]),
                 $"{Every}4 colour channels), a colour channel is 39 bits deep",
                 $"{Named}3 colour channels), DeviceCMYK, the colour space the loader would write, has 4 components" },
+            // A CMYK box then an sRGB box: the name written is DeviceRGB, and DeviceCMYK is the alternative the CMYK box
+            // allows. The four channels fit that alternative, so the every-channel reading fails depth only, and the
+            // two named channels fit neither, which the message says by naming both.
+            { "cmyk-box-then-srgb", Jp2File(JpxCodestream(16, 16, 4, depths: [8, 8, 8, 39]), 4, null, [7, 7, 7, 38],
+                boxes: [(1, 12), (1, 16)], cdef: [(0, 0, 1), (1, 0, 2)]),
+                $"{Every}4 colour channels), a colour channel is 39 bits deep, and ISO",
+                $"{Named}2 colour channels), {RgbName}, and DeviceCMYK, which a colr box that names CMYK allows, has 4 components" },
             // A cdef box with no entry names no channel, so the named reading has no colour channel
             { "empty-cdef-ihdr39", WithIhdrDepth(Jp2File(JpxCodestream(16, 16, 3), 3, 16, cdef: []), 39),
                 $"{Every}3 colour channels), a colour channel is 39 bits deep", $"{Named}0 colour channels), {RgbName}" },
@@ -1052,6 +1059,89 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Contains("the file is valid under neither reading", e.Message);
         Assert.Contains(everyChannel, e.Message);
         Assert.Contains(namedChannels, e.Message);
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
+        Assert.NotEmpty(label);
+    }
+
+    private const string Deep39 =
+        "a colour channel is 39 bits deep, and ISO 32000-2, 7.4.9, allows bits per sample from 1 to 38 inclusive";
+
+    public static TheoryData<string, byte[], string> LoneBoxFilesNoReadingOfWhichIsValid()
+    {
+        const string RgbInstead = "DeviceRGB, the colour space the loader would write instead, has 3 components";
+        const string NoCount = "an ICC profile whose component count the loader cannot read";
+        return new TheoryData<string, byte[], string>
+        {
+            // sYCC has three components and so does DeviceRGB: the every-channel reading fails depth only, the two
+            // named channels fail the name check only
+            { "sycc-bpcc39", Jp2File(JpxCodestream(16, 16, 3, depths: [8, 8, 39]), 3, null, [7, 7, 38], boxes: [(1, 18)],
+                cdef: [(0, 0, 1), (1, 0, 2)]),
+                $"counting every channel (3 colour channels), {Deep39}; counting those the box names (2 colour channels), " +
+                $"its only colour specification is enumerated colour space 18, which has 3 components and {RgbInstead}" },
+            // An ICC profile of no readable count fits any reading that has a colour channel: both fail depth only
+            { "icc-short-both-deep", Jp2File(JpxCodestream(16, 16, 3, depths: [39, 39, 39]), 3, null, [38, 38, 38],
+                boxes: [(2, 0)], cdef: [(0, 0, 1), (1, 0, 2)]),
+                $"counting every channel (3 colour channels), {Deep39}; counting those the box names (2 colour channels), {Deep39}" },
+            { "icc-xxxx-both-deep", Jp2File(JpxCodestream(16, 16, 3, depths: [39, 39, 39]), 3, null, [38, 38, 38],
+                rawColr: [IccColr("XXXX")], cdef: [(0, 0, 1), (1, 0, 2)]),
+                $"counting every channel (3 colour channels), {Deep39}; counting those the box names (2 colour channels), {Deep39}" },
+            // A cdef box that names only an opacity channel leaves the named reading with no colour channel, which no
+            // space fits, a count or not
+            { "icc-short-opacity-only-ihdr39", WithIhdrDepth(Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(2, 0)],
+                cdef: [(2, 1, 0)]), 39),
+                $"counting every channel (3 colour channels), {Deep39}; counting those the box names (0 colour channels), " +
+                $"its only colour specification is {NoCount} and {RgbInstead}, and a colour space has at least one component " +
+                "but this reading has 0" },
+            { "icc-xxxx-empty-cdef-ihdr39", WithIhdrDepth(Jp2File(JpxCodestream(16, 16, 3), 3, null,
+                rawColr: [IccColr("XXXX")], cdef: []), 39),
+                $"counting every channel (3 colour channels), {Deep39}; counting those the box names (0 colour channels), " +
+                $"its only colour specification is {NoCount} and {RgbInstead}, and a colour space has at least one component " +
+                "but this reading has 0" },
+            { "icc-rgb-opacity-only-ihdr39", WithIhdrDepth(Jp2File(JpxCodestream(16, 16, 3), 3, null,
+                rawColr: [IccColr("RGB ")], cdef: [(2, 1, 0)]), 39),
+                $"counting every channel (3 colour channels), {Deep39}; counting those the box names (0 colour channels), " +
+                $"its only colour specification is an ICC profile of 3 components and {RgbInstead}" },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(LoneBoxFilesNoReadingOfWhichIsValid))]
+    public void Iso32000_2_7_4_9_ALoneColourBoxFileNoReadingOfWhichIsValidIsRefusedNamingOnlyTheChecksEachReadingFails(
+        string label, byte[] jp2, string perReading)
+    {
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+        Assert.Contains($"the file is valid under neither reading: {perReading} (ISO 32000-2, 7.4.9: the ordinary colour channels", e.Message);
+        Assert.DoesNotContain("components and DeviceRGB, the colour space the loader would write instead, has 3 components and",
+            e.Message);
+        Assert.DoesNotContain("of  components", e.Message);
+        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
+        Assert.NotEmpty(label);
+    }
+
+    public static TheoryData<string, byte[]> LoneBoxFilesWithOneReadingOfNoColourChannel()
+    {
+        (int, int, int)[] allUnspecified = [(0, 65535, 65535), (1, 65535, 65535), (2, 65535, 65535)];
+        (int, int, int)[] allOpacity = [(0, 1, 0), (1, 1, 0), (2, 1, 0)];
+        return new TheoryData<string, byte[]>
+        {
+            { "icc-short-unspecified", Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(2, 0)], cdef: allUnspecified) },
+            { "icc-short-opacity", Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(2, 0)], cdef: allOpacity) },
+            { "icc-xxxx-unspecified", Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [IccColr("XXXX")],
+                cdef: allUnspecified) },
+            { "icc-rgb-unspecified", Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [IccColr("RGB ")],
+                cdef: allUnspecified) },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(LoneBoxFilesWithOneReadingOfNoColourChannel))]
+    public void Iso32000_2_7_4_9_ALoneColourBoxFileWhoseOnlyReadingHasNoColourChannelIsRefused(string label, byte[] jp2)
+    {
+        // A cdef box that describes every channel and marks none as colour has one reading of no colour channel. No colour
+        // space has no components, with a count the loader can read or without.
+        var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+        Assert.Contains("its cdef box marks 0 ordinary colour channels, but its only colour specification is", e.Message);
+        Assert.DoesNotContain("of  components", e.Message);
         Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(jp2));
         Assert.NotEmpty(label);
     }

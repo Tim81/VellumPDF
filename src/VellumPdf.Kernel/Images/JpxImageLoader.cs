@@ -82,8 +82,11 @@ namespace VellumPdf.Images;
 /// <b>A reading of an incomplete <c>cdef</c> box keeps the file only if the whole file is valid under that same
 /// reading: the name written has that reading's colour-channel count, and every colour channel of that reading is 1
 /// to 38 bits deep (ISO 32000-2, 7.4.9).</b> The file is kept when at least one reading passes both checks, and is
-/// refused with <see cref="InvalidDataException"/> when none does, the message naming for each reading the check it
-/// fails. A box that describes every channel, and a file with no box, have one reading, judged the same way. The
+/// refused with <see cref="InvalidDataException"/> when none does, the message naming for each reading only the
+/// checks it fails. When both readings pass, the one that counts every channel is kept, and the ISO 19005-2
+/// findings below are judged under it. A box that describes every channel, and a file with no box, have one reading,
+/// judged the same way. A reading with no colour channel fails the name check under every colour specification,
+/// because a colour space has at least one component (ICC.1, Table 19, whose smallest, GRAY, has one). The
 /// channels come from the <c>ihdr</c> box (from the codestream, when the <c>jp2h</c> box has no usable <c>ihdr</c>
 /// box). The space has to have exactly that many components. Where a name is written, it is the name chosen above,
 /// and <c>DeviceCMYK</c> replaces it where a <c>colr</c> box names CMYK and there are four colour channels.</para>
@@ -112,7 +115,8 @@ namespace VellumPdf.Images;
 /// ISO/IEC 15444-1, I.5.3.6, ties the channels to the colours of the colour specification only inside its
 /// <c>cdef</c> box, so a file with no such box is not refused for a count that differs from its space. An ICC
 /// profile whose header is cut short, or names a colour space that Table 19 does not list, has no component count
-/// here and is not compared. A <c>cdef</c> box too short for its own entry count is skipped, and the first one
+/// here and is not compared, except that a reading with no colour channel is refused all the same. A <c>cdef</c> box
+/// too short for its own entry count is skipped, and the first one
 /// long enough is read. The check
 /// looks at the <c>jp2h</c> box only: a JPX file's <c>jplh</c> box, which may define opacity channels, is not read
 /// and is not written with the file. A file with a <c>pclr</c> box is not checked against its channel count,
@@ -1113,8 +1117,8 @@ public static class JpxImageLoader
     // that image data may use (RefuseNoAllowedColourSpecification has refused the others). Two cases, each tried over
     // the readings of the colour channels (ColrSurvey.FirstValid: the principle of the class summary):
     //   - A reading valid for the file has as many colour channels as the space has components, or the space has no
-    //     count here (an ICC profile whose header cannot be read or names no listed space, an enumerated value
-    //     without a count): ColorSpace is left out so the colour specification of the file decides (7.4.9: with no
+    //     count here (an ICC profile whose header cannot be read or names no listed space), and the reading has a
+    //     colour channel at all: ColorSpace is left out so the colour specification of the file decides (7.4.9: with no
     //     ColorSpace the colour space information in the data is used). The count of that reading is kept for the
     //     PDF/A report, which allows only 1, 3 or 4 colour channels.
     //   - None does: the device name this loader has always chosen from the channel count, when that name has as many
@@ -1130,7 +1134,11 @@ public static class JpxImageLoader
             return null;
         var components = colr.HasIccProfile ? colr.IccComponents : EnumeratedComponentsOf(colr.Enumerated[0]);
         var named = InferColorSpace(channels, colrEnum);
-        if (colr.FirstValid(channels, r => components is null || r.Count == components) is { } space)
+        // A reading with no colour channel fits no space, whether or not the space has a count here: every colour
+        // space has at least one component (ICC.1, Table 19, whose smallest is GRAY with one), and 7.4.9 wants the
+        // ordinary colour channels to match the components.
+        bool SpaceFits(ColourReading r) => r.Count > 0 && (components is null || r.Count == components);
+        if (colr.FirstValid(channels, SpaceFits) is { } space)
         {
             colr.Kept = space;
             colr.UnnamedColourChannels = space.Count;
@@ -1142,19 +1150,24 @@ public static class JpxImageLoader
             return named;
         }
         var spaceText = colr.HasIccProfile
-            ? $"an ICC profile of {components} components"
+            ? components is null
+                ? "an ICC profile whose component count the loader cannot read"
+                : $"an ICC profile of {components} components"
             : $"enumerated colour space {colr.Enumerated[0]}, which has {components} components";
+        var instead = $"{PdfNameOf(named)}, the colour space the loader would write instead, has {ComponentsOf(named)} components";
+        // The failed name check of a reading: the space and the name both do not fit it. A reading with no colour
+        // channel is the only one a space with no count here fails.
+        string NameFailure(ColourReading r) =>
+            $"its only colour specification is {spaceText} and {instead}" +
+            (components is null ? $", and a colour space has at least one component but this reading has {r.Count}" : "");
         if (colr.Readings(channels).Count > 1)
             throw new InvalidDataException(
                 $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, and the file is valid under neither reading: " +
-                colr.FailuresPerReading(channels, r =>
-                    $"its only colour specification is {spaceText} and {PdfNameOf(named)}, the colour space the " +
-                    $"loader would write instead, has {ComponentsOf(named)} components") +
+                colr.FailuresPerReading(channels, r => SpaceFits(r) || r.Count == ComponentsOf(named) ? null : NameFailure(r)) +
                 " (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour space).");
         throw new InvalidDataException(
-            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but its only colour specification is " +
-            $"{spaceText} and {PdfNameOf(named)}, the colour space the loader would write instead, has {ComponentsOf(named)} " +
-            "components (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour " +
+            $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but {NameFailure(colr.Readings(channels)[0])} " +
+            "(ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour " +
             "space).");
     }
 
@@ -1193,7 +1206,8 @@ public static class JpxImageLoader
                 $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, and the file is valid under neither reading: " +
                 colr.FailuresPerReading(channels, r => r.Count == components || (cmykBox && r.Count == 4)
                     ? null
-                    : $"{PdfNameOf(named)}, the colour space the loader would write, has {components} components") +
+                    : $"{PdfNameOf(named)}, the colour space the loader would write, has {components} components" +
+                    (cmykBox && named != ImageColorSpace.DeviceCmyk ? ", and DeviceCMYK, which a colr box that names CMYK allows, has 4 components" : "")) +
                 $" (ISO 32000-2, 7.4.9: the ordinary colour channels shall match the components of the colour space).{cmapHint}");
         throw new InvalidDataException(
             $"JP2 file: {WhyChannels(channels, channelsFromSiz, colr)}, but {PdfNameOf(named)}, the colour " +
