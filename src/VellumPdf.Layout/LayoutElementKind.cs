@@ -63,4 +63,8 @@ public enum LayoutElementKind
     /// <summary>An index, added with
     /// <see cref="VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.IndexElement)"/>.</summary>
     Index = 14,
+
+    /// <summary>An anchored block, added with
+    /// <see cref="VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.AnchoredBlock)"/>.</summary>
+    AnchoredBlock = 15,
 }
