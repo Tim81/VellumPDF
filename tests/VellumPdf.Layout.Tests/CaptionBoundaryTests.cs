@@ -17,8 +17,9 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// Where the caption refusals sit (#295). The page is 300 by 300 with a 20 pt margin, so the content
 /// box is 260 tall, and a one-line caption in 10 pt Courier with the default gap takes 12 + 6 = 18.
-/// Most cases are a pair a fraction of a point either side of a boundary, so a sentence in the
-/// documentation that names a rule is tested where the rule stops.
+/// Most cases are a pair either side of a boundary, one step apart by the amount the test names
+/// (a fraction of a point for a gap, padding or margin, one line for a count of lines), so a
+/// sentence in the documentation that names a rule is tested where the rule stops.
 /// </summary>
 public sealed class CaptionBoundaryTests
 {
@@ -594,12 +595,36 @@ public sealed class CaptionBoundaryTests
             using var over = BigEntryList(textBig, gap, style);
             var message = Refusal(over);
             Assert.Contains("The list's caption and its first item do not fit", message, StringComparison.Ordinal);
-            Assert.Contains("marker and the first line of its text", message, StringComparison.Ordinal);
             Assert.False(Dropped(over));
         }
 
         using var retry = BigEntryList(textBig, 200, style);
         Assert.Contains("FIRSTITEM", PageTexts(Save(retry))[0]);
+    }
+
+    /// <summary>
+    /// A later entry whose marker and text differ in height, and whose taller part does not fit
+    /// what is left under the caption, moves whole to the next page. Only the first entry is
+    /// refused when it does not fit, so the document saves.
+    /// </summary>
+    [Fact]
+    public void ALaterMixedHeightEntryMovesToTheNextPageUnderACaption()
+    {
+        var list = new ListElement(ListStyle.OrderedDecimal)
+        {
+            DefaultStyle = Courier10,
+            Caption = new Caption("List 1", Courier10) { Spacing = 220 },
+        };
+        list.Add("one");
+        list.Add(new ListItem([new TextRun("SECOND", Courier20)]) { Style = Courier10 });
+        using var doc = Doc();
+        doc.Add(list);
+        var pages = PageTexts(Save(doc));
+        Assert.Equal(2, pages.Count);
+        Assert.DoesNotContain("SECOND", pages[0]);
+        Assert.DoesNotContain("2.", pages[0]);
+        Assert.Contains("SECOND", pages[1]);
+        Assert.False(Dropped(doc));
     }
 
     /// <summary>
@@ -794,5 +819,189 @@ public sealed class CaptionBoundaryTests
         foreach (var value in new[] { (int)last + 1, -1 })
             Assert.Equal("Alignment", Assert.Throws<ArgumentOutOfRangeException>(() => new Caption("a") { Alignment = (HorizontalAlignment)value }).ParamName);
         Assert.Equal(last, new Caption("a") { Alignment = last }.Alignment);
+    }
+
+    private static readonly TextStyle Courier40 = new() { Font = Standard14.Courier, FontSize = 40 };
+
+    // ── The rule is the renderer's own outcome ───────────────────────────────
+
+    private static EdgeInsets Pad(double height) => new((height - 12) / 2, 0, (height - 12) / 2, 0);
+
+    private static TableElement Spanning(int span, double rowHeight, bool header, double? gap, CaptionPlacement placement)
+    {
+        var table = new TableElement
+        {
+            DefaultCellStyle = Courier10,
+            Caption = gap is { } g ? new Caption("Table 1", Courier10) { Spacing = g } : null,
+            CaptionPlacement = placement,
+        };
+        table.SetColumnWidths(100, 100);
+        if (header) table.AddRow(true).AddCell("HDR").AddCell("H2");
+        table.AddRow().AddCell(new Cell("SPANTOP") { RowSpan = span, Padding = Pad(rowHeight) })
+            .AddCell(new Cell("R0") { Padding = Pad(rowHeight) });
+        for (var r = 1; r < span; r++) table.AddRow().AddCell(new Cell("R" + r) { Padding = Pad(rowHeight) });
+        table.AddRow().AddCell("TAILA").AddCell("TAILB");
+        return table;
+    }
+
+    /// <summary>
+    /// A group of rows joined by a RowSpan stays together, so with the caption before the table the
+    /// rule stops where the group, the header and the caption no longer fit: 200 pt of group with
+    /// no header saves at a gap of 48 and is refused at 48.5, and with a 20 pt header the group of
+    /// 180 pt does the same. The same boundary is found with no caption after a spacer of the same
+    /// height as the caption and its gap, where the table's first row stays off the first page.
+    /// </summary>
+    [Theory]
+    [InlineData(2, 100, false, 48)]
+    [InlineData(2, 90, true, 48)]
+    [InlineData(3, 60, false, 68)]
+    [InlineData(3, 60, true, 48)]
+    public void ARowSpanGroupIsHeldTogetherUnderTheCaption(int span, double rowHeight, bool header, double boundary)
+    {
+        using var fits = Of(Spanning(span, rowHeight, header, boundary, CaptionPlacement.Before));
+        Assert.Contains("SPANTOP", PageTexts(Save(fits))[0]);
+        using var over = Of(Spanning(span, rowHeight, header, boundary + 0.5, CaptionPlacement.Before));
+        Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
+
+        foreach (var (gap, reaches) in new[] { (boundary, true), (boundary + 0.5, false) })
+        {
+            using var doc = Doc();
+            doc.Add(new Paragraph("SPACER", Courier10) { Margins = new EdgeInsets(gap, 0, 0, 0) });
+            doc.Add(Spanning(span, rowHeight, header, null, CaptionPlacement.Before));
+            Assert.Equal(reaches, PageTexts(Save(doc))[0].Contains("SPANTOP"));
+        }
+    }
+
+    /// <summary>
+    /// A row cut between lines takes a slice from every cell, and the piece that must fit differs
+    /// by placement. Cells of 12 pt lines and of 48 pt lines side by side: with the caption before
+    /// the first slice is the 12 pt line, so the gap may be 236 and not 236.5; with the caption
+    /// after, the last slice holds a 48 pt line, so the gap may be 200 and not 200.5.
+    /// </summary>
+    [Theory]
+    [InlineData(CaptionPlacement.Before, 236)]
+    [InlineData(CaptionPlacement.After, 200)]
+    public void ACutRowWithCellsOfDifferentLineHeightsIsRefusedWhereTheRendererPlacesNothing(
+        CaptionPlacement placement, double boundary)
+    {
+        TableElement Mixed(double gap)
+        {
+            var table = new TableElement
+            {
+                DefaultCellStyle = Courier10,
+                Caption = new Caption("Table 1", Courier10) { Spacing = gap },
+                CaptionPlacement = placement,
+            };
+            table.SetColumnWidths(100, 100);
+            var row = table.AddRow();
+            row.AddCell(new Cell(string.Join((char)10, Enumerable.Range(0, 30).Select(i => "a" + i))) { Padding = EdgeInsets.Zero });
+            row.AddCell(new Cell([new TextRun(string.Join((char)10, Enumerable.Range(0, 7).Select(i => "b" + i)), Courier40)])
+            { Padding = EdgeInsets.Zero });
+            return table;
+        }
+
+        using var fits = Of(Mixed(boundary));
+        Assert.True(PageCount(fits) >= 2);
+        using var over = Of(Mixed(boundary + 0.5));
+        Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
+    }
+
+    // ── A caption never drops part of a list's first item, on any path ───────
+
+    private sealed class Empty : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(0));
+
+        public void Draw(DrawContext ctx)
+        {
+        }
+    }
+
+    // A renderer of the caller's that lays the list out through the public constructor of the
+    // context, so the list is told nothing about the page.
+    private sealed class Forwarding(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var a = context.Area;
+            var r = inner.Layout(new LayoutContext(new LayoutBox(a.X, a.Y, a.Width, a.Height)));
+            return r.Status switch
+            {
+                LayoutResult.Outcome.Full => LayoutResult.Full(new LayoutBox(a.X, a.Y, a.Width, r.OccupiedArea!.Value.Height)),
+                LayoutResult.Outcome.Partial => LayoutResult.Partial(
+                    new LayoutBox(a.X, a.Y, a.Width, r.OccupiedArea!.Value.Height),
+                    new Forwarding(r.SplitRenderer!),
+                    new Forwarding(r.OverflowRenderer!)),
+                _ => LayoutResult.Nothing(),
+            };
+        }
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
+    private static ListElement MixedFirst(bool textBig, double gap, bool caption, bool thirdItemNoPageHolds = false)
+    {
+        var list = new ListElement(ListStyle.OrderedDecimal)
+        {
+            DefaultStyle = Courier10,
+            Caption = caption ? new Caption("List 1", Courier10) { Spacing = gap } : null,
+        };
+        list.Add(textBig
+            ? new ListItem([new TextRun("FIRSTITEM", Courier20)]) { Style = Courier10 }
+            : new ListItem([new TextRun("FIRSTITEM", Courier10)]) { Style = Courier20 });
+        list.Add("second");
+        if (thirdItemNoPageHolds)
+            list.Add(new ListItem([new TextRun("T", Courier10)]) { Style = new TextStyle { Font = Standard14.Courier, FontSize = 300 } });
+        return list;
+    }
+
+    /// <summary>
+    /// A list laid out as its twin places an entry where it falls and never moves it. Below 19 lines
+    /// of other text the first entry does not fit under the caption, and the list moves whole to the
+    /// next page with its caption, as a list moves without a twin. Both twins are by the documented
+    /// cases: an item no page holds, and a renderer of the caller's that draws nothing after the list.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void ATwinListUnderACaptionMovesItsFirstEntryWholeToTheNextPage(bool textBig, bool callerRenderer)
+    {
+        using var doc = Doc();
+        doc.Add(new Paragraph(Lines(19), Courier10));
+        doc.Add(MixedFirst(textBig, 6, caption: true, thirdItemNoPageHolds: !callerRenderer));
+        if (callerRenderer) doc.Add(new Empty());
+        var pages = PageTexts(Save(doc));
+        Assert.DoesNotContain("List 1", pages[0]);
+        Assert.Contains("List 1", pages[1]);
+        Assert.Contains("1.", pages[1]);
+        Assert.Contains("FIRSTITEM", pages[1]);
+    }
+
+    /// <summary>
+    /// A renderer of the caller's that passes the list a context it built itself gives the list no
+    /// page-top information, and the list is refused where the first entry does not fit under the
+    /// caption: gap 224 saves with the whole entry, 224.5 is refused. Without a caption the same
+    /// renderer draws the entry whole, so the caption is what would have dropped part of it.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARendererThatBuildsItsOwnContextIsRefusedAndNotDropped(bool textBig)
+    {
+        using var fits = Doc();
+        fits.Add(new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224, caption: true))));
+        var pages = PageTexts(Save(fits));
+        Assert.Contains("FIRSTITEM", pages[0]);
+        Assert.Contains("1.", pages[0]);
+
+        using var over = Doc();
+        over.Add(new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: true))));
+        Assert.Throws<InvalidOperationException>(() => Save(over));
+
+        using var plain = Doc();
+        plain.Add(new Forwarding(new Rendering.ListRenderer(MixedFirst(textBig, 224.5, caption: false))));
+        Assert.Contains("FIRSTITEM", PageTexts(Save(plain))[0]);
     }
 }

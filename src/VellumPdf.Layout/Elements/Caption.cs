@@ -39,20 +39,14 @@ public enum CaptionPlacement
 /// a table or list that splits across pages shows it once, with the first part when it is placed
 /// before and with the last part when it is placed after.</para>
 /// <para><b>What must fit on one page with a caption.</b> The save throws
-/// <see cref="InvalidOperationException"/>, naming the caption, when the element's own vertical
-/// margins, the caption, its gap and the first piece of the element do not fit the content height
-/// of an empty page. The caption's lines on their own must also fit that height less the
-/// element's vertical margins. The first piece is, for a table, the repeated header rows and the
-/// first data row as the table places it under them, which is the whole row when it fits an
-/// empty page under the header rows and otherwise its padding and its first line, and, with the
-/// caption placed after the rows, the last data row in place of the first. For a list it is the
-/// first item as the list renderer places it, which is its marker and the first line of its text,
-/// whichever is taller. For an image it is the image's height, and with
-/// <see cref="LayoutImage.FitToPage"/> what is left for it, so a fitted image is refused when its
-/// margins, the caption and the gap leave no height. A table row that fits an empty page whole
-/// under the header rows and not with the caption is refused and not cut. A list whose first item
-/// does not fit is refused, and never drawn without a part of that item. The layout finds this,
-/// so it comes after the layout has started, and the document cannot be saved again.</para>
+/// <see cref="InvalidOperationException"/>, naming the caption, when the element's renderer, laid
+/// out under the caption, would place nothing of the element on an empty page, or would place only
+/// part of a list's first item on the caption's page. The caption, its gap and the element's own
+/// vertical margins are taken off the page before the renderer decides what it places first, so
+/// what that is belongs to the renderer and is not restated here. A caption whose lines are taller
+/// than the content height less the element's vertical margins is refused the same way. The
+/// layout finds this, so it comes after the layout has started, and the document cannot be saved
+/// again.</para>
 /// </remarks>
 public sealed class Caption
 {

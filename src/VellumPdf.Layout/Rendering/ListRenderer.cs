@@ -561,7 +561,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     private const string CaptionDoesNotFit =
         "The list's caption and its first item do not fit the content height of an empty page " +
-        "together. The first item is its marker and the first line of its text, whichever is taller.";
+        "together.";
 
     private LayoutResult LayOut(LayoutContext context)
     {
@@ -731,13 +731,15 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 && !DrawingWouldThrow(ListLayoutRun.Current, entry.MarkerStyle, entry.Item))
                 moveSites++;
 
-            // A caption makes a page top that can be too short for the first entry: the entry's
-            // marker and its first line of text have different heights, the page top under the
-            // caption holds the shorter, and no entry moves at a page top, so the taller part would
-            // be placed anyway and then dropped. A list with a caption is new API, so it is
-            // refused instead of dropping what it holds. The entry is read as this renderer places
-            // it, not re-derived. A list without a caption keeps its layout (#685).
-            if (i == _startItem && _caption is not null && context.AtPageTop
+            // A caption makes a first entry that does not fit what is left under it: its marker and
+            // its first line of text have different heights and the shorter one fits. On the new
+            // layout an entry moves, except at a page top, where it would be placed anyway and the
+            // other part dropped; as the twin, it never moves and is placed where it falls. A list
+            // with a caption is new API, so none of that drops what it holds: the list answers
+            // Nothing, which moves it to the next page or, at a page top, refuses it. The entry is
+            // read as this renderer places it, not re-derived. A list without a caption keeps its
+            // layout (#685).
+            if (i == _startItem && _caption is not null
                 && PartUnplaced(markerResult, contentResult, contentRenderer, area.Width))
                 return NothingWithCaption(context);
 
