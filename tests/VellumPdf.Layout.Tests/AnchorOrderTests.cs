@@ -10,8 +10,8 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// Where the plan puts an anchor that two placements report (#294). The paragraph and table
 /// renderers report an anchor from the piece that holds the first line or row only, as
-/// <c>PlacementSink.ReportAnchor</c> says, so a document of those does not reach this; a renderer the
-/// caller wrote can.
+/// <c>PlacementSink.ReportAnchor</c> says, so a document of those does not reach this; a renderer
+/// the caller wrote can.
 /// </summary>
 public sealed class AnchorOrderTests
 {

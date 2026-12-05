@@ -120,7 +120,8 @@ public sealed class GeneratedContentsCycleTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
             $"the text for '{term}' read '1', 'viii', 'ix', 'viii'.",
             ex.Message);
         Assert.Throws<InvalidOperationException>(() => Save(doc));
@@ -138,7 +139,11 @@ public sealed class GeneratedContentsCycleTests
         foreach (var term in terms)
             index.Add(term, term == "k" ? "s" : "h");
         doc.Add(index);
-        doc.Add(new Paragraph("filler", Helv(9)) { Margins = new EdgeInsets(filler, 0, 0, 0), Anchor = "s" });
+        doc.Add(new Paragraph("filler", Helv(9))
+        {
+            Margins = new EdgeInsets(filler, 0, 0, 0),
+            Anchor = "s",
+        });
         doc.Add(new Heading("H", Helv(16)) { Anchor = "h" });
         return doc;
     }
@@ -152,8 +157,10 @@ public sealed class GeneratedContentsCycleTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
-            $"the text for '{term}' read '1', 'viii', 'ix', 'viii'; the text for 'zzz' read '1', 'viii', 'ix', 'viii'.",
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
+            $"the text for '{term}' read '1', 'viii', 'ix', 'viii'; " +
+            "the text for 'zzz' read '1', 'viii', 'ix', 'viii'.",
             ex.Message);
     }
 
@@ -179,8 +186,10 @@ public sealed class GeneratedContentsCycleTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
-            $"the text for '{term}' read '1', 'viii', 'ix', 'viii'; the text for 'y1' read '1', 'viii', 'ix', 'viii'; " +
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
+            $"the text for '{term}' read '1', 'viii', 'ix', 'viii'; " +
+            "the text for 'y1' read '1', 'viii', 'ix', 'viii'; " +
             "the text for 'y2' read '1', 'viii', 'ix', 'viii', and 2 more.",
             ex.Message);
     }
@@ -199,7 +208,11 @@ public sealed class GeneratedContentsCycleTests
         doc.Add(index);
         doc.Add(new Paragraph("f", Helv(9)) { Margins = new EdgeInsets(208, 0, 0, 0) });
         for (var i = 0; i < 6; i++)
-            doc.Add(new Paragraph("Y" + i, Helv(10)) { Anchor = "y" + i, Margins = new EdgeInsets(0) });
+            doc.Add(new Paragraph("Y" + i, Helv(10))
+            {
+                Anchor = "y" + i,
+                Margins = new EdgeInsets(0),
+            });
         doc.Add(new PageBreak());
         doc.Add(new Paragraph("end", Helv(10)));
 
@@ -226,7 +239,8 @@ public sealed class GeneratedContentsCycleTests
 
         var title = new string('x', 49);
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
             $"the page reference to the heading \"{title}\" on TableOfContents 0 read '1', 'ix', 'x', 'ix'; " +
             "the text for 'term' read '1', 'ix', 'x', 'ix'.",
             ex.Message);
@@ -244,9 +258,10 @@ public sealed class GeneratedContentsCycleTests
         var state = new List<string>();
         renderer.AppendState(state);
 
-        // Before any layout every anchor is on page 1, so each line prints one label and links to the
-        // first anchor it was given: its count, then the label and the anchor. Without the count, a
-        // line of two labels and a line of one cannot be told from two lines of one and one of two.
+        // Before any layout every anchor is on page 1, so each line prints one label and links to
+        // the first anchor it was given: its count, then the label and the anchor. Without the
+        // count, a line of two labels and a line of one cannot be told from two lines of one and
+        // one of two.
         Assert.Equal(new[] { "1", "1", "a1", "1", "1", "a1" }, state);
     }
 
@@ -261,8 +276,8 @@ public sealed class GeneratedContentsCycleTests
         var state = new List<string>();
         renderer.AppendState(state);
 
-        // Two anchors on one page print one label, and which of them it links to is part of what the
-        // pass draws: a pass that moves the link and nothing else is a different pass.
+        // Two anchors on one page print one label, and which of them it links to is part of what
+        // the pass draws: a pass that moves the link and nothing else is a different pass.
         Assert.Equal(new[] { "1", "1", "second" }, state);
     }
 
@@ -293,7 +308,7 @@ public sealed class GeneratedContentsCycleTests
         Assert.Equal(new[] { "1", "1", "a" }, after);
     }
 
-    // ── A link that moves while every label stands still ─────────────────────
+    // ── A link that moves while every label stands still ──────
 
     // The anchors are given in the reverse of the order the elements stand in. Before any layout
     // every anchor shares one order, so the label links to the first anchor given; once the anchors
@@ -338,8 +353,8 @@ public sealed class GeneratedContentsCycleTests
     }
 
     // The label of the second page moves from the last anchor to the one before it as the plan
-    // fills in, while the labels "1, 2" stay: the same change on two pages. The terms and the filler
-    // are those at which a document used to be refused.
+    // fills in, while the labels "1, 2" stay: the same change on two pages. The terms and the
+    // filler are those at which a document used to be refused.
     [Fact]
     public void AnIndexWhoseSecondLabelMovesToAnEarlierAnchor_saves()
     {
@@ -374,7 +389,11 @@ public sealed class GeneratedContentsCycleTests
         doc.Add(chain);
         doc.Add(new Paragraph("f", Helv(9)) { Margins = new EdgeInsets(270, 0, 0, 0) });
         for (var i = 0; i < 3; i++)
-            doc.Add(new Paragraph("Y" + i, Helv(10)) { Anchor = "y" + i, Margins = new EdgeInsets(0) });
+            doc.Add(new Paragraph("Y" + i, Helv(10))
+            {
+                Anchor = "y" + i,
+                Margins = new EdgeInsets(0),
+            });
         doc.Add(new PageBreak());
         doc.Add(new Paragraph("end", Helv(10)));
         return doc;

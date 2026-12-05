@@ -36,9 +36,16 @@ public sealed class GeneratedContentsSeedTests
         var d = Page();
         switch (r.Next(4))
         {
-            case 1: d.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, null, 1 + r.Next(10)); break;
-            case 2: d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, "p", 1 + r.Next(12)); break;
-            case 3: d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, null, 7 + r.Next(5)); break;
+            case 1:
+                d.PageLabel = new PageLabelRange(
+                    PdfPageLabelStyle.LowerRoman, null, 1 + r.Next(10));
+                break;
+            case 2:
+                d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, "p", 1 + r.Next(12));
+                break;
+            case 3:
+                d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, null, 7 + r.Next(5));
+                break;
         }
 
         var anchors = new List<string>();
@@ -62,7 +69,11 @@ public sealed class GeneratedContentsSeedTests
 
         IndexElement NewIndex()
         {
-            var ix = new IndexElement { EntryStyle = Helv(9 + r.Next(4)), EntrySpacing = r.Next(3) * 2 };
+            var ix = new IndexElement
+            {
+                EntryStyle = Helv(9 + r.Next(4)),
+                EntrySpacing = r.Next(3) * 2,
+            };
             pendingIndex.Add(ix);
             return ix;
         }
@@ -81,7 +92,12 @@ public sealed class GeneratedContentsSeedTests
                     {
                         var title = new string('x', 2 + r.Next(55));
                         var own = r.Next(2) == 0 ? "h" + k : null;
-                        var h = new Heading("H" + k, Helv(10 + r.Next(8))) { BookmarkTitle = title, Level = r.Next(3), Anchor = own };
+                        var h = new Heading("H" + k, Helv(10 + r.Next(8)))
+                        {
+                            BookmarkTitle = title,
+                            Level = r.Next(3),
+                            Anchor = own,
+                        };
                         if (own is not null) anchors.Add(own);
                         d.Add(h);
                         headings++;
@@ -89,7 +105,10 @@ public sealed class GeneratedContentsSeedTests
                     }
 
                 case 2:
-                    d.Add(new Paragraph("f", Helv(9)) { Margins = new EdgeInsets(r.Next(330), 0, 0, 0) });
+                    d.Add(new Paragraph("f", Helv(9))
+                    {
+                        Margins = new EdgeInsets(r.Next(330), 0, 0, 0),
+                    });
                     break;
                 case 3:
                     if (r.Next(3) == 0) d.Add(new PageBreak());
@@ -100,7 +119,10 @@ public sealed class GeneratedContentsSeedTests
                     {
                         var a = anchors[r.Next(anchors.Count)];
                         d.Add(new Paragraph(
-                            [new TextRun(Words(r, 1 + r.Next(8)) + " ", Helv(10)), TextRun.PageReference(a, Helv(10))]));
+                        [
+                            new TextRun(Words(r, 1 + r.Next(8)) + " ", Helv(10)),
+                            TextRun.PageReference(a, Helv(10)),
+                        ]));
                     }
                     else goto default;
                     break;
@@ -131,7 +153,9 @@ public sealed class GeneratedContentsSeedTests
             for (var t = 0; t < terms; t++)
             {
                 var count = 1 + r.Next(Math.Min(5, anchors.Count));
-                var picked = Enumerable.Range(0, count).Select(_ => anchors[r.Next(anchors.Count)]).ToArray();
+                var picked = Enumerable.Range(0, count)
+                    .Select(_ => anchors[r.Next(anchors.Count)])
+                    .ToArray();
                 ix.Add("t" + t + new string('x', r.Next(50)), picked);
             }
         }
@@ -147,10 +171,12 @@ public sealed class GeneratedContentsSeedTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
             $"the text for 't2{new string('x', 6)}' read '1', 'p10', 'p10, p11', 'p10'; " +
             $"the text for 't3{new string('x', 39)}' read '1', 'p10, p11', 'p11', 'p10, p11'; " +
-            $"the text for 't4{new string('x', 30)}' read '1', 'p10, p11', 'p11', 'p10, p11', and 1 more.",
+            $"the text for 't4{new string('x', 30)}' read '1', 'p10, p11', 'p11', 'p10, p11', " +
+            "and 1 more.",
             ex.Message);
     }
 }

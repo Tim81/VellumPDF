@@ -34,7 +34,8 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
     /// <summary>The line paragraphs the last <see cref="GeneratedContents.Prepare"/> built.</summary>
     internal IReadOnlyList<Paragraph> Paragraphs => _paragraphs;
 
-    internal void SetEntries(Paragraph[] paragraphs, string[] titles, string[] anchors, bool[] named)
+    internal void SetEntries(
+        Paragraph[] paragraphs, string[] titles, string[] anchors, bool[] named)
     {
         _paragraphs = paragraphs;
         _titles = titles;

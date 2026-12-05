@@ -1331,11 +1331,11 @@ public sealed partial class DocumentRenderer
             // (#688).
             if (anyChanged) _continuationVerdicts = null;
 
-            // The layout is a function of what the vector holds, so a vector that equals one two or
-            // more runs back is a cycle, and the loop would only repeat it until the cap. The vector
-            // is compared string by string, never joined, and as a whole: one dependent that stands
-            // still while another moves is not a cycle. A run that resolved nothing new is the
-            // settled check's to end below, so it is not looked at for a cycle.
+            // The layout is a function of what the vector holds, so a vector that equals one two
+            // or more runs back is a cycle, and the loop would only repeat it until the cap. The
+            // vector is compared string by string, never joined, and as a whole: one dependent
+            // that stands still while another moves is not a cycle. A run that resolved nothing
+            // new is the settled check's to end below, so it is not looked at for a cycle.
             if (states is not null)
             {
                 states.Add(PlanState(references, indexes));

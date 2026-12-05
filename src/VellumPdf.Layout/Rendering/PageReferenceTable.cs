@@ -237,11 +237,15 @@ internal sealed class PageReferenceTable : IPlanDependent
     /// The message for a plan that does not settle: each reference whose strings differ between two
     /// of the runs from <paramref name="from"/>, counted from 0, to the last, by site and anchor,
     /// with the strings it read in each run, then <paramref name="others"/>, the same for a plan
-    /// dependent that is not a reference. Three are named in all, and the rest are counted. <paramref name="nameOf"/> gives the words that stand
-    /// for an anchor the library named itself, so that the message names what the caller wrote.
+    /// dependent that is not a reference. Three are named in all, and the rest are counted.
+    /// <paramref name="nameOf"/> gives the words that stand for an anchor the library named
+    /// itself, so that the message names what the caller wrote.
     /// </summary>
     internal string DescribeUnstable(
-        string cause, int from, Func<string, string?>? nameOf = null, IReadOnlyList<string>? others = null)
+        string cause,
+        int from,
+        Func<string, string?>? nameOf = null,
+        IReadOnlyList<string>? others = null)
     {
         var parts = new List<string>(Named);
         var last = _states.Count - 1;
@@ -250,7 +254,8 @@ internal sealed class PageReferenceTable : IPlanDependent
             if (last < 1) break;
             var moved = false;
             for (var r = Math.Max(from, 0) + 1; r <= last && !moved; r++)
-                moved = !string.Equals(_states[r][i], _states[Math.Max(from, 0)][i], StringComparison.Ordinal);
+                moved = !string.Equals(
+                    _states[r][i], _states[Math.Max(from, 0)][i], StringComparison.Ordinal);
             if (!moved) continue;
 
             var history = string.Join(", ", _states.Select(s => $"'{s[i]}'"));
@@ -271,7 +276,9 @@ internal sealed class PageReferenceTable : IPlanDependent
     /// </summary>
     internal static string Unsettled(string cause, IReadOnlyList<string> parts)
     {
-        var more = parts.Count > Named ? $", and {(parts.Count - Named).ToString(CultureInfo.InvariantCulture)} more" : "";
+        var more = parts.Count > Named
+            ? $", and {(parts.Count - Named).ToString(CultureInfo.InvariantCulture)} more"
+            : "";
         var detail = parts.Count > 0 ? ": " + string.Join("; ", parts.Take(Named)) + more : "";
         return $"Pagination did not settle: {cause}{detail}.";
     }

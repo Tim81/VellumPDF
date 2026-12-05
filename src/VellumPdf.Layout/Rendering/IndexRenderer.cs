@@ -153,12 +153,16 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
             var linksMoved = false;
             for (var p = from + 1; p < passes.Count; p++)
             {
-                textMoved |= !string.Equals(passes[p].Text, passes[from].Text, StringComparison.Ordinal);
-                linksMoved |= !string.Equals(passes[p].Links, passes[from].Links, StringComparison.Ordinal);
+                textMoved |=
+                    !string.Equals(passes[p].Text, passes[from].Text, StringComparison.Ordinal);
+                linksMoved |=
+                    !string.Equals(passes[p].Links, passes[from].Links, StringComparison.Ordinal);
             }
 
             if (textMoved)
-                parts.Add($"the text for '{row.Term}' read " + string.Join(", ", passes.Select(p => $"'{p.Text}'")));
+                parts.Add(
+                    $"the text for '{row.Term}' read " +
+                    string.Join(", ", passes.Select(p => $"'{p.Text}'")));
             else if (linksMoved)
                 parts.Add(
                     $"the links of the labels for '{row.Term}' read " +

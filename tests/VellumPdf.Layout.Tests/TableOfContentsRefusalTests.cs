@@ -256,7 +256,8 @@ public sealed class TableOfContentsRefusalTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
             $"the page reference to the heading \"{new string('x', 49)}\" on TableOfContents 0 read '1', 'ix', 'x', 'ix'.",
             ex.Message);
     }
@@ -305,7 +306,8 @@ public sealed class TableOfContentsRefusalTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.StartsWith(
-            "The page reference to the anchor 'chap' on TableOfContents 0 would print an empty label",
+            "The page reference to the anchor 'chap' on TableOfContents 0 would print an empty " +
+            "label",
             ex.Message,
             StringComparison.Ordinal);
     }
@@ -317,7 +319,8 @@ public sealed class TableOfContentsRefusalTests
         doc.Add(new TableOfContents { EntryStyle = Entry });
         doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
         doc.Add(new Heading("Chapter", Helv(16)) { Anchor = "chap" });
-        doc.Add(new Paragraph([new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
+        doc.Add(new Paragraph(
+            [new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
@@ -326,7 +329,8 @@ public sealed class TableOfContentsRefusalTests
         using var alone = Page();
         alone.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
         alone.Add(new Paragraph("target", Helv(10)) { Anchor = "chap" });
-        alone.Add(new Paragraph([new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
+        alone.Add(new Paragraph(
+            [new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
         var plain = Assert.Throws<InvalidOperationException>(() => Save(alone));
 
         Assert.DoesNotContain("the heading", ex.Message, StringComparison.Ordinal);
@@ -343,12 +347,17 @@ public sealed class TableOfContentsRefusalTests
         doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, null, 8);
         doc.Add(new TableOfContents { EntryStyle = Entry, Leader = TabLeader.None });
         doc.Add(new Paragraph("filler", Helv(9)) { Margins = new EdgeInsets(353, 0, 0, 0) });
-        doc.Add(new Heading("H", Helv(16)) { BookmarkTitle = new string('x', 49), Anchor = "myhead" });
+        doc.Add(new Heading("H", Helv(16))
+        {
+            BookmarkTitle = new string('x', 49),
+            Anchor = "myhead",
+        });
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
         Assert.Equal(
-            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
+            "Pagination did not settle: the labels of this pass are those of a pass two or more " +
+            "passes back: " +
             "the page reference to 'myhead' on TableOfContents 0 read '1', 'ix', 'x', 'ix'.",
             ex.Message);
     }
