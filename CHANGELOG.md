@@ -844,6 +844,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
+  2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
+  the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
+  had passed. 90 is a stopgap: #801 is where the job's time is cut and the limit is set again.
 - **`LinkUri` in the style of a table cell or running band now draws a link (#475).** A string cell
   given the style through `Cell.Style` or `TableElement.DefaultCellStyle` gets one `/Link`
   annotation per line it draws, over the width `TextStyle.MeasureString` gives the line and cut to
@@ -899,8 +903,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   report anywhere else. The oracle invocation floors are checked per framework, and a framework
   whose runs logged nothing fails; the verapdf and qpdf floors are now 279 and 51, 90% of the
   counts the first Linux CI run measured. A new Pack-time check fails the build if the `net10.0`
-  package group of `VellumPdf.Signing` names a Pkcs version outside 10.x. The job timeout stays at
-  60 minutes: the first CI run on both frameworks took 29 minutes, 23 of them in the Test step.
+  package group of `VellumPdf.Signing` names a Pkcs version outside 10.x. The job timeout stayed at
+  60 minutes then: the first CI run on both frameworks took 29 minutes, 23 of them in the Test step.
   The per-package README is now attached
   with remove-then-include, because an update matches nothing in the outer build that packs a
   multi-targeted project.
