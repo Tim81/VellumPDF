@@ -148,9 +148,18 @@ jobs:
           # image. The image ENTRYPOINT is /opt/verapdf/verapdf, so arguments pass
           # straight through — the shim must NOT prepend the word "verapdf". Mounting
           # /tmp lets the tests' temp-dir PDF paths resolve identically in-container.
+          #
+          # EXPERIMENT (#801): one long-lived container, and the shim runs `docker exec` into it
+          # instead of `docker run --rm` per call, so each call skips container create and
+          # teardown. JAVA_OPTS is read by the image's launcher (`exec "$JAVACMD" $JAVA_OPTS`);
+          # the first command prints those lines so the log shows what the launcher does with it.
+          # The launcher path is listed from the image itself, not assumed.
+          docker run --rm --entrypoint ls verapdf/cli:${{ env.VERAPDF_TAG }} -l /opt/verapdf/verapdf
+          docker run --rm --entrypoint cat verapdf/cli:${{ env.VERAPDF_TAG }} /opt/verapdf/verapdf | grep -n JAVA_OPTS || true
+          docker run -d --name verapdf -v /tmp:/tmp -w /tmp --entrypoint sleep verapdf/cli:${{ env.VERAPDF_TAG }} infinity
           sudo tee /usr/local/bin/verapdf > /dev/null << 'SHIM'
           #!/bin/sh
-          exec docker run --rm -v /tmp:/tmp -w /tmp verapdf/cli:${{ env.VERAPDF_TAG }} "$@"
+          exec docker exec -w /tmp -e JAVA_OPTS="-XX:TieredStopAtLevel=1 -XX:+UseSerialGC" verapdf /opt/verapdf/verapdf "$@"
           SHIM
           sudo chmod +x /usr/local/bin/verapdf
 
