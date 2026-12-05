@@ -670,9 +670,10 @@ public sealed class Document : IDisposable
     /// two saves that could not complete, for example after a refused heading, takes effect on the
     /// next. The refusals, the numbers and what they do to the outline and to
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
-    /// <see cref="Elements.HeadingNumbering"/>. They are raised from the save as
-    /// <see cref="InvalidOperationException"/>, before any layout except where that page says a
-    /// refusal comes after it.
+    /// <see cref="Elements.HeadingNumbering"/>. Unless that page says otherwise they are raised
+    /// from the save as <see cref="InvalidOperationException"/>, before any layout except where it
+    /// says a refusal comes after it. An unpaired surrogate in the number's text is refused
+    /// earlier, by the accessor that sets it, as <see cref="ArgumentException"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this

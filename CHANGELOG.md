@@ -30,13 +30,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Once the number's style is accepted, its text is refused or reported as a run of the same text
     in that style would be, at the same point of the save.** A character the fallback chain of the
     number's style refuses under a claim is refused before any layout; what `StrictDiagnostics`
-    refuses comes after it.
+    refuses comes after it. `Separator`, `Suffix` and `TitleSeparator` refuse an unpaired surrogate
+    in their `init` accessor with `ArgumentException`, as `BandZone` does for a run.
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and resolves before any layout. The
     save refuses it, with `InvalidOperationException`, under PDF/UA-1 (the internal-link refusal), in
     a document with no `HeadingNumbering`, on an anchor that is not a heading's own or whose heading
     has `Numbered = false`, inside a heading, and for a label character that no font of a
-    `FallbackFonts` chain covers under a PDF/A claim, where the layout reads the item that holds it.
+    `FallbackFonts` chain covers under a PDF/A claim, where the layout reads a direct run in that
+    item.
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces

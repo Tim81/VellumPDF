@@ -220,9 +220,7 @@ internal sealed class NavigationPlan
             if (run is null || run.Style is null) continue;
             if (links)
             {
-                // An item below the second level is read for its chain only when every level is
-                // drawn (ReadDrawnLevels), and a heading reference's label is read exactly then.
-                if (run.IsReference) NoteReference(run, site, owner, rule, i, chain || (_deepDrawn && site.Deeper));
+                if (run.IsReference) NoteReference(run, site, owner, rule, i, chain);
                 else NoteStyle(run.Style, site);
             }
 
@@ -230,7 +228,24 @@ internal sealed class NavigationPlan
             // checked as it is drawn.
             if (chain && run.Style.HasChain)
                 NoteChain(run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i));
+
+            // An item below the second level is read for its chain only by ReadDrawnLevels, which
+            // passes links false, so the label of a heading reference there is read where a direct
+            // run is: under its limits (ListItemWalk), not those of the element walk.
+            if (!links && chain && run.IsReference && run.ReferencesHeading && run.Style.HasChain
+                && References is { } table && table.EntryFor(run) is { IsFixed: true } entry)
+                NoteLabel(run.Style, entry.Label, rule, site, i);
         }
+    }
+
+    // The label of a heading reference is fixed before any layout, so a character its chain cannot
+    // draw is refused here, as the same character in a direct run is, and not after the layout.
+    private void NoteLabel(
+        TextStyle style, string label, FallbackTextRule rule, ElementSite site, int index)
+    {
+        var at = index.ToString(CultureInfo.InvariantCulture);
+        var where = $"{site}, the label of the heading reference at run {at}";
+        NoteChain(style, label, rule, new FallbackSite(site, Label: where));
     }
 
     /// <summary>
@@ -395,16 +410,9 @@ internal sealed class NavigationPlan
             if (run.IncludesTitle) label += _numbering.TitleSeparator + number.Renderer.Element.Text;
             label = LayoutText.ControlSpacesToSpaces(label);
 
-            // The label is fixed here, so a character its chain cannot draw is refused here, as the
-            // same character in a direct run is, and not after the layout. A run the walk does not
-            // read for its chain (an item below the second list level while those levels are not
-            // drawn) is not read for its label either.
-            if (chain)
-            {
-                var at = new FallbackSite(
-                    site, Label: $"{site}, the label of the heading reference at run {index.ToString(CultureInfo.InvariantCulture)}");
-                NoteChain(run.Style, label, rule, at);
-            }
+            // Read where the element walk reads a direct run in the same item; an item below the
+            // second list level is read by ReadDrawnLevels instead (NoteRuns).
+            if (chain) NoteLabel(run.Style, label, rule, site, index);
 
             References!.SetFixedLabel(run, label);
         }

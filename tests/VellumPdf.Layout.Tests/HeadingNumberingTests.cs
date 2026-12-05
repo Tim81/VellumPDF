@@ -579,6 +579,31 @@ public sealed class HeadingNumberingTests
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { Suffix = null! });
     }
 
+    [Theory]
+    [InlineData("\uD800")]
+    [InlineData("\uDC00")]
+    [InlineData("a\uD800b")]
+    [InlineData("\uDE00\uD83D")]
+    public void AnUnpairedSurrogate_inTheNumbersText_isRefusedByTheAccessor(string text)
+    {
+        Assert.Throws<ArgumentException>(() => new HeadingNumbering { Separator = text });
+        Assert.Throws<ArgumentException>(() => new HeadingNumbering { Suffix = text });
+        Assert.Throws<ArgumentException>(() => new HeadingNumbering { TitleSeparator = text });
+    }
+
+    [Fact]
+    public void APairedSurrogate_inTheNumbersText_isAccepted()
+    {
+        const string pair = "\uD83D\uDE00";
+        var numbering = new HeadingNumbering
+        {
+            Separator = pair,
+            Suffix = pair,
+            TitleSeparator = pair,
+        };
+        Assert.Equal(pair, numbering.Separator);
+    }
+
     // ── The style the number is drawn in ─────────────────────────────────────
 
     private static TextStyle BadStyle(string kind) => kind switch
@@ -693,7 +718,7 @@ public sealed class HeadingNumberingTests
         Assert.Single(plain.TextEncodingWarnings);
     }
 
-    // ── The number's style: every check a style a run draws text in gets ─────
+    // ── The number's style: the checks the style of a drawing run gets ───────
 
     [Fact]
     public void AFontHandleAnotherDocumentEmbedded_onAnEmptyFirstRun_isRefusedBeforeLayout()
@@ -713,6 +738,46 @@ public sealed class HeadingNumberingTests
         Assert.Contains("different document", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
         doc.HeadingNumbering = null;
         Assert.Equal(["Title"], Lines(Save(doc)));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("Title", false)]
+    [InlineData("Title", true)]
+    public void AForeignFontHandle_isRefusedBeforeLayout_whatTheFirstRunHolds_andWhetherItLinks(
+        string first, bool link)
+    {
+        using var other = new Document();
+        var foreign = new TextStyle
+        {
+            FontRef = other.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+            FontSize = 12,
+            LinkUri = link ? "https://example.com/" : null,
+        };
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun(first, foreign), new TextRun("Rest", Plain)]));
+
+        // Before any layout: both saves refuse it with the same message, and neither says the
+        // document cannot be saved again.
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(ex.Message, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    [Fact]
+    public void AForeignFontHandle_underAResourceNameThisDocumentDefines_isNotRefused()
+    {
+        using var other = new Document();
+        var font = other.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
+        var foreign = new TextStyle { FontRef = font, FontSize = 12 };
+        using var doc = NewDoc(Numbering());
+
+        // The same font bytes get the same resource name here, so the save has a font of that name
+        // to draw in: the handle is drawable, and the refusal reads CanDrawFont, not the owner.
+        _ = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
+        doc.Add(new Heading([new TextRun("", foreign), new TextRun("Title", Plain)]));
+        Assert.NotEmpty(Save(doc));
     }
 
     [Fact]
@@ -875,6 +940,24 @@ public sealed class HeadingNumberingTests
         }
     }
 
+    [Fact]
+    public void TheNumbersText_readsAnEmSpaceAsASpace_asAParagraphReadsARun()
+    {
+        Document Build(bool numbered)
+        {
+            var (doc, chained, _) = LabelDocument(true, "");
+            doc.HeadingNumbering = numbered ? new HeadingNumbering { Separator = "\u2003" } : null;
+            doc.Add(new Heading("A", chained));
+            doc.Add(new Heading(numbered ? "B" : "1\u20031 B", chained) { Level = 1 });
+            return doc;
+        }
+
+        using var withNumbering = Build(true);
+        using var direct = Build(false);
+        Assert.Equal("saved", Outcome(direct));
+        Assert.Equal("saved", Outcome(withNumbering));
+    }
+
     // A label is read for its chain where the layout reads the item that holds it, as a direct
     // run is, and by the rule of the element: a cell reads an em space as itself, a paragraph as
     // a space.
@@ -948,10 +1031,49 @@ public sealed class HeadingNumberingTests
             var list = new ListElement().Add(new ListItem("t", plain).AddChild(new ListItem("m", plain).AddChild(deep)));
             doc.Add(list);
             if (refused)
-                Assert.Contains("U+2603", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+            {
+                // Before any layout: the draw-time check throws the same U+2603 refusal after it,
+                // so the message must also say nothing was laid out, and a retry repeats it.
+                var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+                Assert.Contains("U+2603", ex.Message, StringComparison.Ordinal);
+                Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+                var retry = Assert.Throws<InvalidOperationException>(() => Save(doc));
+                Assert.Equal(ex.Message, retry.Message);
+            }
             else
+            {
                 Assert.NotEmpty(Save(doc));
+            }
         }
+    }
+
+    // A leaf at the given level of a list whose levels are all drawn: a heading reference label
+    // there is read as a direct run holding the same text is, with the limits of that read.
+    private static Document DeepLabelDocument(int level, bool reference)
+    {
+        var (doc, chained, plain) = LabelDocument(true, "Snow \u2603");
+        doc.DrawNestedListLevels = true;
+        if (!reference) doc.HeadingNumbering = null;
+        doc.Add(new Heading("Snow \u2603", plain) { Anchor = "s" });
+        var node = reference
+            ? new ListItem([TextRun.HeadingReference("s", chained, includeTitle: true)])
+            : new ListItem([new TextRun("1 Snow \u2603", chained)]);
+        for (var l = level - 1; l >= 1; l--) node = new ListItem("x", plain).AddChild(node);
+        doc.Add(new ListElement().Add(node));
+        return doc;
+    }
+
+    [Theory]
+    [InlineData(3, "before layout")]
+    [InlineData(100, "before layout")]
+    [InlineData(101, "saved")]
+    public void ALabelInAListItem_isReadWhereADirectRunInThatItemIs_underTheLimitsOfThatRead(
+        int level, string outcome)
+    {
+        using var viaReference = DeepLabelDocument(level, reference: true);
+        using var direct = DeepLabelDocument(level, reference: false);
+        Assert.Equal(outcome, Outcome(direct));
+        Assert.Equal(outcome, Outcome(viaReference));
     }
 
     [Fact]
