@@ -147,4 +147,21 @@ public sealed class GeneratedContentsCycleTests
             ex.Message);
         Assert.DoesNotContain("_vellum-", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TheStateOfAnIndex_holdsTheCountOfLabelsBeforeTheLabelsOfEachLine()
+    {
+        var index = new IndexElement { EntryStyle = Entry };
+        index.Add("alpha", "a1", "a2").Add("beta", "a1");
+        var renderer = new Rendering.IndexRenderer(index);
+        renderer.Prepare(Entry);
+
+        var state = new List<string>();
+        renderer.AppendState(state);
+
+        // Before any layout every anchor is on page 1, so each line prints one label: its count, then
+        // the label. Without the count, a line of two labels and a line of one cannot be told from
+        // two lines of one and one of two.
+        Assert.Equal(new[] { "1", "1", "1", "1" }, state);
+    }
 }

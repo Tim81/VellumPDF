@@ -4,6 +4,7 @@
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using static VellumPdf.Layout.Tests.GeneratedContentsSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -340,31 +341,51 @@ public sealed class IndexElementTests
     {
         using var doc = Body(
             Index(new IndexEntry("alpha", "a1")),
-            d => d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, "p\t"));
+            d => d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, "p\n"));
 
         var shown = ContentStreamReadback.TextPlacements(LinkSupport.Content(Save(doc)))
             .Where(p => Math.Abs(p.FontSize - Entry.FontSize) < 1e-9 && p.Text.Length > 0)
             .Select(p => p.Text)
             .ToList();
 
-        // The label is "p", a tab and "2" in the range; it is shown with a space for the tab.
+        // The label is "p", a line feed and "2" in the range; it is shown with a space for the feed.
         Assert.Contains("p 2", shown);
-        Assert.DoesNotContain(shown, t => t.Contains('\t'));
+        Assert.DoesNotContain(shown, t => t.Contains('\n'));
     }
 
-    [Fact]
-    public void AnAnchorOfAnElementThatSplitsAcrossPages_isFoundOnThePageOfItsFirstPiece()
+    [Theory]
+    [InlineData("paragraph")]
+    [InlineData("list")]
+    [InlineData("table")]
+    public void AnAnchorOfAnElementThatSplitsAcrossPages_isFoundOnThePageOfItsFirstPiece(string kind)
     {
         using var doc = Page();
         doc.Add(Index(new IndexEntry("alpha", "long")));
         doc.Add(new PageBreak());
-        var list = new ListElement { Anchor = "long" };
-        for (var i = 0; i < 70; i++) list.Add($"item {i}");
-        doc.Add(list);
-        var pdf = Save(doc);
+        switch (kind)
+        {
+            case "paragraph":
+                doc.Add(new Paragraph(string.Join(" ", Enumerable.Range(0, 900).Select(i => "w" + i)), Helv(9)) { Anchor = "long" });
+                break;
+            case "list":
+                var list = new ListElement { Anchor = "long", DefaultStyle = Helv(9) };
+                for (var i = 0; i < 70; i++) list.Add("w" + i);
+                doc.Add(list);
+                break;
+            default:
+                var table = new TableElement { Anchor = "long" }.SetColumnWidths(200);
+                for (var i = 0; i < 70; i++) table.AddRow().AddCell("w" + i);
+                doc.Add(table);
+                break;
+        }
 
-        // The list is on pages 2 and 3; every piece of it reports the name, and the first one counts.
-        Assert.True(PageTexts(pdf).Length >= 3);
+        var pdf = Save(doc);
+        var pages = PageTexts(pdf);
+
+        // The element is on pages 2 and 3, and every piece may report the name; the first one counts.
+        Assert.True(pages.Length >= 3);
+        Assert.Contains("w0 ", pages[1] + " ", StringComparison.Ordinal);
+        Assert.DoesNotContain("w0 ", pages[2] + " ", StringComparison.Ordinal);
         Assert.Equal("alpha, 2", Printed(pdf));
     }
 
