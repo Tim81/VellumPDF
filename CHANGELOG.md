@@ -8,6 +8,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
+  a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`
+  (`1`, `1.1`, `1.1.1`); a part restarts at `Start` after a shallower heading. Each level has its own
+  `HeadingNumberFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
+  `AA`, `AB`, which differs from the repeated letters of a page label from 28 on). The number is
+  drawn in front of the text in the heading's own structure element and marked-content sequence, and
+  starts the outline title unless `Heading.BookmarkTitle` is set; `{chapter}` keeps the title without
+  it. `Heading.Numbered = false` leaves a heading out without advancing a counter. Numbers are
+  assigned in the walk before any layout and recomputed on every save, never stored in the heading,
+  so a retry after a refusal and a heading added twice both come out right. A document without
+  `HeadingNumbering` saves to the same bytes as before.
+  - **The save refuses, before any layout, with `InvalidOperationException` naming the heading:** a
+    numbered heading at a level below 0 or above 5 (a heading with `Numbered = false` is not read
+    at any level), a Roman part above 3999, and a numbered heading whose first run has a style with
+    a font size or colour channel that is not finite, a `Standard14` value the enumeration does not
+    name, or an embedded font another document made, because the number is drawn in that style even
+    when the run draws no text. Under `PdfConformance.PdfUA1` it also refuses any heading, numbered
+    or not, whose tag skips a level below the previous heading's, and a first heading whose tag is
+    not `H1` (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes with `0` (`1.0.1`).
+  - **Once the number's style is accepted, its text is refused or reported as a run of the same text
+    in that style would be, at the same point of the save.** A character the fallback chain of the
+    number's style refuses under a claim is refused before any layout; what `StrictDiagnostics`
+    refuses comes after it. `Separator`, `Suffix` and `TitleSeparator` refuse an unpaired surrogate
+    in their `init` accessor with `ArgumentException`, as `BandZone` does for a run.
+  - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
+    when asked, links to the heading as a page reference does, and resolves before any layout. The
+    save refuses it, with `InvalidOperationException`, under PDF/UA-1 (the internal-link refusal), in
+    a document with no `HeadingNumbering`, on an anchor that is not a heading's own or whose heading
+    has `Numbered = false`, inside a heading, and for a label character that no font of a
+    `FallbackFonts` chain covers under a PDF/A claim, where the layout reads a direct run in that
+    item. A printed title that holds an unpaired surrogate fails the save after the layout, with
+    `ArgumentException`, in a style that measures it in an embedded font, as a direct run of that
+    text does.
 - **`TableOfContents` and `IndexElement` generate a table of contents and an index (#294).**
   `Document.Add(new TableOfContents { Depth = 2 })` lists the document's `Heading` elements, one
   line each: the title, a dot leader and the label of the heading's page, both title and label

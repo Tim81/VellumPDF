@@ -51,7 +51,10 @@ public sealed class Heading
     /// <para>On a heading built from runs this is the style of the first run, as
     /// <see cref="Paragraph.Style"/> is. It only reports that run: each run is drawn in its own
     /// style, and the save does not check the style of a run that draws no text, one that is
-    /// empty or holds only white space. A heading built from an empty sequence has the 14pt
+    /// empty or holds only white space, unless the document numbers this heading: the number is
+    /// drawn in the style of the first run, so then its size, colour and
+    /// <see cref="VellumPdf.Fonts.Standard14"/> value are checked as for a run that draws text, see
+    /// <see cref="HeadingNumbering"/>. A heading built from an empty sequence has the 14pt
     /// Helvetica style of an empty string heading.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -64,7 +67,8 @@ public sealed class Heading
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, when the style holds a <see cref="VellumPdf.Fonts.Standard14"/> value
     /// the enumeration does not name and the font is selected on a page; see
-    /// <see cref="TextStyle.FontRef"/>.
+    /// <see cref="TextStyle.FontRef"/>. A heading the document numbers is refused earlier, as
+    /// <see cref="InvalidOperationException"/>; see <see cref="HeadingNumbering"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -80,9 +84,18 @@ public sealed class Heading
     /// Table 366 defines <c>Hn</c> for any unsigned integer from 1 upward. Its NOTE 2 says
     /// <c>H7</c> can be used for a seventh-level heading. That note is informative, not a
     /// requirement.
-    /// <para><b>Attention</b>: a negative level is <b>not</b> refused, and it does not clamp the
-    /// way you would expect. The mapping's catch-all sends it to <c>H6</c>, the deepest tag, where
-    /// you almost certainly meant the shallowest. A later major version will reject it.</para>
+    /// <para><b>Attention</b>: a negative level is <b>not</b> refused by a document without
+    /// <see cref="Document.HeadingNumbering"/>, and it does not clamp the way you would expect. The
+    /// mapping's catch-all sends it to <c>H6</c>, the deepest tag, where you almost certainly meant
+    /// the shallowest. A later major version will reject it.</para>
+    /// <para><b>With <see cref="Document.HeadingNumbering"/> set, a numbered heading at a level
+    /// below 0 or above 5 is refused</b> by the save, before any layout, with
+    /// <see cref="InvalidOperationException"/> naming the heading; under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> a level that skips is refused for
+    /// every heading. <b>A heading with <see cref="Numbered"/> false is not refused for its
+    /// level</b>: the refusal exists because no number can be composed for such a level, and that
+    /// heading gets none. It is tagged as without numbering, <c>H6</c> for a level below 0 or above
+    /// 4, and under PDF/UA-1 the level check still reads it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
     /// under the most recent earlier heading whose level is exactly one less, and puts it at the
     /// top level when there is none; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
@@ -91,6 +104,13 @@ public sealed class Heading
     /// from 5 upward is the same <c>H6</c> tag as well, so assistive technology cannot tell them
     /// apart either. Do not use a large level to express depth.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, before any layout, when <see cref="Document.HeadingNumbering"/> is set
+    /// and the heading is numbered at a level below 0 or above 5, or the document is
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and this heading's tag skips a level;
+    /// see <see cref="HeadingNumbering"/>.
+    /// </exception>
     public int Level { get; init; }
 
     /// <summary>
@@ -109,6 +129,9 @@ public sealed class Heading
     /// the runs, and a <see cref="TextRun.PageReference(string, TextStyle)"/> has none, so the runs
     /// "See " and " end" around a reference give the title <c>See</c> and <c>end</c> joined by two
     /// spaces. Set this property to give the outline the title you want.</para>
+    /// <para>With <see cref="Document.HeadingNumbering"/> on, a null value gives an outline title of
+    /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
+    /// set here is used as given, without the number.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -118,6 +141,28 @@ public sealed class Heading
     /// Raised from the save, not from this property, as described above.
     /// </exception>
     public string? BookmarkTitle { get; init; }
+
+    /// <summary>
+    /// Whether the heading takes part in <see cref="Document.HeadingNumbering"/>. The default,
+    /// <see langword="true"/>, numbers it. With <see langword="false"/> it gets no number and does
+    /// not advance any counter, so the next numbered heading continues where the last one stopped.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused by this setter.</b> A heading with this false is not refused for a
+    /// level below 0 or above 5, because it gets no number to compose from the level. The property
+    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A heading with this false is still read by the
+    /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> to its anchor is refused at the
+    /// save, because it has no number to print.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, before any layout, when <see cref="Document.HeadingNumbering"/> is set
+    /// and this is <see langword="true"/> on a heading that is refused as numbered (see
+    /// <see cref="HeadingNumbering"/>), or a heading reference names this heading's anchor while
+    /// this is <see langword="false"/>.
+    /// </exception>
+    public bool Numbered { get; init; } = true;
 
     /// <summary>Whether the heading's bookmark is shown open (the default) or closed in the outline.</summary>
     /// <remarks>
@@ -277,6 +322,12 @@ public sealed class Heading
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the same calls, not from here, before any layout, when the document numbers the
+    /// heading and the style has a font size or colour channel that is not finite, a
+    /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, or an embedded
+    /// font another document made; see <see cref="HeadingNumbering"/>.
+    /// </exception>
     public Heading(string text, TextStyle? style = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -300,9 +351,18 @@ public sealed class Heading
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>. The annotation covers that run and
     /// also a space that opens the next run, because the space belongs to the run before it, as in
     /// a <see cref="Paragraph"/>.</para>
+    /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> in the runs is
+    /// refused</b> when the document is saved, before any layout, with
+    /// <see cref="InvalidOperationException"/>, whatever heading it names: <see cref="Text"/> and the
+    /// outline title built from it are fixed here and have no place for the label.</para>
     /// <para>The style of a run that draws no text, one that is empty or holds only white space,
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
-    /// not throw here.</para>
+    /// not throw here. <b>The exception is the first run of a heading the document numbers.</b>
+    /// The number is drawn in that run's style, so with <see cref="Document.HeadingNumbering"/> set
+    /// and <see cref="Numbered"/> true, a font size or colour channel that is not finite, a
+    /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, or an embedded
+    /// font another document made, is refused whether or not the run draws text, before any
+    /// layout.</para>
     /// <para>A tagged document gets one <c>Hn</c> structure element, and <see cref="Language"/>
     /// applies to all of the heading. <b>Per-run language is not written.</b> Do not build a
     /// heading from runs in other languages expecting each to be marked as such.</para>
@@ -322,13 +382,17 @@ public sealed class Heading
     /// from this constructor, when the style of a run that draws text has its size or leading
     /// refused, or a channel of its text colour is not finite; see
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
-    /// <see cref="TextStyle.Color"/>.
+    /// <see cref="TextStyle.Color"/>. It is also raised from the same calls, before any layout,
+    /// when a <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is among the runs, or
+    /// when the heading is numbered and its first run's style is refused as the remarks say; see
+    /// <see cref="HeadingNumbering"/>.
     /// </exception>
     /// <exception cref="IndexOutOfRangeException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this constructor, when a run's style holds a <see cref="VellumPdf.Fonts.Standard14"/>
     /// value the enumeration does not name and the font is selected on a page; see
-    /// <see cref="TextStyle.FontRef"/>.
+    /// <see cref="TextStyle.FontRef"/>. The first run of a heading the document numbers is refused
+    /// earlier, as <see cref="InvalidOperationException"/>.
     /// </exception>
     [OverloadResolutionPriority(-1)]
     public Heading(IEnumerable<TextRun> runs)

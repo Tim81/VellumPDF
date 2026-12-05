@@ -270,6 +270,29 @@ VellumPdf.Layout.Elements.PageLabelRange.NoFooter.get -> bool
 VellumPdf.Layout.Elements.PageLabelRange.NoFooter.init -> void
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.get -> bool
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.init -> void
+VellumPdf.Layout.Document.HeadingNumbering.get -> VellumPdf.Layout.Elements.HeadingNumbering?
+VellumPdf.Layout.Document.HeadingNumbering.set -> void
+VellumPdf.Layout.Elements.Heading.Numbered.get -> bool
+VellumPdf.Layout.Elements.Heading.Numbered.init -> void
+VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.HeadingNumberFormat.Decimal = 0 -> VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.HeadingNumberFormat.LowerAlpha = 4 -> VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.HeadingNumberFormat.LowerRoman = 2 -> VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.HeadingNumberFormat.UpperAlpha = 3 -> VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.HeadingNumberFormat.UpperRoman = 1 -> VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.HeadingNumbering
+VellumPdf.Layout.Elements.HeadingNumbering.Formats.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.HeadingNumberFormat>!
+VellumPdf.Layout.Elements.HeadingNumbering.Formats.init -> void
+VellumPdf.Layout.Elements.HeadingNumbering.HeadingNumbering() -> void
+VellumPdf.Layout.Elements.HeadingNumbering.Separator.get -> string!
+VellumPdf.Layout.Elements.HeadingNumbering.Separator.init -> void
+VellumPdf.Layout.Elements.HeadingNumbering.Start.get -> int
+VellumPdf.Layout.Elements.HeadingNumbering.Start.init -> void
+VellumPdf.Layout.Elements.HeadingNumbering.Suffix.get -> string!
+VellumPdf.Layout.Elements.HeadingNumbering.Suffix.init -> void
+VellumPdf.Layout.Elements.HeadingNumbering.TitleSeparator.get -> string!
+VellumPdf.Layout.Elements.HeadingNumbering.TitleSeparator.init -> void
+static VellumPdf.Layout.Elements.TextRun.HeadingReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style, bool includeTitle = false) -> VellumPdf.Layout.Elements.TextRun!
 VellumPdf.Layout.LayoutElementKind.TableOfContents = 13 -> VellumPdf.Layout.LayoutElementKind
 VellumPdf.Layout.LayoutElementKind.Index = 14 -> VellumPdf.Layout.LayoutElementKind
 VellumPdf.Layout.Elements.IndexEntry

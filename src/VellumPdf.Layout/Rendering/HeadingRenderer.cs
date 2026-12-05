@@ -14,8 +14,13 @@ namespace VellumPdf.Layout.Rendering;
 internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakSource, IKeepSource, ISpaceAfterSource
 {
     private readonly Heading _heading;
-    private readonly ParagraphRenderer _inner;
+    private ParagraphRenderer _inner;
     private LayoutBox _occupied;
+
+    // What the walk of this save drew before the text: the number, its suffix and the title
+    // separator. Null for a heading with no number. It lives here and not on the Heading, so each
+    // placement has its own and a later save starts from the elements.
+    private string? _numberPrefix;
 
     /// <summary>
     /// The destination name a table of contents gave this placement of the heading when the heading
@@ -33,12 +38,17 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     {
         ArgumentNullException.ThrowIfNull(heading);
         _heading = heading;
-        var para = new Paragraph(heading.Runs)
+        _inner = BuildInner(heading, heading.Runs);
+    }
+
+    private static ParagraphRenderer BuildInner(Heading heading, IEnumerable<TextRun> runs)
+    {
+        var para = new Paragraph(runs)
         {
             Margins = heading.Margins,
             Alignment = heading.Alignment,
         };
-        _inner = new ParagraphRenderer(para)
+        return new ParagraphRenderer(para)
         {
             StructType = HeadingStructType(heading.Level),
             ElementLanguage = heading.Language,
@@ -46,6 +56,29 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
             AnchorOwner = heading,
         };
     }
+
+    /// <summary>
+    /// Draws <paramref name="prefix"/> before the heading's text, or, with null, nothing: the
+    /// heading as it was built. Called by the walk of every save before any layout, so the
+    /// renderer is always rebuilt from the heading and a number never accumulates.
+    /// </summary>
+    internal void ApplyNumber(TextRun? prefix)
+    {
+        if (prefix is null && _numberPrefix is null) return;
+        _numberPrefix = prefix?.Text;
+        _inner = BuildInner(_heading, prefix is null ? _heading.Runs : [prefix, .. _heading.Runs]);
+    }
+
+    /// <summary>
+    /// The title with its number, as the heading draws it and the outline shows it unless
+    /// <see cref="Heading.BookmarkTitle"/> is set. Without a number it is the heading's text.
+    /// <c>{chapter}</c> and a table of contents read the title without the number
+    /// (<see cref="Heading.Text"/>, or <see cref="Heading.BookmarkTitle"/> when it is set).
+    /// </summary>
+    internal string DisplayTitle => _numberPrefix + _heading.Text;
+
+    /// <summary>The characters of the number drawn before the text; 0 for none.</summary>
+    internal int NumberPrefixLength => _numberPrefix?.Length ?? 0;
 
     PageBreakMode IPageBreakSource.BreakBefore => _heading.BreakBefore;
 
@@ -70,9 +103,11 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     // Private constructor used by the split path (inner already has StructType set). The split piece
     // draws the bookmark, so it carries the box it was placed in; without it the entry would target
     // layout y 0, the top of the page (#464).
-    private HeadingRenderer(Heading heading, ParagraphRenderer inner, LayoutBox occupied, string? generatedAnchor)
+    private HeadingRenderer(
+        Heading heading, ParagraphRenderer inner, LayoutBox occupied, string? numberPrefix, string? generatedAnchor)
     {
         _heading = heading;
+        _numberPrefix = numberPrefix;
         _inner = inner;
         _occupied = occupied;
         GeneratedAnchor = generatedAnchor;
@@ -95,6 +130,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
                     _heading,
                     (ParagraphRenderer)result.SplitRenderer!,
                     result.OccupiedArea!.Value,
+                    _numberPrefix,
                     GeneratedAnchor),
                 result.OverflowRenderer!);
         }
@@ -124,7 +160,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         // The unchecked core, not the validating overload: a heading's title is never null, and a
         // non-finite destination is refused later, by the writer, with ArgumentException.
         ctx.AddOutlineEntryCore(
-            _heading.ResolvedBookmarkTitle, _heading.Level, _occupied.Y, _heading.BookmarkExpanded);
+            _heading.BookmarkTitle ?? DisplayTitle, _heading.Level, _occupied.Y, _heading.BookmarkExpanded);
         _inner.Draw(ctx);
     }
 }

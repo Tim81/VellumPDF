@@ -36,6 +36,16 @@ internal sealed class NavigationPlan
     private List<(string Name, ElementSite Site)>? _uses;
     private bool _underUa;
 
+    // The numbering of the save in progress and the numbers the walk assigned; both null when the
+    // document numbers nothing. A table of contents does not read them: its lines print the
+    // heading's title without its number.
+    private HeadingNumbering? _numbering;
+    private int _previousTag = -1;
+    private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index, bool Chain)>? _headingRefs;
+
+    /// <summary>The heading numbers of this save, or null when the document numbers nothing.</summary>
+    internal HeadingNumberTable? Numbers { get; private set; }
+
     // True while the walk reads names the library generated, which start with the reserved prefix a
     // caller's own names may not.
     private bool _readingGenerated;
@@ -79,7 +89,8 @@ internal sealed class NavigationPlan
     /// </summary>
     internal static NavigationPlan Build(
         IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer,
-        bool deepDrawn = false, PdfDocument? pdf = null, IReadOnlyList<RangeBandSite>? rangeBands = null)
+        bool deepDrawn = false, PdfDocument? pdf = null, IReadOnlyList<RangeBandSite>? rangeBands = null,
+        HeadingNumbering? numbering = null)
     {
         var plan = new NavigationPlan
         {
@@ -87,6 +98,8 @@ internal sealed class NavigationPlan
             _deepDrawn = deepDrawn,
             _claim = conformance,
             _pdf = pdf,
+            _numbering = numbering,
+            Numbers = numbering is null ? null : new HeadingNumberTable(numbering),
         };
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
@@ -109,6 +122,7 @@ internal sealed class NavigationPlan
                     plan.Add(heading.Element.Anchor, LayoutElementKind.Heading, i);
                     plan.AddGenerated(heading.GeneratedAnchor, LayoutElementKind.Heading, i);
                     plan.NoteRuns(heading.Element.BackingRuns, new ElementSite(LayoutElementKind.Heading, i), heading.Element, FallbackTextRule.Paragraph);
+                    plan.NoteHeading(heading, i);
                     break;
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
@@ -174,6 +188,7 @@ internal sealed class NavigationPlan
                 if (band.IsZoned) plan.NoteZones(band, site.Subject);
             }
 
+        plan.ResolveHeadingReferences();
         plan.RefuseUnknownLinks();
         return plan;
     }
@@ -218,7 +233,7 @@ internal sealed class NavigationPlan
             if (run is null || run.Style is null) continue;
             if (links)
             {
-                if (run.IsReference) NoteReference(run, site);
+                if (run.IsReference) NoteReference(run, site, owner, rule, i, chain);
                 else NoteStyle(run.Style, site);
             }
 
@@ -226,7 +241,24 @@ internal sealed class NavigationPlan
             // checked as it is drawn.
             if (chain && run.Style.HasChain)
                 NoteChain(run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i));
+
+            // An item below the second level is read for its chain only by ReadDrawnLevels, which
+            // passes links false, so the label of a heading reference there is read where a direct
+            // run is: under its limits (ListItemWalk), not those of the element walk.
+            if (!links && chain && run.IsReference && run.ReferencesHeading && run.Style.HasChain
+                && References is { } table && table.EntryFor(run) is { IsFixed: true } entry)
+                NoteLabel(run.Style, entry.Label, rule, site, i);
         }
+    }
+
+    // The label of a heading reference is fixed before any layout, so a character its chain cannot
+    // draw is refused here, as the same character in a direct run is, and not after the layout.
+    private void NoteLabel(
+        TextStyle style, string label, FallbackTextRule rule, ElementSite site, int index)
+    {
+        var at = index.ToString(CultureInfo.InvariantCulture);
+        var where = $"{site}, the label of the heading reference at run {at}";
+        NoteChain(style, label, rule, new FallbackSite(site, Label: where));
     }
 
     /// <summary>
@@ -242,19 +274,162 @@ internal sealed class NavigationPlan
         if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site);
     }
 
-    private void NoteReference(TextRun run, ElementSite site)
+    private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index, bool chain)
     {
         var name = run.ReferenceAnchor!;
         if (_underUa) throw UnderUa(name, site);
         RefuseReserved(name, site.ToString());
+        if (run.ReferencesHeading)
+        {
+            if (_numbering is null)
+                throw new InvalidOperationException(
+                    $"{site} holds a heading reference to the anchor \"{name}\", but the document has no " +
+                    "HeadingNumbering, so no heading has a number to print. Nothing has been laid out, so the " +
+                    "document can be saved once HeadingNumbering is set or the reference is removed.");
+            if (owner is Heading)
+                throw new InvalidOperationException(
+                    $"{site} holds a heading reference to the anchor \"{name}\" inside a heading, whose text is " +
+                    "fixed when the heading is built. Nothing has been laid out, so the document can be saved " +
+                    "once the reference is moved to a paragraph, a table cell or a list item.");
+            (_headingRefs ??= []).Add((run, site, rule, index, chain));
+        }
+
         if (run.Style.LinkUri is not null || run.Style.LinkAnchor is not null)
             throw new InvalidOperationException(
-                $"The page reference to the anchor \"{name}\" in {site} is given a style that sets " +
+                $"The {(run.ReferencesHeading ? "heading" : "page")} reference to the anchor \"{name}\" in {site} is given a style that sets " +
                 (run.Style.LinkUri is not null ? "LinkUri" : "LinkAnchor") +
                 ", but a reference is always a link to its own anchor. " +
                 "Nothing has been laid out, so the document can be saved once the style is replaced.");
         (_uses ??= []).Add((name, site));
         (References ??= new PageReferenceTable()).Add(run, site);
+    }
+
+    private static string Describe(Heading heading, ElementSite site)
+    {
+        var text = heading.Text.Length > 40 ? heading.Text[..40] + "..." : heading.Text;
+        return $"{site} (level {heading.Level.ToString(CultureInfo.InvariantCulture)}, text \"{text}\")";
+    }
+
+    // Numbers the heading, when the document numbers its headings, and gives its renderer the
+    // number to draw. The numbering is read here, once per save and in element order, never by a
+    // layout, so a measuring run cannot count a heading twice. A save that numbers nothing clears
+    // what an earlier save that could not complete left on the renderer.
+    private void NoteHeading(HeadingRenderer renderer, int index)
+    {
+        if (_numbering is null || Numbers is null)
+        {
+            renderer.ApplyNumber(null);
+            return;
+        }
+
+        var heading = renderer.Element;
+        var site = new ElementSite(LayoutElementKind.Heading, index);
+        var where = Describe(heading, site);
+
+        // ISO 14289-1, 7.4.2 reads the heading tags of every heading, numbered or not: H1 is the
+        // first, and a descent does not skip a level. The tag is the one HeadingRenderer chooses.
+        var tag = heading.Level is >= 0 and <= 4 ? heading.Level : 5;
+        if (_underUa)
+        {
+            if (_previousTag < 0 ? tag != 0 : tag > _previousTag + 1)
+                throw new InvalidOperationException(
+                    $"The heading {where} is tagged H{(tag + 1).ToString(CultureInfo.InvariantCulture)}" +
+                    (_previousTag < 0
+                        ? ", but under a PDF/UA-1 claim the first heading must be H1 (ISO 14289-1, 7.4.2). "
+                        : $" after H{(_previousTag + 1).ToString(CultureInfo.InvariantCulture)}, which skips a " +
+                          "heading level, and ISO 14289-1, 7.4.2 does not allow that. ") +
+                    "Nothing has been laid out, so the document can be saved once the levels are fixed or the claim changed.");
+            _previousTag = tag;
+        }
+
+        if (!heading.Numbered)
+        {
+            renderer.ApplyNumber(null);
+            Numbers.AddUnnumbered(heading.Anchor);
+            return;
+        }
+
+        if (heading.Level is < 0 or > 5)
+            throw new InvalidOperationException(
+                $"The heading {where} is numbered, but a level below 0 or above 5 has no heading tag a number " +
+                "of that depth could match, because the structure types stop at H6. Nothing has been laid out, so " +
+                "the document can be saved once the level is between 0 and 5 or Numbered is false.");
+
+        // The number is drawn in the style of the heading's first run, without that run's link,
+        // because the number is not part of a link the first run is. A first run that draws no
+        // text is never read by the layout, yet its style becomes the number's. So the style gets,
+        // here, every check a style gets that a run draws text in, while the document can still
+        // be saved again (#301): the size and colour (ParagraphRenderer.TakeLineHeight, through
+        // LayoutValidation.ValidateStyle), a Standard14 value the enumeration names (the font
+        // name table indexed in PdfFontResource.BaseFontName), a font handle this document can
+        // draw (PdfDocument.CanDrawFont, the test RefuseUndefinedForeignFonts makes at save), and
+        // the fallback chain (NoteChain below).
+        var first = heading.BackingRuns[0].Style;
+        var style = first.LinkUri is null && first.LinkAnchor is null ? first : first.WithoutLink();
+        var owner = $"The style the number of the heading {where} is drawn in, that of its first run,";
+        try
+        {
+            LayoutValidation.ValidateStyle(style, owner);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidOperationException(
+                e.Message + " Nothing has been laid out, so the document can be saved once the style is fixed.", e);
+        }
+
+        if (!style.FontRef.IsEmbedded && !Enum.IsDefined(style.FontRef.Standard14))
+            throw new InvalidOperationException(
+                $"{owner} sets FontRef to the undefined Standard-14 value " +
+                $"{((int)style.FontRef.Standard14).ToString(CultureInfo.InvariantCulture)}, which cannot be " +
+                "drawn. Nothing has been laid out, so the document can be saved once the style is fixed.");
+
+        if (style.FontRef.IsEmbedded && _pdf is not null && !_pdf.CanDrawFont(style.FontRef.Embedded))
+            throw new InvalidOperationException(
+                $"{owner} is the embedded font {style.FontRef.Embedded.ResourceName}, which belongs to a " +
+                "different document, and this document defines no font under that resource name. " +
+                "Nothing has been laid out, so the document can be saved once the style names a font " +
+                "this document embedded.");
+
+        var number = Numbers.Assign(heading.Level, where);
+        var prefix = number + _numbering.Suffix + _numbering.TitleSeparator;
+        var run = new TextRun(prefix, style);
+        renderer.ApplyNumber(run);
+        NoteChain(style, prefix, FallbackTextRule.Paragraph,
+            new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
+        Numbers.Add(new HeadingNumber(renderer, index, number, prefix), heading.Anchor);
+    }
+
+    // The label of each heading reference, now every number is known. A name no element holds is
+    // left to the unknown-name refusal that follows.
+    private void ResolveHeadingReferences()
+    {
+        if (_headingRefs is null || Numbers is null || _numbering is null) return;
+        foreach (var (run, site, rule, index, chain) in _headingRefs)
+        {
+            var name = run.ReferenceAnchor!;
+            if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
+            var held = _anchors[found].Site;
+            if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
+                throw new InvalidOperationException(
+                    $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, not on a " +
+                    "heading's own Anchor. Nothing has been laid out, so the document can be saved once the " +
+                    "reference names the Anchor of a heading.");
+            if (!Numbers.TryGet(name, out var number) || number is null)
+                throw new InvalidOperationException(
+                    $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, a heading " +
+                    "with Numbered set to false, so there is no number to print. Nothing has been laid out, so the " +
+                    "document can be saved once Numbered is true or the reference is removed.");
+
+            var label = number.Number;
+            if (run.IncludesTitle) label += _numbering.TitleSeparator + number.Renderer.Element.Text;
+            label = LayoutText.ControlSpacesToSpaces(label);
+
+            // Read where the element walk reads a direct run in the same item; an item below the
+            // second list level is read by ReadDrawnLevels instead (NoteRuns).
+            if (chain) NoteLabel(run.Style, label, rule, site, index);
+
+            References!.SetFixedLabel(run, label);
+        }
     }
 
     private static InvalidOperationException UnderUa(string name, ElementSite site) =>
