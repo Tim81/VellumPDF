@@ -1039,7 +1039,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that leaves a channel undescribed has two readings of its colour channels, and the file keeps
   main's bytes only under a reading whose colour-channel count the name has and whose colour
   channels are all 1 to 38 bits deep (as the `JpxImageLoader` documentation states); it is refused
-  when no reading passes both checks, with a message that names the failed check of each. A JP2
+  when no reading passes both checks, with a message that names, for each reading, only the checks it
+  fails. A reading with no colour channel fails the name check under every colour specification, so a
+  file with a lone ICC profile whose component count the loader cannot read is no longer kept under such
+  a reading, and is refused when no other reading passes. A JP2
   file with a palette keeps main's bytes too, unless its `bpcc` box has the wrong entry count.
 
 - **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
