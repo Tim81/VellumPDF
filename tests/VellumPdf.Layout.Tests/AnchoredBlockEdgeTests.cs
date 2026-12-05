@@ -594,6 +594,8 @@ public sealed class AnchoredBlockEdgeTests
         LayoutImage Image() => new(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 20, AltText = "logo" };
         var flowImage = Tag(d => d.Add(Image()));
         var blockImage = Tag(d => d.Add(new AnchoredBlock(100).Add(Image())));
+        var separatorAndImage = Tag(d => d.Add(new AnchoredBlock(100).Add(new LineSeparator()).Add(Image())));
+        Assert.Equal("Document(Div(Figure))", StructTree(separatorAndImage));
         Assert.Equal("Document(Figure)", StructTree(flowImage));
         Assert.Equal(StructTree(flowImage), StructTree(blockImage));
         Assert.Contains("/Artifact BMC", Assert.Single(PageContents(one)), StringComparison.Ordinal);
