@@ -393,7 +393,9 @@ public sealed class TextStyle
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, for the refusals above.
-    /// Also raised, before any layout and in every document, when the name starts with <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names the element.
+    /// Also raised, before any layout and in every document, when the name starts with
+    /// <c>_vellum-</c>, which the library keeps for the destinations it generates; the message names
+    /// the element.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from the constructor of <see cref="VellumPdf.Layout.Elements.Preformatted"/>, not

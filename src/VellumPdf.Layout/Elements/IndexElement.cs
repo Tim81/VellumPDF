@@ -89,11 +89,18 @@ public sealed class IndexElement
 
     /// <summary>Orders the entries by term. Null, the default, is <see cref="StringComparer.Ordinal"/>.</summary>
     /// <remarks>
-    /// <b>Nothing is refused here.</b> The comparer is called by the save, from the same call that
-    /// does the other work, and an exception it throws reaches the caller of the save unchanged.
+    /// <b>Nothing is refused here.</b> The comparer is called by the save, before any layout, and
+    /// only when the index holds two entries or more. An exception it throws reaches the caller of
+    /// the save inside an <see cref="InvalidOperationException"/>, as its
+    /// <see cref="Exception.InnerException"/>, because the sort wraps it. No layout has started, so
+    /// a later save calls the comparer again.
     /// <b>Do not pass</b> a comparer that is inconsistent, or that depends on state that changes
     /// during the save: the order of the printed lines is then unspecified.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, when the comparer throws; the exception it threw is the inner exception.
+    /// </exception>
     public IComparer<string>? TermComparer { get; init; }
 
     /// <summary>The style of the lines. Null, the default, is <see cref="TextStyle.Default"/>.</summary>
@@ -103,6 +110,9 @@ public sealed class IndexElement
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is set, because each
     /// page label is a link already and has one target. A style with a fallback chain is read as it
     /// is for a paragraph.
+    /// <para><b>Do not leave it null</b> in a document that claims PDF/A: the default style is a
+    /// Standard 14 font, which is not embedded, and the save reports it as
+    /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>. Give it a style with an embedded font.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

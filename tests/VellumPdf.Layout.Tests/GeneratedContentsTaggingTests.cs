@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text.RegularExpressions;
+using VellumPdf.Document;
 using VellumPdf.Layout.Elements;
 using static VellumPdf.Layout.Tests.GeneratedContentsSupport;
 using static VellumPdf.Layout.Tests.NoteBlockSupport;
@@ -86,5 +87,33 @@ public sealed class GeneratedContentsTaggingTests
 
         Assert.DoesNotContain("BDC", content, StringComparison.Ordinal);
         Assert.DoesNotContain("/Artifact", content, StringComparison.Ordinal);
+    }
+
+    // A table or an index with no EntryStyle prints in Helvetica, which a PDF/A claim does not allow
+    // unembedded; the save writes the file and reports it, as it does for any element.
+    [Fact]
+    public void ATable_withTheDefaultStyle_underPdfA2b_isReportedAsUnembedded()
+    {
+        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+        doc.Add(new TableOfContents());
+        doc.Add(new Heading("Alpha", Helv(16)));
+
+        Save(doc);
+
+        Assert.Contains(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.UnembeddedFont
+            && d.ElementKind == LayoutElementKind.TableOfContents && d.ElementIndex == 0);
+    }
+
+    [Fact]
+    public void AnIndex_withTheDefaultStyle_underPdfA2b_isReportedAsUnembedded()
+    {
+        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+        doc.Add(new IndexElement().Add("alpha", "h"));
+        doc.Add(new Heading("Alpha", Helv(16)) { Anchor = "h" });
+
+        Save(doc);
+
+        Assert.Contains(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.UnembeddedFont
+            && d.ElementKind == LayoutElementKind.Index && d.ElementIndex == 0);
     }
 }

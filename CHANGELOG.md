@@ -25,9 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `EntryStyle` that sets a link, an indent that leaves a line no width, an index anchor no element
     holds, and a document that claims PDF/UA-1. The PDF/UA-1 refusal is there because the lines'
     links would be untagged (ISO 14289-1, 7.18.5) and the library does not write `TOC`, `TOCI` or
-    `Link` structure yet; that is planned for v2.5. An index label that prints as an empty string
-    (a page-label range with no style and no prefix) and a line taller than a page are refused after
-    the layout has started, as a page reference to such a page is.
+    `Link` structure yet; that is planned for v2.5. A label that prints as an empty string
+    (a page-label range with no style and no prefix) in the table or the index, and a line taller
+    than a page, are refused after the layout has started, as a page reference to such a page is;
+    the message names the heading's title or the index term.
   - **A name that starts with `_vellum-` is refused on any anchor, in every document**:
     `Paragraph.Anchor` and the other element anchors, `TextRun.Anchor`, `TextStyle.LinkAnchor`,
     `TextRun.PageReference` and an index entry's anchors. It can break a document that used such a

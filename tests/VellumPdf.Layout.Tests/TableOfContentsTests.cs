@@ -286,4 +286,28 @@ public sealed class TableOfContentsTests
 
         Assert.DoesNotContain("_vellum", System.Text.Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AHeadingThatSplitsAcrossPages_hasOneGeneratedDestination_onThePageOfItsFirstLine()
+    {
+        using var doc = Page();
+        doc.Add(new TableOfContents { EntryStyle = Entry });
+        doc.Add(new Paragraph("f", Helv(9)) { Margins = new EdgeInsets(270, 0, 0, 0) });
+        doc.Add(new Heading(string.Join(" ", Enumerable.Repeat("long heading words", 12)), Helv(18)));
+
+        var pdf = Save(doc);
+        var dests = Dests(pdf);
+
+        // The heading is the only text drawn at 18 pt. Its lines are on two pages, and the one
+        // destination it was given is on the page of its first line, which the last line of the
+        // table, the heading's, reads as its label.
+        var content = PreformattedSupport.PageContents(pdf);
+        var headingPages = Enumerable.Range(0, content.Count)
+            .Where(page => ContentStreamReadback.TextPlacements(content[page]).Any(p => Math.Abs(p.FontSize - 18) < 1e-9))
+            .ToList();
+        Assert.True(headingPages.Count >= 2);
+        Assert.Equal(new[] { "_vellum-toc-2" }, dests.Keys);
+        Assert.Equal(headingPages[0], dests["_vellum-toc-2"]);
+        Assert.Equal((headingPages[0] + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(pdf)[^1].Label);
+    }
 }

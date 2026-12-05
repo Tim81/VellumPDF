@@ -20,8 +20,10 @@ public sealed class IndexEntry
     /// <b>A term that is null, empty or only white space, an empty list of anchors, a null anchor,
     /// and an anchor outside the rule of <see cref="Paragraph.Anchor"/> are refused here.</b> The
     /// constructor throws <see cref="ArgumentNullException"/> for a null term or sequence and
-    /// <see cref="ArgumentException"/> for the rest, naming the anchor's index; the message gives
-    /// a length or a character position and never the name. The list is copied, so changing the
+    /// <see cref="ArgumentException"/> for the rest. The message for a null anchor and for an
+    /// invalid one names the anchor's position in the list, counted from 0, and for an invalid one
+    /// also gives a length or a character position and never the name; the parameter is
+    /// <c>anchors</c>. The list is copied, so changing the
     /// array afterwards has no effect, and a name given twice is kept once, at its first
     /// position. A name no element holds is refused by the save, before any layout, not here, and
     /// so is a name that starts with the library's reserved prefix.
@@ -50,7 +52,21 @@ public sealed class IndexEntry
             if (anchors[i] is null)
                 throw new ArgumentException(
                     $"Anchor {i.ToString(CultureInfo.InvariantCulture)} of the index entry is null.", nameof(anchors));
-            AnchorNames.Validate(anchors[i]);
+            try
+            {
+                AnchorNames.Validate(anchors[i]);
+            }
+            catch (ArgumentException ex)
+            {
+                // The rule's message names a parameter called value; this one names the position.
+                var detail = ex.Message;
+                var suffix = detail.LastIndexOf(" (Parameter '", StringComparison.Ordinal);
+                if (suffix > 0) detail = detail[..suffix];
+                throw new ArgumentException(
+                    $"Anchor {i.ToString(CultureInfo.InvariantCulture)} of the index entry is refused: {detail}",
+                    nameof(anchors), ex);
+            }
+
             if (!copy.Contains(anchors[i], StringComparer.Ordinal)) copy.Add(anchors[i]);
         }
 

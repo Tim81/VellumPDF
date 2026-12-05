@@ -30,10 +30,16 @@ namespace VellumPdf.Layout.Elements;
 /// again.</para>
 /// <para><b>A table whose numbers never settle is refused.</b> Page numbers change how many
 /// lines wrap, and that can move a heading to another page, so a label can alternate between two
-/// values. When the labels of a layout pass repeat those of an earlier one without settling,
-/// <see cref="Document.Save(System.IO.Stream)"/> throws <see cref="InvalidOperationException"/>
-/// naming the line and the labels it read. The name it gives is the heading's destination, which
-/// for a heading with no anchor is the generated one. The layout had started, so the document
+/// values. When the labels of a layout pass, those of the page references and of an index in the
+/// same document taken together, repeat those of a pass two or more passes back, or are still
+/// changing at the fifth pass, <see cref="Document.Save(System.IO.Stream)"/> throws
+/// <see cref="InvalidOperationException"/> naming the line and the labels it read. For a heading
+/// with no anchor it names the heading by its title, and for one with an anchor by that anchor. The
+/// layout had started, so the document cannot be saved again.</para>
+/// <para><b>A label that prints nothing is refused after the layout has started.</b> When the
+/// page-label range of a heading's page has no numbering style and no prefix, its label is empty,
+/// and once the labels settle the save throws <see cref="InvalidOperationException"/> naming the
+/// heading by its title, or by its anchor when it has one. The layout had started, so the document
 /// cannot be saved again.</para>
 /// <para><b>Tagging.</b> In a tagged document each line is a <c>P</c> structure element with one
 /// marked-content sequence, and the leader is drawn outside it as an artifact. The table is not
@@ -92,9 +98,12 @@ public sealed class TableOfContents
     /// <see cref="InvalidOperationException"/> before any layout when
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is set, because a line
     /// is a link to its heading already and a line has one target. A style with a fallback chain
-    /// is read as it is for a paragraph. <b>Do not pass</b> a style whose font size is below what
-    /// a leader needs while <see cref="Leader"/> is not <see cref="TabLeader.None"/>: the save
-    /// refuses it with the message <see cref="Paragraph.TabStops"/> describes.
+    /// is read as it is for a paragraph. <b>A style whose font size is below what a leader needs,
+    /// while <see cref="Leader"/> is not <see cref="TabLeader.None"/>, is refused</b> before any
+    /// layout, with the message <see cref="Paragraph.TabStops"/> describes.
+    /// <para><b>Do not leave it null</b> in a document that claims PDF/A: the default style is a
+    /// Standard 14 font, which is not embedded, and the save reports it as
+    /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>. Give it a style with an embedded font.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

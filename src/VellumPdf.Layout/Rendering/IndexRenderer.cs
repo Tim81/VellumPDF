@@ -104,6 +104,21 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
         return changed;
     }
 
+    /// <summary>
+    /// Appends what the layout reads of this index to <paramref name="state"/>: for each line, how
+    /// many labels it prints and then the labels. The count makes the vector unambiguous, so two
+    /// lines of one label each and one line of two are told apart.
+    /// </summary>
+    internal void AppendState(List<string> state)
+    {
+        foreach (var row in _rows)
+        {
+            state.Add(row.Pages.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var (label, _) in row.Pages)
+                state.Add(label);
+        }
+    }
+
     public string TargetName => _lastTerm;
 
     public string ResolvedText => _lastText;

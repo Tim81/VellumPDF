@@ -20,6 +20,7 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
     private ParagraphRenderer[] _entries = [];
     private Paragraph[] _paragraphs = [];
     private string[] _titles = [];
+    private string[] _anchors = [];
 
     internal TableOfContentsRenderer(TableOfContents element)
     {
@@ -32,13 +33,25 @@ internal sealed class TableOfContentsRenderer : EntryBlockRenderer
     /// <summary>The line paragraphs the last <see cref="GeneratedContents.Prepare"/> built.</summary>
     internal IReadOnlyList<Paragraph> Paragraphs => _paragraphs;
 
-    internal void SetEntries(Paragraph[] paragraphs, string[] titles)
+    internal void SetEntries(Paragraph[] paragraphs, string[] titles, string[] anchors)
     {
         _paragraphs = paragraphs;
         _titles = titles;
+        _anchors = anchors;
         _entries = new ParagraphRenderer[paragraphs.Length];
         for (var i = 0; i < _entries.Length; i++)
             _entries[i] = new ParagraphRenderer(paragraphs[i]);
+    }
+
+    /// <summary>
+    /// The words for the heading a line links to, for a message, or null when no line of this table
+    /// links to <paramref name="anchor"/>. A message names the heading the caller wrote, not the
+    /// destination the library made up for it.
+    /// </summary>
+    internal string? HeadingNamed(string anchor)
+    {
+        var at = Array.IndexOf(_anchors, anchor);
+        return at < 0 ? null : $"the heading \"{Shorten(_titles[at])}\"";
     }
 
     protected override IReadOnlyList<ParagraphRenderer> Entries => _entries;

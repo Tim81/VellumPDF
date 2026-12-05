@@ -249,7 +249,7 @@ public sealed class TableOfContentsRefusalTests
     }
 
     [Fact]
-    public void ALabelThatCyclesBetweenTwoPages_isRefused_namingTheLineAndEveryLabel()
+    public void ALabelThatCyclesBetweenTwoPages_isRefused_namingTheHeadingAndEveryLabel()
     {
         using var doc = Oscillating();
 
@@ -257,7 +257,7 @@ public sealed class TableOfContentsRefusalTests
 
         Assert.Equal(
             "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
-            "the page reference to '_vellum-toc-2' on TableOfContents 0 read '1', 'ix', 'x', 'ix'.",
+            $"the page reference to the heading \"{new string('x', 49)}\" on TableOfContents 0 read '1', 'ix', 'x', 'ix'.",
             ex.Message);
     }
 
@@ -268,5 +268,27 @@ public sealed class TableOfContentsRefusalTests
         doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal);
 
         Assert.NotEmpty(Save(doc));
+    }
+
+    // ── A label that prints nothing ──────────────────────────────────────────
+
+    [Fact]
+    public void ALabelThatPrintsNothing_isRefusedAfterTheLayout_namingTheHeadingByItsTitle()
+    {
+        using var doc = Page();
+        doc.Add(new TableOfContents { EntryStyle = Entry });
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
+        doc.Add(new Heading("Chapter", Helv(16)));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.StartsWith(
+            "The page reference to the heading \"Chapter\" on TableOfContents 0 would print an empty label",
+            ex.Message,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("_vellum-", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("cannot be saved again", ex.Message, StringComparison.Ordinal);
+        Assert.NotEqual(ex.Message, again.Message);
     }
 }

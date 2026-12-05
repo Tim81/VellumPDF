@@ -1330,7 +1330,8 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, for the refusals above before any layout, and after the layout has started when a line
-    /// is taller than a page and when the page numbers do not settle. For each heading listed the
+    /// is taller than a page, when a label would print nothing and when the page numbers do not
+    /// settle. For each heading listed the
     /// save raises what <see cref="Add(Heading)"/> documents.
     /// </exception>
     public Document Add(TableOfContents contents)
@@ -1353,8 +1354,9 @@ public sealed class Document : IDisposable
     /// no element holds or that starts with the reserved prefix.
     /// <para>The page labels are those of a <see cref="TextRun.PageReference(string, TextStyle)"/>,
     /// so the layout is measured again until they stop changing, and the save throws
-    /// <see cref="InvalidOperationException"/> naming the term when they do not settle within five
-    /// measuring runs.</para>
+    /// <see cref="InvalidOperationException"/> when they do not settle, naming the term of each line
+    /// that keeps changing: earlier when the labels of a run, with those of the page references,
+    /// are those of a run two or more runs back, and otherwise within five measuring runs.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="index"/> is <see langword="null"/>.

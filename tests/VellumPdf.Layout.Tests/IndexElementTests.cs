@@ -266,4 +266,146 @@ public sealed class IndexElementTests
         index.Add("Alpha", "a2");
         Assert.Equal(2, index.Entries.Count);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("has space")]
+    [InlineData("has/slash")]
+    public void AnAnchorTheRuleRefuses_isNamedByItsPosition_andNeverByItsName(string bad)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new IndexEntry("alpha", "a1", "a2", bad));
+
+        Assert.StartsWith("Anchor 2 of the index entry is refused: ", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("(Parameter 'value')", ex.Message, StringComparison.Ordinal);
+        if (bad.Length > 0) Assert.DoesNotContain(bad, ex.Message, StringComparison.Ordinal);
+        Assert.Equal("anchors", ex.ParamName);
+        Assert.IsType<ArgumentException>(ex.InnerException);
+    }
+
+    [Fact]
+    public void AnAnchorThatIsTooLong_isNamedByItsPosition_withItsLength()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new IndexEntry("alpha", "a1", new string('x', 128)));
+
+        Assert.StartsWith("Anchor 1 of the index entry is refused: ", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("128 characters", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANullAnchor_isNamedByItsPosition()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new IndexEntry("alpha", "a1", null!));
+
+        Assert.Equal("Anchor 1 of the index entry is null. (Parameter 'anchors')", ex.Message);
+    }
+
+    // ── A comparer that throws ───────────────────────────────────────────────
+
+    private sealed class ThrowingComparer : IComparer<string>
+    {
+        public int Compare(string? x, string? y) => throw new NotSupportedException("boom");
+    }
+
+    [Fact]
+    public void ATermComparerThatThrows_reachesTheCallerOfTheSave_insideTheSortsException()
+    {
+        var index = new IndexElement { EntryStyle = Entry, TermComparer = new ThrowingComparer() };
+        index.Add("alpha", "a1").Add("beta", "b1");
+        using var doc = Body(index);
+
+        var first = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        var second = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        // The sort wraps what the comparer threw, and the exception is raised before any layout, so a
+        // second save meets it again and not "cannot be saved again".
+        Assert.IsType<NotSupportedException>(first.InnerException);
+        Assert.Equal("boom", first.InnerException!.Message);
+        Assert.IsType<NotSupportedException>(second.InnerException);
+    }
+
+    [Fact]
+    public void ATermComparerThatThrows_isNeverCalled_forAnIndexOfOneEntry()
+    {
+        var index = new IndexElement { EntryStyle = Entry, TermComparer = new ThrowingComparer() };
+        index.Add("alpha", "a1");
+        using var doc = Body(index);
+
+        Assert.Equal("alpha, 2", Printed(Save(doc)));
+    }
+
+    // ── Documented behaviours pinned (control spaces, first placement, order, gap) ──────────
+
+    [Fact]
+    public void ALabelWithControlWhiteSpaceInItsPrefix_printsSpaces()
+    {
+        using var doc = Body(
+            Index(new IndexEntry("alpha", "a1")),
+            d => d.PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal, "p\t"));
+
+        var shown = ContentStreamReadback.TextPlacements(LinkSupport.Content(Save(doc)))
+            .Where(p => Math.Abs(p.FontSize - Entry.FontSize) < 1e-9 && p.Text.Length > 0)
+            .Select(p => p.Text)
+            .ToList();
+
+        // The label is "p", a tab and "2" in the range; it is shown with a space for the tab.
+        Assert.Contains("p 2", shown);
+        Assert.DoesNotContain(shown, t => t.Contains('\t'));
+    }
+
+    [Fact]
+    public void AnAnchorOfAnElementThatSplitsAcrossPages_isFoundOnThePageOfItsFirstPiece()
+    {
+        using var doc = Page();
+        doc.Add(Index(new IndexEntry("alpha", "long")));
+        doc.Add(new PageBreak());
+        var list = new ListElement { Anchor = "long" };
+        for (var i = 0; i < 70; i++) list.Add($"item {i}");
+        doc.Add(list);
+        var pdf = Save(doc);
+
+        // The list is on pages 2 and 3; every piece of it reports the name, and the first one counts.
+        Assert.True(PageTexts(pdf).Length >= 3);
+        Assert.Equal("alpha, 2", Printed(pdf));
+    }
+
+    [Fact]
+    public void EntriesTheComparerCallsEqual_keepTheOrderTheyWereAdded_pastTheSortsInsertionLimit()
+    {
+        // 40 entries in 20 groups that differ only in case. A sort that is not stable moves entries
+        // of a group past each other once the list is longer than the 16 an insertion sort takes.
+        var index = new IndexElement { EntryStyle = Entry, TermComparer = StringComparer.OrdinalIgnoreCase, EntrySpacing = 0 };
+        for (var g = 19; g >= 0; g--)
+        {
+            index.Add($"T{g:D2}", "a1");
+            index.Add($"t{g:D2}", "a1");
+        }
+
+        using var doc = Body(index);
+        var text = string.Join(" ", PageTexts(Save(doc)));
+
+        var printed = System.Text.RegularExpressions.Regex.Matches(text, @"\b[Tt]\d\d\b").Select(m => m.Value);
+        var expected = Enumerable.Range(0, 20).SelectMany(g => new[] { $"T{g:D2}", $"t{g:D2}" });
+        Assert.Equal(expected, printed);
+    }
+
+    [Fact]
+    public void AGapThatDoesNotFitBelowTheLastLineOfAPage_isDropped_andTheNextPageStartsAtItsTop()
+    {
+        // 30 pt of gap between lines of about 12.7 pt. A page of 380 pt holds some lines and then
+        // has less than a gap left, so the next line starts the next page, whose first line is
+        // where the first line of the first page is.
+        var index = new IndexElement { EntryStyle = Entry, EntrySpacing = 30 };
+        for (var i = 0; i < 20; i++) index.Add($"term {i:D2}", "a1");
+        using var doc = Body(index);
+        var pdf = Save(doc);
+
+        var placements = ContentStreamReadback.TextPlacements(PreformattedSupport.PageContents(pdf)[1])
+            .Where(p => Math.Abs(p.FontSize - Entry.FontSize) < 1e-9 && p.Text.StartsWith("term", StringComparison.Ordinal))
+            .ToList();
+        var first = ContentStreamReadback.TextPlacements(PreformattedSupport.PageContents(pdf)[0])
+            .First(p => p.Text.StartsWith("term 00", StringComparison.Ordinal));
+
+        Assert.NotEmpty(placements);
+        Assert.Equal(first.Y, placements[0].Y, 3);
+    }
 }

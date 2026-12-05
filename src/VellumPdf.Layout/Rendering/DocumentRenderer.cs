@@ -1309,6 +1309,13 @@ public sealed partial class DocumentRenderer
         var plan = PaginationPlan.Placeholder;
         var previousPages = -1;
         var references = dependents.OfType<PageReferenceTable>().FirstOrDefault();
+
+        // The plan a pass is laid out from is the strings of every dependent that prints a page
+        // label: the references, which hold the table of contents' labels too, and each index. A
+        // document with neither has no vector and is not checked, as before the index existed; one
+        // with references alone has the references' vector, which is what was compared before.
+        var indexes = dependents.OfType<IndexRenderer>().ToList();
+        var states = references is not null || indexes.Count > 0 ? new List<string[]>(MaxMeasureRuns) : null;
         for (var run = 1; run <= MaxMeasureRuns; run++)
         {
             var anyChanged = false;
@@ -1324,12 +1331,19 @@ public sealed partial class DocumentRenderer
             // (#688).
             if (anyChanged) _continuationVerdicts = null;
 
-            // The layout is a function of the references' strings, so a vector that equals one two
-            // or more runs back is a cycle, and the loop would only repeat it until the cap. The
-            // vector is compared string by string, never joined.
-            if (references is not null && references.RepeatedRun() >= 0)
-                throw new InvalidOperationException(references.DescribeUnstable(
-                    "the labels of this pass are those of a pass two or more passes back"));
+            // The layout is a function of those strings, so a vector that equals one two or more
+            // runs back is a cycle, and the loop would only repeat it until the cap. The vector is
+            // compared string by string, never joined, and as a whole: one dependent that stands
+            // still while another moves is not a cycle. The run before is not compared: a vector equal to
+            // it is a pass that changed nothing, which the settled check below ends.
+            if (states is not null)
+            {
+                states.Add(PlanState(references, indexes));
+                if (PageReferenceTable.RepeatedRun(states) >= 0)
+                    throw new InvalidOperationException(UnsettledMessage(
+                        "the labels of this pass are those of a pass two or more passes back",
+                        references, dependents, history, changedLast));
+            }
 
             var pages = RunPass(measure: true, totalPages: 0);
             pageCounts.Add(pages);
@@ -1339,7 +1353,7 @@ public sealed partial class DocumentRenderer
             if (run >= 2 && !anyChanged && pages == previousPages)
             {
                 // A label that prints nothing is refused once the labels have settled.
-                references?.RefuseBlankLabels();
+                references?.RefuseBlankLabels(HeadingNamed);
                 foreach (var dependent in dependents)
                     if (dependent is IndexRenderer index)
                         index.RefuseBlankLabels();
@@ -1351,9 +1365,51 @@ public sealed partial class DocumentRenderer
         }
 
         if (references is not null && changedLast[dependents.IndexOf(references)])
-            throw new InvalidOperationException(references.DescribeUnstable(
-                $"the labels were still changing after {MaxMeasureRuns.ToString(System.Globalization.CultureInfo.InvariantCulture)} layout passes"));
+            throw new InvalidOperationException(UnsettledMessage(
+                $"the labels were still changing after {MaxMeasureRuns.ToString(System.Globalization.CultureInfo.InvariantCulture)} layout passes",
+                references, dependents, history, changedLast));
         throw PaginationDidNotSettle(dependents, history, changedLast, pageCounts);
+    }
+
+    // The strings the last resolve left in the references and in every index, as one vector.
+    private static string[] PlanState(PageReferenceTable? references, List<IndexRenderer> indexes)
+    {
+        var state = new List<string>();
+        if (references is not null && references.States.Count > 0)
+            state.AddRange(references.States[^1]);
+        foreach (var index in indexes)
+            index.AppendState(state);
+        return [.. state];
+    }
+
+    // The words for the heading a table of contents line links to when the library named its
+    // destination, or null for an anchor the caller wrote.
+    private string? HeadingNamed(string anchor)
+    {
+        foreach (var renderer in _renderers)
+            if (renderer is TableOfContentsRenderer toc && toc.HeadingNamed(anchor) is { } words)
+                return words;
+        return null;
+    }
+
+    // The message for a cycle or a cap: the references that changed, then the indexes that did, the
+    // table's own generated names read as the heading the caller wrote.
+    private string UnsettledMessage(
+        string cause, PageReferenceTable? references, List<IPlanDependent> dependents,
+        List<string>[] history, bool[] changedLast)
+    {
+        var others = new List<string>();
+        for (var i = 0; i < dependents.Count; i++)
+        {
+            if (dependents[i] is not IndexRenderer || !changedLast[i]) continue;
+            others.Add(
+                $"the text for '{dependents[i].TargetName}' read " +
+                string.Join(", ", history[i].Select(s => $"'{s}'")));
+        }
+
+        return references is not null
+            ? references.DescribeUnstable(cause, HeadingNamed, others)
+            : "Pagination did not settle: " + cause + (others.Count > 0 ? ": " + string.Join("; ", others) : "") + ".";
     }
 
     private static InvalidOperationException PaginationDidNotSettle(
