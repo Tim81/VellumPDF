@@ -19,7 +19,9 @@ public sealed class PdfImageXObject
 
     private readonly byte[] _streamData;
     private readonly PdfName _filter;
-    private readonly ImageColorSpace _colorSpace;
+    // Null leaves /ColorSpace out; only a JPXDecode image may, because its colour specification is then
+    // read from the JPEG 2000 data (ISO 32000-2, 7.4.9).
+    private readonly ImageColorSpace? _colorSpace;
     private readonly int _bitsPerComponent;
     private readonly PdfStream? _sMask;
     private readonly int _sMaskBitsPerComponent;
@@ -36,7 +38,7 @@ public sealed class PdfImageXObject
 
     internal PdfImageXObject(
         int width, int height, byte[] streamData, PdfName filter,
-        ImageColorSpace colorSpace, int bitsPerComponent, PdfStream? sMask = null,
+        ImageColorSpace? colorSpace, int bitsPerComponent, PdfStream? sMask = null,
         int sMaskBitsPerComponent = 8, PdfDictionary? decodeParms = null,
         byte[]? jbig2Globals = null, PdfArray? colorKeyMask = null)
     {
@@ -58,6 +60,12 @@ public sealed class PdfImageXObject
         // already encoded and must be written verbatim.
         _passthrough = !filter.Equals(PdfName.FlateDecode);
     }
+
+    /// <summary>
+    /// What <see cref="JpxImageLoader"/> found in the <c>jp2h</c> box of a JP2 file that ISO 19005-2, 6.2.8.3,
+    /// does not allow and the loader writes anyway. Read by the Layout package to report it under a PDF/A claim.
+    /// </summary>
+    internal Jp2Findings Jp2Findings { get; init; }
 
     /// <summary>The soft-mask (alpha channel) stream, or <see langword="null"/> when the image is opaque.</summary>
     public PdfStream? SMask => _sMask;
@@ -135,8 +143,9 @@ public sealed class PdfImageXObject
         d.Set(PdfName.Type, new PdfName("XObject"))
          .Set(PdfName.Subtype, new PdfName("Image"))
          .Set(new PdfName("Width"), new PdfInteger(Width))
-         .Set(new PdfName("Height"), new PdfInteger(Height))
-         .Set(new PdfName("ColorSpace"), ColorSpaceName());
+         .Set(new PdfName("Height"), new PdfInteger(Height));
+        if (_colorSpace is { } colorSpace)
+            d.Set(new PdfName("ColorSpace"), ColorSpaceName(colorSpace));
 
         // /BitsPerComponent: required for every filter except JPXDecode, where the value comes
         // from the JPEG 2000 codestream and the entry is optional (ISO 32000-1 §7.4.9). JPEG 2000
@@ -164,7 +173,7 @@ public sealed class PdfImageXObject
             d.Set(new PdfName("Mask"), _colorKeyMask);
     }
 
-    private PdfObject ColorSpaceName() => _colorSpace switch
+    private static PdfObject ColorSpaceName(ImageColorSpace colorSpace) => colorSpace switch
     {
         ImageColorSpace.DeviceGray => new PdfName("DeviceGray"),
         ImageColorSpace.DeviceRgb => new PdfName("DeviceRGB"),

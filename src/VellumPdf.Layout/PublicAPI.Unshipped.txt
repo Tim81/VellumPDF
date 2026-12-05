@@ -260,6 +260,7 @@ VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Core.LayoutContext.DrawNestedListLevels.init -> void
 VellumPdf.Layout.Document.DrawNestedListLevels.get -> bool
 VellumPdf.Layout.Document.DrawNestedListLevels.set -> void
+VellumPdf.Layout.LayoutDiagnosticCode.JpxImageNotAllowedByPdfA = 501 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.Elements.PageLabelRange.Header.get -> VellumPdf.Layout.Elements.RunningBand?
 VellumPdf.Layout.Elements.PageLabelRange.Header.init -> void
 VellumPdf.Layout.Elements.PageLabelRange.Footer.get -> VellumPdf.Layout.Elements.RunningBand?

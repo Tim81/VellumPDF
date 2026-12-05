@@ -232,12 +232,14 @@ public sealed class JpxImageTests
     }
 
     [Fact]
-    public void Jp2_Colr_Greyscale17_ReportsDeviceGray()
+    public void Jp2_Colr_Greyscale17_WithThreeChannelsAndNoCdefBoxIsRefused()
     {
+        // The colr box says greyscale, which takes one colour channel, and with no cdef box all three channels are
+        // colour channels (ISO 32000-2, 7.4.9, and ISO/IEC 15444-1, I.5.3.6), so the file is invalid. A greyscale
+        // file with a cdef box that gives it a colour and an opacity channel is written as DeviceGray in
+        // ConformanceAuditG4Tests.JpxChannels.
         var jp2 = BuildJp2File(width: 4, height: 4, nc: 3, bpc: 8, colrEnum: 17);
-        var img = JpxImageLoader.Load(jp2.File);
-        // colr greyscale enum overrides the 3-component default of DeviceRGB.
-        Assert.Contains("/DeviceGray", StreamDictText(img));
+        Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2.File));
     }
 
     // ── DecodeToRaster: not supported ─────────────────────────────────────────

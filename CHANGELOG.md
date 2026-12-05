@@ -1041,6 +1041,116 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **JPEG and JPEG 2000 data that DCTDecode and JPXDecode cannot carry is refused, and a JP2 colour
+  specification is no longer overridden by a device name (#763).** `JpegImageLoader` chose
+  `/DeviceRGB` for every component count other than 1 and 4 and accepted every frame type and
+  precision, and `JpxImageLoader` wrote a device name from the channel count whatever the `colr`
+  box or the count said. ISO 32000-2, 7.4.8, gives DCTDecode data one, three or four components of
+  a byte each, and 7.4.9 says a `ColorSpace` that is present replaces the colour specification in
+  the JPEG 2000 data and that the ordinary colour channels shall match its components. `Load` now
+  throws `InvalidDataException` for a JPEG frame with a component count other than 1, 3 or 4, a
+  precision other than 8, or a frame type other than SOF0, SOF1 and SOF2, which also covers a
+  JPEG strip of a TIFF. It throws for a bare JPEG 2000 codestream, or a JP2 file with no `jp2h`
+  box, of a channel count other than 1, 3 or 4. For a JP2 file with a `jp2h` box it counts the
+  colour channels as the `JpxImageLoader` documentation defines them (ISO/IEC 15444-1, I.5.3.6),
+  and throws unless the device name it would write has exactly that many components. So two
+  channels or three beside greyscale, one beside sRGB, and two or five with no `colr` box and no
+  `cdef` box are refused, while a greyscale file whose `cdef` box marks one colour and one opacity
+  channel is written as `/DeviceGray`, and so is an RGB file of five channels whose `cdef` box marks
+  three colour channels. A file with a `pclr` box, or a JPX file (brand `jpx ` or `jpxb`) with a
+  `cmap` box and no `pclr` box, is not checked against its channel count, because those boxes change
+  what the channels are; in a JP2 file a `cmap` box without `pclr` is not allowed and the file is
+  judged by its channel count. Which `ColorSpace` name, if any, a JP2 or JPX image is written with
+  is decided by the rule in the `JpxImageLoader` class summary, and where that rule gives no name
+  the image is written with no `ColorSpace`, also when it was written with a device name before. The
+  image is refused where the rule finds no colour space or name with as many components as the
+  colour channels. ISO/IEC 15444-1:2024, Annex I, ties the channel count to the colours of the
+  colour space only inside the `cdef` box.
+  A JP2 file none of whose readable `colr` boxes is an allowed colour specification is refused,
+  whatever its channels and `ColorSpace` are, with the boxes named in the message: 7.4.9 limits
+  the data to the JPX baseline set of features other than enumerated colour space 19 (CIEJab) and
+  ISO/IEC 15444-2:2004, M.9.2.4, asks of that set a colour specification from its list, so no
+  `ColorSpace` makes such a file valid. A colour specification is allowed when it is an ICC profile
+  (method 2 or 3), CMYK (12), or an enumerated space of that list other than CIEJab: sRGB (16),
+  greyscale (17), CIELab (14), sYCC (18), e-sRGB (20), ROMM-RGB (21) and e-sYCC (24). The refused
+  enumerated values are 0 to 11, 13, 15, 19, 22, 23 and every value above 24, reserved ones
+  included, and the refused methods are any other than 1, 2 and 3, so a lone vendor box, two
+  reserved values, and a vendor box beside CIEJab are refused. One allowed box is enough: a file
+  with a vendor box beside an ICC profile, or two or more `colr` boxes of which one is allowed and
+  none a device space, keeps the device name it had, because veraPDF 1.30.4 fails such a file of one
+  or three channels under PDF/A-2b without it. A box too short to read (under 3 bytes, or method 1
+  under 7) is a colour specification of neither kind, so a file with only such boxes is not
+  refused for them. A JP2 file with no `colr` box is not refused for the absence. A Layout
+  save under a PDF/A-2 claim reports as the new `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA`
+  (501), an error that `StrictDiagnostics` refuses, a JP2 file that ISO 19005-2, 6.2.8.3, does not
+  allow: more than one colour specification and not exactly one with an APPROX of 1, a colour
+  specification whose METH is not 1, 2 or 3, colour channels of different bit depth, or a number of
+  colour channels other than 1, 3 or 4 for a file written with no `ColorSpace`. 7.4.9 requires none
+  of those four. It does limit bits per sample to 1 through 38, so a JP2 file (or a bare codestream)
+  is refused in every document when every reading of its channels that the name fits has a colour
+  channel deeper than that (the `JpxImageLoader` documentation states the readings); a file with a
+  palette is not read for it. A JP2 file whose `bpcc` box has a number of entries other than the
+  channel count is refused too, longer or shorter and whatever depths the entries hold: ISO/IEC
+  15444-1, I.5.3.2, gives one entry per channel, and 7.4.9 requires JPX file structures in a PDF
+  file to conform to that specification. The depths are read from the `bpcc` box, else from the
+  codestream where the loader takes the dimensions from it, else from the `ihdr` box, which gives
+  none when its BPC is 255 and the file has no `bpcc` box. The report follows the clause, not
+  veraPDF, which checks APPROX and METH only without a `ColorSpace` and also fails a sign-only
+  difference and an opacity channel of another depth. It names the image by its size and the clause
+  and quotes no alternative text; without a claim nothing changes.
+  **Deliberate output changes and new refusals:** those inputs, and the new diagnostic under a
+  PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) writes the same bytes
+  as before, and a JP2 or JPX image is written with the name, or with no `ColorSpace`, that the
+  `JpxImageLoader` rule gives. A `cdef` box that leaves a channel undescribed has two readings of
+  its colour channels, and the file is kept only under a reading whose colour-channel count the
+  file's colour space has and whose colour channels are all 1 to 38 bits deep (as the
+  `JpxImageLoader` documentation states); it is refused when no reading passes both checks, with a
+  message that names, for each reading, only the checks it fails. A reading with no colour channel
+  fails the name check under every colour specification, so a file with a lone ICC profile whose
+  component count the loader cannot read is no longer kept under such a reading, and is refused when
+  no other reading passes. A JP2 file with a palette is not compared with its channel count and its
+  depths are not read, but the refusals above for its colour specifications and for the entry count
+  of its `bpcc` box apply to it.
+
+- **A JPEG 2000 codestream whose Rsiz requires a capability outside the JPX baseline is refused
+  (#770).** ISO 32000-2, 7.4.9, limits the data of an image XObject to the JPX baseline set of
+  features, and `JpxImageLoader` never read the `Rsiz` field of the SIZ marker, so such a codestream
+  was wrapped and written. ISO/IEC 15444-2:2004, M.9.2.3, defines that set as Part 1 plus only the
+  irreversible decorrelation and non-linearity extensions. `Load` now throws `InvalidDataException`
+  naming `Rsiz`, when bit 15 (Part 2 capabilities) is set together with any of bits 0, 1, 4, 5, 6,
+  7, 10 or 11, the capabilities that Table A.2 of that part says are required to decode, and when
+  bit 14 is set (extended capabilities through a CAP marker; ISO/IEC 15444-1, Table A.10). Bit 15
+  alone, the "useful" bits 2, 3 and 9, and bit 8 (multiple component transformation) pass: the
+  baseline allows the irreversible decorrelation, and its limits on the MCC and MCO marker segments
+  are not checked. The field is read in three cases: a bare codestream, the `jp2c` box of a JP2
+  file whose codestream starts with SOC and SIZ, and a JP2 file whose dimensions the loader takes
+  from the codestream because it has no `jp2h` box or no usable `ihdr` box (absent, or with a height
+  or width of 0). A JP2 file with a usable `ihdr` box and a codestream that does not start with SOC
+  and SIZ is not examined.
+  **Deliberate new refusal:** a codestream whose `Rsiz` has bit 14 set, or bit 15 together with one
+  of the listed required bits; every other codestream writes the same bytes as before.
+
+- **A TIFF with associated alpha is written with a black Matte on its soft mask (#764).** TIFF
+  6.0 says `ExtraSamples` 1 holds colour samples already multiplied by alpha, which is the
+  pre-blending of ISO 32000-2, 11.6.5.2, with a black matte, and a soft-mask image with no
+  `Matte` says its image data are not pre-blended. `TiffImageLoader` read the tag and dropped it,
+  so a reader composited the multiplied samples a second time and the image came out darker than
+  the source. The soft mask now carries `/Matte [0 0 0]` and the samples are written as they were.
+  **Deliberate output change:** the soft-mask dictionary of an RGBA TIFF whose `ExtraSamples` is 1
+  and whose alpha is not 255 everywhere (8-bit, and 16-bit under either `ImageBitDepth`); a TIFF
+  with `ExtraSamples` 2 or none, and one whose alpha is opaque throughout, write the same bytes as
+  before.
+
+- **A PNG colour key is masked to the bit depth before it is written (#768).** The PNG
+  specification stores a grey or RGB `tRNS` key as 16-bit words whatever the depth and has a
+  decoder mask the bits above the depth to 0. `PngImageLoader` rescaled the raw word, so a valid
+  PNG whose key held stray high bits was written with a `Mask` entry above
+  2^BitsPerComponent - 1, which ISO 32000-2, 8.9.6.4, forbids, and a reader then painted the pixel
+  the PNG marks transparent. The word is now masked to the depth first. **Deliberate output
+  change:** the `Mask` array of a PNG whose `tRNS` word has bits above the depth (for example grey
+  8-bit with `01 10`, now `[16 16]`); a PNG whose key bits above the depth are zero, a 16-bit PNG
+  and a PNG with no key write the same bytes as before.
+
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
