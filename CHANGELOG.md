@@ -41,6 +41,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     item. A printed title that holds an unpaired surrogate fails the save after the layout, with
     `ArgumentException`, in a style that measures it in an embedded font, as a direct run of that
     text does.
+- **`TableOfContents` and `IndexElement` generate a table of contents and an index (#294).**
+  `Document.Add(new TableOfContents { Depth = 2 })` lists the document's `Heading` elements, one
+  line each: the title, a dot leader and the label of the heading's page, both title and label
+  linking to the heading. A line stays on one page. The labels come from the same layout passes a
+  `TextRun.PageReference` takes, so a page-label range shows its own label. `Depth` is 1 to 6
+  (default 3) and lists levels 0 to `Depth - 1`; `Heading.InContents = false` leaves a heading out,
+  and a negative level is never listed. `IndentPerLevel`, `Leader`, `EntryStyle`, `LevelStyles`,
+  `EntrySpacing`, `SpaceAfter` and `BreakBefore` shape it. A heading with no `Anchor` is given a
+  named destination whose name starts with `_vellum-`.
+  `IndexElement` is built from explicit `IndexEntry(term, anchors)` values. It prints one line per
+  term with each distinct page label once, in ascending page order, each linking to the first anchor
+  of that term on that page. Terms sort ordinally unless `TermComparer` is set.
+  - **The save refuses, before any layout, with `InvalidOperationException` naming the element**: an
+    empty index or a table that lists no heading, a listed heading with an empty title, an
+    `EntryStyle` that sets a link, an indent that leaves a line no width, an index anchor no element
+    holds, and a document that claims PDF/UA-1. The PDF/UA-1 refusal is there because the lines'
+    links would be untagged (ISO 14289-1, 7.18.5) and the library does not write `TOC`, `TOCI` or
+    `Link` structure yet; that is planned for v2.5. A label that prints as an empty string
+    (a page-label range with no style and no prefix) in the table or the index, and a line taller
+    than a page, are refused after the layout has started, as a page reference to such a page is;
+    the message names the index term, or for a table of contents the heading, as the
+    `TableOfContents` remarks say.
+  - **A name that starts with `_vellum-` is refused on any anchor, in every document**:
+    `Paragraph.Anchor` and the other element anchors, `TextRun.Anchor`, `TextStyle.LinkAnchor`,
+    `TextRun.PageReference` and an index entry's anchors. It can break a document that used such a
+    name before; rename the anchor.
+  - **Tagged documents:** under PDF/A-2a each line is a `P` with one marked-content sequence and the
+    leader is an artifact outside it. No `TOC`, `TOCI`, `Reference` or `Link` element is written.
+  - New `LayoutElementKind.TableOfContents` (13) and `LayoutElementKind.Index` (14). Documents with
+    neither element are laid out as before.
+
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
@@ -877,6 +908,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
+  2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
+  the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
+  had passed. 90 is a stopgap: #801 is where the job's time is cut and the limit is set again.
 - **`LinkUri` in the style of a table cell or running band now draws a link (#475).** A string cell
   given the style through `Cell.Style` or `TableElement.DefaultCellStyle` gets one `/Link`
   annotation per line it draws, over the width `TextStyle.MeasureString` gives the line and cut to
@@ -932,8 +967,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   report anywhere else. The oracle invocation floors are checked per framework, and a framework
   whose runs logged nothing fails; the verapdf and qpdf floors are now 279 and 51, 90% of the
   counts the first Linux CI run measured. A new Pack-time check fails the build if the `net10.0`
-  package group of `VellumPdf.Signing` names a Pkcs version outside 10.x. The job timeout stays at
-  60 minutes: the first CI run on both frameworks took 29 minutes, 23 of them in the Test step.
+  package group of `VellumPdf.Signing` names a Pkcs version outside 10.x. The job timeout stayed at
+  60 minutes then: the first CI run on both frameworks took 29 minutes, 23 of them in the Test step.
   The per-package README is now attached
   with remove-then-include, because an update matches nothing in the outer build that packs a
   multi-targeted project.

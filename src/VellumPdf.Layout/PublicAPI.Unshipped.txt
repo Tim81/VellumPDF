@@ -293,3 +293,46 @@ VellumPdf.Layout.Elements.HeadingNumbering.Suffix.init -> void
 VellumPdf.Layout.Elements.HeadingNumbering.TitleSeparator.get -> string!
 VellumPdf.Layout.Elements.HeadingNumbering.TitleSeparator.init -> void
 static VellumPdf.Layout.Elements.TextRun.HeadingReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style, bool includeTitle = false) -> VellumPdf.Layout.Elements.TextRun!
+VellumPdf.Layout.LayoutElementKind.TableOfContents = 13 -> VellumPdf.Layout.LayoutElementKind
+VellumPdf.Layout.LayoutElementKind.Index = 14 -> VellumPdf.Layout.LayoutElementKind
+VellumPdf.Layout.Elements.IndexEntry
+VellumPdf.Layout.Elements.IndexElement
+VellumPdf.Layout.Elements.TableOfContents
+VellumPdf.Layout.Elements.TableOfContents.TableOfContents() -> void
+VellumPdf.Layout.Elements.TableOfContents.Depth.get -> int
+VellumPdf.Layout.Elements.TableOfContents.Depth.init -> void
+VellumPdf.Layout.Elements.TableOfContents.EntryStyle.get -> VellumPdf.Layout.Core.TextStyle?
+VellumPdf.Layout.Elements.TableOfContents.EntryStyle.init -> void
+VellumPdf.Layout.Elements.TableOfContents.LevelStyles.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Core.TextStyle!>?
+VellumPdf.Layout.Elements.TableOfContents.LevelStyles.init -> void
+VellumPdf.Layout.Elements.TableOfContents.IndentPerLevel.get -> double
+VellumPdf.Layout.Elements.TableOfContents.IndentPerLevel.init -> void
+VellumPdf.Layout.Elements.TableOfContents.Leader.get -> VellumPdf.Layout.Core.TabLeader
+VellumPdf.Layout.Elements.TableOfContents.Leader.init -> void
+VellumPdf.Layout.Elements.TableOfContents.EntrySpacing.get -> double
+VellumPdf.Layout.Elements.TableOfContents.EntrySpacing.init -> void
+VellumPdf.Layout.Elements.TableOfContents.SpaceAfter.get -> double
+VellumPdf.Layout.Elements.TableOfContents.SpaceAfter.init -> void
+VellumPdf.Layout.Elements.TableOfContents.BreakBefore.get -> VellumPdf.Layout.Core.PageBreakMode
+VellumPdf.Layout.Elements.TableOfContents.BreakBefore.init -> void
+VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.TableOfContents! contents) -> VellumPdf.Layout.Document!
+VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.IndexElement! index) -> VellumPdf.Layout.Document!
+VellumPdf.Layout.Elements.Heading.InContents.get -> bool
+VellumPdf.Layout.Elements.Heading.InContents.init -> void
+VellumPdf.Layout.Elements.IndexElement.Add(VellumPdf.Layout.Elements.IndexEntry! entry) -> VellumPdf.Layout.Elements.IndexElement!
+VellumPdf.Layout.Elements.IndexElement.Add(string! term, params string![]! anchors) -> VellumPdf.Layout.Elements.IndexElement!
+VellumPdf.Layout.Elements.IndexElement.TermComparer.get -> System.Collections.Generic.IComparer<string!>?
+VellumPdf.Layout.Elements.IndexElement.TermComparer.init -> void
+VellumPdf.Layout.Elements.IndexElement.EntryStyle.get -> VellumPdf.Layout.Core.TextStyle?
+VellumPdf.Layout.Elements.IndexElement.EntryStyle.init -> void
+VellumPdf.Layout.Elements.IndexElement.EntrySpacing.get -> double
+VellumPdf.Layout.Elements.IndexEntry.IndexEntry(string! term, params string![]! anchors) -> void
+VellumPdf.Layout.Elements.IndexElement.EntrySpacing.init -> void
+VellumPdf.Layout.Elements.IndexElement.SpaceAfter.get -> double
+VellumPdf.Layout.Elements.IndexElement.SpaceAfter.init -> void
+VellumPdf.Layout.Elements.IndexElement.BreakBefore.get -> VellumPdf.Layout.Core.PageBreakMode
+VellumPdf.Layout.Elements.IndexEntry.Term.get -> string!
+VellumPdf.Layout.Elements.IndexEntry.Anchors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+VellumPdf.Layout.Elements.IndexElement.IndexElement() -> void
+VellumPdf.Layout.Elements.IndexElement.BreakBefore.init -> void
+VellumPdf.Layout.Elements.IndexElement.Entries.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.IndexEntry!>!

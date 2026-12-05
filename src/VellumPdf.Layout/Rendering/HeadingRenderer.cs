@@ -22,6 +22,18 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     // placement has its own and a later save starts from the elements.
     private string? _numberPrefix;
 
+    /// <summary>
+    /// The destination name a table of contents gave this placement of the heading when the heading
+    /// holds no <see cref="Heading.Anchor"/> of its own, or null. Set by
+    /// <see cref="GeneratedContents.Prepare"/> before any layout, once for each renderer, so a
+    /// heading added twice has two names.
+    /// </summary>
+    internal string? GeneratedAnchor { get; set; }
+
+    /// <summary>The name the heading's destination is registered under: its own anchor, else the
+    /// generated one.</summary>
+    internal string? DestinationName => _heading.Anchor ?? GeneratedAnchor;
+
     public HeadingRenderer(Heading heading)
     {
         ArgumentNullException.ThrowIfNull(heading);
@@ -60,8 +72,8 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     /// <summary>
     /// The title with its number, as the heading draws it and the outline shows it unless
     /// <see cref="Heading.BookmarkTitle"/> is set. Without a number it is the heading's text.
-    /// <c>{chapter}</c> and a table of contents that wants no number read
-    /// <see cref="Heading.Text"/> instead.
+    /// <c>{chapter}</c> and a table of contents read the title without the number
+    /// (<see cref="Heading.Text"/>, or <see cref="Heading.BookmarkTitle"/> when it is set).
     /// </summary>
     internal string DisplayTitle => _numberPrefix + _heading.Text;
 
@@ -91,12 +103,14 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     // Private constructor used by the split path (inner already has StructType set). The split piece
     // draws the bookmark, so it carries the box it was placed in; without it the entry would target
     // layout y 0, the top of the page (#464).
-    private HeadingRenderer(Heading heading, ParagraphRenderer inner, LayoutBox occupied, string? numberPrefix)
+    private HeadingRenderer(
+        Heading heading, ParagraphRenderer inner, LayoutBox occupied, string? numberPrefix, string? generatedAnchor)
     {
         _heading = heading;
         _numberPrefix = numberPrefix;
         _inner = inner;
         _occupied = occupied;
+        GeneratedAnchor = generatedAnchor;
     }
 
     public LayoutResult Layout(LayoutContext context)
@@ -116,7 +130,8 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
                     _heading,
                     (ParagraphRenderer)result.SplitRenderer!,
                     result.OccupiedArea!.Value,
-                    _numberPrefix),
+                    _numberPrefix,
+                    GeneratedAnchor),
                 result.OverflowRenderer!);
         }
 
@@ -129,7 +144,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     void IPlacementSource.ReportPlacements(PlacementSink sink)
     {
         sink.Report(_heading, _occupied);
-        if (_heading.Anchor is { } anchor)
+        if (DestinationName is { } anchor)
             sink.ReportAnchor(_heading, anchor, _occupied);
 
         // The runs' anchors are the inner paragraph's to report: it holds the lines, and a split

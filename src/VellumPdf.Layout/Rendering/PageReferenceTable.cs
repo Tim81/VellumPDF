@@ -269,44 +269,73 @@ internal sealed class PageReferenceTable : IPlanDependent
     }
 
     /// <summary>
-    /// The message for a plan that does not settle: each reference whose strings changed in the
-    /// last two runs, by site and anchor, with the strings it read in each run.
+    /// The message for a plan that does not settle: each reference whose strings differ between two
+    /// of the runs from <paramref name="from"/>, counted from 0, to the last, by site and anchor,
+    /// with the strings it read in each run, then <paramref name="others"/>, the same for a plan
+    /// dependent that is not a reference. Three are named in all, and the rest are counted.
+    /// <paramref name="nameOf"/> gives the words that stand for an anchor the library named
+    /// itself, so that the message names what the caller wrote.
     /// </summary>
-    internal string DescribeUnstable(string cause)
+    internal string DescribeUnstable(
+        string cause,
+        int from,
+        Func<string, string?>? nameOf = null,
+        IReadOnlyList<string>? others = null)
     {
-        const int named = 3;
-        var parts = new List<string>(named);
-        var unstable = 0;
+        var parts = new List<string>(Named);
         var last = _states.Count - 1;
         for (var i = 0; i < _walk.Count; i++)
         {
-            if (last < 1 || string.Equals(_states[last][i], _states[last - 1][i], StringComparison.Ordinal))
-                continue;
+            if (last < 1) break;
+            var moved = false;
+            for (var r = Math.Max(from, 0) + 1; r <= last && !moved; r++)
+                moved = !string.Equals(
+                    _states[r][i], _states[Math.Max(from, 0)][i], StringComparison.Ordinal);
+            if (!moved) continue;
 
-            if (++unstable > named) continue;
             var history = string.Join(", ", _states.Select(s => $"'{s[i]}'"));
-            parts.Add($"the page reference to '{_walk[i].Anchor}' on {_walk[i].Site} read {history}");
+            var target = nameOf?.Invoke(_walk[i].Anchor) ?? $"'{_walk[i].Anchor}'";
+            parts.Add($"the page reference to {target} on {_walk[i].Site} read {history}");
         }
 
-        var more = unstable > named ? $", and {(unstable - named).ToString(CultureInfo.InvariantCulture)} more" : "";
-        var detail = parts.Count > 0 ? ": " + string.Join("; ", parts) + more : "";
+        parts.AddRange(others ?? []);
+        return Unsettled(cause, parts);
+    }
+
+    /// <summary>How many lines a did-not-settle message names before it counts the rest.</summary>
+    internal const int Named = 3;
+
+    /// <summary>
+    /// The did-not-settle message: <paramref name="cause"/>, then the first <see cref="Named"/> of
+    /// <paramref name="parts"/>, then how many more there are.
+    /// </summary>
+    internal static string Unsettled(string cause, IReadOnlyList<string> parts)
+    {
+        var more = parts.Count > Named
+            ? $", and {(parts.Count - Named).ToString(CultureInfo.InvariantCulture)} more"
+            : "";
+        var detail = parts.Count > 0 ? ": " + string.Join("; ", parts.Take(Named)) + more : "";
         return $"Pagination did not settle: {cause}{detail}.";
     }
 
     /// <summary>
     /// Throws for the first reference of the last measuring run whose label is empty or only white
-    /// space, which would print nothing, naming its anchor.
+    /// space, which would print nothing, naming its anchor, or what <paramref name="nameOf"/> gives
+    /// for an anchor the library named itself.
     /// </summary>
-    internal void RefuseBlankLabels()
+    internal void RefuseBlankLabels(Func<string, string?>? nameOf = null)
     {
         foreach (var entry in _walk)
-            if (string.IsNullOrWhiteSpace(entry.Label))
-                throw new InvalidOperationException(
-                    $"The page reference to the anchor '{entry.Anchor}' on {entry.Site} would print an empty " +
+        {
+            if (!string.IsNullOrWhiteSpace(entry.Label)) continue;
+            var target = nameOf?.Invoke(entry.Anchor) ?? $"the anchor '{entry.Anchor}'";
+            throw new InvalidOperationException(
+                    $"The page reference to {target} on {entry.Site} would print an empty " +
                     "label, because the page label of the anchor's page has no digits and an empty or " +
                     "white-space prefix, and a reference that prints nothing is a link with nothing to click. " +
                     "Give the page label range a prefix or a numbering style. The layout has already run, " +
                     "so this document cannot be saved again; create a new Document.");
+        }
     }
 
     /// <summary>

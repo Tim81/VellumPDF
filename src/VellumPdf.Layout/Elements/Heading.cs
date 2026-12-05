@@ -260,6 +260,22 @@ public sealed class Heading
 
     private string? _anchor;
 
+    /// <summary>
+    /// Whether a <see cref="TableOfContents"/> of the document lists this heading. The default,
+    /// <see langword="true"/>, lists it.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused here.</b> Any value is accepted, and a table of contents that lists no
+    /// heading because every one is excluded or out of its depth is refused by the save; see
+    /// <see cref="TableOfContents"/>. Set <see langword="false"/> on the heading that titles the
+    /// contents itself, or on one that should not appear in it. The value changes nothing else: the
+    /// heading keeps its bookmark, its structure element and its place in the outline.
+    /// <para>It is read from a heading added with <see cref="Document.Add(Heading)"/>. A
+    /// heading whose <see cref="Level"/> is negative is never listed, whatever this says; a
+    /// heading listed by a table of contents is listed once for each time it was added.</para>
+    /// </remarks>
+    public bool InContents { get; init; } = true;
+
     /// <summary>Horizontal alignment of the heading text.</summary>
     /// <remarks>
     /// Same as <see cref="Paragraph.Alignment"/>.
