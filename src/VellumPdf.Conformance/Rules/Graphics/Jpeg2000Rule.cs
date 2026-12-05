@@ -58,7 +58,7 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// codestream; an <c>ihdr</c> that contradicts it is not conforming (I.5.3.1). In a JPX file
 /// BPC is the depth after any inverse multiple component or non-linearity transformation
 /// (M.11.5.1), so it equals the Ssiz depth only when the codestream uses neither. Applies as
-/// I2. Effect: none. The rule does not read a JP2 file's codestream header, so the box is read
+/// I2. Effect: none. The rule does not read the SIZ marker of the codestream, so the box is read
 /// as written.</description></item>
 /// <item><description><c>I7</c>: C is 7 (I.5.3.1). Applies to the <c>jp2h</c> of a JP2 file.
 /// For a JPX file Table M.19 of M.11.5.1 lists 0 to 9 and Table M.21 of the same clause gives
