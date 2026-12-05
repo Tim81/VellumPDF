@@ -40,7 +40,7 @@ internal sealed class NavigationPlan
     // document numbers nothing. Numbers is also what a table of contents reads.
     private HeadingNumbering? _numbering;
     private int _previousTag = -1;
-    private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index)>? _headingRefs;
+    private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index, bool Chain)>? _headingRefs;
 
     /// <summary>The heading numbers of this save, or null when the document numbers nothing.</summary>
     internal HeadingNumberTable? Numbers { get; private set; }
@@ -220,7 +220,9 @@ internal sealed class NavigationPlan
             if (run is null || run.Style is null) continue;
             if (links)
             {
-                if (run.IsReference) NoteReference(run, site, owner, rule, i);
+                // An item below the second level is read for its chain only when every level is
+                // drawn (ReadDrawnLevels), and a heading reference's label is read exactly then.
+                if (run.IsReference) NoteReference(run, site, owner, rule, i, chain || (_deepDrawn && site.Deeper));
                 else NoteStyle(run.Style, site);
             }
 
@@ -244,7 +246,7 @@ internal sealed class NavigationPlan
         if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site);
     }
 
-    private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index)
+    private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index, bool chain)
     {
         var name = run.ReferenceAnchor!;
         if (_underUa) throw UnderUa(name, site);
@@ -260,7 +262,7 @@ internal sealed class NavigationPlan
                     $"{site} holds a heading reference to the anchor \"{name}\" inside a heading, whose text is " +
                     "fixed when the heading is built. Nothing has been laid out, so the document can be saved " +
                     "once the reference is moved to a paragraph, a table cell or a list item.");
-            (_headingRefs ??= []).Add((run, site, rule, index));
+            (_headingRefs ??= []).Add((run, site, rule, index, chain));
         }
 
         if (run.Style.LinkUri is not null || run.Style.LinkAnchor is not null)
@@ -324,10 +326,15 @@ internal sealed class NavigationPlan
                 "of that depth could match, because the structure types stop at H6. Nothing has been laid out, so " +
                 "the document can be saved once the level is between 0 and 5 or Numbered is false.");
 
-        // Drawn in the heading's first style without its link: the number is not part of a link
-        // the first run is. The first run may draw no text, and a style a run that draws no text
-        // is never read for would then be the number's, so it gets the checks a drawing run's
-        // style gets (#301), here, while the document can still be saved again.
+        // The number is drawn in the style of the heading's first run, without that run's link,
+        // because the number is not part of a link the first run is. A first run that draws no
+        // text is never read by the layout, yet its style becomes the number's. So the style gets,
+        // here, every check a style gets that a run draws text in, while the document can still
+        // be saved again (#301): the size and colour (ParagraphRenderer.TakeLineHeight, through
+        // LayoutValidation.ValidateStyle), a Standard14 value the enumeration names (the font
+        // name table indexed in PdfFontResource.BaseFontName), a font handle this document can
+        // draw (PdfDocument.CanDrawFont, the test RefuseUndefinedForeignFonts makes at save), and
+        // the fallback chain (NoteChain below).
         var first = heading.BackingRuns[0].Style;
         var style = first.LinkUri is null && first.LinkAnchor is null ? first : first.WithoutLink();
         var owner = $"The style the number of the heading {where} is drawn in, that of its first run,";
@@ -347,6 +354,13 @@ internal sealed class NavigationPlan
                 $"{((int)style.FontRef.Standard14).ToString(CultureInfo.InvariantCulture)}, which cannot be " +
                 "drawn. Nothing has been laid out, so the document can be saved once the style is fixed.");
 
+        if (style.FontRef.IsEmbedded && _pdf is not null && !_pdf.CanDrawFont(style.FontRef.Embedded))
+            throw new InvalidOperationException(
+                $"{owner} is the embedded font {style.FontRef.Embedded.ResourceName}, which belongs to a " +
+                "different document, and this document defines no font under that resource name. " +
+                "Nothing has been laid out, so the document can be saved once the style names a font " +
+                "this document embedded.");
+
         var number = Numbers.Assign(heading.Level, where);
         var prefix = number + _numbering.Suffix + _numbering.TitleSeparator;
         var run = new TextRun(prefix, style);
@@ -361,7 +375,7 @@ internal sealed class NavigationPlan
     private void ResolveHeadingReferences()
     {
         if (_headingRefs is null || Numbers is null || _numbering is null) return;
-        foreach (var (run, site, rule, index) in _headingRefs)
+        foreach (var (run, site, rule, index, chain) in _headingRefs)
         {
             var name = run.ReferenceAnchor!;
             if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
@@ -382,9 +396,16 @@ internal sealed class NavigationPlan
             label = LayoutText.ControlSpacesToSpaces(label);
 
             // The label is fixed here, so a character its chain cannot draw is refused here, as the
-            // same character in a direct run is, and not after the layout.
-            NoteChain(run.Style, label, rule, new FallbackSite(
-                site, Label: $"{site}, the label of the heading reference at run {index.ToString(CultureInfo.InvariantCulture)}"));
+            // same character in a direct run is, and not after the layout. A run the walk does not
+            // read for its chain (an item below the second list level while those levels are not
+            // drawn) is not read for its label either.
+            if (chain)
+            {
+                var at = new FallbackSite(
+                    site, Label: $"{site}, the label of the heading reference at run {index.ToString(CultureInfo.InvariantCulture)}");
+                NoteChain(run.Style, label, rule, at);
+            }
+
             References!.SetFixedLabel(run, label);
         }
     }

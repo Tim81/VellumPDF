@@ -693,6 +693,277 @@ public sealed class HeadingNumberingTests
         Assert.Single(plain.TextEncodingWarnings);
     }
 
+    // ── The number's style: every check a style a run draws text in gets ─────
+
+    [Fact]
+    public void AFontHandleAnotherDocumentEmbedded_onAnEmptyFirstRun_isRefusedBeforeLayout()
+    {
+        using var other = new Document();
+        var foreign = new TextStyle { FontRef = other.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun("", foreign), new TextRun("Title", Plain)]));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("Heading 0", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("belongs to a different document", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+
+        // Before any layout: the refusal repeats, and the document saves once numbering is off,
+        // as it does on a document that never had numbering.
+        Assert.Contains("different document", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+        doc.HeadingNumbering = null;
+        Assert.Equal(["Title"], Lines(Save(doc)));
+    }
+
+    [Fact]
+    public void AFontHandleAnotherDocumentEmbedded_isNotRefusedForAnUnnumberedHeading()
+    {
+        using var other = new Document();
+        var foreign = new TextStyle { FontRef = other.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun("", foreign), new TextRun("Title", Plain)]) { Numbered = false });
+        Assert.Equal(["Title"], Lines(Save(doc)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFirstRunThatDrawsText_inANonFiniteStyle_isRefusedBeforeLayout_whetherOrNotItIsALink(bool link)
+    {
+        var bad = new TextStyle { Font = Standard14.Helvetica, FontSize = double.NaN, LinkUri = link ? "https://example.com/" : null };
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun("Title", bad)]));
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot be saved again", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEmptyLinkedFirstRun_inANonFiniteStyle_isRefusedBeforeLayout()
+    {
+        var bad = new TextStyle { Font = Standard14.Helvetica, FontSize = double.NaN, LinkUri = "https://example.com/" };
+        using var doc = NewDoc(Numbering());
+        doc.Add(new Heading([new TextRun("", bad), new TextRun("Title", Plain)]));
+        Assert.Contains("Nothing has been laid out", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+        doc.HeadingNumbering = null;
+        Assert.Equal(["Title"], Lines(Save(doc)));
+    }
+
+    // ── Which refusals a number's text and a label share with a run ──────────
+
+    private enum Member { Separator, Suffix, TitleSeparator }
+
+    // The outcome a save has: saved, refused before any layout (a retry repeats the refusal), or
+    // refused after it (a retry says the document cannot be saved again).
+    private static string Outcome(Document doc)
+    {
+        try
+        {
+            Save(doc);
+            return "saved";
+        }
+        catch (Exception)
+        {
+            try
+            {
+                Save(doc);
+                return "saved on retry";
+            }
+            catch (Exception retry)
+            {
+                return retry.Message.Contains("cannot be saved again", StringComparison.Ordinal) ? "after layout" : "before layout";
+            }
+        }
+    }
+
+    // Each row is a style and a claim; the character is the one the row is about.
+    public static TheoryData<string, PdfConformance, bool, bool, bool, char> NumberTextRows() => new()
+    {
+        { "Helvetica, no claim", PdfConformance.None, false, false, false, '\u2603' },
+        { "Helvetica, no claim, strict", PdfConformance.None, false, false, true, '\u2603' },
+        { "embedded, no chain, PDF/A-2b", PdfConformance.PdfA2b, true, false, false, '\u2603' },
+        { "embedded, no chain, PDF/A-2b, strict", PdfConformance.PdfA2b, true, false, true, '\u2603' },
+        { "chain, PDF/A-2b", PdfConformance.PdfA2b, true, true, false, '\u2603' },
+        { "chain, no claim", PdfConformance.None, true, true, false, '\u2603' },
+        { "Helvetica with a chain, PDF/A-2b", PdfConformance.PdfA2b, false, true, false, '\u2603' },
+        { "chain, PDF/A-2u, U+FEFF", PdfConformance.PdfA2u, true, true, false, '\uFEFF' },
+    };
+
+    [Theory]
+    [MemberData(nameof(NumberTextRows))]
+    public void TheNumbersText_isRefusedOrReported_asADirectRunOfTheSameTextIs(
+        string row, PdfConformance claim, bool embedded, bool chain, bool strict, char c)
+    {
+        _ = row;
+        foreach (var member in Enum.GetValues<Member>())
+        {
+            var text = c.ToString();
+            var numbering = member switch
+            {
+                Member.Separator => new HeadingNumbering { Separator = text },
+                Member.Suffix => new HeadingNumbering { Suffix = text },
+                _ => new HeadingNumbering { TitleSeparator = text },
+            };
+
+            // The numbered document and the one whose runs hold the text the number draws.
+            string[] drawn = member switch
+            {
+                Member.Separator => ["1 A", "1" + text + "1 B"],
+                Member.Suffix => ["1" + text + " A", "2" + text + " B"],
+                _ => ["1" + text + "A", "2" + text + "B"],
+            };
+            var levels = member == Member.Separator ? new[] { 0, 1 } : [0, 0];
+
+            Document Build(bool numbered)
+            {
+                var doc = FontReportSupport.NewDocument(claim);
+                doc.StrictDiagnostics = strict;
+                if (numbered) doc.HeadingNumbering = numbering;
+                var style = new TextStyle { FontSize = 12 };
+                if (embedded)
+                {
+                    var sans = doc.UseTrueTypeFont(File.ReadAllBytes(Liberation));
+                    style = new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = chain ? [sans] : [] };
+                }
+                else
+                {
+                    style = new TextStyle
+                    {
+                        Font = Standard14.Helvetica,
+                        FontSize = 12,
+                        FallbackFonts = chain ? [doc.UseTrueTypeFont(File.ReadAllBytes(Liberation))] : [],
+                    };
+                }
+
+                var titles = new[] { "A", "B" };
+                for (var i = 0; i < 2; i++)
+                {
+                    var runs = numbered ? [new TextRun(titles[i], style)] : new[] { new TextRun(drawn[i], style) };
+                    doc.Add(new Heading(runs) { Level = levels[i] });
+                }
+
+                return doc;
+            }
+
+            using var withNumbering = Build(true);
+            using var direct = Build(false);
+            Assert.True(
+                Outcome(withNumbering) == Outcome(direct),
+                $"{row}, {member}: numbered {Outcome(withNumbering)}, direct run {Outcome(direct)}");
+        }
+    }
+
+    [Fact]
+    public void ASeparatorAChainRefuses_namesTheHeadingsNumber_inEveryMember()
+    {
+        foreach (var member in Enum.GetValues<Member>())
+        {
+            using var doc = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+            doc.HeadingNumbering = member switch
+            {
+                Member.Separator => new HeadingNumbering { Separator = "\u2603" },
+                Member.Suffix => new HeadingNumbering { Suffix = "\u2603" },
+                _ => new HeadingNumbering { TitleSeparator = "\u2603" },
+            };
+            var sans = doc.UseTrueTypeFont(File.ReadAllBytes(Liberation));
+            var chained = new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = [sans] };
+            doc.Add(new Heading("A", chained));
+            doc.Add(new Heading("B", chained) { Level = 1 });
+            var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+            Assert.Contains("the number drawn before its text", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("U+2603", ex.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // A label is read for its chain where the layout reads the item that holds it, as a direct
+    // run is, and by the rule of the element: a cell reads an em space as itself, a paragraph as
+    // a space.
+    private static (Document Doc, TextStyle Chain, TextStyle Plain) LabelDocument(bool titled, string title)
+    {
+        var doc = FontReportSupport.NewDocument(PdfConformance.PdfA2b);
+        doc.HeadingNumbering = new HeadingNumbering { Separator = "\u2603" };
+        var dejavu = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
+        var letters = new[] { (int)' ', '1', 'A', 'B', 'a', 'b' }.Concat(title.Select(ch => (int)ch).Where(ch => ch is not (0x2003 or 0x2603))).ToArray();
+        var syn = doc.UseTrueTypeFont(FontReportSupport.SyntheticOutlineFont("SynLabel", letters));
+        var plain = new TextStyle { FontRef = dejavu, FontSize = 12 };
+        var chained = new TextStyle { FontRef = syn, FontSize = 12, FallbackFonts = [syn] };
+        _ = titled;
+        return (doc, chained, plain);
+    }
+
+    [Fact]
+    public void ANumberOnlyLabel_withASeparatorTheChainLacks_isRefusedBeforeLayout()
+    {
+        var (doc, chained, plain) = LabelDocument(false, "");
+        using (doc)
+        {
+            doc.Add(new Heading("A", plain) { Anchor = "a" });
+            doc.Add(new Heading("B", plain) { Level = 1, Anchor = "b" });
+            doc.Add(new Paragraph([TextRun.HeadingReference("b", chained)]));
+            var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+            Assert.Contains("U+2603", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("the label of the heading reference", ex.Message, StringComparison.Ordinal);
+            doc.Conformance = PdfConformance.None;
+            Assert.NotEmpty(Save(doc));
+        }
+    }
+
+    [Fact]
+    public void ALabelInACell_readsAnEmSpaceAsItself_andInAParagraphAsASpace()
+    {
+        var (cellDoc, chained, plain) = LabelDocument(true, "A\u2003B");
+        using (cellDoc)
+        {
+            cellDoc.Add(new Heading("A\u2003B", plain) { Anchor = "a" });
+            var table = new Elements.Table.TableElement();
+            table.AddRow().AddCell(new Elements.Table.Cell([TextRun.HeadingReference("a", chained, includeTitle: true)]));
+            cellDoc.Add(table);
+            var ex = Assert.Throws<InvalidOperationException>(() => Save(cellDoc));
+            Assert.Contains("U+2003", ex.Message, StringComparison.Ordinal);
+        }
+
+        var (paragraphDoc, chained2, plain2) = LabelDocument(true, "A\u2003B");
+        using (paragraphDoc)
+        {
+            paragraphDoc.Add(new Heading("A\u2003B", plain2) { Anchor = "a" });
+            paragraphDoc.Add(new Paragraph([TextRun.HeadingReference("a", chained2, includeTitle: true)]));
+            Assert.NotEmpty(Save(paragraphDoc));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void ALabelBelowTheSecondListLevel_isReadForItsChain_onlyWhereTheLayoutReadsTheItem(bool deepLevels, bool refused)
+    {
+        var (doc, chained, plain) = LabelDocument(true, "Snow \u2603");
+        using (doc)
+        {
+            doc.DrawNestedListLevels = deepLevels;
+            doc.Add(new Heading("Snow \u2603", plain) { Anchor = "s" });
+            var deep = new ListItem([TextRun.HeadingReference("s", chained, includeTitle: true)]);
+            var list = new ListElement().Add(new ListItem("t", plain).AddChild(new ListItem("m", plain).AddChild(deep)));
+            doc.Add(list);
+            if (refused)
+                Assert.Contains("U+2603", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+            else
+                Assert.NotEmpty(Save(doc));
+        }
+    }
+
+    [Fact]
+    public void UnderUa_aHeadingsTagSkippingALevel_isWhatIsRefused_notItsLevel()
+    {
+        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfUA1);
+        doc.HeadingNumbering = Numbering();
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
+        for (var level = 0; level <= 5; level++) doc.Add(new Heading("L" + level, style) { Level = level });
+
+        // Level 6 is skipped, but levels 5 and 7 are both tagged H6, so no tag level is skipped.
+        doc.Add(new Heading("Seven", style) { Level = 7, Numbered = false });
+        Assert.NotEmpty(Save(doc));
+    }
+
     // ── What a reference does not disturb ────────────────────────────────────
 
     [Fact]

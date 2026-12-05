@@ -332,10 +332,12 @@ public sealed class Document : IDisposable
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
-    /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a heading
-    /// skips a level or the first heading is not at level 0, or a
-    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is anywhere in the document;
-    /// see <see cref="Elements.HeadingNumbering"/>.
+    /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a heading's
+    /// tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
+    /// <see cref="HeadingNumbering"/> is set, a
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is in an element the walk
+    /// before the layout reads, which is each built-in element that holds runs; see
+    /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
     public PdfConformance Conformance
     {
@@ -668,14 +670,16 @@ public sealed class Document : IDisposable
     /// two saves that could not complete, for example after a refused heading, takes effect on the
     /// next. The refusals, the numbers and what they do to the outline and to
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
-    /// <see cref="Elements.HeadingNumbering"/>. They are raised from the save, before any layout,
-    /// as <see cref="InvalidOperationException"/>.
+    /// <see cref="Elements.HeadingNumbering"/>. They are raised from the save as
+    /// <see cref="InvalidOperationException"/>, before any layout except where that page says a
+    /// refusal comes after it.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// setter, before any layout, when a heading that takes part in the numbering is refused (a
     /// level below 0 or above 5, a Roman part above 3999, a first run whose style cannot be drawn
-    /// in, or, under <see cref="PdfConformance.PdfUA1"/>, a skipped level), or a
+    /// in, a character of the number's text that the fallback chain of its style refuses, or, under
+    /// <see cref="PdfConformance.PdfUA1"/>, a tag that skips a level), or a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is refused; the list is on
     /// <see cref="Elements.HeadingNumbering"/>. With <see langword="null"/> a heading reference is
     /// refused.

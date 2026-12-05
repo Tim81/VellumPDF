@@ -279,8 +279,11 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is refused as for a page
     /// reference. The label is known before any layout, so a character of it that no font of the
     /// style's <see cref="TextStyle.FallbackFonts"/> chain covers is refused before any layout under a
-    /// PDF/A or PDF/UA-1 claim, as the same character in a direct run is. The run is refused in a
-    /// running band, as a page reference is, by the constructor of <see cref="BandZone"/>.</para>
+    /// PDF/A claim, as the same character in a direct run is, and only where the walk reads the
+    /// item that holds the run for its chain, as it does for a direct run (see
+    /// <see cref="TextStyle.FallbackFonts"/>). Under PDF/UA-1 the run is refused first, as above.</para>
+    /// <para>The run is refused in a running band, as a page reference is, by the constructor of
+    /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
     /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
     /// </remarks>
@@ -293,8 +296,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this method, before any layout, for each refusal the remarks list, and when the label
-    /// holds a character the style's fallback chain refuses under a claim.
+    /// from this method, before any layout, for each refusal the remarks list except the band
+    /// zone's, and when the label holds a character the style's fallback chain refuses under a
+    /// PDF/A claim.
     /// </exception>
     public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
     {

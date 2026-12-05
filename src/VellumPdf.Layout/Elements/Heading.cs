@@ -308,9 +308,9 @@ public sealed class Heading
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from here, before any layout, when the document numbers the
-    /// heading and the style has a font size or colour channel that is not finite, or a
-    /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name; see
-    /// <see cref="HeadingNumbering"/>.
+    /// heading and the style has a font size or colour channel that is not finite, a
+    /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, or an embedded
+    /// font another document made; see <see cref="HeadingNumbering"/>.
     /// </exception>
     public Heading(string text, TextStyle? style = null)
     {
@@ -343,9 +343,10 @@ public sealed class Heading
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
     /// not throw here. <b>The exception is the first run of a heading the document numbers.</b>
     /// The number is drawn in that run's style, so with <see cref="Document.HeadingNumbering"/> set
-    /// and <see cref="Numbered"/> true, a font size or colour channel that is not finite, or a
-    /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, is refused
-    /// whether or not the run draws text, before any layout.</para>
+    /// and <see cref="Numbered"/> true, a font size or colour channel that is not finite, a
+    /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, or an embedded
+    /// font another document made, is refused whether or not the run draws text, before any
+    /// layout.</para>
     /// <para>A tagged document gets one <c>Hn</c> structure element, and <see cref="Language"/>
     /// applies to all of the heading. <b>Per-run language is not written.</b> Do not build a
     /// heading from runs in other languages expecting each to be marked as such.</para>

@@ -19,7 +19,10 @@ namespace VellumPdf.Layout.Elements;
 /// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure
 /// type stops at <c>H6</c>; a value above 3999 in a Roman level; a numbered heading whose first
-/// run has a style the number cannot be drawn in; and, under
+/// run has a style the number cannot be drawn in, which is a font size or a colour channel that
+/// is not finite, a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name,
+/// or an embedded font another document made; a character of the number's text that the
+/// fallback chain of the number's style refuses, as set out below; and, under
 /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, any heading (numbered or not) whose
 /// tag skips a level below the previous heading's, or a first heading whose tag is not <c>H1</c>,
 /// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
@@ -29,11 +32,21 @@ namespace VellumPdf.Layout.Elements;
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
 /// <para>The number is drawn in the style of the heading's first run, without that run's link,
-/// whether or not the run draws text. With numbering on, a numbered heading is therefore refused
-/// when that style has a font size or a colour channel that is not finite, or a
-/// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, as a run that
-/// draws text is, although a document without numbering does not read the style of a run that
-/// draws no text.</para>
+/// whether or not the run draws text. A document without numbering does not read the style of a
+/// run that draws no text, so with numbering on a numbered heading whose first run is empty is
+/// refused for a style that the same document without numbering saves. An empty first run in a
+/// Standard 14 font under a conformance claim puts the number in that font, and the save reports
+/// the unembedded-font diagnostic it reports for any run in that font.</para>
+/// <para><b>The number's text is refused or reported as a direct run of the same text in the
+/// same style would be, and at the same point of the save.</b> The text is the formatted parts
+/// with <see cref="Separator"/>, <see cref="Suffix"/> and <see cref="TitleSeparator"/>. What the
+/// fallback chain of the style refuses under a claim (see <see cref="Core.TextStyle.FallbackFonts"/>)
+/// is refused before any layout, as <see cref="InvalidOperationException"/> naming the heading
+/// and its number. What <see cref="Document.StrictDiagnostics"/> turns into a refusal, and any
+/// other refusal a run in that style gets, comes after the layout, so the document cannot be
+/// saved again. A character the style cannot draw and nothing refuses is drawn as a run draws it.
+/// The same holds for the label of a <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>,
+/// which holds the number and, with the title, <see cref="TitleSeparator"/>.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that
@@ -121,18 +134,17 @@ public sealed class HeadingNumbering
     /// <summary>The text between the parts of a number. Default <c>.</c>.</summary>
     /// <remarks>
     /// <b>A null string is refused</b> by this <c>init</c> accessor with
-    /// <see cref="ArgumentNullException"/>. An empty string joins the parts without a gap. The text
-    /// is drawn in the number's style and handled as that style handles any character in a run:
-    /// <b>it is refused only where a run in that style would be</b>. That is a style with a
-    /// <see cref="Core.TextStyle.FallbackFonts"/> chain under a PDF/A or PDF/UA-1 claim, for a
-    /// character the chain refuses (see that member), and the save raises it before any layout, as
-    /// <see cref="InvalidOperationException"/> naming the heading and its number. In a style with
-    /// no chain a character the font cannot draw is not refused: the save writes the font's
-    /// missing glyph, or, in a Standard 14 font, reports a text encoding warning, as it does for a
-    /// run. Do not pass control characters; their drawing is
-    /// that of any run text.
+    /// <see cref="ArgumentNullException"/>. An empty string joins the parts without a gap. The
+    /// text is part of the number's text, which the class remarks say is refused or reported as a
+    /// run of the same text in the same style would be, so a character that style cannot draw is
+    /// handled as in a run. Do not pass control characters; their drawing is that of any run text.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this accessor, as the class remarks say: before any layout for a character the
+    /// fallback chain of the number's style refuses under a claim.
+    /// </exception>
     public string Separator
     {
         get => _separator;
@@ -146,9 +158,17 @@ public sealed class HeadingNumbering
     /// drawn after <see cref="Suffix"/>, and is also what a cross-reference puts between a number
     /// and the title it prints. A heading with no text still gets it, but white space at the end
     /// of a line is not drawn, so the text drawn for an empty heading is the number, the suffix and
-    /// this text without trailing white space; the outline title keeps it.
+    /// this text without trailing white space; the outline title keeps it. The text is part of the
+    /// number's text, which the class remarks say is refused or reported as a run of the same text
+    /// in the same style would be.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this accessor, as the class remarks say: before any layout for a character the
+    /// fallback chain of the number's style refuses under a claim, and for the label of a heading
+    /// reference that prints the title.
+    /// </exception>
     public string TitleSeparator
     {
         get => _titleSeparator;
@@ -160,9 +180,16 @@ public sealed class HeadingNumbering
     /// <remarks>
     /// Null is refused by this <c>init</c> accessor with <see cref="ArgumentNullException"/>. The
     /// suffix is drawn and is part of the outline title, but a cross-reference does not print it:
-    /// with <c>"."</c> the heading reads <c>1.2.</c> and a reference to it <c>1.2</c>.
+    /// with <c>"."</c> the heading reads <c>1.2.</c> and a reference to it <c>1.2</c>. The text is
+    /// part of the number's text, which the class remarks say is refused or reported as a run of
+    /// the same text in the same style would be.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this accessor, as the class remarks say: before any layout for a character the
+    /// fallback chain of the number's style refuses under a claim.
+    /// </exception>
     public string Suffix
     {
         get => _suffix;
