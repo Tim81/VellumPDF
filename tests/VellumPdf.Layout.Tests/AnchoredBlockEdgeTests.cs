@@ -137,7 +137,7 @@ public sealed class AnchoredBlockEdgeTests
     }
 
     /// <summary>
-    /// A block is outside the page when an edge, rounded to five decimals, is past the page's edge
+    /// A block is outside the page when an edge, rounded to at most five decimals, is past the page's edge
     /// rounded the same way: one step of 0.00001 past each edge is refused, and on the edge and one
     /// step inside it is placed, as are the offsets one bit either side of the edge.
     /// The page is 300 x 400, the block 100 wide and two 12 pt lines tall: left position ending at
@@ -149,7 +149,7 @@ public sealed class AnchoredBlockEdgeTests
     [InlineData(AnchorPosition.TopRight, true, 200)]
     [InlineData(AnchorPosition.TopLeft, false, 376)]
     [InlineData(AnchorPosition.BottomLeft, false, 376)]
-    public void AnEdgeIsRefusedWhenItIsWrittenPastThePageEdgeAndPlacedOtherwise(
+    public void AnEdgeRoundedPastThePageEdgeIsRefusedAndPlacedOtherwise(
         AnchorPosition position, bool horizontal, double edge)
     {
         AnchoredBlock Make(double offset) => new AnchoredBlock(100)
@@ -182,7 +182,7 @@ public sealed class AnchoredBlockEdgeTests
     /// 0.00001 past the right edge says it spans to 300.00001.
     /// </summary>
     [Fact]
-    public void ARefusalPrintsTheEdgesOfTheBlockAsWritten()
+    public void ARefusalPrintsTheRoundedEdgesOfTheBlock()
     {
         using var doc = Page();
         doc.Add(new AnchoredBlock(100) { OffsetX = 200.00001 }.Add(new Paragraph("AA", Courier10)));
@@ -203,7 +203,7 @@ public sealed class AnchoredBlockEdgeTests
     [InlineData(AnchorPosition.TopRight, true, "it spans x -0.00001 to 99.99999")]
     [InlineData(AnchorPosition.TopLeft, false, "its top edge is at 376.00001 and its bottom edge at 400.00001")]
     [InlineData(AnchorPosition.BottomLeft, false, "its top edge is at -0.00001 and its bottom edge at 23.99999")]
-    public void ARefusalPrintsTheOtherThreeEdgesAsWritten(AnchorPosition position, bool horizontal, string expected)
+    public void ARefusalPrintsTheOtherThreeRoundedEdges(AnchorPosition position, bool horizontal, string expected)
     {
         using var doc = Page();
         doc.Add(new AnchoredBlock(100)
@@ -759,6 +759,58 @@ public sealed class AnchoredBlockEdgeTests
                 FitToPage = true,
             }));
         Assert.Contains("cannot be saved again", Message(() => Save(area)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// At a middle position the block is centred on the frame's centre, so the room a page-fitted
+    /// image has is twice the smaller distance from that centre to a page edge. On a 400 pt page
+    /// with margins of 80 and 20, the centre of the content area is 230 pt from the top and 170 pt
+    /// from the bottom, so 340 pt is placed and 341 pt is not; with margins of 20 and 80 the room is
+    /// the same 340 pt; the page frame's centre has the whole 400 pt; and a 12 pt paragraph above the
+    /// image takes its height from that room.
+    /// </summary>
+    [Theory]
+    [InlineData(AnchorFrame.ContentArea, AnchorPosition.MiddleLeft, 80.0, 20.0, 0, 340, 341)]
+    [InlineData(AnchorFrame.ContentArea, AnchorPosition.Center, 20.0, 80.0, 0, 340, 341)]
+    [InlineData(AnchorFrame.ContentArea, AnchorPosition.MiddleRight, 80.0, 20.0, 12, 328, 329)]
+    [InlineData(AnchorFrame.Page, AnchorPosition.Center, 80.0, 20.0, 0, 400, 1000)]
+    public void AFitToPageImageAtAMiddlePositionHasTwiceTheSmallerDistanceFromTheCentre(
+        AnchorFrame frame, AnchorPosition position, double top, double bottom, int paragraphs,
+        double fits, double over)
+    {
+        AnchoredBlock Make(double height)
+        {
+            var block = new AnchoredBlock(100) { RelativeTo = frame, Position = position };
+            if (paragraphs > 0)
+            {
+                block.Add(new Paragraph("AA", Courier10));
+            }
+
+            return block.Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+            {
+                Width = 50,
+                Height = height,
+                FitToPage = true,
+            });
+        }
+
+        using var placed = Page();
+        placed.Margins = new EdgeInsets(top, 20, bottom, 20);
+        placed.Add(Make(fits));
+        Assert.Single(PageContents(Save(placed)));
+
+        using var refused = Page();
+        refused.Margins = new EdgeInsets(top, 20, bottom, 20);
+        refused.Add(Make(over));
+        if (frame == AnchorFrame.Page)
+        {
+            // Scaled to the page's height, so the image is 400 pt and fits whatever its own height.
+            Assert.Single(PageContents(Save(refused)));
+        }
+        else
+        {
+            Assert.Contains("lies outside", Message(() => Save(refused)), StringComparison.Ordinal);
+        }
     }
 
     // ── Drawing order and the box ────────────────────────────────────────────

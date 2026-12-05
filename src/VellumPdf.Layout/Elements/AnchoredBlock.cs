@@ -50,12 +50,12 @@ namespace VellumPdf.Layout.Elements;
 /// left under the elements above it in the block, gaps included. A block does not split, so the
 /// elements of a block have to fit the page height together.
 /// <b>Whether an edge is outside the page is decided on rounded values.</b> Each edge of the box
-/// is computed from the block's position and size and rounded to five decimals, as the canvas
-/// rounds every number it writes, and is compared with the page edge rounded the same way; an
+/// is computed from the block's position and size and rounded to at most five decimals, as the
+/// canvas rounds every number it writes, and is compared with the page edge rounded the same way; an
 /// edge past the page is refused, and an edge that rounds to the page's own edge is inside. The
 /// same rule decides every edge, before the layout and after it. It is a rule about the layout
-/// box: the file holds a position and a size for each element, and the rule says nothing about
-/// the sum of those tokens.</para>
+/// box: the file holds positions and sizes for what each element draws (an image, for one, a
+/// position and a size), and the rule says nothing about the sum of those tokens.</para>
 /// <para><b>What it may hold:</b> a paragraph, a line separator and an image, through the
 /// <c>Add</c> overloads; no other element has one, so a heading, a list, a table or another block
 /// cannot be added. A heading inside a block would escape the outline, <c>{chapter}</c> and any
@@ -293,7 +293,9 @@ public sealed class AnchoredBlock
     /// its top (a top position) or above its bottom edge (a bottom position), and an element that
     /// does not fit is refused after the layout has started. A page-fitted image is scaled to the
     /// page's height less the elements above it in the block, so in a block that does not start at
-    /// the top of the page it can be taller than that room.</para>
+    /// the top of the page it can be taller than that room. At a middle position the block is
+    /// centred on the frame's centre, so the room is twice the smaller distance from that centre to
+    /// a page edge: on a 400 pt page with margins of 80 and 20, anchored to the content area, 340 pt.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="image"/> is <see langword="null"/>.

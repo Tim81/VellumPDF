@@ -172,7 +172,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
     // A value rounded as PdfNumberFormat.FormatReal rounds every number the canvas writes (at most
     // five decimals), read back as a double. The edges below are layout-space distances from the
-    // page's top-left corner, not the tokens the file holds for the box (a position and a size).
+    // page's top-left corner, not the tokens the file holds, which are positions and sizes of what each element draws.
     private static double Rounded(double value) =>
         double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture);
 
@@ -238,7 +238,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
     /// Lays the elements out, finds the block's position on the page it is on and answers with a
     /// box of no height, so that the cursor does not move. Throws
     /// <see cref="InvalidOperationException"/> when an element does not fit in the room the page
-    /// has left under the elements above it, or when an edge of the box, rounded to five decimals,
+    /// has left under the elements above it, or when an edge of the box, rounded to at most five decimals,
     /// lies past the page edge rounded the same way.
     /// </summary>
     public LayoutResult Layout(LayoutContext context)

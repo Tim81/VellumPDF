@@ -475,7 +475,7 @@ public sealed class AnchoredBlockTests
     /// than the page is not.
     /// </summary>
     [Fact]
-    public void ABoxExactlyAtThePageEdgeIsPlacedAndOneWrittenStepPastItIsNot()
+    public void ABoxExactlyAtThePageEdgeIsPlacedAndOneRoundedStepPastItIsNot()
     {
         using var wide = Page();
         wide.Add(Block(width: 300));
