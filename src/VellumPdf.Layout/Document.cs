@@ -1306,6 +1306,39 @@ public sealed class Document : IDisposable
     }
 
     /// <summary>
+    /// Adds a block that is placed against the page or the content area instead of in the flow.
+    /// Returns this document for chaining.
+    /// </summary>
+    /// <remarks>
+    /// <b>A null block is refused.</b> It throws <see cref="ArgumentNullException"/> from this
+    /// call. What the block holds is read by the save, so an element added to it later is drawn.
+    /// The block takes no space in the flow. It is drawn on the page the flow has reached at this
+    /// point, over the content already on that page; see <see cref="AnchoredBlock"/> for the page
+    /// rule (a page that holds only blocks is not blank), what draws over it, the box and the
+    /// tagging. The block is listed in <see cref="Diagnostics"/> as
+    /// <see cref="LayoutElementKind.AnchoredBlock"/>, and so is what its elements report.
+    /// <para>Which refusals leave the document saveable once the block is changed, and which do
+    /// not, is stated once, in the remarks of <see cref="AnchoredBlock"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="block"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, for the block, in the cases the remarks of <see cref="AnchoredBlock"/> list, before or
+    /// after the layout has started. For each element the block holds, the save raises the
+    /// exceptions <see cref="Add(Paragraph)"/>, <see cref="Add(LineSeparator)"/> and
+    /// <see cref="Add(LayoutImage)"/> document, whatever their type, with the diagnostics listed
+    /// under <see cref="LayoutElementKind.AnchoredBlock"/>.
+    /// </exception>
+    public Document Add(AnchoredBlock block)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        _content.Add(new AnchoredBlockRenderer(block));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a table of contents, built at the save from the headings of this document. Returns this
     /// document for chaining.
     /// </summary>

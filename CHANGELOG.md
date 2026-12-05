@@ -42,6 +42,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
     refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.
+- **`AnchoredBlock` places paragraphs, line separators and images against the page or the content
+  area instead of in the flow (#313).** `Document.Add(AnchoredBlock)` takes a block with a width, a
+  frame (`RelativeTo`: `AnchorFrame.Page` or `AnchorFrame.ContentArea`), one of nine `AnchorPosition`
+  values, and an `OffsetX` and `OffsetY` that move it inward from the edge it is aligned to. The
+  block takes no space in the flow, so a title page or a colophon no longer needs a top margin to
+  reach its place. Whether the box lies on the page is stated once, in the remarks of
+  `AnchoredBlock`.
+  - **The block is on the page the flow has reached when it is added.** The gap the element before
+    it asked for is spent first, so a gap that does not fit moves the block to the next page with
+    the element after it, and a keep run that has moved takes the block with it. A paragraph that
+    asks `KeepWithNext` stays with the next element that is not a block. The block counts as placed
+    on its page, so a page that holds only blocks is not blank: a `PageBreak`, or a break before the
+    next element, starts a second page after the block, where the same document without it has one.
+    The block is drawn on top of what the page holds; flow content added after it, and the running
+    header and footer, are drawn over it. Overlap with flow text is allowed, and covered text
+    remains real content.
+  - **Real content is the default.** It sits in reading order where the block was added, whatever
+    its position on the page. A paragraph or an image is tagged as in the flow, a line separator is
+    an artifact as it is in the flow, a block with more than one element is one `Div`, which is in
+    the structure tree when at least one of its elements is tagged, and no `Placement` attribute is
+    written (ISO 32000-2, 14.8.5.4.2 states a `Block` default for a block-level element such as a
+    paragraph, and none for a `Div`). `IsArtifact`
+    draws the block as one generic artifact instead, with no marked-content
+    id and no structure element inside it.
+  - **The save refuses** (`InvalidOperationException` naming the block) a box with any part
+    outside the page, an empty block, an element that does not fit in the room the page has left
+    under the elements above it in the block, a tab stop beyond the paragraph's width, and an
+    artifact block that holds a link, an anchor or a page reference, in an untagged document as well
+    as a tagged one. Which of these leave the document saveable once the block is changed and which
+    do not is listed once, in the remarks of `AnchoredBlock`.
+  - **New members refuse bad values where they are set:** a width that is not finite or not above
+    zero, an offset that is not finite or is negative, a value the two enumerations do not name,
+    and an element that sets a page break, a keep request or a line count (`ArgumentException`).
+  - **Not covered:** the bleed box, repetition on every page, drawing behind the flow and floats.
+    `LayoutElementKind.AnchoredBlock` (15) names the block in `Document.Diagnostics`.
 - **`TableOfContents` and `IndexElement` generate a table of contents and an index (#294).**
   `Document.Add(new TableOfContents { Depth = 2 })` lists the document's `Heading` elements, one
   line each: the title, a dot leader and the label of the heading's page, both title and label
@@ -1040,6 +1075,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The JPEG 2000 rule counts colour channels, as ISO 19005-2 6.2.8.3 does (#792).** `Jpeg2000Rule`
+  reported 6.2.8.3-1 for a JP2 file with a component count other than 1, 3 or 4 and 6.2.8.3-5 for
+  any two components of different depths, which is what veraPDF does. The clause limits the colour
+  channels. The rule now numbers the channels as ISO/IEC 15444-2 M.5.1.2 does (through the component
+  mapping box when the file has a palette, a palette channel having its column's depth) and takes
+  the colour channels from the channel definition (`cdef`) box: a channel is colour when any
+  description of it has type 0, and every channel is colour when the file has no such box. In a
+  JPX file the first compositing layer header and the codestream header can replace boxes of the
+  `jp2h`; the class remarks of `Jpeg2000Rule` say which boxes, and when.
+  One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones whose contents
+  decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`,
+  `cdef`, `opct` and `creg`. Each row gives a requirement of the clause it cites, or says it is a
+  definition or a reading, where it applies, and what failing it does, and each row has a test.
+  The class remarks also list what the rule does not follow.
+  Tests 2 to 4 read the `colr` boxes of the `jp2h` whose contents hold METH, PREC, APPROX and at
+  least one byte of METHDAT (15444-2 M.11.7.2: its length may not be 0), so a `colr` box whose
+  contents are 3 bytes or fewer is no longer counted. Tests 2, 3 and 4 already ran whether or not
+  the image dictionary has `/ColorSpace`; the parity tests now pin that for two APPROX 0 boxes, METH
+  4 and CIEJab against veraPDF, which skips them when it does.
+  **This changes what preflight reports, not what any save writes. Findings disappear and also
+  appear.** Over 359 generated variants, each run with and without `/ColorSpace` and through the
+  image loader, 171 variants differ from main in at least one run. In the direct runs 125 lose a
+  finding, 42 gain one and one goes from 6.2.8.3-1 to 6.2.8.3-5; three differ in the loader run
+  only. The loader re-emits the signature, File Type, `jp2h` and first codestream box and drops the
+  other top-level boxes, so a compositing layer header and a codestream header are not in the file
+  it writes, and its run reads the `jp2h` alone. Among the variants that gain a finding are files
+  with two colour channels and an opacity channel, an opacity channel alone, a palette of two or
+  five columns, palette columns of 16, 16 and 8 bits, a 39-bit column, an Opacity box of type 0 on
+  one channel, an opacity channel described for two colours, and a codestream header that carries
+  its own palette, `ihdr` or `bpcc`. Among those that lose one are grey plus opacity, grey 8-bit
+  plus opacity of another depth, RGB plus a 16-bit opacity channel, palette files whose channels
+  main counted as components, and files with a `cdef` that repeats a type and association pair,
+  has a reserved type, leaves a channel undescribed or declares a count its bytes do not hold, an
+  `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
+  type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
+  D7) say so.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
