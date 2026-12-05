@@ -842,8 +842,9 @@ public sealed partial class PdfPreflightTests
     {
         // The jpch ihdr says 39 bits (BPC 0x26), a depth test 5 reports. With one valid creg the
         // jpch is read and the finding appears. With two creg boxes (G1), a creg of 11 bytes (G2)
-        // or a creg naming two codestreams, the channels are not numbered and no jpch is read, so
-        // the range half of test 5 tests the jp2h depths (8 bits) alone.
+        // or a creg of two entries (naming two codestreams, or one twice), the channels are not
+        // numbered and no jpch is read, so the range half of test 5 tests the jp2h depths (8 bits)
+        // alone.
         var jpch = Jp2Box("jpch", Jp2Ihdr(3, 0x26));
         byte[] Build(params byte[][] layerBoxes) =>
             Jp2Of(3, [Jp2Ihdr(3, 7), Jp2Srgb()], [Jp2Layer(layerBoxes), jpch]);
@@ -851,6 +852,7 @@ public sealed partial class PdfPreflightTests
         AssertRead(Build(Creg(0), Creg(0)));
         AssertRead(Build(Jp2Box("creg", [.. Creg(0).Skip(8), 0])));
         AssertRead(Build(Creg(0, 1)));
+        AssertRead(Build(Creg(0, 0)));
     }
 
     [Fact]
@@ -867,6 +869,23 @@ public sealed partial class PdfPreflightTests
     public void Jpeg2000_ALayerOfSeveralCodestreams_IsNotNumbered()
     {
         AssertRead(Jp2Top(2, Jp2Layer(Creg(0, 1))));
+    }
+
+    [Fact]
+    public void Jpeg2000_ABoxInAHeaderThatDoesNotHoldItsType_IsNotRead()
+    {
+        // The rule takes opct from a jplh only (M.11.7.6), and cdef from a jp2h or a jplh and not
+        // from a jpch (Figure M.13). Read, an opacity box or a cdef that makes channel 1 opacity
+        // would leave one colour channel and no finding. Neither is read, so both channels count.
+        var opacity = Jp2Opct(0);
+        var channel1IsOpacity = Jp2Cdefs((0, 0, 1), (1, 1, 0));
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), opacity]), Jp2Rule1);
+        AssertRead(Jp2Of(2, [Jp2Ihdr(2, 7), Jp2Srgb(), opacity], [Jp2Layer()]), Jp2Rule1);
+        AssertRead(Jp2Top(2, Jp2Box("jpch", channel1IsOpacity)), Jp2Rule1);
+
+        // Controls: the same boxes in the header that holds them are read.
+        AssertRead(Jp2Top(2, Jp2Layer(opacity)));
+        AssertRead(Jp2Top(2, Jp2Layer(channel1IsOpacity)));
     }
 
     [Fact]

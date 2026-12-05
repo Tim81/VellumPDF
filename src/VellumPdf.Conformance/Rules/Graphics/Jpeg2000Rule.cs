@@ -220,18 +220,23 @@ namespace VellumPdf.Conformance.Rules.Graphics;
 /// <list type="bullet">
 /// <item><description>The rule reads the first compositing layer header
 /// (M.9.2.2).</description></item>
-/// <item><description>The rule reads the <c>jp2h</c>. It reads the codestream header (<c>jpch</c>) of the layer's codestream, and takes
-/// a <c>cdef</c> or <c>opct</c> from the layer header, only when the layer header has no
-/// <c>creg</c> or its one <c>creg</c> passes G1 and G2 and names exactly one codestream: the
-/// layer is then made of one codestream (M.11.7.7), the <c>jpch</c> is numbered as M.11.6
-/// numbers them, and it overrides the <c>jp2h</c> boxes <c>ihdr</c>, <c>pclr</c> and
-/// <c>cmap</c> one by one (M.5.2.1). The layer header's <c>cdef</c> or <c>opct</c> overrides the
-/// <c>jp2h</c> definition (M.11.7). A <c>bpcc</c> goes with the <c>ihdr</c> it explains
-/// (M.11.5.1), so a <c>jpch</c> <c>bpcc</c> is read only beside a <c>jpch</c> <c>ihdr</c>.
-/// Within a header the rule reads, the first box of each of the seven types is the one used,
-/// unless a row counts that type in that header. Rows B2, P1, C1 and D1 count in a <c>jp2h</c>
-/// only, because no sentence read of M.11.5.2, M.11.6, M.11.7 or M.11.7.5 gives that count
-/// outside it.</description></item>
+/// <item><description>The rule reads the <c>jp2h</c>. It reads the codestream header
+/// (<c>jpch</c>) of the layer's codestream, and takes a <c>cdef</c> or <c>opct</c> from the layer
+/// header, only when the layer header has no <c>creg</c> or its one <c>creg</c> passes G1 and G2
+/// and has exactly one entry: the layer is then made of one codestream (M.11.7.7), the
+/// <c>jpch</c> is numbered as M.11.6 numbers them, and it overrides the <c>jp2h</c> boxes
+/// <c>ihdr</c>, <c>pclr</c> and <c>cmap</c> one by one (M.5.2.1). The layer header's <c>cdef</c>
+/// or <c>opct</c> overrides the <c>jp2h</c> definition (M.11.7). A <c>bpcc</c> goes with the
+/// <c>ihdr</c> it explains (M.11.5.1), so a <c>jpch</c> <c>bpcc</c> is read only beside a
+/// <c>jpch</c> <c>ihdr</c>.</description></item>
+/// <item><description>The rule takes a box type only from the headers that hold it: <c>ihdr</c>,
+/// <c>bpcc</c>, <c>pclr</c>, <c>cmap</c> and <c>cdef</c> from the <c>jp2h</c>; <c>ihdr</c>,
+/// <c>bpcc</c>, <c>pclr</c> and <c>cmap</c> from a <c>jpch</c> (Figure M.13); <c>cdef</c>,
+/// <c>opct</c> and <c>creg</c> from a <c>jplh</c> (Figure M.14, M.11.7.6, M.11.7.7). A box of
+/// another type in a header is not read. Of a type it takes from a header, the rule uses the first
+/// box, unless a row counts that type there. Rows B2, P1, C1 and D1 count in a <c>jp2h</c> only,
+/// because no sentence read of M.11.5.2, M.11.6, M.11.7 or M.11.7.5 gives that count outside
+/// it.</description></item>
 /// <item><description>M.11.7.5 frees the colour and type of channels in a JPX file that a JP2
 /// reader cannot read and in a codestream such a reader will not read; the rule follows neither
 /// half, since it does not read the File Type box and does not decide which codestream a JP2
@@ -593,8 +598,8 @@ internal sealed class Jpeg2000Rule : IConformanceRule
         var layer = jplhSlot.Count == 0 ? null : ReadHeader(data, jplhSlot.Start, jplhSlot.End);
 
         // The codestream the layer takes its channels from. Without a creg box the layer is one
-        // codestream, the first (M.11.7.7, M.9.2.2); a creg box naming exactly one codestream names
-        // that one. Anything else (rows G1 and G2 failing, or several codestreams) leaves the
+        // codestream, the first (M.11.7.7, M.9.2.2); a creg box of exactly one entry names that
+        // codestream. Anything else (rows G1 and G2 failing, or several codestreams) leaves the
         // channels unnumbered.
         var numberable = true;
         var codestream = 0;

@@ -977,10 +977,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   channels. The rule now numbers the channels as ISO/IEC 15444-2 M.5.1.2 does (through the component
   mapping box when the file has a palette, a palette channel having its column's depth) and takes
   the colour channels from the channel definition (`cdef`) box: a channel is colour when any
-  description of it has type 0, and every channel is colour when the file has no such box. A JPX
-  file's first compositing layer header replaces that box with its own `cdef` or an Opacity box, and
-  the codestream header (`jpch`) of the layer's codestream overrides `ihdr`, `pclr` and `cmap` one
-  by one, a `bpcc` going with its `ihdr`.
+  description of it has type 0, and every channel is colour when the file has no such box. In a
+  JPX file the first compositing layer header and the codestream header can replace boxes of the
+  `jp2h`; the class remarks of `Jpeg2000Rule` say which boxes, and when.
   One table in the class remarks of `Jpeg2000Rule` covers seven boxes, the ones whose contents
   decide which channels the rule counts and how deep they are: `ihdr`, `bpcc`, `pclr`, `cmap`,
   `cdef`, `opct` and `creg`. Each row gives a requirement of the clause it cites, or says it is a
