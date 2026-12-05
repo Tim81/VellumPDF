@@ -553,7 +553,7 @@ public sealed class AnchoredBlockTests
         Assert.Equal(["ZZ"], Shown(Assert.Single(PageContents(Save(doc)))));
     }
 
-    /// <summary>An element taller than the page is refused after the layout, naming the block.</summary>
+    /// <summary>An element that does not fit the page is refused after the layout, naming the block.</summary>
     [Fact]
     public void AnElementTallerThanThePageIsRefused()
     {
@@ -563,7 +563,7 @@ public sealed class AnchoredBlockTests
         var message = Message(() => Save(doc));
 
         Assert.Contains("anchored block at element 0", message, StringComparison.Ordinal);
-        Assert.Contains("taller than the page", message, StringComparison.Ordinal);
+        Assert.Contains("does not fit in the room the page has left", message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -672,8 +672,8 @@ public sealed class AnchoredBlockTests
     }
 
     /// <summary>
-    /// Real content, in reading order at the insertion point: one element is its own tag, several are
-    /// one Div, and the content stream shows the block between the paragraphs around it, not at the
+    /// Real content, in reading order at the insertion point: a single paragraph is tagged as in the
+    /// flow, several elements are one Div, and the content stream shows the block between the paragraphs around it, not at the
     /// top or the bottom of the page where it is drawn. No Placement attribute is written.
     /// </summary>
     [Fact]

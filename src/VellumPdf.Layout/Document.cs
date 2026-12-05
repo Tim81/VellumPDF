@@ -1311,30 +1311,23 @@ public sealed class Document : IDisposable
     /// </summary>
     /// <remarks>
     /// <b>A null block is refused.</b> It throws <see cref="ArgumentNullException"/> from this
-    /// call. What the block holds is read by the save, so an element added to it later is drawn. The
-    /// block takes no space: the elements before and after it keep the positions they have without
-    /// it. It is drawn on the page the flow has reached at this point, over the content already on
-    /// that page; see <see cref="AnchoredBlock"/> for the page rule, what draws over it, the box and
-    /// the tagging. The block is listed in <see cref="Diagnostics"/> as
+    /// call. What the block holds is read by the save, so an element added to it later is drawn.
+    /// The block takes no space in the flow. It is drawn on the page the flow has reached at this
+    /// point, over the content already on that page; see <see cref="AnchoredBlock"/> for the page
+    /// rule (a page that holds only blocks is not blank), what draws over it, the box and the
+    /// tagging. The block is listed in <see cref="Diagnostics"/> as
     /// <see cref="LayoutElementKind.AnchoredBlock"/>, and so is what its elements report.
-    /// <para>The save refuses a block before any layout, so the document stays saveable once the
-    /// block is changed, when it holds no element, when its width and offsets put its left or right
-    /// edge outside the page, or its top edge below the page for a top position (or its bottom edge
-    /// above the page for a bottom one), and when an artifact block holds a link, an anchor or a
-    /// page reference. A block against the content area of a document with
-    /// <see cref="MirrorMargins"/> on is not checked for its horizontal extent here, because the
-    /// content area differs from page to page.</para>
+    /// <para>Which refusals leave the document saveable once the block is changed, and which do
+    /// not, is stated once, in the remarks of <see cref="AnchoredBlock"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="block"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// call, for the block: before any layout, in the cases above and when a tab stop of a paragraph
-    /// lies beyond the block's width; after the layout has started, when an element is taller than
-    /// the page, when any part of the block's box lies outside the page of the page it landed on,
-    /// and the document cannot then be saved again. For each element the block holds, the save
-    /// raises the exceptions <see cref="Add(Paragraph)"/>, <see cref="Add(LineSeparator)"/> and
+    /// call, for the block, in the cases the remarks of <see cref="AnchoredBlock"/> list, before or
+    /// after the layout has started. For each element the block holds, the save raises the
+    /// exceptions <see cref="Add(Paragraph)"/>, <see cref="Add(LineSeparator)"/> and
     /// <see cref="Add(LayoutImage)"/> document, whatever their type, with the diagnostics listed
     /// under <see cref="LayoutElementKind.AnchoredBlock"/>.
     /// </exception>

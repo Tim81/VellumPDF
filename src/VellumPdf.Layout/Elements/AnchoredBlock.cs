@@ -8,53 +8,61 @@ namespace VellumPdf.Layout.Elements;
 
 /// <summary>
 /// A block of content placed against the page or the content area instead of in the flow: a title
-/// page, a colophon, a stamp. It takes no space in the flow, so the elements around it keep the
-/// positions they would have without it.
+/// page, a colophon, a stamp. It takes no space in the flow.
 /// </summary>
 /// <remarks>
-/// <b>Where it is drawn.</b> The block is placed on the page the flow has reached when
-/// <see cref="Document.Add(AnchoredBlock)"/> put it in the element order: the page the cursor stands
-/// on after the space the previous element asked for, after a page break, and after a
+/// <b>Where it is drawn:</b> the block is placed on the page the flow has reached when
+/// <see cref="Document.Add(AnchoredBlock)"/> put it in the element order: the page the cursor
+/// stands on after the space the previous element asked for, after a page break, and after a
 /// <see cref="Paragraph.KeepWithNext"/> run has moved. That space is spent first, so when the gap
 /// after the previous element does not fit in what is left of its page, the block is on the next
-/// page, with the element that follows. A page that holds only the block is not blank, so a
-/// <see cref="PageBreak"/> after it starts a new page. A block is transparent to a keep request: a
-/// paragraph that asks <see cref="Paragraph.KeepWithNext"/> stays with the next element that is not a
-/// block.
-/// <para><b>What it covers.</b> The block is drawn when it is reached, on top of the flow content
+/// page, with the element that follows. The block counts as placed on its page, so a page that
+/// holds only blocks is not blank: a <see cref="PageBreak"/>, or a break before the next element,
+/// starts a new page after it, where without the block there would be no second page. A block is
+/// transparent to a keep request: a paragraph that asks <see cref="Paragraph.KeepWithNext"/> stays
+/// with the next element that is not a block.
+/// <para><b>What it covers:</b> the block is drawn when it is reached, on top of the flow content
 /// already on that page. Flow content added after it, and the running header and footer, are
-/// drawn later and over it. Overlap with flow text is allowed and nothing reports it; text the
-/// block covers remains real content in the file. Keep the box clear of the flow, or place it where
-/// the flow is not.</para>
-/// <para><b>The box.</b> Each element is laid out in <see cref="Width"/>, one under the next, with
+/// drawn later and over it. Overlap with flow text is allowed and the layout does not report it;
+/// text the block covers remains real content in the file. Keep the box clear of the flow, or
+/// place it where the flow is not.</para>
+/// <para><b>The box:</b> each element is laid out in <see cref="Width"/>, one under the next, with
 /// the <see cref="Paragraph.SpaceAfter"/> (or the matching property) of an element between it and
-/// the one after; the last element's gap is not part of the box. The box is as tall as the elements
-/// are, margins included. <see cref="Position"/> aligns it to an edge or corner of
-/// <see cref="RelativeTo"/>, and <see cref="OffsetX"/> and <see cref="OffsetY"/> move it inward from
-/// the edge it is aligned to. The box is the layout box, not the ink: margins count.</para>
-/// <para><b>What the save refuses.</b> The save throws <see cref="InvalidOperationException"/>
-/// naming the block when any part of its box lies outside the page, when it holds no element, when
-/// an <see cref="IsArtifact"/> block holds a link, an anchor or a page reference, and when an
-/// element in it is taller than the page. The horizontal extent, and the top edge of a block
-/// aligned to the top, are checked before any layout, so the document stays saveable once the
-/// block is changed; the page frame is checked this way, and the content area when
-/// <see cref="Document.MirrorMargins"/> is off. The rest, which needs the height of the laid-out
-/// block or the page it landed on, is raised after the layout has started, and the document cannot
-/// then be saved again. Positions for which the box lies inside the page on one page and outside it
-/// on another (a content area with mirrored margins) are refused on the page where they fail.</para>
-/// <para><b>What it may hold.</b> A paragraph, a line separator and an image, through the
+/// the one after; the last element's gap is not part of the box. The box is as tall as the
+/// elements are, margins included. <see cref="Position"/> aligns it to an edge or corner of
+/// <see cref="RelativeTo"/>, and <see cref="OffsetX"/> and <see cref="OffsetY"/> move it inward
+/// from the edge it is aligned to. The box is the layout box, not the ink: margins count.</para>
+/// <para><b>What the save refuses:</b> the save throws <see cref="InvalidOperationException"/>
+/// naming the block. The refusals fall in two groups, and this is the only place that lists them.
+/// <i>Before any layout</i>, so the document can be saved once the block is changed:
+/// a block that holds no element; an <see cref="IsArtifact"/> block that holds a link, an anchor
+/// or a page reference; a tab stop beyond <see cref="Width"/> less the paragraph's own margins;
+/// a left or right edge outside the page; for a top position, a top edge below the page; and, for
+/// a bottom position, a bottom edge above it. The three edge checks read the page for
+/// <see cref="AnchorFrame.Page"/> and the content area of the first page for
+/// <see cref="AnchorFrame.ContentArea"/>; a content-area block in a document with
+/// <see cref="Document.MirrorMargins"/> on skips them and is checked after the layout, on the
+/// page it landed on. <i>After the layout has started</i>, so the document cannot then be saved
+/// again and the caller creates a new <see cref="Document"/>: a box with a part outside the page
+/// (its height is known only then), and an element that does not fit in the room the page has
+/// left under the elements above it in the block, gaps included. A block does not split, so the
+/// elements of a block have to fit the page height together. A box that ends exactly on a page
+/// edge is inside it, and one a rounding step past is outside.</para>
+/// <para><b>What it may hold:</b> a paragraph, a line separator and an image, through the
 /// <c>Add</c> overloads; no other element has one, so a heading, a list, a table or another block
 /// cannot be added. A heading inside a block would escape the outline, <c>{chapter}</c> and any
 /// numbering, which read the headings of the flow. A paragraph in a block sets no page break, keep
 /// request or line count (<see cref="Add(Paragraph)"/> refuses it); an image sets no page break or
 /// keep request.</para>
-/// <para><b>Tagging.</b> By default the content is real content, in reading order at the position
-/// where the block was added, whatever its position on the page: a tagged document gets the tags of
-/// the elements in the block, and several elements are grouped in one <c>Div</c> structure element.
-/// No <c>Placement</c> attribute is written, because the Tagged PDF values describe a float that
-/// the text runs around, which this is not. With <see cref="IsArtifact"/> the block is drawn as one
-/// generic artifact, with no structure element and no marked-content id, and nothing in it is
-/// tagged.</para>
+/// <para><b>Tagging:</b> by default the content is real content, in reading order at the position
+/// where the block was added, whatever its position on the page. A tagged document gets the tags
+/// the same elements get in the flow, and several elements are grouped in one <c>Div</c> structure
+/// element. No <c>Placement</c> attribute is written. Of its values,
+/// <c>Block</c> and <c>Inline</c> describe stacking and packing in the flow, <c>Before</c> has
+/// other content stacked after the element, and <c>Start</c> and <c>End</c> have other content
+/// laid out as a runaround (ISO 32000-2, 14.8.5.4.2); the flow does not move for this block.
+/// With <see cref="IsArtifact"/> the block is drawn as one generic artifact, with no structure
+/// element and no marked-content id, and nothing in it is tagged.</para>
 /// </remarks>
 public sealed class AnchoredBlock
 {
@@ -78,14 +86,16 @@ public sealed class AnchoredBlock
     {
         if (!double.IsFinite(width) || !(width > 0))
             throw new ArgumentOutOfRangeException(
-                nameof(width), width, "The width of an anchored block must be finite and above zero.");
+                nameof(width), width,
+                "The width of an anchored block must be finite and above zero.");
         Width = width;
     }
 
-    /// <summary>The width, in points, in which the elements are laid out. Fixed at creation.</summary>
+    /// <summary>The width, in points, in which the elements are laid out. Fixed at
+    /// creation.</summary>
     /// <remarks>
     /// A width wider than the frame it is anchored to is accepted here; the save refuses a block
-    /// whose box then lies outside the page.
+    /// whose box then lies outside the page (see the class remarks for when).
     /// </remarks>
     public double Width { get; }
 
@@ -93,9 +103,11 @@ public sealed class AnchoredBlock
     /// <see cref="AnchorFrame.Page"/>.</summary>
     /// <remarks>
     /// <b>A value that <see cref="AnchorFrame"/> does not name is refused.</b> This <c>init</c>
-    /// accessor throws <see cref="ArgumentOutOfRangeException"/>. The content area is the one of the
-    /// page the block lands on, so on a page with mirrored margins it starts at that page's outside
-    /// margin.
+    /// accessor throws <see cref="ArgumentOutOfRangeException"/>. The content area is the one of
+    /// the page the block lands on. With <see cref="Document.MirrorMargins"/> on it starts at
+    /// <see cref="EdgeInsets.Left"/>, the inside margin, on a right-hand page and at
+    /// <see cref="EdgeInsets.Right"/>, the outside margin, on a left-hand page; the first page is
+    /// right-hand.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this <c>init</c> accessor for a value the enumeration does not name.
@@ -105,7 +117,8 @@ public sealed class AnchoredBlock
         get => _relativeTo;
         init => _relativeTo = Enum.IsDefined(value)
             ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The frame is not a named AnchorFrame.");
+            : throw new ArgumentOutOfRangeException(
+                nameof(value), value, "The frame is not a named AnchorFrame.");
     }
 
     /// <summary>Which edge or corner of <see cref="RelativeTo"/> the block is aligned to. The
@@ -123,7 +136,8 @@ public sealed class AnchoredBlock
         get => _position;
         init => _position = Enum.IsDefined(value)
             ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The position is not a named AnchorPosition.");
+            : throw new ArgumentOutOfRangeException(
+                nameof(value), value, "The position is not a named AnchorPosition.");
     }
 
     /// <summary>The distance, in points, from the left edge of the frame (for a left position) or
@@ -132,8 +146,8 @@ public sealed class AnchoredBlock
     /// <remarks>
     /// <b>A value that is not finite or is below zero is refused.</b> This <c>init</c> accessor
     /// throws <see cref="ArgumentOutOfRangeException"/>, because the offset moves the block inward
-    /// from its edge and the page has nothing outside. Negative zero is accepted. <b>It has no effect
-    /// on a centred axis</b>: <see cref="AnchorPosition.TopCenter"/>,
+    /// from its edge and the page has nothing outside. Negative zero is accepted. <b>It has no
+    /// effect on a centred axis</b>: <see cref="AnchorPosition.TopCenter"/>,
     /// <see cref="AnchorPosition.Center"/> and <see cref="AnchorPosition.BottomCenter"/> ignore it.
     /// A value that puts the block outside the page is accepted here and refused by the save.
     /// </remarks>
@@ -147,14 +161,14 @@ public sealed class AnchoredBlock
     }
 
     /// <summary>The distance, in points, from the top edge of the frame (for a top position) or
-    /// from its bottom edge (for a bottom position) to the nearest edge of the block. The default is
-    /// 0.</summary>
+    /// from its bottom edge (for a bottom position) to the nearest edge of the block. The default
+    /// is 0.</summary>
     /// <remarks>
     /// <b>A value that is not finite or is below zero is refused.</b> This <c>init</c> accessor
     /// throws <see cref="ArgumentOutOfRangeException"/>. Negative zero is accepted. <b>It has no
     /// effect on a centred axis</b>: <see cref="AnchorPosition.MiddleLeft"/>,
-    /// <see cref="AnchorPosition.Center"/> and <see cref="AnchorPosition.MiddleRight"/> ignore it. A
-    /// value that puts the block outside the page is accepted here and refused by the save.
+    /// <see cref="AnchorPosition.Center"/> and <see cref="AnchorPosition.MiddleRight"/> ignore it.
+    /// A value that puts the block outside the page is accepted here and refused by the save.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this <c>init</c> accessor when the value is <c>NaN</c>, infinite or below zero.
@@ -171,14 +185,17 @@ public sealed class AnchoredBlock
     /// <b>An artifact block that holds a link, an anchor or a page reference is refused.</b> The
     /// save throws <see cref="InvalidOperationException"/> naming the block, before any layout, in
     /// every document and not only a tagged one, so turning tagging on does not make a saved
-    /// document invalid. A link annotation over an artifact would be an untagged link over
-    /// content that is not content, which ISO 14289-1, 7.18.1 and 7.18.5 do not allow, and an anchor
-    /// or a page reference would name or point at a place no structure element holds. The test reads
-    /// <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on a
-    /// <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a page
-    /// reference run. In a document that is not tagged the flag writes no marked content.
-    /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use it
-    /// for text a reader needs: an artifact is outside the structure tree a screen reader reads, so the text is lost to them.</para>
+    /// document invalid. A link annotation over an artifact would be an untagged link over content
+    /// the structure tree does not hold, which ISO 14289-1, 7.18.1 and 7.18.5 do not allow, and an
+    /// anchor or a page reference would name or point at a place no structure element holds. The
+    /// test reads <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on
+    /// a <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a
+    /// page reference run. In a document that is not tagged the flag writes no marked content.
+    /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use
+    /// it for text a reader needs: real content has to be tagged and an artifact is not in the
+    /// structure tree (ISO 14289-1, 7.1), and a processor may skip content it does not consider
+    /// relevant (ISO 32000-2, 14.8.2.2.1), although a conforming PDF/UA reader makes artifacts
+    /// available to assistive technology (ISO 14289-1, 8.1).</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this accessor, before any layout, for a block that holds a
@@ -193,8 +210,8 @@ public sealed class AnchoredBlock
     /// <b>A null paragraph is refused here, and so is a paragraph that sets a page break, a keep
     /// request or a line count.</b> The block has no page to break, and a paragraph taller than
     /// the page is refused by the save. What else the paragraph holds is checked by the save as it
-    /// is at the top level, and so is a tab stop beyond <see cref="Width"/>. The paragraph's margins
-    /// are kept: they are part of the box. The same instance added twice is drawn twice.
+    /// is at the top level, and so is a tab stop beyond <see cref="Width"/>. The paragraph's
+    /// margins are kept: they are part of the box. The same instance added twice is drawn twice.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="paragraph"/> is <see langword="null"/>.
@@ -206,8 +223,8 @@ public sealed class AnchoredBlock
     /// other than 1; the message names the property.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this call, for the block, in the cases
-    /// <see cref="Document.Add(AnchoredBlock)"/> lists, and for the paragraph, with the exceptions
+    /// Raised from the save, not from this call, for the block, in the cases the class remarks
+    /// list, and for the paragraph, with the exceptions
     /// <see cref="Document.Add(Paragraph)"/> documents for a paragraph, whatever their type.
     /// </exception>
     public AnchoredBlock Add(Paragraph paragraph)
@@ -221,8 +238,9 @@ public sealed class AnchoredBlock
             : null;
         if (property is not null)
             throw new ArgumentException(
-                $"A paragraph inside an anchored block cannot set {property}. The block is outside the flow, " +
-                "so a page break, a keep request or a line count has no place in it.",
+                $"A paragraph inside an anchored block cannot set {property}. The block is " +
+                $"outside " +
+                "the flow, so a page break, a keep request or a line count has no place in it.",
                 nameof(paragraph));
         _content.Add(paragraph);
         return this;
@@ -237,8 +255,8 @@ public sealed class AnchoredBlock
     /// <paramref name="separator"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this call, for the block, in the cases
-    /// <see cref="Document.Add(AnchoredBlock)"/> lists, and for the separator, with the exceptions
+    /// Raised from the save, not from this call, for the block, in the cases the class remarks
+    /// list, and for the separator, with the exceptions
     /// <see cref="Document.Add(LineSeparator)"/> documents.
     /// </exception>
     public AnchoredBlock Add(LineSeparator separator)
@@ -253,7 +271,13 @@ public sealed class AnchoredBlock
     /// <b>A null image is refused here, and so is an image that sets a page break or a keep
     /// request.</b> What else the image holds is checked by the save, as it is at the top level. An
     /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled to fit the page's height less
-    /// what the elements above it in the block use.
+    /// what the elements above it in the block use, whatever the block's offset.
+    /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image to a block whose top is
+    /// below the top of the page.</b> The image is as tall as the page leaves under the elements
+    /// above it, so a block with an <see cref="OffsetY"/> above zero, or one anchored to the
+    /// content area of a page with a top margin, has its bottom edge past the page, and the save
+    /// refuses it after the layout has started. Give the image a size instead, or anchor it to
+    /// the top of the page with no offset.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="image"/> is <see langword="null"/>.
@@ -263,8 +287,8 @@ public sealed class AnchoredBlock
     /// <see cref="LayoutImage.KeepWithNext"/>; the message names the property.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this call, for the block, in the cases
-    /// <see cref="Document.Add(AnchoredBlock)"/> lists, and for the image, with the exceptions
+    /// Raised from the save, not from this call, for the block, in the cases the class remarks
+    /// list, and for the image, with the exceptions
     /// <see cref="Document.Add(LayoutImage)"/> documents.
     /// </exception>
     public AnchoredBlock Add(LayoutImage image)
@@ -275,8 +299,8 @@ public sealed class AnchoredBlock
             : null;
         if (property is not null)
             throw new ArgumentException(
-                $"An image inside an anchored block cannot set {property}. The block is outside the flow, " +
-                "so a page break or a keep request has no place in it.",
+                $"An image inside an anchored block cannot set {property}. The block is outside " +
+                "the flow, so a page break or a keep request has no place in it.",
                 nameof(image));
         _content.Add(image);
         return this;
@@ -286,5 +310,7 @@ public sealed class AnchoredBlock
         double.IsFinite(value) && value >= 0
             ? value
             : throw new ArgumentOutOfRangeException(
-                name, value, string.Create(CultureInfo.InvariantCulture, $"{name} must be finite and not negative."));
+                name, value,
+                string.Create(
+                    CultureInfo.InvariantCulture, $"{name} must be finite and not negative."));
 }

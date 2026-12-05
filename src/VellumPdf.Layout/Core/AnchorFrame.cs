@@ -20,8 +20,10 @@ public enum AnchorFrame
 
     /// <summary>
     /// The content area: the page less the margins and the space the running header and footer
-    /// reserve. With <see cref="VellumPdf.Layout.Document.MirrorMargins"/> on, a left-hand page's content area starts
-    /// at the outside margin, so a block anchored to its left edge sits further left there.
+    /// reserve. With <see cref="VellumPdf.Layout.Document.MirrorMargins"/> on, a right-hand page's
+    /// content area starts at <see cref="EdgeInsets.Left"/> and a left-hand page's at
+    /// <see cref="EdgeInsets.Right"/>, so a block anchored to its left edge starts at the matching
+    /// margin on each.
     /// </summary>
     ContentArea = 1,
 }

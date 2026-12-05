@@ -67,8 +67,10 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
         if (_children.Length == 0)
             throw new InvalidOperationException(
-                $"{Name} holds no element. Add a paragraph, a line separator or an image to it, or remove it " +
-                "from the document. Nothing has been laid out, so the document can be saved once that is done.");
+                $"{Name} holds no element. Add a paragraph, a line separator or an image to it, " +
+                $"or " +
+                "remove it from the document. Nothing has been laid out, so the document can be " +
+                "saved once that is done.");
 
         if (_block.IsArtifact) RefuseNavigation();
 
@@ -76,7 +78,8 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         {
             if (content is not Paragraph { TabStops: { Count: > 0 } } paragraph)
                 continue;
-            LayoutValidation.ValidateTabStops(paragraph, _block.Width - paragraph.Margins.Left - paragraph.Margins.Right);
+            LayoutValidation.ValidateTabStops(
+                paragraph, _block.Width - paragraph.Margins.Left - paragraph.Margins.Right);
             LayoutValidation.ValidateLeaderSizes(paragraph);
         }
 
@@ -88,17 +91,20 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var anchoredBottom = IsBottom(_block.Position);
         var topEdge = frame.Y + _block.OffsetY;
         var bottomEdge = frame.Bottom - _block.OffsetY;
-        if (!(left >= 0 && right <= page.Width)
+        if (!FitsHorizontally(frame, page.Width, left, right)
             || (anchoredTop && !(topEdge <= page.Height))
             || (anchoredBottom && !(bottomEdge >= 0)))
-            throw Outside(page, left, right, anchoredTop ? topEdge : null, anchoredBottom ? bottomEdge : null,
-                "Nothing has been laid out, so the document can be saved once the block is moved or narrowed.");
+            throw Outside(
+                page, left, right, anchoredTop ? topEdge : null, anchoredBottom ? bottomEdge : null,
+                "Nothing has been laid out, so the document can be saved once the block is " +
+                "moved or " +
+                "narrowed.");
     }
 
     private string Name => FormattableString.Invariant($"The anchored block at element {_index}");
 
-    // A link, an anchor or a page reference the block would hold as an artifact. The scan reads what
-    // the plan walk reads, so a block refused here is never one the walk would accept.
+    // A link, an anchor or a page reference the block would hold as an artifact. The scan reads
+    // what the plan walk reads, so a block refused here is never one the walk would accept.
     private void RefuseNavigation()
     {
         for (var i = 0; i < _block.Content.Count; i++)
@@ -114,7 +120,9 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
                         if (run is null) continue;
                         if (run.Anchor is not null) found = "an anchor on a run";
                         else if (run.IsReference) found = "a page reference";
-                        else if (run.Style?.LinkUri is not null || run.Style?.LinkAnchor is not null) found = "a link";
+                        else if (run.Style?.LinkUri is not null
+                            || run.Style?.LinkAnchor is not null)
+                            found = "a link";
                     }
 
                     break;
@@ -125,11 +133,15 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
             if (found is not null)
                 throw new InvalidOperationException(
-                    $"{Name} is an artifact and holds {found} (element {i.ToString(CultureInfo.InvariantCulture)} of the block). " +
-                    "An artifact is outside the structure tree, so a link over it would be untagged " +
-                    "(ISO 14289-1, 7.18.1 and 7.18.5) and an anchor or a page reference would name a place no structure " +
-                    "element holds. Nothing has been laid out, so the document can be saved once the block is " +
-                    "no longer an artifact or the link is removed.");
+                    $"{Name} is an artifact and holds {found} (element " +
+                    $"{i.ToString(CultureInfo.InvariantCulture)} of the block). " +
+                    "An artifact is outside the structure tree, so a link over it would be " +
+                    "untagged " +
+                    "(ISO 14289-1, 7.18.1 and 7.18.5) and an anchor or a page reference would " +
+                    "name a " +
+                    "place no structure element holds. Nothing has been laid out, so the " +
+                    "document can " +
+                    "be saved once the block is no longer an artifact or the link is removed.");
         }
     }
 
@@ -141,10 +153,12 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         {
             children[i] = content[i] switch
             {
-                Paragraph paragraph => new ParagraphRenderer(paragraph) { ElementLanguage = paragraph.Language },
+                Paragraph paragraph =>
+                    new ParagraphRenderer(paragraph) { ElementLanguage = paragraph.Language },
                 LineSeparator separator => new LineSeparatorRenderer(separator),
                 LayoutImage image => new LayoutImageRenderer(image),
-                _ => throw new InvalidOperationException("An anchored block holds an element it cannot draw."),
+                _ => throw new InvalidOperationException(
+                    "An anchored block holds an element it cannot draw."),
             };
         }
 
@@ -155,7 +169,25 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         position is AnchorPosition.TopLeft or AnchorPosition.TopCenter or AnchorPosition.TopRight;
 
     private static bool IsBottom(AnchorPosition position) =>
-        position is AnchorPosition.BottomLeft or AnchorPosition.BottomCenter or AnchorPosition.BottomRight;
+        position is AnchorPosition.BottomLeft or AnchorPosition.BottomCenter
+            or AnchorPosition.BottomRight;
+
+    // Whether the block's left and right edge are on the page. The edge the block is aligned to is
+    // compared with the room the page leaves, so a block that ends exactly on the page's edge is
+    // never refused by the rounding of left + width.
+    private bool FitsHorizontally(LayoutBox frame, double pageWidth, double left, double right)
+    {
+        switch (_block.Position)
+        {
+            case AnchorPosition.TopLeft or AnchorPosition.MiddleLeft or AnchorPosition.BottomLeft:
+                return left >= 0 && left <= pageWidth - _block.Width;
+            case AnchorPosition.TopRight or AnchorPosition.MiddleRight
+                or AnchorPosition.BottomRight:
+                return right <= pageWidth && _block.OffsetX <= frame.Right - _block.Width;
+            default:
+                return left >= 0 && left <= pageWidth - _block.Width;
+        }
+    }
 
     // The left and right edge of the block in the frame. A right position takes the right edge from
     // the frame and the left from it, so a block that ends exactly at the frame's edge has that
@@ -168,7 +200,8 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             case AnchorPosition.TopLeft or AnchorPosition.MiddleLeft or AnchorPosition.BottomLeft:
                 var left = frame.X + _block.OffsetX;
                 return (left, left + width);
-            case AnchorPosition.TopRight or AnchorPosition.MiddleRight or AnchorPosition.BottomRight:
+            case AnchorPosition.TopRight or AnchorPosition.MiddleRight
+                or AnchorPosition.BottomRight:
                 var right = frame.Right - _block.OffsetX;
                 return (right - width, right);
             default:
@@ -177,10 +210,16 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         }
     }
 
+    // A value that rounds to zero is written as 0: "-0" reads as a value off the page.
+    private static string Pt(double value)
+    {
+        var text = value.ToString("0.##", CultureInfo.InvariantCulture);
+        return text == "-0" ? "0" : text;
+    }
+
     private InvalidOperationException Outside(
         LayoutBox page, double left, double right, double? top, double? bottom, string tail)
     {
-        string Pt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
         var vertical = (top, bottom) switch
         {
             ({ } t, { } b) => $"its top edge is at {Pt(t)} and its bottom edge at {Pt(b)}",
@@ -188,18 +227,23 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             (null, { } b) => $"its bottom edge is at {Pt(b)}",
             _ => "its vertical extent is not known yet",
         };
+        var frame = _block.RelativeTo == AnchorFrame.Page ? "page" : "content area";
         return new InvalidOperationException(
-            $"{Name} ({_block.Position} of the {(_block.RelativeTo == AnchorFrame.Page ? "page" : "content area")}, " +
-            $"offsets {Pt(_block.OffsetX)} and {Pt(_block.OffsetY)}, width {Pt(_block.Width)}) lies outside the " +
-            $"{Pt(page.Width)} by {Pt(page.Height)} point page: it spans x {Pt(left)} to {Pt(right)}, and {vertical}. " +
-            "A block must lie wholly on the page, because a reader may discard content outside the page (ISO 32000-2, 14.11.2.1). " + tail);
+            $"{Name} ({_block.Position} of the {frame}, offsets {Pt(_block.OffsetX)} and " +
+            $"{Pt(_block.OffsetY)}, width {Pt(_block.Width)}) lies outside the {Pt(page.Width)} " +
+            $"by " +
+            $"{Pt(page.Height)} point page: it spans x {Pt(left)} to {Pt(right)}, and " +
+            $"{vertical}. " +
+            "A block must lie wholly on the page, because a reader may discard content outside " +
+            "the " +
+            "page (ISO 32000-2, 14.11.2.1). " + tail);
     }
 
     /// <summary>
-    /// Lays the elements out, finds the block's position on the page it is on and answers with a box
-    /// of no height, so that the cursor does not move. Throws
-    /// <see cref="InvalidOperationException"/> when an element is taller than the page or any part of
-    /// the box lies outside the page.
+    /// Lays the elements out, finds the block's position on the page it is on and answers with a
+    /// box of no height, so that the cursor does not move. Throws
+    /// <see cref="InvalidOperationException"/> when an element is taller than the page or any part
+    /// of the box lies outside the page.
     /// </summary>
     public LayoutResult Layout(LayoutContext context)
     {
@@ -209,32 +253,54 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var frame = _block.RelativeTo == AnchorFrame.Page ? _page : _contentArea;
         var (left, right) = Horizontal(frame);
         var position = _block.Position;
+        var fitsHorizontally = FitsHorizontally(frame, _page.Width, left, right);
+
+        // A block that fits can still be a rounding step off the page edge it is meant to touch, so
+        // the position is clamped to the page once the test has passed.
+        if (fitsHorizontally) left = Math.Clamp(left, 0, _page.Width - _block.Width);
 
         // A top position knows where the block starts before it is laid out. The others need its
-        // height, so the elements are laid out once at the top to measure it and again where they go.
+        // height, so the elements are laid out once at the top to measure it and again where they
+        // go.
         double top;
         double height;
+        bool fits;
         if (IsTop(position))
         {
             top = frame.Y + _block.OffsetY;
             height = Stack(context, left, top);
+            fits = top <= _page.Height - height;
         }
         else
         {
             height = Stack(context, left, 0);
-            top = IsBottom(position)
-                ? frame.Bottom - _block.OffsetY - height
-                : frame.Y + (frame.Height - height) / 2;
+            if (IsBottom(position))
+            {
+                top = frame.Bottom - _block.OffsetY - height;
+                fits = _block.OffsetY <= frame.Bottom - height;
+            }
+            else
+            {
+                top = frame.Y + (frame.Height - height) / 2;
+                fits = top >= 0 && top <= _page.Height - height;
+            }
+
+            if (fits) top = Math.Clamp(top, 0, _page.Height - height);
             Stack(context, left, top);
         }
 
+        // Each side is tested against the page with the value the block is placed by: the distance
+        // from an edge is compared with the room left, never a recomputed sum of the position and
+        // the size, which can round to a step past the page edge it was meant to touch.
         var bottom = top + height;
-        if (!(left >= 0 && right <= _page.Width && top >= 0 && bottom <= _page.Height))
-            throw Outside(_page, left, right, top, bottom,
-                "The layout has already run, so this document cannot be saved again; create a new Document " +
-                "and move or narrow the block.");
+        if (!(fitsHorizontally && fits))
+            throw Outside(
+                _page, left, right, top, bottom,
+                "The layout has already run, so this document cannot be saved again; create a " +
+                "new " +
+                "Document and move or narrow the block.");
 
-        _box = new LayoutBox(left, top, right - left, height);
+        _box = new LayoutBox(left, top, _block.Width, height);
         _laidOut = true;
         return LayoutResult.Full(context.Area.WithHeight(0));
     }
@@ -252,14 +318,24 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             var room = _page.Height - used;
             var area = new LayoutBox(left, top + used, _block.Width, room);
             var answer = room > 0
-                ? _children[i].Layout(new LayoutContext(area) { BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces })
+                ? _children[i].Layout(new LayoutContext(area)
+                {
+                    BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
+                })
                 : LayoutResult.Nothing();
             if (answer.Status != LayoutResult.Outcome.Full)
                 throw new InvalidOperationException(
-                    $"{Name} holds an element that is taller than the page (element " +
-                    $"{i.ToString(CultureInfo.InvariantCulture)} of the block). A block does not split, so it " +
-                    "has to fit on the page whole. The layout has already run, so this document cannot be " +
-                    "saved again; create a new Document and shorten the element or the elements above it.");
+                    $"{Name} holds an element that does not fit in the room the page has left " +
+                    $"under the " +
+                    $"elements above it (element {i.ToString(CultureInfo.InvariantCulture)} of " +
+                    $"the " +
+                    $"block; the elements above it and their gaps take {Pt(used)} pt of the " +
+                    $"{Pt(_page.Height)} pt page). A block does not split, so its elements have " +
+                    $"to fit " +
+                    "the page height together. The layout has already run, so this document " +
+                    "cannot be " +
+                    "saved again; create a new Document and shorten the element or the elements " +
+                    "above it.");
 
             _boxes[i] = answer.OccupiedArea!.Value;
             used = _boxes[i].Bottom - top;
@@ -301,7 +377,8 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
         // Several elements are one Div, registered once its children are in; one element is
         // registered by its own renderer, as it would be in the flow.
-        PdfStructElem? group = !artifact && tagged && _children.Length > 1 ? new PdfStructElem("Div") : null;
+        PdfStructElem? group =
+            !artifact && tagged && _children.Length > 1 ? new PdfStructElem("Div") : null;
         foreach (var child in _children)
         {
             switch (child)
