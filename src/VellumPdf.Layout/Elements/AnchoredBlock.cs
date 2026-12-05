@@ -35,12 +35,12 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="OffsetX"/> and <see cref="OffsetY"/> move it inward from the edge it is aligned to.
 /// The box is the layout box, not the ink.</para>
 /// <para><b>What the save refuses:</b> the save throws <see cref="InvalidOperationException"/>
-/// naming the block. The refusals fall in two groups, and this is the only place that lists them.
+/// naming the block. The refusals fall in two groups.
 /// <i>Before any layout</i>, so the document can be saved once the block is changed:
 /// a block that holds no element; an <see cref="IsArtifact"/> block that holds a link, an anchor
 /// or a page reference; a tab stop beyond <see cref="Width"/> less the paragraph's own margins;
-/// a left or right edge outside the page; for a top position, a top edge below the page; and, for
-/// a bottom position, a bottom edge above it. The three edge checks read the page for
+/// a left or right edge outside the page; for a top position, a top edge outside the page; and,
+/// for a bottom position, a bottom edge outside it. The three edge checks read the page for
 /// <see cref="AnchorFrame.Page"/> and the content area of the first page for
 /// <see cref="AnchorFrame.ContentArea"/>; a content-area block in a document with
 /// <see cref="Document.MirrorMargins"/> on skips them and is checked after the layout, on the
@@ -48,8 +48,12 @@ namespace VellumPdf.Layout.Elements;
 /// again and the caller creates a new <see cref="Document"/>: a box with a part outside the page
 /// (its height is known only then), and an element that does not fit in the room the page has
 /// left under the elements above it in the block, gaps included. A block does not split, so the
-/// elements of a block have to fit the page height together. A box that ends exactly on a page
-/// edge is inside it, and one a rounding step past is outside.</para>
+/// elements of a block have to fit the page height together.
+/// <b>Whether an edge is outside the page is judged on what the file says.</b> An edge of the box
+/// is outside when its coordinate, as the file writes it (the canvas writes at most five
+/// decimals), lies past the page edge as written, and an edge written as the page's own edge is
+/// inside. The same rule decides every edge, before the layout and after it, so two positions that
+/// the file writes alike are both inside or both outside.</para>
 /// <para><b>What it may hold:</b> a paragraph, a line separator and an image, through the
 /// <c>Add</c> overloads; no other element has one, so a heading, a list, a table or another block
 /// cannot be added. A heading inside a block would escape the outline, <c>{chapter}</c> and any
@@ -58,11 +62,15 @@ namespace VellumPdf.Layout.Elements;
 /// keep request.</para>
 /// <para><b>Tagging:</b> by default the content is real content, in reading order at the position
 /// where the block was added, whatever its position on the page. A tagged document gets the tags
-/// the same elements get in the flow, and several elements are grouped in one <c>Div</c> structure
-/// element. No <c>Placement</c> attribute is written. Of its values,
-/// <c>Block</c> and <c>Inline</c> describe stacking and packing in the flow, <c>Before</c> has
-/// other content stacked after the element, and <c>Start</c> and <c>End</c> have other content
-/// laid out as a runaround (ISO 32000-2, 14.8.5.4.2); the flow does not make room for this block.
+/// the same elements get in the flow, and when more than one of the elements is tagged they are
+/// grouped in one <c>Div</c> structure element (a line separator is an artifact, so a block of
+/// separators has none). No <c>Placement</c> attribute is written. ISO 32000-2, 14.8.5.4.2 gives
+/// the attribute the default <c>Block</c> for a block-level structure element, so an absent one
+/// reads as <c>Block</c>, as it does for the same elements in the flow. None of its values
+/// describes a position set by coordinates: <c>Block</c> and <c>Inline</c> describe stacking and
+/// packing in the flow, <c>Before</c> has other content stacked after the element, and
+/// <c>Start</c> and <c>End</c> have other content laid out as a runaround, and the flow does not
+/// make room for this block.
 /// With <see cref="IsArtifact"/> the block is drawn as one generic artifact, with no structure
 /// element and no marked-content id, and nothing in it is tagged.</para>
 /// </remarks>
@@ -273,14 +281,14 @@ public sealed class AnchoredBlock
     /// <remarks>
     /// <b>A null image is refused here, and so is an image that sets a page break or a keep
     /// request.</b> What else the image holds is checked by the save, as it is at the top level. An
-    /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled to fit the page's height less
-    /// what the elements above it in the block use, whatever the block's offset.
-    /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image to a block whose top is
-    /// below the top of the page.</b> The image is as tall as the page leaves under the elements
-    /// above it, so a block with an <see cref="OffsetY"/> above zero, or one anchored to the
-    /// content area of a page with a top margin, has its bottom edge past the page, and the save
-    /// refuses it after the layout has started. Give the image a size instead, or anchor it to
-    /// the top of the page with no offset.</para>
+    /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled down to fit the page's height
+    /// less what the elements above it in the block use, and is never enlarged, whatever the
+    /// block's offset.
+    /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image taller than the room
+    /// under the block's top.</b> In a block that starts below the top of the page (an
+    /// <see cref="OffsetY"/> above zero, or the content area of a page with a top margin) such an
+    /// image has its bottom edge past the page, and the save refuses it after the layout has
+    /// started. An image no taller than that room is placed.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="image"/> is <see langword="null"/>.

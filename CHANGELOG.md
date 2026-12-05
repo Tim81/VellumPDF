@@ -13,21 +13,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   frame (`RelativeTo`: `AnchorFrame.Page` or `AnchorFrame.ContentArea`), one of nine `AnchorPosition`
   values, and an `OffsetX` and `OffsetY` that move it inward from the edge it is aligned to. The
   block takes no space in the flow, so a title page or a colophon no longer needs a top margin to
-  reach its place. A box that ends exactly on a page edge is placed, and one a rounding step past
-  it is refused.
+  reach its place. Whether the box lies on the page is stated once, in the remarks of
+  `AnchoredBlock`.
   - **The block is on the page the flow has reached when it is added.** The gap the element before
     it asked for is spent first, so a gap that does not fit moves the block to the next page with
     the element after it, and a keep run that has moved takes the block with it. A paragraph that
     asks `KeepWithNext` stays with the next element that is not a block. The block counts as placed
     on its page, so a page that holds only blocks is not blank: a `PageBreak`, or a break before the
-    next element, after it starts a second page, where the same document without the block has one.
+    next element, starts a second page after the block, where the same document without it has one.
     The block is drawn on top of what the page holds; flow content added after it, and the running
     header and footer, are drawn over it. Overlap with flow text is allowed, and covered text
     remains real content.
   - **Real content is the default.** It sits in reading order where the block was added, whatever
     its position on the page. A paragraph or an image is tagged as in the flow, a line separator is
-    an artifact as it is in the flow, several elements are one `Div`, and no `Placement` attribute
-    is written. `IsArtifact` draws the block as one generic artifact instead, with no marked-content
+    an artifact as it is in the flow, several tagged elements share one `Div`, and no `Placement`
+    attribute is written (an absent one reads as `Block`, ISO 32000-2, 14.8.5.4.2). `IsArtifact`
+    draws the block as one generic artifact instead, with no marked-content
     id and no structure element inside it.
   - **The save refuses** (`InvalidOperationException` naming the block) a box with any part
     outside the page, an empty block, an element that does not fit in the room the page has left

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using VellumPdf.Core;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 
@@ -68,9 +69,8 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         if (_children.Length == 0)
             throw new InvalidOperationException(
                 $"{Name} holds no element. Add a paragraph, a line separator or an image to it, " +
-                $"or " +
-                "remove it from the document. Nothing has been laid out, so the document can be " +
-                "saved once that is done.");
+                "or remove it from the document. Nothing has been laid out, so the document can " +
+                "be saved once that is done.");
 
         if (_block.IsArtifact) RefuseNavigation();
 
@@ -91,14 +91,14 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var anchoredBottom = IsBottom(_block.Position);
         var topEdge = frame.Y + _block.OffsetY;
         var bottomEdge = frame.Bottom - _block.OffsetY;
-        if (!FitsHorizontally(frame, page.Width, left, right)
-            || (anchoredTop && !(topEdge <= page.Height))
-            || (anchoredBottom && !(bottomEdge >= 0)))
+        if (!OnPage(left, page.Width)
+            || !OnPage(right, page.Width)
+            || (anchoredTop && !OnPage(topEdge, page.Height))
+            || (anchoredBottom && !OnPage(bottomEdge, page.Height)))
             throw Outside(
                 page, left, right, anchoredTop ? topEdge : null, anchoredBottom ? bottomEdge : null,
                 "Nothing has been laid out, so the document can be saved once the block is " +
-                "moved or " +
-                "narrowed.");
+                "moved or narrowed.");
     }
 
     private string Name => FormattableString.Invariant($"The anchored block at element {_index}");
@@ -136,12 +136,10 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
                     $"{Name} is an artifact and holds {found} (element " +
                     $"{i.ToString(CultureInfo.InvariantCulture)} of the block). " +
                     "An artifact is outside the structure tree, so a link over it would be " +
-                    "untagged " +
-                    "(ISO 14289-1, 7.18.1 and 7.18.5) and an anchor or a page reference would " +
-                    "name a " +
-                    "place no structure element holds. Nothing has been laid out, so the " +
-                    "document can " +
-                    "be saved once the block is no longer an artifact or the link is removed.");
+                    "untagged (ISO 14289-1, 7.18.1 and 7.18.5) and an anchor or a page " +
+                    "reference would name a place no structure element holds. Nothing has " +
+                    "been laid out, so the document can be saved once the block is no longer " +
+                    "an artifact or the link is removed.");
         }
     }
 
@@ -172,21 +170,18 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         position is AnchorPosition.BottomLeft or AnchorPosition.BottomCenter
             or AnchorPosition.BottomRight;
 
-    // Whether the block's left and right edge are on the page. The edge the block is aligned to is
-    // compared with the room the page leaves, so a block that ends exactly on the page's edge is
-    // never refused by the rounding of left + width.
-    private bool FitsHorizontally(LayoutBox frame, double pageWidth, double left, double right)
+    // What the file holds for a coordinate: the canvas writes at most five decimals, so two values
+    // that format to the same token are the same position to a reader.
+    private static double Written(double value) =>
+        double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture);
+
+    // The one test of whether a box edge lies on the page, used before the layout and after it.
+    // The edge and the page extent are both compared as written, so an edge that is written as the
+    // page's own edge is on the page, and one written past it is not.
+    private static bool OnPage(double edge, double extent)
     {
-        switch (_block.Position)
-        {
-            case AnchorPosition.TopLeft or AnchorPosition.MiddleLeft or AnchorPosition.BottomLeft:
-                return left >= 0 && left <= pageWidth - _block.Width;
-            case AnchorPosition.TopRight or AnchorPosition.MiddleRight
-                or AnchorPosition.BottomRight:
-                return right <= pageWidth && _block.OffsetX <= frame.Right - _block.Width;
-            default:
-                return left >= 0 && left <= pageWidth - _block.Width;
-        }
+        var written = Written(edge);
+        return written >= 0 && written <= Written(extent);
     }
 
     // The left and right edge of the block in the frame. A right position takes the right edge from
@@ -210,10 +205,12 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         }
     }
 
-    // A value that rounds to zero is written as 0: "-0" reads as a value off the page.
+    // The token the file holds for a value, so a message shows the same number the test read. A
+    // value written as "-0" is printed as 0: it is the same position, and "-0" reads as off the
+    // page.
     private static string Pt(double value)
     {
-        var text = value.ToString("0.##", CultureInfo.InvariantCulture);
+        var text = PdfNumberFormat.FormatReal(value);
         return text == "-0" ? "0" : text;
     }
 
@@ -230,20 +227,18 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var frame = _block.RelativeTo == AnchorFrame.Page ? "page" : "content area";
         return new InvalidOperationException(
             $"{Name} ({_block.Position} of the {frame}, offsets {Pt(_block.OffsetX)} and " +
-            $"{Pt(_block.OffsetY)}, width {Pt(_block.Width)}) lies outside the {Pt(page.Width)} " +
-            $"by " +
-            $"{Pt(page.Height)} point page: it spans x {Pt(left)} to {Pt(right)}, and " +
-            $"{vertical}. " +
-            "A block must lie wholly on the page, because a reader may discard content outside " +
-            "the " +
-            "page (ISO 32000-2, 14.11.2.1). " + tail);
+            $"{Pt(_block.OffsetY)}, width {Pt(_block.Width)}) lies outside the " +
+            $"{Pt(page.Width)} by {Pt(page.Height)} point page: it spans x {Pt(left)} to " +
+            $"{Pt(right)}, and {vertical}. A block must lie wholly on the page, because a " +
+            "reader may discard content outside the page (ISO 32000-2, 14.11.2.1). " + tail);
     }
 
     /// <summary>
     /// Lays the elements out, finds the block's position on the page it is on and answers with a
     /// box of no height, so that the cursor does not move. Throws
-    /// <see cref="InvalidOperationException"/> when an element is taller than the page or any part
-    /// of the box lies outside the page.
+    /// <see cref="InvalidOperationException"/> when an element does not fit in the room the page
+    /// has left under the elements above it, or when an edge of the box, as written to the file,
+    /// lies past the page.
     /// </summary>
     public LayoutResult Layout(LayoutContext context)
     {
@@ -253,45 +248,28 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var frame = _block.RelativeTo == AnchorFrame.Page ? _page : _contentArea;
         var (left, right) = Horizontal(frame);
         var position = _block.Position;
-        var fitsHorizontally = FitsHorizontally(frame, _page.Width, left, right);
 
         // The elements are laid out once at the top of the page to measure the box, and again where
         // they go. The height is the one measured at the top, for every position: laid out at the
         // final top, it would be the difference of two rounded sums and could differ from the
         // measured one by a rounding step.
         var height = Stack(context, left, 0);
-        double top;
-        bool fits;
-        if (IsTop(position))
-        {
-            top = frame.Y + _block.OffsetY;
-            fits = top <= _page.Height - height;
-        }
-        else if (IsBottom(position))
-        {
-            top = frame.Bottom - _block.OffsetY - height;
-            fits = _block.OffsetY <= frame.Bottom - height;
-        }
-        else
-        {
-            top = frame.Y + (frame.Height - height) / 2;
-            fits = top >= 0 && top <= _page.Height - height;
-        }
+        var top = IsTop(position) ? frame.Y + _block.OffsetY
+            : IsBottom(position) ? frame.Bottom - _block.OffsetY - height
+            : frame.Y + (frame.Height - height) / 2;
 
         Stack(context, left, top);
 
-        // Each side is tested against the page with the value the block is placed by: the distance
-        // from an edge is compared with the room left, never a recomputed sum of the position and
-        // the size, which can round to a step past the page edge it was meant to touch. A block
-        // that fits can sit a rounding step off that edge, which is far below the five decimals the
-        // canvas writes.
+        // Every edge is tested as written, the same way before the layout and after it: a box whose
+        // edge is written as the page's edge is on the page, whatever the last bits of the sums
+        // that placed it.
         var bottom = top + height;
-        if (!(fitsHorizontally && fits))
+        if (!(OnPage(left, _page.Width) && OnPage(right, _page.Width)
+            && OnPage(top, _page.Height) && OnPage(bottom, _page.Height)))
             throw Outside(
                 _page, left, right, top, bottom,
                 "The layout has already run, so this document cannot be saved again; create a " +
-                "new " +
-                "Document and move or narrow the block.");
+                "new Document and move or narrow the block.");
 
         _box = new LayoutBox(left, top, _block.Width, height);
         _laidOut = true;
@@ -319,16 +297,13 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             if (answer.Status != LayoutResult.Outcome.Full)
                 throw new InvalidOperationException(
                     $"{Name} holds an element that does not fit in the room the page has left " +
-                    $"under the " +
-                    $"elements above it (element {i.ToString(CultureInfo.InvariantCulture)} of " +
-                    $"the " +
-                    $"block; the elements above it and their gaps take {Pt(used)} pt of the " +
-                    $"{Pt(_page.Height)} pt page). A block does not split, so its elements have " +
-                    $"to fit " +
-                    "the page height together. The layout has already run, so this document " +
-                    "cannot be " +
-                    "saved again; create a new Document and shorten the element or the elements " +
-                    "above it.");
+                    "under the elements above it (element " +
+                    $"{i.ToString(CultureInfo.InvariantCulture)} of the block; the elements " +
+                    $"above it and their gaps take {Pt(used)} pt of the {Pt(_page.Height)} pt " +
+                    "page). A block does not split, so its elements have to fit the page " +
+                    "height together. The layout has already run, so this document cannot be " +
+                    "saved again; create a new Document and shorten the element or the " +
+                    "elements above it.");
 
             _boxes[i] = answer.OccupiedArea!.Value;
             used = _boxes[i].Bottom - top;
@@ -368,8 +343,9 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         var inner = artifact ? ctx.WithoutTagging() : ctx;
         if (artifact && tagged) canvas.BeginArtifactMarkedContent();
 
-        // Several elements are one Div, registered once its children are in; one element is
-        // registered by its own renderer, as it would be in the flow.
+        // Several elements share one Div, registered once its children are in, when at least one of
+        // them is tagged (a line separator is an artifact and adds no child, so a block of
+        // separators gets none); a lone element is registered by its own renderer, as in the flow.
         PdfStructElem? group =
             !artifact && tagged && _children.Length > 1 ? new PdfStructElem("Div") : null;
         foreach (var child in _children)

@@ -15,7 +15,7 @@ namespace VellumPdf.Layout.Tests;
 
 /// <summary>
 /// The anchored block at the page edges and in the refusals: a block exactly on an edge is never
-/// refused by its own arithmetic, one rounding step past an edge always is, each refusal is raised
+/// refused by its own arithmetic, an edge written past the page's edge always is, each refusal is raised
 /// before or after the layout as the class remarks say, and the rest of the keep and tab-stop
 /// paths the first round of tests left open.
 /// </summary>
@@ -137,17 +137,19 @@ public sealed class AnchoredBlockEdgeTests
     }
 
     /// <summary>
-    /// One rounding step past each edge a block is refused, and on the edge it is placed. The page
-    /// is 300 x 400, the block 100 wide and two 12 pt lines tall: left position ending at 300 (offset
-    /// 200), right position starting at 0 (offset 200), top position ending at 400 (offset 376) and
-    /// bottom position starting at 0 (offset 376).
+    /// A block is outside the page when an edge, as the file writes it, is past the page's edge: one
+    /// written step (0.00001) past each edge is refused, and on the edge and one step inside it is
+    /// placed, as are the offsets one bit either side of the edge, which the file writes as the edge.
+    /// The page is 300 x 400, the block 100 wide and two 12 pt lines tall: left position ending at
+    /// 300 (offset 200), right position starting at 0 (offset 200), top position ending at 400
+    /// (offset 376) and bottom position starting at 0 (offset 376).
     /// </summary>
     [Theory]
     [InlineData(AnchorPosition.TopLeft, true, 200)]
     [InlineData(AnchorPosition.TopRight, true, 200)]
     [InlineData(AnchorPosition.TopLeft, false, 376)]
     [InlineData(AnchorPosition.BottomLeft, false, 376)]
-    public void OneRoundingStepPastEachEdgeIsRefusedAndTheEdgeItselfIsPlaced(
+    public void AnEdgeIsRefusedWhenItIsWrittenPastThePageEdgeAndPlacedOtherwise(
         AnchorPosition position, bool horizontal, double edge)
     {
         AnchoredBlock Make(double offset) => new AnchoredBlock(100)
@@ -157,24 +159,166 @@ public sealed class AnchoredBlockEdgeTests
             OffsetY = horizontal ? 0 : offset,
         }.Add(new Paragraph("AA\nBB", Courier10));
 
-        using var on = Page();
-        on.Add(Make(edge));
-        Assert.Single(PageContents(Save(on)));
+        foreach (var inside in new[]
+        {
+            edge, edge - 0.00001, Math.BitDecrement(edge), Math.BitIncrement(edge),
+        })
+        {
+            using var on = Page();
+            on.Add(Make(inside));
+            Assert.Single(PageContents(Save(on)));
+        }
 
         using var past = Page();
-        past.Add(Make(Math.BitIncrement(edge)));
+        past.Add(Make(edge + 0.00001));
         var message = Message(() => Save(past));
         Assert.Contains("lies outside", message, StringComparison.Ordinal);
         Assert.Contains(horizontal ? "Nothing has been laid out" : "cannot be saved again", message,
             StringComparison.Ordinal);
     }
 
-    /// <summary>A value that rounds to zero is written as 0, never as -0.</summary>
+    /// <summary>
+    /// The refusal prints the block's own edges as the file writes them, not the page's edge: a block
+    /// one written step past the right edge says it spans to 300.00001.
+    /// </summary>
+    [Fact]
+    public void ARefusalPrintsTheEdgesOfTheBlockAsWritten()
+    {
+        using var doc = Page();
+        doc.Add(new AnchoredBlock(100) { OffsetX = 200.00001 }.Add(new Paragraph("AA", Courier10)));
+
+        var message = Message(() => Save(doc));
+
+        Assert.Contains("it spans x 200.00001 to 300.00001", message, StringComparison.Ordinal);
+        Assert.Contains("lies outside the 300 by 400 point page", message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A block whose elements fill the page height exactly is placed: a paragraph of 1 to 20 lines
+    /// and then an image exactly as tall as the room under it, on a page 841.89 high, where the
+    /// recomputed sum of the paragraph and the room is a step off 841.89 in some cases.
+    /// </summary>
+    [Fact]
+    public void ABlockWhoseElementsFillThePageHeightIsPlaced()
+    {
+        const double pageHeight = 841.89;
+        var style = new TextStyle { Font = Standard14.Helvetica, FontSize = 11 };
+        var failures = new List<string>();
+        var cases = 0;
+        var offTheEdge = 0;
+        for (var lines = 1; lines <= 20; lines++)
+            foreach (var gap in new[] { 0.0, 6.3, 12.7 })
+            {
+                var measured = new Rendering.ParagraphRenderer(new Paragraph(Zs(lines), style))
+                    .Layout(new LayoutContext(new LayoutBox(0, 0, 100, 10000))).OccupiedArea!.Value.Height;
+                var used = measured + gap;
+                var room = pageHeight - used;
+                if (used + room != pageHeight) offTheEdge++;
+                cases++;
+                using var doc = NewDoc(300, pageHeight);
+                doc.Add(new AnchoredBlock(100)
+                    .Add(new Paragraph(Zs(lines), style) { SpaceAfter = gap })
+                    .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 20, Height = room }));
+                try
+                {
+                    Assert.Single(PageContents(Save(doc)));
+                }
+                catch (InvalidOperationException e)
+                {
+                    failures.Add($"{lines} lines, gap {Num(gap)}: {e.Message[..Math.Min(160, e.Message.Length)]}");
+                }
+            }
+
+        Assert.Equal(60, cases);
+        Assert.True(offTheEdge > 0, "no case has a recomputed sum off the page height");
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(8)));
+    }
+
+    /// <summary>
+    /// A content-area block is also refused when the edge opposite the one it is aligned to is past
+    /// the page, which only a negative margin can cause: a top position under a top margin of -10
+    /// starts above the page, a bottom position under a bottom margin of -10 ends below it, and
+    /// with the margin at 0, which puts that edge on the page edge, each is placed. A margin of
+    /// -0.00001 (one written step) is refused too. The edge is known before the layout, so the refusal
+    /// comes before it and a second save gives the same message.
+    /// </summary>
+    [Theory]
+    [InlineData(AnchorPosition.TopLeft, true)]
+    [InlineData(AnchorPosition.TopCenter, true)]
+    [InlineData(AnchorPosition.TopRight, true)]
+    [InlineData(AnchorPosition.BottomLeft, false)]
+    [InlineData(AnchorPosition.BottomCenter, false)]
+    [InlineData(AnchorPosition.BottomRight, false)]
+    public void ANegativeMarginThatPutsTheBoxPastThePageIsRefusedBeforeLayout(
+        AnchorPosition position, bool top)
+    {
+        Document Build(double margin)
+        {
+            var doc = Page();
+            doc.Margins = top ? new EdgeInsets(margin, 0, 0, 0) : new EdgeInsets(0, 0, margin, 0);
+            doc.Add(new AnchoredBlock(100) { Position = position, RelativeTo = AnchorFrame.ContentArea }
+                .Add(new Paragraph("AA", Courier10)));
+            return doc;
+        }
+
+        using var inside = Build(0);
+        Assert.Single(PageContents(Save(inside)));
+
+        // One written step past the page edge, and well past it.
+        foreach (var margin in new[] { -0.00001, -10 })
+        {
+            using var past = Build(margin);
+            var message = Message(() => Save(past));
+            Assert.Contains("lies outside", message, StringComparison.Ordinal);
+            Assert.Contains("Nothing has been laid out", message, StringComparison.Ordinal);
+            Assert.Equal(message, Message(() => Save(past)));
+        }
+    }
+
+    /// <summary>
+    /// With mirrored margins the pre-layout edge checks are skipped, so the edge opposite the one a
+    /// block is aligned to is tested after the layout: a top position under a top margin of -10, and
+    /// a bottom position under a bottom margin of -10, are refused then and say the document cannot
+    /// be saved again; with the margin at 0 each is placed.
+    /// </summary>
+    [Theory]
+    [InlineData(AnchorPosition.TopLeft, true)]
+    [InlineData(AnchorPosition.BottomRight, false)]
+    public void AMirroredBlockWithANegativeMarginIsRefusedAfterLayout(AnchorPosition position, bool top)
+    {
+        Document Build(double margin)
+        {
+            var doc = Page();
+            doc.MirrorMargins = true;
+            doc.Margins = top ? new EdgeInsets(margin, 0, 0, 0) : new EdgeInsets(0, 0, margin, 0);
+            doc.Add(new AnchoredBlock(100) { Position = position, RelativeTo = AnchorFrame.ContentArea }
+                .Add(new Paragraph("AA", Courier10)));
+            return doc;
+        }
+
+        using var inside = Build(0);
+        Assert.Single(PageContents(Save(inside)));
+
+        foreach (var margin in new[] { -0.00001, -10 })
+        {
+            using var past = Build(margin);
+            var message = Message(() => Save(past));
+            Assert.DoesNotContain("Nothing has been laid out", message, StringComparison.Ordinal);
+            Assert.Contains("cannot be saved again", message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>A value that is written as -0 is printed as 0.</summary>
     [Fact]
     public void AMessageNeverPrintsMinusZero()
     {
         using var doc = Page();
-        doc.Add(new AnchoredBlock(100) { Position = AnchorPosition.TopRight, OffsetX = Math.BitIncrement(200) }
+        doc.Add(new AnchoredBlock(100)
+        {
+            Position = AnchorPosition.TopRight,
+            OffsetX = Math.BitIncrement(200),
+            OffsetY = 500,
+        }
             .Add(new Paragraph("AA", Courier10)));
 
         var message = Message(() => Save(doc));
@@ -435,13 +579,28 @@ public sealed class AnchoredBlockEdgeTests
     // ── A page-fitted image ──────────────────────────────────────────────────
 
     /// <summary>
-    /// An image that fits the page is as tall as the page leaves under what is above it, so in a block
-    /// aligned to the top of the page with no offset it is placed, and with an offset above zero its
-    /// bottom edge is past the page and the save refuses it after the layout has started.
+    /// A page-fitted image is never enlarged and is scaled down to the page's height less what is
+    /// above it in the block. In a block with an offset above zero it is refused after the layout has
+    /// started when it is taller than the room under the block's top, and placed when it is not (a
+    /// 300 pt image at offset 100 on a 400 pt page ends on the bottom edge, one written step more
+    /// does not).
     /// </summary>
     [Fact]
-    public void AFitToPageImageInABlockWithATopOffsetIsRefusedAfterLayout()
+    public void AFitToPageImageInABlockWithATopOffsetIsRefusedAfterLayoutOnlyWhenTallerThanTheRoom()
     {
+        AnchoredBlock Sized(double height) => new AnchoredBlock(100) { OffsetY = 100 }
+            .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = height, FitToPage = true });
+        foreach (var height in new[] { 50.0, 200, 300 })
+        {
+            using var fits = Page();
+            fits.Add(Sized(height));
+            Assert.Single(PageContents(Save(fits)));
+        }
+
+        using var over = Page();
+        over.Add(Sized(300.00001));
+        Assert.Contains("lies outside", Message(() => Save(over)), StringComparison.Ordinal);
+
         AnchoredBlock Make(double offset) => new AnchoredBlock(100) { OffsetY = offset }
             .Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image) { Width = 50, Height = 1000, FitToPage = true });
 

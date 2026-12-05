@@ -471,10 +471,11 @@ public sealed class AnchoredBlockTests
 
     /// <summary>
     /// The page's own edge is inside: a block as wide as the page, one at the bottom edge and one
-    /// that ends exactly on the right edge are placed; a width one step wider than the page is not.
+    /// that ends exactly on the right edge are placed; a width one written step (0.00001) wider
+    /// than the page is not.
     /// </summary>
     [Fact]
-    public void ABoxExactlyAtThePageEdgeIsPlacedAndOneRoundingStepPastItIsNot()
+    public void ABoxExactlyAtThePageEdgeIsPlacedAndOneWrittenStepPastItIsNot()
     {
         using var wide = Page();
         wide.Add(Block(width: 300));
@@ -485,15 +486,15 @@ public sealed class AnchoredBlockTests
         Assert.Single(PageContents(Save(corner)));
 
         using var over = Page();
-        over.Add(Block(width: Math.BitIncrement(300), position: AnchorPosition.TopRight));
+        over.Add(Block(width: 300.00001, position: AnchorPosition.TopRight));
         Assert.Contains("lies outside", Message(() => Save(over)), StringComparison.Ordinal);
 
-        // The box ends at 376 + 24 = 400, the bottom edge, and one step lower it is outside.
+        // The box ends at 376 + 24 = 400, the bottom edge, and one written step lower it is outside.
         using var edge = Page();
         edge.Add(new AnchoredBlock(20) { OffsetY = 376 }.Add(new Paragraph("AA\nBB", Courier10)));
         Assert.Single(PageContents(Save(edge)));
         using var past = Page();
-        past.Add(new AnchoredBlock(20) { OffsetY = Math.BitIncrement(376) }.Add(new Paragraph("AA\nBB", Courier10)));
+        past.Add(new AnchoredBlock(20) { OffsetY = 376.00001 }.Add(new Paragraph("AA\nBB", Courier10)));
         Assert.Contains("lies outside", Message(() => Save(past)), StringComparison.Ordinal);
     }
 
