@@ -65,9 +65,8 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// <para>With <see cref="LayoutImage.Caption"/> set, the caption is laid out at the content
     /// width and reserves its height and gap below the image: an image and its caption that do not
     /// fit the area answer <see cref="LayoutResult.Outcome.Nothing"/> together, and the save throws
-    /// the too-tall exception when they do not fit an empty page. The remarks of
-    /// <see cref="Caption"/> say when the message names the caption's share. The caption
-    /// is drawn by this renderer, after the image.</para>
+    /// the too-tall exception when they do not fit an empty page. The caption is drawn by this
+    /// renderer, after the image.</para>
     /// <para>With <see cref="LayoutImage.FitToPage"/> set, an image taller than the content height
     /// of a fresh page, less the image's margins and the caption's height and gap, is scaled down
     /// to that height, and the document

@@ -258,8 +258,8 @@ public sealed class TableElement
     /// <c>Table</c> element of each other part is as it was without a caption.</para>
     /// <para><b>The save refuses a table whose caption leaves an empty page no room for the rows
     /// held with it.</b> It throws <see cref="InvalidOperationException"/> as the remarks of
-    /// <see cref="Elements.Caption"/> give, which also say which rows are held and which message
-    /// names the caption. Below other content the table moves to the next page.</para>
+    /// <see cref="Elements.Caption"/> give, which also say which rows are held. Below other content
+    /// the table moves to the next page.</para>
     /// <para>The caption's runs are read before the layout as a paragraph's are: a link, an anchor
     /// or a page reference in it is refused or resolved as it would be in a paragraph.
     /// <see cref="Anchor"/> still names the top of the table together with a caption placed before
@@ -272,8 +272,8 @@ public sealed class TableElement
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, in the cases the remarks above give: a caption taller than the content
-    /// height of a page, and a table the caption leaves no room on an empty page. See the remarks
-    /// of <see cref="Elements.Caption"/> for which message names the caption.
+    /// height of a page, and a table the caption leaves no room on an empty page. Do not rely on
+    /// which message a refusal gives; the remarks of <see cref="Elements.Caption"/> say why.
     /// </exception>
     public Caption? Caption
     {

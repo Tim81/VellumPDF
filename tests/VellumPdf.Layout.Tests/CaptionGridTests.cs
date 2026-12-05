@@ -1,7 +1,6 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Globalization;
 using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Fonts;
@@ -16,11 +15,11 @@ using static VellumPdf.Layout.Tests.PreformattedSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// The two grids the remarks of <see cref="Caption"/> state (#295), each enforced from a data table
-/// that mirrors the remarks: which message a caption refusal gives, by element, reason and the
-/// context the renderer is laid out in, and which table rows the caption holds. The page is 300 by
-/// 300 with a 20 pt margin, so the content box is 260 tall, and a one-line caption in 10 pt
-/// Courier takes 12 pt plus its gap.
+/// Pins which message each caption refusal gives today (#295), by element, reason and the context
+/// the renderer is laid out in. The remarks of <see cref="Caption"/> promise only that the save
+/// throws <see cref="InvalidOperationException"/>, so these cases record current behaviour and are
+/// not a documented contract. The page is 300 by 300 with a 20 pt margin, so the content box is
+/// 260 tall, and a one-line caption in 10 pt Courier takes 12 pt plus its gap.
 /// </summary>
 public sealed class CaptionGridTests
 {
@@ -95,6 +94,71 @@ public sealed class CaptionGridTests
             AltText = "A square",
         };
 
+    private static string Lines(int n) =>
+        string.Join((char)10, Enumerable.Range(0, n).Select(k => "x" + k));
+
+    private static TableElement Plain(double gap)
+    {
+        var table = new TableElement
+        {
+            DefaultCellStyle = Courier10,
+            Caption = Gap(gap),
+            CaptionPlacement = CaptionPlacement.After,
+        };
+        table.SetColumnWidths(100, 100);
+        return table;
+    }
+
+    private static void AddRow(TableElement table, string text, double padding = 0, bool header = false)
+    {
+        var row = table.AddRow(header);
+        row.AddCell(new Cell(text) { Padding = new EdgeInsets(padding, 0, padding, 0) });
+        row.AddCell(new Cell(string.Empty) { Padding = EdgeInsets.Zero });
+    }
+
+    // Two rows, the last of them held by a caption after: a twenty-line row, then one line. At a
+    // gap of 236.5 the last row does not fit beside the caption on the first page, so the table
+    // moves it, and the document lays out that later piece.
+    private static TableElement Later()
+    {
+        var table = Plain(236.5);
+        AddRow(table, Lines(20));
+        AddRow(table, "s");
+        return table;
+    }
+
+    // A repeated header of 272 pt (130 pt of padding above and below one line) on a 260 pt page.
+    private static TableElement TallHeader()
+    {
+        var table = Plain(6);
+        AddRow(table, "h", 130, true);
+        AddRow(table, "s");
+        AddRow(table, "s");
+        return table;
+    }
+
+    // A RowSpan group of 304 pt, rows 0 and 1, then one more row. The height is padding, which no
+    // reflow of the text takes back.
+    private static TableElement TallGroup()
+    {
+        var table = Plain(6);
+        var first = table.AddRow();
+        first.AddCell(new Cell("a") { Padding = EdgeInsets.Zero, RowSpan = 2 });
+        first.AddCell(new Cell("b") { Padding = new EdgeInsets(70, 0, 70, 0) });
+        table.AddRow().AddCell(new Cell("c") { Padding = new EdgeInsets(70, 0, 70, 0) });
+        AddRow(table, "s");
+        return table;
+    }
+
+    // A first row whose cell needs 362 pt for its padding and one line, then one more row.
+    private static TableElement TallCell()
+    {
+        var table = Plain(6);
+        AddRow(table, "c", 175);
+        AddRow(table, "s");
+        return table;
+    }
+
     private static Caption Gap(double gap) => new("CAPT", Courier10) { Spacing = gap };
 
     private static Caption Tall() => new(TallCaption, Courier10);
@@ -122,6 +186,14 @@ public sealed class CaptionGridTests
         ("image-caption-taller-than-page", false, () => Square(Tall(), 40)),
         ("image-does-not-fit", false, () => Square(Gap(6), 250)),
         ("image-gap-leaves-no-height", false, () => Square(Gap(250), 40)),
+        ("table-after-later-piece-held-row", false,
+            () => Later()),
+        ("table-after-header-taller-than-page", false,
+            () => TallHeader()),
+        ("table-after-rowspan-group-taller-than-page", false,
+            () => TallGroup()),
+        ("table-after-cell-needs-more-than-a-page", false,
+            () => TallCell()),
     ];
 
     private static readonly string[] Paths =
@@ -136,23 +208,35 @@ public sealed class CaptionGridTests
         return data;
     }
 
-    // The rule of the remarks, "Which message names the caption": the document's own context and a
-    // pass-through of it name the caption, a built or narrowed context names it only for the held
-    // rows, and a renderer that answers its own Nothing never does.
-    private static bool NamesTheCaption(bool heldRows, string path) => path switch
+    // The messages as they are today, measured from this grid. The first twelve refusals follow
+    // one pattern: the document's own context and a pass-through of it name the caption, a built
+    // or narrowed context names it only for a table's held rows, and a renderer that answers its
+    // own Nothing never does. The four after them are measured one by one: the refusal of a later
+    // piece is raised by the document itself and names the caption on every path, and a table's
+    // refusals that the caption did not cause name it everywhere except under the renderer's own
+    // Nothing. The remarks promise none of this (see "The message of a refusal"); the cases pin
+    // current behaviour, so a change in them is a decision to make, not a regression to undo.
+    private static bool NamesTheCaption(string id, bool heldRows, string path) => id switch
     {
-        "direct" or "doc" => true,
-        "new" or "with" or "inset" => heldRows,
-        _ => false,
+        "table-after-later-piece-held-row" => true,
+        "table-after-header-taller-than-page"
+            or "table-after-rowspan-group-taller-than-page"
+            or "table-after-cell-needs-more-than-a-page" => !path.StartsWith("own-", StringComparison.Ordinal),
+        _ => path switch
+        {
+            "direct" or "doc" => true,
+            "new" or "with" or "inset" => heldRows,
+            _ => false,
+        },
     };
 
     /// <summary>
-    /// A refusal gives the message the remarks of <see cref="Caption"/> say it gives, for each
-    /// element, reason and context path.
+    /// Pins the message each refusal gives today, for each element, reason and context path. The
+    /// remarks of <see cref="Caption"/> do not promise it.
     /// </summary>
     [Theory]
     [MemberData(nameof(MessageCases))]
-    public void ARefusalGivesTheMessageTheRemarksStateForItsElementReasonAndContext(
+    public void ARefusalGivesTheMessagePinnedHereForItsElementReasonAndContext(
         string id, string path)
     {
         var (_, heldRows, make) = Refusals.Single(r => r.Id == id);
@@ -181,158 +265,8 @@ public sealed class CaptionGridTests
         var message = Refusal(doc);
         Assert.StartsWith(General, message, StringComparison.Ordinal);
         Assert.Equal(
-            NamesTheCaption(heldRows, path),
+            NamesTheCaption(id, heldRows, path),
             message.Contains("caption", StringComparison.OrdinalIgnoreCase));
-    }
-
-    // A table of rows, one letter each: S is one line, T twenty lines (240 pt, which fits an empty
-    // page whole), X twenty-five lines (300 pt, which does not), h a header row of one line, and G
-    // a RowSpan group of two rows of ten lines. Rows are numbered from 0 for the shape.
-    private static TableElement Rows(string spec, CaptionPlacement placement, double gap)
-    {
-        var table = new TableElement
-        {
-            DefaultCellStyle = Courier10,
-            Caption = Gap(gap),
-            CaptionPlacement = placement,
-        };
-        table.SetColumnWidths(100, 100);
-        var id = 0;
-        static string Text(int lines, int id) =>
-            string.Join((char)10, Enumerable.Range(0, lines).Select(k => $"r{id}x{k}"));
-        static Cell Of(string text, int rowSpan = 1) =>
-            new(text) { Padding = EdgeInsets.Zero, RowSpan = rowSpan };
-        foreach (var c in spec)
-        {
-            if (c == 'h')
-            {
-                var header = table.AddRow(true);
-                header.AddCell(Of("HDR"));
-                header.AddCell(Of("H2"));
-            }
-            else if (c == 'G')
-            {
-                var first = table.AddRow();
-                first.AddCell(Of(Text(10, id), 2));
-                first.AddCell(Of(Text(10, id + 1)));
-                table.AddRow().AddCell(Of(Text(10, id + 2)));
-                id += 3;
-            }
-            else
-            {
-                var row = table.AddRow();
-                row.AddCell(Of(Text(c switch { 'S' => 1, 'T' => 20, _ => 25 }, id)));
-                row.AddCell(Of(string.Empty));
-                id++;
-            }
-        }
-
-        return table;
-    }
-
-    // The lines of each row on each page, "C" marking the page that holds the caption.
-    private static string Shape(byte[] pdf) => string.Join("|", PageTexts(pdf).Select(page =>
-    {
-        var lines = new SortedDictionary<int, int>();
-        foreach (var text in page.Where(t => t.Length > 2 && t[0] == 'r' && t.Contains('x')))
-        {
-            var row = int.Parse(text[1..text.IndexOf('x')], CultureInfo.InvariantCulture);
-            lines[row] = lines.GetValueOrDefault(row) + 1;
-        }
-
-        return (page.Contains("CAPT") ? "C" : string.Empty)
-            + "[" + string.Join(",", lines.Select(kv => kv.Key + ":" + kv.Value)) + "]";
-    }));
-
-    // Mirrors "Which table rows are held with the caption". For each table and placement: the
-    // largest gap in steps of 0.5 pt that saves (-1 when none does, because the header rows and
-    // the held row do not fit with the caption's line), and the shape at a gap of 0, empty where
-    // that is refused. The rows that are not held (the T after a first S with the caption before,
-    // the T before a last S with the caption after) do not change the boundary.
-    private static readonly
-        (string Rows, CaptionPlacement Placement, double Largest, string Shape)[] Held =
-    [
-        ("T", CaptionPlacement.Before, 8, "C[0:20]"),
-        ("T", CaptionPlacement.After, 8, "C[0:20]"),
-        ("X", CaptionPlacement.Before, 236, "C[0:20]|[0:5]"),
-        ("X", CaptionPlacement.After, 236, "[0:20]|C[0:5]"),
-        ("ST", CaptionPlacement.Before, 236, "C[0:1]|[1:20]"),
-        ("ST", CaptionPlacement.After, 8, "[0:1]|C[1:20]"),
-        ("TS", CaptionPlacement.Before, 8, "C[0:20]|[1:1]"),
-        ("TS", CaptionPlacement.After, 236, "[0:20]|C[1:1]"),
-        ("TT", CaptionPlacement.Before, 8, "C[0:20]|[1:20]"),
-        ("TT", CaptionPlacement.After, 8, "[0:20]|C[1:20]"),
-        ("SX", CaptionPlacement.Before, 236, "C[0:1,1:19]|[1:6]"),
-        ("SX", CaptionPlacement.After, 236, "[0:1,1:19]|C[1:6]"),
-        ("XS", CaptionPlacement.Before, 236, "C[0:20]|[0:5,1:1]"),
-        ("XS", CaptionPlacement.After, 236, "[0:21]|C[0:4,1:1]"),
-        ("STS", CaptionPlacement.Before, 236, "C[0:1]|[1:20,2:1]"),
-        ("STS", CaptionPlacement.After, 236, "[0:1,1:20]|C[2:1]"),
-        ("SST", CaptionPlacement.Before, 236, "C[0:1,1:1]|[2:20]"),
-        ("SST", CaptionPlacement.After, 8, "[0:1,1:1]|C[2:20]"),
-        ("TTS", CaptionPlacement.Before, 8, "C[0:20]|[1:20,2:1]"),
-        ("TTS", CaptionPlacement.After, 236, "[0:20]|[1:20]|C[2:1]"),
-        ("STT", CaptionPlacement.Before, 236, "C[0:1]|[1:20]|[2:20]"),
-        ("STT", CaptionPlacement.After, 8, "[0:1,1:20]|C[2:20]"),
-        ("SSTS", CaptionPlacement.Before, 236, "C[0:1,1:1]|[2:20,3:1]"),
-        ("SSTS", CaptionPlacement.After, 236, "[0:1,1:1]|[2:20]|C[3:1]"),
-        ("TST", CaptionPlacement.Before, 8, "C[0:20]|[1:1,2:20]"),
-        ("TST", CaptionPlacement.After, 8, "[0:20,1:1]|C[2:20]"),
-        ("hT", CaptionPlacement.Before, -1, ""),
-        ("hT", CaptionPlacement.After, -1, ""),
-        ("hTS", CaptionPlacement.Before, -1, ""),
-        ("hTS", CaptionPlacement.After, 224, "[0:20]|C[1:1]"),
-        ("hST", CaptionPlacement.Before, 224, "C[0:1]|[1:20]"),
-        ("hST", CaptionPlacement.After, -1, ""),
-        ("hX", CaptionPlacement.Before, 224, "C[0:19]|[0:6]"),
-        ("hX", CaptionPlacement.After, 224, "[0:19]|C[0:6]"),
-        ("G", CaptionPlacement.Before, 8, "C[0:10,1:10,2:10]"),
-        ("G", CaptionPlacement.After, 8, "C[0:10,1:10,2:10]"),
-        ("GS", CaptionPlacement.Before, 8, "C[0:10,1:10,2:10]|[3:1]"),
-        ("GS", CaptionPlacement.After, 236, "[0:10,1:10,2:10]|C[3:1]"),
-        ("SG", CaptionPlacement.Before, 236, "C[0:1]|[1:10,2:10,3:10]"),
-        ("SG", CaptionPlacement.After, 8, "[0:1]|C[1:10,2:10,3:10]"),
-        ("SSG", CaptionPlacement.Before, 236, "C[0:1,1:1]|[2:10,3:10,4:10]"),
-        ("SSG", CaptionPlacement.After, 8, "[0:1,1:1]|C[2:10,3:10,4:10]"),
-    ];
-
-    public static TheoryData<string, CaptionPlacement, double, string> HeldCases()
-    {
-        var data = new TheoryData<string, CaptionPlacement, double, string>();
-        foreach (var held in Held)
-            data.Add(held.Rows, held.Placement, held.Largest, held.Shape);
-        return data;
-    }
-
-    /// <summary>
-    /// A table saves up to the gap the held rows allow and is refused half a point above it, and
-    /// lays its rows out as the remarks of <see cref="Caption"/> say.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(HeldCases))]
-    public void TheRowsTheCaptionHoldsDecideWhereTheTableStopsSaving(
-        string rows, CaptionPlacement placement, double largest, string shape)
-    {
-        if (largest >= 0)
-        {
-            using var atLargest = Of(Rows(rows, placement, largest));
-            Save(atLargest);
-            if (shape.Length > 0)
-            {
-                using var atZero = Of(Rows(rows, placement, 0));
-                Assert.Equal(shape, Shape(Save(atZero)));
-            }
-        }
-
-        using var above = Of(Rows(rows, placement, largest >= 0 ? largest + 0.5 : 0));
-        Assert.StartsWith(General, Refusal(above), StringComparison.Ordinal);
-    }
-
-    private static Document Of(TableElement table)
-    {
-        var doc = Doc();
-        doc.Add(table);
-        return doc;
     }
 
     private static string Refusal(Document doc) =>

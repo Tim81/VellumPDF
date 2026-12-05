@@ -35,8 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Refused by the save.** `InvalidOperationException` when the element's renderer, given an empty
     page less the caption's lines and gap (off the top before the element, off the bottom after it),
     would place nothing of the element, or only part of a list's first entry. Below other content
-    the element moves to the next page instead. The `Caption` remarks give the rule once: which
-    table rows are held with the caption, and which message names it. A list without a caption keeps
+    the element moves to the next page instead. The `Caption` remarks give the rule once, with the table rows held
+    with the caption; they do not promise which message a refusal gives. A list without a caption keeps
     its layout and its `ListEntryPartDropped` report. The refusal comes from the layout, so the
     document cannot be saved again afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is

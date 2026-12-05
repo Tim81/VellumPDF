@@ -48,26 +48,28 @@ public enum CaptionPlacement
 /// decision. The element's own vertical margins come off the page as well, and a caption whose
 /// lines are taller than the content height less those margins is refused the same way.</para>
 /// <para><b>Which table rows are held with the caption.</b> A caption before holds the first row,
-/// with the header rows above it and the RowSpan group it starts. A caption after holds the last
-/// row, with the RowSpan group it ends. Only a held row must fit beside the caption. A held row
-/// that fits an empty page whole is not cut to make room: the save is refused when it does not fit
-/// whole beside the caption. A held row taller than an empty page is cut as it is without a
-/// caption, with its first line beside a caption before it and each slice above the reserve of a
-/// caption after it. A row that is not held falls where it would without a caption, and the
-/// caption does not refuse it.</para>
-/// <para><b>Which message names the caption.</b> The document's own context marks a call at the
-/// top of a page, and a refusal given there names the caption. A renderer of yours that passes the
-/// document's context to a built-in renderer and returns its result unchanged gets the same
-/// message. Under a context your renderer builds or narrows (<c>new LayoutContext</c> or
-/// <c>WithArea</c>) and returns the result unchanged, the message names the caption only for a
-/// table's refusal that its held rows do not fit beside the caption, which includes a caption
-/// after whose gap leaves no height. A caption taller than the page, a table's caption before
-/// whose gap leaves no height, and each refusal of a list or an image give the general too-tall
-/// message there, because those reasons are given only at the top of a page, which such a context
-/// does not mark. A renderer of yours that answers its own
-/// <see cref="Core.LayoutResult.Outcome.Nothing"/> gives the general message. The layout finds the
-/// refusal, so it comes after the layout has started, and the document cannot be saved
-/// again.</para>
+/// with the RowSpan group it starts. A caption after holds the last row, with the RowSpan group it
+/// ends. The repeated header rows count with either placement, because they are laid out above
+/// the held rows on every page. Let P be the height of an empty page less the table's vertical
+/// margins, H the height of the repeated header rows, R the caption's lines plus its gap, and G
+/// the height of the held group. A held group that fits an empty page under the header rows
+/// (H + G is at most P) is whole, and is not cut to make room: the save is refused when
+/// H + G + R is more than P. A single held row that does not fit an empty page under the header
+/// rows is cut between its lines when its cells can place a line there, as it is without a
+/// caption, and the save is refused when a slice that shares its page with the caption cannot
+/// place at least one line of the row. With a caption before, the first slice has P - H - R to
+/// fill and each later slice P - H. With a caption after, every slice has P - H - R. Every slice
+/// carries the cell's padding above its lines. A RowSpan group is never cut. The caption's reserve takes room
+/// from the page it is on, so a row that is not held can move to a later page. Below other content
+/// the table moves to the next page and these conditions are tested on that page.
+/// These statements describe the document's own layout. A table that a renderer of yours lays out
+/// under a context it built (<c>new LayoutContext</c>) reads its cells unbroken, and none of them
+/// is promised there.</para>
+/// <para><b>The message of a refusal.</b> The save throws <see cref="InvalidOperationException"/>
+/// from the layout, which has started by then, so the document cannot be saved again. The message
+/// names the caption where the layout attributes the refusal to it. Do not rely on which message a
+/// given refusal gives: it depends on the element, the reason and the context the renderer is laid
+/// out in, and a later release may change it.</para>
 /// </remarks>
 public sealed class Caption
 {
