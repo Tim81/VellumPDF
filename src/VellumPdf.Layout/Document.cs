@@ -1320,9 +1320,13 @@ public sealed class Document : IDisposable
     /// prefix elsewhere in the document.
     /// <para>The page numbers are those of a <see cref="TextRun.PageReference(string, TextStyle)"/>,
     /// so the layout is measured again until they stop changing, and the save throws
-    /// <see cref="InvalidOperationException"/> naming the unstable entry when they do not settle
-    /// within five measuring runs. A heading that has no anchor gets a destination the library
-    /// names; see <see cref="Heading.InContents"/>.</para>
+    /// <see cref="InvalidOperationException"/> when they do not settle: as soon as what a run
+    /// prints and links, for every page reference and every index in the document, is what a run
+    /// two or more runs back printed and linked, and otherwise within five measuring runs. The message names each line whose
+    /// label differs between the runs that repeat (or, at the fifth run, between the last two), up
+    /// to three, with the labels that line alone read in each run, and counts the rest. A heading
+    /// that has no anchor gets a destination the library names; see
+    /// <see cref="Heading.InContents"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="contents"/> is <see langword="null"/>.
@@ -1331,8 +1335,7 @@ public sealed class Document : IDisposable
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, for the refusals above before any layout, and after the layout has started when a line
     /// is taller than a page, when a label would print nothing and when the page numbers do not
-    /// settle. For each heading listed the
-    /// save raises what <see cref="Add(Heading)"/> documents.
+    /// settle. For each heading listed the save raises what <see cref="Add(Heading)"/> documents.
     /// </exception>
     public Document Add(TableOfContents contents)
     {
@@ -1354,9 +1357,12 @@ public sealed class Document : IDisposable
     /// no element holds or that starts with the reserved prefix.
     /// <para>The page labels are those of a <see cref="TextRun.PageReference(string, TextStyle)"/>,
     /// so the layout is measured again until they stop changing, and the save throws
-    /// <see cref="InvalidOperationException"/> when they do not settle, naming the term of each line
-    /// that keeps changing: earlier when the labels of a run, with those of the page references,
-    /// are those of a run two or more runs back, and otherwise within five measuring runs.</para>
+    /// <see cref="InvalidOperationException"/> when they do not settle: as soon as what a run prints
+    /// and links, in every index and for every page reference, is what a run two or more runs back
+    /// printed and linked, and otherwise within five measuring runs. The message names the term of
+    /// each line whose labels, or the anchors they link to, differ between the runs that repeat (or,
+    /// at the fifth run, between the last two), up to three, with what that line alone read in each
+    /// run, and counts the rest.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="index"/> is <see langword="null"/>.

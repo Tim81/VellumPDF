@@ -1331,18 +1331,21 @@ public sealed partial class DocumentRenderer
             // (#688).
             if (anyChanged) _continuationVerdicts = null;
 
-            // The layout is a function of those strings, so a vector that equals one two or more
-            // runs back is a cycle, and the loop would only repeat it until the cap. The vector is
-            // compared string by string, never joined, and as a whole: one dependent that stands
-            // still while another moves is not a cycle. The run before is not compared: a vector equal to
-            // it is a pass that changed nothing, which the settled check below ends.
+            // The layout is a function of what the vector holds, so a vector that equals one two or
+            // more runs back is a cycle, and the loop would only repeat it until the cap. The vector
+            // is compared string by string, never joined, and as a whole: one dependent that stands
+            // still while another moves is not a cycle. A run that resolved nothing new is the
+            // settled check's to end below, so it is not looked at for a cycle.
             if (states is not null)
             {
                 states.Add(PlanState(references, indexes));
-                if (PageReferenceTable.RepeatedRun(states) >= 0)
+                var resolvedNothing = run >= 2 && !anyChanged;
+                var repeats = resolvedNothing ? -1 : PageReferenceTable.RepeatedRun(states);
+                if (repeats >= 0)
                     throw new InvalidOperationException(UnsettledMessage(
                         "the labels of this pass are those of a pass two or more passes back",
-                        references, dependents, history, changedLast));
+                        references, dependents,
+                        from: GeneratesLines(indexes) ? repeats : states.Count - 2));
             }
 
             var pages = RunPass(measure: true, totalPages: 0);
@@ -1367,11 +1370,20 @@ public sealed partial class DocumentRenderer
         if (references is not null && changedLast[dependents.IndexOf(references)])
             throw new InvalidOperationException(UnsettledMessage(
                 $"the labels were still changing after {MaxMeasureRuns.ToString(System.Globalization.CultureInfo.InvariantCulture)} layout passes",
-                references, dependents, history, changedLast));
+                references, dependents, from: MaxMeasureRuns - 2));
         throw PaginationDidNotSettle(dependents, history, changedLast, pageCounts);
     }
 
-    // The strings the last resolve left in the references and in every index, as one vector.
+    // A table of contents or an index is in the document. Only then does a message name every line
+    // that moved within the repeating passes; a document without either names the references that
+    // moved between the last two, as it did before the two elements existed. Removed in 3.0, which
+    // names the whole span for every document.
+    private bool GeneratesLines(List<IndexRenderer> indexes) =>
+        indexes.Count > 0 || _renderers.Any(r => r is TableOfContentsRenderer);
+
+    // What a pass draws and links, as one vector of strings: the label of every page reference, and
+    // for every index line its label count and then each label with the anchor it links to. The
+    // references' own targets are the anchors the caller or the table named, which no pass moves.
     private static string[] PlanState(PageReferenceTable? references, List<IndexRenderer> indexes)
     {
         var state = new List<string>();
@@ -1383,7 +1395,8 @@ public sealed partial class DocumentRenderer
     }
 
     // The words for the heading a table of contents line links to when the library named its
-    // destination, or null for an anchor the caller wrote.
+    // destination, or null for an anchor the caller wrote: a heading with an anchor of its own, and
+    // a reference the caller added, are named by that anchor.
     private string? HeadingNamed(string anchor)
     {
         foreach (var renderer in _renderers)
@@ -1392,45 +1405,46 @@ public sealed partial class DocumentRenderer
         return null;
     }
 
-    // The message for a cycle or a cap: the references that changed, then the indexes that did, the
-    // table's own generated names read as the heading the caller wrote.
+    // The message for a cycle or a cap: the references that moved from pass `from` on, then the
+    // index lines that did, each with the strings that line alone read in every pass, the table's
+    // own generated names read as the heading the caller wrote.
     private string UnsettledMessage(
-        string cause, PageReferenceTable? references, List<IPlanDependent> dependents,
-        List<string>[] history, bool[] changedLast)
+        string cause, PageReferenceTable? references, List<IPlanDependent> dependents, int from)
     {
         var others = new List<string>();
-        for (var i = 0; i < dependents.Count; i++)
-        {
-            if (dependents[i] is not IndexRenderer || !changedLast[i]) continue;
-            others.Add(
-                $"the text for '{dependents[i].TargetName}' read " +
-                string.Join(", ", history[i].Select(s => $"'{s}'")));
-        }
+        foreach (var dependent in dependents)
+            if (dependent is IndexRenderer index)
+                index.DescribeUnstable(from, others);
 
         return references is not null
-            ? references.DescribeUnstable(cause, HeadingNamed, others)
-            : "Pagination did not settle: " + cause + (others.Count > 0 ? ": " + string.Join("; ", others) : "") + ".";
+            ? references.DescribeUnstable(cause, from, HeadingNamed, others)
+            : PageReferenceTable.Unsettled(cause, others);
     }
 
     private static InvalidOperationException PaginationDidNotSettle(
         List<IPlanDependent> dependents, List<string>[] history, bool[] changedLast, List<int> pageCounts)
     {
-        const int named = 3;
-        var parts = new List<string>(named);
-        var unstable = 0;
+        var parts = new List<string>(PageReferenceTable.Named);
         for (var i = 0; i < dependents.Count; i++)
         {
+            if (dependents[i] is IndexRenderer index)
+            {
+                index.DescribeUnstable(MaxMeasureRuns - 2, parts);
+                continue;
+            }
+
             if (!changedLast[i]) continue;
-            if (++unstable > named) continue;
             parts.Add(
                 $"the text for '{dependents[i].TargetName}' read " +
                 string.Join(", ", history[i].Select(s => $"'{s}'")));
         }
 
-        var more = unstable > named ? $", and {unstable - named} more" : "";
+        var more = parts.Count > PageReferenceTable.Named
+            ? $", and {parts.Count - PageReferenceTable.Named} more"
+            : "";
         // No dependent changed in the last run, so the page count was what kept moving.
         var cause = parts.Count > 0
-            ? string.Join("; ", parts) + more
+            ? string.Join("; ", parts.Take(PageReferenceTable.Named)) + more
             : "the page count read " + string.Join(", ", pageCounts);
         return new InvalidOperationException(
             $"Pagination did not settle after {MaxMeasureRuns} layout passes: {cause}.");

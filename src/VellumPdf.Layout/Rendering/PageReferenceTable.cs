@@ -234,36 +234,45 @@ internal sealed class PageReferenceTable : IPlanDependent
     }
 
     /// <summary>
-    /// The message for a plan that does not settle: each reference whose strings changed in the
-    /// last two runs, by site and anchor, with the strings it read in each run, then
-    /// <paramref name="others"/>, the same for a plan dependent that is not a reference. Three are
-    /// named in all. <paramref name="nameOf"/> gives the words that stand for an anchor the library
-    /// named itself, so that the message names what the caller wrote.
+    /// The message for a plan that does not settle: each reference whose strings differ between two
+    /// of the runs from <paramref name="from"/>, counted from 0, to the last, by site and anchor,
+    /// with the strings it read in each run, then <paramref name="others"/>, the same for a plan dependent that is not a reference. Three are
+    /// named in all, and the rest are counted. <paramref name="nameOf"/> gives the words that stand
+    /// for an anchor the library named itself, so that the message names what the caller wrote.
     /// </summary>
     internal string DescribeUnstable(
-        string cause, Func<string, string?>? nameOf = null, IReadOnlyList<string>? others = null)
+        string cause, int from, Func<string, string?>? nameOf = null, IReadOnlyList<string>? others = null)
     {
-        const int named = 3;
-        var parts = new List<string>(named);
-        var unstable = 0;
+        var parts = new List<string>(Named);
         var last = _states.Count - 1;
         for (var i = 0; i < _walk.Count; i++)
         {
-            if (last < 1 || string.Equals(_states[last][i], _states[last - 1][i], StringComparison.Ordinal))
-                continue;
+            if (last < 1) break;
+            var moved = false;
+            for (var r = Math.Max(from, 0) + 1; r <= last && !moved; r++)
+                moved = !string.Equals(_states[r][i], _states[Math.Max(from, 0)][i], StringComparison.Ordinal);
+            if (!moved) continue;
 
-            if (++unstable > named) continue;
             var history = string.Join(", ", _states.Select(s => $"'{s[i]}'"));
             var target = nameOf?.Invoke(_walk[i].Anchor) ?? $"'{_walk[i].Anchor}'";
             parts.Add($"the page reference to {target} on {_walk[i].Site} read {history}");
         }
 
-        foreach (var other in others ?? [])
-            if (++unstable <= named)
-                parts.Add(other);
+        parts.AddRange(others ?? []);
+        return Unsettled(cause, parts);
+    }
 
-        var more = unstable > named ? $", and {(unstable - named).ToString(CultureInfo.InvariantCulture)} more" : "";
-        var detail = parts.Count > 0 ? ": " + string.Join("; ", parts) + more : "";
+    /// <summary>How many lines a did-not-settle message names before it counts the rest.</summary>
+    internal const int Named = 3;
+
+    /// <summary>
+    /// The did-not-settle message: <paramref name="cause"/>, then the first <see cref="Named"/> of
+    /// <paramref name="parts"/>, then how many more there are.
+    /// </summary>
+    internal static string Unsettled(string cause, IReadOnlyList<string> parts)
+    {
+        var more = parts.Count > Named ? $", and {(parts.Count - Named).ToString(CultureInfo.InvariantCulture)} more" : "";
+        var detail = parts.Count > 0 ? ": " + string.Join("; ", parts.Take(Named)) + more : "";
         return $"Pagination did not settle: {cause}{detail}.";
     }
 

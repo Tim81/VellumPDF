@@ -30,12 +30,14 @@ namespace VellumPdf.Layout.Elements;
 /// again.</para>
 /// <para><b>A table whose numbers never settle is refused.</b> Page numbers change how many
 /// lines wrap, and that can move a heading to another page, so a label can alternate between two
-/// values. When the labels of a layout pass, those of the page references and of an index in the
-/// same document taken together, repeat those of a pass two or more passes back, or are still
-/// changing at the fifth pass, <see cref="Document.Save(System.IO.Stream)"/> throws
-/// <see cref="InvalidOperationException"/> naming the line and the labels it read. For a heading
-/// with no anchor it names the heading by its title, and for one with an anchor by that anchor. The
-/// layout had started, so the document cannot be saved again.</para>
+/// values. When what a layout pass prints and links, for the page references and the indexes of the
+/// same document taken together, repeats what a pass two or more passes back printed and linked,
+/// or is still changing at the fifth pass, <see cref="Document.Save(System.IO.Stream)"/> throws
+/// <see cref="InvalidOperationException"/> naming each line whose label differs between the passes
+/// that repeat (or, at the fifth pass, between the last two), up to three, with the labels that
+/// line alone read. For a heading with no anchor it names the heading by its title, and for one
+/// with an anchor by that anchor. The layout had started, so the document cannot be saved
+/// again.</para>
 /// <para><b>A label that prints nothing is refused after the layout has started.</b> When the
 /// page-label range of a heading's page has no numbering style and no prefix, its label is empty,
 /// and once the labels settle the save throws <see cref="InvalidOperationException"/> naming the

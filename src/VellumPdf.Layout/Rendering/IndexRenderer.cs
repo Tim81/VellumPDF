@@ -26,6 +26,10 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
         internal (string Label, string Anchor)[] Pages { get; set; } = [];
 
         internal Paragraph? Paragraph { get; set; }
+
+        // What each resolve left the row: the labels as printed, then the anchors they link to. One
+        // entry for each pass, so a message can name the lines whose pass state moved.
+        internal List<(string Text, string Links)> Passes { get; } = [];
     }
 
     private readonly IndexElement _element;
@@ -69,6 +73,10 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
             .ToArray();
         _entries = new ParagraphRenderer[_rows.Length];
         Resolve(PaginationPlan.Placeholder);
+
+        // That resolve is not a measuring pass, and a message counts passes from the first.
+        foreach (var row in _rows)
+            row.Passes.Clear();
     }
 
     protected override IReadOnlyList<ParagraphRenderer> Entries => _entries;
@@ -91,31 +99,70 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
         {
             var row = _rows[i];
             var pages = PagesOf(row, plan);
-            if (row.Paragraph is not null && row.Pages.AsSpan().SequenceEqual(pages)) continue;
+            if (row.Paragraph is null || !row.Pages.AsSpan().SequenceEqual(pages))
+            {
+                row.Pages = pages;
+                row.Paragraph = BuildLine(row);
+                _entries[i] = new ParagraphRenderer(row.Paragraph);
+                _lastTerm = row.Term;
+                _lastText = string.Join(", ", pages.Select(p => p.Label));
+                changed = true;
+            }
 
-            row.Pages = pages;
-            row.Paragraph = BuildLine(row);
-            _entries[i] = new ParagraphRenderer(row.Paragraph);
-            _lastTerm = row.Term;
-            _lastText = string.Join(", ", pages.Select(p => p.Label));
-            changed = true;
+            row.Passes.Add((
+                string.Join(", ", row.Pages.Select(p => p.Label)),
+                string.Join(", ", row.Pages.Select(p => p.Anchor))));
         }
 
         return changed;
     }
 
     /// <summary>
-    /// Appends what the layout reads of this index to <paramref name="state"/>: for each line, how
-    /// many labels it prints and then the labels. The count makes the vector unambiguous, so two
-    /// lines of one label each and one line of two are told apart.
+    /// Appends what a pass draws and links of this index to <paramref name="state"/>: for each
+    /// line, how many labels it prints, then each label and the anchor it links to. The count makes
+    /// the vector unambiguous, so two lines of one label each and one line of two are told apart.
+    /// The anchor is part of it because a resolve counts a link that moves as a change even when
+    /// every label stands still.
     /// </summary>
     internal void AppendState(List<string> state)
     {
         foreach (var row in _rows)
         {
             state.Add(row.Pages.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            foreach (var (label, _) in row.Pages)
+            foreach (var (label, anchor) in row.Pages)
+            {
                 state.Add(label);
+                state.Add(anchor);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="parts"/> one description for each line whose state differs between
+    /// two of the passes from <paramref name="from"/> to the last, counting passes from 0: the term
+    /// and what that line, and no other, read in every pass. A line whose labels stood still while
+    /// the anchors they link to moved says so, because its labels alone would read as unchanged.
+    /// </summary>
+    internal void DescribeUnstable(int from, List<string> parts)
+    {
+        foreach (var row in _rows)
+        {
+            var passes = row.Passes;
+            if (from < 0 || from >= passes.Count) continue;
+            var textMoved = false;
+            var linksMoved = false;
+            for (var p = from + 1; p < passes.Count; p++)
+            {
+                textMoved |= !string.Equals(passes[p].Text, passes[from].Text, StringComparison.Ordinal);
+                linksMoved |= !string.Equals(passes[p].Links, passes[from].Links, StringComparison.Ordinal);
+            }
+
+            if (textMoved)
+                parts.Add($"the text for '{row.Term}' read " + string.Join(", ", passes.Select(p => $"'{p.Text}'")));
+            else if (linksMoved)
+                parts.Add(
+                    $"the links of the labels for '{row.Term}' read " +
+                    string.Join(", ", passes.Select(p => $"'{p.Links}'")));
         }
     }
 

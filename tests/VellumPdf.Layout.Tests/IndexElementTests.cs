@@ -382,7 +382,8 @@ public sealed class IndexElementTests
         var pdf = Save(doc);
         var pages = PageTexts(pdf);
 
-        // The element is on pages 2 and 3, and every piece may report the name; the first one counts.
+        // The element is on pages 2 and 3, and only the piece that holds its first line reports the
+        // name, so the label is the page that line is on.
         Assert.True(pages.Length >= 3);
         Assert.Contains("w0 ", pages[1] + " ", StringComparison.Ordinal);
         Assert.DoesNotContain("w0 ", pages[2] + " ", StringComparison.Ordinal);

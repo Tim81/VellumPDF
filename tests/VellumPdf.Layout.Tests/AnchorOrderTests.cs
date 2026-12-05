@@ -8,9 +8,10 @@ using VellumPdf.Layout.Rendering;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// Where the plan puts an anchor that two placements report (#294). The built-in elements report an
-/// anchor from the piece that holds their first line only, so a document does not reach this; a
-/// renderer the caller wrote can.
+/// Where the plan puts an anchor that two placements report (#294). The paragraph and table
+/// renderers report an anchor from the piece that holds the first line or row only, as
+/// <c>PlacementSink.ReportAnchor</c> says, so a document of those does not reach this; a renderer the
+/// caller wrote can.
 /// </summary>
 public sealed class AnchorOrderTests
 {

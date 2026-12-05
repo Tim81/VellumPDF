@@ -291,4 +291,65 @@ public sealed class TableOfContentsRefusalTests
         Assert.Contains("cannot be saved again", ex.Message, StringComparison.Ordinal);
         Assert.NotEqual(ex.Message, again.Message);
     }
+
+    // A heading with an anchor of its own is named by that anchor, and so is a reference the caller
+    // wrote to it: only a destination the library made up is read as the heading's title.
+    [Fact]
+    public void ALabelThatPrintsNothing_forAHeadingWithItsOwnAnchor_namesTheAnchor()
+    {
+        using var doc = Page();
+        doc.Add(new TableOfContents { EntryStyle = Entry });
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
+        doc.Add(new Heading("Chapter", Helv(16)) { Anchor = "chap" });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.StartsWith(
+            "The page reference to the anchor 'chap' on TableOfContents 0 would print an empty label",
+            ex.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALabelThatPrintsNothing_forAReferenceTheCallerWrote_namesTheAnchorAsWithoutATable()
+    {
+        using var doc = Page();
+        doc.Add(new TableOfContents { EntryStyle = Entry });
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
+        doc.Add(new Heading("Chapter", Helv(16)) { Anchor = "chap" });
+        doc.Add(new Paragraph([new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        // The table's own line is first in the walk, so it is the one named; take the caller's
+        // reference alone to see its text.
+        using var alone = Page();
+        alone.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.None) });
+        alone.Add(new Paragraph("target", Helv(10)) { Anchor = "chap" });
+        alone.Add(new Paragraph([new TextRun("see ", Helv(10)), TextRun.PageReference("chap", Helv(10))]));
+        var plain = Assert.Throws<InvalidOperationException>(() => Save(alone));
+
+        Assert.DoesNotContain("the heading", ex.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "The page reference to the anchor 'chap' on Paragraph",
+            plain.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALabelThatCyclesForAHeadingWithItsOwnAnchor_namesTheAnchor()
+    {
+        using var doc = Page();
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, null, 8);
+        doc.Add(new TableOfContents { EntryStyle = Entry, Leader = TabLeader.None });
+        doc.Add(new Paragraph("filler", Helv(9)) { Margins = new EdgeInsets(353, 0, 0, 0) });
+        doc.Add(new Heading("H", Helv(16)) { BookmarkTitle = new string('x', 49), Anchor = "myhead" });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Equal(
+            "Pagination did not settle: the labels of this pass are those of a pass two or more passes back: " +
+            "the page reference to 'myhead' on TableOfContents 0 read '1', 'ix', 'x', 'ix'.",
+            ex.Message);
+    }
 }

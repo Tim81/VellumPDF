@@ -113,6 +113,7 @@ internal static class GeneratedContents
         var paragraphs = new Paragraph[listed.Count];
         var titles = new string[listed.Count];
         var anchors = new string[listed.Count];
+        var generated = new bool[listed.Count];
         for (var n = 0; n < listed.Count; n++)
         {
             var (index, heading) = listed[n];
@@ -131,6 +132,7 @@ internal static class GeneratedContents
             if (anchor is null)
             {
                 anchor = heading.GeneratedAnchor ??= AnchorNames.ForHeading(index);
+                generated[n] = true;
             }
 
             var level = h.Level;
@@ -165,7 +167,7 @@ internal static class GeneratedContents
             anchors[n] = anchor;
         }
 
-        toc.SetEntries(paragraphs, titles, anchors);
+        toc.SetEntries(paragraphs, titles, anchors, generated);
     }
 
     private static TextStyle StyleOf(TableOfContents element, int level) =>
