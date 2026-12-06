@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     name and for a `Spacing` that is not finite or is negative. Do not pass a caption of only
     characters that are not white space and show nothing, such as U+200B: it is accepted today and a
     later major version may refuse it.
-  - **Refused by the save.** `InvalidOperationException` when the element's renderer, given an empty
+  - **Refused by the save.** In the document's flow, `InvalidOperationException` when the element's renderer, given an empty
     page less the caption's lines and gap (off the top before the element, off the bottom after it),
     would place nothing of the element, or only part of a list's first entry. Below other content
     the element moves to the next page instead. The `Caption` remarks give the rule once, with the table rows held

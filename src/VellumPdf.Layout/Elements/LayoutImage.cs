@@ -144,9 +144,8 @@ public sealed class LayoutImage
     /// image and its caption share that room. At the top level the room is the content height of a
     /// fresh page. In an <see cref="AnchoredBlock"/> the block gives the image no fresh page, so the
     /// room is the height of the whole page less what the elements above the image in the block and
-    /// their gaps take. <b>The save refuses a block that holds an element after a scaled image,</b>
-    /// with <see cref="InvalidOperationException"/>, because the image fills its room and a block
-    /// does not split; an element of no height is refused too.</para>
+    /// their gaps take. In a block, a scaled image fills the room; an element after it is refused
+    /// when it does not fit in what is left, so do not put one there.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -171,9 +170,9 @@ public sealed class LayoutImage
 
     /// <summary>Margins around the image.</summary>
     /// <remarks>
-    /// With <see cref="FitToPage"/> set, the top and bottom edges are taken off the height the
-    /// image is fitted to, so an image that is scaled down fills that room with its margins and
-    /// its caption. A non-finite edge is not checked before the layout; see <see cref="Document"/>. The
+    /// With <see cref="FitToPage"/> set, the top and bottom edges are part of the room the image
+    /// is fitted in, as <see cref="FitToPage"/> gives, so an image that is scaled down fills that
+    /// room with its margins and its caption. A non-finite edge is not checked before the layout; see <see cref="Document"/>. The
     /// save throws <see cref="ArgumentException"/> from <see cref="VellumPdf.Canvas.PdfCanvas"/>
     /// only where it would write the value.
     /// <b>Do not
@@ -279,8 +278,9 @@ public sealed class LayoutImage
     /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
     /// <c>Caption</c> element, and a later major version may refuse it.</para>
     /// <para>The caption is laid out at the content width, inside the image's margins, and its gap
-    /// is <see cref="Caption.Spacing"/>. The image and the caption move to the next page together
-    /// when they do not fit what is left of this one. With <see cref="FitToPage"/> the image is
+    /// is <see cref="Caption.Spacing"/>. In the document's flow the image and the caption move to
+    /// the next page together when they do not fit what is left of this one; for an image in an
+    /// <see cref="AnchoredBlock"/> see <see cref="AnchoredBlock.Add(LayoutImage)"/>. With <see cref="FitToPage"/> the image is
     /// scaled so that it and the caption share the room it is fitted to; <see cref="FitToPage"/>
     /// gives that height. The size the caption takes is measured at the content width of the area
     /// the image is offered, so it does not depend on the fitted width.</para>
@@ -288,7 +288,7 @@ public sealed class LayoutImage
     /// <c>Caption</c> element that holds a <c>P</c>, in the same parent, because ISO 32000-1 gives a
     /// figure no containment rule for a caption. Inside an artifact block the image and its caption
     /// are untagged. <see cref="AltText"/> is not changed by the caption.</para>
-    /// <para><b>The save refuses an image that the caption leaves an empty page no room for.</b>
+    /// <para><b>In the document's flow, the save refuses an image that the caption leaves an empty page no room for.</b>
     /// It throws <see cref="InvalidOperationException"/> as the remarks of
     /// <see cref="Elements.Caption"/> give. A fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a
     /// caption.</para>

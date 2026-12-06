@@ -19,7 +19,8 @@ namespace VellumPdf.Layout.Tests;
 /// is the page's whole height less what the elements above the image and their gaps take, the same
 /// whatever the block's position or frame. The grid is checked against the height the content
 /// stream draws, read from the image's <c>cm</c>, and a cell the rule leaves no height in is
-/// checked to be refused.
+/// checked to be refused. The cells with an element after the image pin today's outcome; the
+/// members promise only that an element that does not fit is refused.
 /// </summary>
 public sealed class CaptionFitToPageTests
 {
@@ -206,9 +207,8 @@ public sealed class CaptionFitToPageTests
         Assert.Equal(900, captioned);
     }
 
-    // The grid puts one line of text after the image. An element of no height is the boundary of
-    // "an element after a scaled image is refused": the image leaves no room, and a block asks for
-    // room before it asks for a height.
+    // Pins today's behaviour at margin 0; not a contract. Margin 0.1 leaves 5.68e-14 of room, and a
+    // separator of no height then saves (the next test).
     [Theory]
     [InlineData(0, "empty paragraph")]
     [InlineData(1, "empty paragraph")]
@@ -220,7 +220,7 @@ public sealed class CaptionFitToPageTests
     [InlineData(1, "default separator")]
     [InlineData(0, "one point wide image")]
     [InlineData(1, "one point wide image")]
-    public void AnElementOfNoHeightAfterAScaledImageIsRefused(int captionLines, string element)
+    public void PinAnElementAfterAScaledImageAtMarginZeroIsRefused(int captionLines, string element)
     {
         using var doc = CaptionSupport.Doc();
         var block = new AnchoredBlock(150) { Position = AnchorPosition.TopLeft, RelativeTo = AnchorFrame.Page };
@@ -237,5 +237,18 @@ public sealed class CaptionFitToPageTests
         doc.Add(block);
         var e = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.Contains("does not fit in the room the page has left", e.Message, StringComparison.Ordinal);
+    }
+
+    // Pins the arithmetic of today's layout: the room after the scaled image is 5.68e-14, not 0,
+    // so a separator of no height is placed. Not a contract; see FitToPage.
+    [Fact]
+    public void PinAZeroHeightSeparatorAfterAScaledImageAtMargin0Point1Saves()
+    {
+        using var doc = CaptionSupport.Doc();
+        var block = new AnchoredBlock(150) { Position = AnchorPosition.TopLeft, RelativeTo = AnchorFrame.Page };
+        block.Add(new LayoutImage(BmpImageLoader.Load(ImageFitToPageTests.Bmp(10, 100))) { FitToPage = true, Margins = new EdgeInsets(0.1, 0), AltText = "A picture" });
+        block.Add(new LineSeparator { LineWidth = 0, Margins = new EdgeInsets(0) });
+        doc.Add(block);
+        Assert.Single(PageContents(Save(doc)));
     }
 }

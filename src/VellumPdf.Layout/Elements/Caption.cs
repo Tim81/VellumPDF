@@ -40,7 +40,7 @@ public enum CaptionPlacement
 /// <para><b>A caption is kept with what it describes.</b> It never stands alone on a page, and
 /// a table or list that splits across pages shows it once, with the first part when it is placed
 /// before and with the last part when it is placed after.</para>
-/// <para><b>What must fit on one page with a caption.</b> The caption's lines and its gap are
+/// <para><b>What must fit on one page with a caption.</b> In the document's flow, the caption's lines and its gap are
 /// reserved on the side the caption sits: before the element, off the top of the page where the
 /// element starts, and after it, off the bottom of the page where it ends. The save throws
 /// <see cref="InvalidOperationException"/> when the element's renderer, given an empty page less
@@ -48,7 +48,10 @@ public enum CaptionPlacement
 /// table, the next paragraph says which rows count. Below other content the element moves to the
 /// next page instead. What the renderer places first, or last with the caption after, is its own
 /// decision. The element's own vertical margins come off the page as well, and a caption whose
-/// lines are taller than the content height less those margins is refused the same way.</para>
+/// lines are taller than the content height less those margins is refused the same way. In an
+/// <see cref="AnchoredBlock"/> the caption of an image is laid out with its image in the room the
+/// block gives; an image and caption that do not fit there are refused, as
+/// <see cref="AnchoredBlock.Add(LayoutImage)"/> says.</para>
 /// <para><b>Which table rows are held with the caption.</b> A caption before holds the first data
 /// row, with the RowSpan group it starts. A caption after holds the last, with the group it ends.
 /// The repeated header rows count with either placement, because they are laid out above the held
@@ -104,8 +107,8 @@ public sealed class Caption
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this constructor, where a paragraph's runs raise it (see
-    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and for a caption whose own lines do not
-    /// fit the content height of an empty page, as the remarks of this type give. Under a renderer
+    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and, in the document's flow, for a caption
+    /// whose own lines do not fit the content height of an empty page, as the remarks of this type give. Under a renderer
     /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
@@ -135,8 +138,8 @@ public sealed class Caption
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this constructor, where a paragraph's runs raise it (see
-    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and for a caption whose own lines do not
-    /// fit the content height of an empty page, as the remarks of this type give. Under a renderer
+    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and, in the document's flow, for a caption
+    /// whose own lines do not fit the content height of an empty page, as the remarks of this type give. Under a renderer
     /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)

@@ -143,9 +143,9 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
 
         // The caption's lines are measured at the width of the area the image is offered, which
         // neither the size of the image nor a fit changes, so the fit below has no circle to run
-        // in. The room it is measured in is the largest page the layout knows of: a caption that
-        // fits that and not this area moves on with the image, and one that fits neither is
-        // refused.
+        // in. In the flow the room it is measured in is the largest page the layout knows of: a
+        // caption that fits that and not this area moves on with the image, and one that fits
+        // neither is refused. A block gives no such page, and refuses what does not fit its area.
         _caption = null;
         var reserve = 0.0;
         CaptionBlock? caption = null;

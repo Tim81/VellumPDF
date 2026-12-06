@@ -286,17 +286,17 @@ public sealed class AnchoredBlock
     /// <remarks>
     /// <b>A null image is refused here, and so is an image that sets a page break or a keep
     /// request.</b> What else the image holds is checked by the save, as it is at the top level. An
-    /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled down to fit the room the page
-    /// leaves under the elements above it in the block, less its <see cref="LayoutImage.Caption"/>,
+    /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled down to fit the page's height
+    /// less what the elements above it in the block take, less its <see cref="LayoutImage.Caption"/>,
     /// as <see cref="LayoutImage.FitToPage"/> gives, and is never enlarged, whatever the block's
     /// offset.
     /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image taller than the room the
     /// block leaves it.</b> The block lays its elements out from top to bottom in the room under
     /// its top (a top position) or above its bottom edge (a bottom position), and an element that
     /// does not fit is refused after the layout has started. A page-fitted image is scaled to the
-    /// room the page leaves under the elements above it in the block, as
-    /// <see cref="LayoutImage.FitToPage"/> gives, so in a block that does not start at
-    /// the top of the page it can be taller than that room. At a middle position the block is
+    /// page's height less what the elements above it in the block take, as
+    /// <see cref="LayoutImage.FitToPage"/> gives, whatever the block's position, so in a block that
+    /// does not start at the top of the page it can be taller than the room under its top. At a middle position the block is
     /// centred on the frame's centre, so the room is twice the smaller distance from that centre to
     /// a page edge: on a 400 pt page with margins of 80 and 20, anchored to the content area, 340 pt.</para>
     /// </remarks>
