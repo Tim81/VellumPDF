@@ -104,8 +104,8 @@ public sealed class LayoutImage
     public double? Height { get; init; }  // null = maintain aspect ratio
 
     /// <summary>
-    /// Whether an image taller than a page's content height, less its <see cref="Margins"/>, is
-    /// scaled down to that height, keeping its width-to-height ratio. The default,
+    /// Whether an image taller than the room it is offered, less its <see cref="Margins"/> and its
+    /// <see cref="Caption"/>, is scaled down to fit that room, keeping its width-to-height ratio. The default,
     /// <see langword="false"/>, leaves the size as
     /// <see cref="Width"/> and <see cref="Height"/> give it.
     /// </summary>
@@ -118,12 +118,12 @@ public sealed class LayoutImage
     /// save, not from this <c>init</c> accessor, which has nothing to refuse.
     /// <para>The image is sized first as it is without this member, from <see cref="Width"/>,
     /// <see cref="Height"/>, the source's proportions and the clamp to the content width. When
-    /// that height is more than a page's content height, less <see cref="Margins"/>, both extents
+    /// that height is more than the height the image is fitted to, both extents
     /// are multiplied by the one factor that makes the height equal it. This applies to whatever
     /// the other members produced, so an explicit <see cref="Height"/> is scaled too, along with
     /// the width it was stretched to. The image is never enlarged: one that already fits keeps
     /// its size, and the output is the same as with the default.</para>
-    /// <para>The content height is that of a fresh page, not what is left on the current one. An
+    /// <para>At the top level the content height is that of a fresh page, not what is left on the current one. An
     /// image that fits a page but not the space below the previous element moves to the next page
     /// at the size it has there, as it does without this member. Only the height of that page's
     /// content area is read, so mirrored margins do not change the size. A running header or
@@ -139,9 +139,14 @@ public sealed class LayoutImage
     /// unchanged to get the document's behaviour.</para>
     /// <para>When no positive height is left once the margins are taken off, the image is not
     /// scaled and the save throws the too-tall exception, as it does without this member.</para>
-    /// <para>With a <see cref="Caption"/>, the height an image is fitted to is the content height
-    /// of a fresh page, less <see cref="Margins"/>, the caption's height and its
-    /// <see cref="Caption.Spacing"/>, so the image and its caption share the page.</para>
+    /// <para>The height an image is fitted to is the room it is offered, less <see cref="Margins"/>,
+    /// less the height of its <see cref="Caption"/> and its <see cref="Caption.Spacing"/>, so the
+    /// image and its caption share that room. At the top level the room is the content height of a
+    /// fresh page. In an <see cref="AnchoredBlock"/> the block gives the image no fresh page, so the
+    /// room is the height of the whole page less what the elements above the image in the block and
+    /// their gaps take. <b>The save refuses a block that holds an element after a scaled image,</b>
+    /// with <see cref="InvalidOperationException"/>, because the image fills its room and a block
+    /// does not split; an element of no height is refused too.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -166,9 +171,9 @@ public sealed class LayoutImage
 
     /// <summary>Margins around the image.</summary>
     /// <remarks>
-    /// With <see cref="FitToPage"/> set, the top and bottom edges are taken off the content
-    /// height the image is fitted to, so an image that is scaled down and its margins fill that
-    /// height. A non-finite edge is not checked before the layout; see <see cref="Document"/>. The
+    /// With <see cref="FitToPage"/> set, the top and bottom edges are taken off the height the
+    /// image is fitted to, so an image that is scaled down fills that room with its margins and
+    /// its caption. A non-finite edge is not checked before the layout; see <see cref="Document"/>. The
     /// save throws <see cref="ArgumentException"/> from <see cref="VellumPdf.Canvas.PdfCanvas"/>
     /// only where it would write the value.
     /// <b>Do not
@@ -276,8 +281,8 @@ public sealed class LayoutImage
     /// <para>The caption is laid out at the content width, inside the image's margins, and its gap
     /// is <see cref="Caption.Spacing"/>. The image and the caption move to the next page together
     /// when they do not fit what is left of this one. With <see cref="FitToPage"/> the image is
-    /// scaled to the content height of a page less the height of the caption and the gap, so the
-    /// two share a page. The size the caption takes is measured at the content width of the area
+    /// scaled so that it and the caption share the room it is fitted to; <see cref="FitToPage"/>
+    /// gives that height. The size the caption takes is measured at the content width of the area
     /// the image is offered, so it does not depend on the fitted width.</para>
     /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
     /// <c>Caption</c> element that holds a <c>P</c>, in the same parent, because ISO 32000-1 gives a

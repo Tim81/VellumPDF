@@ -172,8 +172,8 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             // image fits the retry's area. A context from WithArea keeps this box but not
             // AtPageTop, so a wrapper that narrows the area gets the page's fit and a refusal.
             // Only the height is read: under mirrored margins the box's X differs from page to
-            // page. A caller-built context carries no such box, and the area offered is the only
-            // one known.
+            // page. A caller-built context carries no such box, and neither does the one an
+            // anchored block builds; the area offered is the only one known.
             var fit = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height - reserve;
 
             // A box with no positive height cannot hold a scaled image, so the image is left as

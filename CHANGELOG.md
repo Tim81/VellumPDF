@@ -22,8 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     page: a table or list that moves to the next page takes its caption with it, and when a caption
     placed after a table does not fit under the last row, that row moves with it. A table or list
     that splits shows the caption once, in the first part when placed before and in the last part
-    when placed after. `FitToPage` scales an image to the content height of a page less the
-    caption's height and its gap.
+    when placed after. `FitToPage` scales an image to the room it is offered less the
+    caption's height and its gap: the content height of a page at the top level, and in an anchored
+    block the page's height less what the elements above the image take.
   - **Refused where it is set.** The `init` accessors throw `ArgumentException` for a caption whose
     text is empty or only white space by `char.IsWhiteSpace` (a caption holding a page reference is
     accepted), for `After` on a list (ISO 32000-1, 14.8.4.3.3, Table 336 says a list's children

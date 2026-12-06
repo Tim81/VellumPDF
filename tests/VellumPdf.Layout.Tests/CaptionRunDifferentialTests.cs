@@ -162,6 +162,11 @@ public sealed class CaptionRunDifferentialTests
         F("private use character under PDF/A-2a", PdfConformance.PdfA2a, d => Chain(d, embeddedPrimary: true), "\uE000");
         F("U+FEFF under PDF/A-2u", PdfConformance.PdfA2u, d => Chain(d, embeddedPrimary: true), "\uFEFF");
         F("page reference with a chain under PDF/A-2b", PdfConformance.PdfA2b, d => Chain(d, Standard14.Helvetica), before: "here", reference: true);
+        F("Helvetica primary with a chain under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, Standard14.Helvetica));
+        F("own chain under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, embeddedPrimary: true));
+        F("character no font covers under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, embeddedPrimary: true), "⚹");
+        F("U+FEFF under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, embeddedPrimary: true), "﻿");
+        F("entry from another document under PDF/UA-1", PdfConformance.PdfUA1, d => new TextStyle { FontRef = d.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 10, FallbackFonts = [foreignChain] });
         F("unpaired high surrogate, embedded primary", PdfConformance.None, d => new TextStyle { FontRef = d.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 10 }, "\uD800");
         F("unpaired low surrogate, Standard 14", PdfConformance.None, d => new TextStyle { Font = Standard14.Courier, FontSize = 10 }, "A\uDC00");
         return list;
