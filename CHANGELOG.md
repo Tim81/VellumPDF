@@ -2549,6 +2549,99 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
 
+## [2.4.0-preview.1] - 2026-12-06
+
+A preview of 2.4.0. The public API added in 2.4 can still change before 2.4.0. The full list of changes is under
+[Unreleased] in CHANGELOG.md at this tag.
+
+### Breaking or behaviour changes from 2.3.x
+
+Source break:
+
+- `RunningBand` gets a three-parameter constructor, so `new RunningBand(default, default, default)` and
+  `new RunningBand(null!, null, default)` no longer compile (CS0121). Compiled callers are unaffected (#365).
+
+Input that saved on 2.3.x and is now refused:
+
+- JPEG data with a component count other than 1, 3 or 4, a precision other than 8, or a frame type other than
+  SOF0, SOF1 or SOF2; JPEG 2000 whose channel count or colour specification no device name fits (#763).
+- A JPEG 2000 codestream whose `Rsiz` needs more than the JPX baseline (#770).
+- A negative `LineSeparator.LineWidth` or `TableElement.BorderWidth` (#557).
+- NaN or infinity in a `PdfCanvas` operand, a colour channel, `Margins`, a footer height or a list indent, where
+  the value is written (#519, #509, #502, #520, #532).
+- A foreign embedded-font handle that the saving document does not define (#544).
+- A cycle in a structure tree, array, dictionary or stream. It ended the process on 2.3.x (#521).
+- A second `Save` of a `Document` whose layout failed. It saved a doubled layout; it now throws (#530).
+- A bad `EstimatedSignatureSizeBytes` now throws `ArgumentOutOfRangeException` with `ParamName` `options` (#530).
+- A TIFF `ColorMap` with a negative offset, and a null `options` to `TiffImageLoader.Load`, now throw
+  `InvalidDataException` and `ArgumentNullException` (#512, #534).
+- A null argument to the Kernel object model and Layout element types is refused by the call that took it, with
+  `ArgumentNullException`, not later as `NullReferenceException` (#523, #531, #547).
+- A `/Lang` ending in a line feed is now reported by the PDF/A-2a and PDF/UA-1 language rules, so a preflight that
+  passed can fail (#507).
+- Literal strings with a raw CR or CRLF read back as one line feed, and two font rules now check strings with
+  nested parentheses in full, which can add a finding (#511).
+- The exception for an image too tall for a page ends with the axis and both numbers, so match its start (#471).
+
+Behaviour that changed without a refusal:
+
+- `Save(string)` and `SaveAsync(string)` keep the existing file when the layout fails, rewrite it in place and hold
+  it with `FileShare.None` until the save returns (#508).
+- `Jbig2ImageLoader` embeds the first page of a multi-page stream, not every page (#570).
+- Lists: an entry is placed only when its marker and its text both fit (#685); an indent that leaves no text width
+  no longer keeps the marker and drops the text (#476); the last item on a page keeps all its lines (#556);
+  `ListRenderer` lays out from the items it holds at each save (#691).
+- A `Paragraph` of several runs draws a space at a run boundary only where the text has one (#590).
+- A paragraph no longer wraps at U+202F or U+2007 (#562).
+- Text in a table cell or running band reads tab, CR, LF and form feed by one rule (#611, #613).
+- A table of only header rows saves (#488), and a row taller than a page continues on the next page (#516).
+  `TableRenderer.Layout` returns `Full` or `Partial` for those where 2.3.x returned `Nothing`.
+- A table cell or running band with `LinkUri` in its style now draws a link annotation (#475).
+- An element exactly as tall as the content area is placed at the top of a page (#549).
+- Justified text in a Standard 14 font reaches the right edge, and a multi-style line no longer overprints
+  (#548, #555); a justified line in an embedded font draws every space (#665); a run at another size in the
+  same font is drawn at its own size (#664); a link on a justified embedded line follows its text (#551).
+- A nested list marker uses the first character the font encodes, not `?` (#545).
+- A 32-bit `BI_RGB` BMP loads opaque, not transparent (#535); a short-palette 8-bit BMP loads (#533).
+- A `PieChart.StartAngle` of 1e12 or more is reduced to a turn before sweeps are added (#546).
+- Every package targets `net10.0` and `net11.0`.
+
+Output bytes that changed for the same input:
+
+- Fonts: `/FontFile2` gains `/Length1` (#656); the embedded TrueType program drops its `cmap` table (#632);
+  `/FontBBox` is the font's own box (#596); a variable font embeds without its variation tables (#612); cmap
+  format 12 is read, so characters above U+FFFF draw (#595).
+- ToUnicode: one `<0000> <FFFD>` entry for glyph 0 (#592); U+FEFF maps to U+2060 under PDF/A-2u, PDF/A-2a and
+  PDF/UA-1, so extraction returns U+2060 (#752); lines end in LF on Windows (#630).
+- An empty stream is a valid zlib stream on .NET 10 (#640); an integer outside 32 bits is written as a real
+  (#639).
+- AcroForm field names, values, options and captions (#641), and signer name, reason, location, contact and
+  output-intent strings (#524), are written as PDF text strings. A value that PDFDocEncoding does not hold is
+  UTF-16BE.
+- A heading that splits across pages puts its bookmark `/XYZ` top where it starts (#464).
+- Images: an RGBA TIFF with associated alpha gets `/Matte [0 0 0]` (#764); a PNG `tRNS` key is masked to the bit
+  depth (#768); `GifEncoder` writes `GIF87a` when it writes only 87a blocks (#499).
+
+### Added
+
+- Captions on a table, a list and an image (#295); `Document.HeadingNumbering` and `TextRun.HeadingReference`.
+- `AnchoredBlock`, `TextRun.Anchor` and links to anchors with page references (#719, #299, #692).
+- `TableOfContents` and `IndexElement` (#294); named destinations, links by name and page labels on `PdfDocument`
+  (#262); page-label ranges with their own header and footer, and `{rangepages}` (#789).
+- `Document.Diagnostics` and `Document.StrictDiagnostics` (#607), with `LayoutDiagnosticCode.NotdefGlyph` (#592),
+  `UnembeddedFont` (#593) and `CellWhiteSpaceDropped`.
+- `TextStyle.FallbackFonts`; `Document.BreakLongWordsAtPlaces`; `Document.DrawNestedListLevels` (#483).
+- Running bands with left, centre and right zones (#365), `{chapter}` (#603), `Document.MirrorMargins` (#608).
+- `Preformatted` (#591) with `KeepTogether`, `KeepWithNext` and `Anchor` (#701, #693); `NoteBlock` (#703).
+- Keep with next, keep together and minimum lines at a page break (#306); `PageBreak`, `BreakBefore` and a blank
+  page before a recto chapter (#311); tab stops with leaders (#298).
+- `SpaceAfter` (#700); `LayoutImage.FromBytes`, `FromFile`, `FromStream` (#291) and `FitToPage` (#471);
+  `Heading` and `ListItem` take runs (#367), and so does a table cell (#692).
+- `Document.Timestamp` and `Document.DocumentId` (#597); `Heading.BookmarkExpanded` (#609);
+  `TableElement.Add(Row)` with a row background (#543); `Standard14Substitutes.GetFontProgram` (#702).
+- `GifImageLoader` can place the frame on the logical screen (#498); `PdfCanvas.NotdefGlyphs` (#592).
+- A deep structure tree saves instead of ending the process (#638).
+
 ## [2.3.4] - 2026-11-19
 
 A security servicing release. VellumPdf's own code is unchanged: `git diff v2.3.3 -- src` is empty
@@ -6343,6 +6436,7 @@ few small additions. No public API was removed.
   fields.
 
 [Unreleased]: https://github.com/Tim81/VellumPDF/compare/v2.3.4...HEAD
+[2.4.0-preview.1]: https://github.com/Tim81/VellumPDF/releases/tag/v2.4.0-preview.1
 [2.3.4]: https://github.com/Tim81/VellumPDF/releases/tag/v2.3.4
 [2.3.3]: https://github.com/Tim81/VellumPDF/releases/tag/v2.3.3
 [2.3.2]: https://github.com/Tim81/VellumPDF/releases/tag/v2.3.2
