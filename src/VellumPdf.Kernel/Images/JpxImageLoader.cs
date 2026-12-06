@@ -60,7 +60,7 @@ namespace VellumPdf.Images;
 ///   those holds, the file is written with the name the channel count chooses, as above, if that
 ///   name has as many components as there are colour channels, and refused otherwise. An enumerated
 ///   space outside the JPX baseline set, other than CMYK, is refused whatever the channels
-///   are (see below). A box too short to read does not count: the channel count chooses.</description></item>
+///   are (see below). A box whose contents are under 4 bytes does not count (see below).</description></item>
 ///   <item><term>A JP2 file with two or more <c>colr</c> boxes, none naming a device space and at least one an
 ///   allowed space (see below)</term><description>the channel count chooses, as above. veraPDF 1.30.4 passes such
 ///   a file of one or three channels under PDF/A-2b with the name and fails it without; at four channels it
@@ -91,7 +91,9 @@ namespace VellumPdf.Images;
 /// <see cref="InvalidDataException"/> when no reading passes, the message naming for each reading
 /// only the checks it fails, and the ISO 19005-2 findings below are judged under the kept reading.
 /// A box that describes every channel, and a file with no box, have one reading, judged the same
-/// way. A reading with no colour channel fails the name check under every colour specification,
+/// way, except that one reading which fails the name check is refused for the name alone, though its depth is
+/// outside 1 to 38 too (the depth is judged once the name fits). A reading with no colour channel fails the name
+/// check under every colour specification,
 /// because a colour space has at least one component (ICC.1, Table 19, whose smallest, GRAY, has
 /// one). The channels come from the <c>ihdr</c> box (from the codestream, when the <c>jp2h</c> box
 /// has no usable <c>ihdr</c> box), and the space has to have exactly that many components.</para>
@@ -104,9 +106,12 @@ namespace VellumPdf.Images;
 /// readable <c>colr</c> boxes and none is allowed: a lone enumerated space outside that set (the values 0 to 11,
 /// 13, 15, 22, 23 and every value above 24, reserved ones included, and 19), a vendor or reserved method (any
 /// METH other than 1, 2 and 3), or several boxes of those kinds. A box beside an allowed one does not matter. A
-/// box too short to read (under 3 bytes, or a METH 1 box under 7) is not a colour specification of either kind,
-/// so a file with only such boxes is not refused for them. A file with no <c>colr</c> box is not refused for the
-/// absence, and the channel count chooses.</para>
+/// box whose contents are under 4 bytes (METH, PREC and APPROX with no METHDAT) does not count at all: it is not
+/// read, and it is not one of the boxes that a file has, whichever other boxes it lies beside. The Conformance rule
+/// for ISO 19005-2, 6.2.8.3, counts boxes the same way, citing ISO/IEC 15444-2:2004, M.11.7.2. A METH 1 box of 4 to
+/// 6 bytes counts as a box but names no space, so it is a colour specification of neither kind, and a file with
+/// only such boxes is not refused for them. A file with no <c>colr</c> box is not refused for the absence, and the
+/// channel count chooses.</para>
 /// <para><b>One <c>colr</c> box that is not a device space.</b> Where <c>ColorSpace</c> is left out, it is the lone
 /// <c>colr</c> box that the colour channels are compared with: an enumerated space has the components that
 /// ISO/IEC 15444-2:2004, Table M.25, gives its colour model, or ISO/IEC 15444-1, Table I.10, for 16, 17 and 18 (three
@@ -145,11 +150,13 @@ namespace VellumPdf.Images;
 /// 1 to 38 inclusive", so <b>a file is refused when every reading that its name fits has a colour channel
 /// deeper than 38 bits</b> (the principle above), with <see cref="InvalidDataException"/>, in every document, and the
 /// depths of a file with a palette or a JPX <c>cmap</c> box are not read for that either. <b>A file whose <c>bpcc</c>
-/// box has a number of entries other than the channel count is refused</b>, with <see cref="InvalidDataException"/>,
-/// in every document, whatever depths its entries hold: ISO/IEC 15444-1, I.5.3.2, gives one entry per channel, and
-/// ISO 32000-2, 7.4.9, requires JPX file structures in a PDF file to conform to the JPEG 2000 specification. The
-/// channel count is the <c>ihdr</c> box's, or the codestream's where the loader takes the dimensions from it, and a
-/// file with a palette is judged the same way. This loader neither refuses nor reports the other findings. A
+/// box has a number of entries other than the channel count is refused</b>, with <see cref="InvalidDataException"/>, in
+/// every document, whatever depths its entries hold and before anything else about its colour specifications is judged,
+/// so a wrong count is the refusal named when a vendor box, or a name that does not fit, would be too: ISO/IEC 15444-1,
+/// I.5.3.2, gives one entry per channel, and ISO 32000-2, 7.4.9, requires JPX file structures in a PDF file to conform
+/// to the JPEG 2000 specification. The channel count is the <c>ihdr</c> box's, or the codestream's where the loader
+/// takes the dimensions from it, and a file with a palette is judged the same way. This loader neither refuses nor
+/// reports the other findings. A
 /// <c>VellumPdf.Layout</c> save reports them under a PDF/A-2 claim as
 /// <c>LayoutDiagnosticCode.JpxImageNotAllowedByPdfA</c>, and strict mode refuses it. A document built on
 /// this loader and <c>VellumPdf.Kernel</c> alone has no such report. <b>Do not pass</b> such a file to a
@@ -666,9 +673,13 @@ public static class JpxImageLoader
     // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) if METH=1] [ICCProfile if METH=2].
     private static void TryParseColr(byte[] data, int offset, int length, ref int? colrEnum, ColrSurvey colr)
     {
+        // A box counts when its contents hold METH, PREC, APPROX and at least one byte of METHDAT, the way the
+        // Conformance rule for ISO 19005-2, 6.2.8.3, counts them (it cites ISO/IEC 15444-2:2004, M.11.7.2: the
+        // length of METHDAT may not be 0). A shorter box is not counted in any tally, so it cannot make a lone box
+        // two boxes or add to the colour specifications the PDF/A report counts.
+        if (length < 4)
+            return;
         colr.Boxes++;
-        if (length < 3)
-            return; // malformed but non-fatal for colour space purposes
 
         var meth = data[offset];
         if (data[offset + 2] == 1)
@@ -827,8 +838,8 @@ public static class JpxImageLoader
         // and ISO/IEC 15444-2:2004, M.9.2.4, makes the baseline ask for at least one colour specification from its
         // list: an enumerated space of IsAllowedEnumerated or an ICC profile (METH 2 or 3). So a file whose readable
         // colr boxes are all outside that list is not valid in a PDF file whatever ColorSpace says, and is refused.
-        // A box too short to read (under 3 bytes, or METH 1 under 7) is neither: it is not counted either way, so a
-        // file with only such boxes is not refused here.
+        // A box under 4 bytes is not counted at all (TryParseColr), and a METH 1 box under 7 bytes names no space: it is
+        // neither allowed nor not allowed, so a file with only such boxes is not refused here.
         public void RefuseNoAllowedColourSpecification()
         {
             if (AllowedBoxes > 0 || NotAllowed.Count == 0)

@@ -995,7 +995,7 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso19005_2_6_2_8_3_AJp2FileWithAllThreeFindingsGivesOneItemForEach()
     {
         var kind = new Kind("jp2-all", Jp2File(JpxCodestream(16, 16, 3, 7, 0, [8, 8, 4]), 3, null, [7, 7, 3],
-            rawColr: [[7, 0, 0], [1, 0, 0, 0, 0, 0, 16]]), 16, 16, "DeviceRGB", 8, "JPXDecode");
+            rawColr: [[7, 0, 0, 0], [1, 0, 0, 0, 0, 0, 16]]), 16, 16, "DeviceRGB", 8, "JPXDecode");
         using var doc = DocumentWith(PdfConformance.PdfA2b, kind, alt: null);
         Save(doc);
         var items = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.JpxImageNotAllowedByPdfA).ToArray();

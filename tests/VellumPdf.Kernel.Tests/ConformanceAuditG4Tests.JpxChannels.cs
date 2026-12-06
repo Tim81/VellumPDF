@@ -371,14 +371,17 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso32000_2_7_4_9_AReservedMethodBoxOfThreeBytesIsAColourSpecificationAndIsRefused()
     {
-        // Three bytes are the least a colr box needs to be read (METH, PREC, APPROX); METH 9 is no allowed method.
-        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [[9, 0, 0]]);
+        // Four bytes are the least a colr box needs to count (METH, PREC, APPROX and one byte of METHDAT);
+        // METH 9 is no allowed method.
+        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [[9, 0, 0, 0]]);
         Assert.Contains("method 9", Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
     }
 
     [Theory]
-    [InlineData(new byte[] { 1, 0 })] // under 3 bytes
-    [InlineData(new byte[] { 1, 0, 0, 0, 0 })] // method 1 with an enumerated value cut short
+    [InlineData(new byte[] { 1, 0 })] // under 4 bytes: not a box at all
+    [InlineData(new byte[] { 1, 0, 0 })] // METH, PREC and APPROX with no METHDAT
+    [InlineData(new byte[] { 9, 0, 0 })] // a vendor method, but under 4 bytes
+    [InlineData(new byte[] { 1, 0, 0, 0, 0 })] // method 1 with an enumerated value cut short: a box, no space
     public void Iso32000_2_7_4_9_AColourBoxTooShortToReadIsNoColourSpecificationOfEitherKindAndKeepsTheName(byte[] payload)
     {
         // The box cannot be told from an allowed one, so a file with only such boxes is not refused for them.
@@ -434,8 +437,33 @@ public sealed partial class ConformanceAuditG4Tests
         var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(4, 0)], rawColr: [[1, 0]]);
         Assert.Contains("its only colour specification is a vendor",
             Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
-        // Beside an allowed box it is nothing at all.
+        // Beside an allowed box a box under 4 bytes changes nothing: enumerated 16 keeps its name, and one
+        // non-device box stays the lone box (no ColorSpace, and no PDF/A finding for a second specification).
         Assert.Equal("DeviceRGB", ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, 3), 3, 16, rawColr: [[1, 0]])));
+        foreach (byte[] shortBox in (byte[][])[[1, 0], [1, 0, 0]])
+        {
+            foreach (var before in new[] { true, false })
+            {
+                byte[][] boxes = before ? [shortBox, IccColr("RGB ")] : [IccColr("RGB "), shortBox];
+                var lone = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: boxes);
+                Assert.Null(ColourSpaceWritten(lone));
+                Assert.Equal(Jp2Findings.None, JpxImageLoader.Load(lone).Jp2Findings);
+            }
+        }
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AMethodOneBoxOfFourToSixBytesCountsAsABoxButNamesNoSpace()
+    {
+        // Four bytes are enough to be a box, and a METH 1 box under 7 bytes holds no enumerated value, so it is
+        // the second colr box of the file: the lone-box rule no longer applies and the channel count chooses.
+        byte[] sixBytes = [1, 0, 0, 0, 0, 0];
+        foreach (var before in new[] { true, false })
+        {
+            byte[][] boxes = before ? [sixBytes, IccColr("RGB ")] : [IccColr("RGB "), sixBytes];
+            var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: boxes);
+            Assert.Equal("DeviceRGB", ColourSpaceWritten(jp2));
+        }
     }
 
     // ── The report quotes no caller text (M4) and covers a band logo (L1) ────────────────────
@@ -1084,8 +1112,9 @@ public sealed partial class ConformanceAuditG4Tests
         AssertNoPluralOfOne(e.Message);
     }
 
-    // A count of 1 takes the singular noun in the messages that quote one. The text is searched for
-    // each noun the loader counts, so a message right for some counts and wrong for 1 fails here.
+    // A count of 1 takes the singular noun in the messages that quote one. The text is searched for the
+    // plural of each noun after a space, so a message that writes " 1 channels" fails here. The label of a
+    // reading, "(1 colour channels)", has no space before the "1" and is pinned by its own test.
     private static void AssertNoPluralOfOne(string message)
     {
         string[] plurals =

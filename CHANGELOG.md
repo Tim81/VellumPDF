@@ -987,7 +987,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   channels or three beside greyscale, one beside sRGB, and two or five with no `colr` box and no
   `cdef` box are refused, while a greyscale file whose `cdef` box marks one colour and one opacity
   channel is written as `/DeviceGray`, and so is an RGB file of five channels whose `cdef` box marks
-  three colour channels. A file with a `pclr` box, or a JPX file (brand `jpx ` or `jpxb`) with a
+  three colour channels. A file with a `pclr` box, or a JPX file (a brand, or a compatible brand, of `jpx ` or `jpxb`) with a
   `cmap` box and no `pclr` box, is not checked against its channel count, because those boxes change
   what the channels are; in a JP2 file a `cmap` box without `pclr` is not allowed and the file is
   judged by its channel count. Which `ColorSpace` name, if any, a JP2 or JPX image is written with
@@ -1008,9 +1008,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reserved values, and a vendor box beside CIEJab are refused. One allowed box is enough: a file
   with a vendor box beside an ICC profile, or two or more `colr` boxes of which one is allowed and
   none a device space, keeps the device name it had, because veraPDF 1.30.4 fails such a file of one
-  or three channels under PDF/A-2b without it. A box too short to read (under 3 bytes, or method 1
-  under 7) is a colour specification of neither kind, so a file with only such boxes is not
-  refused for them. A JP2 file with no `colr` box is not refused for the absence. A Layout
+  or three channels under PDF/A-2b without it. A `colr` box whose contents are under 4 bytes
+  does not count at all, and a method 1 box of 4 to 6 bytes counts as a box but names no space, so
+  a file with only such boxes is not refused for them. A JP2 file with no `colr` box is not refused for the absence. A Layout
   save under a PDF/A-2 claim reports as the new `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA`
   (501), an error that `StrictDiagnostics` refuses, a JP2 file that ISO 19005-2, 6.2.8.3, does not
   allow: more than one colour specification and not exactly one with an APPROX of 1, a colour
@@ -1032,8 +1032,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2 claim; every other JPEG (SOF0 to SOF2, 8-bit, 1, 3 or 4 components) writes the same bytes
   as before, and a JP2 or JPX image is written with the name, or with no `ColorSpace`, that the
   `JpxImageLoader` rule gives. A `cdef` box that leaves a channel undescribed has two readings of
-  its colour channels, and the file is kept only under a reading whose colour-channel count the
-  file's colour space has and whose colour channels are all 1 to 38 bits deep (as the
+  its colour channels, and a file whose channels are checked is kept only under a reading whose
+  colour-channel count the file's colour space has and whose colour channels are all 1 to 38 bits deep (as the
   `JpxImageLoader` documentation states); it is refused when no reading passes both checks, with a
   message that names, for each reading, only the checks it fails. A reading with no colour channel
   fails the name check under every colour specification, so a file with a lone ICC profile whose

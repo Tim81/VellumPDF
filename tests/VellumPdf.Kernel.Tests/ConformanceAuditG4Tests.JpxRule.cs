@@ -31,13 +31,17 @@ public sealed partial class ConformanceAuditG4Tests
         public bool HasAllowedBox => Icc is not null
             || Enumerated.Any(e => e is 12 or 14 or 16 or 17 or 18 or 20 or 21 or 24);
 
-        // ICC.1, Table 19, by the header's colour space; none when the header is cut short or the
-        // space is not listed.
+        // ICC.1, Table 19, by the header's colour space: the three-component spaces, the nCLR spaces
+        // (2CLR to 9CLR, ACLR to FCLR) by their digit, and GRAY; none when the header is cut short or
+        // the space is not listed.
         public int? IccComponents => Icc is null || IccLength < 20 ? null : Icc switch
         {
-            "RGB " => 3,
             "GRAY" => 1,
-            "CMYK" => 4,
+            "XYZ " or "Lab " or "Luv " or "YCbr" or "Yxy " or "RGB " or "HSV " or "HLS " or "CMY "
+                or "3CLR" => 3,
+            "CMYK" or "4CLR" => 4,
+            [var digit, 'C', 'L', 'R'] when digit is >= '2' and <= '9' => digit - '0',
+            [var letter, 'C', 'L', 'R'] when letter is >= 'A' and <= 'F' => letter - 'A' + 10,
             _ => null,
         };
     }
@@ -145,11 +149,13 @@ public sealed partial class ConformanceAuditG4Tests
     private static int RuleComponents(string name) =>
         name switch { "DeviceGray" => 1, "DeviceCMYK" => 4, _ => 3 };
 
-    // The class summary's rule, in the order the summary gives it: the bpcc count, the colour
-    // specifications that may be used, then the colour space of the file tried over the readings of
-    // the colour channels.
+    // The class summary's rule. The loader judges in this order, which the summary states in its
+    // last sentences: the bpcc count first, then the colour specifications that may be used, then the
+    // colour space of the file tried over the readings of the colour channels. extraBoxes is the
+    // number of colr boxes beside the kind's that count and name no space (a METH 1 box of 4 to 6
+    // bytes).
     private static RuleOutcome RulePredict(
-        RuleKind k, int nc, string bpcc, bool deep, string cdef, string remap)
+        RuleKind k, int nc, string bpcc, bool deep, string cdef, string remap, int extraBoxes = 0)
     {
         if (bpcc is "m1" or "p1")
             return new RuleOutcome(null, "count");
@@ -203,7 +209,7 @@ public sealed partial class ConformanceAuditG4Tests
             return Refused(r => r.Count != namedComponents && !(cmyk && r.Count == 4));
         }
 
-        if (k.BoxCount == 1 && (k.Icc is not null || enumerated.Length == 1))
+        if (k.BoxCount + extraBoxes == 1 && (k.Icc is not null || enumerated.Length == 1))
         {
             if (remapped)
                 return new RuleOutcome(null, null);
@@ -285,5 +291,124 @@ public sealed partial class ConformanceAuditG4Tests
             Assert.Equal(expected.NameCheck, e.Message.Contains(nameText));
             Assert.Equal(expected.DepthCheck, e.Message.Contains(depthText));
         }
+    }
+
+    // The colr boxes of the second theory, with a box that may be too short to read beside them.
+    private static readonly string[] ShortBoxes =
+        ["none", "two-before", "two-after", "three-after", "meth1-six-before", "meth1-six-after"];
+
+    private static readonly string[] ShortKinds =
+        ["e16", "e17", "e12", "e18", "e14", "icc-rgb", "icc-gray", "icc-cmyk", "icc-xxxx", "icc-short",
+            "icc-cmyk-e16", "e12-e16", "e18-e20", "no-colr", "icc-lab", "icc-hsv", "icc-2clr", "icc-5clr"];
+
+    private static RuleKind ShortKind(string id) => id switch
+    {
+        "icc-lab" => new(id, [], "Lab "),
+        "icc-hsv" => new(id, [], "HSV "),
+        "icc-2clr" => new(id, [], "2CLR"),
+        "icc-5clr" => new(id, [], "5CLR"),
+        _ => RuleKinds.Single(x => x.Id == id),
+    };
+
+    public static TheoryData<string> ShortKindCases()
+    {
+        var data = new TheoryData<string>();
+        foreach (var id in ShortKinds)
+            data.Add(id);
+        return data;
+    }
+
+    // Every colr kind crossed with 1 to 5 channels, three cdef boxes and every placement of a box
+    // that is too short, with the bpcc box, the depth and the channel remapping fixed to pass through
+    // (no bpcc box, 8 bits, none), so that each row reaches the colour-space rule. A box under 4 bytes
+    // is not a box, and a METH 1 box of 6 bytes is a box that names no space.
+    [Theory]
+    [MemberData(nameof(ShortKindCases))]
+    public void Iso32000_2_7_4_9_TheClassSummaryRuleHoldsBesideABoxTooShortToRead(string kindId)
+    {
+        var k = ShortKind(kindId);
+        var failures = new List<string>();
+        foreach (var nc in new[] { 1, 2, 3, 4, 5 })
+        {
+            foreach (var cdef in new[] { "none", "opacity", "missing" })
+            {
+                foreach (var placement in ShortBoxes)
+                {
+                    var extra = placement.StartsWith("meth1-six", StringComparison.Ordinal) ? 1 : 0;
+                    var expected = RulePredict(k, nc, "absent", false, cdef, "none", extra);
+                    var plain = RuleFile(k, nc, "absent", false, cdef, "none");
+                    var jp2 = ShortBoxFile(k, nc, cdef, placement);
+                    var label = $"{kindId} nc={nc} cdef={cdef} {placement}";
+                    try
+                    {
+                        if (expected.Refusal is null)
+                        {
+                            var name = (JpxImageLoader.Load(jp2).BuildStream().Dictionary
+                                .Get(new PdfName("ColorSpace")) as PdfName)?.Value;
+                            if (name != expected.Name)
+                                failures.Add($"{label}: wrote {name ?? "none"}, expected {expected.Name ?? "none"}");
+                        }
+                        else
+                        {
+                            var e = Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2));
+                            if (e.Message.Contains("its bpcc box has"))
+                                failures.Add($"{label}: refused for the bpcc count");
+                        }
+                    }
+                    catch (Exception ex) when (ex is Xunit.Sdk.XunitException or InvalidDataException)
+                    {
+                        failures.Add($"{label}: {ex.GetType().Name}");
+                    }
+
+                    // A box under 4 bytes changes nothing against the same file without it.
+                    if (extra == 0 && placement != "none")
+                        Assert.Equal(Outcome(plain), Outcome(jp2));
+                }
+            }
+        }
+
+        Assert.Empty(failures);
+
+        static string Outcome(byte[] file)
+        {
+            try
+            {
+                var image = JpxImageLoader.Load(file);
+                return ((image.BuildStream().Dictionary.Get(new PdfName("ColorSpace")) as PdfName)?.Value ?? "none")
+                    + "/" + image.Jp2Findings;
+            }
+            catch (InvalidDataException e)
+            {
+                return "refused: " + e.Message;
+            }
+        }
+    }
+
+    private static byte[] ShortBoxFile(RuleKind k, int nc, string cdef, string placement)
+    {
+        List<byte[]> raw =
+        [
+            .. k.Boxes.Select(b => (byte[])[(byte)b.Method, 0, 0, 0, 0, 0, (byte)b.Value]),
+            .. k.Icc is null ? [] : new[] { IccColr(k.Icc, k.IccLength) },
+        ];
+        byte[] box = placement switch
+        {
+            "two-before" or "two-after" => [1, 0],
+            "three-after" => [1, 0, 0],
+            "none" => [],
+            _ => [1, 0, 0, 0, 0, 0],
+        };
+        if (placement.EndsWith("before", StringComparison.Ordinal))
+            raw.Insert(0, box);
+        else if (placement != "none")
+            raw.Add(box);
+        (int, int, int)[]? entries = cdef switch
+        {
+            "none" => null,
+            "opacity" =>
+                [.. Enumerable.Range(0, nc).Select(c => c < nc - 1 ? (c, 0, c + 1) : (c, 1, 0))],
+            _ => [.. Enumerable.Range(0, nc - 1).Select(c => (c, 0, c + 1))],
+        };
+        return Jp2File(JpxCodestream(16, 16, nc), nc, null, cdef: entries, rawColr: [.. raw]);
     }
 }
