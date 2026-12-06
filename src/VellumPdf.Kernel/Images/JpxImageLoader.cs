@@ -109,12 +109,11 @@ namespace VellumPdf.Images;
 /// 13, 15, 22, 23 and every value above 24, reserved ones included, and 19), a vendor or reserved method (any
 /// METH other than 1, 2 and 3), or several boxes of those kinds. A box beside an allowed one does not matter. A
 /// box whose contents are under 4 bytes (no METHDAT) counts toward the number of boxes and names no space, so
-/// beside one non-device box it is the second box, as veraPDF counts it. A box under 3 bytes holds no METH. A box of
-/// exactly 3 bytes holds one, and METH 1, 2 or 3 makes it an allowed colour specification, so a vendor or CIEJab
-/// box beside it does not leave the file without one; a vendor method on such a box is not read, nor is its
-/// APPROX, which start at 4 bytes (a lone 3-byte METH 9 box keeps its device name). The Conformance rule for
-/// ISO 19005-2, 6.2.8.3, does not count a box under 4 bytes, so it and this loader differ on how many colour
-/// specifications such a file has. A METH 1 box of 4 to 6 bytes counts as a box and names no space, so it is a
+/// beside one non-device box it is the second box. A box under 3 bytes holds no METH. A box of exactly 3 bytes
+/// holds METH, PREC and APPROX: its APPROX counts, and METH 1, 2 or 3 makes it an allowed colour specification, so a
+/// vendor or CIEJab box beside it does not leave the file without one. A vendor method is read from a box of 4 bytes
+/// or more (a lone 3-byte METH 9 box keeps its device name). The Conformance rule for ISO 19005-2, 6.2.8.3, does not
+/// count a box under 4 bytes, so it and this loader differ on how many colour specifications such a file has. A METH 1 box of 4 to 6 bytes counts as a box and names no space, so it is a
 /// colour specification of neither kind. A file with only boxes that name no space is not refused for them, and a
 /// file with no <c>colr</c> box is not refused for the absence; the channel count chooses.</para>
 /// <para><b>One <c>colr</c> box that is not a device space.</b> Where <c>ColorSpace</c> is left out, it is the lone
@@ -145,13 +144,12 @@ namespace VellumPdf.Images;
 /// Indexed colour spaces are not handled.</para>
 /// <para><b>An ICC profile the library can read as valid</b> is one whose header holds a major version below 5 (byte 8),
 /// a device class of <c>prtr</c>, <c>mntr</c>, <c>scnr</c> or <c>spac</c> (bytes 12 to 15) and a data colour space of
-/// RGB, CMYK, GRAY or Lab (bytes 16 to 19), the three tests of veraPDF 1.30.4's rule 6.2.4.2, test 1
-/// (the Conformance package's <c>IccProfileRule</c> applies the same three); a profile that ends before byte 20 fails
-/// them. A lone ICC profile that passes is left to decide the colour space, as above. For one that fails, veraPDF fails
-/// a PDF/A-2b file with no <c>ColorSpace</c> on 6.2.4.2, test 1, and passes the same file with a device name, so it is
-/// written with the name the channel count chooses, where that name has as many components as the colour channels, as
-/// at 2.3.3. Where that name does not fit, the profile is treated as above, by its colour space. The library does not
-/// read the rest of the profile.</para>
+/// RGB, CMYK, GRAY or Lab (bytes 16 to 19); a profile that ends before byte 20 is not. The Conformance package's
+/// <c>IccProfileRule</c> applies the same three tests, and veraPDF can fail a file on them (rule 6.2.4.2, test 1). A
+/// lone ICC profile that passes is left to decide the colour space, as above. One that does not is written with the
+/// name the channel count chooses, where that name has as many components as the colour channels, as at 2.3.3; where
+/// it has not, the profile is treated as above, by its colour space. The library does not read the rest of the
+/// profile.</para>
 /// <para><b>DeviceCMYK needs a CMYK output intent under PDF/A.</b> A file written with <c>DeviceCMYK</c> fails ISO
 /// 19005-2, 6.2.4.3, test 3 in veraPDF 1.30.4 ("DeviceCMYK colour space is used without CMYK output intent profile")
 /// unless the document has a PDF/A output intent with a CMYK destination profile. That belongs to the document that
@@ -691,14 +689,15 @@ public static class JpxImageLoader
     // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) if METH=1] [ICCProfile if METH=2].
     private static void TryParseColr(byte[] data, int offset, int length, ref int? colrEnum, ColrSurvey colr)
     {
-        // Every box counts toward the number of boxes, as veraPDF 1.30.4 counts it: it writes the same count into
-        // 6.2.8.3-2 and -3 for a box with no METHDAT (ISO/IEC 15444-2:2004, M.11.7.2 says METHDAT may not be empty),
-        // and a file whose device name hid such a box at 2.3.3 must keep that name. Fewer than 4 bytes hold no
-        // METHDAT, so such a box names no space, flags no vendor method and counts for no APPROX. A box of exactly
-        // 3 bytes holds a METH, and METH 1, 2 or 3 makes it an allowed colour specification, which the 2.3.3 loader
-        // also read; its vendor reading starts at 4 bytes, because a lone 3-byte METH 9 box was written with its
-        // device name at 2.3.3 and veraPDF passes the file.
+        // Every box counts toward the number of boxes, because a file whose device name hid a box with no METHDAT
+        // (ISO/IEC 15444-2:2004, M.11.7.2 says METHDAT may not be empty) at 2.3.3 must keep that name. Fewer than 4
+        // bytes hold no METHDAT, so such a box names no space and flags no vendor method. A box of 3 bytes holds METH, PREC and
+        // APPROX (ISO/IEC 15444-2:2004, M.11.7.2, Figure M.16): its APPROX counts, and METH 1, 2 or 3 makes it an allowed colour
+        // specification, which the 2.3.3 loader also read. The vendor reading starts at 4 bytes, because a lone
+        // 3-byte METH 9 box was written with its device name at 2.3.3 and veraPDF passes the file.
         colr.Boxes++;
+        if (length >= 3 && data[offset + 2] == 1)
+            colr.Approx1Boxes++;
         if (length < 4)
         {
             if (length == 3 && data[offset] is 1 or 2 or 3)
@@ -707,8 +706,6 @@ public static class JpxImageLoader
         }
 
         var meth = data[offset];
-        if (data[offset + 2] == 1)
-            colr.Approx1Boxes++;
         if (meth is not (1 or 2 or 3))
         {
             colr.OtherMethod = true;
@@ -735,11 +732,10 @@ public static class JpxImageLoader
         }
     }
 
-    // Whether the header of an ICC profile that starts at profile passes the three tests that veraPDF 1.30.4 applies to
-    // a profile (rule 6.2.4.2, test 1) and that IccProfileRule of the Conformance package mirrors: a major version below
-    // 5 (byte 8), a device class of prtr, mntr, scnr or spac (bytes 12 to 15), and a data colour space of RGB, CMYK,
-    // GRAY or Lab (bytes 16 to 19). veraPDF fails a profile that fails them once the image has no ColorSpace entry,
-    // which is why such a file keeps a device name (see LoneSpace).
+    // Whether the header of an ICC profile that starts at profile passes the three tests of IccProfileRule in the
+    // Conformance package, which veraPDF can fail a file on (rule 6.2.4.2, test 1): a major version below 5 (byte 8), a
+    // device class of prtr, mntr, scnr or spac (bytes 12 to 15), and a data colour space of RGB, CMYK, GRAY or Lab
+    // (bytes 16 to 19). A profile that fails them keeps the device name (see LoneSpace).
     private static bool IccHeaderPasses(byte[] data, int profile)
     {
         var deviceClass = ReadUInt32Be(data, profile + 12);
@@ -1173,7 +1169,7 @@ public static class JpxImageLoader
     //   - Exactly one colr box that holds an ICC profile or an enumerated value, and names no device
     //     space: left out. A device name would make a reader take the samples as device samples. The colour
     //     channels must still have as many components as that space (CheckLoneSpace). An ICC profile whose header
-    //     fails IccHeaderPasses is not left out: veraPDF rejects it once no ColorSpace replaces it (LoneSpace).
+    //     fails IccHeaderPasses is not left out (LoneSpace).
     //   - Anything else (two or more colr boxes and none a device space, a single vendor or malformed
     //     box, or no colr box): the name this loader has always chosen, from the channel count. For two
     //     or more boxes veraPDF 1.30.4 passes the file under PDF/A-2b at 1 and 3 channels with the name
@@ -1207,8 +1203,8 @@ public static class JpxImageLoader
     // A file whose channels are remapped (ChannelsRemapped) has its colour channels unread and is left out as well.
     private static ImageColorSpace? LoneSpace(int channels, bool channelsFromSiz, int? colrEnum, ColrSurvey colr)
     {
-        // A profile whose header fails IccHeaderPasses is not a colour specification a reader could use: the file keeps
-        // the device name this loader has always chosen, where that name fits the colour channels.
+        // A profile whose header fails IccHeaderPasses keeps the device name this loader has always chosen, where that
+        // name fits the colour channels.
         var damagedIcc = colr.HasIccProfile && !colr.IccHeaderValid;
         if (colr.ChannelsRemapped)
             return damagedIcc ? InferColorSpace(channels, colrEnum) : null;

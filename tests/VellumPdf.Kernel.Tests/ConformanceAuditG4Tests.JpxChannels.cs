@@ -434,7 +434,7 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso32000_2_7_4_9_ABoxUnderFourBytesIsASecondBoxThatNamesNoSpaceAndKeepsTheDeviceName()
     {
-        // Beside a lone ICC box a box under 4 bytes makes two boxes, as veraPDF counts them: the channel count
+        // Beside a lone ICC box a box under 4 bytes makes two boxes: the channel count
         // chooses the name, and the report finds more than one colour specification with no APPROX of 1.
         foreach (byte[] shortBox in (byte[][])[[1, 0], [1, 0, 0]])
         {
@@ -449,6 +449,31 @@ public sealed partial class ConformanceAuditG4Tests
 
         // Beside enumerated 16 it changes nothing.
         Assert.Equal("DeviceRGB", ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, 3), 3, 16, rawColr: [[1, 0]])));
+    }
+
+    [Fact]
+    public void Iso19005_2_6_2_8_3_ABoxOfThreeBytesHasItsApproxCounted()
+    {
+        // A 3-byte box holds METH, PREC and APPROX (ISO/IEC 15444-2:2004, M.11.7.2), so with an APPROX of 1 it is the one
+        // box with an APPROX of 1 beside a box of APPROX 0, and the second beside a box of APPROX 1.
+        byte[] approx0 = IccColr("RGB ");
+        byte[] approx1 = [.. approx0];
+        approx1[2] = 1;
+        foreach (var before in new[] { true, false })
+        {
+            foreach (var (shortBox, other, expected) in new[]
+            {
+                ((byte[])[1, 0, 1], approx0, Jp2Findings.None),
+                ((byte[])[1, 0, 0], approx0, Jp2Findings.ColourSpecificationApprox),
+                ((byte[])[1, 0, 1], approx1, Jp2Findings.ColourSpecificationApprox),
+                ((byte[])[1, 0, 0], approx1, Jp2Findings.None),
+            })
+            {
+                byte[][] boxes = before ? [shortBox, other] : [other, shortBox];
+                var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: boxes);
+                Assert.Equal(expected, JpxImageLoader.Load(jp2).Jp2Findings);
+            }
+        }
     }
 
     [Theory]
@@ -836,8 +861,8 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso32000_2_7_4_9_EveryIccDataColourSpaceOfTable19HasItsNumberOfComponents(string space, int components)
     {
         // The colour space of a profile that passes the header check (RGB, CMYK, GRAY, Lab) is left to decide; any other
-        // space is the header of a profile veraPDF rejects, so the name the count chooses stays where it has as many
-        // components (1, 3 or 4), and ColorSpace is left out where no name does.
+        // space fails the header check, so the name the count chooses stays where it has as many components (1, 3 or
+        // 4), and ColorSpace is left out where no name does.
         string? fitting = components switch { 1 => "DeviceGray", 3 => "DeviceRGB", 4 => "DeviceCMYK", _ => null };
         bool passes = space is "RGB " or "CMYK" or "GRAY" or "Lab ";
         Assert.Equal(passes ? null : fitting, ColourSpaceWritten(Jp2WithColr(components, IccColr(space))));
@@ -860,9 +885,8 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Equal(name, ColourSpaceWritten(jp2));
     }
 
-    // A lone ICC profile is left to decide the colour space (no ColorSpace) only when its header passes the checks that
-    // veraPDF 1.30.4 applies once it must read the profile: version below 5, device class prtr, mntr, scnr or spac, and a
-    // data colour space of RGB, CMYK, GRAY or Lab. Otherwise veraPDF fails the PDF/A-2b file on 6.2.4.2-1, and the file
+    // A lone ICC profile is left to decide the colour space (no ColorSpace) only when its header passes the version below
+    // 5, device class prtr, mntr, scnr or spac, and data colour space RGB, CMYK, GRAY or Lab checks. Otherwise the file
     // keeps the device name it had at 2.3.3.
     [Fact]
     public void Iso32000_2_7_4_9_ALoneIccProfileWithAValidHeaderLeavesColorSpaceOutAndPassesVeraPdf()
@@ -878,9 +902,23 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(4)] // the version test is a major version below 5, so 4 is left to decide
+    public void Iso32000_2_7_4_9_ALoneIccProfileOfAMajorVersionBelowFiveIsLeftToDecideTheColourSpace(int version)
+    {
+        var jp2 = Jp2WithColr(3, IccColr("RGB ", 128, (byte)version));
+        Assert.Null(ColourSpaceWritten(jp2));
+        using var doc = DocumentWith(PdfConformance.PdfA2b, new Kind("jp2-version-icc", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode"));
+        Assert.Empty(VeraFailures("2b", Save(doc)));
+    }
+
+    [Theory]
     [InlineData("zero-class", 2, "    ", "RGB ")] // the header of a profile of zeros: no device class
     [InlineData("abstract-class", 2, "abst", "RGB ")]
     [InlineData("version-5", 5, "mntr", "RGB ")]
+    [InlineData("version-6", 6, "mntr", "RGB ")]
+    [InlineData("version-255", 255, "mntr", "RGB ")]
     [InlineData("hsv-space", 2, "mntr", "HSV ")]
     public void Iso32000_2_7_4_9_ALoneIccProfileWithADamagedHeaderKeepsTheDeviceName(
         string label, int version, string deviceClass, string colourSpace)

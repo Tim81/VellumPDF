@@ -1063,8 +1063,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   judged by its channel count. Which `ColorSpace` name, if any, a JP2 or JPX image is written with
   is decided by the rule in the `JpxImageLoader` class summary, and where that rule gives no name
   the image is written with no `ColorSpace`, also when it was written with a device name before. A lone ICC
-  profile decides the colour space only when its header passes the version, device class and
-  colour-space tests that veraPDF 1.30.4 applies to a profile; otherwise the device name stays. The
+  profile whose header fails the version, device class or colour-space test of `IccProfileRule` keeps
+  the device name where that name fits the colour channels; the class summary states the rule. The
   image is refused where the rule finds no colour space or name with as many components as the
   colour channels. ISO/IEC 15444-1:2024, Annex I, ties the channel count to the colours of the
   colour space only inside the `cdef` box.
@@ -1079,9 +1079,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   included, and the refused methods are any other than 1, 2 and 3, so a lone vendor box, two
   reserved values, and a vendor box beside CIEJab are refused. One allowed box is enough: a file
   with a vendor box beside an ICC profile, or two or more `colr` boxes of which one is allowed and
-  none a device space, keeps the device name it had, because veraPDF 1.30.4 fails such a file of one
-  or three channels under PDF/A-2b without it. A `colr` box whose contents are under 4 bytes
-  counts toward the number of boxes, as veraPDF counts it, and names no space, so beside one
+  none a device space, keeps the device name it had. A `colr` box whose contents are under 4 bytes
+  counts toward the number of boxes and names no space, so beside one
   non-device box the device name stays; a method 1 box of 4 to 6 bytes does the same, and a
   file with only such boxes is not refused for them. A box of exactly 3 bytes with method 1, 2 or 3
   is an allowed colour specification, as at 2.3.3 (the class summary on `JpxImageLoader` states
