@@ -53,6 +53,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
 
     internal LayoutImage Element => _img;
 
+    /// <summary>The structure element this image's Figure is added to instead of the document
+    /// root, set by the anchored block that groups several elements in one Div.</summary>
+    internal PdfStructElem? ParentStructElem { get; set; }
+
     /// <summary>Resolves the image size within the available area and reports the occupied region.</summary>
     /// <remarks>
     /// This renderer does not split. An image taller than the area returns
@@ -271,7 +275,16 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
                 Mcid = mcid,
                 AltText = _img.AltText ?? "Figure",
             };
-            ctx.RegisterStructElem(elem);
+            if (ParentStructElem is not null)
+            {
+                // Nested mode, as for a paragraph: the Figure is a child of the block's Div.
+                ctx.StampStructElemPage(elem);
+                ParentStructElem.AddChild(elem);
+            }
+            else
+            {
+                ctx.RegisterStructElem(elem);
+            }
         }
     }
 }

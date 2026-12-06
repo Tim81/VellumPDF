@@ -36,6 +36,10 @@ internal sealed class NavigationPlan
     private List<(string Name, ElementSite Site)>? _uses;
     private bool _underUa;
 
+    // True while the walk reads names the library generated, which start with the reserved prefix a
+    // caller's own names may not.
+    private bool _readingGenerated;
+
     // What the fallback-chain checks read: the claim and the document the chain's fonts must
     // belong to, and the styles already checked, null until the first chained style so a document
     // with none allocates nothing.
@@ -103,6 +107,7 @@ internal sealed class NavigationPlan
                     break;
                 case HeadingRenderer heading:
                     plan.Add(heading.Element.Anchor, LayoutElementKind.Heading, i);
+                    plan.AddGenerated(heading.GeneratedAnchor, LayoutElementKind.Heading, i);
                     plan.NoteRuns(heading.Element.BackingRuns, new ElementSite(LayoutElementKind.Heading, i), heading.Element, FallbackTextRule.Paragraph);
                     break;
                 case TableRenderer table:
@@ -122,11 +127,37 @@ internal sealed class NavigationPlan
                     }
 
                     break;
+                case AnchoredBlockRenderer anchored:
+                    // The elements of a block are walked as the elements of the flow are, so a link
+                    // under PDF/UA-1, an unknown anchor and a font chain are refused before any layout.
+                    var inside = anchored.Element.Content;
+                    for (var item = 0; item < inside.Count; item++)
+                    {
+                        var site = new ElementSite(LayoutElementKind.AnchoredBlock, i, item);
+                        switch (inside[item])
+                        {
+                            case Paragraph paragraph:
+                                plan.Add(paragraph.Anchor, LayoutElementKind.AnchoredBlock, i, item);
+                                plan.NoteRuns(paragraph.Runs, site, paragraph, FallbackTextRule.Paragraph);
+                                break;
+                            case LayoutImage image:
+                                plan.Add(image.Anchor, LayoutElementKind.AnchoredBlock, i, item);
+                                break;
+                        }
+                    }
+
+                    break;
                 case PreformattedRenderer block:
                     plan.Add(block.Element.Anchor, LayoutElementKind.Preformatted, i);
                     break;
                 case ListRenderer list:
                     plan.WalkList(list.Element, i, ref deep);
+                    break;
+                case TableOfContentsRenderer contents:
+                    plan.WalkContents(contents, i);
+                    break;
+                case IndexRenderer index:
+                    plan.WalkIndex(index, i);
                     break;
             }
 
@@ -173,6 +204,7 @@ internal sealed class NavigationPlan
     {
         if (style?.LinkAnchor is not { } name) return;
         if (_underUa) throw UnderUa(name, site);
+        RefuseReserved(name, site.ToString());
         if (style.LinkUri is not null)
             throw new InvalidOperationException(
                 $"The style of {site} sets both LinkUri and LinkAnchor, and a link has one target. " +
@@ -234,6 +266,7 @@ internal sealed class NavigationPlan
     {
         var name = run.ReferenceAnchor!;
         if (_underUa) throw UnderUa(name, site);
+        RefuseReserved(name, site.ToString());
         if (run.Style.LinkUri is not null || run.Style.LinkAnchor is not null)
             throw new InvalidOperationException(
                 $"The page reference to the anchor \"{name}\" in {site} is given a style that sets " +
@@ -248,6 +281,70 @@ internal sealed class NavigationPlan
         new($"{site} links to the anchor \"{name}\", which a PDF/UA-1 claim refuses: the link would be " +
             "untagged, and ISO 14289-1, 7.18.5 does not allow that. Nothing has been laid out, so the document " +
             "can be saved once the link is removed or the claim changed.");
+
+    // A name the library generates starts with a prefix a caller's own names may not use, so the two
+    // never collide. Every route a caller's name reaches the plan by comes here: an element's anchor,
+    // a run's, a link, a page reference and an index entry's. Only the walk of the generated
+    // elements, which sets _readingGenerated, may carry one.
+    private void RefuseReserved(string name, string where)
+    {
+        if (_readingGenerated || !AnchorNames.IsReserved(name)) return;
+        throw new InvalidOperationException(
+            $"The anchor \"{name}\" on {where} starts with \"{AnchorNames.ReservedPrefix}\", which the library " +
+            "keeps for the names it generates. Nothing has been laid out, so the document can be saved once " +
+            "the name is changed.");
+    }
+
+    // The destination the contents generated for a heading, added as a name no caller holds.
+    private void AddGenerated(string? name, LayoutElementKind kind, int index)
+    {
+        if (name is null) return;
+        _readingGenerated = true;
+        try
+        {
+            Add(name, kind, index);
+        }
+        finally
+        {
+            _readingGenerated = false;
+        }
+    }
+
+    // The lines of a table of contents are paragraphs the document builds, so they are read like
+    // any paragraph: each title links to its heading, each label is a page reference, and a
+    // style's fallback chain is checked. The names are the generated ones, which are allowed here.
+    private void WalkContents(TableOfContentsRenderer contents, int index)
+    {
+        var site = new ElementSite(LayoutElementKind.TableOfContents, index);
+        _readingGenerated = true;
+        try
+        {
+            foreach (var paragraph in contents.Paragraphs)
+                NoteRuns(paragraph.Runs, site, paragraph, FallbackTextRule.Paragraph);
+        }
+        finally
+        {
+            _readingGenerated = false;
+        }
+    }
+
+    // The lines of an index change with the pagination, so the walk reads what does not: the
+    // anchors its entries name, which are a caller's, and the style and terms its chain is checked
+    // against. The labels are checked as they are drawn, as a page reference's are.
+    private void WalkIndex(IndexRenderer index, int position)
+    {
+        var site = new ElementSite(LayoutElementKind.Index, position);
+        NoteChain(index.Style, null, FallbackTextRule.Paragraph, new FallbackSite(site));
+        foreach (var (term, anchors) in index.Terms)
+        {
+            NoteChain(index.Style, term, FallbackTextRule.Paragraph, new FallbackSite(site));
+            foreach (var anchor in anchors)
+            {
+                RefuseReserved(anchor, site.ToString());
+                (_uses ??= []).Add((anchor, site));
+            }
+        }
+    }
 
     private void WalkTable(TableElement table, int index)
     {
@@ -553,6 +650,7 @@ internal sealed class NavigationPlan
         if (name is null) return;
 
         var site = new AnchorSite(kind, index, item, child, deeper, row, cell, run);
+        RefuseReserved(name, site.ToString());
         _byName ??= new Dictionary<string, int>(StringComparer.Ordinal);
         if (!_byName.TryAdd(name, _anchors.Count))
         {
