@@ -76,8 +76,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// <para>With <see cref="LayoutImage.FitToPage"/> set, in the document's flow an image taller
     /// than the content height of a fresh page, less the image's margins and the caption's height
     /// and gap, is scaled down to that height, and the document
-    /// supplies that page. For an image in an <see cref="AnchoredBlock"/> see
-    /// <see cref="LayoutImage.FitToPage"/>. A context you build with the public constructor carries none, so there
+    /// supplies that page. A context you build with the public constructor carries none, so there
     /// the image is fitted to <paramref name="ctx"/>'s own <see cref="LayoutContext.Area"/>, less
     /// the image's margins.
     /// A context made by the context's <c>WithArea</c> method keeps the fresh page of the one it
@@ -85,7 +84,8 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// gets the image fitted to the page. An image that fits the page and not that area then
     /// answers <see cref="LayoutResult.Outcome.Nothing"/> on the retry as well, and the save
     /// throws the too-tall exception without a closing reason, because that method does not
-    /// carry the page-top flag the reason is built for.</para>
+    /// carry the page-top flag the reason is built for. For an image in an
+    /// <see cref="AnchoredBlock"/> see <see cref="LayoutImage.FitToPage"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// <see cref="LayoutImage.Width"/> or <see cref="LayoutImage.Height"/>, or the height derived
