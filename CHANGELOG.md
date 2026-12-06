@@ -981,7 +981,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A table of contents line prints the number its heading draws (#809).** With
   `Document.HeadingNumbering` set, a line starts with the number, its suffix and the title separator,
-  then the title, all in one link: `1.1. Scope ..... 1`. A heading with `Numbered = false` has no
+  then the title, all in one link: `1.1. Scope ..... 1` with `Suffix = "."`. A heading with `Numbered = false` has no
   number, so its line has none. The heading that titles the table is numbered like any other; set
   `Numbered = false` on it. Do not put the number in `BookmarkTitle`: the line prints the
   `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without

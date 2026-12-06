@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using VellumPdf.Document;
 using VellumPdf.Layout.Elements;
 using VellumPdf.TestSupport;
 using static VellumPdf.Layout.Tests.GeneratedContentsSupport;
@@ -227,6 +228,45 @@ public sealed class TableOfContentsNumbersTests
 
         // The headings that are not listed draw their numbers, and are counted.
         Assert.Equal(new[] { "1 Alpha", "1.1 Deeper", "2 Hidden", "3 Beta" }, Drawn(pdf));
+    }
+
+    [Fact]
+    public void ALevelFiveHeading_isListedByADepthSixTable_withItsSixPartNumber()
+    {
+        using var doc = Page();
+        doc.HeadingNumbering = new HeadingNumbering();
+        doc.Add(new TableOfContents { Depth = 6, IndentPerLevel = 4, EntryStyle = Entry });
+        doc.Add(new PageBreak());
+        for (var level = 0; level <= 5; level++) doc.Add(H("L" + level, level));
+
+        var pdf = Save(doc);
+
+        var want = new[] { "1 L0", "1.1 L1", "1.1.1 L2", "1.1.1.1 L3", "1.1.1.1.1 L4", "1.1.1.1.1.1 L5" };
+        Assert.Equal(want, Lines(pdf).Select(l => l.Title.TrimEnd()));
+        Assert.Equal(want, Drawn(pdf));
+    }
+
+    [Fact]
+    public void ASaveRefusedAfterTheLinesAreBuilt_leavesTheNextSaveToCountFromTheElements()
+    {
+        // The trailing labelled break is refused by the navigation walk, which runs after the lines
+        // are built, so the first save fails with the lines of a numbering that is then replaced.
+        using var doc = Page();
+        doc.HeadingNumbering = new HeadingNumbering { Suffix = "." };
+        doc.Add(new TableOfContents { EntryStyle = Entry });
+        doc.Add(new PageBreak());
+        doc.Add(H("Alpha"));
+        doc.Add(H("Alpha one", 1));
+        doc.Add(new PageBreak { PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) });
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("no element follows it", ex.Message, StringComparison.Ordinal);
+
+        doc.HeadingNumbering = new HeadingNumbering { Suffix = "-", Formats = [HeadingNumberFormat.UpperRoman] };
+        doc.Add(H("Beta"));
+
+        Assert.Equal(
+            new[] { "I- Alpha", "I.I- Alpha one", "II- Beta" },
+            Lines(Save(doc)).Select(l => l.Title.TrimEnd()));
     }
 
     [Fact]
