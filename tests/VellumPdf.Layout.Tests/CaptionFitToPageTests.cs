@@ -207,8 +207,9 @@ public sealed class CaptionFitToPageTests
         Assert.Equal(900, captioned);
     }
 
-    // Pins today's behaviour at margin 0; not a contract. Margin 0.1 leaves 5.68e-14 of room, and a
-    // separator of no height then saves (the next test).
+    // Pins today's behaviour at margin 0; not a contract. Margin 0.1 leaves 5.68e-14 of room, and on
+    // a 300 pt page, TopLeft in the Page frame, a separator of no height then saves (the next test);
+    // other positions and page sizes refuse it.
     [Theory]
     [InlineData(0, "empty paragraph")]
     [InlineData(1, "empty paragraph")]
@@ -239,8 +240,9 @@ public sealed class CaptionFitToPageTests
         Assert.Contains("does not fit in the room the page has left", e.Message, StringComparison.Ordinal);
     }
 
-    // Pins the arithmetic of today's layout: the room after the scaled image is 5.68e-14, not 0,
-    // so a separator of no height is placed. Not a contract; see FitToPage.
+    // Pins the arithmetic of today's layout: on a 300 pt page, TopLeft in the Page frame, the room
+    // after the scaled image is 5.68e-14, not 0, so a separator of no height is placed. Other
+    // positions and page sizes refuse it. Not a contract; see FitToPage.
     [Fact]
     public void PinAZeroHeightSeparatorAfterAScaledImageAtMargin0Point1Saves()
     {

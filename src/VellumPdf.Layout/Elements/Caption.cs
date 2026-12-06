@@ -196,8 +196,8 @@ public sealed class Caption
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, when the gap takes the room the element and its caption need on an empty
-    /// page; see the remarks of <see cref="Caption"/>.
+    /// from this property, in the document's flow, when the gap takes the room the element and its
+    /// caption need on an empty page; see the remarks of <see cref="Caption"/>.
     /// </exception>
     public double Spacing
     {
