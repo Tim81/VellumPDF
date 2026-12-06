@@ -47,29 +47,31 @@ public enum CaptionPlacement
 /// next page instead. What the renderer places first, or last with the caption after, is its own
 /// decision. The element's own vertical margins come off the page as well, and a caption whose
 /// lines are taller than the content height less those margins is refused the same way.</para>
-/// <para><b>Which table rows are held with the caption.</b> A caption before holds the first row,
-/// with the RowSpan group it starts. A caption after holds the last row, with the RowSpan group it
-/// ends. The repeated header rows count with either placement, because they are laid out above
-/// the held rows on every page. Let P be the height of an empty page less the table's vertical
-/// margins, H the height of the repeated header rows, R the caption's lines plus its gap, and G
-/// the height of the held group. A held group that fits an empty page under the header rows
-/// (H + G is at most P) is whole, and is not cut to make room: the save is refused when
-/// H + G + R is more than P. A single held row that does not fit an empty page under the header
-/// rows is cut between its lines when its cells can place a line there, as it is without a
-/// caption, and the save is refused when a slice that shares its page with the caption cannot
-/// place at least one line of the row. With a caption before, the first slice has P - H - R to
-/// fill and each later slice P - H. With a caption after, every slice has P - H - R. Every slice
-/// carries the cell's padding above its lines. A RowSpan group is never cut. The caption's reserve takes room
-/// from the page it is on, so a row that is not held can move to a later page. Below other content
-/// the table moves to the next page and these conditions are tested on that page.
-/// These statements describe the document's own layout. A table that a renderer of yours lays out
-/// under a context it built (<c>new LayoutContext</c>) reads its cells unbroken, and none of them
-/// is promised there.</para>
+/// <para><b>Which table rows are held with the caption.</b> A caption before holds the first data
+/// row, with the RowSpan group it starts. A caption after holds the last, with the group it ends.
+/// The repeated header rows count with either placement, because they are laid out above the held
+/// rows on every page. The effect of the caption is a difference from the same table without one:
+/// the page that carries the caption has R less room, where R is the caption's lines plus its gap.
+/// With a caption before that is the table's first page. With a caption after it is every page,
+/// because the last row stops above the caption wherever it is cut. The held rows have to fit in
+/// the room that is left. Otherwise the table moves to the next page, or, at a page top, the save
+/// is refused. Whole or cut is decided as without a caption, against an empty page. A held group
+/// that fits an empty page under the header rows is not cut to make room, so the save is refused
+/// when it does not fit beside the caption. A held row that is cut is cut in the room left beside
+/// the caption, as the same row would be cut without a caption on a page that much shorter, as long
+/// as that page holds a line of each of its cells under the header rows. The height of a RowSpan
+/// group is the height it is laid out at, and a group that does not fit an empty page has its
+/// cells read unbroken, as it does without a caption (#679, see <see cref="Table.TableElement"/>).
+/// The caption's reserve takes room from the page it is on, so a row that is not held can move to a
+/// later page. Below other content the table moves to the next page and these conditions are tested
+/// on that page. A table that a renderer of yours lays out (forwarding the document's context,
+/// through <c>WithArea</c>, or under <c>new LayoutContext</c>) reads its cells unbroken (#679, see
+/// <see cref="Table.TableElement"/>), and none of this is promised there.</para>
 /// <para><b>The message of a refusal.</b> The save throws <see cref="InvalidOperationException"/>
-/// from the layout, which has started by then, so the document cannot be saved again. The message
-/// names the caption where the layout attributes the refusal to it. Do not rely on which message a
-/// given refusal gives: it depends on the element, the reason and the context the renderer is laid
-/// out in, and a later release may change it.</para>
+/// from the layout, which has started by then, so the document cannot be saved again. Do not rely
+/// on which message a given refusal gives, or whether it names the caption: it depends on the
+/// element, the reason and the context the renderer is laid out in, and a later release may change
+/// it.</para>
 /// </remarks>
 public sealed class Caption
 {
@@ -95,7 +97,10 @@ public sealed class Caption
     /// Raised from the save of a document that holds the caption, not from this constructor: for a
     /// style whose font size, font or colour a paragraph's style is refused for, and, before any
     /// layout, for a style that links under a PDF/UA-1 claim, sets two links, or links to a name no
-    /// element holds. The message names the caption.
+    /// element holds. When the document lays out the element that holds the caption, the refusal is
+    /// raised before any layout and names the caption. When a renderer of yours lays it out, even
+    /// one that forwards the document's context, it is raised after the layout and names no
+    /// caption.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
@@ -115,7 +120,7 @@ public sealed class Caption
     /// <exception cref="InvalidOperationException">
     /// Raised from the save of a document that holds the caption, not from this constructor, for
     /// the reasons the other constructor lists, and for a run anchor another element already holds.
-    /// The message names the caption.
+    /// The stage and the message are those the other constructor describes.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {

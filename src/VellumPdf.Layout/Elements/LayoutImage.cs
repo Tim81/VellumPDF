@@ -145,9 +145,9 @@ public sealed class LayoutImage
     /// positive height is left for the scale, as described above. For a fitted extent the
     /// message names that extent; with no positive height left, it is the too-tall message,
     /// which, for an image the document lays out, names the image's height and the content
-    /// height. With a <see cref="Caption"/> that leaves no height for the image, the message
-    /// instead names what the caption and its gap take and the content height, and says to
-    /// shorten the caption or its <see cref="Caption.Spacing"/>. A size refused before the scale,
+    /// height. With a <see cref="Caption"/> that leaves no height for the image, the save is
+    /// refused the same way. Do not rely on which message that refusal gives; the remarks of
+    /// <see cref="Caption"/> say why. A size refused before the scale,
     /// such as a <see cref="Width"/> of zero, is refused with the message it has without this
     /// member.
     /// </exception>
@@ -184,9 +184,9 @@ public sealed class LayoutImage
     /// from this property, when the box the edges leave is too small for the element, in
     /// which case the message says the element is too tall to fit on a page. For an image the
     /// document lays out, its last sentence names the image's height and the content height left
-    /// inside these margins, not the margins themselves; with a <see cref="Caption"/> the last
-    /// sentence says what the caption and its gap take, or, for a fitted image, to shorten the
-    /// caption or its <see cref="Caption.Spacing"/>. With <see cref="Width"/> null, the width
+    /// inside these margins, not the margins themselves. With a <see cref="Caption"/> the save is
+    /// refused the same way, and the message it gives is not promised; the remarks of
+    /// <see cref="Caption"/> say why. With <see cref="Width"/> null, the width
     /// the edges leave is refused when it is under 5e-6 in magnitude, or not finite, and so is a
     /// height derived from it that is under 5e-6 or not finite. The message then names that width
     /// or height instead.

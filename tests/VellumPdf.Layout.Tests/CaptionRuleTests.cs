@@ -17,10 +17,14 @@ namespace VellumPdf.Layout.Tests;
 /// Checks the held-row rule that the remarks of <see cref="Caption"/> state (#295) against the
 /// layout. <see cref="RulePredict"/> is written clause by clause from those remarks and reads
 /// only the inputs the renderer reads: the heights of the row groups, the repeated header, the
-/// caption's share, the element's vertical margins and the placement. The theory lays each table out with the caption's gap swept through
-/// the values where the model changes its answer, and with the table first on a page and below
-/// other content, and every cell must agree. The page is 300 by 300 with a 20 pt margin, so the
-/// content box is 260 tall, a text line is 12 pt, and a one-line caption takes 12 pt plus its gap.
+/// caption's share, the element's vertical margins and the placement. The theory lays each table
+/// out with the caption's gap swept through the values where the model changes its answer, and
+/// with the table first on a page and below other content, and every cell must agree.
+/// <para>The model holds three inputs fixed: a cell's bottom padding is 0, every line is 12 pt
+/// (Courier 10) and the table has two columns of 100 pt. It therefore says nothing about bottom
+/// padding, lines of other heights or other column counts. <see cref="CaptionDifferentialTests"/>
+/// varies those. The page is 300 by 300 with a 20 pt margin, so the content box is 260 tall, and a
+/// one-line caption takes 12 pt plus its gap.</para>
 /// </summary>
 public sealed class CaptionRuleTests
 {
@@ -28,7 +32,8 @@ public sealed class CaptionRuleTests
     private const double Page = 260;
 
     // A row group the rule reads: its height, whether a RowSpan joins its rows (such a group is
-    // never cut), the padding above the first line of its cell, and its number of lines.
+    // never cut), the padding above the first line of its cell (the bottom padding is 0), and its
+    // number of lines.
     private sealed record Group(double Height, bool Span, double Pad, int Lines);
 
     // One letter per row group. S is one line, U 18 lines (216 pt), T 20 lines (240 pt), V 21
@@ -67,8 +72,10 @@ public sealed class CaptionRuleTests
 
         // A row that fits an empty page under the header rows is whole. A row that does not is cut
         // between its lines when it is single, is not a header row, and its cell can place a line
-        // on that page. Without a caption, a row that is neither whole nor cut is refused. The
-        // same holds with one.
+        // on that page. Without a caption a row that is neither is refused, and the same holds with
+        // one. A RowSpan group whose cells hold more text can instead have them read unbroken, which
+        // shortens it (#679, see TableElement); the heights of G and K come from padding, which that
+        // does not shorten, so the model has no such group.
         static bool Cuts(Group g, double room) => !g.Span && g.Pad + Line <= room;
         foreach (var g in groups)
             if (header + g.Height > page && !Cuts(g, page - header))
@@ -83,12 +90,7 @@ public sealed class CaptionRuleTests
             : held.Pad + Line <= page - header - reserve;
     }
 
-    /// <summary>
-    /// The lines of a single held row on each page when the table saves. Every slice carries the
-    /// cell's padding above its lines. The first slice has <c>page - header - reserve</c> to fill,
-    /// a later slice <c>page - header</c> after a caption before it and
-    /// <c>page - header - reserve</c> after a caption after it.
-    /// </summary>
+    // The lines the model expects a single held row to place on each page, for its fixed inputs.
     private static int[] SlicesOf(
         Group row, int headerRows, CaptionPlacement placement, double gap, double margins)
     {
