@@ -38,8 +38,6 @@ public static class ManualDocument
     /// <returns>The document, ready to save.</returns>
     public static LayoutDocument Build(DateTimeOffset? timestamp = null, byte[]? documentId = null)
     {
-        var outline = CollectOutline();
-
         var doc = new LayoutDocument
         {
             PageSize = PageSize.A4,
@@ -50,6 +48,9 @@ public static class ManualDocument
             Language = "en-US",
             Timestamp = timestamp ?? IssueDate,
             DocumentId = documentId ?? DefaultDocumentId(),
+            // Chapters and sections get their numbers from the document. The two spaces between a
+            // number and its title are the sample's own choice.
+            HeadingNumbering = new HeadingNumbering { TitleSeparator = "  " },
         };
         doc.Info.Title = "Aerolith AL-5 User Manual";
         doc.Info.Author = "Aerolith Appliances (a fictitious company)";
@@ -57,27 +58,38 @@ public static class ManualDocument
         doc.Info.Keywords = "air purifier, user manual, sample document, PDF/A-2u";
 
         var styles = ManualStyles.Create(doc);
-        doc.Header = new RunningBand("{chapter}", styles.Header, HorizontalAlignment.Center) { ChapterToken = true };
-        doc.SetFooter("Aerolith AL-5 user manual      Page {page} of {pages}", styles.Header);
+        var rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey);
 
-        // The front matter is numbered i, ii, iii. The body restarts at 1 where the first chapter
-        // begins.
-        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman);
-        FrontMatter.Write(doc, styles, outline);
+        // The running header holds the product name and the chapter title, the footer the document and
+        // the page of the pages in the body. Both swap sides on a left-hand page, so the chapter title
+        // and the page number always stand at the outer edge.
+        doc.Header = new RunningBand(
+            new BandZone("Aerolith AL-5", styles.Header), BandZone.Empty, new BandZone("{chapter}", styles.Header))
+        {
+            ChapterToken = true,
+            MirrorZones = true,
+            Rule = rule,
+        };
+        doc.Footer = new RunningBand(
+            new BandZone("User manual", styles.Header),
+            BandZone.Empty,
+            new BandZone("Page {page} of {rangepages}", styles.Header))
+        {
+            RangePagesToken = true,
+            MirrorZones = true,
+            Rule = new BandRule(BandRulePosition.Above, 0.5, ManualStyles.Grey),
+        };
+
+        // The front matter is numbered i, ii, iii. The title page and its reverse carry no band, and
+        // the contents carry only the page label. The body restarts at 1 where the first chapter
+        // begins and draws the document's bands, with its own page count.
+        var frontFooter = new RunningBand("{page}", styles.Header);
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoHeader = true, NoFooter = true };
+        FrontMatter.Write(doc, styles, frontFooter);
         doc.Add(new PageBreak { Recto = true, PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) });
 
         WriteBody(new ManualWriter(doc, styles));
         return doc;
-    }
-
-    // The contents list comes before the chapters, so a first pass over a scratch document learns
-    // the headings. One list of chapters then drives both the body and the contents.
-    private static List<OutlineEntry> CollectOutline()
-    {
-        using var scratch = new LayoutDocument();
-        var writer = new ManualWriter(scratch, ManualStyles.Create(scratch));
-        WriteBody(writer);
-        return writer.Outline;
     }
 
     private static void WriteBody(ManualWriter w)

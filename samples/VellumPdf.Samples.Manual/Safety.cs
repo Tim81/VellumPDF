@@ -99,7 +99,8 @@ public static class Safety
                 ["Gordijnen en kleding", "50 cm", "Stof en vezels kunnen worden aangezogen."],
                 ["Warmtebronnen", "100 cm", "Radiatoren en kachels verstoren de sensor."],
             ],
-            language: Dutch);
+            language: Dutch,
+            caption: "Minimale afstanden");
         w.P("""
             Plaats het apparaat niet in direct zonlicht en niet vlak naast een raam dat vaak openstaat.
             De luchtkwaliteitssensor reageert dan op de buitenlucht en niet op de lucht in de kamer.
@@ -109,7 +110,7 @@ public static class Safety
         w.P("""
             Het apparaat is geen speelgoed. De uitlaat is zo ontworpen dat vingers er niet
             gemakkelijk in kunnen, maar toezicht blijft nodig bij jonge kinderen. Schakel de
-            kinderbeveiliging in als kinderen bij het bedieningspaneel kunnen komen. In hoofdstuk 4 staat
+            kinderbeveiliging in als kinderen bij het bedieningspaneel kunnen komen. In hoofdstuk [[c:4]] staat
             hoe dat werkt, in [[nl:4.5]].
             """, Dutch);
         w.P("""
@@ -127,7 +128,8 @@ public static class Safety
                 ["Dubbel vierkant", "Beschermingsklasse II: het apparaat heeft dubbele isolatie en geen aardingsdraad."],
                 ["CE", "Het apparaat voldoet aan de Europese richtlijnen die voor dit product gelden."],
             ],
-            language: Dutch);
+            language: Dutch,
+            caption: "Symbolen op het apparaat");
 
         w.Section("Afvoer", Dutch);
         w.P("""

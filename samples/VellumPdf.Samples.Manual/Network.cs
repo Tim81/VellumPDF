@@ -67,7 +67,8 @@ public static class Network
                 ["Prompt", "`al5>`"],
                 ["Session timeout", "300 seconds without input"],
             ],
-            codeColumn: 1);
+            codeColumn: 1,
+            caption: "Settings of the service port");
         w.P("""
             When the terminal connects, press **Enter**. The unit answers with its prompt. Type `help` to
             see the list of commands. Appendix A describes every command. The block below shows a

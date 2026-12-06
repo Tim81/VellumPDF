@@ -44,6 +44,7 @@ public sealed class ManualStyles
         Section = new TextStyle { FontRef = sansBold, FontSize = 14, Leading = 18, Color = Brand };
         Subsection = new TextStyle { FontRef = sansBold, FontSize = 11.5, Leading = 15 };
         Header = new TextStyle { FontRef = sans, FontSize = 8.5, Leading = 11, Color = Grey };
+        Caption = new TextStyle { FontRef = sansBold, FontSize = 9, Leading = 12, Color = Brand };
         TableHead = new TextStyle { FontRef = sansBold, FontSize = 9, Leading = 12, Color = new ColorRgb(1, 1, 1) };
         TableBody = new TextStyle { FontRef = sans, FontSize = 9, Leading = 12 };
         TableBold = new TextStyle { FontRef = sansBold, FontSize = 9, Leading = 12 };
@@ -80,6 +81,9 @@ public sealed class ManualStyles
 
     /// <summary>The running header and footer.</summary>
     public TextStyle Header { get; }
+
+    /// <summary>The caption of a table or a figure.</summary>
+    public TextStyle Caption { get; }
 
     /// <summary>A table header cell.</summary>
     public TextStyle TableHead { get; }
@@ -128,22 +132,6 @@ public sealed class ManualStyles
         Leading = style.Leading,
         Color = LinkBlue,
         LinkUri = uri,
-    };
-
-    /// <summary>
-    /// Returns <paramref name="style"/> with a link to the anchor of that name.
-    /// </summary>
-    /// <param name="style">The style to copy.</param>
-    /// <param name="anchor">The name of an element's <c>Anchor</c>.</param>
-    /// <param name="color">The colour of the linked text, or null to keep the style's own.</param>
-    /// <returns>The linked style.</returns>
-    public static TextStyle WithAnchor(TextStyle style, string anchor, ColorRgb? color = null) => new()
-    {
-        FontRef = style.FontRef,
-        FontSize = style.FontSize,
-        Leading = style.Leading,
-        Color = color ?? style.Color,
-        LinkAnchor = anchor,
     };
 
     /// <summary>Returns <paramref name="style"/> with another colour and no link.</summary>

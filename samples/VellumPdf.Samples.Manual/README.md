@@ -26,53 +26,59 @@ bytes.
 | Feature | Where in the sample |
 | --- | --- |
 | PDF/A-2u, embedded Liberation fonts, tagged output | `ManualDocument.Build`, `ManualStyles` |
-| Title page, colophon with an external link, contents | `FrontMatter` |
-| Roman page labels for the front matter, decimal ones from chapter 1 | `ManualDocument.Build` |
+| Title page and colophon placed with `AnchoredBlock` | `FrontMatter` |
+| Contents from the headings (`TableOfContents`) and an index from registered terms (`IndexElement`) | `FrontMatter`, `Appendices`, `ManualWriter.Index` |
+| An index term said in a paragraph anchored at the word (`TextRun.Anchor`), the others at their heading | `ManualWriter.AnchorTerms` |
+| Headings numbered by the document (`Document.HeadingNumbering`) and referenced by their number (`TextRun.HeadingReference`) | `ManualDocument.Build`, `ManualWriter.Runs` |
+| Captions on tables and the figure (`Caption`) | `ManualWriter.Table`, `ManualWriter.FigurePage` |
+| Note boxes (`NoteBlock`) | `ManualWriter.Callout` |
+| Header and footer with three zones and a rule; footer count of the body's own pages (`{rangepages}`); no band on the title page and its reverse | `ManualDocument.Build` |
+| Roman page labels for the front matter, decimal ones from chapter 1 | `ManualDocument.Build`, `FrontMatter` |
 | Chapters that start on a right-hand page, mirrored margins | `ManualWriter.Chapter` |
 | Headings with bookmarks and named destinations | `ManualWriter.AddHeading` |
-| Running header with the chapter title, footer with page of pages | `ManualDocument.Build` |
 | Paragraphs with bold, italic and monospace runs | `ManualWriter.Runs` |
 | Bulleted, numbered and nested lists | `ManualWriter.Bullets`, `Steps`, `StepsWithNested` |
 | Tables with a repeating header row and line breaks in cells | `ManualWriter.Table`, `Troubleshooting` |
 | Command blocks with tab characters | `ManualWriter.CommandBlock`, `Network` |
 | Tab stops with dot leaders | `ManualWriter.LeaderLine`, `Care` |
-| Contents with links and printed page numbers (`TextRun.PageReference`) | `FrontMatter`, `ManualWriter.ContentsLine` |
-| Cross-references as links with the page printed, in English and Dutch | `ManualWriter.Runs` |
-| An index whose entries link to the places they name | `Appendices`, `ManualWriter.IndexLine` |
+| Cross-references as links with the number and the page printed, in English and Dutch | `ManualWriter.Runs` |
 | Runs, bold and linked, inside table cells | `ManualWriter.Table`, `ManualWriter.Callout` |
-| Space after an element, a keep-together command block | `FrontMatter`, `ManualWriter.CommandBlock` |
+| Space after an element | `FrontMatter`, `ManualWriter.CommandBlock` |
 | The bundled Liberation faces, registered from a Layout document | `ManualStyles` |
-| An image generated in code, fitted to the page | `DiagramImage`, `ManualWriter.FigurePage` |
+| An image generated in code, loaded from its bytes and fitted to the page with its caption | `DiagramImage`, `ManualWriter.FigurePage` |
 | One chapter in Dutch, tagged with its own language | `Safety` |
 
 ## What it cannot do yet
 
-The note boxes, the caption, heading numbers, the contents, the index and the position of the title
-page each have a "Placeholder" note on the page where they first matter. The other items are named
-here only. The list is not complete:
+The contents, the caption numbers, the appendix numbers and the gaps in the body each keep a
+"Placeholder" note on the page where they first matter. The other items are named here only. The
+list is not complete:
 
-- Numbered headings, which are typed by hand (#301).
-- A contents list and an index generated from the document. Both are written by hand, with the
-  library printing the page numbers (#294).
-- A caption that stays with its figure. A fitted image fills the page, so the figure has none (#295).
-- A shaded paragraph. The note boxes are one-cell tables, which a screen reader announces as tables
-  (#703).
-- A header or footer that differs on the title page, or a page count that skips the front matter
-  (#286, #365).
-- Placing an element at a position on the page. The title and colophon text sit at a distance from
-  the top set by a top margin (#313).
-- Space below an element in the body. A bottom margin adds none, so the body's gaps are the top margin
-  of the next element; the title page and colophon use `SpaceAfter` (#704).
-- Named styles, so every element is given its style by hand (#292).
-- Loading an image without naming a Kernel type (#291), and a Layout-only program still names nine
+- A contents line that prints the heading's number (#809). The lines print the title and the page.
+- Numbers for the captions and for references to them. The writer counts the tables and the figure
+  and types "Table 3." into the text, and the sentence that points at the figure types "Figure 1"
+  (#301).
+- Appendices numbered A, B, C. The numbering of the document runs on past chapter 8, and a heading
+  cannot restart it or change its format, so the appendix headings and their section numbers are
+  typed (#286).
+- Space below an element in the body. A bottom margin adds none, so the body's gaps are the top
+  margin of the next element, and a note box, which has no margin, sits close under the element
+  before it; the title page and colophon use `SpaceAfter` (#704).
+- Setting `FitToPage`, the alt text or a caption on an image made by `LayoutImage.FromBytes`. Its
+  properties are init-only and a factory result takes no initializer, so the sample passes the loaded
+  image to the constructor, which takes a Kernel type. A Layout-only program still names eight
   Kernel types, which a test pins (#706).
+- A language on a caption or on a contents line. The Dutch chapter's heading carries `nl-NL`, and
+  its contents lines and its two table captions are tagged with the document's English.
+- Named styles, so every element is given its style by hand (#292).
 
 The comments in the code say where each workaround sits.
 
 ## The checks
 
 `tests/VellumPdf.Layout.Tests/SampleManualTests.cs` builds the manual and checks it: veraPDF for
-PDF/A-2u, `qpdf --check`, the named destinations and bookmarks, the page labels, the Dutch passage and
-its language tag, the colophon, that every internal link lands on the heading it names and every
-printed page number is the label of that heading's page, byte-for-byte reproducibility, and that the
-compiled sample names no renderer, canvas or `PdfDocument`.
+PDF/A-2u, `qpdf --check`, the named destinations and bookmarks, the page labels and the bands, the
+title page's position, the Dutch passage and its language tag, the colophon, the captions in text and
+in the tag tree, that every internal link lands on the heading it names and every printed number is
+the number or the page label of that heading, byte-for-byte reproducibility, and that the compiled
+sample names no renderer, canvas or `PdfDocument`.

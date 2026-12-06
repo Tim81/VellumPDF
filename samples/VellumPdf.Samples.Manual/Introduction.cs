@@ -21,24 +21,20 @@ public static class Introduction
             the person who owns the device. It is not a service manual.
             """);
         w.P("""
-            Read chapter 2 before you plug the purifier in. It is written in Dutch because the device
+            Read chapter [[c:2]] before you plug the purifier in. It is written in Dutch because the device
             is sold with Dutch safety text in the Netherlands and Belgium. The English summary at the
             start of that chapter lists the same warnings in one place.
             """);
         w.P("""
-            The manual follows the order in which you will use the device. Chapter 3 covers
-            installation and the first start. Chapter 4 covers daily use. Chapter 5 explains how to
-            join the device to a Wi-Fi network and how to reach the service console. Chapter 6 covers
-            care and filter changes, chapter 7 lists what to do when something goes wrong, and
-            chapter 8 gives the technical data and the warranty terms.
+            The manual follows the order in which you will use the device. Chapter [[c:3]] covers
+            installation and the first start. Chapter [[c:4]] covers daily use. Chapter [[c:5]] explains how to
+            join the device to a Wi-Fi network and how to reach the service console. Chapter [[c:6]] covers
+            care and filter changes, chapter [[c:7]] lists what to do when something goes wrong, and
+            chapter [[c:8]] gives the technical data and the warranty terms.
             """);
         w.Callout("NOTE", """
             Everything in this manual is invented. There is no Aerolith company, no AL-5 purifier and
             no support line. The document exists to exercise a PDF library.
-            """);
-        w.Placeholder("""
-            Boxes like the NOTE above are one-cell tables, because the Layout API has no shaded
-            paragraph (#703). A screen reader announces a table.
             """);
 
         w.Section("Conventions");
@@ -78,7 +74,6 @@ public static class Introduction
             blows it out of the round outlet on the top cover. A fan and a sensor module sit between
             the filters and the outlet. The legend below names the layers.
             """);
-        w.Sub("Legend to figure 1, on the next page");
         w.Table(
             [38, 120, 301],
             ["Layer", "Part", "What it does"],
@@ -89,19 +84,22 @@ public static class Introduction
                 ["4", "Carbon filter", "Takes out smoke, cooking smells and some gases. Replace it every six months."],
                 ["5", "Pre-filter", "A washable mesh that catches hair and coarse dust before it reaches the other filters."],
                 ["6", "Base", "Carries the unit and holds the mains inlet, the service port and the rubber feet."],
-            ]);
+            ],
+            caption: "Legend to figure 1");
         w.Placeholder("""
-            Figure 1 has no caption. The image is scaled to fill a whole page, so nothing fits under it,
-            and the Layout API has no caption element that stays with a figure (#295).
+            the numbers in the captions of the tables and the figure are counted by the sample's writer
+            and typed into the text, because a caption has no counter (#301).
             """);
         w.P("""
-            Figure 1, on the next page, shows the unit with its layers pulled apart. The picture is scaled
-            so that it fills a page exactly, and the numbers above are the layers from the top down.
+            Figure 1, on page [[p:fig-exploded-view]], shows the unit with its layers pulled apart. The
+            picture is scaled to fill the page, caption included, and the numbers above are the layers
+            from the top down.
             """);
         w.FigurePage(
             DiagramImage.Png(),
             "Exploded view of the AL-5. From the top: the cover with the round air outlet, the fan and " +
             "sensor module, the HEPA filter, the carbon filter, the pre-filter and the base.",
-            "fig-exploded-view");
+            "fig-exploded-view",
+            "Exploded view of the AL-5");
     }
 }

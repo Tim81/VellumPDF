@@ -37,7 +37,8 @@ public static class Specifications
                 ["Storage conditions", "-10 to 50 °C, 10 to 90 percent relative humidity"],
                 ["Noise level", "20 to 52 dB(A), measured at 1 m"],
             ],
-            anchor: "tech-data");
+            anchor: "tech-data",
+            caption: "Technical data");
 
         w.Section("Performance");
         w.P("""
@@ -53,7 +54,8 @@ public static class Specifications
                 ["Low", "95", "100", "105", "52"],
                 ["Medium", "190", "200", "210", "105"],
                 ["High", "330", "345", "360", "180"],
-            ]);
+            ],
+            caption: "Air cleaning performance by mode");
         w.P("""
             At the High setting the unit exchanges the air of a room of 40 m² about five times per hour.
             In a room of 20 m², the unit reaches the same exchange at the Medium setting.
@@ -69,7 +71,8 @@ public static class Specifications
                 ["Pre-filter", "AL5-PF", "3 years", "Yes"],
                 ["Remote control", "AL5-RC", "Not applicable", "Not applicable"],
                 ["Service adapter", "AL5-SA", "Not applicable", "Not applicable"],
-            ]);
+            ],
+            caption: "Filters and spare parts");
         w.P("""
             Use only filters with the order codes above. A filter from another model can fit and still not
             seal, which lets unfiltered air past the frame. The unit reports such a filter as error E406.

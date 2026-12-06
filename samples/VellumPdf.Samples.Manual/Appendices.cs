@@ -28,6 +28,11 @@ public static class Appendices
             Arguments in angle brackets are required and arguments in square brackets are optional. A
             command that changes a setting prints the new value and, in brackets, the old one.
             """);
+        w.Placeholder("""
+            the appendix headings and their section numbers are typed, because the numbering of the
+            document runs on past chapter 8 and a heading cannot start a new run or change its format
+            (#286).
+            """);
 
         w.Section("Status and settings");
         w.Table(
@@ -45,7 +50,8 @@ public static class Appendices
                 ["aerolith schedule delete <n>", "Deletes the switching time with the number n."],
             ],
             codeColumn: 0,
-            anchor: Appendices.CommandTableAnchor);
+            anchor: Appendices.CommandTableAnchor,
+            caption: "Status and settings commands");
 
         w.Section("Filters and history");
         w.Table(
@@ -57,7 +63,8 @@ public static class Appendices
                 ["aerolith history show [days]", "Prints the stored readings of the last days, one line per hour."],
                 ["aerolith history clear", "Deletes the stored readings and frees the storage."],
             ],
-            codeColumn: 0);
+            codeColumn: 0,
+            caption: "Filter and history commands");
 
         w.Section("Network and system", index: ["firmware"]);
         w.Table(
@@ -71,7 +78,8 @@ public static class Appendices
                 ["help [command]", "Lists the commands, or describes one command."],
                 ["exit", "Closes the console session."],
             ],
-            codeColumn: 0);
+            codeColumn: 0,
+            caption: "Network and system commands");
 
         w.Section("Example: a weekday schedule");
         w.P("""
@@ -109,7 +117,8 @@ public static class Appendices
                 ["Service port", "A serial connection in the base. It gives access to the console."],
                 ["Console", "A text interface on the service port, with commands for settings the app lacks."],
                 ["Firmware", "The program that runs inside the unit. Updates fix faults and add functions."],
-            ]);
+            ],
+            caption: "Glossary");
     }
 
     /// <summary>The terms of the index, in the order they are printed.</summary>
@@ -120,27 +129,11 @@ public static class Appendices
         "Wi-Fi",
     ];
 
-    // The index is written by hand: the Layout API collects no terms (#294). Each term is
-    // registered on the element that explains it, as the chapters are written, and the library
-    // prints the page of that element.
+    // Each term is registered on the element that explains it, as the chapters are written. The index
+    // lists the page of each, in the order of its own comparer.
     private static void Index(ManualWriter w)
     {
         w.Appendix("Index", PageBreakMode.None);
-        w.Placeholder("""
-            this index is written by hand, because the Layout API cannot yet collect the terms of a
-            document (#294). The entries link to the place where each term is explained, and the
-            library prints the page.
-            """);
-        foreach (var term in IndexTerms)
-        {
-            var anchors = w.IndexEntries
-                .Where(e => string.Equals(e.Term, term, StringComparison.OrdinalIgnoreCase))
-                .Select(e => e.Anchor)
-                .Distinct()
-                .ToArray();
-            if (anchors.Length == 0)
-                throw new InvalidOperationException($"No element is registered for the index term \"{term}\".");
-            w.IndexLine(term, anchors, w.Styles.Body);
-        }
+        w.Index(IndexTerms);
     }
 }

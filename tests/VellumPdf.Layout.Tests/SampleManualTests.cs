@@ -85,6 +85,12 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
     private static string Squash(string text) => Regex.Replace(text, @"\s+", " ").Trim();
 
+    // The lines of a page, each with its white space squashed, empty ones dropped.
+    private IEnumerable<string> Lines(int page) => Text(page)
+        .Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
+        .Select(Squash)
+        .Where(l => l.Length > 0);
+
     // The objects of qpdf's JSON, keyed "obj:N 0 R", each wrapped as {"value": ...}.
     private static JsonElement Objects(JsonDocument json) => json.RootElement.GetProperty("qpdf")[1];
 
@@ -271,11 +277,10 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         foreach (var (name, reference) in dests)
             Assert.InRange(PageIndexOfDestination(json, objects, reference), 0, 40);
 
-        // A value-level check: the page a chapter anchor names holds that chapter's heading. The
-        // running header repeats the title on every page of the chapter, so the heading's own line
-        // is
-        // told apart by counting: the first page of a chapter shows the title twice, the header and
-        // the heading, and every later page once.
+        // A value-level check: the page a chapter anchor names holds that chapter's heading, with
+        // the number the library gave it. The line is the number, two spaces and the title, and it
+        // is the whole of one line: the running header holds the title alone, beside the product
+        // name.
         var titles = new Dictionary<string, string>
         {
             ["ch1"] = "1  Introduction",
@@ -291,8 +296,21 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         {
             var index = PageIndexOfDestination(json, objects, dests[anchor]);
             var squashed = Squash(title);
-            var onPage = Text(index + 1).ReplaceLineEndings("\n").Split('\n').Count(l => Squash(l) == squashed);
-            Assert.True(onPage == 2, $"{anchor} lands on page {index + 1}, where the title \"{title}\" is the whole of {onPage} lines.");
+            var onPage = Lines(index + 1).Count(l => l == squashed);
+            Assert.True(onPage == 1, $"{anchor} lands on page {index + 1}, where the title \"{title}\" is the whole of {onPage} lines.");
+        }
+
+        // Every section anchor lands on a page that has the heading's own line, starting with the
+        // number the anchor's name carries. The anchor name is the writer's count, the number on the
+        // page the library's, so the two agree only if the library numbers as the writer counts.
+        var sections = dests.Where(d => Regex.IsMatch(d.Key, @"^sec-([0-9A-Z]+\.\d+)$")).ToArray();
+        Assert.True(sections.Length >= 40, $"Only {sections.Length} section anchors.");
+        foreach (var (name, reference) in sections)
+        {
+            var number = name["sec-".Length..];
+            var page = PageIndexOfDestination(json, objects, reference);
+            Assert.True(Lines(page + 1).Any(l => l.StartsWith(number + " ", StringComparison.Ordinal)),
+                $"{name} lands on page {page + 1}, which has no line that starts with {number}.");
         }
     }
 
@@ -335,28 +353,68 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         var objects = Objects(json);
         var labels = json.RootElement.GetProperty("pagelabels").EnumerateArray().ToArray();
 
-        Assert.Equal(2, labels.Length);
-        Assert.Equal(0, labels[0].GetProperty("index").GetInt32());
-        Assert.Equal("/r", labels[0].GetProperty("label").GetProperty("/S").GetString());
-        Assert.Equal("/D", labels[1].GetProperty("label").GetProperty("/S").GetString());
-        Assert.Equal(1, labels[1].GetProperty("label").GetProperty("/St").GetInt32());
+        // Three roman ranges, one for each page that draws other bands than the document's (the title
+        // page, its reverse, the contents), numbered on from i; then the decimal one.
+        Assert.Equal(4, labels.Length);
+        Assert.Equal([0, 1, 2], labels.Take(3).Select(l => l.GetProperty("index").GetInt32()));
+        Assert.All(labels.Take(3), l => Assert.Equal("/r", l.GetProperty("label").GetProperty("/S").GetString()));
+        Assert.Equal([1, 2, 3], labels.Take(3).Select(l => l.GetProperty("label").GetProperty("/St").GetInt32()));
+        Assert.Equal("/D", labels[3].GetProperty("label").GetProperty("/S").GetString());
+        Assert.Equal(1, labels[3].GetProperty("label").GetProperty("/St").GetInt32());
 
         // The decimal range starts on the page of chapter 1 and on a right-hand (odd) page.
         var chapterOne = PageIndexOfDestination(json, objects, NamedDestinations(objects)["ch1"]);
-        Assert.Equal(chapterOne, labels[1].GetProperty("index").GetInt32());
+        Assert.Equal(chapterOne, labels[3].GetProperty("index").GetInt32());
         Assert.Equal(0, chapterOne % 2);
+        Assert.Equal(["i", "ii", "iii", "iv", "1"], Enumerable.Range(0, 5).Select(i => LabelOf(json, i == 4 ? chapterOne : i)));
 
-        // The footer prints the label: "Page i" on the title page, "Page 1" on chapter 1.
-        Assert.Matches(@"Page i of \d+", Squash(Text(1)));
-        Assert.Matches(@"Page 1 of \d+", Squash(Text(chapterOne + 1)));
-        // The header prints the chapter the page is in: the page after chapter 3 starts is still in
-        // it.
+        // The footer prints the label and the count of the pages of the range: "Page 1 of 25" on
+        // chapter 1, where 25 is every page after the front matter, and "Page 25 of 25" on the last.
+        var pages = json.RootElement.GetProperty("pages").GetArrayLength();
+        var bodyPages = pages - chapterOne;
+        Assert.Matches($@"Page 1 of {bodyPages}\b", Squash(Text(chapterOne + 1)));
+        Assert.Matches($@"Page {bodyPages} of {bodyPages}\b", Squash(Text(pages)));
+        Assert.DoesNotContain("Page i", Squash(Text(1)), StringComparison.Ordinal);
+
+        // The header prints the chapter the page is in, the title without its number: the page after
+        // the one where chapter 3 starts is still in it. The line holds the product name too, which
+        // stands on the outer side of a left-hand page and on the inner side of a right-hand page.
         var chapterThree = PageIndexOfDestination(json, objects, NamedDestinations(objects)["ch3"]);
-        Assert.Contains("3 Installation", Squash(Text(chapterThree + 2)), StringComparison.Ordinal);
-        Assert.DoesNotContain("3 Installation", Squash(Text(chapterOne + 1)), StringComparison.Ordinal);
+        Assert.Contains(Lines(chapterThree + 2), l => Regex.IsMatch(l, @"^(Aerolith AL-5 Installation|Installation Aerolith AL-5)$"));
+        Assert.DoesNotContain(Lines(chapterOne + 1), l => l.Contains("Installation Aerolith", StringComparison.Ordinal)
+            || l.Contains("AL-5 Installation", StringComparison.Ordinal));
     }
 
-    // ── The text ─────────────────────────────────────────────────────────────
+    [Fact]
+    public void TheFrontMatter_drawsNoHeaderAndOnlyTheLabelInTheFooter_andTheTitleStandsWhereItWasPlaced()
+    {
+        // Pages i and ii draw no band at all; page iii, the contents, draws its label alone.
+        foreach (var page in new[] { 1, 2 })
+        {
+            var text = Squash(Text(page));
+            Assert.DoesNotContain("Page ", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Aerolith AL-5 User", text, StringComparison.Ordinal);
+        }
+
+        var title = Lines(1).ToArray();
+        Assert.Single(title, l => l == "User manual");
+        var contents = Lines(3).ToArray();
+        Assert.Equal("iii", contents[^1]);
+        Assert.Equal("Contents", contents[0]);
+        Assert.DoesNotContain(contents, l => l.Contains("Aerolith AL-5", StringComparison.Ordinal));
+
+        // The title block hangs 120 points below the top of the content area (76 points down the
+        // page, 196 in all) and the last block stands on the bottom of it, which the footer's room
+        // sets at 750 points; the blocks took no room in the flow, so both are placed by the anchor.
+        var (_, words) = Words(1);
+        var first = words.Single(w => w.Text == "AEROLITH");
+        Assert.Equal(PageGeometry.Inner, first.X0, 1);
+        Assert.InRange(first.Y0, 196, 216);
+        Assert.InRange(words.Max(w => w.Y1), 740, 751);
+        Assert.Equal(PageGeometry.Inner, words.Min(w => w.X0), 1);
+    }
+
+    // ── The text ──    // ── The text ─────────────────────────────────────────────────────────────
 
     [Fact]
     public void TheDutchPassage_readsBack_andCarriesItsOwnLanguage()
@@ -367,10 +425,11 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
         // The language is on the elements, not only somewhere in the file: the elements that carry
         // nl-NL, by structure type, are every Dutch heading, paragraph, list item (its paragraph),
-        // table header and table cell, the contents entries for the chapter included. The counts
-        // are
-        // those of chapter 2 and its seven contents entries; a Dutch element left untagged lowers
-        // one.
+        // table header and table cell, and the note box's paragraph. The counts are those of chapter 2;
+        // a Dutch element left untagged lowers one. Two Dutch things carry none, and the counts show
+        // it: the contents lines for the chapter and its seven sections are tagged as English
+        // paragraphs, and the two Dutch table captions are tagged as English too, because neither a
+        // contents line nor a caption can be given a language.
         using var json = QpdfJson();
         var objects = Objects(json);
         Assert.Equal("u:en-US", RootDictionary(objects).GetProperty("/Lang").GetString());
@@ -381,7 +440,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
             .GroupBy(v => v.GetProperty("/S").GetString()!)
             .ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["/H1"] = 1, ["/H2"] = 7, ["/P"] = 27, ["/TD"] = 21, ["/TH"] = 5 },
+            new Dictionary<string, int> { ["/H1"] = 1, ["/H2"] = 7, ["/P"] = 20, ["/TD"] = 20, ["/TH"] = 5 },
             byType);
     }
 
@@ -434,9 +493,12 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         Walk(json.RootElement.GetProperty("outlines"));
 
         var indexPage = PageIndexOfDestination(json, objects, dests["app-C"]);
-        var contents = new List<string>();
+        var chapterOne = PageIndexOfDestination(json, objects, dests["ch1"]);
+        var chapterReferences = 0;
+        var contents = new List<(string Title, string Anchor)>();
         var crossReferences = 0;
         var pageNumbers = 0;
+        var figureReferences = 0;
         var indexNumbers = 0;
         foreach (var link in links)
         {
@@ -450,12 +512,21 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
                 Assert.Equal("sec-" + covered, link.Dest);
                 crossReferences++;
             }
+            else if (link.Page >= chapterOne && Regex.IsMatch(covered, @"^\d+$") && link.Dest == "ch" + covered)
+            {
+                // The number of a chapter in the text ("chapter 4") links to that chapter's anchor,
+                // and the library printed it. The front matter's page numbers are never taken for it:
+                // they stand before the first chapter.
+                chapterReferences++;
+            }
             else if (Regex.IsMatch(covered, @"^(\d+|[ivxlc]+)$"))
             {
                 // A printed page number is the label of the page its link lands on.
                 Assert.True(LabelOf(json, target) == covered,
                     $"Page {link.Page + 1} prints {covered} for {link.Dest}, whose page is labelled {LabelOf(json, target)}.");
                 pageNumbers++;
+                if (link.Dest == "fig-exploded-view" && link.Page < indexPage)
+                    figureReferences++;
                 if (link.Page >= indexPage)
                 {
                     // On the index page the line's term sits at the left of the line. The place the
@@ -464,7 +535,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
                     var term = string.Join(' ', words.Words
                         .Where(w => Math.Abs(words.Height - (w.Y0 + w.Y1) / 2 - y) < 4 && w.X1 < link.Rect[0]
                             && char.IsLetter(w.Text[0]))
-                        .OrderBy(w => w.X0).Select(w => w.Text));
+                        .OrderBy(w => w.X0).Select(w => w.Text)).TrimEnd(',');
                     if (term.Length > 0)
                     {
                         var onTarget = Squash(Text(target + 1));
@@ -477,27 +548,40 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
             else
             {
                 // A contents entry links to the anchor of the heading it names, and that heading's
-                // page holds the title.
-                var match = Regex.Match(covered, @"^((?<n>[0-9A-Z]+\.\d+)|(?<c>\d+)|Appendix (?<a>[A-Z])\.) (?<t>.+)$");
-                Assert.True(match.Success, $"The link on page {link.Page + 1} covers \"{covered}\", which is no heading.");
-                var expected = match.Groups["n"].Success ? "sec-" + match.Groups["n"].Value
-                    : match.Groups["c"].Success ? "ch" + match.Groups["c"].Value
-                    : "app-" + match.Groups["a"].Value;
-                Assert.Equal(expected, link.Dest);
-                Assert.Contains(Squash(match.Groups["t"].Value), Squash(Text(target + 1)), StringComparison.Ordinal);
-                contents.Add(covered);
+                // page holds the title. The line prints the title without the number (#809); the
+                // heading's anchor is told from the bookmark, which keeps the number.
+                Assert.Matches(@"^(ch\d+|sec-([0-9A-Z]+\.\d+)|app-[A-Z])$", link.Dest!);
+                Assert.Contains(Lines(target + 1), l => l == covered || l.EndsWith(" " + covered, StringComparison.Ordinal));
+                contents.Add((covered, link.Dest!));
             }
         }
 
-        // Every numbered bookmark has one contents entry, and no entry lacks a bookmark.
-        Assert.Equal(bookmarks.Order(StringComparer.Ordinal), contents.Order(StringComparer.Ordinal));
+        // Every numbered bookmark has one contents entry, and no entry lacks a bookmark: the entry is
+        // the bookmark's title without its number, linked to the anchor the number names.
+        var expected = bookmarks.Select(b =>
+        {
+            var m = Regex.Match(b, @"^(?:(?<c>\d+)|(?<n>[0-9A-Z]+\.\d+)) (?<t>.+)$");
+            if (m.Success && !char.IsLetter(b[0]))
+                return (m.Groups["t"].Value, m.Groups["c"].Success ? "ch" + m.Groups["c"].Value : "sec-" + m.Groups["n"].Value);
+            // An appendix section is numbered by hand, so its typed number is part of its title.
+            if (m.Success)
+                return (b, "sec-" + m.Groups["n"].Value);
+            m = Regex.Match(b, @"^Appendix (?<a>[A-Z])\. ");
+            return (b, "app-" + m.Groups["a"].Value);
+        });
+        Assert.Equal(expected.Order(), contents.Order());
         Assert.True(contents.Count >= 40, $"Only {contents.Count} contents entries.");
         // Every contents entry prints a page number, and each cross-reference prints one after
         // its section number: a page number that is typed and not a reference is not a link, so it
         // is not counted here.
         Assert.True(crossReferences >= 12, $"Only {crossReferences} linked cross-references.");
         Assert.Equal(Appendices.IndexTerms.Length + 1, indexNumbers);
-        Assert.Equal(contents.Count + crossReferences + indexNumbers, pageNumbers);
+        // Nine chapter numbers in the text: seven in chapter 1's overview, one in the first start
+        // steps, one in the Dutch chapter.
+        Assert.Equal(9, chapterReferences);
+        // The one other page number is the reference to the figure's page, in the text of chapter 1.
+        Assert.Equal(1, figureReferences);
+        Assert.Equal(contents.Count + crossReferences + indexNumbers + figureReferences, pageNumbers);
     }
 
     [Fact]
@@ -632,25 +716,29 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         // One note for each workaround that is still needed, each naming its open issue.
         foreach (var fragment in new[]
         {
-            "one-cell tables, because the Layout API has no shaded paragraph (#703)",
-            "Figure 1 has no caption",
-            "no caption element that stays with a figure (#295)",
-            "heading numbers are typed by hand (#301)",
             "a bottom margin adds no space (#704)",
-            "nothing can be placed outside the flow (#313)",
-            "written by hand from the headings the sample adds",
-            "cannot yet generate one (#294)",
-            "this index is written by hand",
-            "cannot yet collect the terms of a document (#294)",
+            "leave out the number the heading carries (#809)",
+            "because a caption has no counter (#301)",
+            "a heading cannot start a new run or change its format (#286)",
         })
             Assert.Contains(fragment, all, StringComparison.Ordinal);
-        Assert.Equal(5, Regex.Matches(all, "Placeholder:").Count);
+        Assert.Equal(4, Regex.Matches(all, "Placeholder:").Count);
 
-        // A workaround the library now removes must not return: page numbers typed as a stand-in,
-        // bold button names that are plain, a callout label that cannot be bold, fonts read by
-        // name, and an index with no pages.
+        // A workaround the library now removes must not return: the note boxes as one-cell tables,
+        // the caption left off the figure, heading numbers typed in the chapters, a title placed by a
+        // top margin, a contents list and an index written by hand, and the earlier ones (page numbers
+        // typed as a stand-in, plain button names, fonts read by name).
         foreach (var gone in new[]
         {
+            "one-cell tables",
+            "Figure 1 has no caption",
+            "no caption element that stays with a figure",
+            "heading numbers are typed by hand",
+            "nothing can be placed outside the flow",
+            "written by hand from the headings the sample adds",
+            "cannot yet generate one",
+            "this index is written by hand",
+            "cannot yet collect the terms of a document",
             "[p. ?]",
             "page numbers below are not real",
             "should be bold, as they are in the text",
@@ -661,6 +749,76 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         })
             Assert.DoesNotContain(gone, all, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EveryCaption_readsInOrder_andStaysNextToWhatItNames()
+    {
+        // Sixteen tables and one figure, numbered in document order. The two Dutch tables say Tabel.
+        var all = Text();
+        var numbers = Regex.Matches(all, @"^\s*(?:Table|Tabel) (\d+)\. ", RegexOptions.Multiline)
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal(Enumerable.Range(1, 16), numbers);
+        Assert.Equal(["Tabel 2.", "Tabel 3."], Regex.Matches(all, @"^\s*(Tabel \d+\.) ", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
+        Assert.Contains("Figure 1. Exploded view of the AL-5", Squash(all), StringComparison.Ordinal);
+
+        // A table's caption stands above its header row on the same page, and the error table, which
+        // spans three pages, shows it once.
+        using var json = QpdfJson();
+        var objects = Objects(json);
+        var dests = NamedDestinations(objects);
+        var errors = PageIndexOfDestination(json, objects, dests[Troubleshooting.ErrorTableAnchor]);
+        var lines = Lines(errors + 1).ToList();
+        Assert.True(lines.FindIndex(l => l.StartsWith("Table 8. Error codes", StringComparison.Ordinal))
+            < lines.FindIndex(l => Regex.IsMatch(l, @"^Code Meaning What to do$")));
+        Assert.Single(Regex.Matches(all, @"Table 8\. Error codes"));
+
+        // The figure fills its page: the caption is the one line of body text on it, and it stands
+        // below the page's middle and above the footer, so it is not left on a page of its own.
+        var figurePage = PageIndexOfDestination(json, objects, dests["fig-exploded-view"]) + 1;
+        var (height, words) = Words(figurePage);
+        var caption = words.Where(w => w.Text is "Figure" or "1." or "Exploded").ToArray();
+        Assert.Equal(3, caption.Length);
+        var body = words.Where(w => w.Y0 > 90 && w.Y1 < height - 90).ToArray();
+        Assert.Equal(["Figure", "1.", "Exploded", "view", "of", "the", "AL-5"], body.OrderBy(w => w.X0).Select(w => w.Text));
+        Assert.All(body, w => Assert.InRange(w.Y0, height * 0.8, height - 90));
+
+        // Tagged: a table's caption is the first child of its Table, and the figure's is the element
+        // after the Figure. The error table spans three pages and its continuation parts have none,
+        // so there are sixteen tables with a caption, one figure with one, and seventeen Caption
+        // elements in all.
+        static string[] Kids(JsonElement v) => !v.TryGetProperty("/K", out var k) ? []
+            : (k.ValueKind == JsonValueKind.Array ? k.EnumerateArray().ToArray() : new[] { k })
+                .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString()! : "")
+                .Where(e => e.EndsWith(" R", StringComparison.Ordinal)).ToArray();
+        string Kind(string reference) => Value(objects, reference).GetProperty("/S").GetString()!;
+        var tableCaptions = 0;
+        var figureCaptions = 0;
+        foreach (var entry in objects.EnumerateObject())
+        {
+            if (!entry.Value.TryGetProperty("value", out var v) || v.ValueKind != JsonValueKind.Object
+                || !v.TryGetProperty("/S", out var type))
+                continue;
+            var kids = Kids(v);
+            if (type.GetString() == "/Table" && kids.Length > 0 && Kind(kids[0]) == "/Caption")
+                tableCaptions++;
+            if (type.GetString() == "/Figure")
+            {
+                var siblings = Kids(Value(objects, v.GetProperty("/P").GetString()!));
+                var at = Array.IndexOf(siblings, entry.Name["obj:".Length..]);
+                Assert.True(at >= 0 && at + 1 < siblings.Length && Kind(siblings[at + 1]) == "/Caption",
+                    "The element after the Figure is not its Caption.");
+                figureCaptions++;
+            }
+        }
+
+        Assert.Equal(16, tableCaptions);
+        Assert.Equal(1, figureCaptions);
+        Assert.Equal(17, CountStructure(objects, "/Caption"));
+    }
+
+    private static int CountStructure(JsonElement objects, string type) => objects.EnumerateObject()
+        .Count(o => o.Value.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Object
+            && v.TryGetProperty("/S", out var s) && s.GetString() == type);
 
     // ── The sample reaches VellumPdf through the Layout API only ─────────────
 
@@ -719,9 +877,11 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
     {
         // Six are types Layout's own public members take or return: PdfConformance,
         // PdfDocumentInfo, PdfRectangle, PdfPageLabelStyle, EmbeddedFontHandle and PdfImageXObject.
-        // PageSize (the A4 value), PngImageLoader (how an image is made) and Standard14 (which
-        // bundled face to ask for) make values for those. A change to this list is a change to
-        // what a Layout-only program must reach for (#706).
+        // PdfImageXObject is named only through the result of LayoutImage.FromBytes: its init-only
+        // properties cannot be set on that result, so the sample passes the loaded image on to the
+        // constructor. PageSize (the A4 value) and Standard14 (which bundled face to ask for) make
+        // values for the others. PngImageLoader is no longer here, since FromBytes reads the format.
+        // A change to this list is a change to what a Layout-only program must reach for (#706).
         var kernel = VellumReferences()
             .Where(r => r.Assembly == "VellumPdf.Kernel")
             .Select(r => r.Type)
@@ -737,7 +897,6 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
                 "VellumPdf.Fonts.EmbeddedFontHandle",
                 "VellumPdf.Fonts.Standard14",
                 "VellumPdf.Images.PdfImageXObject",
-                "VellumPdf.Images.PngImageLoader",
             ],
             kernel);
     }

@@ -37,7 +37,8 @@ public static class DailyUse
                 ["**Timer**", "Long", "Sets the language of the voice prompts."],
                 ["**Lock**", "Short", "Does nothing while the lock is off. Shows the lock state."],
                 ["**Lock**", "Long", "Switches the child lock on or off."],
-            ]);
+            ],
+            caption: "Controls on the panel");
         w.Sub("The lamps");
         w.Table(
             [100, 110, 249],
@@ -50,7 +51,8 @@ public static class DailyUse
                 ["**Filter**", "White, blinking", "A filter is missing or not seated. The unit will not start."],
                 ["**Network**", "Green", "The unit is connected and is reporting to the app."],
                 ["**Network**", "Green, blinking", "The unit is looking for a network or has lost its connection."],
-            ]);
+            ],
+            caption: "Lamps on the panel");
 
         w.Section("Operating modes");
         w.P("""
@@ -66,7 +68,8 @@ public static class DailyUse
                 ["**Medium**", "Fixed at 55 percent", "41 dB(A)", "You are cooking or have visitors."],
                 ["**High**", "Fixed at 100 percent", "52 dB(A)", "You want to clear a room quickly, for example after painting."],
                 ["**Night**", "At most 20 percent", "20 dB(A)", "You sleep in the room. The lamps dim to 10 percent."],
-            ]);
+            ],
+            caption: "Operating modes");
         w.P("""
             In **Auto** mode the fan speed depends on the particle reading and the gas reading, whichever
             is worse. When both readings fall back to the blue band, the fan slows down and runs at a low

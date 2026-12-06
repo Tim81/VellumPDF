@@ -83,7 +83,7 @@ public static class Installation
             "Press **Power** to start the unit. Wait for the **Air quality** lamp to stop blinking.",
             "Press **Mode** once to leave Auto mode and look at the fan speeds. Press it again to return.",
             "Hold **Timer** for three seconds to set the language of the prompts. The lamp shows the choice.",
-            "Join a network if you want to use the app. See chapter 5.");
+            "Join a network if you want to use the app. See chapter [[c:5]].");
         w.P("""
             The sensor needs about a day to adapt to the room. During that time its readings can be
             slightly off, and Auto mode may run a little faster than it will later.

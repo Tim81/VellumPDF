@@ -49,7 +49,8 @@ public static class Troubleshooting
             ["Code", "Meaning", "What to do"],
             ErrorRows(),
             codeColumn: 0,
-            anchor: ErrorTableAnchor);
+            anchor: ErrorTableAnchor,
+            caption: "Error codes");
         w.P("""
             The header row of this table repeats on every page it covers.
             """);
@@ -65,7 +66,8 @@ public static class Troubleshooting
                 ["Restart", "Hold **Power** for three seconds.", "Nothing. The unit starts again with its settings."],
                 ["Network reset", "Hold **Power** and **Timer** for ten seconds, or run\n`aerolith reset-network`.", "The Wi-Fi network and the pairing with the app. The schedule stays."],
                 ["Factory reset", "Hold **Power**, **Mode** and **Lock** for fifteen seconds, or run\n`aerolith reset-all`.", "Every setting, the schedule, the history and the filter counters."],
-            ]);
+            ],
+            caption: "Levels of reset");
         w.Callout("CAUTION", """
             A factory reset also clears the filter counters. After it, set the counters again by hand
             (see [[6.3]]) or the unit will treat a worn filter as new.
