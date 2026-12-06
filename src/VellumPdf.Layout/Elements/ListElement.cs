@@ -233,7 +233,8 @@ public sealed class ListElement
     /// any indent. An entry's marker has no room at the top of a page: the message begins "An
     /// element is too tall to fit on a single page". Or the list would pass the page-continuation
     /// limit: the message begins "A single element needed more than 50000 page continuations".
-    /// Neither message names this property or the list.
+    /// Without a <see cref="Caption"/>, neither message names this property or the list; with one,
+    /// the list's first item can be refused with a message that names the caption.
     /// </exception>
     public double Indent { get; init; } = 20;
 

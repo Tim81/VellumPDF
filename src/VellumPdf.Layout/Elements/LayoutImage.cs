@@ -67,7 +67,9 @@ public sealed class LayoutImage
     /// non-finite width: it is clamped to the content box's width. The height derived from that
     /// clamped width can still exceed the box's height, and that overflow throws this same type
     /// through the generic too-tall exception. For an image the document lays out, the message
-    /// then names the derived height and the content height. Whether it does is decided by
+    /// without a <see cref="Caption"/> then names the derived height and the content height. With a
+    /// caption, do not rely on which message the refusal gives; the remarks of
+    /// <see cref="Caption"/> say why. Whether it does is decided by
     /// proportion rather than by absolute size, so a source proportionally taller than the box is
     /// refused however narrow it is, unless <see cref="FitToPage"/> scales it down.
     /// </exception>
@@ -82,7 +84,9 @@ public sealed class LayoutImage
     /// rescaled when the width is clamped to the content box. An image taller than the remaining
     /// space moves to the next page. One taller than a page makes the save throw
     /// <see cref="InvalidOperationException"/>, unless <see cref="FitToPage"/> scales it down. For
-    /// an image the document lays out, the message names this height and the content height.
+    /// an image the document lays out, the message without a <see cref="Caption"/> names this height
+    /// and the content height. With a caption, do not rely on which message the refusal gives; the
+    /// remarks of <see cref="Caption"/> say why.
     /// <para>Zero and non-finite values are <b>refused</b>, for the same reason as
     /// <see cref="Width"/>: the emitted transformation matrix is either singular or not made of PDF
     /// numbers. Do <b>not</b> pass a negative height; it is not refused today and flips the image

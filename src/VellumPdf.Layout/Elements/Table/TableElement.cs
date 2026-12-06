@@ -43,7 +43,9 @@ namespace VellumPdf.Layout.Elements.Table;
 /// however many groups there are. <see cref="Cell.Content"/> says which cells are given up.</para>
 /// <para><b>These are refused, and never cut.</b> <see cref="Document.Save(System.IO.Stream)"/>
 /// throws <see cref="InvalidOperationException"/> whose message starts with the standard
-/// too-tall text and ends with a sentence naming the rows, for: header rows that together do not
+/// too-tall text and, without a <see cref="Caption"/>, ends with a sentence naming the rows. With a
+/// caption a sentence about the caption comes last, so do not rely on which message the refusal
+/// gives; the remarks of <see cref="Elements.Caption"/> say why. The refusals are for: header rows that together do not
 /// fit a page, because they repeat on every page; a row that declares a
 /// <see cref="Cell.RowSpan"/> above one, or lies under such a span, and does not fit a page,
 /// because the group is held together; and a row with a cell whose vertical padding and one line

@@ -52,14 +52,16 @@ public enum CaptionPlacement
 /// The repeated header rows count with either placement, because they are laid out above the held
 /// rows on every page. The effect of the caption is a difference from the same table without one:
 /// the page that carries the caption has R less room, where R is the caption's lines plus its gap.
-/// With a caption before that is the table's first page. With a caption after it is every page,
-/// because the last row stops above the caption wherever it is cut. The held rows have to fit in
+/// With a caption before that is the table's first page. With a caption after it is each page
+/// that carries part of the last row, because the last row stops above the caption on every page it
+/// is cut over. The held rows have to fit in
 /// the room that is left. Otherwise the table moves to the next page, or, at a page top, the save
 /// is refused. Whole or cut is decided as without a caption, against an empty page. A held group
 /// that fits an empty page under the header rows is not cut to make room, so the save is refused
 /// when it does not fit beside the caption. A held row that is cut is cut in the room left beside
 /// the caption, as the same row would be cut without a caption on a page that much shorter, as long
-/// as that page holds a line of each of its cells under the header rows. The height of a RowSpan
+/// as that page holds a line of each of its cells, with that cell's padding, under the header
+/// rows. The height of a RowSpan
 /// group is the height it is laid out at, and a group that does not fit an empty page has its
 /// cells read unbroken, as it does without a caption (#679, see <see cref="Table.TableElement"/>).
 /// The caption's reserve takes room from the page it is on, so a row that is not held can move to a
@@ -94,13 +96,15 @@ public sealed class Caption
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save of a document that holds the caption, not from this constructor: for a
-    /// style whose font size, font or colour a paragraph's style is refused for, and, before any
-    /// layout, for a style that links under a PDF/UA-1 claim, sets two links, or links to a name no
-    /// element holds. When the document lays out the element that holds the caption, the refusal is
-    /// raised before any layout and names the caption. When a renderer of yours lays it out, even
-    /// one that forwards the document's context, it is raised after the layout and names no
-    /// caption.
+    /// Raised from the save of a document that holds the caption, not from this constructor. Where
+    /// the document lays out the element that holds the caption, the save refuses, before any layout
+    /// and naming the caption, a style that sets <see cref="TextStyle.LinkAnchor"/> under a PDF/UA-1
+    /// claim (a <see cref="TextStyle.LinkUri"/> is not refused there), a style that sets both links,
+    /// and a link to a name no element holds. It refuses after the layout has started a style whose
+    /// font size or colour is <c>NaN</c>, naming the caption, and a font that another document made,
+    /// with <see cref="ArgumentException"/> naming the font handle and not the caption. Where a
+    /// renderer of yours lays out the element (see <see cref="Table.TableElement"/>, #679), some of
+    /// these are refused after the layout and some are not checked. Do not rely on either there.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
@@ -119,8 +123,10 @@ public sealed class Caption
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save of a document that holds the caption, not from this constructor, for
-    /// the reasons the other constructor lists, and for a run anchor another element already holds.
-    /// The stage and the message are those the other constructor describes.
+    /// the reasons the other constructor lists where a run's style holds them, and for a run anchor
+    /// that another element already holds. Where the document lays out the element that holds the
+    /// caption, the save refuses that anchor before any layout and names the caption. Under a
+    /// renderer of yours the other constructor's remarks apply, and do not rely on either there.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {

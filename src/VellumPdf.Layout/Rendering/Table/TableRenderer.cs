@@ -339,7 +339,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <see cref="TableElement.BorderWidth"/>. A cell's text colour, and a negative border width,
     /// are refused the same way where the cell is drawn. The retry on a new page also throws it,
     /// saying the element is too tall, when the rows that remain cannot be placed on a page; the
-    /// message then ends with the rows or the cell it names. A cell built from runs holds a page
+    /// message then, without a caption on the table, ends with the rows or the cell it names; with
+    /// one, do not rely on which message it gives. A cell built from runs holds a page
     /// reference and this method runs outside a save; see <see cref="ListRenderer.Layout"/>.
     /// </exception>
     /// <exception cref="ArgumentException">

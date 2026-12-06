@@ -28,9 +28,15 @@ namespace VellumPdf.Layout.Tests;
 /// does, and a held group that is whole on an empty page is whole on that page. The rows and lines
 /// on each page, with a caption before: they equal those of the table after the spacer. The rows
 /// and lines on each page, with a caption after: for the header with the last row group alone,
-/// they equal those of the same rows without a caption on a page R shorter. One class of cell is
-/// excluded from the comparison with a page R shorter, because that page changes the comparison and
-/// not the table; see <see cref="ReferenceReadsUnbroken"/>.</para>
+/// they equal those of the same rows without a caption on a page R shorter, and every page before
+/// the first page that carries part of the last row equals the page of the table without a caption.
+/// One class of cell is excluded from the comparison with a page R shorter, because that page
+/// changes the comparison and not the table; see <see cref="ReferenceReadsUnbroken"/>.</para>
+/// <para>The rule is checked over these 800 generated seeds and claimed for no others. A table
+/// whose whole layout reads its cells unbroken (#679, see <see cref="Elements.Table.TableElement"/>),
+/// header cells included, has a header of a different height in the full table than in the
+/// comparison that holds only the header and the held group, so the comparison can disagree with
+/// the captioned table there. That case is outside the rule and outside this test.</para>
 /// </summary>
 public sealed class CaptionDifferentialTests
 {
@@ -182,6 +188,21 @@ public sealed class CaptionDifferentialTests
         return string.Join(",", counts.Select(kv => kv.Key + ":" + kv.Value));
     }).Where(s => s.Length > 0));
 
+    // One signature per page, empty pages kept, and the highest row id the page carries (-1 for none).
+    private static List<(string Sig, int MaxRow)> PageSigs(byte[] pdf) => [.. PageTexts(pdf).Select(page =>
+    {
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var max = -1;
+        foreach (var text in Words(page))
+        {
+            var cell = text[..text.LastIndexOf('.')];
+            counts[cell] = counts.GetValueOrDefault(cell) + 1;
+            max = Math.Max(max, int.Parse(cell.TrimStart('H').Split('.')[0], CultureInfo.InvariantCulture));
+        }
+
+        return (string.Join(",", counts.Select(kv => kv.Key + ":" + kv.Value)), max);
+    })];
+
     private static Caption Cap(double gap) => new("CAPT", Courier10) { Spacing = gap };
 
     [ThreadStatic]
@@ -227,9 +248,12 @@ public sealed class CaptionDifferentialTests
     // box.Y + headerHeight + one line + padding goes past box.Bottom), and the comparison table
     // reads the row unbroken and saves. The captioned table keeps the full page, cuts the row, and
     // is refused because no line fits above its reserve (NothingFor, :1713). The difference is in
-    // the comparison, not in the captioned table. The class is detected from output: the full page
-    // cuts, the shorter page reads unbroken, and the captioned table is refused. The probe at the
-    // end of this file measures the threshold.
+    // the comparison, not in the captioned table. The class is defined by output, not by that
+    // mechanism: the full page cuts, the shorter page reads a cell unbroken, and the captioned table
+    // is refused. The mechanism above is the one traced, for one table (the probe at the end of this
+    // file measures its threshold). A run over other generators has also shown the shorter page
+    // reading the header cells unbroken and cutting the row; that was not traced here, and the
+    // captioned outcome is the same.
     private static bool ReferenceReadsUnbroken(string full, string shortPage, bool captionedSaves) =>
         full == "cut" && shortPage == "unbroken" && !captionedSaves;
 
@@ -240,6 +264,9 @@ public sealed class CaptionDifferentialTests
         var failures = new List<string>();
         var checkedOutcomes = 0;
         var checkedPages = 0;
+        var checkedEarlier = 0;
+        var checkedBefore = 0;
+        var checkedAfter = 0;
         for (var n = 0; n < PerBlock; n++)
         {
             var seed = block * PerBlock + n;
@@ -293,8 +320,28 @@ public sealed class CaptionDifferentialTests
                         // The pages of a caption before: those of the table after a spacer of height R.
                         var spacer = TrySave(BuildTable(spec, null, placement), PageHeight, reserve, false, out _);
                         checkedPages++;
+                        checkedBefore++;
                         if (spacer is null || Pages(spacer) != Pages(captioned))
                             failures.Add($"{id}: pages [{Pages(captioned)}] against spacer [{(spacer is null ? "refused" : Pages(spacer))}]: {Describe(spec)}");
+                    }
+
+                    if (placement == CaptionPlacement.After && !above && captioned is not null && plain is not null
+                        && Decision(plain) != "unbroken" && Decision(captioned) != "unbroken")
+                    {
+                        // Every page before the first page that carries part of the last row, in
+                        // either table, holds the rows and lines it holds without the caption.
+                        var firstHeld = spec.Rows.Length - (held.Rows.Length - spec.Rows.TakeWhile(x => x.Header).Count());
+                        var capPages = PageSigs(captioned);
+                        var plainPages = PageSigs(plain);
+                        var stop = Math.Min(
+                            capPages.FindIndex(x => x.MaxRow >= firstHeld) is var a and >= 0 ? a : capPages.Count,
+                            plainPages.FindIndex(x => x.MaxRow >= firstHeld) is var b and >= 0 ? b : plainPages.Count);
+                        for (var i = 0; i < stop; i++)
+                        {
+                            checkedEarlier++;
+                            if (capPages[i].Sig != plainPages[i].Sig)
+                                failures.Add($"{id}: page {i} before the last row holds [{capPages[i].Sig}] against [{plainPages[i].Sig}] without the caption: {Describe(spec)}");
+                        }
                     }
 
                     if (placement == CaptionPlacement.After && !above)
@@ -304,6 +351,7 @@ public sealed class CaptionDifferentialTests
                         var cap = TrySave(BuildTable(held, Cap(gap), placement), PageHeight, null, false, out _);
                         var shortRun = TrySave(BuildTable(held, null, placement), PageHeight - reserve, null, false, out _);
                         checkedPages++;
+                        checkedAfter++;
                         var agree = wholeThere && !wholeHere
                             ? cap is null
                             : (cap is null) == (shortRun is null) && (cap is null || Pages(cap) == Pages(shortRun!));
@@ -316,6 +364,8 @@ public sealed class CaptionDifferentialTests
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(10)));
         Assert.True(checkedOutcomes == PerBlock * 8 && checkedPages > 0);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"caption differential block {block}: outcomes {checkedOutcomes}, before pages {checkedBefore}, after held pages {checkedAfter}, earlier pages {checkedEarlier}");
     }
 
     // The probe for the class above, on one table: the comparison table on a page R shorter than

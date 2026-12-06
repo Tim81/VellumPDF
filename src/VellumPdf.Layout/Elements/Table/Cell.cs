@@ -261,8 +261,11 @@ public sealed class Cell
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> rather than from this property.
     /// A non-finite inset gives a message naming the row and the cell. A finite vertical inset
     /// so large that the cell cannot hold one line and its padding on a page (above, with all four
-    /// edges at 400) throws the too-tall exception, whose message ends with a sentence. That
-    /// sentence names the row and the cell for any row that is not in the repeated header and is
+    /// edges at 400) throws the too-tall exception, whose message without a
+    /// <see cref="TableElement.Caption"/> ends with a sentence. With a caption, a sentence about the
+    /// caption comes last, so do not rely on which message the refusal gives; the remarks of
+    /// <see cref="Elements.Caption"/> say why. The sentence that names the row and the cell does so
+    /// for any row that is not in the repeated header and is
     /// not held in a <see cref="RowSpan"/> group, which includes every row of a table made only of
     /// header rows. For a cell in the repeated header rows it names only those rows, and for a row
     /// held in a <see cref="RowSpan"/> group it names the rows of the group, with no cell; see
