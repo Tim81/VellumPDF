@@ -540,6 +540,20 @@ public sealed class TextStyle
         _fallbackView = _fallbackView,
     };
 
+    /// <summary>
+    /// A copy of this style without a link: it copies every public property that can be set except
+    /// <see cref="LinkUri"/> and <see cref="LinkAnchor"/>.
+    /// </summary>
+    internal TextStyle WithoutLink() => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
+    };
+
     /// <summary>Measures a string using whichever font this style references.</summary>
     /// <remarks>
     /// With <see cref="FallbackFonts"/> the width is the sum of the widths of the pieces each font

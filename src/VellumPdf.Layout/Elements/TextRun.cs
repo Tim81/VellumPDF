@@ -262,7 +262,99 @@ public sealed class TextRun(string Text, TextStyle Style)
         return new TextRun(string.Empty, style) { ReferenceAnchor = anchor };
     }
 
-    /// <summary>The anchor a page reference names, or null for any other run.</summary>
+    /// <summary>
+    /// A run that prints the automatic number of the heading holding <paramref name="anchor"/>, and
+    /// optionally its title, and links to that heading.
+    /// </summary>
+    /// <remarks>
+    /// The label is the number without <see cref="HeadingNumbering.Suffix"/>, as in <c>1.2</c>, or,
+    /// with <paramref name="includeTitle"/>, the number, <see cref="HeadingNumbering.TitleSeparator"/>
+    /// and <see cref="Heading.Text"/>. It is fixed before any layout and does not change with the
+    /// pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/> does, in
+    /// <paramref name="style"/> with the link added; it is a link under PDF/A and without a claim.
+    /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
+    /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
+    /// the run:</b> any such
+    /// run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal an internal link
+    /// gets there (the link would be untagged); an anchor that starts with <c>_vellum-</c>, in every
+    /// document, as for <see cref="PageReference(string, TextStyle)"/>; a document with no
+    /// <see cref="Document.HeadingNumbering"/>; an anchor no element holds; an anchor held by an
+    /// element that is not a <see cref="Heading"/>, or by a run inside one; a heading whose
+    /// <see cref="Heading.Numbered"/> is false; and a run in the runs of any
+    /// <see cref="Heading"/>, the target or another one, because <see cref="Heading.Text"/>, from
+    /// which the outline title is built, is fixed when the heading is built and has no place for
+    /// the label. Put the reference in a paragraph, a table cell or a list item. A <paramref name="style"/> that sets
+    /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> is refused as for a page
+    /// reference. The label is known before any layout, so a character of it that no font of the
+    /// style's <see cref="TextStyle.FallbackFonts"/> chain covers is refused before any layout under a
+    /// PDF/A claim, as the same character in a direct run is, and where the layout reads a direct
+    /// run in that item (see <see cref="TextStyle.FallbackFonts"/>). When one reference meets two of
+    /// these, the first is raised, in the order the table on <see cref="HeadingNumbering"/> gives.
+    /// The same table gives the exception and the point of the save for these and for the
+    /// refusals that come after the layout.</para>
+    /// <para>The table on <see cref="HeadingNumbering"/> covers a reference in content the document
+    /// lays out and draws with its own renderers. For a reference in a renderer of yours, or in
+    /// content a renderer skips or does not draw, do not rely on whether the save refuses it, at
+    /// which stage, or with which exception; see <see cref="Document.Add(IRenderer)"/>. One in an
+    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> set is refused by the
+    /// block before any layout. A <see cref="Rendering.DocumentRenderer"/> used without a
+    /// <see cref="Document"/> has no <see cref="Document.HeadingNumbering"/> to read, so a heading
+    /// reference in a <see cref="Rendering.ParagraphRenderer"/>, <see cref="Rendering.Table.TableRenderer"/>
+    /// or <see cref="Rendering.ListRenderer"/> that it draws whole is refused for that, before the
+    /// layout.</para>
+    /// <para>The run is refused in a running band, as a page reference is, by the constructor of
+    /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
+    /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
+    /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
+    /// </remarks>
+    /// <param name="anchor">The <see cref="Heading.Anchor"/> of the heading.</param>
+    /// <param name="style">The style of the label.</param>
+    /// <param name="includeTitle">Whether the heading's text follows its number.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
+    /// <paramref name="style"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="anchor"/> is empty, longer than 127 characters, or holds a character outside
+    /// <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
+    /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// method, in the cases the table on <see cref="HeadingNumbering"/> names. In content the
+    /// table covers, after the layout, in two cases: <paramref name="includeTitle"/> is <see langword="true"/>, the text of the heading
+    /// holds an unpaired surrogate, and <paramref name="style"/> measures it in an embedded font; or
+    /// <paramref name="style"/> names an embedded font another document made, under a resource name
+    /// this document does not define. Before any layout, for a fallback font another document
+    /// embedded, where the walk reads the reference. In a renderer of yours it can be raised
+    /// after the layout; do not rely on it, see <see cref="Document.Add(IRenderer)"/>.
+    /// After the layout the document cannot be saved
+    /// again. The method cannot refuse the title case, because which heading the anchor names is not
+    /// known until the save.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this method, before any layout, for the refusals the remarks list except the band
+    /// zone's and for the fallback-chain rows of the table on <see cref="HeadingNumbering"/>. After
+    /// the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of the label
+    /// into a refusal. A reference in a renderer of yours can also be refused after the layout; do not
+    /// rely on it, see <see cref="Document.Add(IRenderer)"/>.
+    /// </exception>
+    public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(style);
+        VellumPdf.Document.DestinationName.Validate(anchor, nameof(anchor));
+        return new TextRun(string.Empty, style)
+        {
+            ReferenceAnchor = anchor,
+            ReferencesHeading = true,
+            IncludesTitle = includeTitle,
+        };
+    }
+
+    /// <summary>True for a run made by <see cref="HeadingReference"/>, whose label is fixed.</summary>
+    internal bool ReferencesHeading { get; private init; }
+
+    /// <summary>For a heading reference, whether the heading's text follows the number.</summary>
+    internal bool IncludesTitle { get; private init; }
+
+    /// <summary>The anchor a page or heading reference names, or null for any other run.</summary>
     internal string? ReferenceAnchor { get; private init; }
 
     internal bool IsReference => ReferenceAnchor is not null;

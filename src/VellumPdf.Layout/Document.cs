@@ -330,6 +330,15 @@ public sealed class Document : IDisposable
     /// reports them as <see cref="LayoutDiagnosticCode.UnembeddedFont"/> and
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the same calls, not from this setter, before any layout, when this is
+    /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a
+    /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
+    /// <see cref="HeadingNumbering"/> is set, a
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is in an element the walk
+    /// before the layout reads, such as a paragraph, a table cell, a list item or a heading; see
+    /// <see cref="Elements.HeadingNumbering"/>.
+    /// </exception>
     public PdfConformance Conformance
     {
         get => _pdf.Conformance;
@@ -651,6 +660,39 @@ public sealed class Document : IDisposable
     /// overflows).
     /// </exception>
     public bool DrawNestedListLevels { get; set; }
+
+    /// <summary>
+    /// How the document numbers its headings automatically. <see langword="null"/>, the default,
+    /// numbers none, and every document saves as it did without the property.
+    /// </summary>
+    /// <remarks>
+    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between
+    /// two saves that could not complete, for example after a refused heading, takes effect on the
+    /// next. The refusals, the numbers and what they do to the outline and to
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
+    /// <see cref="Elements.HeadingNumbering"/>, which holds a table of the refusals with their
+    /// exceptions and the point of the save that raises each. The accessors of that class refuse a
+    /// null or an unpaired surrogate themselves; the table says which of the others the save
+    /// raises.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it,
+    /// in content the table covers: after the layout for the title of a heading
+    /// reference, and for its style when that names an embedded font another document made under a
+    /// resource name this document does not define; before any layout for a fallback font another
+    /// document embedded. In a renderer of yours it can be raised after the layout; do not rely on it,
+    /// see <see cref="Add(IRenderer)"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it,
+    /// before any layout, or after it under <see cref="StrictDiagnostics"/>. A heading reference in a
+    /// renderer of yours can also be refused after the layout; do not rely on it, see
+    /// <see cref="Add(IRenderer)"/>. With <see langword="null"/> a heading reference is refused
+    /// before any layout in content the table covers.
+    /// </exception>
+    public HeadingNumbering? HeadingNumbering { get; set; }
 
     /// <summary>
     /// Optional header band drawn at the top of every page.
@@ -1503,11 +1545,14 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
-    /// <para><b>A page reference this renderer holds is refused after the layout.</b> The walk that
-    /// finds the references does not see inside a renderer of yours, so the label of one it holds
-    /// is never resolved and the save throws <see cref="InvalidOperationException"/> naming the
-    /// anchor, once the layout has run. A link it registers for a name no element or run holds, or under
-    /// PDF/UA-1, throws the same way, and in a document that holds a page reference a renderer that
+    /// <para><b>A page reference, or a heading reference, that a renderer of yours holds can be
+    /// refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
+    /// <see cref="TableRenderer"/> or <see cref="ListRenderer"/> added here is read as its element
+    /// is; a renderer of yours is any other <see cref="IRenderer"/>, including one that wraps those.
+    /// The walk that finds the references does not see inside a renderer of yours. Do not rely on
+    /// whether the save refuses a reference in one, at which stage, or with which exception. A link
+    /// it registers for a name no element or run holds, or under PDF/UA-1, can be refused after the
+    /// layout too, and in a document that holds a page reference a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many
     /// times it was called, to a document that holds one; 3.0 refuses the first when it is added
@@ -1524,6 +1569,8 @@ public sealed class Document : IDisposable
     /// above is held by another element too, before any layout, and when a
     /// <see cref="ParagraphRenderer"/> built to continue its paragraph from a later line holds an
     /// anchor, because that piece never draws the first line; see <see cref="Paragraph.Anchor"/>.
+    /// It can also be raised after the layout for a page reference or heading reference that a
+    /// renderer of yours holds; do not rely on it.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from the save, not from this call, when <paramref name="renderer"/> returns a null
@@ -1534,7 +1581,9 @@ public sealed class Document : IDisposable
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, when <paramref name="renderer"/> returns a result whose non-finite bottom leaves a
     /// later element at a position the save writes outside the content stream; see
-    /// <see cref="LayoutResult.Full"/>.
+    /// <see cref="LayoutResult.Full"/>. It can also be raised after the layout for a reference in a
+    /// renderer of yours whose style gives a fallback font another document embedded; do not rely
+    /// on it.
     /// </exception>
     public Document Add(IRenderer renderer)
     {
@@ -1855,6 +1904,7 @@ public sealed class Document : IDisposable
             MirrorMargins = MirrorMargins,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            HeadingNumbering = HeadingNumbering,
             DocumentPageLabel = PageLabel,
         };
         foreach (var r in _content) renderer.Add(r);
