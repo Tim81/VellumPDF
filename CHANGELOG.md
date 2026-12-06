@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
     the number's text, with its exception and whether the save raises it before or after the layout.
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
-    when asked, links to the heading as a page reference does, and resolves before any layout. Its
+    when asked, links to the heading as a page reference does, and, in content the table covers, resolves before any layout. Its
     refusals, which differ in exception and in when the save raises them, are in the same table:
     a PDF/UA-1 claim, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
     an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference

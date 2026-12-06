@@ -20,8 +20,8 @@ namespace VellumPdf.Layout.Tests;
 /// When a row of the table changes, change the matching rule here. The table covers a reference in
 /// content the document lays out and draws with its own renderers. The hosts outside that (a
 /// renderer of yours, a renderer that skips a part, a list level the document does not draw) are
-/// not part of its contract; <see cref="PinnedToday_outsideTheTable_notAContract"/> pins what they
-/// do now.
+/// not asserted by the table's contract; <see cref="PinnedToday_outsideTheTable_notAContract"/> pins
+/// what they do now and is not a contract.
 /// </summary>
 public sealed class HeadingNumberingRefusalTableTests
 {
@@ -56,10 +56,10 @@ public sealed class HeadingNumberingRefusalTableTests
     private static readonly PdfConformance[] Claims =
         [PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u, PdfConformance.PdfA2a, PdfConformance.PdfUA1];
 
-    // Free: the cell is not asserted (see the "bareskip" hosts).
+    // Free: the cell is not asserted.
     private enum Kind { Saved, Before, After, Free }
 
-    // A renderer of yours, of a type the walk has no case for. Outside the table's contract: pinned, not promised.
+    // A renderer of yours, of a type the walk has no case for. Pins today's behaviour; not a contract.
     private sealed class Wrap(IRenderer inner) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
@@ -269,8 +269,7 @@ public sealed class HeadingNumberingRefusalTableTests
 
     // A renderer that skips the part holding the reference (startLine, startRow or startItem of 1):
     // the save reads the reference but never draws it, so only the rows refused before the layout are
-    // asserted, as today's behaviour pinned in PinnedToday_outsideTheTable_notAContract; every other
-    // cell is left free.
+    // asserted; every other cell is left free. Pins today's behaviour; not a contract.
     private static Expect ForReference(string id, Props p, Setting s)
     {
         if (!s.Host.StartsWith("bareskip", StringComparison.Ordinal)) return ForReferenceRead(id, p, s);
@@ -288,7 +287,7 @@ public sealed class HeadingNumberingRefusalTableTests
         if (s.Host == "blockart")
             return new(Kind.Before, typeof(InvalidOperationException), "is an artifact and holds a page reference");
 
-        // A renderer of yours is not read before the layout. This pins today's behaviour; it is not a contract.
+        // A renderer of yours is not read before the layout. Pins today's behaviour; not a contract.
         if (s.Host is "custom" or "customtbl") return ForCustomRenderer(id, p, s);
 
         if (s.Claim == PdfConformance.PdfUA1) return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
@@ -314,6 +313,9 @@ public sealed class HeadingNumberingRefusalTableTests
             return new(Kind.After, typeof(ArgumentException), "belongs to a different document");
         if (p.Surrogate && s.Font is "Emb" or "ChainLacks" or "ChainCovers" && read)
             return new(Kind.After, typeof(ArgumentException));
+
+        // A level-3 item with a foreign font is not drawn; the table says not to rely on it.
+        if (s.Host == "list3" && p.ForeignFont) return new(Kind.Free);
         if (s.Strict && ReportsDiagnostic(id, p, s))
             return new(Kind.After, typeof(InvalidOperationException), "StrictDiagnostics refused the save");
         return new(Kind.Saved);
@@ -324,13 +326,12 @@ public sealed class HeadingNumberingRefusalTableTests
     // for, and the same for the Helvetica heading of the title rows.
     private static bool ReportsDiagnostic(string id, Props p, Setting s) =>
         s.Host is "list101" or "list3off"
-        || (s.Host == "list3" && p.ForeignFont)
         || (s.PdfA && s.Font == "Std14")
         || (p.Snow && s.Font is "Std14" or "Emb" or "ChainLacks")
         || (p.HelveticaHeading && (s.PdfA || s.Claim == PdfConformance.None))
         || (id == "L-title-emsp" && s is { Host: "cell" or "cellhdr", Font: "Std14", Claim: PdfConformance.None });
 
-    // What a reference in a renderer of yours does today, pinned and not promised.
+    // What a reference in a renderer of yours does today. Pins today's behaviour; not a contract.
     private static Expect ForCustomRenderer(string id, Props p, Setting s)
     {
         if (s.Font == "StdChain" && s.Claim != PdfConformance.None)
@@ -583,7 +584,8 @@ public sealed class HeadingNumberingRefusalTableTests
         }
     }
 
-    // The hosts outside the table's contract (see PinnedToday_outsideTheTable_notAContract).
+    // The hosts outside the table's contract. Pins today's behaviour; not a contract. See
+    // PinnedToday_outsideTheTable_notAContract.
     private static readonly string[] Pinned =
         ["custom", "customtbl", "list3off", "list101", "bareskippara", "bareskiptbl", "bareskiplist"];
 
@@ -613,9 +615,24 @@ public sealed class HeadingNumberingRefusalTableTests
     }
 
     // Pins today's behaviour for a reference in a renderer of yours, in a part a renderer skips, and
-    // at a list level the document does not draw. It is not a contract (see HeadingNumbering); a
-    // change here is a decision, not a regression.
-    public static TheoryData<string> PinnedRows() => [.. Table.Keys];
+    // at a list level the document does not draw; not a contract (see HeadingNumbering). A change
+    // here is a decision, not a regression.
+    public static TheoryData<string> PinnedRows() =>
+        [.. Table.Where(r => r.Value.Hosts.Any(Pinned.Contains)).Select(r => r.Key)];
+
+    // Mirrors the scope sentence of the HeadingNumbering remarks.
+    [Fact]
+    public void TheTwoTheoriesRunExactlyTheHostsTheRuleNames()
+    {
+        string[] covered =
+            ["para", "cell", "cellhdr", "list1", "list2", "list3", "noteblock", "block", "blockart",
+             "bare", "barelist1", "barelist3", "baretbl"];
+        string[] outside =
+            ["custom", "customtbl", "list3off", "list101", "bareskippara", "bareskiptbl", "bareskiplist"];
+        Assert.Equal(covered.Order(), Hosts.Except(Pinned).Order());
+        Assert.Equal(outside.Order(), Pinned.Order());
+        Assert.Empty(Pinned.Except(Hosts));
+    }
 
     [Theory]
     [MemberData(nameof(PinnedRows))]

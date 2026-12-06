@@ -1102,7 +1102,7 @@ public sealed class HeadingNumberingTests
         Assert.Contains("cannot be saved again", retry.Message, StringComparison.Ordinal);
     }
 
-    // A leaf at the given level of a list whose levels are all drawn: a heading reference label
+    // A leaf at the given level of a list with DrawNestedListLevels on: a heading reference label
     // there is read as a direct run holding the same text is, with the limits of that read. The
     // number-only label sits under a level-1 heading, so its number holds the separator.
     private static Document DeepLabelDocument(
@@ -1135,6 +1135,7 @@ public sealed class HeadingNumberingTests
     [Theory]
     [InlineData(3, "before layout")]
     [InlineData(100, "before layout")]
+    // Level 101 is not drawn. Pins today's behaviour; not a contract.
     [InlineData(101, "saved")]
     public void ALabelInAListItem_isReadWhereADirectRunInThatItemIs_underTheLimitsOfThatRead(
         int level, string outcome)
