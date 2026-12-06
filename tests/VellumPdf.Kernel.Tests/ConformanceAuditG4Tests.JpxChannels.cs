@@ -483,14 +483,17 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso32000_2_7_4_9_ABoxOfThreeBytesWithAnAllowedMethodIsAnAllowedColourSpecification(int method)
     {
         // A vendor box, or CIEJab, beside a 3-byte box of METH 1, 2 or 3 is saved, as at 2.3.3: the short box holds a
-        // METH, which makes it an allowed colour specification, though it names no space.
-        byte[] shortBox = [(byte)method, 0, 0];
-        foreach (var channels in new[] { 1, 3, 4 })
+        // METH, which makes it an allowed colour specification, though it names no space. Its APPROX does not matter.
+        foreach (byte approx in new byte[] { 0, 1 })
         {
-            Assert.NotNull(JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels, null,
-                boxes: [(4, 0)], rawColr: [shortBox])));
-            Assert.NotNull(JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels, null,
-                boxes: [(1, 19)], rawColr: [shortBox])));
+            byte[] shortBox = [(byte)method, 0, approx];
+            foreach (var channels in new[] { 1, 3, 4 })
+            {
+                Assert.NotNull(JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels, null,
+                    boxes: [(4, 0)], rawColr: [shortBox])));
+                Assert.NotNull(JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels, null,
+                    boxes: [(1, 19)], rawColr: [shortBox])));
+            }
         }
     }
 
