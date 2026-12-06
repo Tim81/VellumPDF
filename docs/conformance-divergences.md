@@ -173,13 +173,10 @@ over 4,955 generated inputs saved through Layout under PDF/A-2b: of 108 files th
 with a device name and fail it once the name is dropped, 95 fail test 2 and/or 3 and 13 fail 6.2.4.2
 only (the fixture's ICC profile). `JpxImageLoader` counts such a box toward the number of boxes so
 that it keeps the name, and reads the APPROX of a box of 3 bytes; whether a box under 4 bytes is a
-"colour space specification" under 6.2.8.3 is not settled here. On 2,010 such files written without
-`ColorSpace`, the loader's APPROX finding and veraPDF's test 2 differ on 179, each with a METH 1 box
-of 2 to 6 bytes. One such file, `r16:e18-m1l3-before-c3` (a 3-byte box of APPROX 0 before an enumerated
-box of APPROX 0), is saved at main and refused under `StrictDiagnostics`, because the loader counts the
-short box. The METH 1 box of each is shorter than 7 bytes, so its data does not conform to ISO/IEC
-15444-1:2024, I.5.3.3 (read on NEN: the EnumCS "shall exist" after the APPROX field); how such a box counts under
-6.2.8.3 is not settled here.
+"colour space specification" under 6.2.8.3 is not settled here. The loader's APPROX finding and
+veraPDF's test 2 can differ where a METH 1 box is shorter than 7 bytes, whose data does not conform to
+ISO/IEC 15444-1:2024, I.5.3.3 (read on NEN: the EnumCS "shall exist" after the APPROX field). Where the
+loader reports and veraPDF does not, a Layout save under `StrictDiagnostics` can refuse a file that main saves.
 
 The loader also counts a `colr` box whose box length runs past the end of its `jp2h`, which the rule
 does not. Of the six overrun inputs of that probe (two box shapes, 1 and 3 channels), four report a

@@ -476,6 +476,31 @@ public sealed partial class ConformanceAuditG4Tests
         }
     }
 
+    [Fact]
+    public void Iso19005_2_6_2_8_3_ABoxOfThreeBytesWithAVendorMethodHasItsApproxCounted()
+    {
+        // The vendor method is read from 4 bytes, but the APPROX of a 3-byte box counts whatever its METH
+        // (ISO/IEC 15444-2:2004, M.11.7.2, Figure M.16), as for a METH 1 box.
+        byte[] approx0 = IccColr("RGB ");
+        byte[] approx1 = [.. approx0];
+        approx1[2] = 1;
+        foreach (var before in new[] { true, false })
+        {
+            foreach (var (shortBox, other, expected) in new[]
+            {
+                ((byte[])[9, 0, 1], approx0, Jp2Findings.None),
+                ((byte[])[9, 0, 0], approx0, Jp2Findings.ColourSpecificationApprox),
+                ((byte[])[9, 0, 1], approx1, Jp2Findings.ColourSpecificationApprox),
+                ((byte[])[9, 0, 0], approx1, Jp2Findings.None),
+            })
+            {
+                byte[][] boxes = before ? [shortBox, other] : [other, shortBox];
+                var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: boxes);
+                Assert.Equal(expected, JpxImageLoader.Load(jp2).Jp2Findings);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -890,7 +915,7 @@ public sealed partial class ConformanceAuditG4Tests
 
     // A lone ICC profile is left to decide the colour space (no ColorSpace) only when its header passes the version below
     // 5, device class prtr, mntr, scnr or spac, and data colour space RGB, CMYK, GRAY or Lab checks. Otherwise the file
-    // keeps the device name it had at 2.3.3.
+    // keeps the device name it had at 2.3.3, where that name fits the colour channels.
     [Fact]
     public void Iso32000_2_7_4_9_ALoneIccProfileWithAValidHeaderLeavesColorSpaceOutAndPassesVeraPdf()
     {
