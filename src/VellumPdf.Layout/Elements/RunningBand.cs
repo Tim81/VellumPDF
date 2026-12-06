@@ -155,7 +155,17 @@ public sealed class RunningBand
     /// <see cref="ChapterToken"/> is set, and {rangepages} when <see cref="RangePagesToken"/> is
     /// set.</summary>
     /// <remarks>
-    /// A band is one line: a tab, a line feed, a carriage return, a form feed or any other
+    /// <b>A brace token the band does not replace is reported, and refused only in strict
+    /// mode.</b> A token is <c>{</c>, optional spaces, one or more ASCII letters, digits or
+    /// underscores, optional spaces and <c>}</c>. A token whose text is not exactly a placeholder the
+    /// band replaces, such as <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>, is drawn as written
+    /// and listed once per band in <see cref="Document.Diagnostics"/> as
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/>. With <see cref="Document.StrictDiagnostics"/>
+    /// set, the save throws <see cref="InvalidOperationException"/> naming the band and the token,
+    /// before any layout. <c>{</c>, <c>}</c>, <c>{}</c> and <c>{a b}</c> are not tokens and are never
+    /// reported. <b>Do not pass</b> a token you want drawn as written; a later major will refuse it.
+    /// <see cref="Resolve"/> reports nothing.
+    /// <para>A band is one line: a tab, a line feed, a carriage return, a form feed or any other
     /// white-space control character in the template is drawn as one space and measured as one,
     /// so a carriage return and line feed pair is two spaces, and no white-space control
     /// character reaches the font from it. The same holds for the text a
@@ -164,7 +174,7 @@ public sealed class RunningBand
     /// <see cref="LayoutDiagnosticCode.UnencodableCharacter"/>, so
     /// <see cref="Document.StrictDiagnostics"/> does not refuse a band for one. A control
     /// character that is not white space, such as U+0001, is written as it is;
-    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> says when it is reported.
+    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> says when it is reported.</para>
     /// <para>Not checked when it is set: the constructor stores a null template, and the save
     /// throws <see cref="ArgumentNullException"/> where the band is first drawn. A template that
     /// does not fit the content box is truncated, and refused only in strict mode;
@@ -210,8 +220,9 @@ public sealed class RunningBand
     /// <see cref="TextStyle.FontRef"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this property, when the template does not fit the content box
-    /// and <see cref="Document.StrictDiagnostics"/> is <see langword="true"/>.
+    /// Raised from the save, not from this property, when the template holds a token the band does
+    /// not replace, or does not fit the content box, and <see cref="Document.StrictDiagnostics"/> is
+    /// <see langword="true"/>.
     /// It is also raised when the resolved text passes <see cref="int.MaxValue"/> characters.
     /// </exception>
     public string Template { get; }

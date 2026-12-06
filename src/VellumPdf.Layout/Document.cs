@@ -103,7 +103,9 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> fills it with the items the refused layout reported, because
     /// that layout is the document's only one.
     /// <para>The order is drawing order, except that
-    /// <see cref="LayoutDiagnosticCode.BandTruncated"/> items follow all the others, and
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
+    /// are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
+    /// follow all the others, and
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
     /// <see cref="LayoutDiagnosticCode.NullTextRunStyle"/> (a run with a null style that yields no
@@ -133,6 +135,8 @@ public sealed class Document : IDisposable
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.BandTruncated"/> (mirroring <see cref="BandTruncations"/>),
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> (a brace token in a band's text that the
+    /// band does not replace),
     /// <see cref="LayoutDiagnosticCode.PreformattedLineWrapped"/> (a preformatted line split with a
     /// marker; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.CellWhiteSpaceDropped"/> (a table cell's tab, line break or
@@ -1908,6 +1912,7 @@ public sealed class Document : IDisposable
             DrawNestedListLevels = DrawNestedListLevels,
             HeadingNumbering = HeadingNumbering,
             DocumentPageLabel = PageLabel,
+            StopOnUnknownBandToken = StrictDiagnostics,
         };
         foreach (var r in _content) renderer.Add(r);
         return renderer;

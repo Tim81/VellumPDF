@@ -14,6 +14,7 @@ VellumPdf.Layout.LayoutDiagnostic.PageNumber.get -> int?
 VellumPdf.Layout.LayoutDiagnostic.Severity.get -> VellumPdf.Layout.LayoutDiagnosticSeverity
 VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.BandTruncated = 401 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.UnknownBandToken = 402 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.DiagnosticsDropped = 901 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.NestedListLevelsNotDrawn = 209 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.NullGrandchild = 202 -> VellumPdf.Layout.LayoutDiagnosticCode

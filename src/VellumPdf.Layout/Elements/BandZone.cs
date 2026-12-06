@@ -29,7 +29,9 @@ namespace VellumPdf.Layout.Elements;
 /// number puts them in two zones.</para>
 /// <para>Each run is resolved as a <see cref="RunningBand.Template"/> is: <c>{page}</c> and
 /// <c>{pages}</c> always, and <c>{chapter}</c> when the band sets
-/// <see cref="RunningBand.ChapterToken"/>. A token never spans two runs.</para>
+/// <see cref="RunningBand.ChapterToken"/>. A token never spans two runs. A token a run holds that
+/// the band does not replace is reported once per band as
+/// <see cref="LayoutDiagnosticCode.UnknownBandToken"/>; see <see cref="RunningBand.Template"/>.</para>
 /// </remarks>
 public sealed class BandZone
 {
