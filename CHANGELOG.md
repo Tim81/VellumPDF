@@ -15,8 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   renderers lay the caption out, keep it with the element and draw it, so a renderer of yours that
   forwards to `TableRenderer`, `ListRenderer` or `LayoutImageRenderer` draws it too.
   - **Tagging.** A tagged document holds the caption as `Caption > P`: the first or last child of the
-    `Table` (ISO 32000-1, Table 337), the first child of the `L` (Table 336), and, for an image, a
-    `Div` that holds the `Figure` and then the `Caption` (ISO 32000-2, Table 372; #811). An
+    `Table` (ISO 32000-1, Table 337), the first child of the `L` (Table 336), and, for an image, the
+    last child of a `Div` that holds the `Figure` first (ISO 32000-2, Table 372; #811). An
     untagged document draws the same text and writes no structure.
   - **A caption is kept with what it describes.** It is not left alone at the bottom or top of a
     page: a table or list that moves to the next page takes its caption with it, and when a caption
@@ -40,8 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     with the caption; they do not promise which message a refusal gives. A list without a caption keeps
     its layout and its `ListEntryPartDropped` report. The refusal comes from the layout, so the
     document cannot be saved again afterwards.
-  - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
-    refused before the layout, a page or heading reference in a caption resolves, and a run anchor in a caption
+  - The pre-layout walk reads a caption's runs as a paragraph's: under PDF/UA-1 an anchor link
+    in a caption is refused before the layout, as is a page or heading reference (a `LinkUri` link is saved);
+    under the other claims a page or heading reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.
 - **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
   a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`

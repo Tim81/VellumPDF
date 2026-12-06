@@ -284,7 +284,8 @@ public sealed class LayoutImage
     /// scaled so that it and the caption share the room it is fitted to; <see cref="FitToPage"/>
     /// gives that height. The size the caption takes is measured at the content width of the area
     /// the image is offered, so it does not depend on the fitted width.</para>
-    /// <para>In a tagged document the image is a <c>Div</c> whose children are the <c>Figure</c> and
+    /// <para>In a tagged document, for an image the document draws in the flow or in a block, the
+    /// image and its caption are written in a <c>Div</c> whose children are the <c>Figure</c> and
     /// then a <c>Caption</c> that holds a <c>P</c> (ISO 32000-2, Table 372 makes a Caption the first or
     /// last child of its parent; ISO/TS 32005, Table 5 lists both as children of Div). The
     /// <c>Div</c> has no <c>Alt</c>, <c>BBox</c> or <c>Lang</c> entry. <see cref="AltText"/> stays

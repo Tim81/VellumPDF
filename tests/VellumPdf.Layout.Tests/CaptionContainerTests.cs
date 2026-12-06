@@ -35,7 +35,7 @@ public sealed class CaptionContainerTests
     }
 
     [Fact]
-    public void ACaptionInAPlainBlockWithOneElementFollowsItsFigureAtTheTopLevel() =>
+    public void ACaptionedImageInAPlainBlockWithOneElementIsADivAtTheTopLevel() =>
         Assert.Equal("Document(Div(Figure,Caption(P)),P)", Tree(false, false, false));
 
     [Fact]

@@ -106,4 +106,68 @@ public sealed class CaptionImageDivTests
         for (var i = 1; i <= 8; i++)
             Assert.Single(pages, p => p.Contains("Figure " + i));
     }
+
+    /// <summary>
+    /// The page of each element and the ParentTree entry of each marked-content id, read from the
+    /// written objects with no oracle: the Figure and the Caption's P are leaves that the tree
+    /// points back at, and the Div, Figure and Caption each name the page of their first leaf.
+    /// </summary>
+    [Fact]
+    public void EveryElementOfACaptionedImageNamesItsPageAndEveryLeafIsInTheParentTree()
+    {
+        using var doc = Doc();
+        for (var i = 1; i <= 8; i++) doc.Add(Image(10, 10, Cap("Figure " + i), width: 100));
+        var text = Encoding.Latin1.GetString(Save(doc));
+
+        var objects = Regex.Matches(text, @"(?m)^(\d+) 0 obj
+(.*?)
+endobj", RegexOptions.Singleline)
+            .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        string Field(string obj, string key) => Regex.Match(objects[obj], @"/" + key + @" (\d+) 0 R").Groups[1].Value;
+
+        var pagesRoot = objects.Values.First(o => o.Contains("/Type /Pages", StringComparison.Ordinal));
+        var pages = Regex.Matches(Regex.Match(pagesRoot, @"/Kids \[([^\]]*)\]").Groups[1].Value, @"(\d+) 0 R")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.True(pages.Count > 1, "the images spill to a second page");
+
+        var elems = objects.Where(o => o.Value.Contains("/Type /StructElem", StringComparison.Ordinal)).ToList();
+        string TypeOf(string o) => Regex.Match(o, @"/S /(\w+)").Groups[1].Value;
+        var figures = elems.Where(e => TypeOf(e.Value) == "Figure").ToList();
+        Assert.Equal(8, figures.Count);
+
+        foreach (var e in elems.Where(e => TypeOf(e.Value) is "Div" or "Figure" or "Caption" or "P"))
+            Assert.Contains(Field(e.Key, "Pg"), pages);
+
+        // The Div and the Caption name the page of the Figure they sit with.
+        foreach (var (key, _) in figures)
+        {
+            var div = Field(key, "P");
+            Assert.Equal("Div", TypeOf(objects[div]));
+            Assert.Equal(Field(key, "Pg"), Field(div, "Pg"));
+            Assert.Equal(2, Regex.Matches(Regex.Match(objects[div], @"/K \[([^\]]*)\]").Groups[1].Value, @"\d+ 0 R").Count);
+            var caption = Regex.Matches(Regex.Match(objects[div], @"/K \[([^\]]*)\]").Groups[1].Value, @"(\d+) 0 R")[1].Groups[1].Value;
+            Assert.Equal("Caption", TypeOf(objects[caption]));
+            Assert.Equal(Field(key, "Pg"), Field(caption, "Pg"));
+        }
+
+        // Each leaf (a struct element whose /K is a marked-content id) is the entry its page's
+        // ParentTree array holds at that id.
+        var root = Regex.Match(text, @"/StructTreeRoot (\d+) 0 R").Groups[1].Value;
+        var nums = Regex.Matches(objects[Field(root, "ParentTree")], @"(\d+) (\d+) 0 R")
+            .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        var leaves = 0;
+        foreach (var (key, dict) in elems)
+        {
+            var mcid = Regex.Match(dict, @"/K (\d+)
+");
+            if (!mcid.Success) continue;
+            leaves++;
+            var structParents = Regex.Match(objects[Field(key, "Pg")], @"/StructParents (\d+)").Groups[1].Value;
+            var array = nums.TryGetValue(structParents, out var arrayObj) ? objects[arrayObj] : string.Empty;
+            var entries = Regex.Matches(array, @"(\d+) 0 R").Select(m => m.Groups[1].Value).ToList();
+            Assert.Equal(key, entries[int.Parse(mcid.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)]);
+        }
+
+        Assert.Equal(16, leaves);
+    }
 }

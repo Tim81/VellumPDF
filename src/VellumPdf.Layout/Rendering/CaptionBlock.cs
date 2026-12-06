@@ -79,8 +79,8 @@ internal sealed class CaptionBlock
 
     /// <summary>
     /// Draws the caption. A tagged document gets a Caption element holding a P, which is added to
-    /// <paramref name="container"/> when the caption is a child of the captioned element, and
-    /// returned for the caller to register when it is a sibling.
+    /// <paramref name="container"/> and returned. With a null <paramref name="container"/> the
+    /// element is only returned; no caller registers it now, and the untagged path passes null.
     /// </summary>
     internal PdfStructElem? Draw(DrawContext ctx, PdfStructElem? container)
     {

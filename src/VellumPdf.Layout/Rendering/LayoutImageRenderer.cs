@@ -337,8 +337,8 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
                 AltText = _img.AltText ?? "Figure",
             };
             // A caption makes the Figure and the Caption the two children of one Div (ISO 32000-2,
-            // Table 372: a Caption is the first or last child of its parent, and a Document may
-            // not hold one; ISO/TS 32005 Table 5 lists Figure and Caption as children of Div).
+            // Table 372: a Caption is the first or last child of its parent; ISO/TS 32005 Table 5
+            // lists Figure and Caption as children of Div and no Caption among Document's).
             // The Caption stays out of the Figure: 14.9.3 makes the Figure's /Alt a substitute for
             // the whole element, so a Caption inside it would be replaced with the image.
             if (_caption is { } caption)
