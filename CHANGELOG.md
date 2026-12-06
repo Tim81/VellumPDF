@@ -2549,6 +2549,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
 
+## [2.4.0-preview.1] - 2026-12-06
+
+A preview of 2.4.0. The public API added in 2.4 can still change before 2.4.0. The full list of changes is in the
+[CHANGELOG at this tag](https://github.com/Tim81/VellumPDF/blob/v2.4.0-preview.1/CHANGELOG.md), under Unreleased.
+
+### Upgrading from 2.3.x
+
+Source break: `RunningBand` gets a three-parameter constructor, so `new RunningBand(default, default, default)`
+and `new RunningBand(null!, null, default)` no longer compile (CS0121). Compiled callers are unaffected (#365).
+
+Some input that 2.3.x saved, or wrote as an invalid file, is now refused. Some exception types, parameter names and
+messages change, some preflight findings change, and output bytes change for some fonts, ToUnicode maps, images,
+text strings and layouts. Do not rely on 2.3.x exception types or messages. The entries under Unreleased in
+[CHANGELOG.md at this tag](https://github.com/Tim81/VellumPDF/blob/v2.4.0-preview.1/CHANGELOG.md) describe the changes.
+
+### Added
+
+- Captions on a table, a list and an image (#295); `Document.HeadingNumbering` and `TextRun.HeadingReference`.
+- `AnchoredBlock` (#313), `TextRun.Anchor` (#719) and links to anchors with page references (#299, #692).
+- `TableOfContents` and `IndexElement` (#294); named destinations, links by name and page labels on `PdfDocument`
+  (#262); page-label ranges with their own header and footer, and `{rangepages}` (#789).
+- `Document.Diagnostics` and `Document.StrictDiagnostics` (#607), with `LayoutDiagnosticCode.NotdefGlyph` (#592),
+  `UnembeddedFont` (#593) and `CellWhiteSpaceDropped`.
+- `TextStyle.FallbackFonts`; `Document.BreakLongWordsAtPlaces`; `Document.DrawNestedListLevels` (#483).
+- Running bands with left, centre and right zones (#365), `{chapter}` (#603), `Document.MirrorMargins` (#608).
+- `Preformatted` (#591) with `KeepTogether`, `KeepWithNext` and `Anchor` (#701, #693); `NoteBlock` (#703).
+- Keep with next, keep together and minimum lines at a page break (#306); `PageBreak`, `BreakBefore` and a blank
+  page before a recto chapter (#311); tab stops with leaders (#298).
+- `SpaceAfter` (#700); `LayoutImage.FromBytes`, `FromFile`, `FromStream` (#291) and `FitToPage` (#471);
+  `Heading` and `ListItem` take runs (#367), and so does a table cell (#692).
+- `Document.Timestamp` and `Document.DocumentId` (#597); `Heading.BookmarkExpanded` (#609);
+  `TableElement.Add(Row)` with a row background (#543); `Standard14Substitutes.GetFontProgram` (#702).
+- `GifImageLoader` can place the frame on the logical screen (#498); `PdfCanvas.NotdefGlyphs` (#592).
+- A deep structure tree saves instead of ending the process (#638).
+
 ## [2.3.4] - 2026-11-19
 
 A security servicing release. VellumPdf's own code is unchanged: `git diff v2.3.3 -- src` is empty
@@ -6343,6 +6378,7 @@ few small additions. No public API was removed.
   fields.
 
 [Unreleased]: https://github.com/Tim81/VellumPDF/compare/v2.3.4...HEAD
+[2.4.0-preview.1]: https://github.com/Tim81/VellumPDF/releases/tag/v2.4.0-preview.1
 [2.3.4]: https://github.com/Tim81/VellumPDF/releases/tag/v2.3.4
 [2.3.3]: https://github.com/Tim81/VellumPDF/releases/tag/v2.3.3
 [2.3.2]: https://github.com/Tim81/VellumPDF/releases/tag/v2.3.2
