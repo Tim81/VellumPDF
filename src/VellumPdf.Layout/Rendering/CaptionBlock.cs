@@ -52,7 +52,10 @@ internal sealed class CaptionBlock
     {
         if (!(width > 0) || !(room > 0)) return null;
 
-        var renderer = new ParagraphRenderer(caption.Body) { RunOwner = "A caption run" };
+        // A counted caption is laid out with its number, in every piece and every twin of its
+        // element, because the table is per save and keyed by the caption, not by a renderer.
+        var body = ListLayoutRun.Current?.CaptionNumbers?.BodyOf(caption) ?? caption.Body;
+        var renderer = new ParagraphRenderer(body) { RunOwner = "A caption run" };
         var answer = renderer.Layout(Context(new LayoutBox(x, 0, width, room), atPlaces));
         if (answer.Status != LayoutResult.Outcome.Full) return null;
 

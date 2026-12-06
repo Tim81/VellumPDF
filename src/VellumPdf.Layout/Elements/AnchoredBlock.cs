@@ -76,7 +76,10 @@ namespace VellumPdf.Layout.Elements;
 /// element, and <c>Start</c> and <c>End</c> have other content laid out as a runaround. The flow
 /// does not make room for this block.
 /// With <see cref="IsArtifact"/> the block is drawn as one generic artifact, with no structure
-/// element and no marked-content id, and nothing in it is tagged.</para>
+/// element and no marked-content id, and nothing in it is tagged. The caption of an image in such a
+/// block is drawn as an artifact too, so <see cref="Document.CaptionNumbering"/> does not count it.
+/// The captions of the images of any other block are counted in the order the elements were added,
+/// at the block's place among them, not in the order of the pages.</para>
 /// </remarks>
 public sealed class AnchoredBlock
 {

@@ -289,7 +289,7 @@ public sealed class HeadingNumbering
 
     // A run holding a lone surrogate in an embedded font fails the save with ArgumentException
     // after the layout. Refused here, as BandZone refuses it, so the save never reaches it.
-    private static string Text(string? value)
+    internal static string Text(string? value)
     {
         ArgumentNullException.ThrowIfNull(value, "value");
         for (var i = 0; i < value.Length; i++)

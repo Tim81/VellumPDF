@@ -266,6 +266,12 @@ public sealed class TableElement
     /// or a page or heading reference in it is refused or resolved as it would be in a paragraph.
     /// <see cref="Anchor"/> still names the top of the table together with a caption placed before
     /// it, so a link to the table shows the caption.</para>
+    /// <para><b>A caption that <see cref="Document.CaptionNumbering"/> counts is not given to a
+    /// second element.</b> The save throws <see cref="InvalidOperationException"/> before any
+    /// layout, naming two sites, for one counted <see cref="Elements.Caption"/> that two elements
+    /// hold or that two placements both draw, because it would carry one number in two places. Give
+    /// each element its own caption, or set <see cref="Elements.Caption.Numbered"/> to false.
+    /// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
@@ -276,6 +282,8 @@ public sealed class TableElement
     /// from this property, in the cases the remarks above give: a caption taller than the content
     /// height of a page, and a table the caption leaves no room on an empty page. Do not rely on
     /// which message a refusal gives; the remarks of <see cref="Elements.Caption"/> say why.
+    /// With <see cref="Document.CaptionNumbering"/> set, also for the rows of the table on
+    /// <see cref="CaptionNumbering"/> that name a caption, before any layout.
     /// </exception>
     public Caption? Caption
     {

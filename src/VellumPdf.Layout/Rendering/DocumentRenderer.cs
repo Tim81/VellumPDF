@@ -584,8 +584,9 @@ public sealed partial class DocumentRenderer
         // element holds, and a link under a PDF/UA-1 claim, are refused here too.
         _navigation = NavigationPlan.Build(
             _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites,
-            HeadingNumbering);
+            HeadingNumbering, CaptionNumbering);
         listRun.Navigation = _navigation;
+        listRun.CaptionNumbers = _navigation.CaptionNumbers;
         if (_navigation.References is { } references)
         {
             references.LabelBound = Math.Max(
@@ -1016,6 +1017,9 @@ public sealed partial class DocumentRenderer
 
     /// <summary>The numbering of the document's headings; null numbers none.</summary>
     internal HeadingNumbering? HeadingNumbering { get; set; }
+
+    /// <summary>The numbering of the captions; null numbers none.</summary>
+    internal CaptionNumbering? CaptionNumbering { get; set; }
 
     // Parity is the physical position in the kernel document and page 1 is recto; a page label
     // never enters it, because labels may restart. One rule for the recto break, the content

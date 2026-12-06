@@ -705,6 +705,26 @@ public sealed class Document : IDisposable
     public HeadingNumbering? HeadingNumbering { get; set; }
 
     /// <summary>
+    /// How the document numbers the captions of its images, tables and lists.
+    /// <see langword="null"/>, the default, numbers none, and every document saves as it did
+    /// without the property.
+    /// </summary>
+    /// <remarks>
+    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between two
+    /// saves that could not complete takes effect on the next. Which captions are counted, the
+    /// refusals the save makes and the point of the save that raises each are on
+    /// <see cref="Elements.CaptionNumbering"/>, which holds a table of them. Nothing is stored in an
+    /// element: the numbers are worked out afresh on every save.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, for the rows of the table on <see cref="Elements.CaptionNumbering"/>, before any
+    /// layout. A caption in a renderer of yours is not seen; do not rely on it, see
+    /// <see cref="Add(IRenderer)"/>.
+    /// </exception>
+    public CaptionNumbering? CaptionNumbering { get; set; }
+
+    /// <summary>
     /// Optional header band drawn at the top of every page.
     /// Set via <see cref="SetHeader"/> for a fluent API.
     /// Supports {page} and {pages} tokens, {chapter} when
@@ -1915,6 +1935,7 @@ public sealed class Document : IDisposable
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             HeadingNumbering = HeadingNumbering,
+            CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,
             StopOnUnknownBandToken = StrictDiagnostics,
         };

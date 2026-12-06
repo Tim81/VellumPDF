@@ -393,3 +393,29 @@ VellumPdf.Layout.Elements.IndexEntry.Anchors.get -> System.Collections.Generic.I
 VellumPdf.Layout.Elements.IndexElement.IndexElement() -> void
 VellumPdf.Layout.Elements.IndexElement.BreakBefore.init -> void
 VellumPdf.Layout.Elements.IndexElement.Entries.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.IndexEntry!>!
+VellumPdf.Layout.Document.CaptionNumbering.get -> VellumPdf.Layout.Elements.CaptionNumbering?
+VellumPdf.Layout.Document.CaptionNumbering.set -> void
+VellumPdf.Layout.Elements.Caption.Numbered.get -> bool
+VellumPdf.Layout.Elements.Caption.Numbered.init -> void
+VellumPdf.Layout.Elements.CaptionCounter
+VellumPdf.Layout.Elements.CaptionCounter.CaptionCounter() -> void
+VellumPdf.Layout.Elements.CaptionCounter.Format.get -> VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.CaptionCounter.Format.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Label.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.Label.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.LabelSeparator.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.LabelSeparator.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Start.get -> int
+VellumPdf.Layout.Elements.CaptionCounter.Start.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Suffix.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.Suffix.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.TextSeparator.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.TextSeparator.init -> void
+VellumPdf.Layout.Elements.CaptionNumbering
+VellumPdf.Layout.Elements.CaptionNumbering.CaptionNumbering() -> void
+VellumPdf.Layout.Elements.CaptionNumbering.Figures.get -> VellumPdf.Layout.Elements.CaptionCounter?
+VellumPdf.Layout.Elements.CaptionNumbering.Figures.init -> void
+VellumPdf.Layout.Elements.CaptionNumbering.Lists.get -> VellumPdf.Layout.Elements.CaptionCounter?
+VellumPdf.Layout.Elements.CaptionNumbering.Lists.init -> void
+VellumPdf.Layout.Elements.CaptionNumbering.Tables.get -> VellumPdf.Layout.Elements.CaptionCounter?
+VellumPdf.Layout.Elements.CaptionNumbering.Tables.init -> void
