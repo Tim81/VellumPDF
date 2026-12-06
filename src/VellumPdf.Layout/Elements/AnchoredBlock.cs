@@ -204,7 +204,8 @@ public sealed class AnchoredBlock
     /// anchor or a page reference would name or point at a place no structure element holds. The
     /// test reads <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on
     /// a <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a
-    /// page reference run. In a document that is not tagged the flag writes no marked content.
+    /// page reference run, in a paragraph's runs and in the runs of an image's
+    /// <see cref="LayoutImage.Caption"/>. In a document that is not tagged the flag writes no marked content.
     /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use
     /// it for text a reader needs: real content has to be tagged and an artifact is not in the
     /// structure tree (ISO 14289-1, 7.1), and a processor may skip content it does not consider

@@ -114,20 +114,11 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             {
                 case Paragraph paragraph:
                     if (paragraph.Anchor is not null) found = "an anchor on a paragraph";
-                    foreach (var run in paragraph.Runs)
-                    {
-                        if (found is not null) break;
-                        if (run is null) continue;
-                        if (run.Anchor is not null) found = "an anchor on a run";
-                        else if (run.IsReference) found = "a page reference";
-                        else if (run.Style?.LinkUri is not null
-                            || run.Style?.LinkAnchor is not null)
-                            found = "a link";
-                    }
-
+                    found ??= NavigationIn(paragraph.Runs);
                     break;
-                case LayoutImage { Anchor: not null }:
-                    found = "an anchor on an image";
+                case LayoutImage image:
+                    if (image.Anchor is not null) found = "an anchor on an image";
+                    else if (image.Caption is { } caption) found = NavigationIn(caption.Body.Runs);
                     break;
             }
 
@@ -141,6 +132,21 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
                     "been laid out, so the document can be saved once the block is no longer " +
                     "an artifact or the link is removed.");
         }
+    }
+
+    // What the runs hold that an artifact cannot: an anchor, a page reference or a link. A caption's
+    // runs are read as a paragraph's are.
+    private static string? NavigationIn(IEnumerable<TextRun> runs)
+    {
+        foreach (var run in runs)
+        {
+            if (run is null) continue;
+            if (run.Anchor is not null) return "an anchor on a run";
+            if (run.IsReference) return "a page reference";
+            if (run.Style?.LinkUri is not null || run.Style?.LinkAnchor is not null) return "a link";
+        }
+
+        return null;
     }
 
     private IRenderer[] BuildChildren()

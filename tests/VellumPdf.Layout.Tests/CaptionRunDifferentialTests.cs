@@ -16,17 +16,25 @@ namespace VellumPdf.Layout.Tests;
 
 /// <summary>
 /// Checks that a caption's runs are refused for what a paragraph's runs are refused for (#295).
-/// Each input is built twice: as a <see cref="Caption"/> on a table, a list or an image, and as a
-/// <see cref="Paragraph"/> directly before the same holder with no caption. Both documents are
-/// saved on the document's own path, and the refused-or-saved answer, the exception type and the
-/// stage (before the layout, or after it started) must agree. The message is not compared: a
-/// caption names itself where a paragraph names its run. The stage is read from a second save of
-/// the same document: it repeats the refusal when the first came before any layout, and reports
-/// that the document cannot be saved again when the layout had started.
-/// <para>The inputs are the refusals of <see cref="TextStyle"/>, <see cref="TextRun"/>, the anchor
-/// registry and the PDF/UA-1 link rules that a run reaches, with both constructors. The test
-/// claims the rule for those inputs and for no others. The disagreements it pins are the ones the
-/// remarks of <see cref="Caption"/> state.</para>
+/// Each input is built twice: as a <see cref="Caption"/> on a holder, and as a
+/// <see cref="Paragraph"/> in the same container with no caption (directly before a top-level
+/// holder, or inside the anchored block that holds an image). Both documents are saved on the
+/// document's own path, and the refused-or-saved answer, the exception type and the stage must
+/// agree. The stage is read from a second save of the same document: the refusal repeated with
+/// the same message means it came before any layout, and "cannot be saved again" means the layout
+/// had started; any other second answer is its own stage, so a pair that differs there disagrees.
+/// The message is not compared: a caption names itself where a paragraph names its run.
+/// <para>The holders are the containers that can hold a captioned element, taken from the code:
+/// the document's flow with a table before, a table after, a list and an image, and an
+/// <see cref="AnchoredBlock"/> that holds an image, plain with one element, plain with two, and
+/// artifact. A table or a list cannot sit in a block, and a cell or a list item holds text only.
+/// A running band's logo ignores its image's caption.</para>
+/// <para>The inputs are the refusals of <see cref="TextStyle"/> (sizes, leading, colour channels,
+/// <c>Standard14</c> values, foreign fonts, fallback chains under each claim, links), of
+/// <see cref="TextRun"/> (anchors, page references, null styles, empty text, unpaired surrogates)
+/// and of the anchor registry, with both constructors. The test claims the rule for those inputs
+/// and for no others. The disagreements it pins are the ones the remarks of <see cref="Caption"/>
+/// state.</para>
 /// </summary>
 public sealed class CaptionRunDifferentialTests
 {
@@ -34,8 +42,8 @@ public sealed class CaptionRunDifferentialTests
 
     private sealed record Input(
         string Name,
-        Func<(Caption Caption, Paragraph Paragraph)> Make,
-        bool Ua = false,
+        Func<Document, TextStyle, (Caption Caption, Paragraph Paragraph)> Make,
+        PdfConformance Claim = PdfConformance.None,
         string? Before = null,
         string? After = null,
         string? HolderAnchor = null);
@@ -49,19 +57,22 @@ public sealed class CaptionRunDifferentialTests
         double leading = 0) =>
         new() { Font = font, FontSize = size, Color = colour ?? ColorRgb.Black, LinkUri = uri, LinkAnchor = anchor, Leading = leading };
 
-    private static Func<(Caption, Paragraph)> Text(string text, TextStyle? style) => () => (new Caption(text, style), new Paragraph(text, style));
+    private static Func<Document, TextStyle, (Caption, Paragraph)> Text(string text, TextStyle? style) =>
+        (_, _) => (new Caption(text, style), new Paragraph(text, style));
 
-    private static Func<(Caption, Paragraph)> Runs(Func<TextRun[]> runs) => () => (new Caption(runs()), new Paragraph(runs()));
+    private static Func<Document, TextStyle, (Caption, Paragraph)> Runs(Func<TextRun[]> runs) =>
+        (_, _) => (new Caption(runs()), new Paragraph(runs()));
 
-    private static Func<(Caption, Paragraph)> RunsNullable(Func<IEnumerable<TextRun>> runs) => () => (new Caption(runs()), new Paragraph(runs()));
+    private static Func<Document, TextStyle, (Caption, Paragraph)> RunsNullable(Func<IEnumerable<TextRun>> runs) =>
+        (_, _) => (new Caption(runs()), new Paragraph(runs()));
 
-    private static List<Input> Inputs(FontReference foreign)
+    private static List<Input> Inputs(FontReference foreign, EmbeddedFontHandle foreignChain)
     {
         var list = new List<Input>();
         void S(string name, string text, TextStyle? style, bool ua = false, string? before = null) =>
-            list.Add(new Input("S: " + name, Text(text, style), ua, before));
+            list.Add(new Input("S: " + name, Text(text, style), ua ? PdfConformance.PdfUA1 : PdfConformance.None, before));
         void R(string name, Func<TextRun[]> runs, bool ua = false, string? before = null, string? after = null, string? holder = null) =>
-            list.Add(new Input("R: " + name, Runs(runs), ua, before, after, holder));
+            list.Add(new Input("R: " + name, Runs(runs), ua ? PdfConformance.PdfUA1 : PdfConformance.None, before, after, holder));
 
         S("plain", "CAPT", St());
         S("null style", "CAPT", null);
@@ -115,19 +126,61 @@ public sealed class CaptionRunDifferentialTests
         R("page reference, style sets LinkAnchor", () => [new TextRun("See ", St()), TextRun.PageReference("here", St(anchor: "here"))], before: "here");
         R("page reference to the run's own anchor", () => [new TextRun("CAPT", St()) { Anchor = "own" }, TextRun.PageReference("own", St())]);
         R("page reference to the holder's own anchor", () => [TextRun.PageReference("own", St())], holder: "own");
-        list.Add(new Input("R: empty sequence", RunsNullable(() => []), false));
-        list.Add(new Input("R: null sequence", RunsNullable(() => null!), false));
-        list.Add(new Input("R: null run in the sequence", RunsNullable(() => new TextRun[] { null! }), false));
+        R("white space and a page reference", () => [new TextRun("  ", St()), TextRun.PageReference("here", St())], before: "here");
+        R("null-style white space run beside a valid run", () => [new TextRun("CAPT", St()), new TextRun(" ", null!)]);
+        list.Add(new Input("R: empty sequence", RunsNullable(() => []), PdfConformance.None));
+        list.Add(new Input("R: null sequence", RunsNullable(() => null!), PdfConformance.None));
+        list.Add(new Input("R: null run in the sequence", RunsNullable(() => new TextRun[] { null! }), PdfConformance.None));
+
+        // Fallback chains and characters, which the document checks against its claim. The chain's
+        // fonts come from the document that saves, except the one entry that comes from another.
+        void F(string name, PdfConformance claim, Func<Document, TextStyle> style, string text = "CAPT", string? before = null, bool reference = false) =>
+            list.Add(new Input(
+                "F: " + name,
+                (d, _) =>
+                {
+                    var st = style(d);
+                    return reference
+                        ? (new Caption([new TextRun("See ", st), TextRun.PageReference("here", st)]), new Paragraph([new TextRun("See ", st), TextRun.PageReference("here", st)]))
+                        : (new Caption(text, st), new Paragraph(text, st));
+                },
+                claim,
+                before));
+        TextStyle Chain(Document d, Standard14 font = Standard14.Courier, bool embeddedPrimary = false) => new()
+        {
+            Font = font,
+            FontRef = embeddedPrimary ? d.UseTrueTypeFont(FontReportSupport.DejaVuBytes) : font,
+            FontSize = 10,
+            FallbackFonts = [d.UseTrueTypeFont(FontReportSupport.DejaVuBytes)],
+        };
+        F("entry from another document", PdfConformance.None, d => new TextStyle { Font = Standard14.Courier, FontSize = 10, FallbackFonts = [foreignChain] });
+        F("own entry", PdfConformance.None, d => Chain(d));
+        F("Symbol primary with a chain", PdfConformance.None, d => Chain(d, Standard14.Symbol));
+        F("Helvetica primary with a chain under PDF/A-2b", PdfConformance.PdfA2b, d => Chain(d, Standard14.Helvetica));
+        F("own chain under PDF/A-2b", PdfConformance.PdfA2b, d => Chain(d, embeddedPrimary: true));
+        F("character no font covers under PDF/A-2u", PdfConformance.PdfA2u, d => Chain(d, embeddedPrimary: true), "\u26B9");
+        F("private use character under PDF/A-2a", PdfConformance.PdfA2a, d => Chain(d, embeddedPrimary: true), "\uE000");
+        F("U+FEFF under PDF/A-2u", PdfConformance.PdfA2u, d => Chain(d, embeddedPrimary: true), "\uFEFF");
+        F("page reference with a chain under PDF/A-2b", PdfConformance.PdfA2b, d => Chain(d, Standard14.Helvetica), before: "here", reference: true);
+        F("unpaired high surrogate, embedded primary", PdfConformance.None, d => new TextStyle { FontRef = d.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 10 }, "\uD800");
+        F("unpaired low surrogate, Standard 14", PdfConformance.None, d => new TextStyle { Font = Standard14.Courier, FontSize = 10 }, "A\uDC00");
         return list;
     }
 
-    private static (string Key, string Message) Outcome(Action<Document> build, bool ua)
+    private static (string Key, string Message) Outcome(Action<Document, TextStyle> build, PdfConformance claim)
     {
         using var doc = Doc();
-        if (ua) doc.Conformance = PdfConformance.PdfUA1;
+        doc.Conformance = claim;
+        if (claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a)
+            doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
+
+        // Under a PDF/A claim every font is embedded, so the holder's text and the flow's use one.
+        var body = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a
+            ? new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 10 }
+            : Courier10;
         try
         {
-            build(doc);
+            build(doc, body);
         }
         catch (Exception e)
         {
@@ -152,22 +205,43 @@ public sealed class CaptionRunDifferentialTests
                 second = e2.Message;
             }
 
-            var after = second.StartsWith("This document cannot be saved again", StringComparison.Ordinal);
-            return (e.GetType().Name + (after ? "@after-layout" : "@before-layout"), e.Message);
+            var stage = second == e.Message ? "before-layout"
+                : second.StartsWith("This document cannot be saved again", StringComparison.Ordinal) ? "after-layout"
+                : "unclassified";
+            return (e.GetType().Name + "@" + stage, e.Message);
         }
     }
 
-    private static readonly string[] Holders = ["table-before", "table-after", "list", "image"];
+    private static readonly string[] TopLevel = ["table-before", "table-after", "list", "image"];
 
-    private static void AddHolder(Document d, string holder, Caption? cap, string? anchor)
+    private static readonly string[] Holders = [.. TopLevel, "block-1", "block-2", "block-artifact"];
+
+    private static LayoutImage Picture(Caption? cap, string? anchor) =>
+        new(VellumPdf.Images.BmpImageLoader.Load(ImageFitToPageTests.Bmp(10, 10))) { Width = 50, Caption = cap, AltText = "A square", Anchor = anchor };
+
+    // The holder with its caption, or, with a paragraph, the same holder without one and that
+    // paragraph in the same container: before it at the top level, or inside the block.
+    private static void AddHolder(Document d, string holder, TextStyle body, Caption? cap, Paragraph? inside, string? anchor)
     {
+        if (holder.StartsWith("block", StringComparison.Ordinal))
+        {
+            var block = new AnchoredBlock(150) { IsArtifact = holder == "block-artifact", Position = AnchorPosition.TopLeft, RelativeTo = AnchorFrame.Page };
+            if (holder == "block-2") block.Add(new Paragraph("block text", body));
+            if (inside is not null) block.Add(inside);
+            block.Add(Picture(cap, anchor));
+            d.Add(block);
+            d.Add(new Paragraph("flow", body));
+            return;
+        }
+
+        if (inside is not null) d.Add(inside);
         switch (holder)
         {
             case "table-before":
             case "table-after":
                 var t = new TableElement
                 {
-                    DefaultCellStyle = Courier10,
+                    DefaultCellStyle = body,
                     Caption = cap,
                     CaptionPlacement = holder == "table-after" ? CaptionPlacement.After : CaptionPlacement.Before,
                     Anchor = anchor,
@@ -177,12 +251,12 @@ public sealed class CaptionRunDifferentialTests
                 d.Add(t);
                 break;
             case "list":
-                var l = new ListElement(ListStyle.Unordered) { DefaultStyle = Courier10, Caption = cap, Anchor = anchor };
+                var l = new ListElement(ListStyle.Unordered) { DefaultStyle = body, Caption = cap, Anchor = anchor };
                 l.Add("I01");
                 d.Add(l);
                 break;
             default:
-                d.Add(new LayoutImage(VellumPdf.Images.BmpImageLoader.Load(ImageFitToPageTests.Bmp(10, 10))) { Width = 50, Caption = cap, AltText = "A square", Anchor = anchor });
+                d.Add(Picture(cap, anchor));
                 break;
         }
     }
@@ -206,6 +280,7 @@ public sealed class CaptionRunDifferentialTests
         "S: foreign font",
         "R: null style run",
         "R: foreign font run",
+        "F: unpaired high surrogate, embedded primary",
     ];
 
     [Fact]
@@ -213,45 +288,58 @@ public sealed class CaptionRunDifferentialTests
     {
         using var other = new Document();
         var foreign = other.LoadTrueTypeFont(DejaVuPath);
+        var foreignChain = other.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
         var report = new StringBuilder();
         var agree = 0;
         var pinned = 0;
         var unexpectedNaming = new StringBuilder();
         var total = 0;
-        foreach (var input in Inputs(foreign))
+        var inputs = Inputs(foreign, foreignChain);
+        foreach (var input in inputs)
             foreach (var holder in Holders)
             {
-                var caption = Outcome(d =>
+                void Elsewhere(Document d, TextStyle body, bool before)
                 {
-                    if (input.Before is not null) d.Add(new Paragraph([new TextRun("target", Courier10) { Anchor = input.Before }]));
-                    var (cap, _) = input.Make();
-                    AddHolder(d, holder, cap, input.HolderAnchor);
-                    if (input.After is not null) d.Add(new Paragraph([new TextRun("target", Courier10) { Anchor = input.After }]));
-                }, input.Ua);
-                var paragraph = Outcome(d =>
-                {
-                    if (input.Before is not null) d.Add(new Paragraph([new TextRun("target", Courier10) { Anchor = input.Before }]));
-                    var (_, para) = input.Make();
-                    d.Add(para);
-                    AddHolder(d, holder, null, input.HolderAnchor);
-                    if (input.After is not null) d.Add(new Paragraph([new TextRun("target", Courier10) { Anchor = input.After }]));
-                }, input.Ua);
+                    var name = before ? input.Before : input.After;
+                    if (name is not null) d.Add(new Paragraph([new TextRun("target", body) { Anchor = name }]));
+                }
+
+                var caption = Outcome(
+                    (d, body) =>
+                    {
+                        Elsewhere(d, body, true);
+                        var (cap, _) = input.Make(d, body);
+                        AddHolder(d, holder, body, cap, null, input.HolderAnchor);
+                        Elsewhere(d, body, false);
+                    },
+                    input.Claim);
+                var paragraph = Outcome(
+                    (d, body) =>
+                    {
+                        Elsewhere(d, body, true);
+                        var (_, para) = input.Make(d, body);
+                        AddHolder(d, holder, body, null, para, input.HolderAnchor);
+                        Elsewhere(d, body, false);
+                    },
+                    input.Claim);
                 total++;
                 if (caption.Key == paragraph.Key) agree++;
                 else if (Known.TryGetValue(input.Name, out var known) && known == (caption.Key, paragraph.Key)) pinned++;
                 else report.AppendLine($"{input.Name}\t{holder}\tcaption={caption.Key}\tparagraph={paragraph.Key}");
                 var refused = caption.Key != "SAVED" && !caption.Key.StartsWith("BUILD:", StringComparison.Ordinal);
-                if (refused)
+                if (refused && TopLevel.Contains(holder))
                 {
                     var named = caption.Message.Contains("caption", StringComparison.OrdinalIgnoreCase);
-                    if (named == NotNamed.Contains(input.Name)) unexpectedNaming.AppendLine($"{input.Name}\t{holder}\tnamed={named}\t{caption.Message}");
+                    if (named == NotNamed.Contains(input.Name))
+                        unexpectedNaming.AppendLine($"{input.Name}\t{holder}\tnamed={named}\t{caption.Message}");
                 }
             }
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"caption run differential: {agree} of {total} agree, {pinned} pinned disagreements");
-        Assert.Equal(256, total);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"caption run differential: {agree} of {total} agree, {pinned} pinned disagreements, {inputs.Count} inputs over {Holders.Length} holders");
+        Assert.Equal(inputs.Count * Holders.Length, total);
         Assert.Equal("", report.ToString());
         Assert.Equal("", unexpectedNaming.ToString());
-        Assert.Equal(4 * Known.Count, pinned);
+        Assert.Equal(Holders.Length * Known.Count, pinned);
     }
 }

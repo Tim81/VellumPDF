@@ -165,8 +165,8 @@ public sealed class TextStyle
     /// the remarks), or when a finite size makes the element too tall for the content area. On a
     /// paragraph style the message names the run and the size, as <c>"A paragraph run"</c>. A
     /// <see cref="VellumPdf.Layout.Elements.Heading"/> reports as <c>"A heading"</c> and a list item,
-    /// or the marker laid out with it, as <c>"A list item"</c>, and a caption's run as
-    /// <c>"A caption run"</c>. On a table-cell style the message names the row and cell instead.
+    /// or the marker laid out with it, as <c>"A list item"</c>. On a table-cell style the message names
+    /// the row and cell instead.
     /// <para>On a <see cref="VellumPdf.Layout.Elements.RunningBand"/> style, which message fires
     /// depends on the band and on whether
     /// <see cref="VellumPdf.Layout.Elements.RunningBand.Height"/> is set. Measured with
@@ -251,8 +251,8 @@ public sealed class TextStyle
     /// <remarks>
     /// Stored as given. Channels are not clamped. A channel that is not finite is refused
     /// where it is written; see <see cref="Document"/> and <see cref="ColorRgb"/>. In a paragraph
-    /// run, a heading, a list item, a caption run or a table cell's own style that draws text, the
-    /// element's own check names it. On a running band, and on a band that draws nothing, <see
+    /// run, a heading, a list item or a table cell's own style that draws text, the element's own
+    /// check names it. On a running band, and on a band that draws nothing, <see
     /// cref="VellumPdf.Canvas.PdfCanvas"/> decides: it refuses the value when the band is drawn,
     /// and an empty template writes no colour. <b>Do not pass</b> a non-finite channel: 3.0 refuses
     /// it. A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a channel that is not a
@@ -378,7 +378,9 @@ public sealed class TextStyle
     /// anchor whose element or line the layout does not draw is refused after the layout, and the
     /// document cannot be saved again; <see cref="Elements.TextRun.Anchor"/> lists the lines.
     /// <para><b>The save checks every style an element of the document holds</b>, wherever it sits
-    /// and whether or not the layout draws it; a style that is checked and not drawn writes no
+    /// (a band's logo image, including its caption, is not an element; see
+    /// <see cref="VellumPdf.Layout.Elements.BandZone.Image"/>) and whether or not the layout draws
+    /// it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such
     /// a renderer draws to a name no element or run holds, or to any anchor under PDF/UA-1, is refused
     /// where it registers the link, after the layout started, and the document cannot be saved

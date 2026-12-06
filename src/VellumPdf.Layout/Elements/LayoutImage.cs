@@ -280,8 +280,9 @@ public sealed class LayoutImage
     /// two share a page. The size the caption takes is measured at the content width of the area
     /// the image is offered, so it does not depend on the fitted width.</para>
     /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
-    /// <c>Caption</c> element that holds a <c>P</c>, because ISO 32000-1 gives a figure no
-    /// containment rule for a caption. <see cref="AltText"/> is not changed by the caption.</para>
+    /// <c>Caption</c> element that holds a <c>P</c>, in the same parent, because ISO 32000-1 gives a
+    /// figure no containment rule for a caption. Inside an artifact block the image and its caption
+    /// are untagged. <see cref="AltText"/> is not changed by the caption.</para>
     /// <para><b>The save refuses an image that the caption leaves an empty page no room for.</b>
     /// It throws <see cref="InvalidOperationException"/> as the remarks of
     /// <see cref="Elements.Caption"/> give. A fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a

@@ -144,6 +144,7 @@ internal sealed class NavigationPlan
                                 break;
                             case LayoutImage image:
                                 plan.Add(image.Anchor, LayoutElementKind.AnchoredBlock, i, item);
+                                plan.WalkCaption(image.Caption, LayoutElementKind.AnchoredBlock, i, item);
                                 break;
                         }
                     }
@@ -288,11 +289,11 @@ internal sealed class NavigationPlan
     // The runs of a caption are read as a paragraph's are, in the paragraph the caption's renderer
     // lays out, so a link, an anchor, a page reference or a fallback chain in a caption is refused
     // or registered here, before any layout, and not at the draw.
-    private void WalkCaption(Caption? caption, LayoutElementKind kind, int index)
+    private void WalkCaption(Caption? caption, LayoutElementKind kind, int index, int item = -1)
     {
         if (caption is null) return;
         var body = caption.Body;
-        NoteRuns(body.Runs, new ElementSite(kind, index, Caption: true), body, FallbackTextRule.Paragraph);
+        NoteRuns(body.Runs, new ElementSite(kind, index, Item: item, Caption: true), body, FallbackTextRule.Paragraph);
     }
 
     // A name the library generates starts with a prefix a caller's own names may not use, so the two

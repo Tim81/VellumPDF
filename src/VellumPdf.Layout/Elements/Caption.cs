@@ -32,7 +32,9 @@ public enum CaptionPlacement
 /// <c>init</c> accessor that receives it, with <see cref="ArgumentException"/>.
 /// <para>In a tagged document a table holds the caption as its first or last structure child
 /// (ISO 32000-1, Table 337), a list as its first (Table 336), and an image's caption follows
-/// the image as the next sibling, because 32000-1 gives a figure no containment rule. The
+/// the image as its next sibling in the same parent, because 32000-1 gives a figure no containment
+/// rule. The parent is the document, or the <c>Div</c> of an anchored block that holds more than
+/// one element. An artifact block and its caption are drawn untagged. The
 /// caption's text is in a <c>P</c> inside a <c>Caption</c> element. An untagged document draws the
 /// same text and writes no structure.</para>
 /// <para><b>A caption is kept with what it describes.</b> It never stands alone on a page, and
@@ -96,16 +98,15 @@ public sealed class Caption
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Not raised here. Raised by the <c>Caption</c> setter of the table, list or image, as that
-    /// setter documents, for a text that is empty or white space only. Raised from the save, after
-    /// the layout has started, for a style whose font another document made.
+    /// Raised where a paragraph's runs raise it; see <see cref="TextRun"/> and
+    /// <see cref="TextStyle"/>. For a text that is empty or white space only, the <c>Caption</c>
+    /// setter of the table, list or image raises it, not this constructor, as that setter documents.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save of a document that holds the caption, not from this constructor. The
-    /// caption's runs are refused for what a paragraph's runs are refused for (see
-    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and the save throws before or after the
-    /// layout has started as it does for a paragraph. Under a renderer of yours, see
-    /// <see cref="Table.TableElement"/> (#679): do not rely on the stage or the message.
+    /// Raised from the save, not from this constructor, where a paragraph's runs raise it (see
+    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and for a caption whose own lines do not
+    /// fit the content height of an empty page, as the remarks of this type give. Under a renderer
+    /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
@@ -122,21 +123,21 @@ public sealed class Caption
     /// refused for; see <see cref="TextRun"/> and <see cref="TextStyle"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>. Raised
-    /// from the save, after the layout has started, for a run whose style is <see langword="null"/>
-    /// and that holds text.
+    /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>. From
+    /// the save, raised where a paragraph's runs raise it; see <see cref="TextRun"/>, which says
+    /// which runs a null style refuses.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Not raised here. Raised by the <c>Caption</c> setter of the table, list or image, as that
-    /// setter documents, for an empty sequence or runs that hold only white space. Raised from the
-    /// save, after the layout has started, for a style whose font another document made.
+    /// Raised where a paragraph's runs raise it; see <see cref="TextRun"/> and
+    /// <see cref="TextStyle"/>. For an empty sequence, or when no run holds a character that is not
+    /// white space and none is a page reference, the <c>Caption</c> setter raises it, not this
+    /// constructor, as that setter documents.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save of a document that holds the caption, not from this constructor. The
-    /// caption's runs are refused for what a paragraph's runs are refused for (see
-    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and the save throws before or after the
-    /// layout has started as it does for a paragraph. Under a renderer of yours, see
-    /// <see cref="Table.TableElement"/> (#679): do not rely on the stage or the message.
+    /// Raised from the save, not from this constructor, where a paragraph's runs raise it (see
+    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and for a caption whose own lines do not
+    /// fit the content height of an empty page, as the remarks of this type give. Under a renderer
+    /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {

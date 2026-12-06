@@ -346,7 +346,14 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
 
         // The caption follows the Figure as its sibling: 32000-1 gives a figure no containment
         // rule for one, and the Tagged PDF best-practice guide asks for the sibling that follows.
-        if (_caption is { } caption && caption.Draw(ctx, null) is { } captionElem)
-            ctx.RegisterStructElemTree(captionElem);
+        if (_caption is { } caption)
+        {
+            // Inside a block's Div the caption is the Figure's next sibling in that Div; at the top
+            // level it is registered at the document, right after the Figure.
+            if (ParentStructElem is not null)
+                caption.Draw(ctx, ParentStructElem);
+            else if (caption.Draw(ctx, null) is { } captionElem)
+                ctx.RegisterStructElemTree(captionElem);
+        }
     }
 }
