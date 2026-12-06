@@ -23,15 +23,19 @@ namespace VellumPdf.Layout.Elements;
 /// are not counted.
 /// <para>The number is drawn as the first run of the caption's own paragraph, in the style of the
 /// caption's first run without its link, so the caption stays one <c>P</c> inside one
-/// <c>Caption</c> structure element and the text a reader extracts is <c>Figure 3: text</c>.
-/// <see cref="Caption.Text"/> stays the caller's text, without the number.</para>
+/// <c>Caption</c> structure element and, with <c>Label = "Figure"</c> and <c>Suffix = ":"</c>, the
+/// text a reader extracts for the third figure is <c>Figure 3: text</c>. <see cref="Caption.Text"/>
+/// stays the caller's text, without the number.</para>
 /// <para><b>These are refused when the document is saved, before any layout, so the document can
 /// be saved again once the cause is fixed:</b> a counted caption reached from two different
 /// elements, or from two placements that both draw it, because it would carry one number in two
 /// places; a Roman count above 3999; and a counted caption whose first run has no style or a style
 /// the number cannot be drawn in. All throw <see cref="InvalidOperationException"/> naming the
-/// element. A renderer of an element that draws the caption at most once, such as the pieces of
-/// one table made by hand, is not refused. The table says which call raises each refusal.</para>
+/// element. The one exception is the <see cref="Document.StrictDiagnostics"/> row of the table,
+/// raised after the layout, which leaves the document unsaveable. Renderers of one element are one
+/// placement when at most one of them draws the caption: a table with its caption before the rows
+/// drawn in two pieces is not refused, and with the caption after them it is, because each piece
+/// draws it. The table says which call raises each refusal.</para>
 /// <list type="table">
 /// <listheader><term>Source and defect</term><description>Exception, and when it is
 /// raised</description></listheader>
@@ -60,7 +64,7 @@ namespace VellumPdf.Layout.Elements;
 /// that style is refused; the rows of <see cref="HeadingNumbering"/> say when. A character the
 /// font lacks, with no refusal there, saves with the diagnostic a direct run gets, which
 /// <see cref="Document.StrictDiagnostics"/> makes an <see cref="InvalidOperationException"/> after
-/// the layout.</description></item>
+/// the layout; that save cannot be repeated.</description></item>
 /// <item><term>One counted <see cref="Caption"/> given to two elements of any kind, or drawn by
 /// two placements</term><description><see cref="InvalidOperationException"/> from the save,
 /// before any layout, naming two sites. Give each element its own caption, or set
@@ -99,15 +103,16 @@ public sealed class CaptionNumbering
 /// own text: with <see cref="Label"/> <c>"Figuur"</c> and <see cref="Suffix"/> <c>":"</c>, the
 /// third counted figure reads <c>Figuur 3: text</c>. The label and its separator are left out when
 /// <see cref="Label"/> is empty, and the library supplies no label text of its own.
-/// <para><b>One instance can serve two kinds.</b> With <c>Figures = c, Tables = c</c> the images
-/// and the tables each count 1, 2, 3 on their own and share only <c>c</c>'s label and format.</para>
+/// <para><b>One instance can serve two kinds.</b> With <c>Figures = c, Tables = c</c> both kinds
+/// share every setting of <c>c</c>, and each keeps its own count.</para>
 /// <para><b>A null string is refused</b> by each <c>init</c> accessor here with
 /// <see cref="ArgumentNullException"/>, and <b>a string with an unpaired surrogate</b> with
 /// <see cref="ArgumentException"/>, because a run holding one fails the save after the layout
 /// when it is drawn in an embedded font. <b>A <see cref="Format"/> the enumeration does not name,
 /// and a <see cref="Start"/> below 1, are refused</b> with <see cref="ArgumentOutOfRangeException"/>.
-/// Control characters in a string are drawn as any run text is; do not pass them. A Roman count above 3999
-/// and the number's text are refused by the save, not here; see <see cref="CaptionNumbering"/>.</para>
+/// <b>Do not pass</b> a control character in a string: it is drawn as any run text is today, and 3.0
+/// may refuse it. A Roman count above 3999 and the number's text are refused by the save, not here;
+/// see <see cref="CaptionNumbering"/>.</para>
 /// </remarks>
 public sealed class CaptionCounter
 {

@@ -370,8 +370,8 @@ public sealed class ListElement
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, in the cases the remarks above give. Do not rely on which message a
     /// refusal gives; the remarks of <see cref="Elements.Caption"/> say why.
-    /// With <see cref="Document.CaptionNumbering"/> set, also for the rows of the table on
-    /// <see cref="CaptionNumbering"/> that name a caption, before any layout.
+    /// With <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption? Caption
     {

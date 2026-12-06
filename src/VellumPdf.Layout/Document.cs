@@ -718,9 +718,8 @@ public sealed class Document : IDisposable
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// setter, for the rows of the table on <see cref="Elements.CaptionNumbering"/>, before any
-    /// layout. A caption in a renderer of yours is not seen; do not rely on it, see
-    /// <see cref="Add(IRenderer)"/>.
+    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>. A caption in a renderer
+    /// of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
     /// </exception>
     public CaptionNumbering? CaptionNumbering { get; set; }
 
@@ -1575,6 +1574,10 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
+    /// <para>A <see cref="TableRenderer"/>, <see cref="ListRenderer"/> or
+    /// <see cref="LayoutImageRenderer"/> added here is numbered under
+    /// <see cref="CaptionNumbering"/> as its element is. A caption inside a renderer of yours is not
+    /// seen, so the wrapper draws whatever number its element gets elsewhere.</para>
     /// <para><b>A page reference, or a heading reference, that a renderer of yours holds can be
     /// refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
     /// <see cref="TableRenderer"/> or <see cref="ListRenderer"/> added here is read as its element
@@ -1600,7 +1603,9 @@ public sealed class Document : IDisposable
     /// <see cref="ParagraphRenderer"/> built to continue its paragraph from a later line holds an
     /// anchor, because that piece never draws the first line; see <see cref="Paragraph.Anchor"/>.
     /// It can also be raised after the layout for a page reference or heading reference that a
-    /// renderer of yours holds; do not rely on it.
+    /// renderer of yours holds; do not rely on it. With <see cref="CaptionNumbering"/> set, it is
+    /// also raised for a numbered caption that two of the library's renderers added here share;
+    /// see <see cref="Elements.CaptionNumbering"/>.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from the save, not from this call, when <paramref name="renderer"/> returns a null

@@ -282,8 +282,8 @@ public sealed class TableElement
     /// from this property, in the cases the remarks above give: a caption taller than the content
     /// height of a page, and a table the caption leaves no room on an empty page. Do not rely on
     /// which message a refusal gives; the remarks of <see cref="Elements.Caption"/> say why.
-    /// With <see cref="Document.CaptionNumbering"/> set, also for the rows of the table on
-    /// <see cref="CaptionNumbering"/> that name a caption, before any layout.
+    /// With <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption? Caption
     {

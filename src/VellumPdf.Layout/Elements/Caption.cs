@@ -74,17 +74,19 @@ public enum CaptionPlacement
 /// on that page. A table that a renderer of yours lays out (forwarding the document's context,
 /// through <c>WithArea</c>, or under <c>new LayoutContext</c>) reads its cells unbroken (#679, see
 /// <see cref="Table.TableElement"/>), and none of this is promised there.</para>
-/// <para><b>A caption takes a number</b> when <see cref="Document.CaptionNumbering"/> counts the
-/// placement of its element, and <see cref="Numbered"/> is true. The number is drawn in front of the
-/// caption's own runs, in the same <c>P</c>. <b>A counted caption is not shared:</b> the save throws
-/// <see cref="InvalidOperationException"/> before any layout when one counted caption is held by two
-/// elements or drawn by two placements, and when the first run of a counted caption has no style.
-/// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
-/// <para><b>The message of a refusal.</b> The save throws <see cref="InvalidOperationException"/>
-/// from the layout, which has started by then, so the document cannot be saved again. Do not rely
+/// <para><b>The message of a fit refusal.</b> For the refusals above, the save throws
+/// <see cref="InvalidOperationException"/> from the layout, which has started by then, so the
+/// document cannot be saved again. Do not rely
 /// on which message a given refusal gives, or whether it names the caption: it depends on the
 /// element, the reason and the context the renderer is laid out in, and a later release may change
 /// it.</para>
+/// <para><b>A caption takes a number</b> when <see cref="Document.CaptionNumbering"/> counts the
+/// placement of its element, and <see cref="Numbered"/> is true. In a tagged document the number
+/// is drawn in front of the caption's own runs, in the same <c>P</c>. <b>A counted caption is not
+/// shared:</b> the save throws <see cref="InvalidOperationException"/> when one counted caption is
+/// held by two elements or drawn by two placements, and when the first run of a counted caption
+/// has no style. These are raised before any layout, so the document can be saved again.
+/// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
 /// </remarks>
 public sealed class Caption
 {
@@ -117,8 +119,8 @@ public sealed class Caption
     /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and, in the document's flow, for a caption
     /// whose own lines do not fit the content height of an empty page, as the remarks of this type give. Under a renderer
     /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome. With
-    /// <see cref="Document.CaptionNumbering"/> set, also for the rows of the table on
-    /// <see cref="CaptionNumbering"/> that name a caption, before any layout.
+    /// <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
@@ -150,8 +152,8 @@ public sealed class Caption
     /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and, in the document's flow, for a caption
     /// whose own lines do not fit the content height of an empty page, as the remarks of this type give. Under a renderer
     /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome. With
-    /// <see cref="Document.CaptionNumbering"/> set, also for the rows of the table on
-    /// <see cref="CaptionNumbering"/> that name a caption, before any layout.
+    /// <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {

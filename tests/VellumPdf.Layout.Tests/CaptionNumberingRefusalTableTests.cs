@@ -526,4 +526,39 @@ public sealed class CaptionNumberingRefusalTableTests
         Assert.Single(links, l => l.Dest == "h");
         Assert.Contains("Fig 1: see", string.Concat(PageContents(pdf)), StringComparison.Ordinal);
     }
+
+    // The number is a run of its own: the link of the caption's first run covers that run's text and
+    // not the number, so the link starts further right than it does in the same document unnumbered.
+    [Fact]
+    public void TheNumberDoesNotKeepTheLinkOfTheFirstRun()
+    {
+        double LinkX(bool numbered)
+        {
+            using var doc = New();
+            if (!numbered) doc.CaptionNumbering = null;
+            doc.Add(new Paragraph("target", Plain) { Anchor = "t" });
+            var link = new TextStyle { Font = Standard14.Courier, FontSize = 10, LinkAnchor = "t" };
+            doc.Add(Pic(new Caption("click", link)));
+            var links = GeneratedContentsSupport.PageLinks(Save(doc));
+            return Assert.Single(links, l => l.Dest == "t").X0;
+        }
+
+        // "Fig 1: " is seven Courier characters of 6 points each.
+        Assert.Equal(42.0, LinkX(true) - LinkX(false), 3);
+    }
+
+    // Two captioned images in one anchored block take consecutive numbers, in the order they were
+    // added, and the images either side of the block keep the numbers around them.
+    [Fact]
+    public void TwoCaptionedImagesInOneBlock_areBothNumberedInOrder()
+    {
+        using var doc = New();
+        doc.Add(Pic(Good("one")));
+        doc.Add(new AnchoredBlock(150) { Position = AnchorPosition.TopRight, RelativeTo = AnchorFrame.Page }
+            .Add(Pic(Good("two"))).Add(Pic(Good("three"))));
+        doc.Add(Pic(Good("four")));
+        var text = string.Concat(PageContents(Save(doc)));
+        foreach (var expected in new[] { "(Fig 1: one) Tj", "(Fig 2: two) Tj", "(Fig 3: three) Tj", "(Fig 4: four) Tj" })
+            Assert.Contains(expected, text, StringComparison.Ordinal);
+    }
 }
