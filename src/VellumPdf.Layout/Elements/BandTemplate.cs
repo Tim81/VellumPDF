@@ -55,6 +55,54 @@ internal static class BandTokens
     internal static int Count => Table.Length;
 
     internal static ReadOnlySpan<(string Text, BandToken Kind)> Entries => Table;
+
+    /// <summary>
+    /// Calls <paramref name="found"/> with the text of each brace token in <paramref name="text"/>
+    /// that the band does not replace, left to right, one call per occurrence. A token is a brace,
+    /// spaces, one or more ASCII letters, digits or underscores, spaces and a closing brace, so
+    /// <c>{ page }</c> is one and <c>{a b}</c>, <c>{}</c> and JSON-like text are not. A token is
+    /// known only when its text is exactly an entry of the table that the band has turned on.
+    /// </summary>
+    internal static void ForEachUnknown(string text, bool chapterToken, bool rangePagesToken, Action<string> found)
+    {
+        var pos = 0;
+        while (true)
+        {
+            var open = text.IndexOf('{', pos);
+            if (open < 0) return;
+
+            var i = open + 1;
+            while (i < text.Length && text[i] == ' ') i++;
+            var nameStart = i;
+            while (i < text.Length && IsNameChar(text[i])) i++;
+            var named = i > nameStart;
+            while (i < text.Length && text[i] == ' ') i++;
+            if (!named || i >= text.Length || text[i] != '}')
+            {
+                pos = open + 1;
+                continue;
+            }
+
+            var token = text.AsSpan(open, i + 1 - open);
+            if (!IsKnown(token, chapterToken, rangePagesToken)) found(token.ToString());
+            pos = i + 1;
+        }
+    }
+
+    private static bool IsNameChar(char c) =>
+        c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_';
+
+    private static bool IsKnown(ReadOnlySpan<char> token, bool chapterToken, bool rangePagesToken)
+    {
+        foreach (var (text, kind) in Table)
+        {
+            if (kind == BandToken.Chapter && !chapterToken) continue;
+            if (kind == BandToken.RangePages && !rangePagesToken) continue;
+            if (token.Equals(text, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
+    }
 }
 
 /// <summary>

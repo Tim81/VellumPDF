@@ -23,7 +23,11 @@ public sealed class RangeBandByteIdentityTests
     // each diagnostic and band report. Computed on this branch; the same corpus run through origin/main
     // at c108a11, which has no range band, gave the same whole-file SHA-256, exception and report on
     // every one of its documents when the two builds were run side by side.
-    private const string CorpusDigest = "C28FC5A17D88BC8590D08C6502B740DBF8868720DAC6372466574D205845A9CF";
+    // #598 changed the digest: the corpus holds literal brace tokens, which now add an UnknownBandToken
+    // item. Run through origin/main 0d9daf4b and through this branch, the outcome lines differ only by
+    // those items, except for 19 documents with the strict switch on, which are refused in both and
+    // are now refused for the token, before the layout, instead of for a cut band after it.
+    private const string CorpusDigest = "5EA9D6F740731206431834A7269591027A06A6E48FDE875770F40B9F2C9F632D";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()

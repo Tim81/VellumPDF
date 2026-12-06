@@ -23,7 +23,7 @@ public enum LayoutDiagnosticCode
 {
     // Reserved, not defined here, so that later members do not collide:
     //   105 SymbolFontMeasuredAsZero (Error), 204 ListDepthCapped, 205 ListEntriesCapped, 206
-    //   ListEntrySkipped (all Error), 302 SurplusCell (Error), 402 UnknownBandToken. The rest of
+    //   ListEntrySkipped (all Error), 302 SurplusCell (Error). The rest of
     //   the 8xx block stays free for later pagination reports.
 
     /// <summary>
@@ -336,6 +336,24 @@ public enum LayoutDiagnosticCode
     /// <see cref="Elements.BandTruncationWarning.PageNumber"/>, not the first page cut.
     /// </remarks>
     BandTruncated = 401,
+
+    /// <summary>
+    /// A running band's text holds a brace token that the band does not replace, such as
+    /// <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>. It is reported whether or not a page draws
+    /// the band. The grammar of a token and the placeholders a band replaces are on
+    /// <see cref="Elements.RunningBand.Template"/>. There is one item per band, kind (header or
+    /// footer) and token, however many pages draw it, and <see cref="LayoutDiagnostic.Count"/> is
+    /// how many times the token appears in the band's text. The message names the band and the
+    /// token, cut after 64 characters.
+    /// </summary>
+    /// <remarks>
+    /// The text is known before the layout, so the item is bound to no page and is raised before any
+    /// page is laid out. <b>Strict mode refuses it, and the save then lays out nothing</b>, so the
+    /// document can be saved once the text is fixed. A band that cannot be changed after it is built,
+    /// such as one on a <see cref="Elements.PageBreak"/> range, saves with strict mode off. Without
+    /// strict mode the band is drawn as written, as it always was.
+    /// </remarks>
+    UnknownBandToken = 402,
 
     /// <summary>
     /// A JPEG 2000 image of a JP2 file was drawn in a document whose conformance is PDF/A-2b,

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A running band reports a brace token it does not replace (#598).** A band's text holds
+  `{total}`, `{Page}` or `{ page }`, and it is drawn as written. A save now lists each such token
+  once per band, kind and token in `Document.Diagnostics` as `LayoutDiagnosticCode.UnknownBandToken`,
+  however many pages draw it and whether or not any does, naming the band and the token. A token is
+  `{`, optional spaces, ASCII letters, digits or `_`, optional spaces and `}`; `{`, `{}` and `{a b}`
+  are not tokens. With `Document.StrictDiagnostics` the save throws `InvalidOperationException`
+  before any layout. A default save still draws the token as written. `{chapter}` and
+  `{rangepages}` are reported in a band that does not set `ChapterToken` or `RangePagesToken`.
 - **A table, a list and an image can hold a `Caption` (#295).** `TableElement.Caption`,
   `ListElement.Caption` and `LayoutImage.Caption` take a `Caption`, which holds runs as a paragraph
   does and has a `Spacing` gap (6 points by default) and an `Alignment`. Each element has a

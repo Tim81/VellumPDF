@@ -136,7 +136,8 @@ public sealed class PageLabelRange
     /// save also throws <see cref="ArgumentException"/> if <see cref="Document.Header"/> has a
     /// height that is negative or not finite, because the largest of the heights is what every page
     /// reserves. A cut text is reported and, in strict mode,
-    /// refused as for the document's band; see <see cref="RunningBand.Template"/>.
+    /// refused as for the document's band; see <see cref="RunningBand.Template"/>, which also says what
+    /// a token the band does not replace costs.
     /// <para>Two refusals come after the layout, because they need the text the document draws. A band
     /// set in an embedded font that another document made throws <see cref="ArgumentException"/>
     /// whose <see cref="ArgumentException.ParamName"/> is <c>handle</c>. A
