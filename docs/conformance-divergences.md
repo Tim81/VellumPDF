@@ -165,6 +165,23 @@ the image dictionary. veraPDF's tests 2, 3 and 4 return early when the dictionar
 APPROX of 1 fails here and passes there. Without `ColorSpace`, two METH 1 boxes with no APPROX of 1
 also fail veraPDF's test 3; this library reports test 2 only.
 
+veraPDF also counts a `colr` box whose contents are under 4 bytes, where this rule does not. A file
+whose only other `colr` box is not a device space and whose image dictionary has no `ColorSpace`
+can fail veraPDF 1.30.4's tests 2 and 3 for such a box (it reports "0 colour specifications ... with
+APPROX 0x01" and "the value of the METH entry (0)"), and passes when `ColorSpace` is present. Measured
+over 4,955 generated inputs saved through Layout under PDF/A-2b: of 108 files that pass veraPDF
+with a device name and fail it once the name is dropped, 95 fail test 2 and/or 3 and 13 fail 6.2.4.2
+only (the fixture's ICC profile). `JpxImageLoader` counts such a box toward the number of boxes so
+that it keeps the name, and reads the APPROX of a box of 3 bytes; whether a box under 4 bytes is a
+"colour space specification" under 6.2.8.3 is not settled here. The loader's APPROX finding and
+veraPDF's test 2 can differ where a METH 1 box is shorter than 7 bytes, whose data does not conform to
+ISO/IEC 15444-1:2024, I.5.3.3 (read on NEN: the EnumCS "shall exist" after the APPROX field). Where the
+loader reports and veraPDF does not, a Layout save under `StrictDiagnostics` can refuse a file that main saves.
+
+The loader also counts a `colr` box whose box length runs past the end of its `jp2h`, which the rule
+does not. Of the six overrun inputs of that probe (two box shapes, 1 and 3 channels), four report a
+second colour specification in the loader and none in the rule, and all six keep main's bytes.
+
 `Jpeg2000VeraPdfParityTests` pins each case against veraPDF 1.30.2 and 1.30.4 (both gave the same
 verdicts).
 

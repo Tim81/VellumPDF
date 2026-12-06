@@ -17,12 +17,25 @@ public static class JpegImageLoader
     /// </summary>
     /// <exception cref="InvalidDataException">
     /// The bytes do not begin with the SOI marker, or no usable frame header can be read from
-    /// them: absent, truncated, or behind a segment whose declared length does not fit.
+    /// them: absent, truncated, or behind a segment whose declared length does not fit. Or the
+    /// frame header declares a frame type other than SOF0, SOF1 or SOF2, a precision other than 8
+    /// bits, or a component count other than 1, 3 or 4.
     /// </exception>
     /// <remarks>
     /// This loader decodes nothing. The bytes are embedded verbatim as DCTDecode data and only
     /// the frame header is read. A file this accepts is therefore not necessarily a file a reader
     /// can render: corruption past the header passes straight into the document.
+    /// <para><b>A frame header that DCTDecode data cannot have is refused.</b> The call throws
+    /// <see cref="InvalidDataException"/> naming the value for a start-of-frame marker other than
+    /// SOF0 (baseline), SOF1 (extended sequential) or SOF2 (progressive), that is SOF3 (lossless),
+    /// SOF5 to SOF7 (differential), SOF9 to SOF11 (arithmetic) and SOF13 to SOF15; for a precision
+    /// other than 8 bits, because DCTDecode delivers 8-bit samples; and for a component count other
+    /// than 1, 3 or 4, because the colour space written is chosen from that count and no device
+    /// space has another. Only the first start-of-frame header is read, and the checks run in that
+    /// order. The same applies to a JPEG strip of a TIFF read by <see cref="TiffImageLoader"/>.
+    /// <b>Do not pass</b> a JPEG whose frame type, precision or component count you have not read:
+    /// such a file is refused here, and was written as DCTDecode data under <c>/DeviceRGB</c> or the
+    /// colour space of its count by earlier versions.</para>
     /// <para>The 100,000,000-pixel limit is not checked for a JPEG. A file carrying nothing but a
     /// frame header saying 65535 by 65535 returns an image of <b>4,294,836,225</b> pixels, where
     /// <see cref="PngImageLoader"/> refuses the same declaration. Nothing allocates a raster,
@@ -42,9 +55,29 @@ public static class JpegImageLoader
         {
             1 => ImageColorSpace.DeviceGray,
             4 => ImageColorSpace.DeviceCmyk,
-            _ => ImageColorSpace.DeviceRgb,
+            _ => ImageColorSpace.DeviceRgb, // 3: ReadSof refuses every other count
         };
         return new PdfImageXObject(width, height, jpegBytes, PdfName.DCTDecode, cs, 8);
+    }
+
+    // The three refusals of a frame DCTDecode data cannot be. ISO 32000-2, 7.4.8, describes the data
+    // as JPEG baseline format of one, three or four components, each a byte; 8.9.5 (BitsPerComponent)
+    // says DCTDecode always delivers 8-bit samples. SOF0 to SOF2 are the frames this loader keeps:
+    // baseline, extended sequential and progressive, all Huffman coded.
+    private static void RefuseFrame(byte marker, int precision, int components)
+    {
+        if (marker > 0xC2)
+            throw new InvalidDataException(
+                $"JPEG frame type SOF{marker - 0xC0} (marker 0xFF{marker:X2}) is not accepted: only SOF0, SOF1 " +
+                "and SOF2 frames are written as DCTDecode data (ISO 32000-2, 7.4.8).");
+        if (precision != 8)
+            throw new InvalidDataException(
+                $"JPEG frame precision {precision} is not accepted: DCTDecode data has 8-bit samples " +
+                "(ISO 32000-2, 7.4.8 and 8.9.5).");
+        if (components is not (1 or 3 or 4))
+            throw new InvalidDataException(
+                $"JPEG frame has {components} components: DCTDecode data has one, three or four " +
+                "(ISO 32000-2, 7.4.8).");
     }
 
     private static (int width, int height, int components) ReadSof(byte[] data)
@@ -87,6 +120,7 @@ public static class JpegImageLoader
                 var h = (data[i + 3] << 8) | data[i + 4];
                 var w = (data[i + 5] << 8) | data[i + 6];
                 var c = data[i + 7];
+                RefuseFrame(marker, data[i + 2], c);
                 return (w, h, c);
             }
             i += length;

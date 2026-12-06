@@ -393,6 +393,29 @@ public sealed class LayoutImage
     /// exception type and message, and the loader's documentation is where to read it. A JPEG is
     /// passed through as <c>/DCTDecode</c>, never decoded or re-encoded. The format is read from
     /// the data, not from a file name.</para>
+    /// <para><b>These JPEG and JPEG 2000 inputs are refused</b> with <see cref="InvalidDataException"/>, the
+    /// exception of the loader that reads them. For a JPEG (or a JPEG strip of a TIFF) the refused set is a frame
+    /// type other than SOF0, SOF1 and SOF2, a precision other than 8 bits, and a component count other than 1, 3 and 4
+    /// (<see cref="JpegImageLoader.Load(byte[])"/>). For JPEG 2000 it is a codestream whose <c>Rsiz</c> requires a
+    /// Part 2 capability outside the JPX baseline set or sets bit 14 (extended capabilities through a CAP marker); a
+    /// bare codestream or a JP2 file with no <c>jp2h</c> box whose channel count is not 1, 3 or 4; a JP2 file with a
+    /// <c>jp2h</c> box whose colour channels, as <see cref="JpxImageLoader"/> defines them, are not as many as the
+    /// components of the colour space it would write; a JP2 file none of whose readable <c>colr</c> boxes is an
+    /// allowed colour specification (an ICC profile, CMYK, or an enumerated space of the JPX baseline list other
+    /// than CIEJab); and a JP2 file with a colour channel deeper than 38 bits, as <see cref="JpxImageLoader"/> defines
+    /// the colour channels (under the readings its class summary states) and reads the depths, which it does not for
+    /// a file with a palette or a JPX <c>cmap</c> box, for a depth that only the
+    /// codestream shows beside a usable <c>ihdr</c> box, or for an <c>ihdr</c> BPC of 255 with no <c>bpcc</c> box
+    /// (<see cref="JpxImageLoader.Load(byte[])"/> lists the cases); and a JP2 file whose <c>bpcc</c> box has a
+    /// number of entries other than its channel count. <b>Nothing else is promised to be refused.</b>
+    /// The loaders do not check every requirement of ISO 32000-2, 7.4.9: a JP2 file with no <c>colr</c> box, for
+    /// one, is written. A JP2 file with exactly one <c>colr</c> box that names an ICC profile or an enumerated colour
+    /// space that is not sRGB, greyscale or CMYK, such as sYCC, is written with no <c>/ColorSpace</c>, so the colour
+    /// specification in the file decides, when its colour channels are as many as the components of that space, and
+    /// otherwise with the device name the channel count chooses if that name has as many components as the colour
+    /// channels; with neither it is refused. A JP2 file whose colour channels differ in bit depth, or whose colour
+    /// specifications PDF/A-2 does not allow, is not refused; the save reports it as
+    /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> under a PDF/A-2 claim.</para>
     /// <para>Two kinds of data have no signature to read and are not loaded here. A JBIG2 stream in
     /// the embedded form used inside a PDF starts straight at its first segment, and CCITT Group 3
     /// and Group 4 data carries no header and needs its width, height and coding parameters. Load
@@ -528,7 +551,8 @@ public sealed class LayoutImage
     /// </exception>
     /// <exception cref="IOException">The file cannot be opened or read.</exception>
     /// <exception cref="InvalidDataException">
-    /// The file is larger than the bound, begins with no known signature, or the loader refuses it.
+    /// The file is larger than the bound, begins with no known signature, or the loader refuses it,
+    /// including the JPEG and JPEG 2000 data that <see cref="FromBytes(byte[])"/> lists.
     /// </exception>
     /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
     public static LayoutImage FromFile(string path) =>
@@ -647,7 +671,8 @@ public sealed class LayoutImage
     /// The stream throws it, for a stream that is disposed but still reports <c>CanRead</c>.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    /// The stream is larger than the bound, begins with no known signature, or the loader refuses it.
+    /// The stream is larger than the bound, begins with no known signature, or the loader refuses it,
+    /// including the JPEG and JPEG 2000 data that <see cref="FromBytes(byte[])"/> lists.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// As for <see cref="FromBytes(byte[])"/>, or the stream throws it, for instance from a
