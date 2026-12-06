@@ -14,7 +14,9 @@ namespace VellumPdf.Layout.Elements;
 /// shallower level and starts again at <see cref="Start"/> after one. The number is drawn in front
 /// of the heading's text, in the heading's own structure element, and is part of its outline title
 /// unless <see cref="Heading.BookmarkTitle"/> is set. <c>{chapter}</c> in a running band keeps the
-/// title without the number.
+/// title without the number. A line of a <see cref="TableOfContents"/> prints the number before the
+/// title; the heading that titles the table is numbered like any other, so set
+/// <see cref="Heading.Numbered"/> false on it.
 /// <para><b>These are refused when the document is saved, before any layout, so the document can
 /// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure
@@ -44,7 +46,9 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="TitleSeparator"/>. The same holds for the label of a
 /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, which holds the number
 /// and, with the title, <see cref="TitleSeparator"/> and the heading's text, drawn in the
-/// reference's own style. The table sets out what each source meets. A character the style cannot
+/// reference's own style. A <see cref="TableOfContents"/> line draws the number's text too, in the
+/// table's entry style, which is checked as a paragraph's style is. The table sets out what each
+/// source meets. A character the style cannot
 /// draw, where no row refuses it, is drawn as a run draws it.</para>
 /// <list type="table">
 /// <listheader><term>Source and defect</term><description>Exception, and when the save raises
@@ -58,7 +62,8 @@ namespace VellumPdf.Layout.Elements;
 /// style's fallback chain covers</term><description><see cref="InvalidOperationException"/> before
 /// any layout, naming the heading and its number or the label. It needs a style whose primary
 /// font is embedded, a chain that lacks the character, and a PDF/A claim for a label or a PDF/A or
-/// PDF/UA-1 claim for a number. A chain that covers it saves. For a label in a list item the
+/// PDF/UA-1 claim for a number. A table of contents line is refused the same way for the number's
+/// text in its entry style, naming the table. A chain that covers it saves. For a label in a list item the
 /// document does not draw, do not rely on this row; see <see cref="Core.TextStyle.FallbackFonts"/>.
 /// </description></item>
 /// <item><term>A fallback chain on a Standard 14 primary font, in the style of the number or of a
@@ -218,8 +223,9 @@ public sealed class HeadingNumbering
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this accessor, for a character of the text that the table in the class remarks lists:
-    /// before any layout for the fallback chain of the number's style, or of a reference's
-    /// style for its label, and after the layout under <see cref="Document.StrictDiagnostics"/>.
+    /// before any layout for the fallback chain of the number's style, of the entry style of a
+    /// table of contents line, or of a reference's style for its label, and after the layout under
+    /// <see cref="Document.StrictDiagnostics"/>.
     /// </exception>
     public string Separator
     {
@@ -245,8 +251,9 @@ public sealed class HeadingNumbering
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this accessor, for a character of the text that the table in the class remarks lists:
-    /// before any layout for the fallback chain of the number's style, or of a reference's
-    /// style for its label, and after the layout under <see cref="Document.StrictDiagnostics"/>.
+    /// before any layout for the fallback chain of the number's style, of the entry style of a
+    /// table of contents line, or of a reference's style for its label, and after the layout under
+    /// <see cref="Document.StrictDiagnostics"/>.
     /// </exception>
     public string TitleSeparator
     {
@@ -271,7 +278,8 @@ public sealed class HeadingNumbering
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this accessor, for a character of the text that the table in the class remarks lists (a
     /// reference's label does not print the suffix): before any layout for the fallback chain of
-    /// the number's style, and after the layout under <see cref="Document.StrictDiagnostics"/>.
+    /// the number's style or of the entry style of a table of contents line, and after the layout
+    /// under <see cref="Document.StrictDiagnostics"/>.
     /// </exception>
     public string Suffix
     {

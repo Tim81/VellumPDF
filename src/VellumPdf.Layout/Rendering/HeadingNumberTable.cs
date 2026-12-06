@@ -21,7 +21,8 @@ internal sealed record HeadingNumber(HeadingRenderer Renderer, int Index, string
 /// </summary>
 /// <remarks>
 /// A table is built for each save and nothing is written into the elements, so a second save
-/// starts from the same state. A table of contents can read <see cref="Entries"/>.
+/// starts from the same state. <see cref="GeneratedContents"/> counts with a table of its own,
+/// because the lines of a table of contents are built before this one is.
 /// </remarks>
 internal sealed class HeadingNumberTable(HeadingNumbering options)
 {
@@ -67,6 +68,9 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
 
         return text.ToString();
     }
+
+    /// <summary>What a heading draws before its text: the number, the suffix and the title separator.</summary>
+    internal string PrefixOf(string number) => number + Options.Suffix + Options.TitleSeparator;
 
     /// <summary>Records the number of a placement, and the anchor of an unnumbered one as having none.</summary>
     internal void Add(HeadingNumber number, string? anchor)

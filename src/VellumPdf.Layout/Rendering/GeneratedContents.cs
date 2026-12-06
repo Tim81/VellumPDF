@@ -25,9 +25,12 @@ internal static class GeneratedContents
     /// Refuses a generated element under a PDF/UA-1 claim, then builds the lines of each table of
     /// contents and index, and names a destination for each heading a table lists. Throws
     /// <see cref="InvalidOperationException"/>, naming the element, for the refusals the elements
-    /// document.
+    /// document. With <paramref name="numbering"/>, a line of a table of contents prints its
+    /// heading's number.
     /// </summary>
-    internal static void Prepare(IReadOnlyList<IRenderer> renderers, LayoutBox contentArea, PdfConformance claim)
+    internal static void Prepare(
+        IReadOnlyList<IRenderer> renderers, LayoutBox contentArea, PdfConformance claim,
+        HeadingNumbering? numbering = null)
     {
         var any = false;
         for (var i = 0; i < renderers.Count && !any; i++)
@@ -54,12 +57,18 @@ internal static class GeneratedContents
             if (renderer is HeadingRenderer heading)
                 heading.GeneratedAnchor = null;
 
+        // The navigation walk assigns the numbers, after this and reading the lines built here, so a
+        // line cannot read them. They are counted here from the elements, once for each save, and
+        // held in a local: a save that fails leaves nothing behind, and the next one counts again.
+        string?[]? prefixes = null;
         for (var i = 0; i < renderers.Count; i++)
         {
             switch (renderers[i])
             {
                 case TableOfContentsRenderer toc:
-                    PrepareContents(toc, new ElementSite(LayoutElementKind.TableOfContents, i), renderers, contentArea);
+                    if (numbering is not null) prefixes ??= NumberPrefixes(renderers, numbering);
+                    PrepareContents(
+                        toc, new ElementSite(LayoutElementKind.TableOfContents, i), renderers, contentArea, prefixes);
                     break;
                 case IndexRenderer index:
                     PrepareIndex(index, new ElementSite(LayoutElementKind.Index, i));
@@ -75,8 +84,28 @@ internal static class GeneratedContents
             "Nothing has been laid out, so the document can be saved once the element is removed or the " +
             "claim changed.");
 
+    // What the heading at each position draws before its text, or null for a heading that has no
+    // number. It repeats the counting NavigationPlan does for the same elements, and a numbered
+    // heading the navigation walk refuses (a level below 0 or above 5) is left out here, because
+    // that walk raises its refusal.
+    private static string?[] NumberPrefixes(IReadOnlyList<IRenderer> renderers, HeadingNumbering numbering)
+    {
+        var table = new HeadingNumberTable(numbering);
+        var prefixes = new string?[renderers.Count];
+        for (var i = 0; i < renderers.Count; i++)
+        {
+            if (renderers[i] is not HeadingRenderer { Element: { Numbered: true, Level: >= 0 and <= 5 } heading })
+                continue;
+            var number = table.Assign(heading.Level, NavigationPlan.Describe(heading, new ElementSite(LayoutElementKind.Heading, i)));
+            prefixes[i] = table.PrefixOf(number);
+        }
+
+        return prefixes;
+    }
+
     private static void PrepareContents(
-        TableOfContentsRenderer toc, ElementSite site, IReadOnlyList<IRenderer> renderers, LayoutBox contentArea)
+        TableOfContentsRenderer toc, ElementSite site, IReadOnlyList<IRenderer> renderers, LayoutBox contentArea,
+        string?[]? prefixes)
     {
         var element = toc.Element;
         var depth = element.Depth;
@@ -122,8 +151,8 @@ internal static class GeneratedContents
             if (string.IsNullOrWhiteSpace(title))
                 throw new InvalidOperationException(
                     $"{site} would list {new ElementSite(LayoutElementKind.Heading, index)} with an empty title: " +
-                    "its BookmarkTitle, or its Text, is empty or only white space, so the line would print " +
-                    "nothing to click. Nothing has been laid out, so the document can be saved once the title is " +
+                    "its BookmarkTitle, or its Text, is empty or only white space, so the line would have no " +
+                    "title. Nothing has been laid out, so the document can be saved once the title is " +
                     "set or the heading's InContents is false.");
 
             // A heading with an anchor of its own is the target of its lines; one without is given a
@@ -135,12 +164,17 @@ internal static class GeneratedContents
                 generated[n] = true;
             }
 
+            // The number the heading draws goes in front of the title, inside the link. A control
+            // white space in it is read as a space, as the title's is, so a tab in a separator does
+            // not reach the line's tab stop.
+            var shown = prefixes?[index] is { } prefix ? LayoutText.ControlSpacesToSpaces(prefix) + title : title;
+
             var level = h.Level;
             var style = StyleOf(element, level);
             var indent = level * element.IndentPerLevel;
             var paragraph = new Paragraph(
             [
-                new TextRun(title, style.WithLinkAnchor(anchor)),
+                new TextRun(shown, style.WithLinkAnchor(anchor)),
                 new TextRun("\t", style),
                 TextRun.PageReference(anchor, style),
             ])

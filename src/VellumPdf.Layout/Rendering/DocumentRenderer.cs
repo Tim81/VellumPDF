@@ -545,7 +545,7 @@ public sealed partial class DocumentRenderer
         // The generated elements are built from the headings and refused here, before any renderer
         // has measured, for the reason the next comment gives. This comes before every walk below,
         // which reads the lines it builds and the destinations it names.
-        GeneratedContents.Prepare(_renderers, contentArea, _pdf.Conformance);
+        GeneratedContents.Prepare(_renderers, contentArea, _pdf.Conformance, HeadingNumbering);
 
         // The check above refuses before any renderer has measured, so the document is still
         // saveable once the caller has fixed what it names: a save that fails after the layout
