@@ -378,7 +378,9 @@ public sealed class TextStyle
     /// anchor whose element or line the layout does not draw is refused after the layout, and the
     /// document cannot be saved again; <see cref="Elements.TextRun.Anchor"/> lists the lines.
     /// <para><b>The save checks every style an element of the document holds</b>, wherever it sits
-    /// and whether or not the layout draws it; a style that is checked and not drawn writes no
+    /// (a band's logo image, including its caption, is not an element; see
+    /// <see cref="VellumPdf.Layout.Elements.BandZone.Image"/>) and whether or not the layout draws
+    /// it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such
     /// a renderer draws to a name no element or run holds, or to any anchor under PDF/UA-1, is refused
     /// where it registers the link, after the layout started, and the document cannot be saved

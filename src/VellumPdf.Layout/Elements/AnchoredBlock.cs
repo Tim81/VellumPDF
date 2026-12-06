@@ -205,7 +205,8 @@ public sealed class AnchoredBlock
     /// anchor, a page reference or a heading reference would name or point at a place no structure element holds. The
     /// test reads <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on
     /// a <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a
-    /// page reference or heading reference run. In a document that is not tagged the flag writes no marked content.
+    /// page reference or heading reference run, in a paragraph's runs and in the runs of an image's
+    /// <see cref="LayoutImage.Caption"/>. In a document that is not tagged the flag writes no marked content.
     /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use
     /// it for text a reader needs: real content has to be tagged and an artifact is not in the
     /// structure tree (ISO 14289-1, 7.1), and a processor may skip content it does not consider
@@ -287,14 +288,16 @@ public sealed class AnchoredBlock
     /// <b>A null image is refused here, and so is an image that sets a page break or a keep
     /// request.</b> What else the image holds is checked by the save, as it is at the top level. An
     /// image that sets <see cref="LayoutImage.FitToPage"/> is scaled down to fit the page's height
-    /// less what the elements above it in the block use, and is never enlarged, whatever the
-    /// block's offset.
+    /// less what the elements above it in the block take, less its <see cref="LayoutImage.Caption"/>,
+    /// as <see cref="LayoutImage.FitToPage"/> gives, and is never enlarged, whatever the block's
+    /// offset.
     /// <para><b>Do not pass a <see cref="LayoutImage.FitToPage"/> image taller than the room the
     /// block leaves it.</b> The block lays its elements out from top to bottom in the room under
     /// its top (a top position) or above its bottom edge (a bottom position), and an element that
     /// does not fit is refused after the layout has started. A page-fitted image is scaled to the
-    /// page's height less the elements above it in the block, so in a block that does not start at
-    /// the top of the page it can be taller than that room. At a middle position the block is
+    /// page's height less what the elements above it in the block take, as
+    /// <see cref="LayoutImage.FitToPage"/> gives, whatever the block's position, so in a block that
+    /// does not start at the top of the page it can be taller than the room under its top. At a middle position the block is
     /// centred on the frame's centre, so the room is twice the smaller distance from that centre to
     /// a page edge: on a 400 pt page with margins of 80 and 20, anchored to the content area, 340 pt.</para>
     /// </remarks>

@@ -156,6 +156,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     private LayoutBox _occupied;
 
+    // The caption of the list, in the piece that starts it and in no other. Set by LayOut, which
+    // lays the entries out below it, and carried to the piece that is drawn.
+    private CaptionBlock? _caption;
+
     // True on the twin Unclamped returns, and on every piece a split of it hands on: BuildItems
     // then leaves every gutter as it was before the clamp existed and Layout moves no entry, so the
     // twin lays the list out as it was laid out without either.
@@ -314,8 +318,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         if (_built is not { } built) return;
 
+        // The destination is the top of the unit, so a caption placed before the items is in view.
         if (_startItem == 0 && _partialContentOverrideAtStart is null && _list.Anchor is { } listAnchor)
-            sink.ReportAnchor(_list, listAnchor, _occupied);
+            sink.ReportAnchor(_list, listAnchor, WithCaption(_occupied));
+        _caption?.ReportPlacements(sink);
 
         for (var i = _startItem; i < _endItem; i++)
         {
@@ -400,6 +406,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> as that code describes, naming
     /// this cause. <b>Do not</b> rely on where a list lands in such a document: 3.0 lays a list
     /// out one way, whatever called it (#688).</para>
+    /// <para>With <see cref="ListElement.Caption"/> set, the renderer that starts the list lays the
+    /// caption out at the list's content width, reserves its height and gap above the first entry,
+    /// and draws it, on the twin and under a renderer of yours as well. The first entry moves to
+    /// the next page with the caption when the two do not fit together, and a call at the top of a
+    /// page that cannot hold them answers <see cref="LayoutResult.Outcome.Nothing"/>, which the
+    /// save refuses. Do not rely on which message the refusal gives; the remarks of
+    /// <see cref="Caption"/> say why. Every later piece is laid out without it.</para>
     /// <para>When the document calls this method, the exceptions it lists reach you from the
     /// save. A list added with <see cref="Document.Add(ListElement)"/> never starts at a negative
     /// item, so <see cref="ArgumentOutOfRangeException"/> reaches the save only from a renderer
@@ -542,9 +555,19 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private LayoutContext ChildContext(LayoutContext context, ParagraphRenderer child, LayoutBox area) =>
         _unclamped ? context.WithArea(area) : context.Address(this, child, area);
 
+    // The box a piece answers with: the entries' box, and the caption above it when the piece shows
+    // one.
+    private LayoutBox WithCaption(LayoutBox body) =>
+        _caption is { } caption ? new LayoutBox(body.X, caption.Y, body.Width, body.Bottom - caption.Y) : body;
+
+    private const string CaptionDoesNotFit =
+        "The list's caption and its first item do not fit the content height of an empty page " +
+        "together.";
+
     private LayoutResult LayOut(LayoutContext context)
     {
         var area = context.Area.Deflate(_list.Margins);
+        _caption = null;
         if (area.IsEmpty) return LayoutResult.Nothing();
 
         // How the document placed this instance is read on every call, for the pieces the call
@@ -585,12 +608,33 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         }
         _moveSites = 0;
         _runAnchors = null;
+
+        // The caption belongs to the piece that starts the list. Its room is the largest page the
+        // layout knows of, so a caption that fits a page and not what is left of this one moves on
+        // with the first entry, and one that fits no page is refused. The entries get the area
+        // below it and the gap.
+        var entriesArea = area;
+        if (_list.Caption is { } captionElement && _startItem == 0 && _partialContentOverrideAtStart is null)
+        {
+            var page = (context.FreshPageArea ?? context.Area).Deflate(_list.Margins).Height;
+            var block = CaptionBlock.Measure(
+                captionElement, area.X, area.Width, Math.Max(page, area.Height), context.BreakLongWordsAtPlaces);
+            if (block is null)
+                return context.AtPageTop
+                    ? LayoutResult.Nothing("The list's caption does not fit the content height of an empty page.")
+                    : LayoutResult.Nothing();
+
+            _caption = block.PlaceAt(area.Y);
+            area = new LayoutBox(area.X, area.Y + block.Reserve, area.Width, area.Height - block.Reserve);
+            if (!(area.Height > 0)) return NothingWithCaption(context);
+        }
+
         if (!_isPiece) _fromFirstEntry = _startItem == 0 && _partialContentOverrideAtStart is null;
         if (items.Count == 0)
         {
             _endItem = 0;
             _occupied = area.WithHeight(0);
-            return LayoutResult.Full(_occupied);
+            return LayoutResult.Full(WithCaption(_occupied));
         }
 
         // Before anything indexes by the start. A negative start would also throw from items[i], an
@@ -603,7 +647,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // An entry no page holds is placed where it falls, as it always was, and moving the
             // entries around it would change what is drawn of it. So the whole list keeps that
             // layout, and the twin reports the entry.
-            if (!built.PlaceabilityKnown) TryEntriesOnAnEmptyPage(context, area, built);
+            if (!built.PlaceabilityKnown) TryEntriesOnAnEmptyPage(context, entriesArea, built);
             if (built.WholeAsMain) return LayOutAsTwin(context, TwinPlacement.Document);
 
             // A list laid out with every level is refused for what it cannot draw below the second,
@@ -618,7 +662,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // The list lays out its new way, which can differ from its twin's, so the document
             // decides before it uses this result (#686). The bound covers both layouts.
             if (context.Session is { Mode: ContinuationMode.Undecided, Probing: false } session)
-                session.Report(this, UnitBound(area.Width, items));
+                session.Report(this, UnitBound(area.Width, items) + (_caption is null ? 0 : 2));
         }
 
         // Walk items and accumulate height, handling overflow.
@@ -688,12 +732,24 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 && !DrawingWouldThrow(ListLayoutRun.Current, entry.MarkerStyle, entry.Item))
                 moveSites++;
 
+            // A caption makes a first entry that does not fit what is left under it: its marker and
+            // its first line of text have different heights and the shorter one fits. On the new
+            // layout an entry moves, except at a page top, where it would be placed anyway and the
+            // other part dropped; as the twin, it never moves and is placed where it falls. A list
+            // with a caption is new API, so none of that drops what it holds: the list answers
+            // Nothing, which moves it to the next page or, at a page top, refuses it. The entry is
+            // read as this renderer places it, not re-derived. A list without a caption keeps its
+            // layout (#685).
+            if (i == _startItem && _caption is not null
+                && PartUnplaced(markerResult, contentResult, contentRenderer, area.Width))
+                return NothingWithCaption(context);
+
             if ((markerResult.Status == LayoutResult.Outcome.Nothing
                 && contentResult.Status == LayoutResult.Outcome.Nothing) || moves)
             {
                 // Nothing fits
                 if (i == _startItem)
-                    return LayoutResult.Nothing();
+                    return NothingWithCaption(context);
 
                 // Commit what fit so far
                 _endItem = i;
@@ -724,11 +780,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _endItem = i,
                     _moveSites = moveSites,
                     _occupied = _occupied,
+                    _caption = _caption,
                     _offered = offered,
                     _tops = tops,
                     _runAnchors = runAnchors,
                 };
-                return LayoutResult.Partial(_occupied, split, overflow);
+                return LayoutResult.Partial(WithCaption(_occupied), split, overflow);
             }
 
             // The entry is placed here. A content that answered Nothing placed no line, and an anchor
@@ -778,11 +835,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _endItem = i + 1,
                     _moveSites = moveSites,
                     _occupied = _occupied,
+                    _caption = _caption,
                     _offered = offered,
                     _tops = tops,
                     _runAnchors = runAnchors,
                 };
-                return LayoutResult.Partial(_occupied, split, overflowList);
+                return LayoutResult.Partial(WithCaption(_occupied), split, overflowList);
             }
 
             y += itemH;
@@ -795,8 +853,15 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         _offered = offered;
         _tops = tops;
         _runAnchors = runAnchors;
-        return LayoutResult.Full(_occupied);
+        return LayoutResult.Full(WithCaption(_occupied));
     }
+
+    // Nothing, for the first entry of a list that has a caption: the reason names the caption,
+    // which the document reads only when the retry at the top of a page answers Nothing as well.
+    private LayoutResult NothingWithCaption(LayoutContext context) =>
+        _caption is not null && context.AtPageTop
+            ? LayoutResult.Nothing(CaptionDoesNotFit)
+            : LayoutResult.Nothing();
 
     // An upper bound on the page continuations a placement of this list can take, in either
     // layout, from its start item: the number of units it holds, an entry or one wrapped line of
@@ -1023,6 +1088,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         PdfStructElem? listElem = null;
         if (ctx.Tagged)
             listElem = new PdfStructElem("L");
+
+        // The caption comes first, in the content stream and as the first child of L.
+        _caption?.Draw(ctx, listElem);
 
         var partDropped = 0;
 

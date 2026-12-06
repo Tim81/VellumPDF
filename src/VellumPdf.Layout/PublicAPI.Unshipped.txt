@@ -270,6 +270,30 @@ VellumPdf.Layout.Elements.PageLabelRange.NoFooter.get -> bool
 VellumPdf.Layout.Elements.PageLabelRange.NoFooter.init -> void
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.get -> bool
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.init -> void
+VellumPdf.Layout.Elements.Caption
+VellumPdf.Layout.Elements.Caption.Alignment.get -> VellumPdf.Layout.Core.HorizontalAlignment
+VellumPdf.Layout.Elements.Caption.Alignment.init -> void
+VellumPdf.Layout.Elements.Caption.Caption(string! text, VellumPdf.Layout.Core.TextStyle? style = null) -> void
+VellumPdf.Layout.Elements.Caption.Caption(System.Collections.Generic.IEnumerable<VellumPdf.Layout.Elements.TextRun!>! runs) -> void
+VellumPdf.Layout.Elements.Caption.Runs.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.TextRun!>!
+VellumPdf.Layout.Elements.Caption.Spacing.get -> double
+VellumPdf.Layout.Elements.Caption.Spacing.init -> void
+VellumPdf.Layout.Elements.Caption.Text.get -> string!
+VellumPdf.Layout.Elements.CaptionPlacement
+VellumPdf.Layout.Elements.CaptionPlacement.After = 1 -> VellumPdf.Layout.Elements.CaptionPlacement
+VellumPdf.Layout.Elements.CaptionPlacement.Before = 0 -> VellumPdf.Layout.Elements.CaptionPlacement
+VellumPdf.Layout.Elements.LayoutImage.Caption.get -> VellumPdf.Layout.Elements.Caption?
+VellumPdf.Layout.Elements.LayoutImage.Caption.init -> void
+VellumPdf.Layout.Elements.LayoutImage.CaptionPlacement.get -> VellumPdf.Layout.Elements.CaptionPlacement
+VellumPdf.Layout.Elements.LayoutImage.CaptionPlacement.init -> void
+VellumPdf.Layout.Elements.ListElement.Caption.get -> VellumPdf.Layout.Elements.Caption?
+VellumPdf.Layout.Elements.ListElement.Caption.init -> void
+VellumPdf.Layout.Elements.ListElement.CaptionPlacement.get -> VellumPdf.Layout.Elements.CaptionPlacement
+VellumPdf.Layout.Elements.ListElement.CaptionPlacement.init -> void
+VellumPdf.Layout.Elements.Table.TableElement.Caption.get -> VellumPdf.Layout.Elements.Caption?
+VellumPdf.Layout.Elements.Table.TableElement.Caption.init -> void
+VellumPdf.Layout.Elements.Table.TableElement.CaptionPlacement.get -> VellumPdf.Layout.Elements.CaptionPlacement
+VellumPdf.Layout.Elements.Table.TableElement.CaptionPlacement.init -> void
 VellumPdf.Layout.Document.HeadingNumbering.get -> VellumPdf.Layout.Elements.HeadingNumbering?
 VellumPdf.Layout.Document.HeadingNumbering.set -> void
 VellumPdf.Layout.Elements.Heading.Numbered.get -> bool

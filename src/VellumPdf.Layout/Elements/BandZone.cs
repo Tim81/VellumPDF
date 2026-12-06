@@ -58,9 +58,10 @@ public sealed class BandZone
     /// <see cref="LayoutImage.Margins"/>, <see cref="LayoutImage.Alignment"/>,
     /// <see cref="LayoutImage.FitToPage"/>, <see cref="LayoutImage.BreakBefore"/>,
     /// <see cref="LayoutImage.KeepWithNext"/>, <see cref="LayoutImage.Anchor"/>,
-    /// <see cref="LayoutImage.AltText"/> and <see cref="LayoutImage.SpaceAfter"/> are ignored and
-    /// nothing reports it, because a band sizes its image and draws it as decoration with no
-    /// alternative text. <b>Do not rely</b> on any of them to move or describe the image.
+    /// <see cref="LayoutImage.AltText"/>, <see cref="LayoutImage.SpaceAfter"/> and
+    /// <see cref="LayoutImage.Caption"/> are ignored and nothing reports it, because a band sizes
+    /// its image and draws it as decoration with no alternative text. A caption is not laid out,
+    /// drawn or checked. <b>Do not rely</b> on any of them to move or describe the image.
     /// </remarks>
     public LayoutImage? Image { get; }
 

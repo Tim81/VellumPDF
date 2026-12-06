@@ -14,6 +14,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
 
     private double _w, _h;
     private LayoutBox _occupied;
+    private CaptionBlock? _caption;
 
     /// <summary>Creates a renderer for the given layout image.</summary>
     /// <remarks>
@@ -49,6 +50,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     {
         if (_img.Anchor is { } anchor)
             sink.ReportAnchor(_img, anchor, _occupied.Deflate(_img.Margins));
+        _caption?.ReportPlacements(sink);
     }
 
     internal LayoutImage Element => _img;
@@ -64,8 +66,16 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// <see cref="InvalidOperationException"/> saying the element is too tall to fit. This method
     /// raises the image's size refusals itself. When the document calls this method, they reach you
     /// from the save.
-    /// <para>With <see cref="LayoutImage.FitToPage"/> set, an image taller than the content height
-    /// of a fresh page, less the image's margins, is scaled down to that height, and the document
+    /// <para>With <see cref="LayoutImage.Caption"/> set, the caption is laid out as that member
+    /// gives and reserves its height and gap below the image: an image and its caption that do not
+    /// fit the area answer <see cref="LayoutResult.Outcome.Nothing"/> together. In the document's
+    /// flow the save then moves them to the next page or, at a page top, refuses them; in an
+    /// <see cref="AnchoredBlock"/> the block refuses them, as
+    /// <see cref="AnchoredBlock.Add(LayoutImage)"/> says. The caption is drawn by this renderer,
+    /// after the image.</para>
+    /// <para>With <see cref="LayoutImage.FitToPage"/> set, in the document's flow an image taller
+    /// than the content height of a fresh page, less the image's margins and the caption's height
+    /// and gap, is scaled down to that height, and the document
     /// supplies that page. A context you build with the public constructor carries none, so there
     /// the image is fitted to <paramref name="ctx"/>'s own <see cref="LayoutContext.Area"/>, less
     /// the image's margins.
@@ -74,7 +84,8 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
     /// gets the image fitted to the page. An image that fits the page and not that area then
     /// answers <see cref="LayoutResult.Outcome.Nothing"/> on the retry as well, and the save
     /// throws the too-tall exception without a closing reason, because that method does not
-    /// carry the page-top flag the reason is built for.</para>
+    /// carry the page-top flag the reason is built for. For an image in an
+    /// <see cref="AnchoredBlock"/> see <see cref="LayoutImage.FitToPage"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// <see cref="LayoutImage.Width"/> or <see cref="LayoutImage.Height"/>, or the height derived
@@ -133,6 +144,29 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         // stream non-invertible (#478).
         LayoutValidation.ValidateImageExtent(_w, _h);
 
+        // The caption's lines are measured at the width of the area the image is offered, which
+        // neither the size of the image nor a fit changes, so the fit below has no circle to run
+        // in. In the flow the room it is measured in is the largest page the layout knows of: a
+        // caption that fits that and not this area moves on with the image, and one that fits
+        // neither is refused. A block gives no such page, and refuses what does not fit its area.
+        _caption = null;
+        var reserve = 0.0;
+        CaptionBlock? caption = null;
+        if (_img.Caption is { } captionElement)
+        {
+            var page = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height;
+            caption = CaptionBlock.Measure(
+                captionElement, area.X, area.Width, Math.Max(page, area.Height), ctx.BreakLongWordsAtPlaces);
+            if (caption is null)
+            {
+                return ctx.AtPageTop
+                    ? LayoutResult.Nothing("The image's caption does not fit the content height of an empty page.")
+                    : LayoutResult.Nothing();
+            }
+
+            reserve = caption.Reserve;
+        }
+
         if (_img.FitToPage)
         {
             // Fitted to the box every fresh page offers and not to the area left on this one, so
@@ -141,9 +175,9 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             // image fits the retry's area. A context from WithArea keeps this box but not
             // AtPageTop, so a wrapper that narrows the area gets the page's fit and a refusal.
             // Only the height is read: under mirrored margins the box's X differs from page to
-            // page. A caller-built context carries no such box, and the area offered is the only
-            // one known.
-            var fit = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height;
+            // page. A caller-built context carries no such box, and neither does the one an
+            // anchored block builds; the area offered is the only one known.
+            var fit = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height - reserve;
 
             // A box with no positive height cannot hold a scaled image, so the image is left as
             // sized and refused as too tall. NaN fails the comparison and is left the same way.
@@ -157,28 +191,55 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             }
         }
 
-        if (_h > area.Height)
+        // The height the image may take is worked out once, by the subtraction the fit above used,
+        // and the image is tested against that figure. Testing `_h + reserve` against the area
+        // instead would add back what the fit took away, and the sum can round above the page for a
+        // fit that is exactly the room (a gap of 8.19 on A4 with 72 pt margins is one such case).
+        var room = area.Height - reserve;
+        if (_h > room)
         {
             // The reason is read only when the retry on a fresh page also answers Nothing, which
             // is a call at a page top, so any other call skips building the string.
-            return ctx.AtPageTop
-                ? LayoutResult.Nothing(TooTallReason(area.Height))
-                : LayoutResult.Nothing();
+            if (!ctx.AtPageTop) return LayoutResult.Nothing();
+            return LayoutResult.Nothing(
+                reserve > 0 && !(room > 0)
+                    ? NoRoomReason(area.Height, reserve)
+                    : TooTallReason(room, reserve) + CaptionShare(reserve));
         }
 
+        // The image is drawn in the box it reserves, and the caption below it, inside the box the
+        // layout answers with.
         _occupied = ctx.Area.WithHeight(_h + _img.Margins.Vertical);
-        return LayoutResult.Full(_occupied);
+        _caption = caption?.PlaceAt(area.Y + _h + _img.Caption!.Spacing);
+        return LayoutResult.Full(ctx.Area.WithHeight(_h + _img.Margins.Vertical + reserve));
+    }
+
+    // What the caption took, said after the image's own sentence, which names the height that is
+    // left. The number prints as the ones before it do.
+    private static string CaptionShare(double reserve) =>
+        reserve > 0 ? $" The caption and its gap take {Pt(reserve)}." : string.Empty;
+
+    // The caption and its gap take the whole content height, so no image of any size fits and
+    // FitToPage cannot help: the sentence says that, and does not advise it.
+    private string NoRoomReason(double contentHeight, double reserve)
+    {
+        var label = _img.Margins.Top == 0 && _img.Margins.Bottom == 0
+            ? "content height"
+            : "content height inside its margins";
+        return $"The image's caption and its gap take {Pt(reserve)}, which leaves no height for the " +
+            $"image in the {Pt(contentHeight)} {label}. Shorten the caption or its Spacing.";
     }
 
     // Names the axis that overflowed and both numbers, because the document's own sentence cannot:
     // it does not know the image. The height is the area's less the image's margins, which the
     // band sentence before it does not take off, so the wording says so when there are margins.
-    private string TooTallReason(double contentHeight)
+    private string TooTallReason(double contentHeight, double reserve = 0)
     {
         var (height, content) = Points(_h, contentHeight);
         var label = _img.Margins.Top == 0 && _img.Margins.Bottom == 0
             ? "content height"
             : "content height inside its margins";
+        if (reserve > 0) label += " less the caption and its gap";
         if (_img.Height is not null)
             return $"LayoutImage.Height {height} exceeds the {content} {label}.";
 
@@ -284,6 +345,18 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             {
                 ctx.RegisterStructElem(elem);
             }
+        }
+
+        // The caption follows the Figure as its sibling: 32000-1 gives a figure no containment
+        // rule for one, and the Tagged PDF best-practice guide asks for the sibling that follows.
+        if (_caption is { } caption)
+        {
+            // Inside a block's Div the caption is the Figure's next sibling in that Div; at the top
+            // level it is registered at the document, right after the Figure.
+            if (ParentStructElem is not null)
+                caption.Draw(ctx, ParentStructElem);
+            else if (caption.Draw(ctx, null) is { } captionElem)
+                ctx.RegisterStructElemTree(captionElem);
         }
     }
 }
