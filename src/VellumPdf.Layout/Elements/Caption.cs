@@ -231,8 +231,8 @@ public sealed class Caption
 
     private IReadOnlyList<TextRun>? _numberPrefix;
 
-    // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page
-    // reference, whose label is known only to the layout. A character that is not white space and
+    // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page or
+    // heading reference, whose label the save fills in. A character that is not white space and
     // shows nothing, U+200B for one, is not blank here.
     internal bool IsBlank()
     {

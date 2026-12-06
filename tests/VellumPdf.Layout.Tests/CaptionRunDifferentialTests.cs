@@ -158,18 +158,21 @@ public sealed class CaptionRunDifferentialTests
 
         // Fallback chains and characters, which the document checks against its claim. The chain's
         // fonts come from the document that saves, except the one entry that comes from another.
-        void F(string name, PdfConformance claim, Func<Document, TextStyle> style, string text = "CAPT", string? before = null, bool reference = false) =>
+        void F(string name, PdfConformance claim, Func<Document, TextStyle> style, string text = "CAPT", string? before = null, bool reference = false, bool heading = false) =>
             list.Add(new Input(
                 "F: " + name,
                 (d, _) =>
                 {
                     var st = style(d);
+                    if (heading)
+                        return (new Caption([new TextRun("See ", st), TextRun.HeadingReference("h2", st, true)]), new Paragraph([new TextRun("See ", st), TextRun.HeadingReference("h2", st, true)]));
                     return reference
                         ? (new Caption([new TextRun("See ", st), TextRun.PageReference("here", st)]), new Paragraph([new TextRun("See ", st), TextRun.PageReference("here", st)]))
                         : (new Caption(text, st), new Paragraph(text, st));
                 },
                 claim,
-                before));
+                before,
+                Headings: heading ? "before-symbol" : null));
         TextStyle Chain(Document d, Standard14 font = Standard14.Courier, bool embeddedPrimary = false) => new()
         {
             Font = font,
@@ -186,6 +189,7 @@ public sealed class CaptionRunDifferentialTests
         F("private use character under PDF/A-2a", PdfConformance.PdfA2a, d => Chain(d, embeddedPrimary: true), "\uE000");
         F("U+FEFF under PDF/A-2u", PdfConformance.PdfA2u, d => Chain(d, embeddedPrimary: true), "\uFEFF");
         F("page reference with a chain under PDF/A-2b", PdfConformance.PdfA2b, d => Chain(d, Standard14.Helvetica), before: "here", reference: true);
+        F("heading reference with the title and a chain under PDF/A-2b", PdfConformance.PdfA2b, d => Chain(d, embeddedPrimary: true), heading: true);
         F("Helvetica primary with a chain under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, Standard14.Helvetica));
         F("own chain under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, embeddedPrimary: true));
         F("character no font covers under PDF/UA-1", PdfConformance.PdfUA1, d => Chain(d, embeddedPrimary: true), "⚹");
@@ -334,7 +338,7 @@ public sealed class CaptionRunDifferentialTests
                     if (input.Headings is { } headings && headings != "after" == before)
                     {
                         d.Add(new Heading("Intro", body) { Level = 0, Anchor = "h1" });
-                        d.Add(new Heading("Sub", body) { Level = 1, Anchor = "h2", Numbered = headings != "unnumbered" });
+                        d.Add(new Heading(headings == "before-symbol" ? "Sub ⚹" : "Sub", body) { Level = 1, Anchor = "h2", Numbered = headings != "unnumbered" });
                     }
                 }
 
