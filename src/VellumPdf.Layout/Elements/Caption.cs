@@ -104,9 +104,7 @@ public sealed class Caption
     /// Raised from the save of a document that holds the caption, not from this constructor. The
     /// caption's runs are refused for what a paragraph's runs are refused for (see
     /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and the save throws before or after the
-    /// layout has started as it does for a paragraph. Where the document lays out the element that
-    /// holds the caption, an <see cref="InvalidOperationException"/> for a run of the caption names
-    /// the caption. Under a renderer of yours, see
+    /// layout has started as it does for a paragraph. Under a renderer of yours, see
     /// <see cref="Table.TableElement"/> (#679): do not rely on the stage or the message.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
@@ -137,9 +135,7 @@ public sealed class Caption
     /// Raised from the save of a document that holds the caption, not from this constructor. The
     /// caption's runs are refused for what a paragraph's runs are refused for (see
     /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and the save throws before or after the
-    /// layout has started as it does for a paragraph. Where the document lays out the element that
-    /// holds the caption, an <see cref="InvalidOperationException"/> for a run of the caption names
-    /// the caption. Under a renderer of yours, see
+    /// layout has started as it does for a paragraph. Under a renderer of yours, see
     /// <see cref="Table.TableElement"/> (#679): do not rely on the stage or the message.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
