@@ -339,17 +339,19 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// A running band's text holds a brace token that the band does not replace, such as
-    /// <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>, so every page draws it as written. The
-    /// grammar of a token and the placeholders a band replaces are on
-    /// <see cref="Elements.RunningBand.Template"/>. There is one item per band and token, however
-    /// many pages draw it, and <see cref="LayoutDiagnostic.Count"/> is how many times the token
-    /// appears in the band's text. The message names the band and the token.
+    /// <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>. It is reported whether or not a page draws
+    /// the band. The grammar of a token and the placeholders a band replaces are on
+    /// <see cref="Elements.RunningBand.Template"/>. There is one item per band, kind (header or
+    /// footer) and token, however many pages draw it, and <see cref="LayoutDiagnostic.Count"/> is
+    /// how many times the token appears in the band's text. The message names the band and the
+    /// token, cut after 64 characters.
     /// </summary>
     /// <remarks>
     /// The text is known before the layout, so the item is bound to no page and is raised before any
     /// page is laid out. <b>Strict mode refuses it, and the save then lays out nothing</b>, so the
-    /// document can be saved once the text is fixed. Without strict mode the band is drawn as
-    /// written, as it always was.
+    /// document can be saved once the text is fixed. A band that cannot be changed after it is built,
+    /// such as one on a <see cref="Elements.PageBreak"/> range, saves with strict mode off. Without
+    /// strict mode the band is drawn as written, as it always was.
     /// </remarks>
     UnknownBandToken = 402,
 

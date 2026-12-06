@@ -15,8 +15,8 @@ public sealed partial class DocumentRenderer
 
     /// <summary>
     /// Set by a document in strict mode: the save stops before any layout once a band's template
-    /// holds a token no placeholder replaces, so the refusal costs no layout and the document can be
-    /// saved once the template is fixed.
+    /// holds a token no placeholder replaces, so the refusal costs no layout and the document stays
+    /// saveable.
     /// </summary>
     internal bool StopOnUnknownBandToken { get; init; }
 
@@ -99,7 +99,7 @@ public sealed partial class DocumentRenderer
                 ordinal++,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The text of {where} holds {quoted}, which the band does not replace, so every page draws it as written.{hint}"),
+                    $"The text of {where} holds {quoted}, which the band does not replace.{hint}"),
                 count);
         }
 

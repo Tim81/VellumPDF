@@ -27,7 +27,7 @@ public sealed class RangeBandByteIdentityTests
     // item. Run through origin/main 0d9daf4b and through this branch, the outcome lines differ only by
     // those items, except for 19 documents with the strict switch on, which are refused in both and
     // are now refused for the token, before the layout, instead of for a cut band after it.
-    private const string CorpusDigest = "7D70B47CF9BB118162584E134DB6F60DF091E57C33925EF00E1370E23CF088F9";
+    private const string CorpusDigest = "5EA9D6F740731206431834A7269591027A06A6E48FDE875770F40B9F2C9F632D";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()

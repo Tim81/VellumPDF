@@ -606,9 +606,9 @@ public sealed partial class DocumentRenderer
         _navigation.ReadDrawnLevels();
         _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
 
-        // What the templates alone decide is reported before any layout, after every refusal that
-        // was already made here so that a document with two defects keeps the refusal it had. In
-        // strict mode the save stops, so the refusal costs no layout and the document stays saveable.
+        // What the templates alone decide is reported before any layout, after the pre-layout
+        // refusals made above. In strict mode the save stops, so the refusal costs no layout and the
+        // document stays saveable.
         if (ReportUnknownBandTokens() && StopOnUnknownBandToken) return;
 
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.

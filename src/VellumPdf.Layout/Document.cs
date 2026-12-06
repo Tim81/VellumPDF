@@ -100,8 +100,7 @@ public sealed class Document : IDisposable
     /// <remarks>
     /// Empty until a save (or signing prep) has run, and replaced by each one that succeeds. A save
     /// that threw leaves it as it was, with one exception: a refusal by
-    /// <see cref="StrictDiagnostics"/> fills it with the items the refused layout reported, because
-    /// that layout is the document's only one.
+    /// <see cref="StrictDiagnostics"/> fills it with the items reported up to the refusal.
     /// <para>The order is drawing order, except that
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
     /// are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
@@ -153,7 +152,8 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> after them when it dropped any, so the
     /// list can hold 1,001. That item's <see cref="LayoutDiagnostic.Count"/> is the number of
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
-    /// text beyond the one code point it names.</para>
+    /// text beyond the one code point it names, and the token of a
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -186,14 +186,18 @@ public sealed class Document : IDisposable
     /// <see cref="SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/>,
     /// <see cref="SaveAsync(string, System.Threading.CancellationToken)"/>) and signing preparation
     /// through <c>VellumPdf.Signing</c> throw <see cref="InvalidOperationException"/> from the
-    /// call, after the layout and before anything is written. The message names the first error
+    /// call, normally after the layout and before anything is written. The message names the first error
     /// item and how many further stored error items there were; errors dropped past the channel's
     /// limit are not in that number. A stream is left as it was. An existing file at the path keeps
-    /// its bytes, and a file the save created is removed. The document cannot be saved again, as
-    /// after any failure once the layout has started.
+    /// its bytes, and a file the save created is removed. <b>A refusal raised during or after the
+    /// layout leaves the document unsaveable</b>, as any failure once the layout has started does.
+    /// One raised before it, as <see cref="LayoutDiagnosticCode.UnknownBandToken"/> is, leaves it
+    /// saveable once the cause is fixed. Which refusal a document with several defects gets is not
+    /// part of the contract; do not rely on it.
     /// <para>A save precondition (a null or unwritable destination, a disposed document, an option
     /// conflict) and a refusal raised while the document is laid out, including a non-finite value
-    /// the canvas refuses, are reported first, exactly as with the switch off. A refusal that only
+    /// the canvas refuses, are reported first, exactly as with the switch off, except that an
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal comes before the layout. A refusal that only
     /// writing the PDF would raise, such as a signature page past the last page or a null inside a
     /// <see cref="PdfDictionary"/>, is not reached: the strict refusal comes first. So is a
     /// cancellation seen after the layout started: a token cancelled while an element is drawn
@@ -2108,7 +2112,8 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an item
     /// whose <see cref="LayoutDiagnostic.Severity"/> is
     /// <see cref="LayoutDiagnosticSeverity.Error"/>, or dropped an error report past the channel's
-    /// limit; nothing is written and the document cannot be saved again. A style's
+    /// limit; nothing is written. The document cannot be saved again, except after an
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal, which comes before the layout. A style's
     /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend, for a
     /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
     /// claim, for a character the chain cannot draw correctly: before any layout for

@@ -159,10 +159,12 @@ public sealed class RunningBand
     /// mode.</b> A token is <c>{</c>, optional spaces, one or more ASCII letters, digits or
     /// underscores, optional spaces and <c>}</c>. A token whose text is not exactly a placeholder the
     /// band replaces, such as <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>, is drawn as written
-    /// and listed once per band in <see cref="Document.Diagnostics"/> as
-    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/>. With <see cref="Document.StrictDiagnostics"/>
-    /// set, the save throws <see cref="InvalidOperationException"/> naming the band and the token,
-    /// before any layout. <c>{</c>, <c>}</c>, <c>{}</c> and <c>{a b}</c> are not tokens and are never
+    /// and listed once per band, kind (header or footer) and token in
+    /// <see cref="Document.Diagnostics"/> as <see cref="LayoutDiagnosticCode.UnknownBandToken"/>,
+    /// whether or not a page draws the band. With <see cref="Document.StrictDiagnostics"/> set, the
+    /// save throws <see cref="InvalidOperationException"/> naming the band and the token, before any
+    /// layout; a band that cannot be changed after it is built, such as one on a
+    /// <see cref="PageBreak"/> range, saves with strict mode off. <c>{</c>, <c>}</c>, <c>{}</c> and <c>{a b}</c> are not tokens and are never
     /// reported. <b>Do not pass</b> a token you want drawn as written; a later major will refuse it.
     /// <see cref="Resolve"/> reports nothing.
     /// <para>A band is one line: a tab, a line feed, a carriage return, a form feed or any other

@@ -151,6 +151,29 @@ public sealed class UnknownBandTokenTests
     }
 
     [Fact]
+    public void InAZonedBand_eachOptionalPlaceholderIsKnownOnlyUnderItsOwnFlag()
+    {
+        static List<LayoutDiagnostic> Of(bool chapter, bool rangePages)
+        {
+            using var doc = Pages(
+                1,
+                new RunningBand(Zone("{chapter}"), Zone("{rangepages}"), Zone(""))
+                {
+                    ChapterToken = chapter,
+                    RangePagesToken = rangePages,
+                });
+            return Reports(doc);
+        }
+
+        Assert.Equal(2, Of(false, false).Count);
+        var chapterOnly = Assert.Single(Of(true, false));
+        Assert.Contains("{rangepages}", chapterOnly.Message, StringComparison.Ordinal);
+        var rangeOnly = Assert.Single(Of(false, true));
+        Assert.Contains("{chapter}", rangeOnly.Message, StringComparison.Ordinal);
+        Assert.Empty(Of(true, true));
+    }
+
+    [Fact]
     public void ALongToken_isQuotedInPart_andStillOneReport()
     {
         var item = Assert.Single(ReportsOf("{" + new string('a', 5000) + "}"));
