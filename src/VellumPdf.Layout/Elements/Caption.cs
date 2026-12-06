@@ -51,18 +51,17 @@ public enum CaptionPlacement
 /// row, with the RowSpan group it starts. A caption after holds the last, with the group it ends.
 /// The repeated header rows count with either placement, because they are laid out above the held
 /// rows on every page. The effect of the caption is a difference from the same table without one:
-/// the page that carries the caption has R less room, where R is the caption's lines plus its gap.
-/// With a caption before that is the table's first page. With a caption after it is each page
-/// that carries part of the last row, because the last row stops above the caption on every page it
-/// is cut over. The held rows have to fit in
-/// the room that is left. Otherwise the table moves to the next page, or, at a page top, the save
+/// the caption's reserve takes R from a page, where R is the caption's lines plus its gap. With a
+/// caption before it takes R from the table's first page. With a caption after it takes R from each
+/// page that carries part of the last row, because the last row stops above the caption on every
+/// page it is cut over, and the caption itself is drawn on the last of them. The held rows have to
+/// fit in the room that is left. Otherwise the table moves to the next page, or, at a page top, the save
 /// is refused. Whole or cut is decided as without a caption, against an empty page. A held group
 /// that fits an empty page under the header rows is not cut to make room, so the save is refused
 /// when it does not fit beside the caption. A held row that is cut is cut in the room left beside
 /// the caption, as the same row would be cut without a caption on a page that much shorter, as long
 /// as that page holds a line of each of its cells, with that cell's padding, under the header
-/// rows. The height of a RowSpan
-/// group is the height it is laid out at, and a group that does not fit an empty page has its
+/// rows. The height of a RowSpan group is the height it is laid out at, and a group that does not fit an empty page has its
 /// cells read unbroken, as it does without a caption (#679, see <see cref="Table.TableElement"/>).
 /// The caption's reserve takes room from the page it is on, so a row that is not held can move to a
 /// later page. Below other content the table moves to the next page and these conditions are tested
@@ -88,23 +87,27 @@ public sealed class Caption
     /// <summary>Creates a caption from one run of text.</summary>
     /// <remarks>
     /// A null <paramref name="text"/> is refused here. A text that is empty or white space only is
-    /// accepted here and refused by the element it is set on; see the type remarks. A null
-    /// <paramref name="style"/> is <see cref="TextStyle.Default"/>. The style's size, font and
-    /// colour are refused from the save, as a paragraph's are.
+    /// accepted here and refused by the element the caption is set on, from the <c>Caption</c>
+    /// setter of that element; see the type remarks. A null <paramref name="style"/> is
+    /// <see cref="TextStyle.Default"/>. The caption's runs are refused for what a paragraph's runs
+    /// are refused for; see <see cref="TextRun"/> and <see cref="TextStyle"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Not raised here. Raised by the <c>Caption</c> setter of the table, list or image, as that
+    /// setter documents, for a text that is empty or white space only. Raised from the save, after
+    /// the layout has started, for a style whose font another document made.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save of a document that holds the caption, not from this constructor. Where
-    /// the document lays out the element that holds the caption, the save refuses, before any layout
-    /// and naming the caption, a style that sets <see cref="TextStyle.LinkAnchor"/> under a PDF/UA-1
-    /// claim (a <see cref="TextStyle.LinkUri"/> is not refused there), a style that sets both links,
-    /// and a link to a name no element holds. It refuses after the layout has started a style whose
-    /// font size or colour is <c>NaN</c>, naming the caption, and a font that another document made,
-    /// with <see cref="ArgumentException"/> naming the font handle and not the caption. Where a
-    /// renderer of yours lays out the element (see <see cref="Table.TableElement"/>, #679), some of
-    /// these are refused after the layout and some are not checked. Do not rely on either there.
+    /// Raised from the save of a document that holds the caption, not from this constructor. The
+    /// caption's runs are refused for what a paragraph's runs are refused for (see
+    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and the save throws before or after the
+    /// layout has started as it does for a paragraph. Where the document lays out the element that
+    /// holds the caption, an <see cref="InvalidOperationException"/> for a run of the caption names
+    /// the caption. Under a renderer of yours, see
+    /// <see cref="Table.TableElement"/> (#679): do not rely on the stage or the message.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
@@ -116,17 +119,28 @@ public sealed class Caption
     /// <remarks>
     /// A run may link, carry an anchor or be a page reference, and is read before the layout as a
     /// paragraph's run is. A null sequence, or a null run in it, is refused here. An empty sequence
-    /// is accepted here and refused by the element the caption is set on.
+    /// is accepted here and refused by the element the caption is set on, from the <c>Caption</c>
+    /// setter of that element. The caption's runs are refused for what a paragraph's runs are
+    /// refused for; see <see cref="TextRun"/> and <see cref="TextStyle"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>.
+    /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>. Raised
+    /// from the save, after the layout has started, for a run whose style is <see langword="null"/>
+    /// and that holds text.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Not raised here. Raised by the <c>Caption</c> setter of the table, list or image, as that
+    /// setter documents, for an empty sequence or runs that hold only white space. Raised from the
+    /// save, after the layout has started, for a style whose font another document made.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save of a document that holds the caption, not from this constructor, for
-    /// the reasons the other constructor lists where a run's style holds them, and for a run anchor
-    /// that another element already holds. Where the document lays out the element that holds the
-    /// caption, the save refuses that anchor before any layout and names the caption. Under a
-    /// renderer of yours the other constructor's remarks apply, and do not rely on either there.
+    /// Raised from the save of a document that holds the caption, not from this constructor. The
+    /// caption's runs are refused for what a paragraph's runs are refused for (see
+    /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and the save throws before or after the
+    /// layout has started as it does for a paragraph. Where the document lays out the element that
+    /// holds the caption, an <see cref="InvalidOperationException"/> for a run of the caption names
+    /// the caption. Under a renderer of yours, see
+    /// <see cref="Table.TableElement"/> (#679): do not rely on the stage or the message.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {

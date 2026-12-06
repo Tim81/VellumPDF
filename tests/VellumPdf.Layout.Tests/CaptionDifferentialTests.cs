@@ -29,7 +29,8 @@ namespace VellumPdf.Layout.Tests;
 /// on each page, with a caption before: they equal those of the table after the spacer. The rows
 /// and lines on each page, with a caption after: for the header with the last row group alone,
 /// they equal those of the same rows without a caption on a page R shorter, and every page before
-/// the first page that carries part of the last row equals the page of the table without a caption.
+/// the first page that carries part of the last row equals the page of the table without a caption,
+/// in the cells where both tables save and neither is read unbroken.
 /// One class of cell is excluded from the comparison with a page R shorter, because that page
 /// changes the comparison and not the table; see <see cref="ReferenceReadsUnbroken"/>.</para>
 /// <para>The rule is checked over these 800 generated seeds and claimed for no others. A table
@@ -265,6 +266,8 @@ public sealed class CaptionDifferentialTests
         var checkedOutcomes = 0;
         var checkedPages = 0;
         var checkedEarlier = 0;
+        var checkedEarlierCells = 0;
+        var afterCells = 0;
         var checkedBefore = 0;
         var checkedAfter = 0;
         for (var n = 0; n < PerBlock; n++)
@@ -325,9 +328,12 @@ public sealed class CaptionDifferentialTests
                             failures.Add($"{id}: pages [{Pages(captioned)}] against spacer [{(spacer is null ? "refused" : Pages(spacer))}]: {Describe(spec)}");
                     }
 
-                    if (placement == CaptionPlacement.After && !above && captioned is not null && plain is not null
+                    if (placement == CaptionPlacement.After)
+                        afterCells++;
+                    if (placement == CaptionPlacement.After && captioned is not null && plain is not null
                         && Decision(plain) != "unbroken" && Decision(captioned) != "unbroken")
                     {
+                        checkedEarlierCells++;
                         // Every page before the first page that carries part of the last row, in
                         // either table, holds the rows and lines it holds without the caption.
                         var firstHeld = spec.Rows.Length - (held.Rows.Length - spec.Rows.TakeWhile(x => x.Header).Count());
@@ -365,7 +371,7 @@ public sealed class CaptionDifferentialTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(10)));
         Assert.True(checkedOutcomes == PerBlock * 8 && checkedPages > 0);
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"caption differential block {block}: outcomes {checkedOutcomes}, before pages {checkedBefore}, after held pages {checkedAfter}, earlier pages {checkedEarlier}");
+            $"caption differential block {block}: outcomes {checkedOutcomes}, before pages {checkedBefore}, after held pages {checkedAfter}, earlier pages {checkedEarlier} in {checkedEarlierCells} of {afterCells} After cells");
     }
 
     // The probe for the class above, on one table: the comparison table on a page R shorter than

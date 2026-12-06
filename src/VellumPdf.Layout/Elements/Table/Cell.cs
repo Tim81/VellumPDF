@@ -263,7 +263,7 @@ public sealed class Cell
     /// so large that the cell cannot hold one line and its padding on a page (above, with all four
     /// edges at 400) throws the too-tall exception, whose message without a
     /// <see cref="TableElement.Caption"/> ends with a sentence. With a caption, a sentence about the
-    /// caption comes last, so do not rely on which message the refusal gives; the remarks of
+    /// caption can come last, so do not rely on which message the refusal gives; the remarks of
     /// <see cref="Elements.Caption"/> say why. The sentence that names the row and the cell does so
     /// for any row that is not in the repeated header and is
     /// not held in a <see cref="RowSpan"/> group, which includes every row of a table made only of

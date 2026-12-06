@@ -44,7 +44,7 @@ namespace VellumPdf.Layout.Elements.Table;
 /// <para><b>These are refused, and never cut.</b> <see cref="Document.Save(System.IO.Stream)"/>
 /// throws <see cref="InvalidOperationException"/> whose message starts with the standard
 /// too-tall text and, without a <see cref="Caption"/>, ends with a sentence naming the rows. With a
-/// caption a sentence about the caption comes last, so do not rely on which message the refusal
+/// caption a sentence about the caption can come last, so do not rely on which message the refusal
 /// gives; the remarks of <see cref="Elements.Caption"/> say why. The refusals are for: header rows that together do not
 /// fit a page, because they repeat on every page; a row that declares a
 /// <see cref="Cell.RowSpan"/> above one, or lies under such a span, and does not fit a page,

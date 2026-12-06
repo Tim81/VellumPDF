@@ -66,12 +66,12 @@ public sealed class LayoutImage
     /// then names the height rather than the width. Positive infinity is not refused as a
     /// non-finite width: it is clamped to the content box's width. The height derived from that
     /// clamped width can still exceed the box's height, and that overflow throws this same type
-    /// through the generic too-tall exception. For an image the document lays out, the message
-    /// without a <see cref="Caption"/> then names the derived height and the content height. With a
-    /// caption, do not rely on which message the refusal gives; the remarks of
-    /// <see cref="Caption"/> say why. Whether it does is decided by
-    /// proportion rather than by absolute size, so a source proportionally taller than the box is
-    /// refused however narrow it is, unless <see cref="FitToPage"/> scales it down.
+    /// through the generic too-tall exception. Whether the derived height does exceed the box's is
+    /// decided by proportion rather than by absolute size, so a source proportionally taller than
+    /// the box is refused however narrow it is, unless <see cref="FitToPage"/> scales it down. For
+    /// an image the document lays out, the message without a <see cref="Caption"/> then names the
+    /// derived height and the content height. With a caption, do not rely on which message the
+    /// refusal gives; the remarks of <see cref="Caption"/> say why.
     /// </exception>
     public double? Width { get; init; }  // null = fit to available width
 
