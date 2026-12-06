@@ -17,7 +17,11 @@ namespace VellumPdf.Layout.Tests;
 /// <see cref="Document.StrictDiagnostics"/> is on, and the element that holds the reference. The
 /// expected outcome of a cell comes from the table's wording, written out in
 /// <see cref="ForReference"/> and <see cref="ForHeading"/>, never read from the code under test.
-/// When a row of the table changes, change the matching rule here.
+/// When a row of the table changes, change the matching rule here. The table covers a reference in
+/// content the document lays out and draws with its own renderers. The hosts outside that (a
+/// renderer of yours, a renderer that skips a part, a list level the document does not draw) are
+/// not part of its contract; <see cref="PinnedToday_outsideTheTable_notAContract"/> pins what they
+/// do now.
 /// </summary>
 public sealed class HeadingNumberingRefusalTableTests
 {
@@ -55,7 +59,7 @@ public sealed class HeadingNumberingRefusalTableTests
     // Free: the cell is not asserted (see the "bareskip" hosts).
     private enum Kind { Saved, Before, After, Free }
 
-    // A renderer of the caller's, of a type the walk has no case for.
+    // A renderer of yours, of a type the walk has no case for. Outside the table's contract: pinned, not promised.
     private sealed class Wrap(IRenderer inner) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
@@ -265,7 +269,8 @@ public sealed class HeadingNumberingRefusalTableTests
 
     // A renderer that skips the part holding the reference (startLine, startRow or startItem of 1):
     // the save reads the reference but never draws it, so only the rows refused before the layout are
-    // asserted, as the table says; every other cell is left free.
+    // asserted, as today's behaviour pinned in PinnedToday_outsideTheTable_notAContract; every other
+    // cell is left free.
     private static Expect ForReference(string id, Props p, Setting s)
     {
         if (!s.Host.StartsWith("bareskip", StringComparison.Ordinal)) return ForReferenceRead(id, p, s);
@@ -283,7 +288,7 @@ public sealed class HeadingNumberingRefusalTableTests
         if (s.Host == "blockart")
             return new(Kind.Before, typeof(InvalidOperationException), "is an artifact and holds a page reference");
 
-        // A renderer of the caller's is not read before the layout; the layout refuses it.
+        // A renderer of yours is not read before the layout. This pins today's behaviour; it is not a contract.
         if (s.Host is "custom" or "customtbl") return ForCustomRenderer(id, p, s);
 
         if (s.Claim == PdfConformance.PdfUA1) return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
@@ -325,7 +330,7 @@ public sealed class HeadingNumberingRefusalTableTests
         || (p.HelveticaHeading && (s.PdfA || s.Claim == PdfConformance.None))
         || (id == "L-title-emsp" && s is { Host: "cell" or "cellhdr", Font: "Std14", Claim: PdfConformance.None });
 
-    // The after-layout refusals of a reference in a renderer of the caller's.
+    // What a reference in a renderer of yours does today, pinned and not promised.
     private static Expect ForCustomRenderer(string id, Props p, Setting s)
     {
         if (s.Font == "StdChain" && s.Claim != PdfConformance.None)
@@ -578,12 +583,16 @@ public sealed class HeadingNumberingRefusalTableTests
         }
     }
 
+    // The hosts outside the table's contract (see PinnedToday_outsideTheTable_notAContract).
+    private static readonly string[] Pinned =
+        ["custom", "customtbl", "list3off", "list101", "bareskippara", "bareskiptbl", "bareskiplist"];
+
     // Every cell of a row: each font, each claim, each host, with StrictDiagnostics off and on.
-    private static IEnumerable<Setting> Settings(Row row)
+    private static IEnumerable<Setting> Settings(Row row, bool pinned = false)
     {
         foreach (var font in row.Fonts)
             foreach (var claim in Claims)
-                foreach (var host in row.Hosts)
+                foreach (var host in row.Hosts.Where(h => Pinned.Contains(h) == pinned))
                 {
                     yield return new Setting(font, claim, false, host);
                     if (row.Strict) yield return new Setting(font, claim, true, host);
@@ -600,11 +609,25 @@ public sealed class HeadingNumberingRefusalTableTests
             return;
         }
 
+        CheckRow(id, false);
+    }
+
+    // Pins today's behaviour for a reference in a renderer of yours, in a part a renderer skips, and
+    // at a list level the document does not draw. It is not a contract (see HeadingNumbering); a
+    // change here is a decision, not a regression.
+    public static TheoryData<string> PinnedRows() => [.. Table.Keys];
+
+    [Theory]
+    [MemberData(nameof(PinnedRows))]
+    public void PinnedToday_outsideTheTable_notAContract(string id) => CheckRow(id, true);
+
+    private static void CheckRow(string id, bool pinned)
+    {
         var row = Table[id];
         var wrong = new List<string>();
         var cells = 0;
         var refused = 0;
-        foreach (var setting in Settings(row))
+        foreach (var setting in Settings(row, pinned))
         {
             cells++;
             var expected = row.Expected(setting);
@@ -621,11 +644,11 @@ public sealed class HeadingNumberingRefusalTableTests
                     + $"got {kind} {thrown?.GetType().Name} {message[..Math.Min(message.Length, 100)]}");
         }
 
-        Assert.True(cells > 0);
+        Assert.True(pinned || cells > 0);
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {cells} cells of {id} differ:\n" + string.Join("\n", wrong.Take(12)));
 
         // The fixture holds the defect: a row whose expectation is a refusal somewhere refused somewhere.
-        var anyRefusal = Settings(row).Any(s => row.Expected(s).Kind is Kind.Before or Kind.After);
+        var anyRefusal = Settings(row, pinned).Any(s => row.Expected(s).Kind is Kind.Before or Kind.After);
         Assert.Equal(anyRefusal, refused > 0);
     }
 

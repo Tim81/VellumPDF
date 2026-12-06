@@ -58,9 +58,8 @@ namespace VellumPdf.Layout.Elements;
 /// style's fallback chain covers</term><description><see cref="InvalidOperationException"/> before
 /// any layout, naming the heading and its number or the label. It needs a style whose primary
 /// font is embedded, a chain that lacks the character, and a PDF/A claim for a label or a PDF/A or
-/// PDF/UA-1 claim for a number. A chain that covers it saves. A label in a list item of level 3 or
-/// deeper is read only when <see cref="Document.DrawNestedListLevels"/> is set, and an item past
-/// the depth that read reaches is not read; see <see cref="Core.TextStyle.FallbackFonts"/>.
+/// PDF/UA-1 claim for a number. A chain that covers it saves. For a label in a list item the
+/// document does not draw, do not rely on this row; see <see cref="Core.TextStyle.FallbackFonts"/>.
 /// </description></item>
 /// <item><term>A fallback chain on a Standard 14 primary font, in the style of the number or of a
 /// reference</term><description><see cref="InvalidOperationException"/> before any layout under a
@@ -87,22 +86,20 @@ namespace VellumPdf.Layout.Elements;
 /// <item><term>The reference's own style names an embedded font another document made, under a
 /// resource name this document does not define</term><description><see cref="ArgumentException"/>
 /// from the save, after the layout, in a paragraph, a table cell and a list item of level 1 or 2.
-/// In a list item of level 3 or deeper the item is not drawn: the save reports
-/// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, which
-/// <see cref="Document.StrictDiagnostics"/> refuses after the layout. The number's style is
+/// For a list item of level 3 or deeper, do not rely on it. The number's style is
 /// refused earlier, as above.
 /// A foreign handle in the style's <see cref="Core.TextStyle.FallbackFonts"/> is an
 /// <see cref="ArgumentException"/> before any layout where the walk reads the reference, and a
 /// handle that this document also defines under that resource name is not detected.
 /// </description></item>
-/// <item><term>The reference's anchor, in content the document lays out</term><description>
+/// <item><term>The reference's anchor, in content the table covers</term><description>
 /// <see cref="InvalidOperationException"/> before any layout, for the first of these in this
 /// order: a PDF/UA-1 claim (the internal-link
 /// refusal), a name that starts with <c>_vellum-</c>, a document with no
 /// <see cref="Document.HeadingNumbering"/>, a reference inside a heading, a style that sets a
 /// link, a fallback chain on a Standard 14 primary under a claim, an anchor held by an element
 /// that is not a heading or by a run, a heading with <see cref="Heading.Numbered"/> false, and a
-/// name no element holds. In a list item of level 3 or deeper the last three come before the
+/// name no element holds. In a list item of level 3 or deeper that the document draws, the last three come before the
 /// fallback-chain one. A label's fallback-chain refusal for an uncovered character comes after
 /// the anchor ones.
 /// </description></item>
@@ -111,20 +108,16 @@ namespace VellumPdf.Layout.Elements;
 /// again once the cause is fixed; one marked "after the layout" is not.
 /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> repeats the rows that
 /// concern a reference.</para>
-/// <para>In content the document lays out and draws (a paragraph, a table cell, a list item, a note block, an
-/// <see cref="AnchoredBlock"/>, and a <see cref="Rendering.ParagraphRenderer"/>,
-/// <see cref="Rendering.Table.TableRenderer"/> or <see cref="Rendering.ListRenderer"/> added with
-/// <see cref="Document.Add(Core.IRenderer)"/>, which the save reads as the element it renders), a
-/// reference is refused as this table says. A table cell reads the white space of a title as
-/// <see cref="Elements.Table.Cell.Content"/> does. Content the save reads but does not draw is
-/// refused for its anchor as this table says; for the other rows do not rely on it. That is a
-/// list item the document does not draw (see <see cref="ListElement"/>) and the lines, rows or
-/// items before the <c>startLine</c>, <c>startRow</c> or <c>startItem</c> of one of those three
-/// renderers. An <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> refuses a
-/// heading reference, as its own remarks say. A renderer of yours, any other
-/// <see cref="Core.IRenderer"/> including one that wraps those, is not read before the layout: a
-/// reference in it is refused after the layout, which leaves the document unsaveable. Do not
-/// rely on which exception type or message it gets.</para>
+/// <para>The table covers a reference in content the document lays out and draws with its own
+/// renderers: a paragraph, a table cell, a list item, a note block, an <see cref="AnchoredBlock"/>,
+/// and a <see cref="Rendering.ParagraphRenderer"/>, <see cref="Rendering.Table.TableRenderer"/> or
+/// <see cref="Rendering.ListRenderer"/> added with <see cref="Document.Add(Core.IRenderer)"/>,
+/// which the save reads as the element it renders. A table cell reads the white space of a title
+/// as <see cref="Elements.Table.Cell.Content"/> does. For a reference anywhere else, in a renderer
+/// of yours (any other <see cref="Core.IRenderer"/>, including one that wraps those) or in content
+/// a renderer skips or does not draw, do not rely on whether the save refuses it, at which stage,
+/// or with which exception. An <see cref="AnchoredBlock"/> with
+/// <see cref="AnchoredBlock.IsArtifact"/> refuses a heading reference, as its own remarks say.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that

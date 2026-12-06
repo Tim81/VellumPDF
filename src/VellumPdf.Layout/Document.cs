@@ -678,20 +678,19 @@ public sealed class Document : IDisposable
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it,
-    /// in content the document lays out and draws: after the layout for the title of a heading
+    /// in content the table covers: after the layout for the title of a heading
     /// reference, and for its style when that names an embedded font another document made under a
     /// resource name this document does not define; before any layout for a fallback font another
-    /// document embedded. In a renderer of yours that last refusal comes after the layout; see
-    /// <see cref="Add(IRenderer)"/>.
+    /// document embedded. In a renderer of yours it can be raised after the layout; do not rely on it,
+    /// see <see cref="Add(IRenderer)"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it,
-    /// before any layout, or after it under <see cref="StrictDiagnostics"/>, and after it for a
-    /// heading reference that a renderer of yours holds, with a type and message that are not
-    /// promised; see <see cref="Add(IRenderer)"/>. With
-    /// <see langword="null"/> a heading reference is refused before any layout in content the
-    /// document lays out.
+    /// before any layout, or after it under <see cref="StrictDiagnostics"/>. A heading reference in a
+    /// renderer of yours can also be refused after the layout; do not rely on it, see
+    /// <see cref="Add(IRenderer)"/>. With <see langword="null"/> a heading reference is refused
+    /// before any layout in content the table covers.
     /// </exception>
     public HeadingNumbering? HeadingNumbering { get; set; }
 
@@ -1546,15 +1545,14 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
-    /// <para><b>A page reference, or a heading reference, that a renderer of yours holds is refused
-    /// after the layout.</b> A <see cref="ParagraphRenderer"/>, <see cref="TableRenderer"/> or
-    /// <see cref="ListRenderer"/> added here is read as its element is, so a reference in one is read
-    /// before the layout; a renderer of yours is any other <see cref="IRenderer"/>, including one
-    /// that wraps those. The walk that finds the references does not see inside a renderer of
-    /// yours, so the label of one it holds is never resolved and the save throws once the layout has
-    /// run, an <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/>; do not
-    /// rely on which type or which message. A link it registers for a name no element or run holds,
-    /// or under PDF/UA-1, is refused after the layout too, and in a document that holds a page reference a renderer that
+    /// <para><b>A page reference, or a heading reference, that a renderer of yours holds can be
+    /// refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
+    /// <see cref="TableRenderer"/> or <see cref="ListRenderer"/> added here is read as its element
+    /// is; a renderer of yours is any other <see cref="IRenderer"/>, including one that wraps those.
+    /// The walk that finds the references does not see inside a renderer of yours. Do not rely on
+    /// whether the save refuses a reference in one, at which stage, or with which exception. A link
+    /// it registers for a name no element or run holds, or under PDF/UA-1, can be refused after the
+    /// layout too, and in a document that holds a page reference a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many
     /// times it was called, to a document that holds one; 3.0 refuses the first when it is added
@@ -1571,8 +1569,8 @@ public sealed class Document : IDisposable
     /// above is held by another element too, before any layout, and when a
     /// <see cref="ParagraphRenderer"/> built to continue its paragraph from a later line holds an
     /// anchor, because that piece never draws the first line; see <see cref="Paragraph.Anchor"/>.
-    /// It is also raised after the layout for a page reference or heading reference that a renderer
-    /// of yours holds, unless the layout refuses the reference's style first; see the remarks.
+    /// It can also be raised after the layout for a page reference or heading reference that a
+    /// renderer of yours holds; do not rely on it.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from the save, not from this call, when <paramref name="renderer"/> returns a null
@@ -1583,9 +1581,9 @@ public sealed class Document : IDisposable
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, when <paramref name="renderer"/> returns a result whose non-finite bottom leaves a
     /// later element at a position the save writes outside the content stream; see
-    /// <see cref="LayoutResult.Full"/>. It is also raised after the layout for a heading reference
-    /// or page reference whose style gives a fallback font another document embedded, in a renderer
-    /// of yours; do not rely on the type, see the remarks.
+    /// <see cref="LayoutResult.Full"/>. It can also be raised after the layout for a reference in a
+    /// renderer of yours whose style gives a fallback font another document embedded; do not rely
+    /// on it.
     /// </exception>
     public Document Add(IRenderer renderer)
     {
