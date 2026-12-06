@@ -15,14 +15,17 @@ namespace VellumPdf.Layout.Elements;
 /// least 0 and below <see cref="Depth"/>, wherever it stands in the document, before the table or
 /// after it. A negative level is never listed. The lines follow the order the headings were added
 /// in, and each is indented by <see cref="IndentPerLevel"/> for each level.
-/// <para><b>A line.</b> The title is the heading's bookmark title (<see cref="Heading.BookmarkTitle"/>,
-/// else <see cref="Heading.Text"/>) with each control white-space character read as a space, and
-/// without the heading's automatic number when <see cref="Document.HeadingNumbering"/> is set: a
-/// line prints the title and not the number, while the outline entry keeps the number unless
-/// <see cref="Heading.BookmarkTitle"/> is set. The leader follows, then the label of the heading's
-/// page as <see cref="TextRun.PageReference(string, TextStyle)"/> prints it, so a page-label range
+/// <para><b>A line.</b> With <see cref="Document.HeadingNumbering"/> set, a line starts with the
+/// number its heading draws, with the suffix and title separator. The title follows: the heading's
+/// bookmark title (<see cref="Heading.BookmarkTitle"/>, else <see cref="Heading.Text"/>). Number
+/// and title are one link, and each control white-space character in them is read as a space. A
+/// heading with <see cref="Heading.Numbered"/> false has no number, so its line has none. <b>Do not
+/// put the number in <see cref="Heading.BookmarkTitle"/></b>: the line would print it twice. The
+/// heading that titles the table is numbered like any other: set <see cref="Heading.Numbered"/>
+/// false on it. The leader follows, then the label of
+/// the heading's page as <see cref="TextRun.PageReference(string, TextStyle)"/> prints it, so a page-label range
 /// shows its own label and the numbers settle in the same layout
-/// passes a page reference takes. The title and the label are both links to the heading. A heading
+/// passes a page reference takes. The number with the title, and the label, are both links to the heading. A heading
 /// without an <see cref="Heading.Anchor"/> is given a destination the library names, so the file
 /// holds one more entry in its named destinations for it; those names start with a prefix that a
 /// caller's own anchors may not use. The page numbers of every line end at the same right edge,
@@ -56,7 +59,7 @@ namespace VellumPdf.Layout.Elements;
 /// document claims <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, because the links of
 /// the lines would be untagged and ISO 14289-1, 7.18.5 does not allow that, and the table cannot
 /// be tagged as a table of contents yet; when no heading is listed; when a listed heading's title
-/// is empty or only white space; when <see cref="EntryStyle"/> or a style of
+/// is empty or only white space, whether or not it is numbered; when <see cref="EntryStyle"/> or a style of
 /// <see cref="LevelStyles"/> sets <see cref="TextStyle.LinkUri"/> or
 /// <see cref="TextStyle.LinkAnchor"/>, because a line is always a link to its own heading; when the
 /// indent of a level leaves the line no width; and when a user anchor, a link or a page reference

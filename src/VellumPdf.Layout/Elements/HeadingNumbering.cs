@@ -14,7 +14,9 @@ namespace VellumPdf.Layout.Elements;
 /// shallower level and starts again at <see cref="Start"/> after one. The number is drawn in front
 /// of the heading's text, in the heading's own structure element, and is part of its outline title
 /// unless <see cref="Heading.BookmarkTitle"/> is set. <c>{chapter}</c> in a running band keeps the
-/// title without the number.
+/// title without the number. A line of a <see cref="TableOfContents"/> prints the number before the
+/// title; the heading that titles the table is numbered like any other, so set
+/// <see cref="Heading.Numbered"/> false on it.
 /// <para><b>These are refused when the document is saved, before any layout, so the document can
 /// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure

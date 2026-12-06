@@ -979,6 +979,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A table of contents line prints the number its heading draws (#ISSUE).** With
+  `Document.HeadingNumbering` set, a line starts with the number, its suffix and the title separator,
+  then the title, all in one link: `1.1. Scope ..... 1`. A heading with `Numbered = false` has no
+  number, so its line has none. The heading that titles the table is numbered like any other; set
+  `Numbered = false` on it. Do not put the number in `BookmarkTitle`: the line prints the
+  `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
+  `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
+  title is still refused; its message no longer says the line would print nothing.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test

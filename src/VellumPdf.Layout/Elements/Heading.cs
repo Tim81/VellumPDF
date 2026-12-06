@@ -131,7 +131,8 @@ public sealed class Heading
     /// spaces. Set this property to give the outline the title you want.</para>
     /// <para>With <see cref="Document.HeadingNumbering"/> on, a null value gives an outline title of
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
-    /// set here is used as given, without the number.</para>
+    /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
+    /// number before either, so <b>do not put the number in this property</b>.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -150,7 +151,9 @@ public sealed class Heading
     /// <remarks>
     /// <b>Nothing is refused by this setter.</b> A heading with this false is not refused for a
     /// level below 0 or above 5, because it gets no number to compose from the level. The property
-    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A heading with this false is still read by the
+    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A
+    /// <see cref="TableOfContents"/> line prints the number of a numbered heading and none for a heading
+    /// with this false: set it false on the heading that titles the contents. A heading with this false is still read by the
     /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> to its anchor is refused at the
     /// save, because it has no number to print.
@@ -269,7 +272,9 @@ public sealed class Heading
     /// heading because every one is excluded or out of its depth is refused by the save; see
     /// <see cref="TableOfContents"/>. Set <see langword="false"/> on the heading that titles the
     /// contents itself, or on one that should not appear in it. The value changes nothing else: the
-    /// heading keeps its bookmark, its structure element and its place in the outline.
+    /// heading keeps its bookmark, its structure element and its place in the outline, and, with
+    /// <see cref="Document.HeadingNumbering"/> set, its number and its place in the count. To leave
+    /// the contents' own heading unnumbered, set <see cref="Numbered"/> false.
     /// <para>It is read from a heading added with <see cref="Document.Add(Heading)"/>. A
     /// heading whose <see cref="Level"/> is negative is never listed, whatever this says; a
     /// heading listed by a table of contents is listed once for each time it was added.</para>

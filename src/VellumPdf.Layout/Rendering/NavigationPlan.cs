@@ -37,8 +37,8 @@ internal sealed class NavigationPlan
     private bool _underUa;
 
     // The numbering of the save in progress and the numbers the walk assigned; both null when the
-    // document numbers nothing. A table of contents does not read them: its lines print the
-    // heading's title without its number.
+    // document numbers nothing. The lines of a table of contents are built before this walk, so
+    // they do not read these: GeneratedContents counts the same headings again for them.
     private HeadingNumbering? _numbering;
     private int _previousTag = -1;
     private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index, bool Chain)>? _headingRefs;
@@ -328,7 +328,7 @@ internal sealed class NavigationPlan
         (References ??= new PageReferenceTable()).Add(run, site);
     }
 
-    private static string Describe(Heading heading, ElementSite site)
+    internal static string Describe(Heading heading, ElementSite site)
     {
         var text = heading.Text.Length > 40 ? heading.Text[..40] + "..." : heading.Text;
         return $"{site} (level {heading.Level.ToString(CultureInfo.InvariantCulture)}, text \"{text}\")";
@@ -415,7 +415,7 @@ internal sealed class NavigationPlan
                 "this document embedded.");
 
         var number = Numbers.Assign(heading.Level, where);
-        var prefix = number + _numbering.Suffix + _numbering.TitleSeparator;
+        var prefix = Numbers.PrefixOf(number);
         var run = new TextRun(prefix, style);
         renderer.ApplyNumber(run);
         NoteChain(style, prefix, FallbackTextRule.Paragraph,
