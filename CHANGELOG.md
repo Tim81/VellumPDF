@@ -26,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     caption's height and its gap: the content height of a page at the top level, and in an anchored
     block the page's height less what the elements above the image take.
   - **Refused where it is set.** The `init` accessors throw `ArgumentException` for a caption whose
-    text is empty or only white space by `char.IsWhiteSpace` (a caption holding a page reference is
+    text is empty or only white space by `char.IsWhiteSpace` (a caption holding a page or heading reference is
     accepted), for `After` on a list (ISO 32000-1, 14.8.4.3.3, Table 336 says a list's children
     should be an optional caption followed by the items) and for `Before` on an image. They throw
     `ArgumentOutOfRangeException` for a placement or a `Caption.Alignment` the enumeration does not
@@ -41,7 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     its layout and its `ListEntryPartDropped` report. The refusal comes from the layout, so the
     document cannot be saved again afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
-    refused before the layout, a page reference in a caption resolves, and a run anchor in a caption
+    refused before the layout, a page or heading reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.
 - **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
   a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`

@@ -46,7 +46,8 @@ public sealed class CaptionRunDifferentialTests
         PdfConformance Claim = PdfConformance.None,
         string? Before = null,
         string? After = null,
-        string? HolderAnchor = null);
+        string? HolderAnchor = null,
+        string? Headings = null);
 
     private static TextStyle St(
         double size = 10,
@@ -126,6 +127,29 @@ public sealed class CaptionRunDifferentialTests
         R("page reference, style sets LinkAnchor", () => [new TextRun("See ", St()), TextRun.PageReference("here", St(anchor: "here"))], before: "here");
         R("page reference to the run's own anchor", () => [new TextRun("CAPT", St()) { Anchor = "own" }, TextRun.PageReference("own", St())]);
         R("page reference to the holder's own anchor", () => [TextRun.PageReference("own", St())], holder: "own");
+        // A heading reference reads a number the document assigns, so these inputs add headings:
+        // "before" numbers two headings ahead of the holder, "after" behind it, "none" sets no
+        // HeadingNumbering, and "unnumbered" numbers a document whose heading h2 sets Numbered false.
+        void H(string name, string anchor, string headings, bool title = false, bool ua = false, string? uri = null) =>
+            list.Add(new Input(
+                "R: " + name,
+                Runs(() => [new TextRun("See ", St()), TextRun.HeadingReference(anchor, St(uri: uri), title)]),
+                ua ? PdfConformance.PdfUA1 : PdfConformance.None,
+                Headings: headings));
+        H("heading reference to a heading before", "h2", "before");
+        H("heading reference with the title", "h2", "before", title: true);
+        H("heading reference to a heading after", "h2", "after");
+        H("heading reference to a missing name", "nowhere", "before");
+        H("heading reference with no HeadingNumbering", "h2", "none");
+        H("heading reference to an unnumbered heading", "h2", "unnumbered");
+        H("heading reference under UA-1", "h2", "before", ua: true);
+        H("heading reference, style sets LinkUri", "h2", "before", uri: Uri);
+        H("heading reference to a reserved name", "_vellum-x", "before");
+        list.Add(new Input(
+            "R: white space and a heading reference",
+            Runs(() => [new TextRun("  ", St()), TextRun.HeadingReference("h2", St())]),
+            PdfConformance.None,
+            Headings: "before"));
         R("white space and a page reference", () => [new TextRun("  ", St()), TextRun.PageReference("here", St())], before: "here");
         R("null-style white space run beside a valid run", () => [new TextRun("CAPT", St()), new TextRun(" ", null!)]);
         list.Add(new Input("R: empty sequence", RunsNullable(() => []), PdfConformance.None));
@@ -307,11 +331,22 @@ public sealed class CaptionRunDifferentialTests
                 {
                     var name = before ? input.Before : input.After;
                     if (name is not null) d.Add(new Paragraph([new TextRun("target", body) { Anchor = name }]));
+                    if (input.Headings is { } headings && headings != "after" == before)
+                    {
+                        d.Add(new Heading("Intro", body) { Level = 0, Anchor = "h1" });
+                        d.Add(new Heading("Sub", body) { Level = 1, Anchor = "h2", Numbered = headings != "unnumbered" });
+                    }
+                }
+
+                void Number(Document d)
+                {
+                    if (input.Headings is not null and not "none") d.HeadingNumbering = new HeadingNumbering();
                 }
 
                 var caption = Outcome(
                     (d, body) =>
                     {
+                        Number(d);
                         Elsewhere(d, body, true);
                         var (cap, _) = input.Make(d, body);
                         AddHolder(d, holder, body, cap, null, input.HolderAnchor);
@@ -321,6 +356,7 @@ public sealed class CaptionRunDifferentialTests
                 var paragraph = Outcome(
                     (d, body) =>
                     {
+                        Number(d);
                         Elsewhere(d, body, true);
                         var (_, para) = input.Make(d, body);
                         AddHolder(d, holder, body, null, para, input.HolderAnchor);
