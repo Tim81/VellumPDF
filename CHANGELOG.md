@@ -54,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
   a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`
   (`1`, `1.1`, `1.1.1`); a part restarts at `Start` after a shallower heading. Each level has its own
-  `HeadingNumberFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
+  `NumberingFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
   `AA`, `AB`, which differs from the repeated letters of a page label from 28 on). The number is
   drawn in front of the text in the heading's own structure element and marked-content sequence, and
   starts the outline title unless `Heading.BookmarkTitle` is set; `{chapter}` keeps the title without
@@ -987,6 +987,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The enumeration `HeadingNumberFormat` is now `NumberingFormat`.** It was renamed from the name
+  2.4.0-preview.1 shipped, because figure, table and list counters will share it. The members and their values are
+  unchanged; a caller of the preview replaces the type name. `HeadingNumbering.Formats` is now an
+  `IReadOnlyList<NumberingFormat>`.
 - **A table of contents line prints the number its heading draws (#809).** With
   `Document.HeadingNumbering` set, a line starts with the number, its suffix and the title separator,
   then the title, all in one link: `1.1. Scope ..... 1` with `Suffix = "."`. A heading with `Numbered = false` has no

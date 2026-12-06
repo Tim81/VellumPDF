@@ -90,11 +90,11 @@ public sealed class TableOfContentsNumbersTests
     private static List<LinkSupport.Link> TitleLinks(byte[] pdf) =>
         [.. LinkSupport.Links(pdf).Where(l => l.Dest is not null && l.X0 < 150).OrderByDescending(l => l.Y1).ThenBy(l => l.X0)];
 
-    private static HeadingNumberFormat[] Formats(string name) => name switch
+    private static NumberingFormat[] Formats(string name) => name switch
     {
-        "decimal" => [HeadingNumberFormat.Decimal],
-        "roman-alpha" => [HeadingNumberFormat.UpperRoman, HeadingNumberFormat.LowerAlpha],
-        "lower-roman-upper-alpha" => [HeadingNumberFormat.LowerRoman, HeadingNumberFormat.UpperAlpha],
+        "decimal" => [NumberingFormat.Decimal],
+        "roman-alpha" => [NumberingFormat.UpperRoman, NumberingFormat.LowerAlpha],
+        "lower-roman-upper-alpha" => [NumberingFormat.LowerRoman, NumberingFormat.UpperAlpha],
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
     };
 
@@ -261,7 +261,7 @@ public sealed class TableOfContentsNumbersTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.Contains("no element follows it", ex.Message, StringComparison.Ordinal);
 
-        doc.HeadingNumbering = new HeadingNumbering { Suffix = "-", Formats = [HeadingNumberFormat.UpperRoman] };
+        doc.HeadingNumbering = new HeadingNumbering { Suffix = "-", Formats = [NumberingFormat.UpperRoman] };
         doc.Add(H("Beta"));
 
         Assert.Equal(
@@ -406,7 +406,7 @@ public sealed class TableOfContentsNumbersTests
         string Refusal(bool withTable)
         {
             using var doc = Page();
-            doc.HeadingNumbering = new HeadingNumbering { Formats = [HeadingNumberFormat.UpperRoman], Start = 3999 };
+            doc.HeadingNumbering = new HeadingNumbering { Formats = [NumberingFormat.UpperRoman], Start = 3999 };
             if (withTable) doc.Add(new TableOfContents { EntryStyle = Entry });
             doc.Add(H("Alpha"));
             doc.Add(H("Beta"));
@@ -419,13 +419,13 @@ public sealed class TableOfContentsNumbersTests
         // The refused save leaves the document as the elements are: with a usable numbering the same
         // document saves, and the first number it prints is 1 and not a continuation.
         using var again = Page();
-        again.HeadingNumbering = new HeadingNumbering { Formats = [HeadingNumberFormat.UpperRoman], Start = 3999 };
+        again.HeadingNumbering = new HeadingNumbering { Formats = [NumberingFormat.UpperRoman], Start = 3999 };
         again.Add(new TableOfContents { EntryStyle = Entry });
         again.Add(new PageBreak());
         again.Add(H("Alpha"));
         again.Add(H("Beta"));
         Assert.Throws<InvalidOperationException>(() => Save(again));
-        again.HeadingNumbering = new HeadingNumbering { Formats = [HeadingNumberFormat.UpperRoman] };
+        again.HeadingNumbering = new HeadingNumbering { Formats = [NumberingFormat.UpperRoman] };
         Assert.Equal(new[] { "I Alpha", "II Beta" }, Lines(Save(again)).Select(l => l.Title.TrimEnd()));
     }
 
