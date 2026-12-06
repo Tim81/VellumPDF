@@ -371,16 +371,17 @@ public sealed partial class ConformanceAuditG4Tests
     [Fact]
     public void Iso32000_2_7_4_9_AReservedMethodBoxOfThreeBytesIsAColourSpecificationAndIsRefused()
     {
-        // Four bytes are the least a colr box needs to count (METH, PREC, APPROX and one byte of METHDAT);
-        // METH 9 is no allowed method.
+        // A vendor method is read from 4 bytes (METH, PREC, APPROX and one byte of METHDAT); a lone 3-byte METH 9
+        // box keeps the device name, as at 2.3.3, and is pinned with the other short boxes below. METH 9 is no
+        // allowed method.
         var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [[9, 0, 0, 0]]);
         Assert.Contains("method 9", Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
     }
 
     [Theory]
-    [InlineData(new byte[] { 1, 0 })] // under 4 bytes: not a box at all
+    [InlineData(new byte[] { 1, 0 })] // under 3 bytes: a box with no METH
     [InlineData(new byte[] { 1, 0, 0 })] // METH, PREC and APPROX with no METHDAT
-    [InlineData(new byte[] { 9, 0, 0 })] // a vendor method, but under 4 bytes
+    [InlineData(new byte[] { 9, 0, 0 })] // a vendor method on a box under 4 bytes is not read
     [InlineData(new byte[] { 1, 0, 0, 0, 0 })] // method 1 with an enumerated value cut short: a box, no space
     public void Iso32000_2_7_4_9_AColourBoxTooShortToReadIsNoColourSpecificationOfEitherKindAndKeepsTheName(byte[] payload)
     {
@@ -431,25 +432,70 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_2_7_4_9_AColourBoxTooShortToReadBesideAVendorBoxStillLeavesNoAllowedSpace()
+    public void Iso32000_2_7_4_9_ABoxUnderFourBytesIsASecondBoxThatNamesNoSpaceAndKeepsTheDeviceName()
     {
-        // The short box is no colour specification, so the vendor box is the only one: refused.
-        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(4, 0)], rawColr: [[1, 0]]);
-        Assert.Contains("its only colour specification is a vendor",
-            Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
-        // Beside an allowed box a box under 4 bytes changes nothing: enumerated 16 keeps its name, and one
-        // non-device box stays the lone box (no ColorSpace, and no PDF/A finding for a second specification).
-        Assert.Equal("DeviceRGB", ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, 3), 3, 16, rawColr: [[1, 0]])));
+        // Beside a lone ICC box a box under 4 bytes makes two boxes, as veraPDF counts them: the channel count
+        // chooses the name, and the report finds more than one colour specification with no APPROX of 1.
         foreach (byte[] shortBox in (byte[][])[[1, 0], [1, 0, 0]])
         {
             foreach (var before in new[] { true, false })
             {
                 byte[][] boxes = before ? [shortBox, IccColr("RGB ")] : [IccColr("RGB "), shortBox];
-                var lone = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: boxes);
-                Assert.Null(ColourSpaceWritten(lone));
-                Assert.Equal(Jp2Findings.None, JpxImageLoader.Load(lone).Jp2Findings);
+                var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: boxes);
+                Assert.Equal("DeviceRGB", ColourSpaceWritten(jp2));
+                Assert.Equal(Jp2Findings.ColourSpecificationApprox, JpxImageLoader.Load(jp2).Jp2Findings);
             }
         }
+
+        // Beside enumerated 16 it changes nothing.
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(Jp2File(JpxCodestream(16, 16, 3), 3, 16, rawColr: [[1, 0]])));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Iso32000_2_7_4_9_ABoxOfThreeBytesWithAnAllowedMethodIsAnAllowedColourSpecification(int method)
+    {
+        // A vendor box, or CIEJab, beside a 3-byte box of METH 1, 2 or 3 is saved, as at 2.3.3: the short box holds a
+        // METH, which makes it an allowed colour specification, though it names no space.
+        byte[] shortBox = [(byte)method, 0, 0];
+        foreach (var channels in new[] { 1, 3, 4 })
+        {
+            Assert.NotNull(JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels, null,
+                boxes: [(4, 0)], rawColr: [shortBox])));
+            Assert.NotNull(JpxImageLoader.Load(Jp2File(JpxCodestream(16, 16, channels), channels, null,
+                boxes: [(1, 19)], rawColr: [shortBox])));
+        }
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 1, 0 })] // under 3 bytes: no METH
+    [InlineData(new byte[] { 9, 0, 0 })] // a vendor method is read from 4 bytes
+    public void Iso32000_2_7_4_9_ABoxThatHoldsNoAllowedMethodLeavesAVendorBoxWithoutAnAllowedSpace(byte[] shortBox)
+    {
+        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, boxes: [(4, 0)], rawColr: [shortBox]);
+        Assert.Contains("its only colour specification is a vendor",
+            Assert.Throws<InvalidDataException>(() => JpxImageLoader.Load(jp2)).Message);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_4_9_AnIccBoxWhoseProfileEndsBeforeItsColourSpaceNamesNoSpaceWhateverFollowsIt()
+    {
+        // A METH 2 box of 22 bytes holds 19 profile bytes, one short of the colour-space signature (bytes 16 to 19).
+        // The byte after the box inside the jp2h is not part of it: the signature "GRAY" is not read from it.
+        byte[] box = [2, 0, 0, .. new byte[16], (byte)'G', (byte)'R', (byte)'A'];
+        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [box]);
+        Assert.Null(ColourSpaceWritten(jp2));
+        var at = jp2.AsSpan().IndexOf("jp2h"u8);
+        var trailed = new byte[jp2.Length + 1];
+        var end = at - 4 + System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(jp2.AsSpan(at - 4));
+        jp2.AsSpan(0, end).CopyTo(trailed);
+        trailed[end] = (byte)'Y';
+        jp2.AsSpan(end).CopyTo(trailed.AsSpan(end + 1));
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(
+            trailed.AsSpan(at - 4), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(jp2.AsSpan(at - 4)) + 1);
+        Assert.Null(ColourSpaceWritten(trailed));
     }
 
     [Fact]

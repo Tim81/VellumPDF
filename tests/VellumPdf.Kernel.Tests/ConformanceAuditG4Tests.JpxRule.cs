@@ -32,8 +32,8 @@ public sealed partial class ConformanceAuditG4Tests
             || Enumerated.Any(e => e is 12 or 14 or 16 or 17 or 18 or 20 or 21 or 24);
 
         // ICC.1, Table 19, by the header's colour space: the three-component spaces, the nCLR spaces
-        // (2CLR to 9CLR, ACLR to FCLR) by their digit, and GRAY; none when the header is cut short or
-        // the space is not listed.
+        // (2CLR to 9CLR, ACLR to FCLR) by their digit, CMYK and GRAY; none when the header is cut short
+        // or the space is not listed.
         public int? IccComponents => Icc is null || IccLength < 20 ? null : Icc switch
         {
             "GRAY" => 1,
@@ -152,8 +152,8 @@ public sealed partial class ConformanceAuditG4Tests
     // The class summary's rule. The loader judges in this order, which the summary states in its
     // last sentences: the bpcc count first, then the colour specifications that may be used, then the
     // colour space of the file tried over the readings of the colour channels. extraBoxes is the
-    // number of colr boxes beside the kind's that count and name no space (a METH 1 box of 4 to 6
-    // bytes).
+    // number of colr boxes beside the kind's that count and name no space (a box under 4 bytes, or a
+    // METH 1 box of 4 to 6 bytes).
     private static RuleOutcome RulePredict(
         RuleKind k, int nc, string bpcc, bool deep, string cdef, string remap, int extraBoxes = 0)
     {
@@ -321,7 +321,7 @@ public sealed partial class ConformanceAuditG4Tests
     // Every colr kind crossed with 1 to 5 channels, three cdef boxes and every placement of a box
     // that is too short, with the bpcc box, the depth and the channel remapping fixed to pass through
     // (no bpcc box, 8 bits, none), so that each row reaches the colour-space rule. A box under 4 bytes
-    // is not a box, and a METH 1 box of 6 bytes is a box that names no space.
+    // counts as a box and names no space, as does a METH 1 box of 6 bytes.
     [Theory]
     [MemberData(nameof(ShortKindCases))]
     public void Iso32000_2_7_4_9_TheClassSummaryRuleHoldsBesideABoxTooShortToRead(string kindId)
@@ -334,9 +334,8 @@ public sealed partial class ConformanceAuditG4Tests
             {
                 foreach (var placement in ShortBoxes)
                 {
-                    var extra = placement.StartsWith("meth1-six", StringComparison.Ordinal) ? 1 : 0;
+                    var extra = placement == "none" ? 0 : 1;
                     var expected = RulePredict(k, nc, "absent", false, cdef, "none", extra);
-                    var plain = RuleFile(k, nc, "absent", false, cdef, "none");
                     var jp2 = ShortBoxFile(k, nc, cdef, placement);
                     var label = $"{kindId} nc={nc} cdef={cdef} {placement}";
                     try
@@ -359,29 +358,11 @@ public sealed partial class ConformanceAuditG4Tests
                     {
                         failures.Add($"{label}: {ex.GetType().Name}");
                     }
-
-                    // A box under 4 bytes changes nothing against the same file without it.
-                    if (extra == 0 && placement != "none")
-                        Assert.Equal(Outcome(plain), Outcome(jp2));
                 }
             }
         }
 
         Assert.Empty(failures);
-
-        static string Outcome(byte[] file)
-        {
-            try
-            {
-                var image = JpxImageLoader.Load(file);
-                return ((image.BuildStream().Dictionary.Get(new PdfName("ColorSpace")) as PdfName)?.Value ?? "none")
-                    + "/" + image.Jp2Findings;
-            }
-            catch (InvalidDataException e)
-            {
-                return "refused: " + e.Message;
-            }
-        }
     }
 
     private static byte[] ShortBoxFile(RuleKind k, int nc, string cdef, string placement)

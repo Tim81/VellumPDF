@@ -60,7 +60,7 @@ namespace VellumPdf.Images;
 ///   those holds, the file is written with the name the channel count chooses, as above, if that
 ///   name has as many components as there are colour channels, and refused otherwise. An enumerated
 ///   space outside the JPX baseline set, other than CMYK, is refused whatever the channels
-///   are (see below). A box whose contents are under 4 bytes does not count (see below).</description></item>
+///   are (see below). A box whose contents are under 4 bytes counts as a box and names no space (see below).</description></item>
 ///   <item><term>A JP2 file with two or more <c>colr</c> boxes, none naming a device space and at least one an
 ///   allowed space (see below)</term><description>the channel count chooses, as above. veraPDF 1.30.4 passes such
 ///   a file of one or three channels under PDF/A-2b with the name and fails it without; at four channels it
@@ -106,12 +106,15 @@ namespace VellumPdf.Images;
 /// readable <c>colr</c> boxes and none is allowed: a lone enumerated space outside that set (the values 0 to 11,
 /// 13, 15, 22, 23 and every value above 24, reserved ones included, and 19), a vendor or reserved method (any
 /// METH other than 1, 2 and 3), or several boxes of those kinds. A box beside an allowed one does not matter. A
-/// box whose contents are under 4 bytes (METH, PREC and APPROX with no METHDAT) does not count at all: it is not
-/// read, and it is not one of the boxes that a file has, whichever other boxes it lies beside. The Conformance rule
-/// for ISO 19005-2, 6.2.8.3, counts boxes the same way, citing ISO/IEC 15444-2:2004, M.11.7.2. A METH 1 box of 4 to
-/// 6 bytes counts as a box but names no space, so it is a colour specification of neither kind, and a file with
-/// only such boxes is not refused for them. A file with no <c>colr</c> box is not refused for the absence, and the
-/// channel count chooses.</para>
+/// box whose contents are under 4 bytes (no METHDAT) counts toward the number of boxes and names no space, so
+/// beside one non-device box it is the second box, as veraPDF counts it. A box under 3 bytes holds no METH. A box of
+/// exactly 3 bytes holds one, and METH 1, 2 or 3 makes it an allowed colour specification, so a vendor or CIEJab
+/// box beside it does not leave the file without one; a vendor method on such a box is not read, nor is its
+/// APPROX, which start at 4 bytes (a lone 3-byte METH 9 box keeps its device name). The Conformance rule for
+/// ISO 19005-2, 6.2.8.3, does not count a box under 4 bytes, so it and this loader differ on how many colour
+/// specifications such a file has. A METH 1 box of 4 to 6 bytes counts as a box and names no space, so it is a
+/// colour specification of neither kind. A file with only boxes that name no space is not refused for them, and a
+/// file with no <c>colr</c> box is not refused for the absence; the channel count chooses.</para>
 /// <para><b>One <c>colr</c> box that is not a device space.</b> Where <c>ColorSpace</c> is left out, it is the lone
 /// <c>colr</c> box that the colour channels are compared with: an enumerated space has the components that
 /// ISO/IEC 15444-2:2004, Table M.25, gives its colour model, or ISO/IEC 15444-1, Table I.10, for 16, 17 and 18 (three
@@ -673,13 +676,20 @@ public static class JpxImageLoader
     // colr payload: METH(1) PREC(1) APPROX(1) [EnumCS(4) if METH=1] [ICCProfile if METH=2].
     private static void TryParseColr(byte[] data, int offset, int length, ref int? colrEnum, ColrSurvey colr)
     {
-        // A box counts when its contents hold METH, PREC, APPROX and at least one byte of METHDAT, the way the
-        // Conformance rule for ISO 19005-2, 6.2.8.3, counts them (it cites ISO/IEC 15444-2:2004, M.11.7.2: the
-        // length of METHDAT may not be 0). A shorter box is not counted in any tally, so it cannot make a lone box
-        // two boxes or add to the colour specifications the PDF/A report counts.
-        if (length < 4)
-            return;
+        // Every box counts toward the number of boxes, as veraPDF 1.30.4 counts it: it writes the same count into
+        // 6.2.8.3-2 and -3 for a box with no METHDAT (ISO/IEC 15444-2:2004, M.11.7.2 says METHDAT may not be empty),
+        // and a file whose device name hid such a box at 2.3.3 must keep that name. Fewer than 4 bytes hold no
+        // METHDAT, so such a box names no space, flags no vendor method and counts for no APPROX. A box of exactly
+        // 3 bytes holds a METH, and METH 1, 2 or 3 makes it an allowed colour specification, which the 2.3.3 loader
+        // also read; its vendor reading starts at 4 bytes, because a lone 3-byte METH 9 box was written with its
+        // device name at 2.3.3 and veraPDF passes the file.
         colr.Boxes++;
+        if (length < 4)
+        {
+            if (length == 3 && data[offset] is 1 or 2 or 3)
+                colr.AllowedBoxes++;
+            return;
+        }
 
         var meth = data[offset];
         if (data[offset + 2] == 1)
@@ -838,8 +848,9 @@ public static class JpxImageLoader
         // and ISO/IEC 15444-2:2004, M.9.2.4, makes the baseline ask for at least one colour specification from its
         // list: an enumerated space of IsAllowedEnumerated or an ICC profile (METH 2 or 3). So a file whose readable
         // colr boxes are all outside that list is not valid in a PDF file whatever ColorSpace says, and is refused.
-        // A box under 4 bytes is not counted at all (TryParseColr), and a METH 1 box under 7 bytes names no space: it is
-        // neither allowed nor not allowed, so a file with only such boxes is not refused here.
+        // A box under 4 bytes holds no METHDAT and a METH 1 box under 7 bytes no enumerated value, so neither names a
+        // space: it is neither allowed nor not allowed (TryParseColr), and a file with only such boxes is not refused
+        // here.
         public void RefuseNoAllowedColourSpecification()
         {
             if (AllowedBoxes > 0 || NotAllowed.Count == 0)

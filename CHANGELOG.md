@@ -1079,8 +1079,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with a vendor box beside an ICC profile, or two or more `colr` boxes of which one is allowed and
   none a device space, keeps the device name it had, because veraPDF 1.30.4 fails such a file of one
   or three channels under PDF/A-2b without it. A `colr` box whose contents are under 4 bytes
-  does not count at all, and a method 1 box of 4 to 6 bytes counts as a box but names no space, so
-  a file with only such boxes is not refused for them. A JP2 file with no `colr` box is not refused for the absence. A Layout
+  counts toward the number of boxes, as veraPDF counts it, and names no space, so beside one
+  non-device box the device name stays; a method 1 box of 4 to 6 bytes does the same, and a
+  file with only such boxes is not refused for them. A box of exactly 3 bytes with method 1, 2 or 3
+  is an allowed colour specification, as at 2.3.3 (the class summary on `JpxImageLoader` states
+  which fields of a short box are read). A JP2 file with no `colr` box is not refused for the absence. A Layout
   save under a PDF/A-2 claim reports as the new `LayoutDiagnosticCode.JpxImageNotAllowedByPdfA`
   (501), an error that `StrictDiagnostics` refuses, a JP2 file that ISO 19005-2, 6.2.8.3, does not
   allow: more than one colour specification and not exactly one with an APPROX of 1, a colour
