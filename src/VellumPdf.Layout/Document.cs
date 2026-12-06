@@ -686,9 +686,9 @@ public sealed class Document : IDisposable
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// setter, for the rows of the table on <see cref="Elements.HeadingNumbering"/> that name it,
     /// before any layout, or after it under <see cref="StrictDiagnostics"/>, and after it for a
-    /// heading reference that a renderer added with <see cref="Add(IRenderer)"/> holds. With
-    /// <see langword="null"/> a heading reference is refused, before any layout, except in such a
-    /// renderer, where the layout refuses it.
+    /// heading reference that a renderer of yours holds; see <see cref="Add(IRenderer)"/>. With
+    /// <see langword="null"/> a heading reference is refused before any layout in content the
+    /// document lays out.
     /// </exception>
     public HeadingNumbering? HeadingNumbering { get; set; }
 
@@ -1543,10 +1543,13 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
-    /// <para><b>A page reference, or a heading reference, this renderer holds is refused after the
-    /// layout.</b> The walk that finds the references does not see inside a renderer of yours, so
-    /// the label of one it holds is never resolved and the save throws <see cref="InvalidOperationException"/> naming the
-    /// anchor, once the layout has run. A link it registers for a name no element or run holds, or under
+    /// <para><b>A page reference, or a heading reference, that a renderer of yours holds is refused
+    /// after the layout.</b> A <see cref="ParagraphRenderer"/>, <see cref="TableRenderer"/> or
+    /// <see cref="ListRenderer"/> added here is read as its element is, so a reference in one is read
+    /// before the layout; a renderer of yours is any other <see cref="IRenderer"/>, including one
+    /// that wraps those. The walk that finds the references does not see inside a renderer of
+    /// yours, so the label of one it holds is never resolved and the save throws
+    /// <see cref="InvalidOperationException"/> naming the anchor, once the layout has run. A link it registers for a name no element or run holds, or under
     /// PDF/UA-1, throws the same way, and in a document that holds a page reference a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many

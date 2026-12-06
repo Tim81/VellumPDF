@@ -292,13 +292,13 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// these, the first is raised, in the order the table on <see cref="HeadingNumbering"/> gives.
     /// The same table gives the exception and the point of the save for these and for the
     /// refusals that come after the layout.</para>
-    /// <para><b>A reference held by a renderer the document did not build is refused after the
-    /// layout.</b> Added with <see cref="Document.Add(IRenderer)"/>, the renderer is not looked
-    /// into by the save, so none of the refusals above is raised for it before the layout, a
-    /// missing <see cref="Document.HeadingNumbering"/> included, and the document cannot be saved again.
-    /// The table on <see cref="HeadingNumbering"/> gives the messages. A reference in an
-    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> set is refused
-    /// before any layout by the block, ahead of the refusals above.</para>
+    /// <para>A reference in content the document lays out is read before any layout, as the table on
+    /// <see cref="HeadingNumbering"/> says. One held by a renderer of yours is not, and is refused
+    /// after the layout, as a page reference is; see <see cref="Document.Add(IRenderer)"/>. One in an
+    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> set is refused by the
+    /// block before any layout. A <see cref="Rendering.DocumentRenderer"/> used without a
+    /// <see cref="Document"/> has no <see cref="Document.HeadingNumbering"/> to read, so a heading
+    /// reference there is refused for it.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
@@ -327,8 +327,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// from this method, before any layout, for the refusals the remarks list except the band
     /// zone's and for the fallback-chain rows of the table on <see cref="HeadingNumbering"/>. After
     /// the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of the label
-    /// into a refusal, and for a reference a renderer added with
-    /// <see cref="Document.Add(IRenderer)"/> holds, as the remarks say.
+    /// into a refusal, and for a reference a renderer of yours holds; see
+    /// <see cref="Document.Add(IRenderer)"/>.
     /// </exception>
     public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
     {

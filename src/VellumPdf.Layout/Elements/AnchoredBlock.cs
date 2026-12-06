@@ -37,8 +37,8 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>What the save refuses:</b> the save throws <see cref="InvalidOperationException"/>
 /// naming the block. The refusals fall in two groups.
 /// <i>Before any layout</i>, so the document can be saved once the block is changed:
-/// a block that holds no element; an <see cref="IsArtifact"/> block that holds a link, an anchor
-/// or a page reference; a tab stop beyond <see cref="Width"/> less the paragraph's own margins;
+/// a block that holds no element; an <see cref="IsArtifact"/> block that holds a link, an anchor,
+/// a page reference or a heading reference; a tab stop beyond <see cref="Width"/> less the paragraph's own margins;
 /// a left or right edge outside the page; for a top position, a top edge outside the page; and,
 /// for a bottom position, a bottom edge outside it. The three edge checks read the page for
 /// <see cref="AnchorFrame.Page"/> and the content area of the first page for

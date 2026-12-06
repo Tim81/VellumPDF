@@ -38,9 +38,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     a PDF/UA-1 claim, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
     an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference
     inside a heading, a style that sets a link, and what the style's fonts and fallback chain
-    refuse for the label or the printed title. A reference that a renderer added with
-    `Document.Add(IRenderer)` holds is refused after the layout instead, and one in an `AnchoredBlock`
-    with `IsArtifact` is refused by the block before any layout; the table names both.
+    refuse for the label or the printed title. A reference held by a renderer of
+    yours (any `IRenderer` but the library's `ParagraphRenderer`, `TableRenderer` and `ListRenderer`,
+    which are read as their element) is refused after the layout, and one in an `AnchoredBlock` with
+    `IsArtifact` is refused by the block before any layout.
 - **`AnchoredBlock` places paragraphs, line separators and images against the page or the content
   area instead of in the flow (#313).** `Document.Add(AnchoredBlock)` takes a block with a width, a
   frame (`RelativeTo`: `AnchorFrame.Page` or `AnchorFrame.ContentArea`), one of nine `AnchorPosition`

@@ -31,10 +31,22 @@ public sealed class HeadingNumberingRefusalTableTests
     // ParagraphRenderer, in the same wrapper. "list3off" is a level-3 item with
     // DrawNestedListLevels unset, "list3" the same with it set.
     private static readonly string[] Hosts =
-        ["para", "cell", "cellhdr", "list1", "list2", "list3", "list3off", "list101", "noteblock", "block", "blockart", "custom", "customtbl"];
+        ["para", "cell", "cellhdr", "list1", "list2", "list3", "list3off", "list101", "noteblock", "block", "blockart", "custom", "customtbl",
+         "bare", "barelist1", "barelist3", "baretbl"];
+
+    // A ParagraphRenderer, ListRenderer or TableRenderer added with Document.Add(IRenderer): the
+    // walk reads it as its element, so each equals the element host it is mapped to here.
+    private static string ElementHost(string host) => host switch
+    {
+        "bare" => "para",
+        "barelist1" => "list1",
+        "barelist3" => "list3",
+        "baretbl" => "cell",
+        _ => host,
+    };
 
     // The hosts that take every row of the table as a paragraph does, bar the one cell difference
-    // of the table's "Where the reference sits" paragraph.
+    // (a title's U+2003, which a cell reads as itself).
     private static readonly string[] LikeParagraph = ["para", "cell", "cellhdr", "list1", "list2", "noteblock", "block"];
     private static readonly string[] EmbeddedFonts = ["Emb", "ChainCovers"];
     private static readonly PdfConformance[] Claims =
@@ -42,7 +54,7 @@ public sealed class HeadingNumberingRefusalTableTests
 
     private enum Kind { Saved, Before, After }
 
-    // A renderer of the caller's: the save does not look inside it.
+    // A renderer of the caller's, of a type the walk has no case for.
     private sealed class Wrap(IRenderer inner) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
@@ -85,7 +97,7 @@ public sealed class HeadingNumberingRefusalTableTests
         }
 
         doc.HeadingNumbering = numbering;
-        doc.DrawNestedListLevels = s.Host is "list3" or "list101";
+        doc.DrawNestedListLevels = s.Host is "list3" or "list101" or "barelist3";
         return doc;
     }
 
@@ -182,6 +194,22 @@ public sealed class HeadingNumberingRefusalTableTests
             case "blockart":
                 doc.Add(new AnchoredBlock(300) { IsArtifact = true }.Add(new Paragraph([run])));
                 break;
+            case "bare":
+                doc.Add((IRenderer)new ParagraphRenderer(new Paragraph([run])));
+                break;
+            case "barelist1":
+                doc.Add(new ListRenderer(new ListElement { DefaultStyle = wrap }.Add(new ListItem([run]))));
+                break;
+            case "barelist3":
+                var deep = new ListItem([run]);
+                for (var level = 2; level >= 1; level--) deep = new ListItem("x", wrap).AddChild(deep);
+                doc.Add(new ListRenderer(new ListElement { DefaultStyle = wrap }.Add(deep)));
+                break;
+            case "baretbl":
+                var bare = new Elements.Table.TableElement();
+                bare.AddRow().AddCell(new Elements.Table.Cell([run]));
+                doc.Add(new TableRenderer(bare));
+                break;
             case "custom":
                 doc.Add(new Wrap(new ParagraphRenderer(new Paragraph([run]))));
                 break;
@@ -221,6 +249,7 @@ public sealed class HeadingNumberingRefusalTableTests
 
     private static Expect ForReference(string id, Props p, Setting s)
     {
+        s = s with { Host = ElementHost(s.Host) };
         if (s.Claim == PdfConformance.PdfUA1 && id == "A-reserved-generated")
             return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
 
@@ -228,7 +257,7 @@ public sealed class HeadingNumberingRefusalTableTests
         if (s.Host == "blockart")
             return new(Kind.Before, typeof(InvalidOperationException), "is an artifact and holds a page reference");
 
-        // A renderer the document did not build is not read by the save; the layout refuses it.
+        // A renderer of the caller's is not read before the layout; the layout refuses it.
         if (s.Host is "custom" or "customtbl") return ForCustomRenderer(id, p, s);
 
         if (s.Claim == PdfConformance.PdfUA1) return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
@@ -270,7 +299,7 @@ public sealed class HeadingNumberingRefusalTableTests
         || (p.HelveticaHeading && (s.PdfA || s.Claim == PdfConformance.None))
         || (id == "L-title-emsp" && s is { Host: "cell" or "cellhdr", Font: "Std14", Claim: PdfConformance.None });
 
-    // The after-layout refusals of a reference in a renderer the document did not build.
+    // The after-layout refusals of a reference in a renderer of the caller's.
     private static Expect ForCustomRenderer(string id, Props p, Setting s)
     {
         if (s.Font == "StdChain" && s.Claim != PdfConformance.None)
@@ -333,7 +362,8 @@ public sealed class HeadingNumberingRefusalTableTests
 
         // U+2003 in a title: a paragraph and a list item (level 3 with the setting on included) read
         // it as a space, a table cell as itself, and the font covers neither it nor any fallback, so
-        // only the cell is refused under PDF/A.
+        // only the cell is refused under PDF/A. The row's population is the Synthetic font, the three
+        // PDF/A claims and strict off.
         rows["L-title-emsp-synthetic"] = new Row(
             "L-title-emsp-synthetic", ["Synthetic"], [.. LikeParagraph, "list3"],
             (s, n) => Label(s, n, Num(), false, "A B", true),
