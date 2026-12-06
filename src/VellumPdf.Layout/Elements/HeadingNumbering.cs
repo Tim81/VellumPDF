@@ -74,8 +74,9 @@ namespace VellumPdf.Layout.Elements;
 /// not finite, an undefined <see cref="VellumPdf.Fonts.Standard14"/> value, or an embedded font
 /// another document made under a resource name this document does not define</term><description>
 /// <see cref="InvalidOperationException"/> before any layout, whatever the first run holds and
-/// whatever the claim. An empty first run, a white-space one and a linked one are not refused for
-/// their style.</description>
+/// whatever the claim; a Standard 14 style with a fallback chain, under a claim, meets the chain
+/// row first. A first run that is empty, white space or linked is no defect of its own: with a
+/// style free of these defects it saves.</description>
 /// </item>
 /// <item><term>The title a reference prints holds an unpaired surrogate</term><description>
 /// <see cref="ArgumentException"/> from the save, after the layout, when the reference's style
@@ -85,12 +86,15 @@ namespace VellumPdf.Layout.Elements;
 /// </description></item>
 /// <item><term>The reference's own style names an embedded font another document made, under a
 /// resource name this document does not define</term><description><see cref="ArgumentException"/>
-/// from the save, after the layout, in a paragraph, a table cell and a list item of level 1; the
-/// number's style is refused earlier, as above. A foreign handle in the style's
-/// <see cref="Core.TextStyle.FallbackFonts"/> is an <see cref="ArgumentException"/> before any
-/// layout.</description></item>
-/// <item><term>The reference's anchor</term><description><see cref="InvalidOperationException"/>
-/// before any layout, for the first of these in this order: a PDF/UA-1 claim (the internal-link
+/// from the save, after the layout, in a paragraph, a table cell and a list item of level 1 or 2;
+/// in a list item of level 3 or deeper it saves. The number's style is refused earlier, as above.
+/// A foreign handle in the style's <see cref="Core.TextStyle.FallbackFonts"/> is an
+/// <see cref="ArgumentException"/> before any layout where the walk reads the reference, and a
+/// handle that this document also defines under that resource name is not detected.
+/// </description></item>
+/// <item><term>The reference's anchor, for a reference the save's walk reads</term><description>
+/// <see cref="InvalidOperationException"/> before any layout, for the first of these in this
+/// order: a PDF/UA-1 claim (the internal-link
 /// refusal), a name that starts with <c>_vellum-</c>, a document with no
 /// <see cref="Document.HeadingNumbering"/>, a reference inside a heading, a style that sets a
 /// link, a fallback chain on a Standard 14 primary under a claim, an anchor held by an element
@@ -104,6 +108,38 @@ namespace VellumPdf.Layout.Elements;
 /// again once the cause is fixed; one marked "after the layout" is not.
 /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> repeats the rows that
 /// concern a reference.</para>
+/// <para><b>Where the reference sits.</b> A paragraph, a note block, an <see cref="AnchoredBlock"/>
+/// that is not an artifact and a list item of level 1 or 2 take every row above as written. So does
+/// a table cell, in the body or in a header row that repeats, with one difference: a white-space
+/// character of a title, <c>U+2003</c> for one, is read there as itself and not as a space, so a
+/// style whose fonts lack it is refused as an uncovered character of the label, where a paragraph
+/// saves. Three hosts take another route:</para>
+/// <list type="bullet">
+/// <item><description><b>A list item of level 3 or deeper when
+/// <see cref="Document.DrawNestedListLevels"/> is not set.</b> The item is not drawn, so its
+/// reference is read for its anchor only: the anchor rows, the PDF/UA-1 one included, are raised
+/// before any layout, and its label, style and chain are not read.
+/// <see cref="Document.StrictDiagnostics"/> makes the not-drawn diagnostic, among others, an
+/// <see cref="InvalidOperationException"/> after the layout. A level-101 item with the setting on
+/// is read the same way.</description></item>
+/// <item><description><b>An <see cref="AnchoredBlock"/> with
+/// <see cref="AnchoredBlock.IsArtifact"/> set.</b> Before any layout,
+/// <see cref="InvalidOperationException"/> "The anchored block at element N is an artifact and
+/// holds a page reference", ahead of every refusal this table lists for the reference, because
+/// the block is checked before the walk reads it.</description></item>
+/// <item><description><b>A renderer the document did not build
+/// (<see cref="Document.Add(Core.IRenderer)"/>).</b> The save does not look inside it, so none of
+/// the anchor, style or label rows is read for a reference it holds, and a missing
+/// <see cref="Document.HeadingNumbering"/> is not what refuses it. The layout refuses the reference
+/// itself, after the layout, so the document cannot be saved again, with an
+/// <see cref="InvalidOperationException"/> that starts "The page reference to the anchor" and
+/// ends "was laid out by a renderer the document did not find it in". The checks every drawn run
+/// gets take its place when they apply: "gives a style a fallback chain and sets its FontRef" for
+/// a Standard 14 primary with a chain under a claim, an <see cref="ArgumentException"/> "gives its
+/// style a fallback font" for a foreign handle in the chain, "A link in a run of text to the
+/// anchor" under PDF/UA-1, and "A link in a run of text names the anchor" for a name no element
+/// holds.</description></item>
+/// </list>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that

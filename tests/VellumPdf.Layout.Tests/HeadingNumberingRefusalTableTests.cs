@@ -5,6 +5,8 @@ using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
+using VellumPdf.Layout.Rendering.Table;
 
 namespace VellumPdf.Layout.Tests;
 
@@ -23,12 +25,30 @@ public sealed class HeadingNumberingRefusalTableTests
     private static readonly TextStyle Helvetica = new() { Font = Standard14.Helvetica, FontSize = 12 };
 
     private static readonly string[] Fonts = ["Std14", "Emb", "ChainLacks", "ChainCovers", "StdChain"];
-    private static readonly string[] Hosts = ["para", "cell", "list1", "list3", "list101"];
+
+    // Every host the code distinguishes (the hosts table of the review of #797), each a place a
+    // reference can sit. "customtbl" is the control for "custom": a TableRenderer, not a
+    // ParagraphRenderer, in the same wrapper. "list3off" is a level-3 item with
+    // DrawNestedListLevels unset, "list3" the same with it set.
+    private static readonly string[] Hosts =
+        ["para", "cell", "cellhdr", "list1", "list2", "list3", "list3off", "list101", "noteblock", "block", "blockart", "custom", "customtbl"];
+
+    // The hosts that take every row of the table as a paragraph does, bar the one cell difference
+    // of the table's "Where the reference sits" paragraph.
+    private static readonly string[] LikeParagraph = ["para", "cell", "cellhdr", "list1", "list2", "noteblock", "block"];
     private static readonly string[] EmbeddedFonts = ["Emb", "ChainCovers"];
     private static readonly PdfConformance[] Claims =
         [PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u, PdfConformance.PdfA2a, PdfConformance.PdfUA1];
 
     private enum Kind { Saved, Before, After }
+
+    // A renderer of the caller's: the save does not look inside it.
+    private sealed class Wrap(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
+
+        public void Draw(DrawContext context) => inner.Draw(context);
+    }
 
     /// <param name="Kind">Saved, refused before any layout (the retry repeats the message), or after
     /// it (the retry says the document cannot be saved again).</param>
@@ -141,15 +161,38 @@ public sealed class HeadingNumberingRefusalTableTests
                 table.AddRow().AddCell(new Elements.Table.Cell([run]));
                 doc.Add(table);
                 break;
+            case "cellhdr":
+                var withHeader = new Elements.Table.TableElement();
+                withHeader.AddHeaderRow().AddCell(new Elements.Table.Cell([run]));
+                withHeader.AddRow().AddCell(new Elements.Table.Cell([new TextRun("body", wrap)]));
+                doc.Add(withHeader);
+                break;
             case "list1":
                 doc.Add(new ListElement { DefaultStyle = wrap }.Add(new ListItem([run])));
                 break;
             case "heading":
                 doc.Add(new Heading([new TextRun("x", wrap), run]));
                 break;
+            case "noteblock":
+                doc.Add(new NoteBlock().Add(new Paragraph([run])));
+                break;
+            case "block":
+                doc.Add(new AnchoredBlock(300).Add(new Paragraph([run])));
+                break;
+            case "blockart":
+                doc.Add(new AnchoredBlock(300) { IsArtifact = true }.Add(new Paragraph([run])));
+                break;
+            case "custom":
+                doc.Add(new Wrap(new ParagraphRenderer(new Paragraph([run]))));
+                break;
+            case "customtbl":
+                var held = new Elements.Table.TableElement();
+                held.AddRow().AddCell(new Elements.Table.Cell([run]));
+                doc.Add(new Wrap(new TableRenderer(held)));
+                break;
             default:
                 var node = new ListItem([run]);
-                for (var level = (host == "list3" ? 3 : 101) - 1; level >= 1; level--)
+                for (var level = (host == "list2" ? 2 : host is "list3" or "list3off" ? 3 : 101) - 1; level >= 1; level--)
                     node = new ListItem("x", wrap).AddChild(node);
                 doc.Add(new ListElement { DefaultStyle = wrap }.Add(node));
                 break;
@@ -178,6 +221,16 @@ public sealed class HeadingNumberingRefusalTableTests
 
     private static Expect ForReference(string id, Props p, Setting s)
     {
+        if (s.Claim == PdfConformance.PdfUA1 && id == "A-reserved-generated")
+            return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
+
+        // A reference an artifact block holds is refused by the block, ahead of the table.
+        if (s.Host == "blockart")
+            return new(Kind.Before, typeof(InvalidOperationException), "is an artifact and holds a page reference");
+
+        // A renderer the document did not build is not read by the save; the layout refuses it.
+        if (s.Host is "custom" or "customtbl") return ForCustomRenderer(id, p, s);
+
         if (s.Claim == PdfConformance.PdfUA1) return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
         switch (p.Anchor)
         {
@@ -187,7 +240,7 @@ public sealed class HeadingNumberingRefusalTableTests
             case "linkstyle": return new(Kind.Before, typeof(InvalidOperationException), "is given a style that sets");
         }
 
-        var read = s.Host != "list101";
+        var read = s.Host is not ("list101" or "list3off");
         var late = p.Anchor == "late";
         if (s.Font == "StdChain" && s.PdfA && read && !(late && s.Host == "list3"))
             return new(Kind.Before, typeof(InvalidOperationException), "gives a style a fallback chain and sets its FontRef");
@@ -197,9 +250,9 @@ public sealed class HeadingNumberingRefusalTableTests
         if (p.ForeignChain && read) return new(Kind.Before, typeof(ArgumentException), "that another document embedded");
         if (p.Snow && s.Font == "ChainLacks" && s.PdfA && read)
             return new(Kind.Before, typeof(InvalidOperationException), "the label of the heading reference");
-        if (p.ForeignFont && s.Host is "para" or "cell" or "list1")
+        if (p.ForeignFont && LikeParagraph.Contains(s.Host))
             return new(Kind.After, typeof(ArgumentException), "belongs to a different document");
-        if (p.Surrogate && s.Font is "Emb" or "ChainLacks" or "ChainCovers" && s.Host != "list101")
+        if (p.Surrogate && s.Font is "Emb" or "ChainLacks" or "ChainCovers" && read)
             return new(Kind.After, typeof(ArgumentException));
         if (s.Strict && ReportsDiagnostic(id, p, s))
             return new(Kind.After, typeof(InvalidOperationException), "StrictDiagnostics refused the save");
@@ -210,11 +263,25 @@ public sealed class HeadingNumberingRefusalTableTests
     // a Standard 14 font under a PDF/A claim, a character the font cannot encode or has no glyph
     // for, and the same for the Helvetica heading of the title rows.
     private static bool ReportsDiagnostic(string id, Props p, Setting s) =>
-        s.Host == "list101"
+        s.Host is "list101" or "list3off"
+        || (s.Host == "list3" && p.ForeignFont)
         || (s.PdfA && s.Font == "Std14")
         || (p.Snow && s.Font is "Std14" or "Emb" or "ChainLacks")
         || (p.HelveticaHeading && (s.PdfA || s.Claim == PdfConformance.None))
-        || (id == "L-title-emsp" && s is { Host: "cell", Font: "Std14", Claim: PdfConformance.None });
+        || (id == "L-title-emsp" && s is { Host: "cell" or "cellhdr", Font: "Std14", Claim: PdfConformance.None });
+
+    // The after-layout refusals of a reference in a renderer the document did not build.
+    private static Expect ForCustomRenderer(string id, Props p, Setting s)
+    {
+        if (s.Font == "StdChain" && s.Claim != PdfConformance.None)
+            return new(Kind.After, typeof(InvalidOperationException), "gives a style a fallback chain and sets its FontRef");
+        if (p.ForeignChain) return new(Kind.After, typeof(ArgumentException), "gives its style a fallback font");
+        if (s.Claim == PdfConformance.PdfUA1)
+            return new(Kind.After, typeof(InvalidOperationException), "A link in a run of text to the anchor");
+        if (id is "A-unknown" or "A-reserved" or "A-reserved-nonum")
+            return new(Kind.After, typeof(InvalidOperationException), "A link in a run of text names the anchor");
+        return new(Kind.After, typeof(InvalidOperationException), "was laid out by a renderer the document did not find it in");
+    }
 
     private static Expect ForHeading(string id, Setting s)
     {
@@ -264,19 +331,21 @@ public sealed class HeadingNumberingRefusalTableTests
         Ref("L-title-emsp", new(), (s, n) => Label(s, n, Num(), false, "A B", true));
         Ref("L-title-ctrl", new(), (s, n) => Label(s, n, Num(), false, "A\tB", true));
 
-        // U+2003 in a title: a paragraph and a list item read it as a space, a table cell as itself,
-        // and the font covers neither it nor any fallback, so only the cell is refused under PDF/A.
+        // U+2003 in a title: a paragraph and a list item (level 3 with the setting on included) read
+        // it as a space, a table cell as itself, and the font covers neither it nor any fallback, so
+        // only the cell is refused under PDF/A.
         rows["L-title-emsp-synthetic"] = new Row(
-            "L-title-emsp-synthetic", ["Synthetic"], Hosts,
+            "L-title-emsp-synthetic", ["Synthetic"], [.. LikeParagraph, "list3"],
             (s, n) => Label(s, n, Num(), false, "A B", true),
             s => s.Claim == PdfConformance.PdfUA1
                 ? new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses")
-                : s is { Host: "cell" } && s.PdfA
+                : s is { Host: "cell" or "cellhdr" } && s.PdfA
                     ? new(Kind.Before, typeof(InvalidOperationException), "the label of the heading reference")
                     : new(Kind.Saved),
             Strict: false);
 
-        // Every shape of unpaired surrogate in a title, in a Helvetica heading so the heading alone saves.
+        // The six shapes of unpaired surrogate the accessors test, in a title, in a Helvetica heading
+        // so that the heading alone saves.
         var surrogate = new Props(Surrogate: true, HelveticaHeading: true);
         Ref("L-title-surr-high", surrogate, (s, n) => Label(s, n, Num(), true, "A\uD800", true));
         Ref("L-title-surr-low", surrogate, (s, n) => Label(s, n, Num(), true, "A\uDC00B", true));
@@ -284,12 +353,14 @@ public sealed class HeadingNumberingRefusalTableTests
         // The valid pair in front is U+1F600, which the chain of ChainLacks does not cover, so that
         // style is refused for it before the layout reaches the lone surrogate.
         Ref("L-title-surr-pair-then-low", surrogate with { Snow = true }, (s, n) => Label(s, n, Num(), true, "😀\uDC00", true));
+        Ref("L-title-surr-pair-then-high", surrogate with { Snow = true }, (s, n) => Label(s, n, Num(), true, "\uD83D\uDE00\uD800", true));
+        Ref("L-title-surr-high-letter", surrogate, (s, n) => Label(s, n, Num(), true, "A\uD800B", true));
         Ref("L-title-surr-number-only", new(HelveticaHeading: true), (s, n) => Label(s, n, Num(), true, "A\uD800", false));
 
         // The reference's own style: a handle another document made.
         Ref("L-refstyle-foreignfont", new(ForeignFont: true),
             (s, n) => { var f = Foreign(); return Label(s, n, Num(), false, "Second", false, alter: _ => new TextStyle { FontRef = f, FontSize = 12 }); },
-            EmbeddedFonts, ["para", "cell", "list1"]);
+            EmbeddedFonts);
         Ref("L-refstyle-foreignchain", new(ForeignChain: true),
             (s, n) => { var f = Foreign(); return Label(s, n, Num(), false, "Second", false, alter: t => Copy(t, chain: [f])); },
             EmbeddedFonts);
@@ -451,8 +522,7 @@ public sealed class HeadingNumberingRefusalTableTests
         }
     }
 
-    // StrictDiagnostics is crossed with the hosts only where the host changes what is reported,
-    // to keep the run short.
+    // Every cell of a row: each font, each claim, each host, with StrictDiagnostics off and on.
     private static IEnumerable<Setting> Settings(Row row)
     {
         foreach (var font in row.Fonts)
@@ -460,7 +530,7 @@ public sealed class HeadingNumberingRefusalTableTests
                 foreach (var host in row.Hosts)
                 {
                     yield return new Setting(font, claim, false, host);
-                    if (row.Strict && host is "para" or "heading" or "list101") yield return new Setting(font, claim, true, host);
+                    if (row.Strict) yield return new Setting(font, claim, true, host);
                 }
     }
 

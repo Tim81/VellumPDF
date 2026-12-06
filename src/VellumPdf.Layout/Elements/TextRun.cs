@@ -272,8 +272,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// and <see cref="Heading.Text"/>. It is fixed before any layout and does not change with the
     /// pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/> does, in
     /// <paramref name="style"/> with the link added; it is a link under PDF/A and without a claim.
-    /// <para><b>These are refused when the document is saved, before any layout, with
-    /// <see cref="InvalidOperationException"/> naming the element that holds the run:</b> any such
+    /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
+    /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
+    /// the run:</b> any such
     /// run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal an internal link
     /// gets there (the link would be untagged); an anchor that starts with <c>_vellum-</c>, in every
     /// document, as for <see cref="PageReference(string, TextStyle)"/>; a document with no
@@ -291,6 +292,13 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// these, the first is raised, in the order the table on <see cref="HeadingNumbering"/> gives.
     /// The same table gives the exception and the point of the save for these and for the
     /// refusals that come after the layout.</para>
+    /// <para><b>A reference held by a renderer the document did not build is refused after the
+    /// layout.</b> Added with <see cref="Document.Add(IRenderer)"/>, the renderer is not looked
+    /// into by the save, so none of the refusals above is raised for it before the layout, a
+    /// missing <see cref="Document.HeadingNumbering"/> included, and the document cannot be saved again.
+    /// The table on <see cref="HeadingNumbering"/> gives the messages. A reference in an
+    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> set is refused
+    /// before any layout by the block, ahead of the refusals above.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
@@ -305,20 +313,22 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <paramref name="anchor"/> is empty, longer than 127 characters, or holds a character outside
     /// <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
     /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// method, in the cases the table on <see cref="HeadingNumbering"/> names: after the layout,
-    /// when <paramref name="includeTitle"/> is <see langword="true"/> and the text of the heading
-    /// holds an unpaired surrogate and <paramref name="style"/> measures it in an embedded font, or
-    /// when <paramref name="style"/> names an embedded font another document made; and before any
-    /// layout, for a fallback font another document embedded. After the layout the document cannot
-    /// be saved again. The method cannot refuse the title case, because which heading the anchor
-    /// names is not known until the save.
+    /// method, in the cases the table on <see cref="HeadingNumbering"/> names. After the layout, in
+    /// two cases: <paramref name="includeTitle"/> is <see langword="true"/>, the text of the heading
+    /// holds an unpaired surrogate, and <paramref name="style"/> measures it in an embedded font; or
+    /// <paramref name="style"/> names an embedded font another document made, under a resource name
+    /// this document does not define. Before any layout, for a fallback font another document
+    /// embedded, where the walk reads the reference. After the layout the document cannot be saved
+    /// again. The method cannot refuse the title case, because which heading the anchor names is not
+    /// known until the save.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this method, before any layout, for the refusals the remarks list except the band
-    /// zone's and for the fallback-chain rows of the table on <see cref="HeadingNumbering"/>; after
+    /// zone's and for the fallback-chain rows of the table on <see cref="HeadingNumbering"/>. After
     /// the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of the label
-    /// into a refusal.
+    /// into a refusal, and for a reference a renderer added with
+    /// <see cref="Document.Add(IRenderer)"/> holds, as the remarks say.
     /// </exception>
     public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
     {
