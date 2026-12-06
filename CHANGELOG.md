@@ -2561,9 +2561,8 @@ and `new RunningBand(null!, null, default)` no longer compile (CS0121). Compiled
 
 Some input that 2.3.x saved, or wrote as an invalid file, is now refused. Some exception types, parameter names and
 messages change, some preflight findings change, and output bytes change for some fonts, ToUnicode maps, images,
-text strings and layouts. Do not rely on 2.3.x exception types or messages. The Changed and Fixed entries under
-Unreleased in [CHANGELOG.md at this tag](https://github.com/Tim81/VellumPDF/blob/v2.4.0-preview.1/CHANGELOG.md)
-list each change.
+text strings and layouts. Do not rely on 2.3.x exception types or messages. The entries under Unreleased in
+[CHANGELOG.md at this tag](https://github.com/Tim81/VellumPDF/blob/v2.4.0-preview.1/CHANGELOG.md) describe the changes.
 
 ### Added
 
