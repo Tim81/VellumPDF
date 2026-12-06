@@ -298,7 +298,9 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> set is refused by the
     /// block before any layout. A <see cref="Rendering.DocumentRenderer"/> used without a
     /// <see cref="Document"/> has no <see cref="Document.HeadingNumbering"/> to read, so a heading
-    /// reference there is refused for it.</para>
+    /// reference in a <see cref="Rendering.ParagraphRenderer"/>, <see cref="Rendering.Table.TableRenderer"/>
+    /// or <see cref="Rendering.ListRenderer"/> added to it is refused for that, before the layout. In
+    /// a renderer of yours it is not read.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
@@ -313,12 +315,14 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <paramref name="anchor"/> is empty, longer than 127 characters, or holds a character outside
     /// <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
     /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// method, in the cases the table on <see cref="HeadingNumbering"/> names. After the layout, in
-    /// two cases: <paramref name="includeTitle"/> is <see langword="true"/>, the text of the heading
+    /// method, in the cases the table on <see cref="HeadingNumbering"/> names. In content the
+    /// document lays out and draws, after the layout, in two cases: <paramref name="includeTitle"/> is <see langword="true"/>, the text of the heading
     /// holds an unpaired surrogate, and <paramref name="style"/> measures it in an embedded font; or
     /// <paramref name="style"/> names an embedded font another document made, under a resource name
     /// this document does not define. Before any layout, for a fallback font another document
-    /// embedded, where the walk reads the reference. After the layout the document cannot be saved
+    /// embedded, where the walk reads the reference. In a renderer of yours, a fallback font another
+    /// document embedded is raised after the layout instead; see <see cref="Document.Add(IRenderer)"/>.
+    /// After the layout the document cannot be saved
     /// again. The method cannot refuse the title case, because which heading the anchor names is not
     /// known until the save.
     /// </exception>
@@ -327,8 +331,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// from this method, before any layout, for the refusals the remarks list except the band
     /// zone's and for the fallback-chain rows of the table on <see cref="HeadingNumbering"/>. After
     /// the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of the label
-    /// into a refusal, and for a reference a renderer of yours holds; see
-    /// <see cref="Document.Add(IRenderer)"/>.
+    /// into a refusal, and for a reference a renderer of yours holds, whose exception type and message
+    /// are not promised; see <see cref="Document.Add(IRenderer)"/>.
     /// </exception>
     public static TextRun HeadingReference(string anchor, TextStyle style, bool includeTitle = false)
     {

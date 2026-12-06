@@ -111,18 +111,20 @@ namespace VellumPdf.Layout.Elements;
 /// again once the cause is fixed; one marked "after the layout" is not.
 /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> repeats the rows that
 /// concern a reference.</para>
-/// <para>In content the document lays out (a paragraph, a table cell, a list item, a note block, an
+/// <para>In content the document lays out and draws (a paragraph, a table cell, a list item, a note block, an
 /// <see cref="AnchoredBlock"/>, and a <see cref="Rendering.ParagraphRenderer"/>,
 /// <see cref="Rendering.Table.TableRenderer"/> or <see cref="Rendering.ListRenderer"/> added with
 /// <see cref="Document.Add(Core.IRenderer)"/>, which the save reads as the element it renders), a
 /// reference is refused as this table says. A table cell reads the white space of a title as
-/// <see cref="Elements.Table.Cell"/> does. Two exceptions are stated where they live: an
-/// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> refuses a heading
-/// reference, and a list item the document does not draw is refused for its anchor as this table
-/// says; for the other rows do not rely on it (see <see cref="ListElement"/>). A renderer of
-/// yours, any other <see cref="Core.IRenderer"/> including one that wraps those, is not read
-/// before the layout: a reference in it is refused after the layout, which leaves the document
-/// unsaveable, and the message it gets is not promised, so do not rely on it.</para>
+/// <see cref="Elements.Table.Cell.Content"/> does. Content the save reads but does not draw is
+/// refused for its anchor as this table says; for the other rows do not rely on it. That is a
+/// list item the document does not draw (see <see cref="ListElement"/>) and the lines, rows or
+/// items before the <c>startLine</c>, <c>startRow</c> or <c>startItem</c> of one of those three
+/// renderers. An <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> refuses a
+/// heading reference, as its own remarks say. A renderer of yours, any other
+/// <see cref="Core.IRenderer"/> including one that wraps those, is not read before the layout: a
+/// reference in it is refused after the layout, which leaves the document unsaveable. Do not
+/// rely on which exception type or message it gets.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that

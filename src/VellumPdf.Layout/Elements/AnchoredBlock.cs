@@ -196,15 +196,16 @@ public sealed class AnchoredBlock
     /// <summary>When <see langword="true"/>, the block is drawn as a generic artifact, outside the
     /// structure tree. The default, <see langword="false"/>, makes it real content.</summary>
     /// <remarks>
-    /// <b>An artifact block that holds a link, an anchor or a page reference is refused.</b> The
-    /// save throws <see cref="InvalidOperationException"/> naming the block, before any layout, in
+    /// <b>An artifact block that holds a link, an anchor, a page reference or a heading reference is
+    /// refused.</b>
+    /// The save throws <see cref="InvalidOperationException"/> naming the block, before any layout, in
     /// every document and not only a tagged one, so turning tagging on does not make a saved
     /// document invalid. A link annotation over an artifact would be an untagged link over content
     /// the structure tree does not hold, which ISO 14289-1, 7.18.1 and 7.18.5 do not allow, and an
-    /// anchor or a page reference would name or point at a place no structure element holds. The
+    /// anchor, a page reference or a heading reference would name or point at a place no structure element holds. The
     /// test reads <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on
     /// a <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a
-    /// page reference run. In a document that is not tagged the flag writes no marked content.
+    /// page reference or heading reference run. In a document that is not tagged the flag writes no marked content.
     /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use
     /// it for text a reader needs: real content has to be tagged and an artifact is not in the
     /// structure tree (ISO 14289-1, 7.1), and a processor may skip content it does not consider
@@ -213,7 +214,7 @@ public sealed class AnchoredBlock
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this accessor, before any layout, for a block that holds a
-    /// link, an anchor or a page reference.
+    /// link, an anchor, a page reference or a heading reference.
     /// </exception>
     public bool IsArtifact { get; init; }
 

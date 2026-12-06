@@ -32,7 +32,7 @@ public sealed class HeadingNumberingRefusalTableTests
     // DrawNestedListLevels unset, "list3" the same with it set.
     private static readonly string[] Hosts =
         ["para", "cell", "cellhdr", "list1", "list2", "list3", "list3off", "list101", "noteblock", "block", "blockart", "custom", "customtbl",
-         "bare", "barelist1", "barelist3", "baretbl"];
+         "bare", "barelist1", "barelist3", "baretbl", "bareskippara", "bareskiptbl", "bareskiplist"];
 
     // A ParagraphRenderer, ListRenderer or TableRenderer added with Document.Add(IRenderer): the
     // walk reads it as its element, so each equals the element host it is mapped to here.
@@ -52,7 +52,8 @@ public sealed class HeadingNumberingRefusalTableTests
     private static readonly PdfConformance[] Claims =
         [PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u, PdfConformance.PdfA2a, PdfConformance.PdfUA1];
 
-    private enum Kind { Saved, Before, After }
+    // Free: the cell is not asserted (see the "bareskip" hosts).
+    private enum Kind { Saved, Before, After, Free }
 
     // A renderer of the caller's, of a type the walk has no case for.
     private sealed class Wrap(IRenderer inner) : IRenderer
@@ -210,6 +211,21 @@ public sealed class HeadingNumberingRefusalTableTests
                 bare.AddRow().AddCell(new Elements.Table.Cell([run]));
                 doc.Add(new TableRenderer(bare));
                 break;
+            case "bareskippara":
+                var longRuns = new List<TextRun> { run };
+                for (var i = 0; i < 60; i++) longRuns.Add(new TextRun(" word", wrap));
+                doc.Add((IRenderer)new ParagraphRenderer(new Paragraph(longRuns), startLine: 1));
+                break;
+            case "bareskiptbl":
+                var skipTable = new Elements.Table.TableElement();
+                skipTable.AddRow().AddCell(new Elements.Table.Cell([run]));
+                skipTable.AddRow().AddCell(new Elements.Table.Cell([new TextRun("second row", wrap)]));
+                doc.Add(new TableRenderer(skipTable, startRow: 1));
+                break;
+            case "bareskiplist":
+                doc.Add(new ListRenderer(new ListElement { DefaultStyle = wrap }
+                    .Add(new ListItem([run])).Add(new ListItem("second item", wrap)), startItem: 1));
+                break;
             case "custom":
                 doc.Add(new Wrap(new ParagraphRenderer(new Paragraph([run]))));
                 break;
@@ -247,7 +263,17 @@ public sealed class HeadingNumberingRefusalTableTests
 
     // ── The expectations: one function for each family of rows, in the order the table gives ──
 
+    // A renderer that skips the part holding the reference (startLine, startRow or startItem of 1):
+    // the save reads the reference but never draws it, so only the rows refused before the layout are
+    // asserted, as the table says; every other cell is left free.
     private static Expect ForReference(string id, Props p, Setting s)
+    {
+        if (!s.Host.StartsWith("bareskip", StringComparison.Ordinal)) return ForReferenceRead(id, p, s);
+        var read = ForReferenceRead(id, p, s with { Host = s.Host switch { "bareskippara" => "para", "bareskiptbl" => "cell", _ => "list1" } });
+        return read.Kind == Kind.Before ? read : new(Kind.Free);
+    }
+
+    private static Expect ForReferenceRead(string id, Props p, Setting s)
     {
         s = s with { Host = ElementHost(s.Host) };
         if (s.Claim == PdfConformance.PdfUA1 && id == "A-reserved-generated")
@@ -362,8 +388,8 @@ public sealed class HeadingNumberingRefusalTableTests
 
         // U+2003 in a title: a paragraph and a list item (level 3 with the setting on included) read
         // it as a space, a table cell as itself, and the font covers neither it nor any fallback, so
-        // only the cell is refused under PDF/A. The row's population is the Synthetic font, the three
-        // PDF/A claims and strict off.
+        // only the cell is refused under PDF/A. The row's population is the Synthetic font, the five
+        // claims and strict off; the cell's refusal is under the three PDF/A claims.
         rows["L-title-emsp-synthetic"] = new Row(
             "L-title-emsp-synthetic", ["Synthetic"], [.. LikeParagraph, "list3"],
             (s, n) => Label(s, n, Num(), false, "A B", true),
@@ -582,6 +608,7 @@ public sealed class HeadingNumberingRefusalTableTests
         {
             cells++;
             var expected = row.Expected(setting);
+            if (expected.Kind == Kind.Free) continue;
             using var doc = row.Make(setting, false);
             var (kind, thrown) = Outcome(doc);
             if (kind != Kind.Saved) refused++;
@@ -598,7 +625,7 @@ public sealed class HeadingNumberingRefusalTableTests
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {cells} cells of {id} differ:\n" + string.Join("\n", wrong.Take(12)));
 
         // The fixture holds the defect: a row whose expectation is a refusal somewhere refused somewhere.
-        var anyRefusal = Settings(row).Any(s => row.Expected(s).Kind != Kind.Saved);
+        var anyRefusal = Settings(row).Any(s => row.Expected(s).Kind is Kind.Before or Kind.After);
         Assert.Equal(anyRefusal, refused > 0);
     }
 
