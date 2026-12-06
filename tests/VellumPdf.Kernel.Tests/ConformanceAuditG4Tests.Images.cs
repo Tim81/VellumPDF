@@ -848,11 +848,15 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_2_7_4_9_AJp2WithAnIccProfileAndNoEnumeratedColourSpaceHasNoColorSpace()
+    public void Iso32000_2_7_4_9_AJp2WithAnIccProfileThatPassesTheHeaderCheckAndNoEnumeratedColourSpaceHasNoColorSpace()
     {
         var image = Written(ImageFile(PdfConformance.None, new Kind("jp2-icc", Jp2File(JpxCodestream(16, 16, 3), 3, null,
-            icc: true), 16, 16, "DeviceRGB", 8, "JPXDecode")));
+            rawColr: [IccColr("RGB ")]), 16, 16, "DeviceRGB", 8, "JPXDecode")));
         Assert.Null(image.Dict.Get(N("ColorSpace")));
+        // A profile of 16 bytes has no header to check, and keeps the name.
+        var damaged = Written(ImageFile(PdfConformance.None, new Kind("jp2-icc-short", Jp2File(JpxCodestream(16, 16, 3), 3, null,
+            icc: true), 16, 16, "DeviceRGB", 8, "JPXDecode")));
+        Assert.Equal("DeviceRGB", damaged.Name("ColorSpace"));
     }
 
     [Fact]

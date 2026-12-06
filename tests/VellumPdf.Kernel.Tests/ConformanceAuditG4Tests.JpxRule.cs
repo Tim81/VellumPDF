@@ -211,12 +211,18 @@ public sealed partial class ConformanceAuditG4Tests
 
         if (k.BoxCount + extraBoxes == 1 && (k.Icc is not null || enumerated.Length == 1))
         {
+            // A profile whose header is cut short before its colour space, or whose colour space is none of RGB, CMYK,
+            // GRAY and Lab, fails the header check (the fixtures carry version 2 and the mntr class), so the file keeps
+            // the device name where that name fits the colour channels.
+            var damaged = k.Icc is not null && (k.IccLength < 20 || k.Icc is not ("RGB " or "CMYK" or "GRAY" or "Lab "));
             if (remapped)
-                return new RuleOutcome(null, null);
+                return new RuleOutcome(damaged ? named : null, null);
             int? components = k.Icc is not null ? k.IccComponents : 3;
             // A reading with no colour channel fits no space, whether or not the space has a count.
             bool SpaceFits(RuleReading r) =>
                 r.Count > 0 && (components is null || r.Count == components);
+            if (damaged && First(r => r.Count == namedComponents) is { } byDamagedName)
+                return Kept(byDamagedName, named);
             if (First(SpaceFits) is { } bySpace)
                 return Kept(bySpace, null);
             if (First(r => r.Count == namedComponents) is { } byName)

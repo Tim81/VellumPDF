@@ -1062,7 +1062,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   what the channels are; in a JP2 file a `cmap` box without `pclr` is not allowed and the file is
   judged by its channel count. Which `ColorSpace` name, if any, a JP2 or JPX image is written with
   is decided by the rule in the `JpxImageLoader` class summary, and where that rule gives no name
-  the image is written with no `ColorSpace`, also when it was written with a device name before. The
+  the image is written with no `ColorSpace`, also when it was written with a device name before. A lone ICC
+  profile decides the colour space only when its header passes the version, device class and
+  colour-space tests that veraPDF 1.30.4 applies to a profile; otherwise the device name stays. The
   image is refused where the rule finds no colour space or name with as many components as the
   colour channels. ISO/IEC 15444-1:2024, Annex I, ties the channel count to the colours of the
   colour space only inside the `cdef` box.

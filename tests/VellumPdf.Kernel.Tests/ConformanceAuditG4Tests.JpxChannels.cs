@@ -93,16 +93,16 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Theory]
-    [InlineData(1, 2, 0)] // the 16 profile bytes are no header: the components are not known, so not compared
-    [InlineData(3, 2, 0)]
-    [InlineData(3, 1, 18)]
-    [InlineData(3, 1, 21)]
-    public void Iso19005_2_6_2_8_3_AJp2FileWithOneColourBoxThatIsNotADeviceSpaceHasNoColorSpaceAndPassesVeraPdf(int channels,
-        int method, int value)
+    [InlineData(1, 2, 0, "DeviceGray")] // the 16 profile bytes are no header: the profile fails the header check, so the name stays
+    [InlineData(3, 2, 0, "DeviceRGB")]
+    [InlineData(3, 1, 18, null)]
+    [InlineData(3, 1, 21, null)]
+    public void Iso19005_2_6_2_8_3_AJp2FileWithOneColourBoxThatIsNotADeviceSpaceHasTheColorSpaceOfItsHeaderAndPassesVeraPdf(
+        int channels, int method, int value, string? name)
     {
         var jp2 = Jp2Of(channels, null, boxes: [(method, value)]);
         var file = ImageFile(PdfConformance.PdfA2b, new Kind("jp2-one-colr", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode"));
-        Assert.Null(Written(file).Dict.Get(N("ColorSpace")));
+        Assert.Equal(name, Written(file).Name("ColorSpace"));
         Assert.Empty(VeraFailures("2b", file));
     }
 
@@ -483,19 +483,36 @@ public sealed partial class ConformanceAuditG4Tests
     public void Iso32000_2_7_4_9_AnIccBoxWhoseProfileEndsBeforeItsColourSpaceNamesNoSpaceWhateverFollowsIt()
     {
         // A METH 2 box of 22 bytes holds 19 profile bytes, one short of the colour-space signature (bytes 16 to 19).
-        // The byte after the box inside the jp2h is not part of it: the signature "GRAY" is not read from it.
+        // The byte after the box inside the jp2h is not part of it: the signature "GRAY" is not read from it. Two
+        // channels, because no device name has two components: the file keeps no name and the count of the profile
+        // decides, which the profile of a signature read across the end of the box (one component) would refuse.
         byte[] box = [2, 0, 0, .. new byte[16], (byte)'G', (byte)'R', (byte)'A'];
-        var jp2 = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [box]);
+        var jp2 = Jp2File(JpxCodestream(16, 16, 2), 2, null, rawColr: [box]);
         Assert.Null(ColourSpaceWritten(jp2));
+        Assert.Null(ColourSpaceWritten(WithByteAfterColrBox(jp2, (byte)'Y')));
+
+        // The same holds for the header check: a profile of 19 bytes whose version, class and first three colour-space
+        // bytes are valid fails it, whatever byte follows the box, so the name the count chooses stays at three channels.
+        byte[] valid19 = [2, 0, 0, .. new byte[8], 2, .. new byte[3], (byte)'m', (byte)'n', (byte)'t', (byte)'r',
+            (byte)'R', (byte)'G', (byte)'B'];
+        var cut = Jp2File(JpxCodestream(16, 16, 3), 3, null, rawColr: [valid19]);
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(cut));
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(WithByteAfterColrBox(cut, (byte)' ')));
+    }
+
+    // The file with one more byte at the end of its jp2h box, which follows the last colr box, and the box length of the
+    // jp2h grown by one.
+    private static byte[] WithByteAfterColrBox(byte[] jp2, byte extra)
+    {
         var at = jp2.AsSpan().IndexOf("jp2h"u8);
         var trailed = new byte[jp2.Length + 1];
         var end = at - 4 + System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(jp2.AsSpan(at - 4));
         jp2.AsSpan(0, end).CopyTo(trailed);
-        trailed[end] = (byte)'Y';
+        trailed[end] = extra;
         jp2.AsSpan(end).CopyTo(trailed.AsSpan(end + 1));
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(
             trailed.AsSpan(at - 4), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(jp2.AsSpan(at - 4)) + 1);
-        Assert.Null(ColourSpaceWritten(trailed));
+        return trailed;
     }
 
     [Fact]
@@ -626,10 +643,16 @@ public sealed partial class ConformanceAuditG4Tests
 
     // ── A lone colr box that names no device space: the colour channels must have its components ─────────
 
-    // A colr payload of METH 2 whose profile is a 128-byte header with the given data colour space (ICC.1, 7.2.6).
-    private static byte[] IccColr(string colourSpace, int profileLength = 128)
+    // A colr payload of METH 2 whose profile is a 128-byte header with the given data colour space (ICC.1, 7.2.6), the
+    // version 2 and the display device class that the header check of the loader asks for (JpxImageLoader.IccHeaderPasses),
+    // so the profile is one the loader can read as valid whenever its colour space is one of RGB, CMYK, GRAY and Lab.
+    private static byte[] IccColr(string colourSpace, int profileLength = 128, byte version = 2, string deviceClass = "mntr")
     {
-        byte[] profile = [.. new byte[16], .. System.Text.Encoding.ASCII.GetBytes(colourSpace), .. new byte[Math.Max(0, profileLength - 20)]];
+        byte[] profile =
+        [
+            .. new byte[8], version, .. new byte[3], .. System.Text.Encoding.ASCII.GetBytes(deviceClass),
+            .. System.Text.Encoding.ASCII.GetBytes(colourSpace), .. new byte[Math.Max(0, profileLength - 20)],
+        ];
         return [2, 0, 0, .. profile.AsSpan(0, Math.Min(profile.Length, profileLength))];
     }
 
@@ -812,24 +835,61 @@ public sealed partial class ConformanceAuditG4Tests
     [InlineData("FCLR", 15)]
     public void Iso32000_2_7_4_9_EveryIccDataColourSpaceOfTable19HasItsNumberOfComponents(string space, int components)
     {
-        Assert.Null(Written(ImageFile(PdfConformance.None, new Kind("jp2-icc-match", Jp2WithColr(components, IccColr(space)), 16,
-            16, "DeviceRGB", 8, "JPXDecode"))).Dict.Get(N("ColorSpace")));
+        // The colour space of a profile that passes the header check (RGB, CMYK, GRAY, Lab) is left to decide; any other
+        // space is the header of a profile veraPDF rejects, so the name the count chooses stays where it has as many
+        // components (1, 3 or 4), and ColorSpace is left out where no name does.
+        string? fitting = components switch { 1 => "DeviceGray", 3 => "DeviceRGB", 4 => "DeviceCMYK", _ => null };
+        bool passes = space is "RGB " or "CMYK" or "GRAY" or "Lab ";
+        Assert.Equal(passes ? null : fitting, ColourSpaceWritten(Jp2WithColr(components, IccColr(space))));
         // One channel, or three where the profile has one component, mismatches it and takes the name of its own count.
         var channels = components == 1 ? 3 : 1;
         Assert.Equal(channels == 1 ? "DeviceGray" : "DeviceRGB", ColourSpaceWritten(Jp2WithColr(channels, IccColr(space))));
     }
 
     [Theory]
-    [InlineData(19, null)] // no header: the components are not known, so not compared, and no name is written
+    [InlineData(19, "DeviceRGB")] // no header to read: the profile fails the header check, so the name the count chooses stays
     [InlineData(20, "DeviceRGB")] // the signature is the last four of the first 20 bytes: known, GRAY has one component
     [InlineData(21, "DeviceRGB")]
     [InlineData(128, "DeviceRGB")]
     public void Iso32000_2_7_4_9_AnIccProfileHasAHeaderToReadFromTwentyBytes(int profileLength, string? name)
     {
         // A GRAY profile over three channels: with a readable header it has one component against three colour
-        // channels and the name the count chooses is written; with 19 bytes there is no header and ColorSpace is left out.
+        // channels and the name the count chooses is written; with 19 bytes there is no header to read, so the profile
+        // fails the header check and the same name is written.
         var jp2 = Jp2WithColr(3, IccColr("GRAY", profileLength));
         Assert.Equal(name, ColourSpaceWritten(jp2));
+    }
+
+    // A lone ICC profile is left to decide the colour space (no ColorSpace) only when its header passes the checks that
+    // veraPDF 1.30.4 applies once it must read the profile: version below 5, device class prtr, mntr, scnr or spac, and a
+    // data colour space of RGB, CMYK, GRAY or Lab. Otherwise veraPDF fails the PDF/A-2b file on 6.2.4.2-1, and the file
+    // keeps the device name it had at 2.3.3.
+    [Fact]
+    public void Iso32000_2_7_4_9_ALoneIccProfileWithAValidHeaderLeavesColorSpaceOutAndPassesVeraPdf()
+    {
+        // The library's own sRGB profile over three channels and its CMYK profile over four.
+        foreach (var (profile, channels) in new[] { (IccProfiles.Srgb, 3), (IccProfiles.GenericCmyk, 4) })
+        {
+            var jp2 = Jp2WithColr(channels, [2, 0, 0, .. profile]);
+            Assert.Null(ColourSpaceWritten(jp2));
+            using var doc = DocumentWith(PdfConformance.PdfA2b, new Kind("jp2-valid-icc", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode"));
+            Assert.Empty(VeraFailures("2b", Save(doc)));
+        }
+    }
+
+    [Theory]
+    [InlineData("zero-class", 2, "    ", "RGB ")] // the header of a profile of zeros: no device class
+    [InlineData("abstract-class", 2, "abst", "RGB ")]
+    [InlineData("version-5", 5, "mntr", "RGB ")]
+    [InlineData("hsv-space", 2, "mntr", "HSV ")]
+    public void Iso32000_2_7_4_9_ALoneIccProfileWithADamagedHeaderKeepsTheDeviceName(
+        string label, int version, string deviceClass, string colourSpace)
+    {
+        _ = label;
+        var jp2 = Jp2WithColr(3, IccColr(colourSpace, 128, (byte)version, deviceClass));
+        Assert.Equal("DeviceRGB", ColourSpaceWritten(jp2));
+        using var doc = DocumentWith(PdfConformance.PdfA2b, new Kind("jp2-damaged-icc", jp2, 16, 16, "DeviceRGB", 8, "JPXDecode"));
+        Assert.Empty(VeraFailures("2b", Save(doc)));
     }
 
     [Fact]
