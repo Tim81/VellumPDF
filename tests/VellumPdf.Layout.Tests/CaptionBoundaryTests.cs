@@ -432,7 +432,7 @@ public sealed class CaptionBoundaryTests
         doc.Add(List(1, zero));
         doc.Add(Image(4, 4, zero, width: 40));
         Assert.Equal(
-            "Document(Table(Caption(P),TR(TD(P))),L(Caption(P),LI(Lbl(P),LBody(P))),Figure,Caption(P))",
+            "Document(Table(Caption(P),TR(TD(P))),L(Caption(P),LI(Lbl(P),LBody(P))),Div(Figure,Caption(P)))",
             Tree(Save(doc)));
     }
 
@@ -470,7 +470,7 @@ public sealed class CaptionBoundaryTests
         Assert.Contains("Nothing has been laid out", imageMessage, StringComparison.Ordinal);
         image.Conformance = PdfConformance.None;
         var imagePdf = Save(image);
-        Assert.Equal("Document(Figure,Caption(P),P)", Tree(imagePdf));
+        Assert.Equal("Document(Div(Figure,Caption(P)),P)", Tree(imagePdf));
         Assert.Contains("/Subtype /Link", System.Text.Encoding.Latin1.GetString(imagePdf), StringComparison.Ordinal);
     }
 

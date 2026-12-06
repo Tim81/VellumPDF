@@ -15,8 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   renderers lay the caption out, keep it with the element and draw it, so a renderer of yours that
   forwards to `TableRenderer`, `ListRenderer` or `LayoutImageRenderer` draws it too.
   - **Tagging.** A tagged document holds the caption as `Caption > P`: the first or last child of the
-    `Table` (ISO 32000-1, Table 337), the first child of the `L` (Table 336), and, for an image, the
-    sibling that follows the `Figure`, because ISO 32000-1 gives a figure no containment rule. An
+    `Table` (ISO 32000-1, Table 337), the first child of the `L` (Table 336), and, for an image, a
+    `Div` that holds the `Figure` and then the `Caption` (ISO 32000-2, Table 372; #811). An
     untagged document draws the same text and writes no structure.
   - **A caption is kept with what it describes.** It is not left alone at the bottom or top of a
     page: a table or list that moves to the next page takes its caption with it, and when a caption
