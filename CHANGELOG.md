@@ -8,6 +8,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
+  a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`
+  (`1`, `1.1`, `1.1.1`); a part restarts at `Start` after a shallower heading. Each level has its own
+  `HeadingNumberFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
+  `AA`, `AB`, which differs from the repeated letters of a page label from 28 on). The number is
+  drawn in front of the text in the heading's own structure element and marked-content sequence, and
+  starts the outline title unless `Heading.BookmarkTitle` is set; `{chapter}` keeps the title without
+  it. `Heading.Numbered = false` leaves a heading out without advancing a counter. Numbers are
+  assigned in the walk before any layout and recomputed on every save, never stored in the heading,
+  so a retry after a refusal and a heading added twice both come out right. A document without
+  `HeadingNumbering` saves to the same bytes as before.
+  - **The save refuses, before any layout, with `InvalidOperationException` naming the heading:** a
+    numbered heading at a level below 0 or above 5 (a heading with `Numbered = false` is not read
+    at any level), a Roman part above 3999, and a numbered heading whose first run has a style with
+    a font size or colour channel that is not finite, a `Standard14` value the enumeration does not
+    name, or an embedded font another document made, because the number is drawn in that style even
+    when the run draws no text. Under `PdfConformance.PdfUA1` it also refuses any heading, numbered
+    or not, whose tag skips a level below the previous heading's, and a first heading whose tag is
+    not `H1` (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes with `0` (`1.0.1`).
+  - **Once the number's style is accepted, its text is refused or reported as a run of the same text
+    in that style would be, at the same point of the save.** `Separator`, `Suffix` and
+    `TitleSeparator` refuse null and an unpaired surrogate in their `init` accessor, as `BandZone`
+    does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
+    the number's text, with its exception and whether the save raises it before or after the layout.
+  - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
+    when asked, links to the heading as a page reference does, and, in content the table covers, resolves before any layout. Its
+    refusals, which differ in exception and in when the save raises them, are in the same table:
+    a PDF/UA-1 claim, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
+    an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference
+    inside a heading, a style that sets a link, and what the style's fonts and fallback chain
+    refuse for the label or the printed title. The table covers a reference in content
+    the document lays out and draws with its own renderers; for a reference in a renderer of yours,
+    or in content a renderer skips or does not draw, do not rely on whether the save refuses it. One
+    in an `AnchoredBlock` with `IsArtifact` is refused by the block before any layout.
 - **`AnchoredBlock` places paragraphs, line separators and images against the page or the content
   area instead of in the flow (#313).** `Document.Add(AnchoredBlock)` takes a block with a width, a
   frame (`RelativeTo`: `AnchorFrame.Page` or `AnchorFrame.ContentArea`), one of nine `AnchorPosition`
@@ -67,7 +101,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `TableOfContents` remarks say.
   - **A name that starts with `_vellum-` is refused on any anchor, in every document**:
     `Paragraph.Anchor` and the other element anchors, `TextRun.Anchor`, `TextStyle.LinkAnchor`,
-    `TextRun.PageReference` and an index entry's anchors. It can break a document that used such a
+    `TextRun.PageReference`, `TextRun.HeadingReference` and an index entry's anchors. It can break a document that used such a
     name before; rename the anchor.
   - **Tagged documents:** under PDF/A-2a each line is a `P` with one marked-content sequence and the
     leader is an artifact outside it. No `TOC`, `TOCI`, `Reference` or `Link` element is written.

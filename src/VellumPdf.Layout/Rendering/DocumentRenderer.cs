@@ -583,11 +583,13 @@ public sealed partial class DocumentRenderer
         // The same walk reads every link to an anchor and every page reference, so a name no
         // element holds, and a link under a PDF/UA-1 claim, are refused here too.
         _navigation = NavigationPlan.Build(
-            _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites);
+            _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites,
+            HeadingNumbering);
         listRun.Navigation = _navigation;
         if (_navigation.References is { } references)
         {
-            references.LabelBound = LongestLabelPrefix() + PageReferenceTable.NumeralBound;
+            references.LabelBound = Math.Max(
+                LongestLabelPrefix() + PageReferenceTable.NumeralBound, references.FixedLabelBound);
             listRun.References = references;
         }
 
@@ -870,6 +872,9 @@ public sealed partial class DocumentRenderer
     /// none. Read by tests.</summary>
     internal PageReferenceTable? ReferenceTable => _navigation.References;
 
+    /// <summary>The walk of the last layout; a test reads the heading numbers from it.</summary>
+    internal NavigationPlan Navigation => _navigation;
+
     /// <summary>
     /// <see cref="IRenderer.Layout"/> calls the placement loop made in the last
     /// <see cref="RunLayout"/>, both passes together. Read by tests.
@@ -1004,6 +1009,9 @@ public sealed partial class DocumentRenderer
     /// </summary>
     internal bool DrawNestedListLevels { get; set; }
 
+    /// <summary>The numbering of the document's headings; null numbers none.</summary>
+    internal HeadingNumbering? HeadingNumbering { get; set; }
+
     // Parity is the physical position in the kernel document and page 1 is recto; a page label
     // never enters it, because labels may restart. One rule for the recto break, the content
     // area's x and the bands: the recto break and the content area ask IsRecto, which numbers the
@@ -1121,7 +1129,7 @@ public sealed partial class DocumentRenderer
                 return total;
 
             case HeadingRenderer heading:
-                return total + heading.Element.Text.Length
+                return total + heading.Element.Text.Length + heading.NumberPrefixLength
                     + PageReferences.Count(heading.Element.BackingRuns) * ReferenceBound;
 
             case PreformattedRenderer preformatted:
@@ -1211,7 +1219,7 @@ public sealed partial class DocumentRenderer
         List<IPlanDependent>? found = null;
 
         // Once the document holds a page reference, the table of them is the first plan dependent.
-        if (_navigation.References is { } references) (found ??= []).Add(references);
+        if (_navigation.References is { HasPageReferences: true } references) (found ??= []).Add(references);
         foreach (var renderer in _renderers)
             if (renderer is IPlanDependent dependent)
                 (found ??= []).Add(dependent);

@@ -1,0 +1,132 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Globalization;
+using System.Text;
+using VellumPdf.Layout.Elements;
+
+namespace VellumPdf.Layout.Rendering;
+
+/// <summary>The number the walk gave one placement of a heading.</summary>
+/// <param name="Renderer">The renderer the heading was placed with.</param>
+/// <param name="Index">The position of the element in the order added.</param>
+/// <param name="Number">The number without its suffix: <c>1.2</c>.</param>
+/// <param name="Prefix">What is drawn before the heading's text: the number, suffix and title separator.</param>
+internal sealed record HeadingNumber(HeadingRenderer Renderer, int Index, string Number, string Prefix);
+
+/// <summary>
+/// The numbers of one save, assigned once, in element order, by the walk over the added elements
+/// before any layout (so a measuring run never counts), and read by whatever needs a number
+/// afterwards: the heading's own drawing, the outline, a cross-reference.
+/// </summary>
+/// <remarks>
+/// A table is built for each save and nothing is written into the elements, so a second save
+/// starts from the same state. A table of contents can read <see cref="Entries"/>.
+/// </remarks>
+internal sealed class HeadingNumberTable(HeadingNumbering options)
+{
+    internal const int MaxRoman = 3999;
+
+    private readonly long[] _counts = new long[6];
+    private readonly Dictionary<string, HeadingNumber?> _byAnchor = new(StringComparer.Ordinal);
+
+    internal HeadingNumbering Options { get; } = options;
+
+    /// <summary>The numbers in document order, one for each numbered placement.</summary>
+    internal List<HeadingNumber> Entries { get; } = [];
+
+    /// <summary>
+    /// Counts the heading at <paramref name="level"/>, 0 to 5, and returns the number: a part for
+    /// each level up to it, a level no heading has reached since its parent as 0.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A Roman part would pass 3999.</exception>
+    internal string Assign(int level, string where)
+    {
+        for (var k = level + 1; k < _counts.Length; k++) _counts[k] = 0;
+        _counts[level] = _counts[level] == 0 ? Options.Start : _counts[level] + 1;
+
+        var text = new StringBuilder();
+        for (var k = 0; k <= level; k++)
+        {
+            if (k > 0) text.Append(Options.Separator);
+            if (_counts[k] == 0)
+            {
+                text.Append('0');
+                continue;
+            }
+
+            var format = Options.FormatOf(k);
+            if (format is HeadingNumberFormat.UpperRoman or HeadingNumberFormat.LowerRoman && _counts[k] > MaxRoman)
+                throw new InvalidOperationException(
+                    $"{where} would get {_counts[k].ToString(CultureInfo.InvariantCulture)} as the part of level " +
+                    $"{k.ToString(CultureInfo.InvariantCulture)}, but a Roman numeral is written only up to " +
+                    $"{MaxRoman.ToString(CultureInfo.InvariantCulture)}. Nothing has been laid out, so the document " +
+                    "can be saved once the level uses another format, or fewer headings, or a smaller Start.");
+            text.Append(Format(_counts[k], format));
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Records the number of a placement, and the anchor of an unnumbered one as having none.</summary>
+    internal void Add(HeadingNumber number, string? anchor)
+    {
+        Entries.Add(number);
+        if (anchor is not null) _byAnchor[anchor] = number;
+    }
+
+    internal void AddUnnumbered(string? anchor)
+    {
+        if (anchor is not null) _byAnchor[anchor] = null;
+    }
+
+    /// <summary>Whether a heading holds the anchor; <paramref name="number"/> is null when it has none.</summary>
+    internal bool TryGet(string anchor, out HeadingNumber? number) => _byAnchor.TryGetValue(anchor, out number);
+
+    internal static string Format(long value, HeadingNumberFormat format)
+    {
+        switch (format)
+        {
+            case HeadingNumberFormat.UpperRoman:
+            case HeadingNumberFormat.LowerRoman:
+                var roman = Roman(value);
+                return format == HeadingNumberFormat.LowerRoman ? roman.ToLowerInvariant() : roman;
+            case HeadingNumberFormat.UpperAlpha:
+                return Alpha(value, 'A');
+            case HeadingNumberFormat.LowerAlpha:
+                return Alpha(value, 'a');
+            default:
+                return value.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    // Bijective base 26: 26 is Z, 27 is AA, 28 is AB, 52 is AZ, 53 is BA.
+    private static string Alpha(long value, char first)
+    {
+        Span<char> buffer = stackalloc char[16];
+        var at = buffer.Length;
+        while (value > 0)
+        {
+            value--;
+            buffer[--at] = (char)(first + (int)(value % 26));
+            value /= 26;
+        }
+
+        return new string(buffer[at..]);
+    }
+
+    private static string Roman(long value)
+    {
+        ReadOnlySpan<int> values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+        string[] symbols = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"];
+        var text = new StringBuilder();
+        for (var i = 0; i < values.Length; i++)
+            while (value >= values[i])
+            {
+                text.Append(symbols[i]);
+                value -= values[i];
+            }
+
+        return text.ToString();
+    }
+}
