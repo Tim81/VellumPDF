@@ -1177,6 +1177,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **A radio group's selected value names a button (#783).** `AddRadioButtonGroup` wrote a
+  `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
+  32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
+  `ArgumentException` (`ParamName` `selectedExportValue`) at the call, `Off` included. An export value
+  and null write the same bytes as before.
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
   information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate

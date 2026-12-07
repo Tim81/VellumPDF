@@ -948,9 +948,15 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
     /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>. Export values are written as names, not
     /// as text strings.
+    /// <para><b>A <paramref name="selectedExportValue"/> that is not the export value of a button in
+    /// the group is refused,</b> <c>Off</c> included. The call throws <see cref="ArgumentException"/>
+    /// (<c>ParamName</c> <c>selectedExportValue</c>), because the parent's <c>/V</c> names the
+    /// appearance state of the button that is on and shall also be that button's <c>/AS</c>
+    /// (ISO 32000-2, 12.7.5.2.4); a value no button has leaves every button off under a <c>/V</c> that
+    /// names none. The comparison is ordinal.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, or an export value is <c>Off</c> or repeats within the group.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -962,6 +968,10 @@ public sealed class PdfDocument : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         if (options.Count == 0)
             throw new ArgumentException("A radio button group must have at least one option.", nameof(options));
+        if (selectedExportValue is not null && !options.Any(o => string.Equals(o.ExportValue, selectedExportValue, StringComparison.Ordinal)))
+            throw new ArgumentException(
+                $"The selected export value '{selectedExportValue}' is not the export value of any button in the group. V names the appearance state of the button that is on (ISO 32000-2, 12.7.5.2.4).",
+                nameof(selectedExportValue));
         if (!_fieldNames.Add(name))
             throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
         var exportValues = new HashSet<string>(StringComparer.Ordinal);
