@@ -1171,6 +1171,25 @@ public sealed class SaveLifecycleTests
     }
 
     [Fact]
+    public void SignWithAReserveAbove32767UnderAPdfA2Claim_isRefusedBeforeLayout_soTheDocumentStillSavesOnePage()
+    {
+        using var cert = SelfSigned();
+        using var doc = Good();
+        doc.Conformance = PdfConformance.PdfA2b;
+        doc.Add(new Paragraph("Hello", Style()));
+
+        using var signed = new MemoryStream();
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            doc.Sign(signed, new PdfSignatureSettings { Certificate = cert, EstimatedSignatureSizeBytes = 32768 }));
+        Assert.Equal(0, signed.Length);
+
+        // A layout that ran before the refusal would have added the page a second time. The claim is
+        // dropped only so the plain Style() font may be saved.
+        doc.Conformance = PdfConformance.None;
+        Assert.Equal(1, Pages(Save(doc)));
+    }
+
+    [Fact]
     public void SignWithAPageIndexPastTheLastPage_isStillRefusedAfterLayout()
     {
         using var cert = SelfSigned();

@@ -170,7 +170,7 @@ public sealed partial class SignatureContentsLimitTests
     }
 
     [Fact]
-    public void Layout_document_under_a_PdfA2_claim_refuses_32768_before_layout()
+    public void Layout_document_under_a_PdfA2_claim_refuses_32768()
     {
         using var doc = new VellumPdf.Layout.Document { Conformance = PdfConformance.PdfA2b };
         doc.Add(new VellumPdf.Layout.Elements.Paragraph("Body.", new VellumPdf.Layout.Core.TextStyle()));
@@ -182,6 +182,21 @@ public sealed partial class SignatureContentsLimitTests
         Assert.Equal("options", ex.ParamName);
         Assert.Contains("6.1.13", ex.Message);
         Assert.Equal(0, ms.Length);
+    }
+
+    [Fact]
+    public async Task Layout_document_signed_async_under_a_PdfA2_claim_keeps_the_default_reserve_at_32767()
+    {
+        using var doc = new VellumPdf.Layout.Document { Conformance = PdfConformance.PdfA2b, Timestamp = s_pinned };
+        doc.Info.Title = "Signature contents limit";
+        var font = doc.UseTrueTypeFont(EmbeddedFontFixtures.Load("DejaVuSans.ttf"));
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph(
+            "Body.", new VellumPdf.Layout.Core.TextStyle { FontRef = font, FontSize = 12 }));
+        using var ms = new MemoryStream();
+
+        await doc.SignAsync(ms, Settings(PadesLevel.B_LTA), TestContext.Current.CancellationToken);
+
+        Assert.Equal([StringLimit, StringLimit], ContentsLengths(ms.ToArray()));
     }
 
     // ── Without a PDF/A-2 claim nothing changes ───────────────────────────────────
@@ -294,6 +309,83 @@ public sealed partial class SignatureContentsLimitTests
             bytes, 0, 200, new byte[101], "CMS signature"));
 
         Assert.Contains("Increase the estimatedTokenSizeBytes parameter.", ex.Message);
+    }
+
+    // ── The overflow message reaches the caller from each production path ────────
+
+    /// <summary>A signing certificate whose DER is longer than 32767 bytes, so any CMS that embeds it overflows.</summary>
+    private static X509Certificate2 OversizedSigner()
+    {
+        using var rsa = RSA.Create(2048);
+        var req = new CertificateRequest("CN=VellumPdf #795 oversized", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        req.CertificateExtensions.Add(new X509Extension(
+            new Oid(TestTimestampClient.PaddingExtensionOid), TestTimestampClient.PaddingExtensionValue(33000), critical: false));
+        return req.CreateSelfSigned(s_pinned.AddDays(-1), s_pinned.AddYears(1));
+    }
+
+    private static void AssertCannotBeRaised(InvalidOperationException ex)
+    {
+        Assert.Contains("exceeds the reserved /Contents space (32767 bytes)", ex.Message);
+        Assert.Contains("6.1.13", ex.Message);
+        Assert.Contains("cannot be raised", ex.Message);
+    }
+
+    [Fact]
+    public void CMS_signature_over_a_32767_byte_reserve_under_a_PdfA2_claim_says_the_reserve_cannot_be_raised()
+    {
+        using var cert = OversizedSigner();
+        using var doc = NewDocument(PdfConformance.PdfA2b);
+        using var ms = new MemoryStream();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => doc.Sign(ms, new PdfSignatureSettings
+        {
+            Certificate = cert,
+            SigningTime = s_pinned,
+            EstimatedSignatureSizeBytes = StringLimit,
+        }));
+
+        AssertCannotBeRaised(ex);
+        Assert.Contains("CMS signature", ex.Message);
+    }
+
+    [Fact]
+    public async Task CMS_signature_async_over_a_32767_byte_reserve_under_a_PdfA2_claim_says_the_reserve_cannot_be_raised()
+    {
+        using var cert = OversizedSigner();
+        using var doc = NewDocument(PdfConformance.PdfA2b);
+        using var ms = new MemoryStream();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => doc.SignAsync(ms, new PdfSignatureSettings
+        {
+            Certificate = cert,
+            SigningTime = s_pinned,
+            EstimatedSignatureSizeBytes = StringLimit,
+        }, TestContext.Current.CancellationToken));
+
+        AssertCannotBeRaised(ex);
+    }
+
+    [Fact]
+    public void Archive_timestamp_token_over_a_32767_byte_reserve_under_a_PdfA2_claim_says_the_reserve_cannot_be_raised()
+    {
+        var blt = BuildBLt(PdfConformance.PdfA2b);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => ArchiveTimestampBuilder.AddArchiveTimestamp(
+            blt, new TestTimestampClient(s_pinned, 33000), StringLimit, pdfA2Claim: true));
+
+        AssertCannotBeRaised(ex);
+        Assert.Contains("RFC 3161 timestamp token", ex.Message);
+    }
+
+    [Fact]
+    public async Task Archive_timestamp_token_async_over_a_32767_byte_reserve_under_a_PdfA2_claim_says_the_reserve_cannot_be_raised()
+    {
+        var blt = BuildBLt(PdfConformance.PdfA2b);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ArchiveTimestampBuilder.AddArchiveTimestampAsync(
+            blt, new TestTimestampClient(s_pinned, 33000), TestContext.Current.CancellationToken, StringLimit, pdfA2Claim: true));
+
+        AssertCannotBeRaised(ex);
     }
 
     private sealed class CannedRevocationClient : IRevocationClient

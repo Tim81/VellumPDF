@@ -15,8 +15,8 @@ namespace VellumPdf.Signing;
 /// tests). Note that veraPDF's PDF/A profiles validate the structural coexistence of the LTV
 /// revisions, not the cryptographic validity of the embedded OCSP/CRL evidence.
 /// <para><strong>Under a PDF/A-2 claim the signature's <c>/Contents</c> string stays within 32767
-/// bytes.</strong> ISO 19005-2, 6.1.13 allows no longer string. The timestamped levels reserve 32767
-/// instead of 32768 there, and a signature that does not fit is refused rather than written; see
+/// bytes.</strong> ISO 19005-2, 6.1.13 allows no longer string. On the default size the timestamped
+/// levels reserve 32767 instead of 32768 there, and a signature that does not fit is refused rather than written; see
 /// <see cref="PdfSignatureSettings.EstimatedSignatureSizeBytes"/>.</para>
 /// </remarks>
 public enum PadesLevel
