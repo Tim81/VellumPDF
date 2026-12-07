@@ -2544,7 +2544,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
   form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that a reader accept the old
   closing apostrophe. It now writes `D:20261120120000+00'00` in every file, whatever it claims.
-  The bytes of a signed file change by that one character.
+  A signed file differs from the old one by that character and the offsets after it.
+- **An update that `Sign` appends keeps the trailer entries and changes the second `/ID` string
+  (#746).** At `PadesLevel.B_LT` and `B_LTA` the DSS and the document time-stamp are incremental
+  updates whose trailers held only `/Size`, `/Root`, `/Prev` and `/ID`, so `/Info` was lost
+  (ISO 32000-1, 7.5.6) and the second `/ID` string stayed equal to the first (ISO 32000-1, 14.4).
+  Each added trailer now holds every entry of the previous trailer except `/Prev` (`/Size` is
+  recomputed), and its second `/ID` string is the first 16 bytes of the SHA-256 of the previous
+  second string and the bytes the update appended; the first string is kept.
+
 ### Documentation
 
 - **The Conformance package says which rules were checked against veraPDF's profiles, and no

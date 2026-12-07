@@ -18,6 +18,15 @@ namespace VellumPdf.IO;
 /// </summary>
 internal static class IncrementalCrossReferenceBuilder
 {
+    // Keys an added trailer never takes from the previous one: the ones it writes itself (/Size is
+    // recomputed, /Prev points at the previous section, /Root and /ID are passed in) and the ones that
+    // belong to a cross-reference stream's dictionary or to the previous hybrid section.
+    private static readonly HashSet<PdfName> NotCarried =
+    [
+        PdfName.Size, PdfName.Root, PdfName.Prev, PdfName.ID,
+        new("XRefStm"), new("Type"), new("W"), new("Index"), new("Filter"), new("DecodeParms"), new("Length"),
+    ];
+
     /// <summary>
     /// Writes the incremental xref section + trailer and returns the byte offset of the
     /// <c>xref</c> keyword (the value that the NEXT revision will record as <c>/Prev</c>).
@@ -44,8 +53,15 @@ internal static class IncrementalCrossReferenceBuilder
     /// </param>
     /// <param name="prevXrefOffset">The base document's startxref value, written as /Prev.</param>
     /// <param name="documentId">
-    /// The base document's /ID array entries (first and second). Written verbatim — never
-    /// modified in incremental updates (ISO 32000-2 §14.4).
+    /// The /ID array to write: the base document's first string and the second string for this
+    /// update (ISO 32000-2 §14.4 lets the second string change with each update; the caller derives it).
+    /// </param>
+    /// <param name="previousTrailer">
+    /// The trailer of the revision this one follows. Every entry of it is written into the new
+    /// trailer except <c>/Prev</c>, <c>/Size</c> (recomputed), <c>/XRefStm</c> (it names the previous
+    /// section) and the keys of a cross-reference stream's own dictionary, because ISO 32000-1, 7.5.6
+    /// requires an added trailer to hold every entry of the previous one but <c>/Prev</c>. When
+    /// <see langword="null"/> only <c>/Size</c>, <c>/Root</c>, <c>/Prev</c> and <c>/ID</c> are written.
     /// </param>
     internal static long WriteIncrementalXrefAndTrailer(
         PdfWriter writer,
@@ -53,7 +69,8 @@ internal static class IncrementalCrossReferenceBuilder
         int baseSize,
         PdfIndirectReference catalogRef,
         long prevXrefOffset,
-        PdfArray? documentId)
+        PdfArray? documentId,
+        PdfDictionary? previousTrailer = null)
     {
         var sorted = WriteXrefSections(writer, writtenObjects, out var xrefOffset);
 
@@ -64,8 +81,18 @@ internal static class IncrementalCrossReferenceBuilder
         writer.WriteAscii("trailer\n"u8);
         var trailer = new PdfDictionary()
             .Set(PdfName.Size, newSize)
-            .Set(PdfName.Root, catalogRef)
-            .Set(PdfName.Prev, prevXrefOffset);
+            .Set(PdfName.Root, catalogRef);
+
+        if (previousTrailer is not null)
+        {
+            foreach (var (key, value) in previousTrailer.Entries)
+            {
+                if (!NotCarried.Contains(key))
+                    trailer.Set(key, value);
+            }
+        }
+
+        trailer.Set(PdfName.Prev, prevXrefOffset);
 
         if (documentId is not null)
             trailer.Set(PdfName.ID, documentId);
