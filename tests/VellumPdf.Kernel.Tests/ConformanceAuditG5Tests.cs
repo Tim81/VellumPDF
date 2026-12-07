@@ -1251,13 +1251,25 @@ public sealed class ConformanceAuditG5Tests
         Assert.NotEqual(0xEF, p.MetadataXml[0]);
     }
 
-    [Fact(Skip = "Gap #742: the xpacket begin attribute holds the three characters U+00EF U+00BB U+00BF (bytes C3 AF C2 BB C2 BF) where ISO 16684-1, 7.3.2 allows U+FEFF or nothing.")]
+    [Fact]
     public void Iso16684_1_7_3_2_XpacketBeginHoldsTheByteOrderMarkOrNothing()
     {
         var p = Parsed(PdfConformance.PdfA2b, FixturePath.Kernel);
         var m = Regex.Match(Encoding.Latin1.GetString(p.MetadataXml), "^<\\?xpacket begin=\"(?<b>[^\"]*)\"");
         Assert.True(m.Success);
         Assert.Contains(m.Groups["b"].Value, new[] { string.Empty, "\u00EF\u00BB\u00BF" });
+    }
+
+    [Fact]
+    public void Iso16684_1_7_3_2_XpacketHeaderIsTheExactFormWithOneByteOrderMarkCharacter()
+    {
+        var p = Parsed(PdfConformance.PdfA2b, FixturePath.Kernel);
+        // Built from the rule: begin holds U+FEFF, UTF-8 EF BB BF; id is the XMP packet GUID.
+        var expected = Encoding.ASCII.GetBytes("<?xpacket begin=\"")
+            .Concat(new byte[] { 0xEF, 0xBB, 0xBF })
+            .Concat(Encoding.ASCII.GetBytes("\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"))
+            .ToArray();
+        Assert.Equal(expected, p.MetadataXml.Take(expected.Length).ToArray());
     }
 
     [Fact]

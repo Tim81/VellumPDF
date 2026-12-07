@@ -118,13 +118,16 @@ public sealed class FontReportByteIdentityTests
     }
 
     [Fact]
-    public void DefaultFontWithUnstyledListAndTable_pinsBytes() => Pin("AA73683C89C619860C1C6F8186CBC71627EA9DF9536F8842BDF5C61A17062624", DefaultFontWithUnstyledListAndTable());
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    public void DefaultFontWithUnstyledListAndTable_pinsBytes() => Pin("1E2BAF0BFE0322E4DB66681A0B81FEBB458F3935C1E1CC8A242C3C27F16DF1B9", DefaultFontWithUnstyledListAndTable());
 
     [Fact]
-    public void UnstyledElementsAndFooterUnderAClaim_pinsBytes() => Pin("75D28BEF643ED0314FBFA1BD2BAF650323D5C1C49991149DEE87DA9D03B25EC1", UnstyledElementsAndFooterUnderAClaim());
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    public void UnstyledElementsAndFooterUnderAClaim_pinsBytes() => Pin("36C8ACFC77D466F9E5599EBC08602340609C4CF510EC7B40E9B64A8DC7535C10", UnstyledElementsAndFooterUnderAClaim());
 
     [Fact]
-    public void EmptyUnstyledCell_pinsBytes() => Pin("4E8A3E5ED673875A32D725DFA2580A780458527DA36CE7C10D2EED34873F19F3", EmptyUnstyledCell());
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    public void EmptyUnstyledCell_pinsBytes() => Pin("8583DAC7FCD1A7F93FCE2F00169C357ABEEB4D4361B31D91C83E07ECE49D34FF", EmptyUnstyledCell());
 
     [Fact]
     public void TwoSizesOfOneFont_pinsBytes_andWritesAFontOperatorPerSize()
@@ -132,11 +135,13 @@ public sealed class FontReportByteIdentityTests
         var pdf = TwoSizesOfOneFont();
 
         Assert.Equal(["/TT1 10 Tf", "/TT1 20 Tf"], TfLines(pdf));
-        Pin("D836D7AEB3BC11670D759B90C4961B83C0CDF66ED2A9450148DE2A5E58136DB5", pdf);
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("F62D9B42A6EECAA82ED535F4DC6B183E526392BF1CDF2CC77D979E077A95D79E", pdf);
     }
 
     [Fact]
-    public void MixedNoClaimDocument_pinsBytes() => Pin("55AE9646D345D4F18987546EEF5A862346A8E1C800B826286F6266C4464E9681", Mixed());
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    public void MixedNoClaimDocument_pinsBytes() => Pin("419F8FEB97396BD86E363A7CF79187071FA7DBD3AC7CF95AAF772C60AE63F28F", Mixed());
 
     // The ToUnicode stream is the one place the change moves a byte for a document that draws a
     // missing character, so a projection without it is what must equal the file from before.
@@ -162,6 +167,7 @@ public sealed class FontReportByteIdentityTests
         var pdf = Save(doc);
 
         Assert.Contains("<0000> <FFFD>", BfcharLines(pdf));
-        Assert.True("418EEEA4A3F947CB0DDAB22D49AE6AE9993B24796C377E384E953CC14A8FBF71" == ProjectionWithoutToUnicode(pdf), $"computed {ProjectionWithoutToUnicode(pdf)}");
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.True("93571D385F4139474322E05AAA96C3E19DAFAE7D0021B46D4AAFC744748277E5" == ProjectionWithoutToUnicode(pdf), $"computed {ProjectionWithoutToUnicode(pdf)}");
     }
 }

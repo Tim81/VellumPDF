@@ -24,7 +24,8 @@ public sealed class EmptyStreamTests
 
     // SHA-256 of EmptyPageDocument(), recorded from a net11.0 run of the commit before the fix, so
     // it is the bytes the fix must reproduce on net10.0. It is the raw file, not a normalised one.
-    private const string EmptyPageSha256 = "D02BE673A9F71215EC66EF3A875BAE8601AAD116CBC3BCEDADD56F0C33D5056F";
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    private const string EmptyPageSha256 = "7FFEA577E473F9436A170DA35202A1B0EFB4C8A3860E81F76F9818E2EB00E8BD";
 
     private static byte[] EmptyPageDocument()
     {

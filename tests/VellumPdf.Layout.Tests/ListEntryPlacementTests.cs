@@ -138,7 +138,8 @@ public sealed class ListEntryPlacementTests
             .Add(new ListItem([new TextRun("dropped", H(20))]) { Style = H(10) })
             .Add(new ListItem("next", H(10))));
 
-        Assert.Equal("C21B6C8B3D63FDC0", Sha(Save(doc)));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.Equal("5339162D9D532417", Sha(Save(doc)));
         Assert.Empty(doc.Diagnostics);
     }
 
@@ -147,8 +148,9 @@ public sealed class ListEntryPlacementTests
     /// was, and the document says so, at the top of a page and below other content.
     /// </summary>
     [Theory]
-    [InlineData(0, "DA0695640412B42C")]
-    [InlineData(3, "0B84BBC7F9D7A1AF")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData(0, "A729E8B58F0EF46A")]
+    [InlineData(3, "0661DFEF0494D30C")]
     public void AnEntryWhoseTextIsTallerThanAPage_keepsTheBytesItHad_andIsReported(int lead, string digest)
     {
         using var doc = Square(lead);
@@ -162,8 +164,9 @@ public sealed class ListEntryPlacementTests
     }
 
     [Theory]
-    [InlineData(0, "AEC6FFBE7431AC57")]
-    [InlineData(3, "D885F0FEB7A9EB25")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData(0, "8E25B36275899CBC")]
+    [InlineData(3, "36EDF17EC87394F1")]
     public void AnEntryWhoseMarkerIsTallerThanAPage_keepsTheBytesItHad_andIsReported(int lead, string digest)
     {
         using var doc = Square(lead);

@@ -55,12 +55,13 @@ public sealed class ImageFitToPageByteIdentityTests
     }
 
     [Theory]
-    [InlineData("width 300", 900, 400, 0, false, 300.0, null, "8706DA165DB99CFE34903A11406C835E69E03850BCBCA6902ABD3ACA58D3FDBD")]
-    [InlineData("width 400", 900, 400, 0, false, 400.0, null, "CFA5654FB8779DEA0997ABF24E402EBD24697D0D4749DBECB1D58C73C74F94DE")]
-    [InlineData("height 300", 900, 400, 0, false, null, 300.0, "4F4569F9484A2CA3DED442A73865B78CE28147EC24A937B115BC6BD1234CFCCE")]
-    [InlineData("width 401, height 300", 900, 400, 0, false, 401.0, 300.0, "9BF7F6821C5EA4934B71B0FBA6D2CC6AADE8787D1CA562134DB4A80B2B06B97D")]
-    [InlineData("A4, no width", 595.28, 841.89, 72, false, null, null, "92258CF19571AA3C78E54E1D96C5CA2D874079EBC9C2D493B00E3D8AD31DB39F")]
-    [InlineData("width 380 after a paragraph", 900, 400, 0, true, 380.0, null, "5814304C1866B32F91D0EC64CDED7CE06937026C4174522D8FBCA90A0150EE5D")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData("width 300", 900, 400, 0, false, 300.0, null, "4959B103B318EB0A2DF177B1BBCAE9D6568E9BC9215FC1B2E6B68F1A0298E6D6")]
+    [InlineData("width 400", 900, 400, 0, false, 400.0, null, "0CEF2310C0B887294EA17B3AA7AA8D90F1DB0012ABB23CDF04FC5EBE5931D7EC")]
+    [InlineData("height 300", 900, 400, 0, false, null, 300.0, "778A3A9FFA548CD2C763111C808DE89307DE5BEA46304E1D50BF4EDAA1FB64B7")]
+    [InlineData("width 401, height 300", 900, 400, 0, false, 401.0, 300.0, "CA7ACC34774485F5E9140AD0EFDB0C6F9BF9C91DA6735F345F69D9863C5139F8")]
+    [InlineData("A4, no width", 595.28, 841.89, 72, false, null, null, "526C979E10113D97AE914C87842453A13D9A1C2EFF61342600CB0B64CC6EB381")]
+    [InlineData("width 380 after a paragraph", 900, 400, 0, true, 380.0, null, "37FA8B58A6F0FC15EFEDBBF647786BDFA4ABFF72F853EE34E03F372536E5E28E")]
     public void WithoutFitToPage_theFileIsAsItWasBeforeTheMemberExisted(
         string name, double pageW, double pageH, double margin, bool paragraph, double? width, double? height, string sha)
     {
