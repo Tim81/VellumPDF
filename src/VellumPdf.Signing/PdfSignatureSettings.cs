@@ -119,6 +119,25 @@ public sealed class PdfSignatureSettings
     /// Reserved space in bytes for the DER-encoded CMS signature blob in the /Contents
     /// hex string. Default is 8192. Increase if signing with a very long certificate chain.
     /// </summary>
+    /// <remarks>
+    /// <strong>With a <see cref="TimestampClient"/>, the default 8192 is swapped for a larger
+    /// reserve:</strong> 32768 bytes, or 32767 when the document's
+    /// <see cref="VellumPdf.Document.PdfDocument.Conformance"/> is PDF/A-2 (2a, 2b or 2u), because
+    /// ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and exempts no signature
+    /// <c>/Contents</c>. The PAdES B-LTA document timestamp reserves the same 32768 or 32767 and
+    /// cannot be changed. Setting 8192 explicitly is the same as the default. Any other size is the
+    /// reserve, and is written as given unless it is refused.
+    /// <para><strong>Three sizes are refused:</strong> a negative one, one above 536,870,894, and one
+    /// above 32767 under a PDF/A-2 claim. <c>Sign</c> and <c>SignAsync</c> throw
+    /// <see cref="ArgumentOutOfRangeException"/> (<c>ParamName</c> <c>options</c>) before anything is
+    /// written. A signature that does not fit the reserve is a different failure: it throws
+    /// <see cref="InvalidOperationException"/> after the document is built, and under a PDF/A-2 claim
+    /// the reserve cannot be raised past 32767, so such a signature cannot be PDF/A-2.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The value is negative, above 536,870,894, or above 32767 under a PDF/A-2 claim. Raised from the
+    /// signing calls, not from this property.
+    /// </exception>
     public int EstimatedSignatureSizeBytes { get; init; } = 8192;
 
     /// <summary>

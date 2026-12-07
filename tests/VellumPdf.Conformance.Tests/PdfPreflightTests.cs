@@ -1083,16 +1083,15 @@ public sealed partial class PdfPreflightTests
         Assert.Contains(result.Assertions, a => a.RuleId == "ISO19005-2:6.1.13-string");
     }
 
-    [Fact]
-    public void Validate_SigContentsOversized_NoStringFinding()
+    [Theory]
+    [InlineData(32768, true)]
+    [InlineData(32767, false)]
+    public void Validate_SigContents_IsCountedLikeAnyOtherString(int decodedBytes, bool reported)
     {
-        // §6.1.13 false-positive guard: the /Contents entry of a signature dictionary is a DER-
-        // encoded CMS blob whose size is dictated by the CMS structure. PAdES B-T/B-LTA signatures
-        // (as produced by the Signing package's TimestampedDefaultReserve path) use a placeholder
-        // of 32768 decoded bytes. The string-length check shall not fire for this entry because the
-        // signature value is not document text subject to the implementation-limit table.
-        // A non-signature string of the same length STILL fires (see Validate_OversizedString_ReportsError).
-        var bigHex = "<" + new string('0', 32768 * 2) + ">"; // 32768 decoded bytes
+        // §6.1.13: no string longer than 32767 bytes, and the clause exempts no signature /Contents.
+        // A hex string of 2n digits is n bytes (ISO 32000-1, 7.3.4.3), so 32768 is one over and
+        // 32767 is at the limit.
+        var hex = "<" + new string('0', decodedBytes * 2) + ">";
         var bytes = AssemblePdf(
         [
             new($"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /SigFlags 3 >> >>"),
@@ -1100,12 +1099,12 @@ public sealed partial class PdfPreflightTests
             _pageObj,
             new($"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sig1) /Rect [0 0 0 0] /F 4"
                 + $" /V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached"
-                + $" /ByteRange [0 1 2 3] /Contents {bigHex} >> >>"),
+                + $" /ByteRange [0 1 2 3] /Contents {hex} >> >>"),
         ]);
 
         var result = PdfPreflight.Validate(bytes, PdfConformance.PdfA2B);
 
-        Assert.DoesNotContain(result.Assertions, a => a.RuleId == "ISO19005-2:6.1.13-string");
+        Assert.Equal(reported, result.Assertions.Any(a => a.RuleId == "ISO19005-2:6.1.13-string"));
     }
 
     [Fact]
