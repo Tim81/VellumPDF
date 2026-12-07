@@ -233,10 +233,12 @@ internal static class AcroFormBuilder
         double h = rect.Height;
         double sz = opts.FontSize;
 
-        var selectedValue = field.Selected ?? (field.ChoiceOptions.Count > 0 ? field.ChoiceOptions[0] : string.Empty);
+        // No option and no selection: V stays absent (its default is null, "no item selected", ISO 32000-2, 12.7.5.4)
+        // and the appearance is empty.
+        var selectedValue = field.Selected ?? (field.ChoiceOptions.Count > 0 ? field.ChoiceOptions[0] : null);
 
         // Build appearance stream (same as text field — shows selected value)
-        var apContent = BuildTextAppearanceContent(selectedValue, sz, w, h);
+        var apContent = BuildTextAppearanceContent(selectedValue ?? string.Empty, sz, w, h);
         var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -260,9 +262,13 @@ internal static class AcroFormBuilder
             .Set(new PdfName("T"), TextString(field.Name))
             .Set(new PdfName("Rect"), rect.ToArray())
             .Set(new PdfName("Ff"), new PdfInteger(ff))
-            .Set(new PdfName("Opt"), optArray)
-            .Set(new PdfName("V"), TextString(selectedValue))
-            .Set(new PdfName("DA"), da)
+            .Set(new PdfName("Opt"), optArray);
+
+        // Set here, not at the end, so a field with a value keeps the key order it had.
+        if (selectedValue is not null)
+            dict.Set(new PdfName("V"), TextString(selectedValue));
+
+        dict.Set(new PdfName("DA"), da)
             .Set(new PdfName("F"), new PdfInteger(AnnotFlagPrint))
             .Set(new PdfName("MK"), BuildMk())
             .Set(new PdfName("AP"), BuildApN(apRef));
@@ -288,7 +294,9 @@ internal static class AcroFormBuilder
         // Reserve the parent field ref so kids can reference it via /Parent.
         var fieldRef = registry.Reserve();
 
-        var ff = FfRadio | FfNoToggleToOff;
+        // NoToggleToOff says exactly one button shall be on at all times (ISO 32000-2, Table 229), so a group
+        // with none on leaves it clear.
+        var ff = field.SelectedExportValue is null ? FfRadio : FfRadio | FfNoToggleToOff;
         if (opts.ReadOnly) ff |= FfReadOnly;
         if (opts.Required) ff |= FfRequired;
 
