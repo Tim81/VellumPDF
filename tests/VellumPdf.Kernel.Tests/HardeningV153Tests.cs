@@ -128,7 +128,7 @@ public sealed class HardeningV153Tests
         const string mKey = "/M (D:";
         var mStart = text.IndexOf(mKey, StringComparison.Ordinal);
         Assert.True(mStart >= 0, "/M not found in signed PDF");
-        // PDF date format: D:YYYYMMDDHHmmSS+00'00'
+        // PDF date format: D:YYYYMMDDHHmmSS+00'00
         // Extract just YYYYMMDDHHmmSS (14 digits after "D:")
         var dateStart = mStart + "/M (D:".Length;
         var dateStr = text.Substring(dateStart, 14); // YYYYMMDDHHmmSS

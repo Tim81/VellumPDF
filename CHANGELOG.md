@@ -2582,6 +2582,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The XML documentation of `TableElement`, `Cell.RowSpan`, `Cell.Padding`,
     `Document.Add(TableElement)` and `TableRenderer` states the rule for cutting a row.
 
+- **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
+  `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
+  form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still
+  accept the old closing apostrophe. It now writes `D:20261120120000+00'00` in every file, whatever
+  it claims. `PrepareForSigning` output differs from the old one only in `/M` and the offsets after
+  it. A signed file also differs in the signature `/Contents`, because the bytes it signs changed,
+  and in the `/ByteRange` integers. At `PadesLevel.B_LT` and `B_LTA` the DSS `/VRI` keys, which are
+  hashes of that `/Contents`, and the document time-stamp's `/Contents` and `/ByteRange` differ too.
+- **An update that `Sign` appends keeps the trailer entries and changes the second `/ID` string
+  (#746).** At `PadesLevel.B_LT` and `B_LTA` the DSS and the document time-stamp are incremental
+  updates whose trailers held only `/Size`, `/Root`, `/Prev` and `/ID`, so `/Info` was lost
+  (ISO 32000-1, 7.5.6) and the second `/ID` string stayed equal to the first (ISO 32000-1, 14.4).
+  Each added trailer now holds every entry of the previous trailer except `/Prev` (`/Size` is
+  recomputed), and its second `/ID` string is the first 16 bytes of the SHA-256 of the previous
+  second string and the object bytes the update appended, taken before the cross-reference section
+  and trailer that follow them are written. For the document time-stamp those are the bytes before
+  its `/Contents` and `/ByteRange` are patched in. The first string is kept.
+
 ### Documentation
 
 - **The Conformance package says which rules were checked against veraPDF's profiles, and no

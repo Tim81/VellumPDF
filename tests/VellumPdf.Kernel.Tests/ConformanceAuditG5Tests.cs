@@ -1109,37 +1109,64 @@ public sealed class ConformanceAuditG5Tests
         Assert.Empty(failures);
     }
 
-    [Fact(Skip = "Gap #746: the incremental update Sign writes at PadesLevel B_LT or B_LTA drops /Info from the trailer and keeps the second /ID string equal to the first, against ISO 32000-1, 7.5.6 and 14.4; veraPDF 2b accepts the file.")]
-    public void Iso32000_1_7_5_6_IncrementalTrailersKeepEveryEntryAndTheSecondIdChanges()
+    [Theory]
+    [InlineData(PadesLevel.B_LT, false, 2)]
+    [InlineData(PadesLevel.B_LT, true, 2)]
+    [InlineData(PadesLevel.B_LTA, false, 4)]
+    [InlineData(PadesLevel.B_LTA, true, 4)]
+    public void Iso32000_1_7_5_6_IncrementalTrailersKeepEveryEntryAndTheSecondIdChanges(PadesLevel level, bool pdfA, int revisions)
     {
-        using var doc = NewKernel(PdfConformance.PdfA2b);
+        using var doc = NewKernel(pdfA ? PdfConformance.PdfA2b : PdfConformance.None);
         using var ms = new MemoryStream();
         doc.Sign(ms, new PdfSignatureSettings
         {
             Certificate = Certificate.Value,
             SigningTime = Pinned,
-            Level = PadesLevel.B_LT,
+            Level = level,
             TimestampClient = new TestTimestampClient(Pinned),
             RevocationClient = new CannedRevocation(),
         });
         var p = Scan.Parse(ms.ToArray());
 
-        // The construct: the file holds the signing revision and at least one appended revision, each with a trailer.
+        // The construct: the file holds the signing revision and the appended revisions (at B_LT the DSS, and at
+        // B_LTA more of them), each with a trailer; the first trailer names /Info.
+        var patchedRevisions = 0;
         var trailers = p.Xrefs.Select(x => x.Trailer!).ToList();
-        Assert.True(trailers.Count >= 2, $"{trailers.Count} trailers");
-        Assert.Contains(p.Xrefs.Skip(1), x => x.Trailer!.Has("Prev"));
+        Assert.Equal(revisions, trailers.Count);
+        Assert.True(trailers[0].Has("Info"));
+        Assert.All(p.Xrefs.Skip(1), x => Assert.True(x.Trailer!.Has("Prev")));
 
-        // 7.5.6: an added trailer holds every entry of the previous one except /Prev; 14.4: the second /ID
-        // string is the changing one, based on the file as last updated.
+        // 7.5.6: an added trailer holds every entry of the previous one except /Prev; 14.4: the first /ID
+        // string stays and the second one, the changing one, differs from the previous revision's.
         for (var i = 1; i < trailers.Count; i++)
         {
             foreach (var (key, _) in trailers[i - 1].Entries.Where(e => e.Key != "Prev"))
                 Assert.True(trailers[i].Has(key), $"trailer {i} lacks /{key}");
+            Assert.Equal(trailers[0]["Info"]!.ToString(), trailers[i]["Info"]!.ToString());
             var previous = (List<object?>)trailers[i - 1]["ID"]!;
             var current = (List<object?>)trailers[i]["ID"]!;
             Assert.Equal(((Scan.PStr)previous[0]!).Bytes, ((Scan.PStr)current[0]!).Bytes);
-            Assert.NotEqual(((Scan.PStr)current[0]!).Bytes, ((Scan.PStr)current[1]!).Bytes);
+            Assert.NotEqual(((Scan.PStr)previous[1]!).Bytes, ((Scan.PStr)current[1]!).Bytes);
+            Assert.Equal(16, ((Scan.PStr)current[1]!).Bytes.Length);
+
+            // The derivation, recomputed from the file: the appended revision starts where the previous one
+            // ends (after its "%%EOF\n") and its objects run up to its own "xref" keyword, which is where
+            // the hash stops. The xref section and trailer after that point are not hashed.
+            var appendedFrom = p.Text.IndexOf("%%EOF\n", (int)p.Xrefs[i - 1].Offset, StringComparison.Ordinal) + "%%EOF\n".Length;
+            var appendedTo = (int)p.Xrefs[i].Offset;
+            Assert.True(appendedTo > appendedFrom, $"revision {i} appended no objects");
+            // The time-stamp revision is hashed with its /Contents and /ByteRange still placeholders and
+            // patched after the hash (the token signs the ID), so its final bytes are not the hashed ones.
+            if (p.Text.IndexOf("/DocTimeStamp", appendedFrom, appendedTo - appendedFrom, StringComparison.Ordinal) >= 0)
+            {
+                patchedRevisions++;
+                continue;
+            }
+            var expected = SHA256.HashData([.. ((Scan.PStr)previous[1]!).Bytes, .. p.Bytes.AsSpan(appendedFrom, appendedTo - appendedFrom)])[..16];
+            Assert.Equal(expected, ((Scan.PStr)current[1]!).Bytes);
         }
+        Assert.EndsWith("%%EOF\n", p.Text, StringComparison.Ordinal);
+        Assert.Equal(level == PadesLevel.B_LTA ? 1 : 0, patchedRevisions);
     }
 
     private sealed class CannedRevocation : IRevocationClient
@@ -1770,7 +1797,7 @@ public sealed class ConformanceAuditG5Tests
         var m = Decode((Scan.PStr)p.Objects.Single(o => o.Dict?.Name("Type") == "Sig").Dict!["M"]!);
 
         // The construct: a date string with the "D:" prefix and every field present.
-        var match = Regex.Match(m, @"^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Z])(\d\d)'(\d\d)'?$");
+        var match = Regex.Match(m, @"^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Z])(\d\d)'(\d\d)$");
         Assert.True(match.Success, m);
         Assert.Equal("2026", match.Groups[1].Value);
         Assert.Equal("11", match.Groups[2].Value);
@@ -1783,7 +1810,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Equal("00", match.Groups[9].Value);
     }
 
-    [Fact(Skip = "Gap #743: the signature /M date ends in an apostrophe (D:20261120120000+00'00'), where the grammar of ISO 32000-2, 7.9.4 ends at the minutes; NOTE 2 calls the apostrophe the form up to PDF 1.7, which a reader should accept, not the form a writer produces.")]
+    [Fact]
     public void Iso32000_2_7_9_4_SignatureDateEndsAtTheMinutesInAPdf20File()
     {
         var p = Parsed(PdfConformance.None, FixturePath.Signed);
@@ -1791,7 +1818,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Matches(@"^D:\d{14}[+\-Z]\d\d'\d\d$", m);
     }
 
-    [Fact(Skip = "Gap #743: the signature /M date of a signed PDF/A-2b file ends in an apostrophe; the date grammar of ISO 32000-1, 7.9.4 (page 87 of the held copy), which ISO 19005-2 clause 5 and ISO 14289-1 6.2 bind, ends at the minutes, so the file is invalid under its claim.")]
+    [Fact]
     public void Iso32000_1_7_9_4_SignatureDateEndsAtTheMinutesInAPdfAFile()
     {
         var p = Parsed(PdfConformance.PdfA2b, FixturePath.Signed);

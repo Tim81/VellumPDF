@@ -114,40 +114,40 @@ public sealed class CatalogGoldenTests
     private static readonly Dictionary<string, Golden> SignGoldens = new()
     {
         ["plain"] = new(
-            "67CDCDA5E54A4C4AB61656643F4EC41EF9107301F37A9E71C2CCF73DEC0EF760",
+            "3B4B3EE0E2F34DB935EF7DAF7E941EA75F719C34CBB7213ACBEC94346CDE4ADA",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n>>\nendobj"),
         ["outline"] = new(
-            "6C2607A7727298E53A03B1297861E0DB2FE3B2950CC0491C91B770B1591D1EB0",
+            "522CD9379961F57A84C168ED90F33876C76F34F0B50D4B9F02C2D235076CE5E9",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Outlines 10 0 R\n/PageMode /UseOutlines\n>>\nendobj"),
         ["tagged"] = new(
-            "BD45B32C5D8CBD6CB10F3522A970046C94CA65FD2EA75116457AEB2CC03D047E",
+            "4409C995087CB9F4DBCAE4F32418018211C7FC0E81FA74E2E6FD7E9B9B2362DC",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n>>\nendobj"),
         ["pdfa2u"] = new(
-            "BC338C7A3A18909CBEC63B4E2C9817A353EE0EA446678BDE47046F7B33494229",
+            "620094367F8C8CD2851266FB5751339C15022D4DD1757C02E72C2263BFBA36B4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [10 0 R]\n>>\nendobj"),
         ["pdfua1"] = new(
-            "045DC5F418BCB21D9313EDA5EA6C49F594410CC902B45775BA4B0CCFF9803AF9",
+            "4389CF58097058AE58E6C06CFE05067A4BBA1D7C86A0FEAF8AE4A46A54AC4E1E",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [13 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form"] = new(
-            "15F36522C07DA2599C47F8C53AFE5782330090157A963486E216549E5E08D7CF",
+            "6A221B3B281F3A748B2E5A06193B13C6F1E94CB3A8EE648B169BEEC30864C6C8",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n>>\nendobj"),
         ["lang"] = new(
-            "FC84865289F24A234E1BCAC6C2DF972BBE442992CA26D620AE859DE03EA2A532",
+            "2D509F050EA6FDB859A4C0CDB00493055FE54520D60376DA13ABFE4EF2668395",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Lang (\u00FE\u00FF\0e\0n)\n>>\nendobj"),
         ["everything"] = new(
-            "47E5E48C1842E9B346C3E504377723FD1E6EBFA0D651B04A5E1369BEE25DEB0C",
+            "3D7A5B21E762C207E869F11EE40753FF45DA494CB6AA62D4A9429792A7691D40",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [14 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 11 0 R\n/ZaDb 12 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [19 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form-pdfa2u"] = new(
-            "82FE5D64796D0ADC2F9500A7308D416FA6E68B6F2057AA22176FCC4780443AA3",
+            "3F857281769097FE62A640F2ABA0C95BB7DD34DC8B22CD2AC08D859B21A7CCC5",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [14 0 R]\n>>\nendobj"),
         ["navigation"] = new(
-            "6BD93B9AFBAF85270E80DFE4959A36FFC9ABB4ACA663C29A7D3485707EB31845",
+            "D6018E7EC92F7CFD1D26523C6B9B722EA7D157427E5BA41236A1A5C5B332C704",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/SigFlags 3\n>>\n/Names <<\n/Dests <<\n/Names [(chap-1) 16 0 R (end) 17 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["navigation-pdfa2u"] = new(
-            "CFA59BF8E4F11AC3A63B9A4FC21CCA3B9F90074753B1AA1804B40FB783A5CEF3",
+            "6015DE0B7D639A22ACCCFB2FFA326B3B896E6B401D41EB5A2969B6FEA9CE8BDA",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [17 0 R]\n/Names <<\n/Dests <<\n/Names [(chap-1) 18 0 R (end) 19 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["outline-pdfa2u"] = new(
-            "D78353650BDC53DBE97D5721B0363C0AC63638F29D34069AF9EB91D18C03BB86",
+            "B341CCFCF743F98D1D3F28CCE7B04320C86436CC8D31BF6D350A30391E984694",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Outlines 10 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [12 0 R]\n>>\nendobj"),
     };
 
