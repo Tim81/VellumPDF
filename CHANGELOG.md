@@ -1025,6 +1025,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
   had passed. 90 is a stopgap: #801 is where the job's time is cut and the limit is set again.
+- **CI installs poppler from pinned `.deb` files, runs veraPDF in one container, caps coverage hits
+  and checks format in its own job (#801).** The poppler and font packages download from the dated
+  snapshot by URL and are checked against pinned SHA-256 values, so no `apt-get update` runs. The
+  veraPDF shim does `docker exec` into one long-lived container with a lighter JVM setting. The
+  Test step passes `--coverlet-single-hit`. `dotnet format --verify-no-changes` is a separate
+  `format` job. The 90-minute limit above is unchanged here.
 - **`LinkUri` in the style of a table cell or running band now draws a link (#475).** A string cell
   given the style through `Cell.Style` or `TableElement.DefaultCellStyle` gets one `/Link`
   annotation per line it draws, over the width `TextStyle.MeasureString` gives the line and cut to
