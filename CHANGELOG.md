@@ -8,6 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
+  `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
+  init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine
+  constructors match the nine factory overloads (bytes, path or stream, with no options,
+  `ImageLoadOptions` or `GifLoadOptions`). The factories now call them, so a constructor and its
+  factory give the same image, the same saved bytes and the same refusals. A Layout-only program no
+  longer has to build a `PdfImageXObject` to configure an image.
+  **Attention, source break:** the new constructors take one `byte[]`, `string` or `Stream`, as the
+  `PdfImageXObject` constructor takes one image, so `new LayoutImage(null)`, `new LayoutImage(null!)`,
+  `new LayoutImage(default)`, `new LayoutImage(default!)` and the target-typed `new(null!)` and
+  `new(default)` no longer compile (CS0121, ambiguous). Each of those calls threw
+  `ArgumentNullException` before; cast the argument, as in `new LayoutImage((PdfImageXObject)null!)`,
+  or name it, as `new LayoutImage(image: null!)` still compiles. A call with a `PdfImageXObject`
+  argument compiles as before, but an argument of a type that converts implicitly to
+  `PdfImageXObject` and to `byte[]`, `string` or `Stream` is ambiguous too. A call bound at run time
+  with a null argument, through `Activator.CreateInstance` or `dynamic`, now throws `AmbiguousMatchException` or
+  `RuntimeBinderException` instead of `ArgumentNullException`, and code that expects `LayoutImage` to
+  have one public constructor finds ten.
+
 - **A document can number the captions of its images, tables and lists (#301).**
   `Document.CaptionNumbering` takes a `CaptionNumbering` whose `Figures`, `Tables` and `Lists` each
   hold a `CaptionCounter`, or `null` to number none of that kind. A counter sets `Label`,
@@ -1176,6 +1195,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
+  ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
+  signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the
+  default size, and so did the B-LTA document timestamp, so a file that claimed 2a, 2b or 2u failed
+  its own claim. Under a PDF/A-2 `Conformance` both reserves are now 32767. An explicit
+  `EstimatedSignatureSizeBytes` above 32767 is refused with `ArgumentOutOfRangeException`
+  (`ParamName` `options`) from `Sign` and `SignAsync`, before anything is written, and a signature
+  that overflows a 32767-byte reserve says the reserve cannot be raised further. Without a PDF/A-2 claim the
+  output is unchanged: B-B, B-T, B-LT and B-LTA over a fixed certificate and test TSA were
+  byte-identical to the previous commit. `NumericLimitsRule` no longer exempts a signature
+  `/Contents`, so `PdfPreflight` reports a 32768-byte one and passes a 32767-byte one.
 
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document

@@ -424,3 +424,12 @@ VellumPdf.Layout.Elements.CaptionNumbering.Lists.init -> void
 VellumPdf.Layout.Elements.CaptionNumbering.Tables.get -> VellumPdf.Layout.Elements.CaptionCounter?
 VellumPdf.Layout.Elements.CaptionNumbering.Tables.init -> void
 static VellumPdf.Layout.Elements.TextRun.CaptionReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style, bool includeLabel = true) -> VellumPdf.Layout.Elements.TextRun!
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(byte[]! data) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(byte[]! data, VellumPdf.Images.ImageLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(byte[]! data, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path, VellumPdf.Images.ImageLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.ImageLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.GifLoadOptions! options) -> void

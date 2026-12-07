@@ -55,9 +55,18 @@ public sealed class SignaturePlaceholderOptions
     /// Reserved space in bytes for the DER-encoded CMS signature blob in the /Contents
     /// hex string. Default is 8192.
     /// </summary>
+    /// <remarks>
+    /// <strong>Above 32767 is refused under a PDF/A-2 claim.</strong> ISO 19005-2, 6.1.13 allows no
+    /// string longer than 32767 bytes and exempts no signature <c>/Contents</c>, and a hex string of
+    /// 2n digits is n bytes (ISO 32000-1, 7.3.4.3). <see cref="PdfDocument.PrepareForSigning"/> throws
+    /// before anything is written when the document's <see cref="PdfDocument.Conformance"/> is
+    /// <see cref="PdfConformance.PdfA2b"/>, <see cref="PdfConformance.PdfA2u"/> or
+    /// <see cref="PdfConformance.PdfA2a"/>, because the file would fail its own claim. Without that
+    /// claim any size up to the bound below is written as given.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from <see cref="PdfDocument.PrepareForSigning"/> and the signing calls, not from this
-    /// property, when the value is negative or above 536,870,894, the largest size whose <c>/Contents</c> placeholder fits in a string. <c>ParamName</c> is <c>options</c>.
+    /// property, when the value is negative or above 536,870,894, the largest size whose <c>/Contents</c> placeholder fits in a string, or above 32767 under a PDF/A-2 claim. <c>ParamName</c> is <c>options</c>.
     /// </exception>
     public int EstimatedSignatureSizeBytes { get; init; } = 8192;
 
