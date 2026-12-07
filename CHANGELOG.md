@@ -1201,8 +1201,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
   that does not exist. Each now throws `ArgumentException` (`ParamName` `name`) at the call. A name
   without a period writes the same bytes.
-- **A choice field's value is one of its options (#775).** `AddChoiceField` wrote any `selected`
-  string to `/V`, and `/V ()` when there were no options, though ISO 32000-2, 12.7.5.4 makes `/V` the
+- **A choice field's value is one of its options (#775).** `AddChoiceField` wrote a `selected`
+  that is not one of `options` to `/V`, and `/V ()` when there were no options, though ISO 32000-2, 12.7.5.4 makes `/V` the
   item as the `/Opt` array gives it, with null as the default. A `selected` that is not one of
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
@@ -1210,13 +1210,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A radio group's selected value names a button (#783).** `AddRadioButtonGroup` wrote a
   `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
   32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
-  `ArgumentException` (`ParamName` `selectedExportValue`) at the call, `Off` included. An export value
-  and null write the same bytes as before, apart from the flag in the next entry.
+  `ArgumentException` (`ParamName` `selectedExportValue`) at the call, `Off` included, except that a
+  group with a button whose own export value is `Off` is refused with `ParamName` `options`, as before.
+  An export value and null write the same bytes as before, apart from the flag in the next entry.
 - **A radio group with no button on no longer sets NoToggleToOff (#773).** `AddRadioButtonGroup` with
-  a null `selectedExportValue` wrote `/Ff` 49152 (bits 15 and 16) with every button off, though ISO
+  a null `selectedExportValue` set NoToggleToOff (bit 15) with every button off, though ISO
   32000-2, Table 229 says a set NoToggleToOff means exactly one button shall be on at all times. It now
-  writes 32768 for that group, so a reader may switch the selection off again; `/V` and every `/AS`
-  stay `/Off`. A group with a selection keeps `/Ff` 49152.
+  clears bit 15 for that group, so a reader may switch the selection off again; every other `/Ff` bit
+  is unchanged, and `/V` and every `/AS` stay `/Off`. A group with a selection keeps its bytes.
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the
