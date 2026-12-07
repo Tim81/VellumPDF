@@ -279,6 +279,34 @@ public sealed class CaptionNumberingByteIdentityTests
         }
     }
 
+    // The counters of Everything() with ChapterLevel written out as null, the value a counter that does not
+    // set it has.
+    private static CaptionNumbering EverythingWithNullChapterLevel() => new()
+    {
+        Figures = new CaptionCounter { Label = "ZQ", Suffix = ":", ChapterLevel = null },
+        Tables = new CaptionCounter { Label = "ZQ", Suffix = ":", ChapterLevel = null },
+        Lists = new CaptionCounter { Label = "ZQ", Suffix = ":", ChapterLevel = null },
+    };
+
+    // SHA-256 of the results of every cell of the population, saved with EverythingWithNullChapterLevel()
+    // (the population's own variants with and without heading numbering), taken from the build that
+    // numbered captions before ChapterLevel existed (main 11e75ac3, with the ChapterLevel lines taken out of
+    // this file).
+    private const string NumberedWithoutChapterLevelRecorded = "909B9F3B0354D6AC51A5DA00AB67952AF8F7638EE3457EF7F2DE990269327F62";
+
+    /// <summary>
+    /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for
+    /// every document of the population, refusals included.
+    /// </summary>
+    [Fact]
+    public void ACounterWithANullChapterLevel_writesWhatItWroteBefore()
+    {
+        var all = string.Join(
+            "\n", CaptionR1Population.Keys().Select(key => key + "=" + CaptionR1Population.Outcome(key, doc => doc.CaptionNumbering = EverythingWithNullChapterLevel())));
+        var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(all)));
+        Assert.True(NumberedWithoutChapterLevelRecorded == actual, $"the population hashes to {actual}, recorded {NumberedWithoutChapterLevelRecorded}");
+    }
+
     // The label of the numbering above, in the first line of a caption: a literal string for a standard
     // font, the glyph ids of DejaVu Sans for an embedded one.
     private static void AssertTheNumberIsInTheFile(byte[] pdf, string key)

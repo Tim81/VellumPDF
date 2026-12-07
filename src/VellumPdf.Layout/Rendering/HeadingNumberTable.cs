@@ -45,7 +45,23 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
     {
         for (var k = level + 1; k < _counts.Length; k++) _counts[k] = 0;
         _counts[level] = _counts[level] == 0 ? Options.Start : _counts[level] + 1;
+        return Join(level, where);
+    }
 
+    /// <summary>
+    /// The number a heading at <paramref name="level"/>, 0 to 5, would show now, from the counts the
+    /// headings counted so far left: a part for each level up to it, a level no heading has reached
+    /// since its parent as 0. Counts nothing, so a caption can read the chapter it is in without
+    /// moving the headings.
+    /// </summary>
+    /// <remarks>
+    /// It does not throw. Every part above 0 was written, and so checked against 3999 when it is a
+    /// Roman part, by the <see cref="Assign"/> that set it, and a part no heading has reached is 0.
+    /// </remarks>
+    internal string PrefixThrough(int level) => Join(level, "The chapter part of a caption number");
+
+    private string Join(int level, string where)
+    {
         var text = new StringBuilder();
         for (var k = 0; k <= level; k++)
         {

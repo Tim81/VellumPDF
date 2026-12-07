@@ -268,7 +268,80 @@ public sealed class CaptionNumberingRefusalTableTests
             { SavesWithoutNumbering = id != "chain-on-standard-14-pdfa" });
         }
 
+        // A chapter level needs heading numbering, whether or not a caption is counted.
+        const string NeedsHeadingNumbering = "ChapterLevel";
+        foreach (var kind in new[] { "figures", "tables", "lists" })
+        {
+            CaptionNumbering Only(int level)
+            {
+                var counter = new CaptionCounter { ChapterLevel = level };
+                return new CaptionNumbering
+                {
+                    Figures = kind == "figures" ? counter : null,
+                    Tables = kind == "tables" ? counter : null,
+                    Lists = kind == "lists" ? counter : null,
+                };
+            }
+
+            rows.Add(new($"chapter-level-no-heading-numbering-{kind}-nothing-counted", () =>
+            {
+                var doc = New(Only(0)); doc.Add(new Paragraph("text", Plain)); return doc;
+            }, When.Before, NeedsHeadingNumbering, "HeadingNumbering", kind));
+            rows.Add(new($"chapter-level-no-heading-numbering-{kind}-counted", () =>
+            {
+                var doc = New(Only(5));
+                switch (kind)
+                {
+                    case "figures": doc.Add(Pic(Good())); break;
+                    case "tables": doc.Add(Tbl(Good())); break;
+                    default: doc.Add(List(2, Good())); break;
+                }
+
+                return doc;
+            }, When.Before, NeedsHeadingNumbering, "HeadingNumbering", kind));
+            rows.Add(new($"chapter-level-with-heading-numbering-{kind}", () =>
+            {
+                var doc = New(Only(2)); doc.HeadingNumbering = new HeadingNumbering(); doc.Add(new Heading("H", Plain)); return doc;
+            }, When.Saves));
+        }
+
+        // The refusal reads the first counter that sets one, so a document with one counter that does and
+        // another that does not is refused as well.
+        rows.Add(new("chapter-level-no-heading-numbering-one-of-three", () =>
+        {
+            var doc = New(new CaptionNumbering { Figures = new CaptionCounter(), Tables = new CaptionCounter { ChapterLevel = 1 }, Lists = new CaptionCounter() });
+            doc.Add(new Paragraph("text", Plain));
+            return doc;
+        }, When.Before, NeedsHeadingNumbering, "HeadingNumbering", "tables"));
+        rows.Add(new("chapter-level-null-no-heading-numbering", () =>
+        {
+            var doc = New(new CaptionNumbering { Figures = new CaptionCounter { ChapterLevel = null } }); doc.Add(Pic(Good())); return doc;
+        }, When.Saves));
+
         return [.. rows];
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(6)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void ChapterLevelRefusesALevelOutsideZeroToFive(int level) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CaptionCounter { ChapterLevel = level });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void ChapterLevelKeepsALevelFromZeroToFive(int level) =>
+        Assert.Equal(level, new CaptionCounter { ChapterLevel = level }.ChapterLevel);
+
+    [Fact]
+    public void ChapterLevelAndChapterSeparatorKeepTheirDefaults()
+    {
+        var counter = new CaptionCounter();
+        Assert.Null(counter.ChapterLevel);
+        Assert.Equal(".", counter.ChapterSeparator);
     }
 
     public static TheoryData<string> RowIds() => [.. Rows.Select(r => r.Id)];
@@ -344,6 +417,7 @@ public sealed class CaptionNumberingRefusalTableTests
     [InlineData("LabelSeparator")]
     [InlineData("Suffix")]
     [InlineData("TextSeparator")]
+    [InlineData("ChapterSeparator")]
     public void TheAccessorsRefuse(string property)
     {
         Assert.Throws<ArgumentNullException>(() => Set(property, null!));
@@ -355,7 +429,7 @@ public sealed class CaptionNumberingRefusalTableTests
     public static TheoryData<string, char, bool> ControlCases()
     {
         var data = new TheoryData<string, char, bool>();
-        foreach (var property in new[] { "Label", "LabelSeparator", "Suffix", "TextSeparator" })
+        foreach (var property in new[] { "Label", "LabelSeparator", "Suffix", "TextSeparator", "ChapterSeparator" })
             foreach (var c in new[] { '\u0000', '\u0009', '\u000A', '\u001F', '\u007F', '\u0085', '\u009F' })
                 foreach (var middle in new[] { false, true })
                     data.Add(property, c, middle);
@@ -378,6 +452,7 @@ public sealed class CaptionNumberingRefusalTableTests
     [InlineData("LabelSeparator")]
     [InlineData("Suffix")]
     [InlineData("TextSeparator")]
+    [InlineData("ChapterSeparator")]
     public void TheAccessorsKeepWhatIsNotAControlCharacter(string property)
     {
         foreach (var value in new[] { " ", "~", " ", "¡", " ", "a😀b", "" })
@@ -389,6 +464,7 @@ public sealed class CaptionNumberingRefusalTableTests
     [InlineData("LabelSeparator")]
     [InlineData("Suffix")]
     [InlineData("TextSeparator")]
+    [InlineData("ChapterSeparator")]
     public void TheSurrogateRefusalKeepsItsMessageAndComesFirst(string property)
     {
         var ex = Assert.Throws<ArgumentException>(() => Set(property, "a\uD800b"));
@@ -406,14 +482,16 @@ public sealed class CaptionNumberingRefusalTableTests
             "Label" => new CaptionCounter { Label = value },
             "LabelSeparator" => new CaptionCounter { LabelSeparator = value },
             "Suffix" => new CaptionCounter { Suffix = value },
-            _ => new CaptionCounter { TextSeparator = value },
+            "TextSeparator" => new CaptionCounter { TextSeparator = value },
+            _ => new CaptionCounter { ChapterSeparator = value },
         };
         return property switch
         {
             "Label" => counter.Label,
             "LabelSeparator" => counter.LabelSeparator,
             "Suffix" => counter.Suffix,
-            _ => counter.TextSeparator,
+            "TextSeparator" => counter.TextSeparator,
+            _ => counter.ChapterSeparator,
         };
     }
 

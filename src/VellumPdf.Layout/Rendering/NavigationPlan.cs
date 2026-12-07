@@ -108,6 +108,7 @@ internal sealed class NavigationPlan
             Numbers = numbering is null ? null : new HeadingNumberTable(numbering),
             CaptionNumbers = captionNumbering is null ? null : new CaptionNumberTable(captionNumbering),
         };
+        plan.RefuseChapterLevelWithoutHeadingNumbering();
         plan.ScanCaptions(renderers);
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
@@ -392,6 +393,7 @@ internal sealed class NavigationPlan
             $"The style the number of the heading {where} is drawn in, that of its first run,");
 
         var number = Numbers.Assign(heading.Level, where);
+        CaptionNumbers?.HeadingCounted(heading.Level);
         var prefix = Numbers.PrefixOf(number);
         var run = new TextRun(prefix, style);
         renderer.ApplyNumber(run);
@@ -513,13 +515,29 @@ internal sealed class NavigationPlan
                 "Caption.Numbered is false or the counter of its kind is null.");
 
         var style = CheckNumberStyle(first, $"The style the number of {where} is drawn in, that of its first run,");
-        var count = numbers.Assign(placement.Kind, where);
+        var chapterLevel = numbers.CounterOf(placement.Kind)!.ChapterLevel;
+        var count = numbers.Assign(placement.Kind, where, chapterLevel is { } level ? Numbers!.PrefixThrough(level) : null);
         var prefix = numbers.PrefixOf(placement.Kind, count);
         var body = caption.NumberedBody(new TextRun(prefix, style));
         NoteChain(style, prefix, FallbackTextRule.Paragraph,
             new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
         numbers.Add(new CaptionNumber(placement.Kind, site, count, prefix, caption), body);
         return body;
+    }
+
+    // A chapter level reads the number of the heading a caption follows, so a document with no heading
+    // numbering has nothing to prefix. Refused whether or not a caption is counted, so the outcome does
+    // not depend on which elements the document holds.
+    private void RefuseChapterLevelWithoutHeadingNumbering()
+    {
+        if (CaptionNumbers is not { } numbers || Numbers is not null) return;
+        foreach (var kind in new[] { CaptionKind.Figure, CaptionKind.Table, CaptionKind.List })
+            if (numbers.CounterOf(kind)?.ChapterLevel is { } level)
+                throw new InvalidOperationException(
+                    $"The caption counter of {kind.ToString().ToLowerInvariant()}s has ChapterLevel {level.ToString(CultureInfo.InvariantCulture)}, " +
+                    "which prefixes the count with the heading number through that level, but the document sets no " +
+                    "HeadingNumbering, so no heading has a number. Nothing has been laid out, so the document can be " +
+                    "saved once HeadingNumbering is set or ChapterLevel is null.");
     }
 
     // Reads, before any layout, the placements of captioned elements when the document numbers
