@@ -1,6 +1,8 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Layout.Core;
+
 namespace VellumPdf.Layout.Elements;
 
 /// <summary>
@@ -39,8 +41,8 @@ namespace VellumPdf.Layout.Elements;
 /// <list type="table">
 /// <listheader><term>Source and defect</term><description>Exception, and when it is
 /// raised</description></listheader>
-/// <item><term>A <see cref="CaptionCounter"/> string that is null, or holds an unpaired
-/// surrogate</term><description><see cref="ArgumentNullException"/> or
+/// <item><term>A <see cref="CaptionCounter"/> string that is null, or holds an unpaired surrogate or
+/// a control character</term><description><see cref="ArgumentNullException"/> or
 /// <see cref="ArgumentException"/> from the <c>init</c> accessor.</description></item>
 /// <item><term>A <see cref="CaptionCounter.Format"/> the enumeration does not name, or a
 /// <see cref="CaptionCounter.Start"/> below 1</term><description>
@@ -106,12 +108,13 @@ public sealed class CaptionNumbering
 /// <para><b>One instance can serve two kinds.</b> With <c>Figures = c, Tables = c</c> both kinds
 /// share every setting of <c>c</c>, and each keeps its own count.</para>
 /// <para><b>A null string is refused</b> by each <c>init</c> accessor here with
-/// <see cref="ArgumentNullException"/>, and <b>a string with an unpaired surrogate</b> with
-/// <see cref="ArgumentException"/>, because a run holding one fails the save after the layout
-/// when it is drawn in an embedded font. <b>A <see cref="Format"/> the enumeration does not name,
-/// and a <see cref="Start"/> below 1, are refused</b> with <see cref="ArgumentOutOfRangeException"/>.
-/// <b>Do not pass</b> a control character in a string: it is drawn as any run text is today, and 3.0
-/// may refuse it. A Roman count above 3999 and the number's text are refused by the save, not here;
+/// <see cref="ArgumentNullException"/>, and <b>a string with an unpaired surrogate or a control
+/// character</b> with <see cref="ArgumentException"/>: a run holding a surrogate fails the save
+/// after the layout when it is drawn in an embedded font, and a control character has no glyph in
+/// the fonts the library ships, so drawing it references <c>.notdef</c>, which PDF/UA-1 and PDF/A-2
+/// forbid. <b>A <see cref="Format"/> the enumeration does not name, and a <see cref="Start"/>
+/// below 1, are refused</b> with <see cref="ArgumentOutOfRangeException"/>. A Roman count above
+/// 3999 and the number's text are refused by the save, not here;
 /// see <see cref="CaptionNumbering"/>.</para>
 /// </remarks>
 public sealed class CaptionCounter
@@ -123,35 +126,42 @@ public sealed class CaptionCounter
     private string _suffix = "";
     private string _textSeparator = " ";
 
+    // HeadingNumbering.Text refuses null and an unpaired surrogate; the control-character rule is
+    // LayoutText's, so a caller with the same rule can share it.
+    internal static string Text(string? value) =>
+        LayoutText.RefuseControlCharacters(HeadingNumbering.Text(value), "value");
+
     /// <summary>The word before the number, such as <c>Figuur</c>. Default empty: no label.</summary>
     /// <remarks>
-    /// <b>A null string, or one with an unpaired surrogate, is refused</b> by this <c>init</c>
-    /// accessor, as the type remarks say.
+    /// <b>A null string, or one with an unpaired surrogate or a control character, is
+    /// refused</b> by this <c>init</c> accessor, as the type remarks say.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     public string Label
     {
         get => _label;
-        init => _label = HeadingNumbering.Text(value);
+        init => _label = Text(value);
     }
 
     /// <summary>The text between the label and the number. Default one space. Not written when
     /// <see cref="Label"/> is empty.</summary>
     /// <remarks>
-    /// <b>A null string, or one with an unpaired surrogate, is refused</b> by this <c>init</c>
-    /// accessor, as the type remarks say.
+    /// <b>A null string, or one with an unpaired surrogate or a control character, is
+    /// refused</b> by this <c>init</c> accessor, as the type remarks say.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     public string LabelSeparator
     {
         get => _labelSeparator;
-        init => _labelSeparator = HeadingNumbering.Text(value);
+        init => _labelSeparator = Text(value);
     }
 
     /// <summary>How the count is written. Default <see cref="NumberingFormat.Decimal"/>.</summary>
@@ -190,32 +200,34 @@ public sealed class CaptionCounter
 
     /// <summary>The text drawn after the number, such as a colon. Default empty.</summary>
     /// <remarks>
-    /// <b>A null string, or one with an unpaired surrogate, is refused</b> by this <c>init</c>
-    /// accessor, as the type remarks say.
+    /// <b>A null string, or one with an unpaired surrogate or a control character, is
+    /// refused</b> by this <c>init</c> accessor, as the type remarks say.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     public string Suffix
     {
         get => _suffix;
-        init => _suffix = HeadingNumbering.Text(value);
+        init => _suffix = Text(value);
     }
 
     /// <summary>The text between the number with its suffix and the caption's own text. Default one
     /// space.</summary>
     /// <remarks>
-    /// <b>A null string, or one with an unpaired surrogate, is refused</b> by this <c>init</c>
-    /// accessor, as the type remarks say.
+    /// <b>A null string, or one with an unpaired surrogate or a control character, is
+    /// refused</b> by this <c>init</c> accessor, as the type remarks say.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     public string TextSeparator
     {
         get => _textSeparator;
-        init => _textSeparator = HeadingNumbering.Text(value);
+        init => _textSeparator = Text(value);
     }
 }
