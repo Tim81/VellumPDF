@@ -127,6 +127,15 @@ public sealed class CaptionReferenceTests
     }
 
     [Fact]
+    public void AReferenceLaidOutOutsideASave_isRefusedNamingItsKind()
+    {
+        var renderer = new VellumPdf.Layout.Rendering.ParagraphRenderer(new Paragraph([TextRun.CaptionReference("t", Plain)]));
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => renderer.Layout(new LayoutContext(new LayoutBox(0, 0, 100, 100))));
+        Assert.Contains("The caption reference to the anchor 't' was laid out outside a save", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AReferenceInTheCaptionOfItsOwnElementResolves()
     {
         using var doc = Doc();

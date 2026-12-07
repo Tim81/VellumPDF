@@ -402,11 +402,11 @@ internal static class PageReferences
     /// The table of the layout in progress. Outside a layout there is none, and a reference has no
     /// label to read: the caller laid out a renderer on its own.
     /// </summary>
-    internal static PageReferenceTable CurrentTable(string anchor)
+    internal static PageReferenceTable CurrentTable(TextRun reference)
     {
         var run = ListLayoutRun.Current
             ?? throw new InvalidOperationException(
-                $"The page reference to the anchor '{anchor}' was laid out outside a save, so there is no " +
+                $"The {(reference.ReferencesCaption ? "caption" : "page")} reference to the anchor '{reference.ReferenceAnchor}' was laid out outside a save, so there is no " +
                 "pagination to take its label from. Add the element that holds it to a Document and save.");
         return run.References ??= new PageReferenceTable();
     }
@@ -447,7 +447,7 @@ internal static class PageReferences
 
         if (first < 0) return runs;
 
-        var table = CurrentTable(runs[first].ReferenceAnchor!);
+        var table = CurrentTable(runs[first]);
         reads ??= new ReferenceReads(table);
         var result = new List<TextRun>(runs.Count);
         for (var i = 0; i < runs.Count; i++)
