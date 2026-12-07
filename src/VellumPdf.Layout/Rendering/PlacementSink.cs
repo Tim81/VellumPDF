@@ -84,10 +84,11 @@ internal sealed class PlacementSink
     /// <paramref name="anchor"/>, has its first line at the top of <paramref name="box"/>. A
     /// renderer calls it for the piece that holds that line and no other, so a split element
     /// reports once, on the page its first line is on. With <paramref name="walkedOrigin"/> the
-    /// report is kept only when the navigation plan walked that renderer itself, so a piece that a
-    /// renderer of the caller's draws, which the plan never saw, gains no destination from a start
-    /// the document did not place, whether or not the plan walked another renderer of the same
-    /// element (#825).
+    /// report is dropped, when the document holds an anchor to check against, unless the navigation
+    /// plan walked that renderer itself. So a piece that a renderer of the caller's draws, which the
+    /// plan never saw, gains no destination from a start the document did not place, whether or not
+    /// the plan walked another renderer of the same element (#825). A document that holds no anchor
+    /// never checks, and the report stays in the placements, where nothing reads it.
     /// </summary>
     internal void ReportAnchor(object key, string anchor, LayoutBox box, object? walkedOrigin = null)
     {
@@ -111,8 +112,8 @@ internal sealed class PlacementSink
     /// Removes, from the reports made since <paramref name="first"/>, every run anchor that
     /// <paramref name="plan"/> does not hold in the element that reported it, and every element
     /// anchor whose name the plan holds on a run, and every anchor of a table or list piece started
-    /// past its first row or item whose renderer the plan did not walk (#825). This is the one place a run anchor is accepted,
-    /// so no later reader of the placements, a destination or a page reference, can see a copy of
+    /// past its first row or item whose renderer the plan did not walk (#825). This is the one place
+    /// a run anchor is accepted, so no later reader of the placements, a destination or a page reference, can see a copy of
     /// the run that the plan does not hold.
     /// </summary>
     internal void DropUnheldRuns(int first, NavigationPlan plan)

@@ -216,11 +216,16 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// of one table that both draw its caption are refused when it is numbered; see
     /// <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para><b>An anchored table started at a row from 1 on is placed at the first row this
-    /// renderer draws,</b> or the header row drawn above it, when the document places this renderer
-    /// itself. A renderer inside one of yours, which the save does not read, places none: the
-    /// destination stays with a renderer the document did place, if there is one. <b>A negative
-    /// start places none either,</b> though its rows are drawn, so <see cref="Document.Save(Stream)"/>
-    /// throws <see cref="InvalidOperationException"/> saying the anchor was never placed. Two
+    /// renderer draws,</b> or the header row drawn above it, when this renderer is one the document
+    /// is given, or a piece the document splits from one. For such a start the document drops the
+    /// report of a renderer it was not given, such as one inside an <see cref="IRenderer"/> of
+    /// yours, and of a piece you split off a renderer of yours and add, so the destination stays
+    /// with a renderer it was given, if there is one. A piece you split off and add is refused as
+    /// before: <see cref="Document.Save(Stream)"/> throws <see cref="InvalidOperationException"/>
+    /// saying the anchor was never placed. At start 0 nothing changed: a renderer inside one of
+    /// yours still places the destination. An instance you both add and wrap is one the document
+    /// was given, so its report counts wherever it is drawn first. <b>A negative start places none
+    /// either,</b> though its rows are drawn, with the same exception. Two
     /// renderers of one anchored table that are both added to the document make
     /// <see cref="Document.Save(Stream)"/> throw the same exception, for a name held by two
     /// elements.</para>
@@ -256,8 +261,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     // Explicit, as above. The anchor lands on the first line the table draws, which is its top
     // edge, so only the renderer the caller built, or the split piece made from it, reports it,
-    // whatever its start row: a caller's renderer that starts at row 2 draws row 2 first, and the
-    // anchor names that (#825). An overflow renderer never does, and a row cut between its lines
+    // from any start row but a negative one: a renderer that starts at row 2 draws row 2 first, and
+    // the anchor names that (#825). An overflow renderer never does, and a row cut between its lines
     // resumes in an overflow renderer whose start row is the cut row, which is row 0 when the
     // first row is the one cut: a test on the start row alone would report the table again from
     // the next page. When the
@@ -268,8 +273,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     {
         // The destination is the top of the unit, so a caption placed before the rows is in view.
         // A start past the first row counts only for a piece of a renderer the navigation plan
-        // walked, so a renderer inside one of the caller's places none, wherever it stands among
-        // the walked ones, and a negative start is refused as it was (#825).
+        // walked or of a twin of one, so a renderer inside one of the caller's places none,
+        // wherever it stands among the walked ones. A negative start reports nothing, so it is
+        // refused as it was (#825).
         if (!_continuation && _startRow >= 0 && _table.Anchor is { } anchor)
             sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied, walkedOrigin: _startRow > 0 ? Origin : null);
         (_laidOutBy ?? this)._caption?.ReportPlacements(sink);

@@ -296,10 +296,14 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// Two renderers of one list that both draw its
     /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para><b>An anchored list started at an entry from 1 on is placed at the first entry this
-    /// renderer draws,</b> when the document places this renderer itself. A renderer inside one
-    /// of yours, which the save does not read, places none: the destination stays with a renderer
-    /// the document did place, if there is one. <b>A start past the last entry
-    /// places none,</b> so <see cref="Document.Save(Stream)"/> throws
+    /// renderer draws,</b> when this renderer is one the document is given, or a piece the document
+    /// splits from one. For such a start the document drops the report of a renderer it was not
+    /// given, such as one inside an <see cref="IRenderer"/> of yours, and of a piece you split off a
+    /// renderer of yours and add, so the destination stays with a renderer it was given, if there
+    /// is one; a piece you split off and add is refused as before. At start 0 nothing changed: a
+    /// renderer inside one of yours still places the destination. An instance you both add and
+    /// wrap is one the document was given, so its report counts wherever it is drawn first.
+    /// <b>A start past the last entry places none,</b> so <see cref="Document.Save(Stream)"/> throws
     /// <see cref="InvalidOperationException"/> saying the anchor was never placed.</para>
     /// <para>Do not pass a start outside the list's entries, which count each child after its
     /// parent. 3.0 will throw from this constructor.</para>

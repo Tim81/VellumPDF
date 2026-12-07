@@ -50,7 +50,7 @@ public sealed class AnchorStartIndexTests
         return (named, pairs.Count);
     }
 
-    private static TableElement Table(int rows, CaptionPlacement? caption, int lines = 1, bool header = false)
+    internal static TableElement Table(int rows, CaptionPlacement? caption, int lines = 1, bool header = false)
     {
         var table = new TableElement
         {

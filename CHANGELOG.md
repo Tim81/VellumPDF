@@ -1200,16 +1200,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new TableRenderer(table, 2)` and `new ListRenderer(list, 2)` draw from that row or item, but
   reported no destination for the element's `Anchor`, so the save refused it as never placed, and a
   `TextRun.PageReference`, `TextRun.CaptionReference` (to a caption placed after the rows) or link to it
-  could not be saved. A renderer the document places, and the pieces split from it, now report the
-  anchor at the first row or item they draw; an overflow renderer still reports nothing. A renderer
-  inside a custom `IRenderer` of yours, which the save does not read, still places none, wherever it
-  stands among the document's own renderers of the element: the destination and the printed page
-  reference stay with the renderer the document placed, as before. Documents with such a
-  renderer, in the cases the tests cover (a table of 5 or 60 rows or a list of 5 or 80 items started
-  at 2, one table row or list item cut across pages, and the 60-row table or 80-item list standing before
-  a placed renderer of the same element), save the
-  bytes the commit before this fix wrote. A negative table start and a start past the last item are
-  still refused. The
+  could not be saved. A renderer the document is given, and the pieces the document splits from
+  it, now place the anchor: the first piece reports it at the first row or item it draws, and the
+  overflow pieces after it report nothing. For a start past the first row or item, the document drops
+  the report of a renderer it was not given, such as one inside a custom `IRenderer` of yours,
+  wherever it stands among the document's own renderers of the element, so the destination and the
+  printed page reference stay with the renderer the document was given, as before. A piece you split
+  off such a renderer yourself and add is refused as never placed, as before. At start 0 nothing
+  changed: a renderer inside one of yours still places the destination. Documents with an inner
+  renderer started at 2, in the cases the tests cover (a table of 5 or 60 rows or a list of 5 or 80
+  items, one table row or list item cut across pages, and the 60-row table or 80-item list standing
+  before a placed renderer of the same element), save the bytes the commit before this fix wrote. A
+  negative table start and a start past the last item are still refused. The
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
