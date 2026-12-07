@@ -1052,9 +1052,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
   EF BB BF, and ISO 32000-2, 14.3.2 makes the metadata stream follow ISO 16684-1. `PdfDocument.Save` and
   `PrepareForSigning` write the packet under every conformance claim and under none, so this is a deliberate
-  output change in every saved document: the packet is 3 bytes shorter, which moves every later offset
-  (cross-reference entries, `startxref`, `/Prev`, the offsets in a linearized file) and changes a hash of a
-  whole file. Nothing else in the packet changes.
+  output change in every saved document: the packet is 3 bytes shorter. In an unencrypted document that
+  moves every later offset (cross-reference entries, `startxref`, `/Prev`, the offsets in a linearized
+  file) and changes a hash of a whole file. In an AES-encrypted document the padding usually absorbs the 3
+  bytes, so the metadata stream often keeps its length and the offsets stay, but the encrypted bytes and
+  so the file hash still change. Nothing else in the packet changes.
 - **The enumeration `HeadingNumberFormat` is now `NumberingFormat`.** It was renamed from the name
   2.4.0-preview.1 shipped, because figure, table and list counters will share it. The members and their values are
   unchanged; a caller of the preview replaces the type name. `HeadingNumbering.Formats` is now an

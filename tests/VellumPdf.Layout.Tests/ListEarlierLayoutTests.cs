@@ -539,7 +539,7 @@ public sealed class ListEarlierLayoutTests
         var bytes = Save(doc);
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        // The same document before the fixes of #476 and #685 saves as F40854463B26B8D0.
+        // The same document before the fixes of #476 and #685 saved as 6D5D02C94C0F2E65, with the header bytes #742 replaced.
         Assert.Equal("F40854463B26B8D0", Sha(bytes));
         Assert.Equal(
             ["207x1@List0p1", "207x1@List2p1"],

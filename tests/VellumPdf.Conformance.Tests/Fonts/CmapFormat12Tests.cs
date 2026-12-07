@@ -327,8 +327,8 @@ public sealed class CmapFormat12Tests
         // (ISO 16684-1, 7.3.2). That one difference is undone here, so the digest is still the one
         // 2.3.3 gave for every other byte of every stream; the Assert.Contains proves it ran.
         var bodies = Encoding.Latin1.GetString(StreamBodies(ms.ToArray()));
-        Assert.Contains("begin=\"ï»¿\"", bodies, StringComparison.Ordinal);
-        bodies = bodies.Replace("begin=\"ï»¿\"", "begin=\"Ã¯Â»Â¿\"", StringComparison.Ordinal);
+        Assert.Contains("begin=\"\u00EF\u00BB\u00BF\"", bodies, StringComparison.Ordinal);
+        bodies = bodies.Replace("begin=\"\u00EF\u00BB\u00BF\"", "begin=\"\u00C3\u00AF\u00C2\u00BB\u00C2\u00BF\"", StringComparison.Ordinal);
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.Latin1.GetBytes(bodies)));
         Assert.Equal(expectedSha256, digest);
     }
