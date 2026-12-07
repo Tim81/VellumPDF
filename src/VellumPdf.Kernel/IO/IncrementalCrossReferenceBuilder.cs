@@ -57,11 +57,15 @@ internal static class IncrementalCrossReferenceBuilder
     /// update (ISO 32000-2 §14.4 lets the second string change with each update; the caller derives it).
     /// </param>
     /// <param name="previousTrailer">
-    /// The trailer of the revision this one follows. Every entry of it is written into the new
-    /// trailer except <c>/Prev</c>, <c>/Size</c> (recomputed), <c>/XRefStm</c> (it names the previous
-    /// section) and the keys of a cross-reference stream's own dictionary, because ISO 32000-1, 7.5.6
-    /// requires an added trailer to hold every entry of the previous one but <c>/Prev</c>. When
-    /// <see langword="null"/> only <c>/Size</c>, <c>/Root</c>, <c>/Prev</c> and <c>/ID</c> are written.
+    /// The trailer of the revision this one follows. ISO 32000-1, 7.5.6 requires an added trailer to
+    /// hold every entry of the previous one but <c>/Prev</c>, and every entry is written except
+    /// <c>/Prev</c>, <c>/Size</c> (recomputed), <c>/Root</c> and <c>/ID</c> (passed in), and two groups
+    /// that clause does not name. <c>/XRefStm</c> is dropped because the appended section is a
+    /// classic xref table, and an inherited <c>/XRefStm</c> would point at the previous revision's
+    /// stream, not at this section. The keys of a cross-reference stream's own dictionary
+    /// (<c>/Type</c>, <c>/W</c>, <c>/Index</c>, <c>/Filter</c>, <c>/DecodeParms</c>, <c>/Length</c>) are
+    /// dropped because this section has no stream. When <see langword="null"/> only <c>/Size</c>,
+    /// <c>/Root</c>, <c>/Prev</c> and <c>/ID</c> are written.
     /// </param>
     internal static long WriteIncrementalXrefAndTrailer(
         PdfWriter writer,

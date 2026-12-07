@@ -478,7 +478,7 @@ Annex A).
 
 Audited at origin/main bbf317b, 68 commits after v2.3.3. Fixtures are saved in the test with the fonts in the tree, under no claim and under PDF/A-2b, 2u, 2a and PDF/UA-1, through six paths: the Layout document, the Kernel document, object streams, linearization, the unsigned placeholder of the signing path, and the signed file. `AuditScanner` reads the saved bytes without the library's Reader. veraPDF 1.30.4 and qpdf 12.4.2 run on every claimed fixture, and veraPDF is not run on the unsigned placeholder, because its /ByteRange holds ten nines until the signature patches it.
 
-109 rows: 80 compliant, 19 gap, 10 not applicable, 0 human-only.
+109 rows: 83 compliant, 16 gap, 10 not applicable, 0 human-only.
 
 Feature key: SAVE is Save and SaveAsync on the Kernel and Layout documents; OBJ is UseObjectStreams; LIN is Linearize; SIGN is PrepareForSigning and Sign, which share the catalog builder with Save; ID is Timestamp and DocumentId; NUM is reals outside int32; EMPTY is the empty zlib stream; STR is literal-string line ends, Lang and signature text strings; TREE is the name and number tree writers; RECOV is the Reader's recovery bounds.
 

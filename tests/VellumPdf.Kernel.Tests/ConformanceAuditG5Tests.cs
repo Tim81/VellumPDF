@@ -1130,6 +1130,7 @@ public sealed class ConformanceAuditG5Tests
 
         // The construct: the file holds the signing revision and the appended revisions (at B_LT the DSS, and at
         // B_LTA more of them), each with a trailer; the first trailer names /Info.
+        var patchedRevisions = 0;
         var trailers = p.Xrefs.Select(x => x.Trailer!).ToList();
         Assert.Equal(revisions, trailers.Count);
         Assert.True(trailers[0].Has("Info"));
@@ -1147,7 +1148,25 @@ public sealed class ConformanceAuditG5Tests
             Assert.Equal(((Scan.PStr)previous[0]!).Bytes, ((Scan.PStr)current[0]!).Bytes);
             Assert.NotEqual(((Scan.PStr)previous[1]!).Bytes, ((Scan.PStr)current[1]!).Bytes);
             Assert.Equal(16, ((Scan.PStr)current[1]!).Bytes.Length);
+
+            // The derivation, recomputed from the file: the appended revision starts where the previous one
+            // ends (after its "%%EOF\n") and its objects run up to its own "xref" keyword, which is where
+            // the hash stops. The xref section and trailer after that point are not hashed.
+            var appendedFrom = p.Text.IndexOf("%%EOF\n", (int)p.Xrefs[i - 1].Offset, StringComparison.Ordinal) + "%%EOF\n".Length;
+            var appendedTo = (int)p.Xrefs[i].Offset;
+            Assert.True(appendedTo > appendedFrom, $"revision {i} appended no objects");
+            // The time-stamp revision is hashed with its /Contents and /ByteRange still placeholders and
+            // patched after the hash (the token signs the ID), so its final bytes are not the hashed ones.
+            if (p.Text.IndexOf("/DocTimeStamp", appendedFrom, appendedTo - appendedFrom, StringComparison.Ordinal) >= 0)
+            {
+                patchedRevisions++;
+                continue;
+            }
+            var expected = SHA256.HashData([.. ((Scan.PStr)previous[1]!).Bytes, .. p.Bytes.AsSpan(appendedFrom, appendedTo - appendedFrom)])[..16];
+            Assert.Equal(expected, ((Scan.PStr)current[1]!).Bytes);
         }
+        Assert.EndsWith("%%EOF\n", p.Text, StringComparison.Ordinal);
+        Assert.Equal(level == PadesLevel.B_LTA ? 1 : 0, patchedRevisions);
     }
 
     private sealed class CannedRevocation : IRevocationClient

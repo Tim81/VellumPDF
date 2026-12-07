@@ -1423,8 +1423,10 @@ public sealed partial class PdfDocumentReader : IDisposable
         if (Trailer.TryGet(PdfName.ID, out var idRaw) && idRaw is PdfArray idArr)
         {
             // ISO 32000-1, 14.4: the first string stays, the second changes with each update and is
-            // based on the file as last updated. It is derived from the previous second string and
-            // every byte this revision appended, so an update with other content gets another string.
+            // based on the file as last updated. It is the SHA-256 of the previous second string and
+            // the object bytes this revision appended; the xref section and trailer written after
+            // this point are not hashed, and a caller that patches the bytes afterwards (a document
+            // time-stamp) is hashed as it stood here. An update with other objects gets another string.
             writer.Flush();
             documentId = WithUpdatedSecondId(idArr, ms, Bytes.Length);
         }
