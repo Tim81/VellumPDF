@@ -897,11 +897,18 @@ public sealed class PdfDocument : IDisposable
     /// <remarks>
     /// <paramref name="name"/>, each of <paramref name="options"/> and <paramref name="selected"/>
     /// are written to <c>/T</c>, <c>/Opt</c> and <c>/V</c> as text strings; the encoding rule and what
-    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>. When <paramref name="selected"/> is
-    /// <see langword="null"/> the first option is written as <c>/V</c> and drawn.
+    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>.
+    /// <para><b>A <paramref name="selected"/> value that is not one of <paramref name="options"/> is refused.</b>
+    /// The call throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>selected</c>), because
+    /// <c>/V</c> is the text string naming the selected item as the <c>/Opt</c> array gives it
+    /// (ISO 32000-2, 12.7.5.4) and the library never sets the Edit flag that would allow another value.
+    /// The comparison is ordinal. When <paramref name="selected"/> is <see langword="null"/> the first
+    /// option is written as <c>/V</c> and drawn; with no options <c>/V</c> is not written, which is the
+    /// default of no item selected, and a non-null <paramref name="selected"/> is refused because no
+    /// option can match it.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, or <paramref name="selected"/> is not one of <paramref name="options"/> (<c>ParamName</c> <c>selected</c>).</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when the drawn selected option holds a character outside
@@ -922,6 +929,10 @@ public sealed class PdfDocument : IDisposable
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         ArgumentNullException.ThrowIfNull(options);
+        if (selected is not null && !options.Contains(selected, StringComparer.Ordinal))
+            throw new ArgumentException(
+                $"The selected value '{selected}' is not one of the options. V names the selected item as the Opt array gives it (ISO 32000-2, 12.7.5.4).",
+                nameof(selected));
         if (!_fieldNames.Add(name))
             throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
         _formFields.Add(new PdfFormField.ChoiceField(page, name, rect, options, selected, combo, fieldOptions ?? new()));

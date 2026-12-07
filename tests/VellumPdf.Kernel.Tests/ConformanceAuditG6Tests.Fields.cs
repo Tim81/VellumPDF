@@ -527,41 +527,43 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Empty(failures);
     }
 
-    [Fact]
-    public void Iso32000_1_12_7_4_4_PinsTodayAChoiceValueThatIsNotAnOptionIsWritten()
+    [Theory]
+    [InlineData("q")]
+    [InlineData("X")]
+    [InlineData("")]
+    [InlineData("x ")]
+    public void Iso32000_1_12_7_4_4_AChoiceValueThatIsNotAnOptionIsRefused(string selected)
     {
-        var notAnOption = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], "q"));
-        var noOptions = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), [], null));
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        var ex = Assert.Throws<ArgumentException>(() => doc.AddChoiceField(page, "c", Box(700), ["x", "y"], selected));
+        Assert.Equal("selected", ex.ParamName);
+        // No option can match a value: refused as well.
+        Assert.Equal("selected", Assert.Throws<ArgumentException>(() => doc.AddChoiceField(page, "c", Box(700), [], selected)).ParamName);
 
-        Assert.NotNull(notAnOption);
-        Assert.NotNull(noOptions);
-        // V is the text string q, which Opt does not list; with no options V is the empty string where the default is null.
-        var w1 = notAnOption.Widgets().Single().Dict!;
-        Assert.Equal("q", Decode(Assert.IsType<Scan.PStr>(w1["V"])));
-        Assert.DoesNotContain("q", notAnOption.Arr(w1["Opt"]).Select(o => Decode((Scan.PStr)o!)));
-        var w2 = noOptions.Widgets().Single().Dict!;
-        Assert.Empty(noOptions.Arr(w2["Opt"]));
-        Assert.Equal(string.Empty, Decode(Assert.IsType<Scan.PStr>(w2["V"])));
+        // The refusal reserved no name.
+        doc.AddChoiceField(page, "c", Box(700), ["x", "y"], "y");
+        var p = Scan.Parse(Save(doc));
+        Assert.Equal("y", Decode(Assert.IsType<Scan.PStr>(p.FieldNamed("c").Dict!["V"])));
     }
 
-    [Fact(Skip = "Gap #775: a choice field is written with a V that is not one of its options, and with V () when it has no options (ISO 32000-1, 12.7.4.4: V is the name of the selected item as given in Opt; the default is null).")]
+    [Fact]
     public void Iso32000_1_12_7_4_4_AChoiceValueIsAnItemOfTheOptionArrayOrAbsent()
     {
-        foreach (var build in new Action<PdfDocument, PdfPage>[]
-        {
-            (d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], "q"),
-            (d, page) => d.AddChoiceField(page, "c", Box(700), [], null),
-        })
-        {
-            var p = SaveOrRefusal(build);
-            if (p is null)
-                continue;
+        // The construct: no options and no selection. V is absent (default null, no item selected).
+        var none = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), [], null));
+        Assert.NotNull(none);
+        var w = none.Widgets().Single().Dict!;
+        Assert.Empty(none.Arr(w["Opt"]));
+        Assert.False(w.Entries.Any(e => e.Key == "V"), "V is written for a field with no option");
 
-            var w = p.Widgets().Single().Dict!;
-            if (w["V"] is not Scan.PStr v)
-                continue;
-            Assert.Contains(Decode(v), p.Arr(w["Opt"]).Select(o => Decode((Scan.PStr)o!)));
-        }
+        // Options and no selection: V is the first option, as before. An option is its own V, whichever it is.
+        var first = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], null));
+        Assert.NotNull(first);
+        Assert.Equal("x", Decode(Assert.IsType<Scan.PStr>(first.Widgets().Single().Dict!["V"])));
+        var second = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], "y"));
+        Assert.NotNull(second);
+        Assert.Equal("y", Decode(Assert.IsType<Scan.PStr>(second.Widgets().Single().Dict!["V"])));
     }
 
     [Fact]
