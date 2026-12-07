@@ -1166,6 +1166,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
+  `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
+  partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
+  that does not exist. Each now throws `ArgumentException` (`ParamName` `name`) at the call. A name
+  without a period writes the same bytes.
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
   information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate

@@ -803,12 +803,28 @@ public sealed class PdfDocument : IDisposable
         return resourceName;
     }
 
+    // A period separates the parts of a fully qualified field name, so ISO 32000-2, 12.7.4.2 forbids it
+    // inside a partial name (T). Checked before the name is reserved, so a refused call leaves it free.
+    private static void ThrowIfPartialNameHasPeriod(string name)
+    {
+        if (name.Contains('.', StringComparison.Ordinal))
+            throw new ArgumentException(
+                $"The field name '{name}' holds a period (U+002E). A period separates the parts of a fully qualified field name, so a partial name shall not contain one (ISO 32000-2, 12.7.4.2).",
+                nameof(name));
+    }
+
     /// <summary>
     /// Adds an absolute-positioned text-input AcroForm field to <paramref name="page"/>.
     /// The field is serialised during <see cref="Save"/>.
     /// </summary>
     /// <remarks>
-    /// <b>No character of a name, value, option or caption is rewritten into another in the field
+    /// <b>A name with a period is refused.</b> <see cref="AddTextField"/>, <see cref="AddCheckBox"/>, <see cref="AddChoiceField"/>,
+    /// <see cref="AddRadioButtonGroup"/> and <see cref="AddPushButton"/> throw
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>name</c>) at the call, because the period
+    /// separates the parts of a fully qualified field name and ISO 32000-2, 12.7.4.2 says a partial
+    /// name shall not contain one; a reader would take <c>a.b</c> for the child <c>b</c> of a field
+    /// <c>a</c> that does not exist.
+    /// <para><b>No character of a name, value, option or caption is rewritten into another in the field
     /// dictionary.</b> <paramref name="name"/> and <paramref name="value"/> are written to
     /// <c>/T</c> and <c>/V</c> as PDF text strings (ISO 32000-2, 7.9.2), and the other field kinds
     /// write their names, options, selected option and caption the same way, to <c>/T</c>,
@@ -817,7 +833,7 @@ public sealed class PdfDocument : IDisposable
     /// it begins with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other string, including one with a
     /// character above U+00FF or one of the control codes PDFDocEncoding leaves undefined (U+0000 to
     /// U+0008, U+000B, U+000C and U+000E to U+0017), is written as UTF-16BE with a byte order mark and
-    /// reaches the file as passed.
+    /// reaches the file as passed.</para>
     /// <para>The appearance of a value, selected option or caption encodes each character as a
     /// WinAnsiEncoding byte, so U+0080 to U+009F are drawn as the glyph WinAnsiEncoding gives that
     /// byte (U+0080 as the euro sign), and the drawn text can differ from <c>/V</c>.</para>
@@ -827,7 +843,7 @@ public sealed class PdfDocument : IDisposable
     /// Version 3.0 will refuse both.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when the <paramref name="value"/> holds a character outside
@@ -843,6 +859,7 @@ public sealed class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         if (!_fieldNames.Add(name))
             throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
@@ -854,10 +871,10 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
-    /// not to pass are those of <see cref="AddTextField"/>.
+    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     public void AddCheckBox(
         PdfPage page,
         string name,
@@ -867,6 +884,7 @@ public sealed class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         if (!_fieldNames.Add(name))
             throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
@@ -879,11 +897,11 @@ public sealed class PdfDocument : IDisposable
     /// <remarks>
     /// <paramref name="name"/>, each of <paramref name="options"/> and <paramref name="selected"/>
     /// are written to <c>/T</c>, <c>/Opt</c> and <c>/V</c> as text strings; the encoding rule and what
-    /// not to pass are those of <see cref="AddTextField"/>. When <paramref name="selected"/> is
+    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>. When <paramref name="selected"/> is
     /// <see langword="null"/> the first option is written as <c>/V</c> and drawn.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when the drawn selected option holds a character outside
@@ -901,6 +919,7 @@ public sealed class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         ArgumentNullException.ThrowIfNull(options);
         if (!_fieldNames.Add(name))
@@ -916,11 +935,11 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
-    /// not to pass are those of <see cref="AddTextField"/>. Export values are written as names, not
+    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>. Export values are written as names, not
     /// as text strings.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or already names a field of this document, <paramref name="options"/> is empty, or an export value is <c>Off</c> or repeats within the group.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, or an export value is <c>Off</c> or repeats within the group.</exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -928,6 +947,7 @@ public sealed class PdfDocument : IDisposable
         FormFieldOptions? fieldOptions = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(options);
         if (options.Count == 0)
             throw new ArgumentException("A radio button group must have at least one option.", nameof(options));
@@ -954,11 +974,11 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <paramref name="name"/> and <paramref name="caption"/> are written to <c>/T</c> and
-    /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass are those of
+    /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass, and the refusal of a period, are those of
     /// <see cref="AddTextField"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="caption"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when the <paramref name="caption"/> holds a character outside
@@ -974,6 +994,7 @@ public sealed class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         ArgumentNullException.ThrowIfNull(caption);
         if (!_fieldNames.Add(name))

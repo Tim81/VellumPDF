@@ -379,52 +379,64 @@ public sealed partial class ConformanceAuditG6Tests
 
     // ── Gaps found in the field dictionary ──────────────────────────────────────────────────
 
-    [Fact]
-    public void Iso32000_1_12_7_3_2_PinsTodayAPeriodInAPartialFieldNameIsWritten()
+    [Theory]
+    [InlineData("text")]
+    [InlineData("check")]
+    [InlineData("choice")]
+    [InlineData("push")]
+    [InlineData("radio")]
+    public void Iso32000_1_12_7_3_2_APartialFieldNameHasNoPeriod(string kind)
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "a.b", Box(700), "v"));
-
-        // The construct: the field's /T is the three characters a . b, the separator of a fully qualified name.
-        Assert.NotNull(p);
-        var t = Assert.IsType<Scan.PStr>(p.Widgets().Single().Dict!["T"]);
-        Assert.Equal("a.b", Decode(t));
-    }
-
-    [Fact(Skip = "Gap #772: a partial field name holding a period is written (ISO 32000-1, 12.7.3.2: a partial name shall not contain a PERIOD).")]
-    public void Iso32000_1_12_7_3_2_APartialFieldNameHasNoPeriod()
-    {
-        var failures = new List<string>();
-        foreach (var kind in new[] { "text", "check", "choice", "push", "radio" })
+        // The construct: the name a.b, whose period would make a reader see the child b of a field a.
+        foreach (var name in new[] { "a.b", ".", "a.", ".b" })
         {
-            var p = SaveOrRefusal((d, page) =>
+            var doc = NewDocument(PdfConformance.None);
+            var page = doc.AddPage();
+            var ex = Assert.Throws<ArgumentException>(() =>
             {
                 switch (kind)
                 {
                     case "text":
-                        d.AddTextField(page, "a.b", Box(700), "v");
+                        doc.AddTextField(page, name, Box(700), "v");
                         break;
                     case "check":
-                        d.AddCheckBox(page, "a.b", Box(700));
+                        doc.AddCheckBox(page, name, Box(700));
                         break;
                     case "choice":
-                        d.AddChoiceField(page, "a.b", Box(700), ["x"], "x");
+                        doc.AddChoiceField(page, name, Box(700), ["x"], "x");
                         break;
                     case "push":
-                        d.AddPushButton(page, "a.b", Box(700), "Go");
+                        doc.AddPushButton(page, name, Box(700), "Go");
                         break;
                     default:
-                        d.AddRadioButtonGroup("a.b", [new RadioOption(page, Box(700), "A")], "A");
+                        doc.AddRadioButtonGroup(name, [new RadioOption(page, Box(700), "A")], "A");
                         break;
                 }
             });
-            if (p is null)
-                continue; // a refusal meets the clause
+            Assert.Equal("name", ex.ParamName);
 
-            if (p.RootFields().Any(f => Decode(Assert.IsType<Scan.PStr>(f.Dict!["T"])).Contains('.')))
-                failures.Add(kind);
+            // The refusal reserved nothing: the same call with a name without a period saves, and /T is that name.
+            switch (kind)
+            {
+                case "text":
+                    doc.AddTextField(page, "ab", Box(700), "v");
+                    break;
+                case "check":
+                    doc.AddCheckBox(page, "ab", Box(700));
+                    break;
+                case "choice":
+                    doc.AddChoiceField(page, "ab", Box(700), ["x"], "x");
+                    break;
+                case "push":
+                    doc.AddPushButton(page, "ab", Box(700), "Go");
+                    break;
+                default:
+                    doc.AddRadioButtonGroup("ab", [new RadioOption(page, Box(700), "A")], "A");
+                    break;
+            }
+            var p = Scan.Parse(Save(doc));
+            Assert.Equal("ab", Decode(Assert.IsType<Scan.PStr>(p.FieldNamed("ab").Dict!["T"])));
         }
-
-        Assert.Empty(failures);
     }
 
     [Fact]
