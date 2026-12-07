@@ -94,8 +94,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     not `H1` (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes with `0` (`1.0.1`).
   - **Once the number's style is accepted, its text is refused or reported as a run of the same text
     in that style would be, at the same point of the save.** `Separator`, `Suffix` and
-    `TitleSeparator` refuse null and an unpaired surrogate in their `init` accessor, as `BandZone`
-    does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
+    `TitleSeparator` refuse null, an unpaired surrogate and a control character in their `init`
+    accessor, as `BandZone` does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
     the number's text, with its exception and whether the save raises it before or after the layout.
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and, in content the table covers, resolves before any layout. Its

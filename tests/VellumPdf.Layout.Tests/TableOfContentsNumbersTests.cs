@@ -308,25 +308,6 @@ public sealed class TableOfContentsNumbersTests
     }
 
     [Fact]
-    public void AControlCharacterInTheNumber_isReadAsASpace_andTheTabStopStaysAtTheRightEdge()
-    {
-        using var doc = Page();
-        doc.HeadingNumbering = new HeadingNumbering { Separator = "\t", TitleSeparator = "\t" };
-        doc.Add(new TableOfContents { EntryStyle = Entry });
-        doc.Add(new PageBreak());
-        doc.Add(H("Alpha"));
-        doc.Add(H("Alpha one", 1));
-
-        var pdf = Save(doc);
-
-        var lines = Lines(pdf);
-        Assert.Equal(new[] { "1 Alpha", "1 1 Alpha one" }, lines.Select(l => l.Title.TrimEnd()));
-        Assert.Equal(new[] { "1 Alpha", "1 1 Alpha one" }, Drawn(pdf));
-        foreach (var line in lines)
-            Assert.Equal(ContentRight, line.LabelX + Entry.MeasureString(line.Label), 3);
-    }
-
-    [Fact]
     public void AWrappedLine_hangsUnderTheNumber_asItDidUnderTheTitle()
     {
         using var doc = Page();
