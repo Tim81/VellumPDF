@@ -35,11 +35,11 @@ jobs:
       POPPLER_VERSION: '24.02.0-1ubuntu9.9'
       FONTS_DEJAVU_VERSION: '2.37-8'
       FONTS_TEXGYRE_VERSION: '20180621-6'
-      # noble's apt pockets keep only the newest revision of each package, so a bare `=version`
-      # pin eventually 404s the moment Ubuntu ships another revision (poppler-utils alone has
-      # already rolled 9.1 through 9.8 off the archive). Point apt at the Ubuntu snapshot service
-      # for the date the versions above were measured, so the exact revision keeps resolving
-      # after the live archive rotates past it — see the "Install poppler and fonts" step.
+      # noble's apt pockets keep only the newest revision of each package, so a live-archive URL
+      # 404s the moment Ubuntu ships another revision (poppler-utils alone has already rolled 9.1
+      # through 9.8 off the archive). The Ubuntu snapshot service for the date the versions above
+      # were measured keeps the exact revisions downloadable; see the "Install poppler and fonts"
+      # step.
       APT_SNAPSHOT: '20260830T000000Z'
       ZXING_VERSION: '3.1.1'
       PILLOW_VERSION: '12.3.0'
@@ -88,41 +88,40 @@ jobs:
         run: dotnet build VellumPdf.slnx -c Release --no-restore
 
       - name: Install poppler and fonts (pinned)
-        # A font or poppler update changes fixture rendering and oracle output with no commit to
-        # blame (#230), so pin exact versions rather than taking apt's default. The `=version`
-        # pins alone are not enough: noble's -updates/-security pockets keep only the newest
-        # revision, so the moment Ubuntu ships another one, these exact revisions 404 out of the
-        # live archive and every PR goes red with no code change involved. `-o APT::Snapshot`
-        # adds the dated Ubuntu snapshot alongside whatever apt sources the runner already has
-        # configured (additive, not a replacement — ubuntu-24.04's own sources resolve through
-        # `mirror+file:/etc/apt/apt-mirrors.txt`, not a literal archive.ubuntu.com host, so this
-        # comment does not assume which host actually serves a given fetch). The assertion below
-        # is what makes the outcome observable instead of assumed: `apt-get update` exits 0 even
-        # when the snapshot fetch fails outright, so without it a silently-unpinned install would
-        # pass unnoticed. Verified in a fresh ubuntu:24.04 container against an already-rotated-
-        # off revision — poppler-utils 24.02.0-1ubuntu9.1, absent from today's live archive — a
-        # snapshot dated to when 9.1 was current resolved and installed it correctly. If a real
-        # bump is ever needed instead of just chasing a rotated revision — a new poppler feature,
-        # a font correction — update POPPLER_VERSION / FONTS_*_VERSION together with a new
-        # APT_SNAPSHOT: a UTC day at or after the new revision's publication (stamps are midnight
-        # UTC, so a same-day publication needs the next day's stamp), confirmed with
-        # `curl -sI https://snapshot.ubuntu.com/ubuntu/<stamp>/dists/noble/InRelease` — a future-
-        # dated or mistyped stamp silently serves latest instead of erroring. Mention the change
-        # in CONTRIBUTING.md too.
+        # Installs the exact .deb files from the dated snapshot pool, checked against SHA-256
+        # values taken from that snapshot's Packages indexes, instead of running `apt-get update`
+        # against the snapshot: the update fetched every index (47.7 MB; 11 min 12 s in one logged
+        # run, #801) for five packages (14.1 MB). A font or poppler update changes fixture
+        # rendering and oracle output with no commit to blame (#230), so the versions stay exact,
+        # and the "Assert pinned oracle versions" step below still checks them with dpkg-query.
+        # The hash check is the proof that the bytes came from the pinned revision.
+        # To bump: new POPPLER_VERSION / FONTS_*_VERSION, a new APT_SNAPSHOT dated at or after
+        # their publication, and fresh hashes from that snapshot's Packages indexes (a future or
+        # mistyped stamp silently serves latest). Mention the change in CONTRIBUTING.md too.
+        # These five are the packages the apt install pulled in on the runner image; every other
+        # dependency, and fonts-dejavu-core, was already present. `dpkg -i` cannot fetch a missing
+        # dependency, so an image that drops one fails here by name instead of drifting.
         run: |
           set -euo pipefail
-          sudo apt-get update -o APT::Snapshot="${APT_SNAPSHOT}"
-          # The step comment above explains why this can't be skipped: a failed snapshot fetch
-          # does not fail this command on its own.
-          apt_lists=$(ls /var/lib/apt/lists/)
-          if ! grep -q "^snapshot\.ubuntu\.com_ubuntu_${APT_SNAPSHOT}_" <<< "$apt_lists"; then
-            echo "::error::apt fell back to the live archive; snapshot ${APT_SNAPSHOT} was not used"
-            exit 1
-          fi
-          sudo apt-get install -y -o APT::Snapshot="${APT_SNAPSHOT}" \
-            "poppler-utils=${POPPLER_VERSION}" \
-            "fonts-dejavu-core=${FONTS_DEJAVU_VERSION}" \
-            "fonts-texgyre=${FONTS_TEXGYRE_VERSION}"
+          base="https://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}"
+          dl="${RUNNER_TEMP}/poppler-debs"
+          mkdir -p "$dl"
+          cd "$dl"
+          # SHA-256  pool path (from the snapshot's Packages index for APT_SNAPSHOT 20260830T000000Z)
+          cat > debs.txt << LIST
+          1a34af9cae9fcf9b05b1527c8985b06aad70f4fc546442bdc3d6e5bc70673206 pool/main/p/poppler-data/poppler-data_0.4.12-1_all.deb
+          dc743718ece939f4a868e15012e383aa9bf6501ed6857c895835911053ef250a pool/universe/t/tex-gyre/fonts-texgyre_${FONTS_TEXGYRE_VERSION}_all.deb
+          cf32a345cc4324a80dbc3b90579da469249c5863560bb8430b1d79a4d6d63aed pool/universe/t/tex-gyre/fonts-texgyre-math_${FONTS_TEXGYRE_VERSION}_all.deb
+          841aa0086bbd83cc3f20a69882e65b656e483c05e1393aa32452093723554457 pool/main/p/poppler/libpoppler134_${POPPLER_VERSION}_amd64.deb
+          fb936375b183a9d8ecb5b1fc5665a44110ca130c445946fb575c0b800b1dc0f4 pool/main/p/poppler/poppler-utils_${POPPLER_VERSION}_amd64.deb
+          LIST
+          : > SHA256SUMS
+          while read -r sum path; do
+            curl --fail --silent --show-error --location --retry 3 -O "${base}/${path}"
+            echo "${sum}  $(basename "$path")" >> SHA256SUMS
+          done < debs.txt
+          sha256sum -c SHA256SUMS
+          sudo dpkg -i ./*.deb
 
       - name: Install qpdf (pinned)
         # apt's qpdf on ubuntu-24.04 is 11.9.0, two majors behind upstream; `--check`'s output
@@ -148,9 +147,14 @@ jobs:
           # image. The image ENTRYPOINT is /opt/verapdf/verapdf, so arguments pass
           # straight through — the shim must NOT prepend the word "verapdf". Mounting
           # /tmp lets the tests' temp-dir PDF paths resolve identically in-container.
+          #
+          # One long-lived container; the shim runs `docker exec` into it instead of `docker run
+          # --rm` per call, so each call skips container create and teardown (#801). JAVA_OPTS
+          # (C1 only, serial GC) cuts JVM start-up for these short runs.
+          docker run -d --name verapdf -v /tmp:/tmp -w /tmp --entrypoint sleep verapdf/cli:${{ env.VERAPDF_TAG }} infinity
           sudo tee /usr/local/bin/verapdf > /dev/null << 'SHIM'
           #!/bin/sh
-          exec docker run --rm -v /tmp:/tmp -w /tmp verapdf/cli:${{ env.VERAPDF_TAG }} "$@"
+          exec docker exec -w /tmp -e JAVA_OPTS="-XX:TieredStopAtLevel=1 -XX:+UseSerialGC" verapdf /opt/verapdf/verapdf "$@"
           SHIM
           sudo chmod +x /usr/local/bin/verapdf
 
@@ -279,7 +283,7 @@ jobs:
           # run genuinely failed to produce.
           rm -f "${{ runner.temp }}/oracle-invocations".*
           rm -rf "${{ runner.temp }}/coverage"
-          dotnet test VellumPdf.slnx -c Release --no-build --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet
+          dotnet test VellumPdf.slnx -c Release --no-build --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet --coverlet-single-hit
 
       - name: Assert oracle invocation floors
         # #227 made a missing oracle tool fail loudly instead of passing vacuously; it says nothing
@@ -706,9 +710,6 @@ jobs:
           print("Coverage gate passed.")
           EOF
 
-      - name: Format check
-        run: dotnet format VellumPdf.slnx --verify-no-changes
-
       - name: Pack
         run: dotnet pack VellumPdf.slnx -c Release --no-build -o ${{ runner.temp }}/packages
 
@@ -762,6 +763,25 @@ jobs:
           if failed:
               sys.exit(1)
           EOF
+
+  # The format check lives in its own job (#801): it needs nothing from the build job but a
+  # restore, and as a step there it was the one running when two runs hit the old 60-minute limit.
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore VellumPdf.slnx
+
+      - name: Format check
+        run: dotnet format VellumPdf.slnx --verify-no-changes
 
   aot-smoke:
     # Deliberately left on the floating ubuntu-latest label: this job carries no apt version
