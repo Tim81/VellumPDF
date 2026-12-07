@@ -423,3 +423,4 @@ VellumPdf.Layout.Elements.CaptionNumbering.Lists.get -> VellumPdf.Layout.Element
 VellumPdf.Layout.Elements.CaptionNumbering.Lists.init -> void
 VellumPdf.Layout.Elements.CaptionNumbering.Tables.get -> VellumPdf.Layout.Elements.CaptionCounter?
 VellumPdf.Layout.Elements.CaptionNumbering.Tables.init -> void
+static VellumPdf.Layout.Elements.TextRun.CaptionReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style, bool includeLabel = true) -> VellumPdf.Layout.Elements.TextRun!

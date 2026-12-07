@@ -52,8 +52,8 @@ public sealed class CaptionNumberingRefusalTableTests
         return doc;
     }
 
-    private static TableElement Tbl(Caption? caption, CaptionPlacement placement = CaptionPlacement.Before, int rows = 3) =>
-        CaptionSupport.Table(rows, caption, placement);
+    private static TableElement Tbl(Caption? caption, CaptionPlacement placement = CaptionPlacement.Before, int rows = 3, string? anchor = null) =>
+        CaptionSupport.Table(rows, caption, placement, anchor);
 
     private static TextStyle Bad(string kind) => kind switch
     {
@@ -318,7 +318,247 @@ public sealed class CaptionNumberingRefusalTableTests
             var doc = New(new CaptionNumbering { Figures = new CaptionCounter { ChapterLevel = null } }); doc.Add(Pic(Good())); return doc;
         }, When.Saves));
 
+        AddReferenceRows(rows);
+
         return [.. rows];
+    }
+
+    // A reference to a caption: the refusals of TextRun.CaptionReference, in the order its remarks give.
+    private static Paragraph Ref(string anchor, TextStyle? style = null, bool label = true) =>
+        new([TextRun.CaptionReference(anchor, style ?? Plain, label)]);
+
+    private static Caption Numbered() => new("Cap", Plain);
+
+    private static void AddReferenceRows(List<Row> rows)
+    {
+        // The save refuses these before any layout, and a document that holds the reference is refused
+        // with numbering taken off as well (no CaptionNumbering), so none of them saves without it.
+        void Before(string id, Func<Document> make, params string[] message) =>
+            rows.Add(new Row("ref-" + id, make, When.Before, message) { SavesWithoutNumbering = false });
+
+        Before("no-caption-numbering", () =>
+        {
+            var doc = New(); doc.CaptionNumbering = null;
+            doc.Add(Pic(Numbered())); doc.Add(Ref("x")); return doc;
+        }, "caption reference", "no CaptionNumbering");
+        Before("pdfua1", () =>
+        {
+            var doc = New(All(), PdfConformance.PdfUA1);
+            doc.Add(Tbl(Numbered(), anchor: "t")); doc.Add(Ref("t")); return doc;
+        }, "links to the anchor \"t\"", "PDF/UA-1");
+        Before("reserved-name", () => { var doc = New(); doc.Add(Ref("_vellum-t")); return doc; }, "_vellum-");
+        Before("inside-a-heading", () =>
+        {
+            var doc = New(); doc.Add(Tbl(Numbered(), anchor: "t"));
+            doc.Add(new Heading([new TextRun("see ", Plain), TextRun.CaptionReference("t", Plain)])); return doc;
+        }, "caption reference", "inside a heading");
+        Before("link-anchor-style", () =>
+        {
+            var doc = New(); doc.Add(Tbl(Numbered(), anchor: "t"));
+            doc.Add(Ref("t", new TextStyle { Font = Standard14.Courier, FontSize = 10, LinkAnchor = "t" })); return doc;
+        }, "caption reference", "LinkAnchor");
+        Before("link-uri-style", () =>
+        {
+            var doc = New(); doc.Add(Tbl(Numbered(), anchor: "t"));
+            doc.Add(Ref("t", new TextStyle { Font = Standard14.Courier, FontSize = 10, LinkUri = "https://example.com/" })); return doc;
+        }, "caption reference", "LinkUri");
+
+        // Held by something that is not the anchor of a table, a list or an image.
+        const string NotAnElement = "not on the Anchor of a table, a list or an image";
+        Before("held-by-paragraph", () =>
+        {
+            var doc = New(); doc.Add(new Paragraph("p", Plain) { Anchor = "a" }); doc.Add(Ref("a")); return doc;
+        }, NotAnElement, "Paragraph 0");
+        Before("held-by-heading", () =>
+        {
+            var doc = New(); doc.Add(new Heading("h", Plain) { Anchor = "a" }); doc.Add(Ref("a")); return doc;
+        }, NotAnElement, "Heading 0");
+        Before("held-by-run", () =>
+        {
+            var doc = New(); doc.Add(new Paragraph([new TextRun("r", Plain) { Anchor = "a" }])); doc.Add(Ref("a")); return doc;
+        }, NotAnElement, "Paragraph 0");
+        Before("held-by-paragraph-in-a-block", () =>
+        {
+            var doc = New();
+            doc.Add(new AnchoredBlock(150) { Position = AnchorPosition.TopLeft, RelativeTo = AnchorFrame.Page }
+                .Add(new Paragraph("p", Plain) { Anchor = "a" }));
+            doc.Add(Ref("a")); return doc;
+        }, NotAnElement, "AnchoredBlock 0 (item 0)");
+        Before("held-by-note-block-paragraph", () =>
+        {
+            var doc = New(); doc.Add(new NoteBlock([new Paragraph("n", Plain) { Anchor = "a" }])); doc.Add(Ref("a")); return doc;
+        }, NotAnElement, "NoteBlock 0");
+
+        // The same block holds an image whose anchor a reference may name.
+        rows.Add(new("ref-image-in-a-block-saves-beside-a-paragraph-in-it", () =>
+        {
+            var doc = New();
+            doc.Add(new AnchoredBlock(150) { Position = AnchorPosition.TopLeft, RelativeTo = AnchorFrame.Page }
+                .Add(new Paragraph("p", Plain) { Anchor = "a" }).Add(Image(10, 10, Numbered(), width: 40, anchor: "i")));
+            doc.Add(Ref("i")); return doc;
+        }, When.Saves));
+
+        // A holder whose kind has no counter, no caption, or a caption with Numbered false, or a placement
+        // that draws none.
+        foreach (var kind in new[] { "image", "table", "list" })
+        {
+            Document Make(string defect)
+            {
+                var caption = defect == "no-caption" ? null : new Caption("Cap", Plain) { Numbered = defect != "numbered-false" };
+                var doc = New(new CaptionNumbering
+                {
+                    Figures = defect == "counter-null" && kind == "image" ? null : new CaptionCounter(),
+                    Tables = defect == "counter-null" && kind == "table" ? null : new CaptionCounter(),
+                    Lists = defect == "counter-null" && kind == "list" ? null : new CaptionCounter(),
+                });
+                switch (kind)
+                {
+                    case "image": doc.Add(Image(10, 10, caption, width: 40, anchor: "a")); break;
+                    case "table": doc.Add(Tbl(caption, anchor: "a")); break;
+                    default: doc.Add(List(2, caption, "a")); break;
+                }
+
+                doc.Add(Ref("a"));
+                return doc;
+            }
+
+            Before($"{kind}-counter-null", () => Make("counter-null"), "numbers no captions of");
+            Before($"{kind}-no-caption", () => Make("no-caption"), "has no caption");
+            Before($"{kind}-numbered-false", () => Make("numbered-false"), "Numbered set to false");
+            rows.Add(new($"ref-{kind}-counted-saves", () => Make("counted"), When.Saves));
+        }
+
+        // A placement that draws no caption takes no number, so a reference to it is refused. (A table
+        // a renderer starts after its first row places no anchor, so no reference can name one that is
+        // counted there.)
+        Before("table-start-2-caption-before", () =>
+        {
+            var doc = New(); doc.Add(new TableRenderer(Tbl(Numbered(), CaptionPlacement.Before, 6, "a"), 2)); doc.Add(Ref("a")); return doc;
+        }, "draws no caption with a number");
+        Before("list-start-2", () =>
+        {
+            var doc = New(); doc.Add(new ListRenderer(List(6, Numbered(), "a"), 2)); doc.Add(Ref("a")); return doc;
+        }, "draws no caption with a number");
+        Before("unknown-anchor", () => { var doc = New(); doc.Add(Ref("nowhere")); return doc; }, "no element holds an anchor of that name");
+
+        // An image in an artifact block takes no number, and the block refuses an anchor on its image.
+        Before("image-in-an-artifact-block", () =>
+        {
+            var doc = New(); doc.Add(Block(true, Image(10, 10, Numbered(), width: 40, anchor: "a"))); doc.Add(Ref("a")); return doc;
+        }, "artifact", "an anchor on an image");
+
+        // An artifact block names the kind of a caption reference in its caption.
+        Before("caption-reference-in-an-artifact-block-caption", () =>
+        {
+            var doc = New(); doc.Add(Tbl(Numbered(), anchor: "t"));
+            doc.Add(Block(true, Pic(new Caption([TextRun.CaptionReference("t", Plain)])))); return doc;
+        }, "a caption reference");
+
+        // When one reference meets two refusals, the first of the remarks' order is raised.
+        Before("order-ua1-before-reserved", () =>
+        {
+            var doc = New(All(), PdfConformance.PdfUA1); doc.Add(Ref("_vellum-t")); return doc;
+        }, "PDF/UA-1");
+        Before("order-no-numbering-before-inside-a-heading", () =>
+        {
+            var doc = New(); doc.CaptionNumbering = null;
+            doc.Add(new Heading([TextRun.CaptionReference("t", Plain)])); return doc;
+        }, "no CaptionNumbering");
+        Before("order-inside-a-heading-before-link-style", () =>
+        {
+            var doc = New();
+            doc.Add(new Heading([TextRun.CaptionReference("t", new TextStyle { Font = Standard14.Courier, FontSize = 10, LinkAnchor = "t" })]));
+            return doc;
+        }, "inside a heading");
+        Before("order-holder-before-counter-null", () =>
+        {
+            var doc = New(new CaptionNumbering { Tables = null });
+            doc.Add(new Paragraph("p", Plain) { Anchor = "a" }); doc.Add(Ref("a")); return doc;
+        }, NotAnElement);
+        Before("order-counter-null-before-no-caption", () =>
+        {
+            var doc = New(new CaptionNumbering { Tables = null });
+            doc.Add(Tbl(null, anchor: "a")); doc.Add(Ref("a")); return doc;
+        }, "numbers no captions of");
+        Before("order-numbered-false-before-start-2", () =>
+        {
+            var doc = New();
+            doc.Add(new TableRenderer(Tbl(new Caption("Cap", Plain) { Numbered = false }, CaptionPlacement.Before, 6, "a"), 2));
+            doc.Add(Ref("a")); return doc;
+        }, "Numbered set to false");
+
+        // The fallback chain of a style on a Standard 14 primary is refused under a claim. For an item in the
+        // first two levels of a list that comes before the anchor rows; for a deeper item the document draws,
+        // the anchor rows come first.
+        foreach (var deep in new[] { false, true })
+        {
+            Document Make()
+            {
+                var doc = New(All(), PdfConformance.PdfA2b);
+                doc.DrawNestedListLevels = true;
+                var chained = new TextStyle { Font = Standard14.Helvetica, FontSize = 12, FallbackFonts = [doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes)] };
+                doc.Add(new Paragraph("p", Plain) { Anchor = "a" });
+                var item = new ListItem([TextRun.CaptionReference("a", chained)]);
+                if (deep) item = new ListItem("x", Plain).AddChild(new ListItem("y", Plain).AddChild(item));
+                doc.Add(new ListElement().Add(item));
+                return doc;
+            }
+
+            if (deep) Before("deep-item-anchor-rows-before-the-chain", Make, NotAnElement);
+            else Before("shallow-item-chain-before-the-anchor-rows", Make, "fallback");
+        }
+
+        // The label is read where a direct run is, also in an item below the second level that the
+        // document draws: a character the chain cannot draw is refused before any layout.
+        foreach (var covers in new[] { false, true })
+        {
+            Document Make()
+            {
+                var doc = New(new CaptionNumbering { Figures = new CaptionCounter { Label = "☃" } }, PdfConformance.PdfA2b);
+                doc.DrawNestedListLevels = true;
+                var sans = doc.UseTrueTypeFont(File.ReadAllBytes(Path.Combine(FontReportSupport.FontsDir, "LiberationSans-Regular.ttf")));
+                var dejavu = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
+                var style = new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = covers ? [dejavu] : [sans] };
+                doc.Add(Image(10, 10, new Caption("Cap", new TextStyle { FontRef = dejavu, FontSize = 12 }), width: 40, anchor: "a"));
+                var item = new ListItem([TextRun.CaptionReference("a", style)]);
+                doc.Add(new ListElement().Add(new ListItem("x", style).AddChild(new ListItem("y", style).AddChild(item))));
+                return doc;
+            }
+
+            if (covers) rows.Add(new("ref-deep-item-chain-covers", Make, When.Saves));
+            else Before("deep-item-chain-lacks", Make, "label of the caption reference");
+        }
+
+        // A character of the label that no font of the style's chain covers, as for the number.
+        foreach (var (id, font, claim, label, outcome) in new (string, string, PdfConformance, bool, When)[]
+        {
+            ("chain-lacks-pdfa", "lacks", PdfConformance.PdfA2b, true, When.Before),
+            ("chain-lacks-pdfa-without-label", "lacks", PdfConformance.PdfA2b, false, When.Saves),
+            ("chain-lacks-no-claim", "lacks", PdfConformance.None, true, When.Saves),
+            ("chain-covers-pdfa", "covers", PdfConformance.PdfA2b, true, When.Saves),
+            ("chain-on-standard-14-pdfa", "std14", PdfConformance.PdfA2b, true, When.Before),
+        })
+        {
+            Document Make()
+            {
+                var doc = New(new CaptionNumbering { Figures = new CaptionCounter { Label = "☃" } }, claim);
+                var sans = doc.UseTrueTypeFont(File.ReadAllBytes(Path.Combine(FontReportSupport.FontsDir, "LiberationSans-Regular.ttf")));
+                var style = font switch
+                {
+                    "lacks" => new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = [sans] },
+                    "covers" => new TextStyle { FontRef = sans, FontSize = 12, FallbackFonts = [doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes)] },
+                    _ => new TextStyle { Font = Standard14.Helvetica, FontSize = 12, FallbackFonts = [doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes)] },
+                };
+                // The caption is drawn in a font that covers the label, so only the reference can be refused.
+                var cap = new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
+                doc.Add(Image(10, 10, new Caption("Cap", cap), width: 40, anchor: "a"));
+                doc.Add(Ref("a", style, label));
+                return doc;
+            }
+
+            if (outcome == When.Before) Before(id, Make, font == "lacks" ? ["label of the caption reference"] : []);
+            else rows.Add(new("ref-" + id, Make, When.Saves));
+        }
     }
 
     [Theory]

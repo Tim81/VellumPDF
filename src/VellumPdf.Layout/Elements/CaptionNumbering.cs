@@ -77,6 +77,8 @@ namespace VellumPdf.Layout.Elements;
 /// before any layout, naming two sites. Give each element its own caption, or set
 /// <see cref="Caption.Numbered"/> to false.</description></item>
 /// </list>
+/// <para>The refusals of a <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to a
+/// caption are on that method and in the table on <see cref="HeadingNumbering"/>.</para>
 /// <para><b>Do not rely</b> on a number in a renderer of yours that wraps one of the library's:
 /// the save does not see the wrapped element, and when its caption is counted elsewhere the
 /// wrapper draws that number too. Do not give one numbered <see cref="Caption"/> to two
@@ -113,6 +115,9 @@ public sealed class CaptionNumbering
 /// <see cref="ChapterLevel"/> set the count follows the number of the chapter it is in, as
 /// <c>Label LabelSeparator Chapter ChapterSeparator Count Suffix TextSeparator</c>, and reads
 /// <c>Figuur 2.3: text</c> for the third figure of chapter 2.
+/// A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> prints the same number without
+/// the <see cref="Suffix"/> and the <see cref="TextSeparator"/>, and without the label and its separator
+/// when it is made with <c>includeLabel</c> false: <c>Figuur 2.3</c>.
 /// <para><b>One instance can serve two kinds.</b> With <c>Figures = c, Tables = c</c> both kinds
 /// share every setting of <c>c</c>, and each keeps its own count.</para>
 /// <para><b>A null string is refused</b> by each <c>init</c> accessor here with
@@ -224,7 +229,8 @@ public sealed class CaptionCounter
         }
     }
 
-    /// <summary>The text drawn after the number, such as a colon. Default empty.</summary>
+    /// <summary>The text drawn after the number, such as a colon. Default empty. A
+    /// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> does not print it.</summary>
     /// <remarks>
     /// <b>A null string, or one with an unpaired surrogate or a control character, is
     /// refused</b> by this <c>init</c> accessor, as the type remarks say.
@@ -246,7 +252,8 @@ public sealed class CaptionCounter
     }
 
     /// <summary>The text between the number with its suffix and the caption's own text. Default one
-    /// space.</summary>
+    /// space. A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> does not print
+    /// it.</summary>
     /// <remarks>
     /// <b>A null string, or one with an unpaired surrogate or a control character, is
     /// refused</b> by this <c>init</c> accessor, as the type remarks say.

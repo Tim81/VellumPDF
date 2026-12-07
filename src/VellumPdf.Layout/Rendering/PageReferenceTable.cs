@@ -143,7 +143,7 @@ internal sealed class PageReferenceTable : IPlanDependent
     private readonly List<string[]> _states = [];
     private Dictionary<Cell, CellView>? _cells;
 
-    /// <summary>The longest label of a heading reference, which a resolve never changes.</summary>
+    /// <summary>The longest label of a heading or caption reference, which a resolve never changes.</summary>
     internal int FixedLabelBound { get; private set; }
 
     /// <summary>Whether any reference is a page reference, whose label the pagination decides.</summary>
@@ -152,12 +152,12 @@ internal sealed class PageReferenceTable : IPlanDependent
         get
         {
             foreach (var entry in _walk)
-                if (!entry.Run.ReferencesHeading) return true;
+                if (!entry.Run.HasFixedLabel) return true;
             return false;
         }
     }
 
-    /// <summary>Gives the heading reference <paramref name="run"/> its label, once, before any layout.</summary>
+    /// <summary>Gives the heading or caption reference <paramref name="run"/> its label, once, before any layout.</summary>
     internal void SetFixedLabel(TextRun run, string label)
     {
         EntryFor(run).SetFixed(label);

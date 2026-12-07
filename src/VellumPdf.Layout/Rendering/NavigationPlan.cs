@@ -41,7 +41,13 @@ internal sealed class NavigationPlan
     // they do not read these: GeneratedContents counts the same headings again for them.
     private HeadingNumbering? _numbering;
     private int _previousTag = -1;
-    private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index, bool Chain)>? _headingRefs;
+    // The heading and caption references of the walk, whose labels are known once every number is.
+    private List<(TextRun Run, ElementSite Site, FallbackTextRule Rule, int Index, bool Chain)>? _fixedRefs;
+
+    // The elements a caption reference can name, by anchor: a table, a list or an image, with the
+    // caption the placement holds and whether it draws it. Null until the first, and only filled
+    // when the document numbers captions, the one case a caption reference is accepted.
+    private Dictionary<string, CaptionHolder>? _captionHolders;
 
     /// <summary>The heading numbers of this save, or null when the document numbers nothing.</summary>
     internal HeadingNumberTable? Numbers { get; private set; }
@@ -135,11 +141,13 @@ internal sealed class NavigationPlan
                     break;
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
+                    plan.NoteCaptionHolder(table.Element.Anchor, CaptionKind.Table, table.Element.Caption, table.DrawsCaptionAtStart);
                     plan.WalkTable(table.Element, i);
                     plan.WalkCaption(table.Element.Caption, LayoutElementKind.Table, i);
                     break;
                 case LayoutImageRenderer image:
                     plan.Add(image.Element.Anchor, LayoutElementKind.Image, i);
+                    plan.NoteCaptionHolder(image.Element.Anchor, CaptionKind.Figure, image.Element.Caption, true);
                     plan.WalkCaption(image.Element.Caption, LayoutElementKind.Image, i);
                     break;
                 case NoteBlockRenderer noteBlock:
@@ -167,6 +175,7 @@ internal sealed class NavigationPlan
                                 break;
                             case LayoutImage image:
                                 plan.Add(image.Anchor, LayoutElementKind.AnchoredBlock, i, item);
+                                plan.NoteCaptionHolder(image.Anchor, CaptionKind.Figure, image.Caption, true, anchored.Element.IsArtifact);
                                 plan.WalkCaption(image.Caption, LayoutElementKind.AnchoredBlock, i, item);
                                 break;
                         }
@@ -178,6 +187,7 @@ internal sealed class NavigationPlan
                     break;
                 case ListRenderer list:
                     plan.WalkList(list.Element, i, ref deep);
+                    plan.NoteCaptionHolder(list.Element.Anchor, CaptionKind.List, list.Element.Caption, list.DrawsCaptionAtStart);
                     plan.WalkCaption(list.Element.Caption, LayoutElementKind.List, i);
                     break;
                 case TableOfContentsRenderer contents:
@@ -221,7 +231,7 @@ internal sealed class NavigationPlan
                 if (band.IsZoned) plan.NoteZones(band, site.Subject);
             }
 
-        plan.ResolveHeadingReferences();
+        plan.ResolveFixedReferences();
         plan.RefuseUnknownLinks();
         return plan;
     }
@@ -278,19 +288,19 @@ internal sealed class NavigationPlan
             // An item below the second level is read for its chain only by ReadDrawnLevels, which
             // passes links false, so the label of a heading reference there is read where a direct
             // run is: under its limits (ListItemWalk), not those of the element walk.
-            if (!links && chain && run.IsReference && run.ReferencesHeading && run.Style.HasChain
+            if (!links && chain && run.IsReference && run.HasFixedLabel && run.Style.HasChain
                 && References is { } table && table.EntryFor(run) is { IsFixed: true } entry)
-                NoteLabel(run.Style, entry.Label, rule, site, i);
+                NoteLabel(run.Style, entry.Label, rule, site, i, run.ReferencesCaption ? "caption" : "heading");
         }
     }
 
-    // The label of a heading reference is fixed before any layout, so a character its chain cannot
+    // The label of a heading or caption reference is fixed before any layout, so a character its chain cannot
     // draw is refused here, as the same character in a direct run is, and not after the layout.
     private void NoteLabel(
-        TextStyle style, string label, FallbackTextRule rule, ElementSite site, int index)
+        TextStyle style, string label, FallbackTextRule rule, ElementSite site, int index, string kind)
     {
         var at = index.ToString(CultureInfo.InvariantCulture);
-        var where = $"{site}, the label of the heading reference at run {at}";
+        var where = $"{site}, the label of the {kind} reference at run {at}";
         NoteChain(style, label, rule, new FallbackSite(site, Label: where));
     }
 
@@ -324,18 +334,35 @@ internal sealed class NavigationPlan
                     $"{site} holds a heading reference to the anchor \"{name}\" inside a heading, whose text is " +
                     "fixed when the heading is built. Nothing has been laid out, so the document can be saved " +
                     "once the reference is moved to a paragraph, a table cell or a list item.");
-            (_headingRefs ??= []).Add((run, site, rule, index, chain));
+            (_fixedRefs ??= []).Add((run, site, rule, index, chain));
+        }
+        else if (run.ReferencesCaption)
+        {
+            if (CaptionNumbers is null)
+                throw new InvalidOperationException(
+                    $"{site} holds a caption reference to the anchor \"{name}\", but the document has no " +
+                    "CaptionNumbering, so no caption has a number to print. Nothing has been laid out, so the " +
+                    "document can be saved once CaptionNumbering is set or the reference is removed.");
+            if (owner is Heading)
+                throw new InvalidOperationException(
+                    $"{site} holds a caption reference to the anchor \"{name}\" inside a heading, whose text is " +
+                    "fixed when the heading is built. Nothing has been laid out, so the document can be saved " +
+                    "once the reference is moved to a paragraph, a table cell or a list item.");
+            (_fixedRefs ??= []).Add((run, site, rule, index, chain));
         }
 
         if (run.Style.LinkUri is not null || run.Style.LinkAnchor is not null)
             throw new InvalidOperationException(
-                $"The {(run.ReferencesHeading ? "heading" : "page")} reference to the anchor \"{name}\" in {site} is given a style that sets " +
+                $"The {ReferenceKind(run)} reference to the anchor \"{name}\" in {site} is given a style that sets " +
                 (run.Style.LinkUri is not null ? "LinkUri" : "LinkAnchor") +
                 ", but a reference is always a link to its own anchor. " +
                 "Nothing has been laid out, so the document can be saved once the style is replaced.");
         (_uses ??= []).Add((name, site));
         (References ??= new PageReferenceTable()).Add(run, site);
     }
+
+    private static string ReferenceKind(TextRun run) =>
+        run.ReferencesHeading ? "heading" : run.ReferencesCaption ? "caption" : "page";
 
     internal static string Describe(Heading heading, ElementSite site)
     {
@@ -440,37 +467,80 @@ internal sealed class NavigationPlan
         return style;
     }
 
-    // The label of each heading reference, now every number is known. A name no element holds is
-    // left to the unknown-name refusal that follows.
-    private void ResolveHeadingReferences()
+    // The label of each heading and caption reference, now every number is known. A name no element
+    // holds is left to the unknown-name refusal that follows.
+    private void ResolveFixedReferences()
     {
-        if (_headingRefs is null || Numbers is null || _numbering is null) return;
-        foreach (var (run, site, rule, index, chain) in _headingRefs)
+        if (_fixedRefs is null) return;
+        foreach (var (run, site, rule, index, chain) in _fixedRefs)
         {
             var name = run.ReferenceAnchor!;
             if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
             var held = _anchors[found].Site;
-            if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
-                throw new InvalidOperationException(
-                    $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, not on a " +
-                    "heading's own Anchor. Nothing has been laid out, so the document can be saved once the " +
-                    "reference names the Anchor of a heading.");
-            if (!Numbers.TryGet(name, out var number) || number is null)
-                throw new InvalidOperationException(
-                    $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, a heading " +
-                    "with Numbered set to false, so there is no number to print. Nothing has been laid out, so the " +
-                    "document can be saved once Numbered is true or the reference is removed.");
-
-            var label = number.Number;
-            if (run.IncludesTitle) label += _numbering.TitleSeparator + number.Renderer.Element.Text;
+            var label = run.ReferencesCaption
+                ? CaptionLabel(run, site, name, held)
+                : HeadingLabel(run, site, name, held);
+            if (label is null) continue;
             label = LayoutText.ControlSpacesToSpaces(label);
 
             // Read where the element walk reads a direct run in the same item; an item below the
             // second list level is read by ReadDrawnLevels instead (NoteRuns).
-            if (chain) NoteLabel(run.Style, label, rule, site, index);
+            if (chain) NoteLabel(run.Style, label, rule, site, index, run.ReferencesCaption ? "caption" : "heading");
 
             References!.SetFixedLabel(run, label);
         }
+    }
+
+    // The text of a heading reference, or null when the document numbers no headings.
+    private string? HeadingLabel(TextRun run, ElementSite site, string name, AnchorSite held)
+    {
+        if (Numbers is null || _numbering is null) return null;
+        if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
+            throw new InvalidOperationException(
+                $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, not on a " +
+                "heading's own Anchor. Nothing has been laid out, so the document can be saved once the " +
+                "reference names the Anchor of a heading.");
+        if (!Numbers.TryGet(name, out var number) || number is null)
+            throw new InvalidOperationException(
+                $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, a heading " +
+                "with Numbered set to false, so there is no number to print. Nothing has been laid out, so the " +
+                "document can be saved once Numbered is true or the reference is removed.");
+
+        var label = number.Number;
+        if (run.IncludesTitle) label += _numbering.TitleSeparator + number.Renderer.Element.Text;
+        return label;
+    }
+
+    // The text of a caption reference: the label and its separator when the run asks for them, and
+    // the count, which already leads with the chapter part. The refusals come in the order the
+    // remarks of TextRun.CaptionReference give.
+    private string? CaptionLabel(TextRun run, ElementSite site, string name, AnchorSite held)
+    {
+        if (CaptionNumbers is not { } numbers) return null;
+        var start = $"{site} holds a caption reference to the anchor \"{name}\", which sits on {held}";
+        const string Ending = " Nothing has been laid out, so the document can be saved once ";
+        if (_captionHolders is null || !_captionHolders.TryGetValue(name, out var holder) || held.Run >= 0)
+            throw new InvalidOperationException(
+                $"{start}, not on the Anchor of a table, a list or an image.{Ending}the reference names the Anchor of a " +
+                "table, a list or an image.");
+        if (numbers.CounterOf(holder.Kind) is not { } counter)
+            throw new InvalidOperationException(
+                $"{start}, whose kind the document numbers no captions of, so there is no number to print.{Ending}" +
+                "the document numbers that kind or the reference is removed.");
+        if (holder.Caption is null)
+            throw new InvalidOperationException(
+                $"{start}, which has no caption, so there is no number to print.{Ending}the element has a Caption or " +
+                "the reference is removed.");
+        if (!holder.Caption.Numbered)
+            throw new InvalidOperationException(
+                $"{start}, whose caption has Numbered set to false, so there is no number to print.{Ending}" +
+                "Numbered is true or the reference is removed.");
+        if (numbers.NumberOf(holder.Caption) is not { } number || !holder.Draws || holder.InArtifactBlock)
+            throw new InvalidOperationException(
+                $"{start}, a placement that draws no caption with a number, so there is none to print.{Ending}" +
+                "the placement draws its caption or the reference is removed.");
+
+        return (run.IncludesLabel && counter.Label.Length > 0 ? counter.Label + counter.LabelSeparator : "") + number.Count;
     }
 
     private static InvalidOperationException UnderUa(string name, ElementSite site) =>
@@ -500,6 +570,16 @@ internal sealed class NavigationPlan
         // paragraph with the number as the owner of its runs, as the renderer made for it reports.
         var body = CaptionNumbers?.BodyOf(caption) ?? caption.Body;
         NoteRuns(body.Runs, site, body, FallbackTextRule.Paragraph);
+    }
+
+    // Records which element holds an anchor a caption reference can name, with its caption and whether
+    // its placement draws it, for the resolve at the end of the walk. Nothing is recorded when the
+    // document numbers no captions, because a caption reference is refused there before it is read.
+    private void NoteCaptionHolder(string? anchor, CaptionKind kind, Caption? caption, bool draws, bool inArtifactBlock = false)
+    {
+        if (anchor is null || CaptionNumbers is null) return;
+        (_captionHolders ??= new Dictionary<string, CaptionHolder>(StringComparer.Ordinal))[anchor] =
+            new CaptionHolder(kind, caption, draws, inArtifactBlock);
     }
 
     // Gives one counted placement its number and returns the paragraph that draws it.
@@ -574,6 +654,8 @@ internal sealed class NavigationPlan
             throw SharedCaption(list[0].Site, list[other].Site);
         }
     }
+
+    private readonly record struct CaptionHolder(CaptionKind Kind, Caption? Caption, bool Draws, bool InArtifactBlock);
 
     private static InvalidOperationException SharedCaption(ElementSite first, ElementSite second) => new(
         $"One numbered Caption is reached from {first} and from {second}, so it would carry one number in two places. " +

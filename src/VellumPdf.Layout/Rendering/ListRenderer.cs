@@ -273,7 +273,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>.
     /// <para><b>The list's caption is drawn only by a renderer that starts at the first entry.</b>
     /// With a later start it is not drawn, and under <see cref="Document.CaptionNumbering"/> that
-    /// placement takes no number and advances no count. Two renderers of one list that both draw its
+    /// placement takes no number and advances no count, and a
+    /// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to it is refused by the save.
+    /// Two renderers of one list that both draw its
     /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para>Do not pass a start outside the list's entries, which count each child after its
     /// parent. 3.0 will throw from this constructor.</para>

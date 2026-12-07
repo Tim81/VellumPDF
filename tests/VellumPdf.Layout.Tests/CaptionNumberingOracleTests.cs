@@ -122,6 +122,63 @@ public sealed class CaptionNumberingOracleTests : IDisposable
             $"qpdf --check did not report a clean verdict (exit {exit}).\nstdout: {stdout}\nstderr: {stderr}");
     }
 
+    // A table, a list and an image under a numbered heading, each with an anchor and a numbered caption,
+    // and a paragraph that names all three: with the label, without it, and with it again.
+    private static Document BuildWithReferences(PdfConformance claim, bool tagged)
+    {
+        var doc = Doc(tagged: tagged);
+        doc.Conformance = claim;
+        doc.HeadingNumbering = new HeadingNumbering();
+        doc.CaptionNumbering = new CaptionNumbering
+        {
+            Figures = new CaptionCounter { Label = "Figuur", Suffix = ":", ChapterLevel = 0 },
+            Tables = new CaptionCounter { Label = "Tabel", Suffix = ":", ChapterLevel = 0 },
+            Lists = new CaptionCounter { Label = "Lijst", Suffix = ":", ChapterLevel = 0 },
+        };
+        var body = new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVuPath), FontSize = 10 };
+        doc.Add(new Heading("Hoofdstuk", body));
+
+        var table = new TableElement { DefaultCellStyle = body, Caption = new Caption("Voor", body), Anchor = "tb" };
+        table.SetColumnWidths(200);
+        table.AddRow().AddCell("B1");
+        doc.Add(table);
+        doc.Add(new ListElement(ListStyle.Unordered) { DefaultStyle = body, Caption = new Caption("Items", body), Anchor = "ls" }.Add("one"));
+        doc.Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+        {
+            Width = 60,
+            AltText = "A small picture",
+            Caption = new Caption("Plaatje", body),
+            Anchor = "im",
+        });
+        doc.Add(new Paragraph([
+            new TextRun("Zie ", body), TextRun.CaptionReference("tb", body),
+            new TextRun(", ", body), TextRun.CaptionReference("ls", body, includeLabel: false),
+            new TextRun(" en ", body), TextRun.CaptionReference("im", body),
+        ]));
+        return doc;
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, "2a", true)]
+    [InlineData(PdfConformance.PdfA2u, "2u", false)]
+    public void CaptionReferences_passVeraPdfAndQpdf_andReadAsTheNumbers(PdfConformance claim, string flavour, bool tagged)
+    {
+        using var doc = BuildWithReferences(claim, tagged);
+        var path = Write(doc, "ref-" + flavour + ".pdf");
+
+        // Asserted before any verdict: the file holds the references and the captions they name.
+        ExternalTool.TryRun("pdftotext", ["-enc", "UTF-8", path, "-"], out var exit, out var text, out var stderr, out var timedOut);
+        Assert.False(timedOut);
+        Assert.True(exit == 0, stderr);
+        var flat = Regex.Replace(text, @"\s+", " ");
+        Assert.Single(Regex.Matches(flat, Regex.Escape("Zie Tabel 1.1, 1.1 en Figuur 1.1")));
+        foreach (var caption in new[] { "Tabel 1.1: Voor", "Lijst 1.1: Items", "Figuur 1.1: Plaatje" })
+            Assert.Single(Regex.Matches(flat, Regex.Escape(caption)));
+
+        AssertVeraPdfPasses(path, flavour);
+        AssertQpdfClean(path);
+    }
+
     [Theory]
     [InlineData(PdfConformance.PdfUA1, "ua1", true)]
     [InlineData(PdfConformance.PdfA2a, "2a", true)]

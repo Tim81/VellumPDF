@@ -130,7 +130,7 @@ public sealed class Caption
 
     /// <summary>Creates a caption from a sequence of runs.</summary>
     /// <remarks>
-    /// A run may link, carry an anchor or be a page or heading reference, and is read before the layout as a
+    /// A run may link, carry an anchor or be a page, heading or caption reference, and is read before the layout as a
     /// paragraph's run is. A null sequence, or a null run in it, is refused here. An empty sequence
     /// is accepted here and refused by the element the caption is set on, from the <c>Caption</c>
     /// setter of that element. The caption's runs are refused for what a paragraph's runs are
@@ -144,7 +144,7 @@ public sealed class Caption
     /// <exception cref="ArgumentException">
     /// Raised where a paragraph's runs raise it; see <see cref="TextRun"/> and
     /// <see cref="TextStyle"/>. For an empty sequence, or when no run holds a character that is not
-    /// white space and none is a page or heading reference, the <c>Caption</c> setter raises it, not this
+    /// white space and none is a page, heading or caption reference, the <c>Caption</c> setter raises it, not this
     /// constructor, as that setter documents.
     /// </exception>
     /// <exception cref="InvalidOperationException">
@@ -243,14 +243,16 @@ public sealed class Caption
     /// <remarks>
     /// <b>Nothing is refused here.</b> False leaves the caption drawn as it is without numbering:
     /// it takes no number and advances no count.
+    /// A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to the element of a
+    /// caption with this false is refused by the save.
     /// With no <see cref="Document.CaptionNumbering"/> the value has no effect. The rules that
     /// decide whether a placement is counted, and what is refused when it is, are on
     /// <see cref="CaptionNumbering"/>.
     /// </remarks>
     public bool Numbered { get; init; } = true;
 
-    // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page or
-    // heading reference, whose label the save fills in. A character that is not white space and
+    // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page,
+    // heading or caption reference, whose label the save fills in. A character that is not white space and
     // shows nothing, U+200B for one, is not blank here.
     internal bool IsBlank()
     {

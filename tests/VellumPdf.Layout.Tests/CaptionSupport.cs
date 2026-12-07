@@ -31,8 +31,8 @@ internal static class CaptionSupport
 
     /// <summary>A table of one column, with rows <c>R01</c>, <c>R02</c>, ... each one 20 pt
     /// tall.</summary>
-    internal static TableElement Table(int rows, Caption? caption, CaptionPlacement placement = CaptionPlacement.Before) =>
-        Fill(new TableElement { DefaultCellStyle = Courier10, Caption = caption, CaptionPlacement = placement }, rows);
+    internal static TableElement Table(int rows, Caption? caption, CaptionPlacement placement = CaptionPlacement.Before, string? anchor = null) =>
+        Fill(new TableElement { DefaultCellStyle = Courier10, Caption = caption, CaptionPlacement = placement, Anchor = anchor }, rows);
 
     private static TableElement Fill(TableElement table, int rows)
     {
@@ -42,8 +42,8 @@ internal static class CaptionSupport
         return table;
     }
 
-    internal static ListElement List(int items, Caption? caption) =>
-        Items(new ListElement(ListStyle.Unordered) { DefaultStyle = Courier10, Caption = caption }, items);
+    internal static ListElement List(int items, Caption? caption, string? anchor = null) =>
+        Items(new ListElement(ListStyle.Unordered) { DefaultStyle = Courier10, Caption = caption, Anchor = anchor }, items);
 
     private static ListElement Items(ListElement list, int items)
     {
@@ -54,8 +54,8 @@ internal static class CaptionSupport
 
     private static byte[] Bmp(int width, int height) => ImageFitToPageTests.Bmp(width, height);
 
-    internal static LayoutImage Image(int w, int h, Caption? caption, double? width = null, bool fit = false) =>
-        new(BmpImageLoader.Load(Bmp(w, h))) { Width = width, FitToPage = fit, Caption = caption, AltText = "A square" };
+    internal static LayoutImage Image(int w, int h, Caption? caption, double? width = null, bool fit = false, string? anchor = null) =>
+        new(BmpImageLoader.Load(Bmp(w, h))) { Width = width, FitToPage = fit, Caption = caption, AltText = "A square", Anchor = anchor };
 
     /// <summary>The text shown on each page, in the order drawn.</summary>
     internal static List<List<string>> PageTexts(byte[] pdf) =>

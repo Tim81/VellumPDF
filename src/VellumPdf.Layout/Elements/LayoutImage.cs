@@ -271,7 +271,7 @@ public sealed class LayoutImage
     /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
     /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
     /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
-    /// false and no run is a page or heading reference, because the caption would draw nothing and be tagged
+    /// false and no run is a page, heading or caption reference, because the caption would draw nothing and be tagged
     /// as an empty <c>Caption</c> element. A page or heading reference holds text the save fills in, so a
     /// caption that holds one is accepted.
     /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
@@ -307,7 +307,7 @@ public sealed class LayoutImage
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
-    /// not white space and none is a page or heading reference.
+    /// not white space and none is a page, heading or caption reference.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
