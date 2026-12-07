@@ -1181,7 +1181,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
   32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
   `ArgumentException` (`ParamName` `selectedExportValue`) at the call, `Off` included. An export value
-  and null write the same bytes as before.
+  and null write the same bytes as before, apart from the flag in the next entry.
+- **A radio group with no button on no longer sets NoToggleToOff (#773).** `AddRadioButtonGroup` with
+  a null `selectedExportValue` wrote `/Ff` 49152 (bits 15 and 16) with every button off, though ISO
+  32000-2, Table 229 says a set NoToggleToOff means exactly one button shall be on at all times. It now
+  writes 32768 for that group, so a reader may switch the selection off again; `/V` and every `/AS`
+  stay `/Off`. A group with a selection keeps `/Ff` 49152.
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
   information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate

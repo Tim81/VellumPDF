@@ -294,7 +294,9 @@ internal static class AcroFormBuilder
         // Reserve the parent field ref so kids can reference it via /Parent.
         var fieldRef = registry.Reserve();
 
-        var ff = FfRadio | FfNoToggleToOff;
+        // NoToggleToOff says exactly one button shall be on at all times (ISO 32000-2, Table 229), so a group
+        // with none on leaves it clear.
+        var ff = field.SelectedExportValue is null ? FfRadio : FfRadio | FfNoToggleToOff;
         if (opts.ReadOnly) ff |= FfReadOnly;
         if (opts.Required) ff |= FfRequired;
 

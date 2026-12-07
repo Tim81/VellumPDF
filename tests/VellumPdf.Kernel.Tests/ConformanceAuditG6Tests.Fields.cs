@@ -462,33 +462,25 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(["A", "Off"], states);
     }
 
-    [Fact]
-    public void Iso32000_1_12_7_4_2_4_PinsTodayARadioGroupWithNoSelectionSetsNoToggleToOff()
+    [Theory]
+    [InlineData(null, 32768)]
+    [InlineData("A", 49152)]
+    [InlineData("B", 49152)]
+    public void Iso32000_1_12_7_4_2_4_NoToggleToOffNeedsExactlyOneButtonOn(string? selected, long expectedFf)
     {
         var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")]));
+            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], selected));
 
         Assert.NotNull(p);
         var group = p.FieldNamed("rg").Dict!;
-        var kids = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => p.Get(r.Number).Dict!).ToList();
-        // NoToggleToOff (bit 15) is set, V is Off and no button is on.
-        Assert.NotEqual(0, long.Parse(Assert.IsType<Scan.PNum>(group["Ff"]).Raw) & (1 << 14));
-        Assert.Equal("Off", Assert.IsType<Scan.PName>(group["V"]).Text);
-        Assert.All(kids, k => Assert.Equal("Off", Assert.IsType<Scan.PName>(k["AS"]).Text));
-    }
-
-    [Fact(Skip = "Gap #773: a radio group with no selection is written with NoToggleToOff set and every button off (ISO 32000-1, Table 226: if NoToggleToOff is set, exactly one button shall be selected at all times).")]
-    public void Iso32000_1_12_7_4_2_4_NoToggleToOffNeedsExactlyOneButtonOn()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")]));
-        if (p is null)
-            return;
-
-        var group = p.FieldNamed("rg").Dict!;
         var on = p.Arr(group["Kids"]).Cast<Scan.PRef>().Count(r => Assert.IsType<Scan.PName>(p.Get(r.Number).Dict!["AS"]).Text != "Off");
-        var noToggleToOff = (long.Parse(Assert.IsType<Scan.PNum>(group["Ff"]).Raw) & (1 << 14)) != 0;
-        Assert.True(!noToggleToOff || on == 1, $"NoToggleToOff set with {on} buttons on");
+        var ff = long.Parse(Assert.IsType<Scan.PNum>(group["Ff"]).Raw);
+        // Table 229: NoToggleToOff (bit 15) set means exactly one button on at all times; the value of Ff is
+        // Radio (bit 16, 32768) alone with none on, and with bit 15 (16384) added when one is on.
+        Assert.Equal(expectedFf, ff);
+        Assert.Equal(selected is null ? 0 : 1, on);
+        Assert.True((ff & (1 << 14)) == 0 || on == 1, $"NoToggleToOff set with {on} buttons on");
+        Assert.Equal(selected ?? "Off", Assert.IsType<Scan.PName>(group["V"]).Text);
     }
 
     [Fact]
