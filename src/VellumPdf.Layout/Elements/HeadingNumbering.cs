@@ -48,7 +48,9 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="TitleSeparator"/>. The same holds for the label of a
 /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, which holds the number
 /// and, with the title, <see cref="TitleSeparator"/> and the heading's text, drawn in the
-/// reference's own style. A <see cref="TableOfContents"/> line draws the number's text too, in the
+/// reference's own style, and for the label of a
+/// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/>, which holds the count of a
+/// caption and, unless it leaves the label out, the counter's label. A <see cref="TableOfContents"/> line draws the number's text too, in the
 /// table's entry style, which is checked as a paragraph's style is. The table sets out what each
 /// source meets. A character the style cannot
 /// draw, where no row refuses it, is drawn as a run draws it.</para>
@@ -111,10 +113,25 @@ namespace VellumPdf.Layout.Elements;
 /// fallback-chain one. A label's fallback-chain refusal for an uncovered character comes after
 /// the anchor ones.
 /// </description></item>
+/// <item><term>A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/>'s anchor, in
+/// content the table covers</term><description><see cref="InvalidOperationException"/> before any
+/// layout, for the first of these in this order: a PDF/UA-1 claim (the internal-link refusal), a name
+/// that starts with <c>_vellum-</c>, a document with no <see cref="Document.CaptionNumbering"/>, a
+/// reference inside a heading, a style that sets a link, a fallback chain on a Standard 14 primary
+/// under a claim, an anchor held by anything that is not the <c>Anchor</c> of a table, a list or an
+/// image placement (a heading, a paragraph, a run, or a paragraph in an
+/// <see cref="AnchoredBlock"/>; an image in the same block is accepted), a kind whose counter in
+/// <see cref="Document.CaptionNumbering"/> is null, an element with no
+/// <see cref="Caption"/>, a caption with <see cref="Caption.Numbered"/> false, a placement that
+/// draws no caption (see <see cref="CaptionNumbering"/>), and a name no element holds. In a list item
+/// of level 3 or deeper that the document draws, the anchor ones come before the fallback-chain one. A
+/// label's fallback-chain refusal for an uncovered character comes after the anchor ones.
+/// </description></item>
 /// </list>
 /// <para>A refusal marked "before any layout" is raised from the save, so the document can be saved
 /// again once the cause is fixed; one marked "after the layout" is not.
-/// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> repeats the rows that
+/// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/> and
+/// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> repeat the rows that
 /// concern a reference.</para>
 /// <para>The table covers a reference in content the document lays out and draws with its own
 /// renderers: a paragraph, a table cell, a list item, a note block, an <see cref="AnchoredBlock"/>,
@@ -125,7 +142,8 @@ namespace VellumPdf.Layout.Elements;
 /// of yours (any other <see cref="Core.IRenderer"/>, including one that wraps those) or in content
 /// a renderer skips or does not draw, do not rely on whether the save refuses it, at which stage,
 /// or with which exception. An <see cref="AnchoredBlock"/> with
-/// <see cref="AnchoredBlock.IsArtifact"/> refuses a heading reference, as its own remarks say.</para>
+/// <see cref="AnchoredBlock.IsArtifact"/> refuses a heading reference or a caption reference, as its own
+/// remarks say.</para>
 /// <para><b>A heading with <see cref="Heading.Numbered"/> false takes no part in the numbering,
 /// at any level.</b> The level and style refusals above read numbered headings only, because
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that

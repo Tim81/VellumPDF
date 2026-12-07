@@ -44,24 +44,24 @@ internal static class CaptionR1Population
         internal Caption NullStyleCap() =>
             new([new TextRun("", null!), new TextRun(wrapped ? Long : Short, Style)]) { Alignment = alignment };
 
-        internal TableElement Table(int rows, Caption? caption, CaptionPlacement placement)
+        internal TableElement Table(int rows, Caption? caption, CaptionPlacement placement, string? anchor = null)
         {
-            var table = new TableElement { DefaultCellStyle = Style, Caption = caption, CaptionPlacement = placement };
+            var table = new TableElement { DefaultCellStyle = Style, Caption = caption, CaptionPlacement = placement, Anchor = anchor };
             table.SetColumnWidths(200);
             for (var i = 1; i <= rows; i++)
                 table.AddRow().AddCell("R" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
             return table;
         }
 
-        internal ListElement List(int items, Caption? caption)
+        internal ListElement List(int items, Caption? caption, string? anchor = null)
         {
-            var list = new ListElement(ListStyle.Unordered) { DefaultStyle = Style, Caption = caption };
+            var list = new ListElement(ListStyle.Unordered) { DefaultStyle = Style, Caption = caption, Anchor = anchor };
             for (var i = 1; i <= items; i++)
                 list.Add("I" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
             return list;
         }
 
-        internal LayoutImage Image(Caption? caption) => CaptionSupport.Image(10, 10, caption, width: 50);
+        internal LayoutImage Image(Caption? caption, string? anchor = null) => CaptionSupport.Image(10, 10, caption, width: 50, anchor: anchor);
     }
 
     /// <summary>The contexts, each a name and what it adds to the document.</summary>
@@ -142,6 +142,79 @@ internal static class CaptionR1Population
             c.Doc.Add(new Heading("Target", c.Style) { Anchor = "heading-target" });
             c.Doc.Add(c.Image(RunCaption(c, TextRun.HeadingReference("heading-target", c.Style))));
         }),
+        ("ref-heading-paragraph", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht" });
+            c.Doc.Add(new Paragraph([new TextRun("see ", c.Style), TextRun.HeadingReference("ht", c.Style)]));
+        }),
+        ("ref-heading-title", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht" });
+            c.Doc.Add(new Paragraph([new TextRun("see ", c.Style), TextRun.HeadingReference("ht", c.Style, includeTitle: true)]));
+        }),
+        ("ref-heading-table-cell", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht" });
+            var table = new TableElement { DefaultCellStyle = c.Style };
+            table.SetColumnWidths(200);
+            table.AddRow().AddCell(new Cell([new TextRun("see ", c.Style), TextRun.HeadingReference("ht", c.Style)]));
+            c.Doc.Add(table);
+        }),
+        ("ref-heading-list-item", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht" });
+            var list = new ListElement(ListStyle.Unordered) { DefaultStyle = c.Style };
+            list.Add(new ListItem([new TextRun("see ", c.Style), TextRun.HeadingReference("ht", c.Style)]));
+            c.Doc.Add(list);
+        }),
+        ("ref-heading-in-block", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht" });
+            c.Doc.Add(new AnchoredBlock(150) { Position = AnchorPosition.TopRight, RelativeTo = AnchorFrame.Page }
+                .Add(new Paragraph([new TextRun("see ", c.Style), TextRun.HeadingReference("ht", c.Style)])));
+        }),
+        ("ref-heading-in-heading", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht" });
+            c.Doc.Add(new Heading([new TextRun("see ", c.Style), TextRun.HeadingReference("ht", c.Style)]));
+        }),
+        ("ref-heading-unnumbered", c =>
+        {
+            c.Doc.Add(new Heading("Target", c.Style) { Anchor = "ht", Numbered = false });
+            c.Doc.Add(new Paragraph([TextRun.HeadingReference("ht", c.Style)]));
+        }),
+        ("ref-heading-unknown", c => c.Doc.Add(new Paragraph([TextRun.HeadingReference("nowhere", c.Style)]))),
+        ("ref-heading-on-paragraph", c =>
+        {
+            c.Doc.Add(new Paragraph("target", c.Style) { Anchor = "pt" });
+            c.Doc.Add(new Paragraph([TextRun.HeadingReference("pt", c.Style)]));
+        }),
+        ("ref-heading-on-captioned-table", c =>
+        {
+            c.Doc.Add(c.Table(3, c.Cap(), CaptionPlacement.Before, "tbl-anchor"));
+            c.Doc.Add(new Paragraph([TextRun.HeadingReference("tbl-anchor", c.Style)]));
+        }),
+        ("ref-page-paragraph", c =>
+        {
+            c.Doc.Add(new Paragraph("target", c.Style) { Anchor = "pt" });
+            c.Doc.Add(new Paragraph([new TextRun("see page ", c.Style), TextRun.PageReference("pt", c.Style)]));
+        }),
+        ("ref-page-captioned-table", c =>
+        {
+            c.Doc.Add(c.Table(3, c.Cap(), CaptionPlacement.After, "tbl-anchor"));
+            c.Doc.Add(new Paragraph([new TextRun("see page ", c.Style), TextRun.PageReference("tbl-anchor", c.Style)]));
+        }),
+        ("ref-page-captioned-image", c =>
+        {
+            c.Doc.Add(c.Image(c.Cap(), "img-anchor"));
+            c.Doc.Add(new Paragraph([new TextRun("see page ", c.Style), TextRun.PageReference("img-anchor", c.Style)]));
+        }),
+        ("ref-page-captioned-list", c =>
+        {
+            c.Doc.Add(c.List(3, c.Cap(), "list-anchor"));
+            c.Doc.Add(new Paragraph([new TextRun("see page ", c.Style), TextRun.PageReference("list-anchor", c.Style)]));
+        }),
+        ("ref-page-unknown", c => c.Doc.Add(new Paragraph([TextRun.PageReference("nowhere", c.Style)]))),
         ("tbl-before-wrapper", c => c.Doc.Add(new Wrapper(new TableRenderer(c.Table(3, c.Cap(), CaptionPlacement.Before))))),
         ("tbl-in-flow-and-wrapper", c =>
         {

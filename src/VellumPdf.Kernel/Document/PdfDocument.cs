@@ -1610,7 +1610,7 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="SignaturePlaceholderOptions.SignaturePage"/>, an
     /// <see cref="SignaturePlaceholderOptions.EstimatedSignatureSizeBytes"/> that is negative or
     /// larger than <see cref="PdfSignatureHelper.MaxContentsPlaceholderBytes"/>, which would not fit
-    /// in a string). Called by the layout engine ahead of layout, because layout appends pages and a
+    /// in a string, or larger than 32767 while <see cref="Conformance"/> is a PDF/A-2 claim). Called by the layout engine ahead of layout, because layout appends pages and a
     /// refusal that came after it left them behind. A page index past the last page cannot
     /// be judged until the pages exist and is refused later. A caller that already holds the pages
     /// (<paramref name="pagesKnown"/>) gets the document's own order of refusals: a document with
@@ -1657,6 +1657,17 @@ public sealed class PdfDocument : IDisposable
                 options.EstimatedSignatureSizeBytes,
                 $"EstimatedSignatureSizeBytes {options.EstimatedSignatureSizeBytes} is out of range; it must be " +
                 $"between 0 and {PdfSignatureHelper.MaxContentsPlaceholderBytes} so that the /Contents placeholder fits in a string.");
+
+        // ISO 19005-2, 6.1.13 allows no string over 32767 bytes and exempts no signature /Contents,
+        // so under a PDF/A-2 claim a larger reserve would write a file that fails its own claim.
+        if (Conformance is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a
+            && options.EstimatedSignatureSizeBytes > PdfSignatureHelper.MaxPdfA2ContentsBytes)
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.EstimatedSignatureSizeBytes,
+                $"EstimatedSignatureSizeBytes {options.EstimatedSignatureSizeBytes} is above " +
+                $"{PdfSignatureHelper.MaxPdfA2ContentsBytes}, the longest string ISO 19005-2, 6.1.13 allows, " +
+                $"so a {Conformance} document cannot reserve that much for the /Contents of a signature.");
     }
 
     /// <summary>
@@ -1677,8 +1688,10 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="NotSupportedException"><see cref="Encrypt"/> has been called; encryption and signing cannot be combined.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="SignaturePlaceholderOptions.SignaturePage"/> is negative or past the last page,
-    /// or <see cref="SignaturePlaceholderOptions.EstimatedSignatureSizeBytes"/> is negative or above
-    /// 536,870,894, the most whose placeholder fits in a string. <c>ParamName</c> is
+    /// or <see cref="SignaturePlaceholderOptions.EstimatedSignatureSizeBytes"/> is negative, above
+    /// 536,870,894, the most whose placeholder fits in a string, or above 32767 while
+    /// <see cref="Conformance"/> is <see cref="PdfConformance.PdfA2b"/>, <see cref="PdfConformance.PdfA2u"/>
+    /// or <see cref="PdfConformance.PdfA2a"/> (ISO 19005-2, 6.1.13). <c>ParamName</c> is
     /// <c>options</c> for all of them. Everything but a page index past the last page is refused
     /// before anything is written, and before a layout engine that calls this has laid out any page.
     /// </exception>

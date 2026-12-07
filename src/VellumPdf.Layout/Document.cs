@@ -345,7 +345,8 @@ public sealed class Document : IDisposable
     /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a
     /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
     /// <see cref="HeadingNumbering"/> is set, a
-    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is in an element the walk
+    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is in an element the walk
     /// before the layout reads, such as a paragraph, a table cell, a list item or a heading; see
     /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
@@ -720,12 +721,17 @@ public sealed class Document : IDisposable
     /// saves that could not complete takes effect on the next. Which captions are counted, the
     /// refusals the save makes and the point of the save that raises each are on
     /// <see cref="Elements.CaptionNumbering"/>, which holds a table of them. Nothing is stored in an
-    /// element: the numbers are worked out afresh on every save.
+    /// element: the numbers are worked out afresh on every save. A
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is refused by the save while this
+    /// is <see langword="null"/>; the rows of the table on <see cref="Elements.HeadingNumbering"/> give
+    /// that and the other refusals of a reference.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>. A caption in a renderer
-    /// of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
+    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>, and before any layout for
+    /// a <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> in content the table on
+    /// <see cref="Elements.HeadingNumbering"/> covers while this is <see langword="null"/>. A caption
+    /// in a renderer of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
     /// </exception>
     public CaptionNumbering? CaptionNumbering { get; set; }
 
@@ -1584,8 +1590,8 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutImageRenderer"/> added here is numbered under
     /// <see cref="CaptionNumbering"/> as its element is. A caption inside a renderer of yours is not
     /// seen, so the wrapper draws whatever number its element gets elsewhere.</para>
-    /// <para><b>A page reference, or a heading reference, that a renderer of yours holds can be
-    /// refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
+    /// <para><b>A page reference, a heading reference or a caption reference that a renderer of yours
+    /// holds can be refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
     /// <see cref="TableRenderer"/> or <see cref="ListRenderer"/> added here is read as its element
     /// is; a renderer of yours is any other <see cref="IRenderer"/>, including one that wraps those.
     /// The walk that finds the references does not see inside a renderer of yours. Do not rely on
@@ -1608,7 +1614,7 @@ public sealed class Document : IDisposable
     /// above is held by another element too, before any layout, and when a
     /// <see cref="ParagraphRenderer"/> built to continue its paragraph from a later line holds an
     /// anchor, because that piece never draws the first line; see <see cref="Paragraph.Anchor"/>.
-    /// It can also be raised after the layout for a page reference or heading reference that a
+    /// It can also be raised after the layout for a page, heading or caption reference that a
     /// renderer of yours holds; do not rely on it. With <see cref="CaptionNumbering"/> set, it is
     /// also raised for a numbered caption that two of the library's renderers added here share;
     /// see <see cref="Elements.CaptionNumbering"/>.

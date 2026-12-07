@@ -3,6 +3,7 @@
 
 using VellumPdf.Document;
 using VellumPdf.Fonts;
+using VellumPdf.Images;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
@@ -34,7 +35,7 @@ public sealed class NullArgumentTests
         // Tables
         new("Row.AddCell((Cell)null)", "cell", () => new TableElement().AddRow().AddCell((Cell)null!)),
         // Image, chart, band
-        new("new LayoutImage(null)", "image", () => _ = new LayoutImage(null!)),
+        new("new LayoutImage(null)", "image", () => _ = new LayoutImage((PdfImageXObject)null!)),
         new("new PieChart { Slices = null }", "value", () => _ = new PieChart { Slices = null! }),
         new("new DocumentRenderer(null)", "pdf", () => _ = new DocumentRenderer(null!)),
         new("new DocumentRenderer(null, pageSize)", "pdf", () => _ = new DocumentRenderer(null!, new PdfRectangle(0, 0, 400, 400))),

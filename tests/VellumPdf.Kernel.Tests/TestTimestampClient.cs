@@ -43,10 +43,31 @@ internal sealed class TestTimestampClient : ITimestampClient
     /// Pass a pinned value to keep tests deterministic.
     /// </param>
     public TestTimestampClient(DateTimeOffset genTime)
+        : this(genTime, 0)
+    {
+    }
+
+    /// <summary>
+    /// As the one-argument constructor, but the TSA certificate carries a non-critical extension of
+    /// <paramref name="certificatePaddingBytes"/> zero bytes, so every token embedding it is at
+    /// least that long. Lets a test build a token that overflows a /Contents reserve.
+    /// </summary>
+    public TestTimestampClient(DateTimeOffset genTime, int certificatePaddingBytes)
     {
         _genTime = genTime;
-        _tsaCert = CreateTsaCertificate(genTime);
+        _tsaCert = CreateTsaCertificate(genTime, certificatePaddingBytes);
     }
+
+    /// <summary>The DER value of a padding extension: an OCTET STRING of <paramref name="length"/> zero bytes.</summary>
+    internal static byte[] PaddingExtensionValue(int length)
+    {
+        var w = new AsnWriter(AsnEncodingRules.DER);
+        w.WriteOctetString(new byte[length]);
+        return w.Encode();
+    }
+
+    /// <summary>The OID of the padding extension; under the test arc, so no consumer interprets it.</summary>
+    internal const string PaddingExtensionOid = "1.3.6.1.4.1.99999.2";
 
     /// <inheritdoc/>
     public byte[] GetTimestampToken(ReadOnlySpan<byte> messageDigest, HashAlgorithmName hashAlgorithm)
@@ -188,7 +209,7 @@ internal sealed class TestTimestampClient : ITimestampClient
     /// set one day before <paramref name="genTime"/> so that
     /// <see cref="Rfc3161TimestampToken.TryDecode"/>'s certificate-validity check passes.
     /// </param>
-    private static X509Certificate2 CreateTsaCertificate(DateTimeOffset genTime)
+    private static X509Certificate2 CreateTsaCertificate(DateTimeOffset genTime, int paddingBytes)
     {
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest(
@@ -202,6 +223,9 @@ internal sealed class TestTimestampClient : ITimestampClient
             new OidCollection { new Oid(IdKpTimeStampingOid) },
             critical: true);
         req.CertificateExtensions.Add(eku);
+        if (paddingBytes > 0)
+            req.CertificateExtensions.Add(new X509Extension(
+                new Oid(PaddingExtensionOid), PaddingExtensionValue(paddingBytes), critical: false));
 
         // NotBefore must be strictly before genTime; NotAfter must be after genTime.
         return req.CreateSelfSigned(

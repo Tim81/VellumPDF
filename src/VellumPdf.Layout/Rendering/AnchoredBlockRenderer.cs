@@ -142,7 +142,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         {
             if (run is null) continue;
             if (run.Anchor is not null) return "an anchor on a run";
-            if (run.IsReference) return "a page reference";
+            if (run.IsReference) return run.ReferencesCaption ? "a caption reference" : "a page reference";
             if (run.Style?.LinkUri is not null || run.Style?.LinkAnchor is not null) return "a link";
         }
 
