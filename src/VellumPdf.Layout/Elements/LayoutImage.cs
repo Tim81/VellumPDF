@@ -381,6 +381,263 @@ public sealed class LayoutImage
 
     /// <summary>
     /// Loads an image from its bytes, reading the format from the first bytes, and creates the
+    /// element for it, so the settings can follow in an object initializer.
+    /// </summary>
+    /// <param name="data">The whole file; see <see cref="FromBytes(byte[])"/> for the formats.</param>
+    /// <remarks>
+    /// <b>This loads exactly as <see cref="FromBytes(byte[])"/> does</b>, which calls it: the same
+    /// data is refused, with the same exception type and message, and the image is the same. Empty
+    /// data and data with no known signature are refused. For a JPEG the image keeps a reference
+    /// to <paramref name="data"/>, so <b>do not change the array</b> before the document is saved.
+    /// The settings are <c>init</c>-only, so they are set in an object initializer:
+    /// <c>new LayoutImage(bytes) { AltText = "...", FitToPage = true }</c>. The array has no bound
+    /// here; see <see cref="FromBytes(byte[])"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is empty.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    public LayoutImage(byte[] data) : this(LoadBytes(data, (ImageLoadOptions?)null, null))
+    {
+    }
+
+    /// <summary>
+    /// Loads an image from its bytes as <see cref="LayoutImage(byte[])"/> does, with the choices of
+    /// <see cref="ImageLoadOptions"/>.
+    /// </summary>
+    /// <param name="data">The whole file; see <see cref="FromBytes(byte[])"/>.</param>
+    /// <param name="options">The options passed to the loader that reads the data.</param>
+    /// <remarks>
+    /// <b>Options for a loader that takes none are refused:</b> JPEG, BMP and GIF data with options
+    /// that differ from <see cref="ImageLoadOptions.Default"/> throws <see cref="ArgumentException"/>
+    /// with <c>ParamName</c> <c>options</c>, and an undefined enumeration member throws
+    /// <see cref="ArgumentOutOfRangeException"/>. This is
+    /// <see cref="FromBytes(byte[], ImageLoadOptions)"/>, which calls it. <b>Do not pass</b> options
+    /// meant for one format when the data may be another.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="data"/> or <paramref name="options"/> is <see langword="null"/>. A call with
+    /// both null reports <paramref name="data"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="data"/> is empty, or the data is JPEG, BMP or GIF and
+    /// <paramref name="options"/> differs from <see cref="ImageLoadOptions.Default"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A member of <paramref name="options"/> is not a defined enumeration value.
+    /// </exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    public LayoutImage(byte[] data, ImageLoadOptions options) : this(LoadBytes(data, options))
+    {
+    }
+
+    /// <summary>
+    /// Loads an image from its bytes as <see cref="LayoutImage(byte[])"/> does, with the choice a GIF
+    /// offers in <see cref="GifLoadOptions"/>.
+    /// </summary>
+    /// <param name="data">The whole file; see <see cref="FromBytes(byte[])"/>.</param>
+    /// <param name="options">The options passed to the GIF loader when the data is a GIF.</param>
+    /// <remarks>
+    /// <b>Options for a format that is not GIF are refused</b> unless they equal
+    /// <see cref="GifLoadOptions.Default"/>: the call throws <see cref="ArgumentException"/> with
+    /// <c>ParamName</c> <c>options</c>. This is <see cref="FromBytes(byte[], GifLoadOptions)"/>,
+    /// which calls it. <b>Do not pass</b> options that differ from the default unless the data is
+    /// a GIF.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="data"/> or <paramref name="options"/> is <see langword="null"/>. A call with
+    /// both null reports <paramref name="data"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="data"/> is empty, or the data is not a GIF and <paramref name="options"/>
+    /// differs from <see cref="GifLoadOptions.Default"/>.
+    /// </exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    public LayoutImage(byte[] data, GifLoadOptions options) : this(LoadBytes(data, options))
+    {
+    }
+
+    /// <summary>
+    /// Reads a file once and loads the image in it as <see cref="LayoutImage(byte[])"/> does, so
+    /// the settings can follow in an object initializer.
+    /// </summary>
+    /// <param name="path">The path of an image file.</param>
+    /// <remarks>
+    /// <b>A file of more than 268,435,456 bytes (256 MiB), or an empty one, is refused</b>, as
+    /// <see cref="FromFile(string)"/> refuses it; that method calls this constructor, and the
+    /// bound, the read and the exceptions are described there.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="path"/> is empty or contains a null character, or the file holds no bytes.
+    /// </exception>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">A directory of the path does not exist.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not read the file, or the path names a directory.
+    /// </exception>
+    /// <exception cref="IOException">The file cannot be opened or read.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromFile(string)"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    public LayoutImage(string path) : this(LoadFile(path, (ImageLoadOptions?)null, null))
+    {
+    }
+
+    /// <summary>
+    /// Reads a file once and loads the image in it as <see cref="LayoutImage(byte[], ImageLoadOptions)"/>
+    /// does.
+    /// </summary>
+    /// <param name="path">The path of an image file.</param>
+    /// <param name="options">The options passed to the loader that reads the file.</param>
+    /// <remarks>
+    /// <b>Options for a loader that takes none are refused</b> as for
+    /// <see cref="LayoutImage(byte[], ImageLoadOptions)"/>, after the file is read. This is
+    /// <see cref="FromFile(string, ImageLoadOptions)"/>, which calls it. <b>Do not pass</b> options
+    /// meant for one format when the file may be another.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="path"/> or <paramref name="options"/> is <see langword="null"/>. A call with
+    /// both null reports <paramref name="path"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// As for <see cref="LayoutImage(string)"/>, or the file is JPEG, BMP or GIF and
+    /// <paramref name="options"/> differs from <see cref="ImageLoadOptions.Default"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A member of <paramref name="options"/> is not a defined enumeration value.
+    /// </exception>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">A directory of the path does not exist.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not read the file, or the path names a directory.
+    /// </exception>
+    /// <exception cref="IOException">The file cannot be opened or read.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromFile(string)"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    public LayoutImage(string path, ImageLoadOptions options) : this(LoadFile(path, options))
+    {
+    }
+
+    /// <summary>
+    /// Reads a file once and loads the image in it as <see cref="LayoutImage(byte[], GifLoadOptions)"/>
+    /// does.
+    /// </summary>
+    /// <param name="path">The path of an image file.</param>
+    /// <param name="options">The options passed to the GIF loader when the file is a GIF.</param>
+    /// <remarks>
+    /// <b>Options for a format that is not GIF are refused</b> as for
+    /// <see cref="LayoutImage(byte[], GifLoadOptions)"/>. This is
+    /// <see cref="FromFile(string, GifLoadOptions)"/>, which calls it. <b>Do not pass</b> options
+    /// that differ from the default unless the file is a GIF.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="path"/> or <paramref name="options"/> is <see langword="null"/>. A call with
+    /// both null reports <paramref name="path"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// As for <see cref="LayoutImage(string)"/>, or the file is not a GIF and
+    /// <paramref name="options"/> differs from <see cref="GifLoadOptions.Default"/>.
+    /// </exception>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">A directory of the path does not exist.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not read the file, or the path names a directory.
+    /// </exception>
+    /// <exception cref="IOException">The file cannot be opened or read.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromFile(string)"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
+    public LayoutImage(string path, GifLoadOptions options) : this(LoadFile(path, options))
+    {
+    }
+
+    /// <summary>
+    /// Reads a stream from its current position to its end and loads the image in it as
+    /// <see cref="LayoutImage(byte[])"/> does, so the settings can follow in an object initializer.
+    /// </summary>
+    /// <param name="stream">A readable stream positioned at the first byte of the image file.</param>
+    /// <remarks>
+    /// <b>A stream with more than 268,435,456 bytes (256 MiB) left, or none, is refused</b>, as
+    /// <see cref="FromStream(Stream)"/> refuses it; that method calls this constructor, and the
+    /// bound, the stream position after each outcome and the exceptions are described there.
+    /// <b>The stream is not disposed or closed.</b>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream cannot be read, which includes a stream that has been disposed, or has no bytes
+    /// left.
+    /// </exception>
+    /// <exception cref="IOException">Reading the stream fails.</exception>
+    /// <exception cref="ObjectDisposedException">As for <see cref="FromStream(Stream)"/>.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromStream(Stream)"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromStream(Stream)"/>.</exception>
+    public LayoutImage(Stream stream) : this(LoadStream(stream, (ImageLoadOptions?)null, null))
+    {
+    }
+
+    /// <summary>
+    /// Reads a stream as <see cref="LayoutImage(Stream)"/> does and loads the image with the options
+    /// of <see cref="LayoutImage(byte[], ImageLoadOptions)"/>.
+    /// </summary>
+    /// <param name="stream">A readable stream positioned at the first byte of the image file.</param>
+    /// <param name="options">The options passed to the loader that reads the stream.</param>
+    /// <remarks>
+    /// <b>Options for a loader that takes none are refused</b> as for
+    /// <see cref="LayoutImage(byte[], ImageLoadOptions)"/>, after the stream is read in full, so the
+    /// stream is consumed even then. This is <see cref="FromStream(Stream, ImageLoadOptions)"/>,
+    /// which calls it. <b>Do not pass</b> options meant for one format when the stream may hold
+    /// another.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="stream"/> or <paramref name="options"/> is <see langword="null"/>. A call
+    /// with both null reports <paramref name="stream"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// As for <see cref="LayoutImage(Stream)"/>, or the stream holds JPEG, BMP or GIF and
+    /// <paramref name="options"/> differs from <see cref="ImageLoadOptions.Default"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A member of <paramref name="options"/> is not a defined enumeration value.
+    /// </exception>
+    /// <exception cref="IOException">Reading the stream fails.</exception>
+    /// <exception cref="ObjectDisposedException">As for <see cref="FromStream(Stream)"/>.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromStream(Stream)"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromStream(Stream)"/>.</exception>
+    public LayoutImage(Stream stream, ImageLoadOptions options) : this(LoadStream(stream, options))
+    {
+    }
+
+    /// <summary>
+    /// Reads a stream as <see cref="LayoutImage(Stream)"/> does and loads the image with the options
+    /// of <see cref="LayoutImage(byte[], GifLoadOptions)"/>.
+    /// </summary>
+    /// <param name="stream">A readable stream positioned at the first byte of the image file.</param>
+    /// <param name="options">The options passed to the GIF loader when the stream holds a GIF.</param>
+    /// <remarks>
+    /// <b>Options for a format that is not GIF are refused</b> as for
+    /// <see cref="LayoutImage(byte[], GifLoadOptions)"/>, after the stream is read in full. This is
+    /// <see cref="FromStream(Stream, GifLoadOptions)"/>, which calls it. <b>Do not pass</b> options
+    /// that differ from the default unless the stream holds a GIF.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="stream"/> or <paramref name="options"/> is <see langword="null"/>. A call
+    /// with both null reports <paramref name="stream"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// As for <see cref="LayoutImage(Stream)"/>, or the stream does not hold a GIF and
+    /// <paramref name="options"/> differs from <see cref="GifLoadOptions.Default"/>.
+    /// </exception>
+    /// <exception cref="IOException">Reading the stream fails.</exception>
+    /// <exception cref="ObjectDisposedException">As for <see cref="FromStream(Stream)"/>.</exception>
+    /// <exception cref="InvalidDataException">As for <see cref="FromStream(Stream)"/>.</exception>
+    /// <exception cref="NotSupportedException">As for <see cref="FromStream(Stream)"/>.</exception>
+    public LayoutImage(Stream stream, GifLoadOptions options) : this(LoadStream(stream, options))
+    {
+    }
+
+    /// <summary>
+    /// Loads an image from its bytes, reading the format from the first bytes, and creates the
     /// element for it.
     /// </summary>
     /// <param name="data">
@@ -440,6 +697,11 @@ public sealed class LayoutImage
     /// <para>For a JPEG the image keeps a reference to <paramref name="data"/>, not a copy.
     /// <b>Do not change the array</b> before the document is saved; the output holds whatever the
     /// array holds then.</para>
+    /// <para><b>The result takes no object initializer</b>: its settings are <c>init</c>-only, so they
+    /// cannot be set on what a factory returns. To set <see cref="AltText"/>, <see cref="Caption"/>,
+    /// <see cref="Anchor"/>, <see cref="FitToPage"/> or another setting, use the constructor of the
+    /// same arguments, such as <see cref="LayoutImage(byte[])"/>, with an object initializer. The
+    /// <c>FromFile</c> and <c>FromStream</c> factories have the same constructors.</para>
     /// <para>The array itself has no bound here. <see cref="TiffImageLoader"/> can allocate much
     /// more than the file holds before it refuses the file (#534), and this method reaches the
     /// same code.</para>
@@ -452,10 +714,7 @@ public sealed class LayoutImage
     /// </exception>
     /// <exception cref="NotSupportedException">The loader does not support a variant of its format.</exception>
     public static LayoutImage FromBytes(byte[] data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return new LayoutImage(ImageSource.Load(RefuseEmpty(data, nameof(data)), null, null));
-    }
+    => new(data);
 
     /// <summary>
     /// Loads an image from its bytes as <see cref="FromBytes(byte[])"/> does, with the choices of
@@ -465,6 +724,7 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the loader that reads the data.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(byte[], ImageLoadOptions)"/>.
     /// <b>The options go to the data's loader exactly as an explicit call passes them.</b> What
     /// a loader does with each member, including a member it ignores for some inputs, is that
     /// loader's behaviour and is not repeated here. Issue #732 tracks the loaders that do not
@@ -497,11 +757,7 @@ public sealed class LayoutImage
     /// given.
     /// </exception>
     public static LayoutImage FromBytes(byte[] data, ImageLoadOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentNullException.ThrowIfNull(options);
-        return new LayoutImage(ImageSource.Load(RefuseEmpty(data, nameof(data)), options, null));
-    }
+    => new(data, options);
 
     /// <summary>
     /// Loads an image from its bytes as <see cref="FromBytes(byte[])"/> does, with the choice a GIF
@@ -511,6 +767,7 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the GIF loader when the data is a GIF.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(byte[], GifLoadOptions)"/>.
     /// <b>Options for a format that is not GIF are refused unless they equal
     /// <see cref="GifLoadOptions.Default"/>.</b> Only <see cref="GifImageLoader"/> takes
     /// <see cref="GifLoadOptions"/>, so for any other format the call throws
@@ -530,11 +787,7 @@ public sealed class LayoutImage
     /// <exception cref="InvalidDataException">As for <see cref="FromBytes(byte[])"/>.</exception>
     /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
     public static LayoutImage FromBytes(byte[] data, GifLoadOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentNullException.ThrowIfNull(options);
-        return new LayoutImage(ImageSource.Load(RefuseEmpty(data, nameof(data)), null, options));
-    }
+    => new(data, options);
 
     /// <summary>
     /// Reads a file once and loads the image in it as <see cref="FromBytes(byte[])"/> does.
@@ -542,6 +795,7 @@ public sealed class LayoutImage
     /// <param name="path">The path of an image file.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(string)"/>.
     /// <b>A file of more than 268,435,456 bytes (256 MiB) is refused</b> with
     /// <see cref="InvalidDataException"/>. A file whose reported size is over the bound is refused
     /// before it is read. One that yields more than its size says, such as a device on Linux that
@@ -570,8 +824,7 @@ public sealed class LayoutImage
     /// including the JPEG and JPEG 2000 data that <see cref="FromBytes(byte[])"/> lists.
     /// </exception>
     /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
-    public static LayoutImage FromFile(string path) =>
-        new(ImageSource.Load(ImageSource.ReadFile(path, ImageSource.MaxBytes), null, null));
+    public static LayoutImage FromFile(string path) => new(path);
 
     /// <summary>
     /// Reads a file once and loads the image in it as
@@ -581,6 +834,7 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the loader that reads the file.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(string, ImageLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], ImageLoadOptions)"/>, and the file's are those of
     /// <see cref="FromFile(string)"/>. The file is read before the options are checked against its
@@ -608,11 +862,7 @@ public sealed class LayoutImage
     /// As for <see cref="FromBytes(byte[], ImageLoadOptions)"/>.
     /// </exception>
     public static LayoutImage FromFile(string path, ImageLoadOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        ArgumentNullException.ThrowIfNull(options);
-        return new(ImageSource.Load(ImageSource.ReadFile(path, ImageSource.MaxBytes), options, null));
-    }
+    => new(path, options);
 
     /// <summary>
     /// Reads a file once and loads the image in it as
@@ -622,6 +872,7 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the GIF loader when the file is a GIF.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(string, GifLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], GifLoadOptions)"/>, and the file's are those of
     /// <see cref="FromFile(string)"/>.
@@ -642,11 +893,7 @@ public sealed class LayoutImage
     /// <exception cref="InvalidDataException">As for <see cref="FromFile(string)"/>.</exception>
     /// <exception cref="NotSupportedException">As for <see cref="FromBytes(byte[])"/>.</exception>
     public static LayoutImage FromFile(string path, GifLoadOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        ArgumentNullException.ThrowIfNull(options);
-        return new(ImageSource.Load(ImageSource.ReadFile(path, ImageSource.MaxBytes), null, options));
-    }
+    => new(path, options);
 
     /// <summary>
     /// Reads a stream from its current position to its end and loads the image in it as
@@ -655,6 +902,7 @@ public sealed class LayoutImage
     /// <param name="stream">A readable stream positioned at the first byte of the image file.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(Stream)"/>.
     /// <b>A stream with more than 268,435,456 bytes (256 MiB) left is refused</b> with
     /// <see cref="InvalidDataException"/>. A seekable stream whose <c>Length</c> says so is refused
     /// before a byte is read. Every stream is also read in chunks and refused once one byte past
@@ -694,11 +942,7 @@ public sealed class LayoutImage
     /// <c>Length</c> it does not support.
     /// </exception>
     public static LayoutImage FromStream(Stream stream)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        return new(ImageSource.Load(
-            ImageSource.ReadAll(stream, ImageSource.MaxBytes, nameof(stream), "stream"), null, null));
-    }
+    => new(stream);
 
     /// <summary>
     /// Reads a stream as <see cref="FromStream(Stream)"/> does and loads the image with the options
@@ -708,6 +952,7 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the loader that reads the stream.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(Stream, ImageLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], ImageLoadOptions)"/>, and the stream's are those of
     /// <see cref="FromStream(Stream)"/>. The stream is read in full before the options are checked
@@ -731,12 +976,7 @@ public sealed class LayoutImage
     /// given.
     /// </exception>
     public static LayoutImage FromStream(Stream stream, ImageLoadOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(options);
-        return new(ImageSource.Load(
-            ImageSource.ReadAll(stream, ImageSource.MaxBytes, nameof(stream), "stream"), options, null));
-    }
+    => new(stream, options);
 
     /// <summary>
     /// Reads a stream as <see cref="FromStream(Stream)"/> does and loads the image with the options
@@ -746,6 +986,7 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the GIF loader when the stream holds a GIF.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
+    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(Stream, GifLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], GifLoadOptions)"/>, and the stream's are those of
     /// <see cref="FromStream(Stream)"/>. The stream is read in full before the options are checked
@@ -763,15 +1004,70 @@ public sealed class LayoutImage
     /// <exception cref="InvalidDataException">As for <see cref="FromStream(Stream)"/>.</exception>
     /// <exception cref="NotSupportedException">As for <see cref="FromStream(Stream)"/>.</exception>
     public static LayoutImage FromStream(Stream stream, GifLoadOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(options);
-        return new(ImageSource.Load(
-            ImageSource.ReadAll(stream, ImageSource.MaxBytes, nameof(stream), "stream"), null, options));
-    }
+    => new(stream, options);
 
     private static byte[] RefuseEmpty(byte[] data, string paramName) =>
         data.Length == 0 ? throw new ArgumentException("The image data is empty.", paramName) : data;
+
+    // One path for every loading overload, shared by the constructors and so by the factories. Each
+    // overload checks the source for null, then the options, then loads, as the factories always did.
+    private static PdfImageXObject LoadBytes(byte[] data, ImageLoadOptions? image, GifLoadOptions? gif)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return ImageSource.Load(RefuseEmpty(data, nameof(data)), image, gif);
+    }
+
+    private static PdfImageXObject LoadBytes(byte[] data, ImageLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(options);
+        return LoadBytes(data, options, null);
+    }
+
+    private static PdfImageXObject LoadBytes(byte[] data, GifLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(options);
+        return LoadBytes(data, null, options);
+    }
+
+    private static PdfImageXObject LoadFile(string path, ImageLoadOptions? image, GifLoadOptions? gif) =>
+        ImageSource.Load(ImageSource.ReadFile(path, ImageSource.MaxBytes), image, gif);
+
+    private static PdfImageXObject LoadFile(string path, ImageLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(options);
+        return LoadFile(path, options, null);
+    }
+
+    private static PdfImageXObject LoadFile(string path, GifLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(options);
+        return LoadFile(path, null, options);
+    }
+
+    private static PdfImageXObject LoadStream(Stream stream, ImageLoadOptions? image, GifLoadOptions? gif)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        return ImageSource.Load(
+            ImageSource.ReadAll(stream, ImageSource.MaxBytes, nameof(stream), "stream"), image, gif);
+    }
+
+    private static PdfImageXObject LoadStream(Stream stream, ImageLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(options);
+        return LoadStream(stream, options, null);
+    }
+
+    private static PdfImageXObject LoadStream(Stream stream, GifLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(options);
+        return LoadStream(stream, null, options);
+    }
 
     private double _spaceAfter;
 
