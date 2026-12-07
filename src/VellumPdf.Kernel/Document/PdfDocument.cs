@@ -683,12 +683,17 @@ public sealed class PdfDocument : IDisposable
     /// Entries are rendered in the order they are added.
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate in the title is written as U+FFFD, and this member refuses nothing.</b> The
-    /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
-    /// be part of, so <c>Save</c> writes U+FFFD in its place. A well-formed title keeps its bytes.
-    /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
-    /// refuse it.</para>
+    /// <b>A lone UTF-16 surrogate in the title is written as U+FFFD.</b> The title is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
+    /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its bytes.
+    /// <para><b>A null entry or a null title is accepted here and makes the save throw.</b> This call
+    /// only stores the entry. <b>Do not pass</b> either, or a lone surrogate. The surrogate is
+    /// substituted today, and version 3.0 will refuse all three.</para>
     /// </remarks>
+    /// <exception cref="NullReferenceException">
+    /// Raised from <see cref="Save"/> and the other save overloads, not from this call, when
+    /// <paramref name="entry"/> is <see langword="null"/> or its <see cref="PdfOutlineEntry.Title"/> is.
+    /// </exception>
     public void AddOutlineEntry(PdfOutlineEntry entry) => _outlineEntries.Add(entry);
 
     /// <summary>

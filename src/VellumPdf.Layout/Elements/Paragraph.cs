@@ -506,8 +506,11 @@ public sealed class Paragraph
     /// file. An empty or whitespace-only string is not written, and nothing is written when the
     /// document is not tagged. It is applied by <see cref="Document.Add(Paragraph)"/>; a
     /// <see cref="VellumPdf.Layout.Rendering.ParagraphRenderer"/> built directly ignores it.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// writes U+FFFD in its place.</para>
+    /// <para>Do not pass a tag that is not well-formed BCP 47, or a lone surrogate. A later major
+    /// version will refuse them.</para>
     /// </remarks>
     public string? Language { get; init; }
 

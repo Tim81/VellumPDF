@@ -50,6 +50,9 @@ public readonly record struct PieSlice
     /// In a tagged document, when <see cref="PieChart.AltText"/> is null, the chart's alternate
     /// text is composed from the labels and each slice's share. A slice whose label is null or
     /// empty is left out of that text.
+    /// <para><b>A lone UTF-16 surrogate in the composed text is written as U+FFFD.</b> <c>/Alt</c> is
+    /// a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part
+    /// of. <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
     /// </remarks>
     public string? Label { get; init; }
 

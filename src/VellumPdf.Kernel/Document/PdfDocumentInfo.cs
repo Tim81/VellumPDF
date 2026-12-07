@@ -15,7 +15,8 @@ public sealed class PdfDocumentInfo
     /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
     /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
     /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
-    /// well-formed value keeps its bytes.
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
@@ -29,7 +30,8 @@ public sealed class PdfDocumentInfo
     /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
     /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
     /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
-    /// well-formed value keeps its bytes.
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
@@ -43,7 +45,8 @@ public sealed class PdfDocumentInfo
     /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
     /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
     /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
-    /// well-formed value keeps its bytes.
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
@@ -57,7 +60,8 @@ public sealed class PdfDocumentInfo
     /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
     /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
     /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
-    /// well-formed value keeps its bytes.
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
@@ -71,7 +75,8 @@ public sealed class PdfDocumentInfo
     /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
     /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
     /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
-    /// well-formed value keeps its bytes.
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
@@ -85,7 +90,8 @@ public sealed class PdfDocumentInfo
     /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
     /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
     /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
-    /// well-formed value keeps its bytes.
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>

@@ -265,7 +265,9 @@ public sealed class TextStringEncodingTests
     public void FormValuesAndCaptionsTheAppearanceCanDraw_AreWrittenAsTextStrings()
     {
         // A value and a caption are drawn by Helvetica, so only WinAnsiEncoding text reaches the file.
-        foreach (var input in new[] { "Name 1", "caf\u00E9", "a\u00FEb", "x\u00ADy" })
+        // U+0001 and U+0017 are codes PDFDocEncoding leaves undefined, and the appearance still draws
+        // them as their byte, so /V and /MK /CA are where the UTF-16BE form shows (#778).
+        foreach (var input in new[] { "Name 1", "caf\u00E9", "a\u00FEb", "x\u00ADy", "a\u0001b", "a\u0017b", "a\tb" })
         {
             var doc = NewDocument(PdfConformance.None);
             var page = doc.AddPage();

@@ -50,6 +50,11 @@ public abstract class Barcode
     /// symbology-specific description is composed from the encoded content. Ignored when
     /// <see cref="Decorative"/> is <c>true</c>.
     /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a UTF-16BE text string
+    /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of. <b>Do not pass</b>
+    /// one: it is substituted today, and version 3.0 will refuse it.
+    /// </remarks>
     public string? AltText { get; init; }
 
     /// <summary>

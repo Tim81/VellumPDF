@@ -478,7 +478,7 @@ Annex A).
 
 Audited at origin/main bbf317b, 68 commits after v2.3.3. Fixtures are saved in the test with the fonts in the tree, under no claim and under PDF/A-2b, 2u, 2a and PDF/UA-1, through six paths: the Layout document, the Kernel document, object streams, linearization, the unsigned placeholder of the signing path, and the signed file. `AuditScanner` reads the saved bytes without the library's Reader. veraPDF 1.30.4 and qpdf 12.4.2 run on every claimed fixture, and veraPDF is not run on the unsigned placeholder, because its /ByteRange holds ten nines until the signature patches it.
 
-108 rows: 77 compliant, 21 gap, 10 not applicable, 0 human-only.
+108 rows: 79 compliant, 19 gap, 10 not applicable, 0 human-only.
 
 Feature key: SAVE is Save and SaveAsync on the Kernel and Layout documents; OBJ is UseObjectStreams; LIN is Linearize; SIGN is PrepareForSigning and Sign, which share the catalog builder with Save; ID is Timestamp and DocumentId; NUM is reals outside int32; EMPTY is the empty zlib stream; STR is literal-string line ends, Lang and signature text strings; TREE is the name and number tree writers; RECOV is the Reader's recovery bounds.
 
@@ -603,7 +603,7 @@ None left in G5. The rows the first reading left open (6.1.1, 6.1.7.2, 6.6.3, 6.
 
 Tests: `ConformanceAuditG6Tests` in `tests/VellumPdf.Kernel.Tests`, with the fixtures and the readers in `ConformanceAuditG6Support`. The class reads each saved file with `AuditScanner`, the byte-level scanner of the G5 audit, which shares no code with the writer. Audited at origin/main b2791ba. Fixtures are generated in the test, one document that holds all seven kinds (text, check box on and off, radio group, combo box, list box, push button) under no claim and under PDF/A-2b, 2u, 2a and PDF/UA-1, and one-field documents of five of the kinds (the check box off and the list box are only in the all-kinds document) under the four claims; a signed file with and without those fields; a PAdES B-LTA file for the document time-stamp field; and the Save paths (object streams, linearization). veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed fixtures. Layout has no form element (#300), so the rows are about what the Kernel and the Signing package write.
 
-71 rows: 35 compliant, 22 gap, 12 not applicable, 2 human-only.
+71 rows: 36 compliant, 21 gap, 12 not applicable, 2 human-only.
 
 Feature key: FLD is the five `PdfDocument.Add*` form methods and `AcroFormBuilder`; SIG is the signature field `PrepareForSigning` and `Sign` write; DTS is the document time-stamp field `ArchiveTimestampBuilder` writes at PAdES B-LTA; STR is the text-string encoder (#641, #646); NUM is the number formatter for appearances (#639); PATHS is Save with object streams, linearization and signing.
 

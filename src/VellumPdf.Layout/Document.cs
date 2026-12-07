@@ -385,8 +385,8 @@ public sealed class Document : IDisposable
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
     /// refuses them. See <see cref="PdfDocument.Language"/>.</para>
-    /// <para>Do not pass a tag that is not well-formed BCP 47, a lone surrogate, U+FFFE or U+FFFF. A
-    /// later major version will refuse them.</para>
+    /// <para>Do not pass a tag that is not well-formed BCP 47, a lone surrogate, U+FFFE, U+FFFF or
+    /// such a control code. A later major version will refuse them.</para>
     /// </remarks>
     public string? Language
     {
@@ -1644,9 +1644,10 @@ public sealed class Document : IDisposable
     /// UTF-16BE with a byte order mark and keeps its characters.
     /// Table 401 describes the identifier as a text string identifying the output device or
     /// production condition, and gives the name of a condition in an industry-standard registry as
-    /// a typical value, so a character outside ASCII is unusual there; it is not refused.</para>
-    /// <para>Do not pass bytes that are not an ICC profile, or a count that does not match it. A
-    /// later major version will refuse both.</para>
+    /// a typical value, so a character outside ASCII is unusual there; it is not refused. A lone
+    /// UTF-16 surrogate in either is not a character and is written as U+FFFD.</para>
+    /// <para>Do not pass bytes that are not an ICC profile, a count that does not match it, or a
+    /// lone surrogate. A later major version will refuse all three.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// <paramref name="iccProfile"/> is null or empty.
@@ -1676,7 +1677,8 @@ public sealed class Document : IDisposable
     /// Same identifier refusal as <see cref="SetPdfAOutputIntent"/>, and the same condition: the
     /// intent is written only when <see cref="Conformance"/> is not
     /// <see cref="PdfConformance.None"/>. The identifier is written as a text string,
-    /// as on <see cref="SetPdfAOutputIntent"/>.
+    /// as on <see cref="SetPdfAOutputIntent"/>: a lone UTF-16 surrogate is written as U+FFFD, and
+    /// version 3.0 will refuse it.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="outputConditionIdentifier"/> is <see langword="null"/>.
