@@ -386,16 +386,51 @@ public sealed partial class ConformanceAuditG1Tests
         Assert.IsType<PdfIndirectReference>(pdf.Array(item.Dict.Get(N("Dest")))[0]);
     }
 
-    [Fact(Skip = "#738: an unpaired surrogate in a bookmark title is written as UTF-16BE; ISO 32000-2, 7.9.2.2.1")]
-    public void Iso32000_2_7_9_2_2_ABookmarkTitleIsWellFormedUtf16()
+    [Theory]
+    [InlineData("lone \uD800 end")]
+    [InlineData("lone \uDC00 end")]
+    public void Iso32000_2_7_9_2_2_ABookmarkTitleIsWellFormedUtf16(string title)
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
-        doc.Add(new Heading([new TextRun("h", new TextStyle { FontRef = font, FontSize = 11 })]) { BookmarkTitle = "lone \uD800 end" });
+        doc.Add(new Heading([new TextRun("h", new TextStyle { FontRef = font, FontSize = 11 })]) { BookmarkTitle = title });
         using var pdf = new Pdf(Save(doc));
 
         var bytes = Assert.IsType<PdfLiteralString>(Assert.Single(Flatten(ReadOutline(pdf).Top)).Dict.Get(N("Title"))).Bytes.ToArray();
         // Strict decoding throws on an unpaired surrogate.
+        var strict = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+        Assert.Equal("lone \uFFFD end", strict.GetString(bytes, 2, bytes.Length - 2));
+    }
+
+    [Theory]
+    [InlineData("a\uD800b", "FEFF0061FFFD0062")]
+    [InlineData("x\uDC00y", "FEFF0078FFFD0079")]
+    public void Iso32000_2_7_9_2_2_AnInfoTitleIsWellFormedUtf16(string title, string expected)
+    {
+        var doc = NewLayoutDocument(PdfConformance.PdfA2b);
+        doc.Info.Title = title;
+        doc.Add(new Paragraph([new TextRun("p", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 })]));
+        var p = AuditScanner.Parse(Save(doc));
+
+        var bytes = Assert.IsType<AuditScanner.PStr>(p.Info!["Title"]).Bytes;
+        Assert.Equal(expected, Convert.ToHexString(bytes));
+        var strict = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+        _ = strict.GetString(bytes, 2, bytes.Length - 2);
+    }
+
+    [Theory]
+    [InlineData("a\uD800b", "FEFF0061FFFD0062")]
+    [InlineData("x\uDC00y", "FEFF0078FFFD0079")]
+    public void Iso32000_2_7_9_2_2_AnImageAltTextIsWellFormedUtf16(string alt, string expected)
+    {
+        var doc = NewLayoutDocument(PdfConformance.PdfA2a);
+        doc.Add(new LayoutImage(VellumPdf.Images.BmpImageLoader.Load(TinyBmp())) { Width = 40, AltText = alt });
+        var p = AuditScanner.Parse(Save(doc));
+
+        // The construct: the Figure element holds /Alt.
+        var figure = Assert.Single(p.Objects, o => o.Dict is { } d && d.Has("Alt"));
+        var bytes = Assert.IsType<AuditScanner.PStr>(figure.Dict!["Alt"]).Bytes;
+        Assert.Equal(expected, Convert.ToHexString(bytes));
         var strict = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
         _ = strict.GetString(bytes, 2, bytes.Length - 2);
     }

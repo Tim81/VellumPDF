@@ -118,6 +118,11 @@ public sealed class Heading
     /// </summary>
     /// <remarks>
     /// Null means use <see cref="Text"/>. Empty is an empty bookmark title.
+    /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
+    /// UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
+    /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading
+    /// whose <see cref="Text"/> holds one is a different case: that text is measured when it is laid
+    /// out, and the save throws as <see cref="Text"/> describes.</para>
     /// <para><b>An unpaired surrogate is refused where a band prints the title.</b> When
     /// the heading is level 0 and a band sets <see cref="RunningBand.ChapterToken"/> and holds
     /// <c>{chapter}</c> in an embedded font, the save throws <see cref="ArgumentException"/>,

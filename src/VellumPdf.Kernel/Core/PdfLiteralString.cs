@@ -15,26 +15,32 @@ public sealed class PdfLiteralString : PdfObject
     /// <summary>Creates a literal string from the given raw bytes.</summary>
     public PdfLiteralString(ReadOnlyMemory<byte> bytes) => Bytes = bytes;
 
-    /// <summary>Encodes a UTF-16BE string with BOM (used for metadata fields).</summary>
+    /// <summary>
+    /// Encodes <paramref name="value"/> as UTF-16BE with a byte order mark, the form of a PDF text
+    /// string (ISO 32000-2, 7.9.2.2.1) the document information, outline titles, page-label
+    /// prefixes, <c>/Lang</c> and <c>/Alt</c> use.
+    /// </summary>
+    /// <remarks>
+    /// <strong>An unpaired surrogate is written as U+FFFD.</strong> It is not a character, and its
+    /// two bytes would not be well-formed UTF-16BE, which 7.9.2.2.1 requires of a string that begins
+    /// with the byte order mark. A well-formed value keeps its bytes. The call does not throw for
+    /// one; the empty string is written as the byte order mark alone.
+    /// <para><strong>Do not pass</strong> a string with an unpaired surrogate. It is accepted and
+    /// substituted today; version 3.0 will refuse it.</para>
+    /// </remarks>
+    /// <param name="value">The text to encode.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     public static PdfLiteralString FromUnicode(string value)
     {
-        var bytes = new byte[2 + value.Length * 2];
-        bytes[0] = 0xFE;
-        bytes[1] = 0xFF;
-        for (var i = 0; i < value.Length; i++)
-        {
-            var c = (ushort)value[i];
-            bytes[2 + i * 2] = (byte)(c >> 8);
-            bytes[2 + i * 2 + 1] = (byte)(c & 0xFF);
-        }
-        return new PdfLiteralString(bytes);
+        ArgumentNullException.ThrowIfNull(value);
+        return Utf16WithMark(value);
     }
 
     /// <summary>
     /// Encodes <paramref name="value"/> as a PDF text string (ISO 32000-2, 7.9.2.2): one byte per
-    /// character when every character is U+0000 to U+0017, U+0020 to U+007E, or U+00A1 to U+00FF
-    /// except U+00AD, unless the value begins with U+00FE U+00FF or U+00EF U+00BB U+00BF, otherwise
-    /// UTF-16BE with a byte order mark.
+    /// character when every character is U+0009, U+000A, U+000D, U+0020 to U+007E, or U+00A1 to
+    /// U+00FF except U+00AD, unless the value begins with U+00FE U+00FF or U+00EF U+00BB U+00BF,
+    /// otherwise UTF-16BE with a byte order mark.
     /// </summary>
     /// <remarks>
     /// No well-formed character is substituted, which is what separates this from
@@ -46,14 +52,12 @@ public sealed class PdfLiteralString : PdfObject
     /// except U+00AD, so ASCII and Western European text is written one byte per character. Table
     /// D.3 of ISO 32000-2 lists the differences: 0x18 to 0x1F are BREVE through SMALL TILDE, 0x80
     /// to 0x9E are BULLET through the z with caron, 0xA0 is U+20AC ("0xa0 0240 U+20AC") where
-    /// Latin-1 has the no-break space, and 0x7F, 0x9F and 0xAD are marked Undefined. A value holding
-    /// U+0018 to U+001F, U+007F, U+0080 to U+00A0 or U+00AD takes the UTF-16BE form rather than a
-    /// byte a reader would show as another character, or as none.
-    ///
-    /// The codes 0x00 to 0x17 are a third case. Table D.3 marks them Undefined, except 0x09, 0x0A
-    /// and 0x0D, which are defined (CHARACTER TABULATION, LINE FEED, CARRIAGE RETURN, each with the
-    /// note SR). The undefined ones, such as U+0001, stay one byte: the table gives
-    /// those bytes no other character, so a reader has nothing to mistake them for.
+    /// Latin-1 has the no-break space. The same table marks as Undefined 0x00 to 0x08, 0x0B, 0x0C,
+    /// 0x0E to 0x17, 0x7F, 0x9F and 0xAD; 0x09, 0x0A and 0x0D are defined (CHARACTER TABULATION,
+    /// LINE FEED, CARRIAGE RETURN, each with the note SR). A value holding any of those, or U+0080
+    /// to U+00A0, takes the UTF-16BE form rather than a byte a reader would show as another
+    /// character, or as none: 7.9.2.2.1 allows only PDFDocEncoding, UTF-16BE and UTF-8 for a text
+    /// string, and a byte the first leaves undefined has no meaning in it.
     ///
     /// A value that starts with the bytes of a byte order mark (U+00FE U+00FF, or U+00EF U+00BB
     /// U+00BF) also takes the UTF-16BE form, since PDFDocEncoding cannot begin that way (7.9.2.2.1,
@@ -64,7 +68,8 @@ public sealed class PdfLiteralString : PdfObject
     {
         foreach (var c in value)
         {
-            var sameInBoth = c is < (char)0x18 or (>= (char)0x20 and <= (char)0x7E)
+            var sameInBoth = c is (char)0x09 or (char)0x0A or (char)0x0D
+                or (>= (char)0x20 and <= (char)0x7E)
                 or (>= (char)0xA1 and <= (char)0xFF and not (char)0xAD);
             if (!sameInBoth)
                 return Utf16WithMark(value);
@@ -81,9 +86,8 @@ public sealed class PdfLiteralString : PdfObject
         return new PdfLiteralString(System.Text.Encoding.Latin1.GetBytes(value));
     }
 
-    // Not FromUnicode, which copies UTF-16 code units as they stand: a lone surrogate would reach
-    // the file as ill-formed UTF-16BE. The encoder below writes U+FFFD for one instead, which a
-    // reader shows as a replacement character, where Latin-1 wrote a question mark.
+    // The encoder writes U+FFFD for a lone surrogate, which a reader shows as a replacement
+    // character, where copying the code unit would reach the file as ill-formed UTF-16BE.
     private static PdfLiteralString Utf16WithMark(string value)
     {
         var body = System.Text.Encoding.BigEndianUnicode.GetBytes(value);

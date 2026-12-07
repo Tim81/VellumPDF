@@ -382,8 +382,11 @@ public sealed class Document : IDisposable
     /// <b>Attention</b>: the string is not validated as BCP 47. After trim, an empty value is
     /// omitted from <c>/Lang</c> and XMP. A non-empty ill-formed tag such as <c>not a tag</c> is
     /// written as given. PDF/A-2a and PDF/UA-1 both require a well-formed tag.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
+    /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
+    /// refuses them. See <see cref="PdfDocument.Language"/>.</para>
+    /// <para>Do not pass a tag that is not well-formed BCP 47, a lone surrogate, U+FFFE or U+FFFF. A
+    /// later major version will refuse them.</para>
     /// </remarks>
     public string? Language
     {
@@ -1634,10 +1637,11 @@ public sealed class Document : IDisposable
     /// <para>The profile is not parsed, and <paramref name="componentCount"/> is not checked
     /// against it: any non-empty bytes are embedded as the profile.</para>
     /// <para>The identifier and <paramref name="info"/> are written as PDF text strings (ISO 32000-2,
-    /// Table 401). A value made only of U+0020 to U+007E, U+00A1 to U+00FF except U+00AD, and
-    /// U+0000 to U+0017 is written one byte per character, unless it begins with U+00FE U+00FF or
-    /// U+00EF U+00BB U+00BF; any other value is written as UTF-16BE with a byte order mark and keeps
-    /// its characters.
+    /// Table 401). A value made only of U+0009, U+000A, U+000D, U+0020 to U+007E, and U+00A1 to
+    /// U+00FF except U+00AD is written one byte per character, unless it begins with U+00FE U+00FF
+    /// or U+00EF U+00BB U+00BF; any other value, one with a control code PDFDocEncoding leaves
+    /// undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) included, is written as
+    /// UTF-16BE with a byte order mark and keeps its characters.
     /// Table 401 describes the identifier as a text string identifying the output device or
     /// production condition, and gives the name of a condition in an industry-standard registry as
     /// a typical value, so a character outside ASCII is unusual there; it is not refused.</para>

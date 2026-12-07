@@ -153,13 +153,15 @@ internal static class XmpMetadataWriter
 
     private static string XmlEscape(string s)
     {
-        // Strip XML 1.0 illegal control characters (U+0000–0008, U+000B, U+000C, U+000E–001F).
-        // Keep \t (U+0009), \n (U+000A), \r (U+000D) which are valid XML.
+        // Strip what XML 1.0 (fifth edition, 2.2, production Char) excludes: the controls U+0000-0008,
+        // U+000B, U+000C and U+000E-001F, and U+FFFE and U+FFFF. Keep \t (U+0009), \n (U+000A) and
+        // \r (U+000D). A lone surrogate is excluded too, but the UTF-8 encoder at the end of the
+        // packet already writes U+FFFD for it, so it is left to that.
         var sb = new System.Text.StringBuilder(s.Length);
         foreach (var c in s)
         {
-            if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
-                continue; // drop XML-illegal control char
+            if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c is '\uFFFE' or '\uFFFF')
+                continue; // drop a character the XML 1.0 Char production excludes
             sb.Append(c);
         }
         // Standard XML entity escaping.

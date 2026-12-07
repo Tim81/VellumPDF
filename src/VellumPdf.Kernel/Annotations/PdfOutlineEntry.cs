@@ -13,6 +13,13 @@ namespace VellumPdf.Annotations;
 public sealed class PdfOutlineEntry
 {
     /// <summary>Bookmark title displayed in the reader's outline panel.</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The title is a text string written as UTF-16BE
+    /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so <c>Save</c>
+    /// writes U+FFFD in its place. A well-formed title keeps its bytes.
+    /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
+    /// refuse it.</para>
+    /// </remarks>
     public required string Title { get; init; }
 
     /// <summary>

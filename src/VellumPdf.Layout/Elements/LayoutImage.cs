@@ -346,7 +346,10 @@ public sealed class LayoutImage
     /// Used as the <c>/Alt</c> entry on the Figure struct elem when tagging is enabled.
     /// If null, a generic fallback "Figure" is used.
     /// </summary>
-    /// <remarks>Null becomes <c>Figure</c> when tagged. Empty is an empty <c>/Alt</c>.</remarks>
+    /// <remarks>Null becomes <c>Figure</c> when tagged. Empty is an empty <c>/Alt</c>.
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of. <b>Do not
+    /// pass</b> one: it is substituted today, and version 3.0 will refuse it.</para></remarks>
     public string? AltText { get; init; }
 
     /// <summary>Creates a flow image element for the given image.</summary>
