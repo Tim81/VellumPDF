@@ -31,7 +31,8 @@ internal readonly record struct CaptionPlacementSite(
 /// <summary>The number the walk gave one counted placement.</summary>
 /// <param name="Kind">The kind of the element.</param>
 /// <param name="Site">Where the placement sits.</param>
-/// <param name="Count">The count without label, suffix or separator: <c>3</c>.</param>
+/// <param name="Count">The count without label, suffix or text separator, led by the chapter part when
+/// the counter has one: <c>3</c>, or <c>2.3</c>.</param>
 /// <param name="Prefix">What is drawn before the caption's own text.</param>
 /// <param name="Caption">The caption that was numbered.</param>
 internal sealed record CaptionNumber(CaptionKind Kind, ElementSite Site, string Count, string Prefix, Caption Caption);
@@ -81,7 +82,7 @@ internal sealed class CaptionNumberTable(CaptionNumbering options)
     /// the label and the text around it.
     /// </summary>
     /// <exception cref="InvalidOperationException">A Roman count would pass 3999.</exception>
-    internal string Assign(CaptionKind kind, string where)
+    internal string Assign(CaptionKind kind, string where, string? chapter = null)
     {
         var counter = CounterOf(kind)!;
         var at = (int)kind;
@@ -93,7 +94,20 @@ internal sealed class CaptionNumberTable(CaptionNumbering options)
                 $"Roman numeral is written only up to {HeadingNumberTable.MaxRoman.ToString(CultureInfo.InvariantCulture)}. " +
                 "Nothing has been laid out, so the document can be saved once the counter uses another format, or fewer " +
                 "captions are numbered, or its Start is smaller.");
-        return HeadingNumberTable.Format(_counts[at], counter.Format);
+        var count = HeadingNumberTable.Format(_counts[at], counter.Format);
+        return chapter is null ? count : chapter + counter.ChapterSeparator + count;
+    }
+
+    /// <summary>
+    /// Restarts the count of every kind whose counter has a chapter level at or below the level of
+    /// the heading that was just counted, so its next caption takes <see cref="CaptionCounter.Start"/>.
+    /// Called by the walk right after a numbered heading is counted, never for an unnumbered one.
+    /// </summary>
+    internal void HeadingCounted(int level)
+    {
+        for (var at = 0; at < _counts.Length; at++)
+            if (CounterOf((CaptionKind)at)?.ChapterLevel is { } chapterLevel && chapterLevel >= level)
+                _counts[at] = 0;
     }
 
     /// <summary>What a counted caption draws before its own text: the label, the count, the suffix and the separator.</summary>

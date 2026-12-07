@@ -406,6 +406,204 @@ public sealed class CaptionNumberingGridTests
         Assert.Equal(12.0, Next(false) - Next(true), 6);
     }
 
+    // The chapter prefix (ChapterLevel). Tokens: F figure, T table, L list; H0 to H5 a numbered heading of
+    // that level, U0 to U5 one with Numbered = false. The expected number of each caption is written by
+    // ChapterModel from the tokens and the settings alone, in plain arithmetic, never from the library.
+    private sealed record ChapterCase(string Name, string Tokens, string[] Formats, int HeadingStart);
+
+    private static readonly ChapterCase[] ChapterCases =
+    [
+        // The worked example: F0, H0 "A", F1, H1 "a", F2, H0 "B", F3, F4, H1 "b", F5.
+        new("worked", "F H0 F H1 F H0 F F H1 F", ["decimal"], 1),
+
+        // The three kinds count and restart on their own.
+        new("mixed", "T F H0 L T H1 F L H0 T L F L", ["decimal"], 1),
+
+        // An unnumbered heading restarts nothing and changes no chapter part.
+        new("unnumbered", "F H0 F U0 F U1 F H0 F H1 F U0 F", ["decimal"], 1),
+
+        // Roman and alphabetic heading formats; a level no heading reached prints the literal 0.
+        new("roman-alpha", "H0 H0 F H1 F H1 H0 F H1 F", ["upper-roman", "lower-alpha"], 1),
+
+        // Level-skipping: a level-2 heading under a level-0 one has the number 1.0.1.
+        new("skip", "H0 H2 F H2 F H1 F H0 F H0 H3 F", ["decimal"], 1),
+
+        // HeadingNumbering.Start = 5: a level no heading reached stays 0, a reached one starts at 5.
+        new("start-5", "F H0 F H1 F H1 H0 F", ["decimal"], 5),
+    ];
+
+    private static readonly CounterModel[] ChapterCounters =
+    [
+        new("Figuur", " ", ":", " ", 1, "decimal"),
+        new("Tabel", " ", ":", " ", 3, "decimal"),
+        new("Lijst", " ", ":", " ", 1, "lower-alpha"),
+    ];
+
+    private static NumberingFormat FormatNamed(string name) => name switch
+    {
+        "upper-roman" => NumberingFormat.UpperRoman,
+        "lower-roman" => NumberingFormat.LowerRoman,
+        "upper-alpha" => NumberingFormat.UpperAlpha,
+        "lower-alpha" => NumberingFormat.LowerAlpha,
+        _ => NumberingFormat.Decimal,
+    };
+
+    private static List<(int Token, string Text)> ChapterModel(ChapterCase c, int? level, string headingSeparator, string chapterSeparator)
+    {
+        var tokens = c.Tokens.Split(' ');
+        var parts = new int[6];
+        var counts = new int[3];
+        var result = new List<(int, string)>();
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            if (token[0] is 'H' or 'U')
+            {
+                if (token[0] == 'U') continue;
+                var at = token[1] - '0';
+                parts[at] = parts[at] == 0 ? c.HeadingStart : parts[at] + 1;
+                for (var k = at + 1; k < parts.Length; k++) parts[k] = 0;
+                if (level is { } restart && restart >= at) Array.Clear(counts);
+                continue;
+            }
+
+            var kind = token == "F" ? 0 : token == "T" ? 1 : 2;
+            var model = ChapterCounters[kind];
+            counts[kind] = counts[kind] == 0 ? model.Start : counts[kind] + 1;
+            var chapter = level is { } through
+                ? string.Join(headingSeparator, Enumerable.Range(0, through + 1).Select(k => parts[k] == 0 ? "0" : Numeral(parts[k], c.Formats[Math.Min(k, c.Formats.Length - 1)]))) + chapterSeparator
+                : "";
+            result.Add((i, model.Label + model.LabelSeparator + chapter + Numeral(counts[kind], model.Numeral) + model.Suffix + model.TextSeparator + "cap-c" + i.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return result;
+    }
+
+    // Saves the document of a case and returns the text of each caption by token index, with the page
+    // contents the tagged-content check reads.
+    private static (byte[] Pdf, Dictionary<int, string> Captions, List<string> Contents, bool Tagged) SaveChapter(
+        ChapterCase c, int? level, string headingSeparator, string chapterSeparator, PdfConformance claim)
+    {
+        using var doc = Doc(height: 300, tagged: claim is PdfConformance.None or PdfConformance.PdfA2a);
+        doc.Timestamp = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
+        doc.DocumentId = new byte[16];
+        doc.Conformance = claim;
+        var style = claim == PdfConformance.None
+            ? Courier10
+            : new TextStyle { FontRef = doc.LoadTrueTypeFont(DejaVuPath), FontSize = 10 };
+        doc.HeadingNumbering = new HeadingNumbering
+        {
+            Formats = [.. c.Formats.Select(FormatNamed)],
+            Start = c.HeadingStart,
+            Separator = headingSeparator,
+        };
+        CaptionCounter Make(CounterModel m) => new()
+        {
+            Label = m.Label,
+            LabelSeparator = m.LabelSeparator,
+            Suffix = m.Suffix,
+            TextSeparator = m.TextSeparator,
+            Start = m.Start,
+            Format = FormatNamed(m.Numeral),
+            ChapterLevel = level,
+            ChapterSeparator = chapterSeparator,
+        };
+        doc.CaptionNumbering = new CaptionNumbering
+        {
+            Figures = Make(ChapterCounters[0]),
+            Tables = Make(ChapterCounters[1]),
+            Lists = Make(ChapterCounters[2]),
+        };
+
+        var tokens = c.Tokens.Split(' ');
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            var caption = new Caption("cap-c" + i.ToString(CultureInfo.InvariantCulture), style);
+            switch (token[0])
+            {
+                case 'F': doc.Add(Image(10, 10, caption, width: 50)); break;
+                case 'T': doc.Add(Tbl("t" + i, 2, style, caption, CaptionPlacement.Before)); break;
+                case 'L': doc.Add(Lst("l" + i, 2, style, caption)); break;
+                default:
+                    doc.Add(new Heading("hd-c" + i.ToString(CultureInfo.InvariantCulture), style) { Level = token[1] - '0', Numbered = token[0] == 'H' });
+                    break;
+            }
+        }
+
+        var pdf = PreformattedSupport.Save(doc);
+        var contents = PageContents(pdf);
+        var shown = contents.SelectMany(p => Tjs(p).Select(Decode)).ToList();
+        var captions = new Dictionary<int, string>();
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (tokens[i][0] is 'H' or 'U') continue;
+            var marker = "cap-c" + i.ToString(CultureInfo.InvariantCulture);
+            var lines = shown.Where(l => l.EndsWith(marker, StringComparison.Ordinal)).ToList();
+            Assert.True(lines.Count == 1, $"{marker} is shown {lines.Count} times");
+            captions[i] = lines[0];
+        }
+
+        return (pdf, captions, contents, doc.Tagged);
+    }
+
+    public static TheoryData<string> ChapterCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var c in ChapterCases)
+            foreach (var level in new[] { "null", "0", "1", "2", "5" })
+                foreach (var separators in new[] { ".|.", "/|-" })
+                    foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2a })
+                        data.Add($"{c.Name}|{level}|{separators}|{claim}");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ChapterCells))]
+    public void ACaptionWithAChapterLevelShowsTheNumberOfTheChapterItIsIn(string cell)
+    {
+        var parts = cell.Split('|');
+        var c = ChapterCases.Single(x => x.Name == parts[0]);
+        int? level = parts[1] == "null" ? null : int.Parse(parts[1], CultureInfo.InvariantCulture);
+        var (headingSeparator, chapterSeparator) = (parts[2], parts[3]);
+        var claim = Enum.Parse<PdfConformance>(parts[4]);
+
+        var (_, captions, contents, tagged) = SaveChapter(c, level, headingSeparator, chapterSeparator, claim);
+        var expected = ChapterModel(c, level, headingSeparator, chapterSeparator);
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected.Count, captions.Count);
+        foreach (var (token, text) in expected)
+            Assert.True(captions[token] == text, $"{cell}: caption {token} reads '{captions[token]}', expected '{text}'");
+
+        // The chapter part, the count and the text are one marked-content sequence, the content of the one P.
+        if (tagged)
+        {
+            var sequences = contents
+                .SelectMany(p => Regex.Matches(p, @"/P <</MCID \d+>> BDC(?<b>.*?)EMC", RegexOptions.Singleline)
+                    .Select(m => string.Concat(Tjs(m.Groups["b"].Value).Select(Decode))))
+                .ToList();
+            foreach (var (_, text) in expected)
+                Assert.True(sequences.Count(s => s == text) == 1, $"{cell}: no single P holds '{text}'");
+        }
+    }
+
+    // The worked example of the chapter rule, from the numbers the saved file holds. The rows are written
+    // out here from the rule: a level no numbered heading has reached is 0, and a heading of a level
+    // above the chapter level restarts nothing.
+    [Theory]
+    [InlineData("null", "1 2 3 4 5 6")]
+    [InlineData("0", "0.1 1.1 1.2 2.1 2.2 2.3")]
+    [InlineData("1", "0.0.1 1.0.1 1.1.1 2.0.1 2.0.2 2.1.1")]
+    public void TheWorkedExampleReadsAsTheRuleSaysFromTheSavedFile(string level, string row)
+    {
+        var (_, captions, _, _) = SaveChapter(
+            ChapterCases[0], level == "null" ? null : int.Parse(level, CultureInfo.InvariantCulture), ".", ".", PdfConformance.None);
+        var figures = new[] { 0, 2, 4, 6, 7, 9 };
+        var numbers = row.Split(' ');
+        for (var i = 0; i < figures.Length; i++)
+            Assert.Equal($"Figuur {numbers[i]}: cap-c{figures[i]}", captions[figures[i]]);
+    }
+
     private static void PageOf(List<List<string>> lines, string caption, string row)
     {
         var captionPage = lines.FindIndex(p => p.Any(l => l.Contains(caption, StringComparison.Ordinal)));

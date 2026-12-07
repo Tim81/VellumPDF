@@ -29,7 +29,8 @@ namespace VellumPdf.Layout.Elements;
 /// text a reader extracts for the third figure is <c>Figure 3: text</c>. <see cref="Caption.Text"/>
 /// stays the caller's text, without the number.</para>
 /// <para><b>These are refused when the document is saved, before any layout, so the document can
-/// be saved again once the cause is fixed:</b> a counted caption reached from two different
+/// be saved again once the cause is fixed:</b> a chapter level with no heading numbering on the
+/// document; a counted caption reached from two different
 /// elements, or from two placements that both draw it, because it would carry one number in two
 /// places; a Roman count above 3999; and a counted caption whose first run has no style or a style
 /// the number cannot be drawn in. All throw <see cref="InvalidOperationException"/> naming the
@@ -47,6 +48,11 @@ namespace VellumPdf.Layout.Elements;
 /// <item><term>A <see cref="CaptionCounter.Format"/> the enumeration does not name, or a
 /// <see cref="CaptionCounter.Start"/> below 1</term><description>
 /// <see cref="ArgumentOutOfRangeException"/> from the <c>init</c> accessor.</description></item>
+/// <item><term>A <see cref="CaptionCounter.ChapterLevel"/> below 0 or above 5</term><description>
+/// <see cref="ArgumentOutOfRangeException"/> from the <c>init</c> accessor.</description></item>
+/// <item><term>A <see cref="CaptionCounter.ChapterLevel"/> on any counter, and no
+/// <see cref="Document.HeadingNumbering"/></term><description><see cref="InvalidOperationException"/>
+/// from the save, before any layout, whether or not a caption is counted.</description></item>
 /// <item><term>A Roman <see cref="CaptionCounter.Format"/> and a count above 3999</term>
 /// <description><see cref="InvalidOperationException"/> from the save, before any
 /// layout.</description></item>
@@ -104,7 +110,10 @@ public sealed class CaptionNumbering
 /// A number is drawn as <c>Label LabelSeparator Count Suffix TextSeparator</c> before the caption's
 /// own text: with <see cref="Label"/> <c>"Figuur"</c> and <see cref="Suffix"/> <c>":"</c>, the
 /// third counted figure reads <c>Figuur 3: text</c>. The label and its separator are left out when
-/// <see cref="Label"/> is empty, and the library supplies no label text of its own.
+/// <see cref="Label"/> is empty, and the library supplies no label text of its own. With
+/// <see cref="ChapterLevel"/> set the count follows the number of the chapter it is in, as
+/// <c>Label LabelSeparator Chapter ChapterSeparator Count Suffix TextSeparator</c>, and reads
+/// <c>Figuur 2.3: text</c> for the third figure of chapter 2.
 /// <para><b>One instance can serve two kinds.</b> With <c>Figures = c, Tables = c</c> both kinds
 /// share every setting of <c>c</c>, and each keeps its own count.</para>
 /// <para><b>A null string is refused</b> by each <c>init</c> accessor here with
@@ -125,6 +134,8 @@ public sealed class CaptionCounter
     private int _start = 1;
     private string _suffix = "";
     private string _textSeparator = " ";
+    private int? _chapterLevel;
+    private string _chapterSeparator = ".";
 
     // HeadingNumbering.Text refuses null and an unpaired surrogate; the control-character rule is
     // LayoutText's, so a caller with the same rule can share it.
@@ -229,5 +240,53 @@ public sealed class CaptionCounter
     {
         get => _textSeparator;
         init => _textSeparator = Text(value);
+    }
+
+    /// <summary>The deepest heading level whose number prefixes the count and restarts it, 0 to 5.
+    /// Default <see langword="null"/>: one count for the whole document, with no chapter part.</summary>
+    /// <remarks>
+    /// <b>A level below 0 or above 5 is refused</b> by this <c>init</c> accessor with
+    /// <see cref="ArgumentOutOfRangeException"/>, because a heading number has a part for each of the six
+    /// levels. <b>A chapter level needs <see cref="Document.HeadingNumbering"/>:</b> a save of a
+    /// document that sets one on any counter and no heading numbering throws
+    /// <see cref="InvalidOperationException"/> before any layout, whether or not a caption is counted,
+    /// because no heading has a number to prefix.
+    /// <para>The chapter part is the heading numbers of levels 0 to the chapter level, joined by
+    /// <see cref="HeadingNumbering.Separator"/>. A level no numbered heading has reached since its
+    /// parent is written <c>0</c>, as a heading number writes it. The count starts again at
+    /// <see cref="Start"/> after each numbered heading of a level up to the chapter level. A heading
+    /// with <see cref="Heading.Numbered"/> false neither restarts the count nor changes the chapter
+    /// part. There is no restart without the chapter part.</para>
+    /// <para><b>Do not</b> parse the chapter part as digits. It is written in the format of each
+    /// heading level, so with Roman level-0 headings a caption can read <c>II.0.1</c>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or above 5. Raised by this
+    /// accessor, not by the save.</exception>
+    public int? ChapterLevel
+    {
+        get => _chapterLevel;
+        init
+        {
+            if (value is { } level) ArgumentOutOfRangeException.ThrowIfNegative(level);
+            if (value is > 5) throw new ArgumentOutOfRangeException(nameof(value), value, "A chapter level is 0 to 5.");
+            _chapterLevel = value;
+        }
+    }
+
+    /// <summary>The text between the chapter part and the count. Default <c>.</c>. Written only when
+    /// <see cref="ChapterLevel"/> is set.</summary>
+    /// <remarks>
+    /// <b>A null string, or one with an unpaired surrogate or a control character, is
+    /// refused</b> by this <c>init</c> accessor, as the type remarks say.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
+    /// </exception>
+    public string ChapterSeparator
+    {
+        get => _chapterSeparator;
+        init => _chapterSeparator = Text(value);
     }
 }
