@@ -1199,7 +1199,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The anchor of a table or list a renderer starts past its first row or item is placed (#825).**
   `new TableRenderer(table, 2)` and `new ListRenderer(list, 2)` draw from that row or item, but
   reported no destination for the element's `Anchor`, so the save refused it as never placed, and a
-  `TextRun.PageReference` or link to it could not be saved. A renderer added to the document, and
+  `TextRun.PageReference`, `TextRun.CaptionReference` (to a caption placed after the rows) or link to it
+  could not be saved. A renderer added to the document, and
   the pieces split from it, now report the anchor at the first row or item they draw; an overflow
   renderer still reports nothing. The report counts only for an element the document walked
   before the layout, so an `IRenderer` of yours that forwards to such a renderer gets no

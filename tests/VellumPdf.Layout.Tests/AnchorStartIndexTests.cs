@@ -23,10 +23,10 @@ public sealed class AnchorStartIndexTests
 {
     private const double TopOfPage = 390;
 
-    private sealed record Dest(int Page, double Top);
+    internal sealed record Dest(int Page, double Top);
 
     // The named destinations, read from the file text. Pages are 0-based in /Kids order.
-    private static (Dictionary<string, Dest> Named, int Pairs) Dests(byte[] pdf)
+    internal static (Dictionary<string, Dest> Named, int Pairs) Dests(byte[] pdf)
     {
         var text = Regex.Replace(Encoding.Latin1.GetString(pdf), @"\s+", " ");
         var kids = Regex.Match(text, @"/Kids \[([^\]]*)\]").Groups[1].Value;
