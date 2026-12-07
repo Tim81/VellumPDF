@@ -954,7 +954,8 @@ public sealed class PdfDocument : IDisposable
     /// appearance state of the button that is on and shall also be that button's <c>/AS</c>
     /// (ISO 32000-2, 12.7.5.2.4); a value no button has leaves every button off under a <c>/V</c> that
     /// names none. The comparison is ordinal.</para>
-    /// <para><b>With <see langword="null"/> the NoToggleToOff flag (bit 15) is clear.</b> A group with
+    /// <para><b>Null, not <c>Off</c>, means no button is selected.</b> With <see langword="null"/> the
+    /// NoToggleToOff flag (bit 15) is clear. A group with
     /// no button on is valid only when the flag is clear, because a set flag means exactly one button
     /// shall be selected at all times (ISO 32000-2, Table 229), so a reader may let the user switch the
     /// selected button off again. A group with a selected button sets the flag.</para>
