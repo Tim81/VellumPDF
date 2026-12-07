@@ -1,6 +1,8 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Layout.Core;
+
 namespace VellumPdf.Layout.Elements;
 
 /// <summary>
@@ -55,7 +57,8 @@ namespace VellumPdf.Layout.Elements;
 /// it</description></listheader>
 /// <item><term>Separator, Suffix or TitleSeparator is null</term><description>
 /// <see cref="ArgumentNullException"/> from the <c>init</c> accessor.</description></item>
-/// <item><term>Separator, Suffix or TitleSeparator holds an unpaired surrogate</term><description>
+/// <item><term>Separator, Suffix or TitleSeparator holds an unpaired surrogate or a control
+/// character</term><description>
 /// <see cref="ArgumentException"/> from the <c>init</c> accessor. The accessor takes no document,
 /// so no claim or font reaches it.</description></item>
 /// <item><term>A character of the number's text, or of a reference's label, that no font of the
@@ -209,16 +212,18 @@ public sealed class HeadingNumbering
 
     /// <summary>The text between the parts of a number. Default <c>.</c>.</summary>
     /// <remarks>
-    /// <b>A null string, or one with an unpaired surrogate, is refused</b> by this <c>init</c>
-    /// accessor, with <see cref="ArgumentNullException"/> and <see cref="ArgumentException"/>
-    /// respectively, because a run holding one fails the save after the layout when it is drawn in
-    /// an embedded font. An empty string joins the parts without a gap. The text is part of the
-    /// number's text, so the class remarks say what else is refused. Do not pass control
-    /// characters; their drawing is that of any run text.
+    /// <b>A null string, or one with an unpaired surrogate or a control character, is
+    /// refused</b> by this <c>init</c> accessor, with <see cref="ArgumentNullException"/> and
+    /// <see cref="ArgumentException"/> respectively: a run holding a surrogate fails the save after
+    /// the layout when it is drawn in an embedded font, and a control character has no glyph in
+    /// the fonts the library ships, so drawing it references <c>.notdef</c>, which PDF/UA-1 and
+    /// PDF/A-2 forbid. An empty string joins the parts without a gap. The text is part of the
+    /// number's text, so the class remarks say what else is refused.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -236,8 +241,9 @@ public sealed class HeadingNumbering
     /// <summary>The text between the whole number and the heading's text. Default one
     /// space.</summary>
     /// <remarks>
-    /// Null, or a string with an unpaired surrogate, is refused by this <c>init</c> accessor with
-    /// <see cref="ArgumentNullException"/> or <see cref="ArgumentException"/>, as for
+    /// <b>Null, or a string with an unpaired surrogate or a control character, is refused</b> by this
+    /// <c>init</c> accessor with <see cref="ArgumentNullException"/> or
+    /// <see cref="ArgumentException"/>, as for
     /// <see cref="Separator"/>. It is drawn after <see cref="Suffix"/>, and is also what a
     /// cross-reference puts between a number and the title it prints. A heading with no text still
     /// gets it, but white space at the end of a line is not drawn, so the text drawn for an empty
@@ -246,7 +252,8 @@ public sealed class HeadingNumbering
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -264,15 +271,17 @@ public sealed class HeadingNumbering
     /// <summary>The text drawn after the whole number, such as a full stop. Default
     /// empty.</summary>
     /// <remarks>
-    /// Null, or a string with an unpaired surrogate, is refused by this <c>init</c> accessor with
-    /// <see cref="ArgumentNullException"/> or <see cref="ArgumentException"/>, as for
+    /// <b>Null, or a string with an unpaired surrogate or a control character, is refused</b> by this
+    /// <c>init</c> accessor with <see cref="ArgumentNullException"/> or
+    /// <see cref="ArgumentException"/>, as for
     /// <see cref="Separator"/>. The suffix is drawn and is part of the outline title, but a
     /// cross-reference does not print it: with <c>"."</c> the heading reads <c>1.2.</c> and a
     /// reference to it <c>1.2</c>. The class remarks say what else is refused.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The value holds an unpaired surrogate. Raised by this accessor, not by the save.
+    /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
+    /// the save.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -288,7 +297,9 @@ public sealed class HeadingNumbering
     }
 
     // A run holding a lone surrogate in an embedded font fails the save with ArgumentException
-    // after the layout. Refused here, as BandZone refuses it, so the save never reaches it.
+    // after the layout. Refused here, as BandZone refuses it, so the save never reaches it. A
+    // control character has no glyph in the shipped fonts; it is refused after the surrogate
+    // check, so a string holding both keeps the surrogate message.
     internal static string Text(string? value)
     {
         ArgumentNullException.ThrowIfNull(value, "value");
@@ -303,7 +314,7 @@ public sealed class HeadingNumbering
                     "value");
         }
 
-        return value;
+        return LayoutText.RefuseControlCharacters(value, "value");
     }
 
     internal NumberingFormat FormatOf(int level) => _formats[Math.Min(level, _formats.Length - 1)];

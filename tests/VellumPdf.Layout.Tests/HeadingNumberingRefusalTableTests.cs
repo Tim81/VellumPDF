@@ -555,6 +555,59 @@ public sealed class HeadingNumberingRefusalTableTests
             }
     }
 
+    public static TheoryData<string, char, bool> ControlCases()
+    {
+        var data = new TheoryData<string, char, bool>();
+        foreach (var property in new[] { "Separator", "TitleSeparator", "Suffix" })
+            foreach (var c in new[] { '\u0000', '\u0009', '\u000A', '\u001F', '\u007F', '\u0085', '\u009F' })
+                foreach (var middle in new[] { false, true })
+                    data.Add(property, c, middle);
+        return data;
+    }
+
+    private static string SetText(string property, string value) => property switch
+    {
+        "Separator" => new HeadingNumbering { Separator = value }.Separator,
+        "TitleSeparator" => new HeadingNumbering { TitleSeparator = value }.TitleSeparator,
+        _ => new HeadingNumbering { Suffix = value }.Suffix,
+    };
+
+    [Theory]
+    [MemberData(nameof(ControlCases))]
+    public void TheAccessorsRefuseAControlCharacter(string property, char c, bool middle)
+    {
+        var value = middle ? "ab" + c + "d" : c + "ab";
+        var index = middle ? 2 : 0;
+        var ex = Assert.Throws<ArgumentException>(() => SetText(property, value));
+        Assert.Equal("value", ex.ParamName);
+        Assert.Contains($"U+{(int)c:X4} at index {index}", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("Separator")]
+    [InlineData("TitleSeparator")]
+    [InlineData("Suffix")]
+    public void TheAccessorsKeepWhatIsNotAControlCharacter(string property)
+    {
+        foreach (var value in new[] { " ", "~", " ", "¡", " ", "a😀b", "" })
+            Assert.Equal(value, SetText(property, value));
+    }
+
+    [Theory]
+    [InlineData("Separator")]
+    [InlineData("TitleSeparator")]
+    [InlineData("Suffix")]
+    public void TheSurrogateRefusalKeepsItsMessageAndComesFirst(string property)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => SetText(property, "a\uD800b"));
+        Assert.Equal("The text holds an unpaired surrogate, U+D800 at index 1. (Parameter 'value')", ex.Message);
+        // A control character before the surrogate does not change which refusal is raised.
+        var both = Assert.Throws<ArgumentException>(() => SetText(property, "\t\uD800"));
+        Assert.Equal("The text holds an unpaired surrogate, U+D800 at index 1. (Parameter 'value')", both.Message);
+        var nul = Assert.Throws<ArgumentNullException>(() => SetText(property, null!));
+        Assert.Equal("value", nul.ParamName);
+    }
+
     // ── The run ──────────────────────────────────────────────────────────────
 
     private static (Kind Kind, Exception? First) Outcome(Document doc)

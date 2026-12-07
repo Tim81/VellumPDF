@@ -1,8 +1,6 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using VellumPdf.Layout.Core;
-
 namespace VellumPdf.Layout.Elements;
 
 /// <summary>
@@ -126,10 +124,8 @@ public sealed class CaptionCounter
     private string _suffix = "";
     private string _textSeparator = " ";
 
-    // HeadingNumbering.Text refuses null and an unpaired surrogate; the control-character rule is
-    // LayoutText's, so a caller with the same rule can share it.
-    internal static string Text(string? value) =>
-        LayoutText.RefuseControlCharacters(HeadingNumbering.Text(value), "value");
+    // The same rule as HeadingNumbering's strings: null, an unpaired surrogate, a control character.
+    internal static string Text(string? value) => HeadingNumbering.Text(value);
 
     /// <summary>The word before the number, such as <c>Figuur</c>. Default empty: no label.</summary>
     /// <remarks>
