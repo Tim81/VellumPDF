@@ -1770,7 +1770,7 @@ public sealed class ConformanceAuditG5Tests
         var m = Decode((Scan.PStr)p.Objects.Single(o => o.Dict?.Name("Type") == "Sig").Dict!["M"]!);
 
         // The construct: a date string with the "D:" prefix and every field present.
-        var match = Regex.Match(m, @"^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Z])(\d\d)'(\d\d)'?$");
+        var match = Regex.Match(m, @"^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Z])(\d\d)'(\d\d)$");
         Assert.True(match.Success, m);
         Assert.Equal("2026", match.Groups[1].Value);
         Assert.Equal("11", match.Groups[2].Value);
@@ -1783,7 +1783,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Equal("00", match.Groups[9].Value);
     }
 
-    [Fact(Skip = "Gap #743: the signature /M date ends in an apostrophe (D:20261120120000+00'00'), where the grammar of ISO 32000-2, 7.9.4 ends at the minutes; NOTE 2 calls the apostrophe the form up to PDF 1.7, which a reader should accept, not the form a writer produces.")]
+    [Fact]
     public void Iso32000_2_7_9_4_SignatureDateEndsAtTheMinutesInAPdf20File()
     {
         var p = Parsed(PdfConformance.None, FixturePath.Signed);
@@ -1791,7 +1791,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Matches(@"^D:\d{14}[+\-Z]\d\d'\d\d$", m);
     }
 
-    [Fact(Skip = "Gap #743: the signature /M date of a signed PDF/A-2b file ends in an apostrophe; the date grammar of ISO 32000-1, 7.9.4 (page 87 of the held copy), which ISO 19005-2 clause 5 and ISO 14289-1 6.2 bind, ends at the minutes, so the file is invalid under its claim.")]
+    [Fact]
     public void Iso32000_1_7_9_4_SignatureDateEndsAtTheMinutesInAPdfAFile()
     {
         var p = Parsed(PdfConformance.PdfA2b, FixturePath.Signed);

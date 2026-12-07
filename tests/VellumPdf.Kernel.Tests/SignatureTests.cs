@@ -212,7 +212,7 @@ public sealed class SignatureTests
         Assert.Contains("Approval", text);
         Assert.Contains("/Location", text);
         Assert.Contains("TestLand", text);
-        Assert.Contains("D:20260115120000+00'00'", text);
+        Assert.Contains("D:20260115120000+00'00)", text);
     }
 
     [Fact]
