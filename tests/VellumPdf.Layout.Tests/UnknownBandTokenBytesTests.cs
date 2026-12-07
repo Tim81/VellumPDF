@@ -20,6 +20,7 @@ public sealed class UnknownBandTokenBytesTests
 
         doc.Save(ms);
 
-        Assert.Equal("B637C117F15F7620ABDEFC92B9D8D7EC2F472C6C4CC49D13D2699E1B3CFB5BAB", Convert.ToHexString(SHA256.HashData(ms.ToArray())));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.Equal("44DADD420868AAFC35593E8CE507204089DAA1B221C009190CB109553104D1BA", Convert.ToHexString(SHA256.HashData(ms.ToArray())));
     }
 }

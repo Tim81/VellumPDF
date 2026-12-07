@@ -95,5 +95,6 @@ public sealed class BandZonesByteIdentityTests
         Assert.True(Expected == actual, $"computed {actual}");
     }
 
-    private const string Expected = "57ED68E1DA47043E570FF15E89F18C4598262BC5A14A8B5BB07A80557B6742E5";
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    private const string Expected = "1EDED9ECB819571569DE8CCC53662629F8C9F2FC683E5895C8A6970D79E4FBAF";
 }

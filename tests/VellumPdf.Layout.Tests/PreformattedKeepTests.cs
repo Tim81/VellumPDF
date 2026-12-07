@@ -407,7 +407,8 @@ public sealed class PreformattedKeepTests
         doc.Save(ms);
         var bytes = ms.ToArray();
         var actual = $"{NormalisedSha256(bytes)} pages={PageCount(bytes)}";
-        Assert.True("F7493F02E260244728D679CE70870C6F495F403B0E4321DCF4149FEB36263846 pages=3" == actual, $"computed {actual}");
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.True("E6124B18BCD4903A36496C8F219518ADCD55E772685EBC5A5310E424DDE00FEB pages=3" == actual, $"computed {actual}");
     }
 
     [Fact]

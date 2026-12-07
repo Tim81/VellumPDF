@@ -55,7 +55,8 @@ public sealed class KeepRulesByteIdentityTests
         doc.Add(new Heading("HeadA", Body));
         doc.Add(new Paragraph("BodyA", Body));
 
-        Pin("E803DC0B37C2010DFEC8D715BA824482D0D5A09251BB358845559501E5F2BE25 pages=2", Hash(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("DA64E466890138A34169CBFBEFF9D4C069B162CCEEC678934EE21185BE3571CB pages=2", Hash(doc));
     }
 
     [Fact]
@@ -65,7 +66,8 @@ public sealed class KeepRulesByteIdentityTests
         doc.Add(Lines("f", 10));
         doc.Add(Lines("o", 3));
 
-        Pin("E1B19450F3D22619D8BE161C007F2857777540614C09C1645B7D3FE7F9B72968 pages=2", Hash(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("D74DCFA867F7A257764F6CA0CED5C68C6D781FEEE63185AF844E448F320DB84E pages=2", Hash(doc));
     }
 
     [Fact]
@@ -90,6 +92,7 @@ public sealed class KeepRulesByteIdentityTests
         doc.Add(new Paragraph(ParagraphText(2), Body) { BreakBefore = PageBreakMode.Page });
         doc.Add(new LineSeparator());
 
-        Pin("7E926F36FB46E4BC70B8509EF0BC86165A6761EE5A5C505B15A1D7582B85B80B pages=7", Hash(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("1C6F7E5608305D226C24F750439613A3DCB520213551E1D21CAA805A543139DE pages=7", Hash(doc));
     }
 }

@@ -59,9 +59,11 @@ public sealed class PreformattedByteIdentityTests
 
     [Fact]
     public void UntaggedDocumentWithoutTheElement_pinsTheBytes() =>
-        Pin("F726116FCB3F29EE794620EB2FD8C38092098B083C1390478736C4D4EB9E1807 pages=6", Hash(Build(tagged: false)));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("0C4583D594D92A14B52EA3BECCB2CCF796E8AF5154D44D2590E71A7B503BF2B3 pages=6", Hash(Build(tagged: false)));
 
     [Fact]
     public void TaggedDocumentWithoutTheElement_pinsTheBytes() =>
-        Pin("B641183750D6D7E10BE0959968DAAD046415B1493ADEEFD0E59891D6CEBA253A pages=6", Hash(Build(tagged: true)));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("ABFD9E77EE6F88B4E5D2422361C8CEC91A4B2B010E461A4B91F72F65ACF8B8C8 pages=6", Hash(Build(tagged: true)));
 }

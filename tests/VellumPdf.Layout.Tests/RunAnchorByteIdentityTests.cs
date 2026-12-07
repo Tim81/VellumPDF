@@ -66,7 +66,8 @@ public sealed class RunAnchorByteIdentityTests
         top.AddChild(child);
         doc.Add(new ListElement { Anchor = "lst" }.Add(top).Add(new ListItem(Text(40, "f"))));
 
-        Pin("7DE2713D32800B68EF3FAB649A40710E58868F20A990F9791F6360F11E5D238F", Hash(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("D3EC299110D95090D9F7BE385FCCD914E6719430C9941A19902A3EF3C72E387E", Hash(doc));
     }
 
     [Fact]
@@ -88,7 +89,8 @@ public sealed class RunAnchorByteIdentityTests
         table.AddRow().AddCell("under");
         doc.Add(table);
 
-        Pin("C6056B23FF5C36EDEB7AADB052462954F8F880D9685889472993308C4D19BDC9", Hash(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("D6233386D72ADA2C17FBDCF482BD7484E3FB173350FA6EE8DDAEDD8C9C6315EC", Hash(doc));
     }
 
     [Fact]
@@ -100,6 +102,7 @@ public sealed class RunAnchorByteIdentityTests
         doc.Add(new PageBreak());
         doc.Add(new Paragraph(Text(50, "k"), Body));
 
-        Pin("AF5929286FB355B6EAE4FA3EFF26974B0D3D05E3B924B5C3AA3F6B9FCD6F69A1", Hash(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("B93B4004A046A5FC872B36C273F528ABA813DC97D56E44EACC1AABFBBC39B015", Hash(doc));
     }
 }
