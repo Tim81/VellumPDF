@@ -52,6 +52,13 @@ internal static class PdfSignatureHelper
     internal const int MaxContentsPlaceholderBytes = (0x3FFFFFDF - 2) / 2;
 
     /// <summary>
+    /// The longest string a PDF/A-2 file may hold: ISO 19005-2, 6.1.13 allows no string longer than
+    /// 32767 bytes, and a signature /Contents is a string like any other. A hex string of 2n digits
+    /// is n bytes (ISO 32000-1, 7.3.4.3), so this is also the largest reserve under that claim.
+    /// </summary>
+    internal const int MaxPdfA2ContentsBytes = 32767;
+
+    /// <summary>
     /// Builds the PDF date string in the format D:YYYYMMDDHHmmSS+00'00'.
     /// </summary>
     internal static string FormatPdfDate(DateTimeOffset dt)

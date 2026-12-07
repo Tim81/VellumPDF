@@ -284,7 +284,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>.
     /// <para><b>The list's caption is drawn only by a renderer that starts at the first entry.</b>
     /// With a later start it is not drawn, and under <see cref="Document.CaptionNumbering"/> that
-    /// placement takes no number and advances no count. Two renderers of one list that both draw its
+    /// placement takes no number and advances no count, and a
+    /// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to it is refused by the save.
+    /// Two renderers of one list that both draw its
     /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para><b>An anchored list started at an entry from 1 on is placed at the first entry this
     /// renderer draws,</b> when the renderer is added to the document itself. A renderer of yours

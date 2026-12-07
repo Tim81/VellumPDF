@@ -204,7 +204,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <para><b>A caption placed before the table is drawn only by a renderer that starts at the
     /// first row.</b> With a later start it is not drawn, and under
     /// <see cref="Document.CaptionNumbering"/> that placement takes no number and advances no
-    /// count; a caption placed after the rows is drawn by every renderer that saves. Two renderers
+    /// count, and a <see cref="Elements.TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to it is
+    /// refused by the save; a caption placed after the rows is drawn by every renderer that saves. Two renderers
     /// of one table that both draw its caption are refused when it is numbered; see
     /// <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para><b>An anchored table started at a row from 1 on is placed at the first row this

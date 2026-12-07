@@ -52,6 +52,7 @@ internal sealed class CaptionNumberTable(CaptionNumbering options)
 {
     private readonly long[] _counts = new long[3];
     private readonly Dictionary<Caption, Paragraph> _bodies = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Caption, CaptionNumber> _numbers = new(ReferenceEqualityComparer.Instance);
 
     internal CaptionNumbering Options { get; } = options;
 
@@ -73,6 +74,9 @@ internal sealed class CaptionNumberTable(CaptionNumbering options)
     /// </summary>
     internal bool IsCounted(in CaptionPlacementSite placement) =>
         placement.Draws && !placement.InArtifactBlock && placement.Caption.Numbered && CounterOf(placement.Kind) is not null;
+
+    /// <summary>The number given to <paramref name="caption"/>, or null when it took none.</summary>
+    internal CaptionNumber? NumberOf(Caption caption) => _numbers.GetValueOrDefault(caption);
 
     /// <summary>The paragraph that holds the number of <paramref name="caption"/>, or null when it takes none.</summary>
     internal Paragraph? BodyOf(Caption caption) => _bodies.GetValueOrDefault(caption);
@@ -123,6 +127,7 @@ internal sealed class CaptionNumberTable(CaptionNumbering options)
     {
         Entries.Add(number);
         _bodies[number.Caption] = body;
+        _numbers[number.Caption] = number;
     }
 
     /// <summary>
