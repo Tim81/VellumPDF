@@ -728,8 +728,10 @@ public sealed class Document : IDisposable
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>. A caption in a renderer
-    /// of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
+    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>, and before any layout for
+    /// a <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> in content the table on
+    /// <see cref="Elements.HeadingNumbering"/> covers while this is <see langword="null"/>. A caption
+    /// in a renderer of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
     /// </exception>
     public CaptionNumbering? CaptionNumbering { get; set; }
 

@@ -365,7 +365,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// claim. A caption has no language, so the label takes the document's.
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
-    /// the run:</b> any such run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the
+    /// the run, except as the next paragraph says:</b> any such run under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the
     /// refusal an internal link gets there (the link would be untagged); an anchor that starts with
     /// <c>_vellum-</c>, in every document, as for <see cref="PageReference(string, TextStyle)"/>; a
     /// document with no <see cref="Document.CaptionNumbering"/>; a run in the runs of any
@@ -378,10 +379,14 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <see cref="Caption"/>; a caption whose <see cref="Caption.Numbered"/> is false; a placement that
     /// draws no caption and so takes no number (a table with its caption before it that a
     /// <see cref="Rendering.Table.TableRenderer"/> starts after its first row, a list that a
-    /// <see cref="Rendering.ListRenderer"/> starts after its first item, an image in an
-    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/>); and an anchor no
+    /// <see cref="Rendering.ListRenderer"/> starts after its first item); and an anchor no
     /// element holds. When one reference meets two of these, the first is raised, in the order the table
     /// on <see cref="HeadingNumbering"/> gives.</para>
+    /// <para>An element whose numbered caption two elements share is refused with
+    /// <see cref="CaptionNumbering"/>'s own refusal, before the reference is read. An anchor on a <see cref="LayoutImage"/> in an
+    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> is refused by the block itself, with or without a
+    /// reference, naming the block ("The anchored block at element 0 is an artifact and holds an anchor
+    /// on an image"), not the element that holds the run.</para>
     /// <para>The table on <see cref="HeadingNumbering"/> covers a reference in content the document
     /// lays out and draws with its own renderers, and also gives the exception and the point of the save
     /// for a character of the label that no font of the style's
@@ -390,9 +395,6 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// stage, or with which exception; see <see cref="Document.Add(IRenderer)"/>.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
-    /// <para><b>Do not pass</b> the anchor of an element whose caption two elements share: the save
-    /// refuses that caption, with <see cref="CaptionNumbering"/>'s refusal, before it reads the
-    /// reference.</para>
     /// </remarks>
     /// <param name="anchor">The <c>Anchor</c> of the table, list or image.</param>
     /// <param name="style">The style of the label.</param>
@@ -401,7 +403,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
     /// <paramref name="style"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="anchor"/> is empty, longer than 127
-    /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>.</exception>
+    /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
+    /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// method, when <paramref name="style"/> names an embedded font another document made, under a
+    /// resource name this document does not define.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this method, before any layout, for the refusals the remarks list except the band

@@ -29,12 +29,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `TextRun.CaptionReference(anchor, style, includeLabel = true)` prints the number of the caption
     of the table, list or image whose `Anchor` is `anchor`, and links to it: `Figuur 2.3`, or `2.3`
     with `includeLabel` false. It leaves out the counter's `Suffix` and `TextSeparator`, is fixed
-    before the layout, and does not change with the pagination. The save refuses it, before any layout,
-    under PDF/UA-1, when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that
-    sets a link, when the anchor is held by anything but a table, list or image (a paragraph in an
-    anchored block is refused; an image in it is accepted), and when that element has no counter, no
-    caption, a caption with `Numbered` false, or a placement that draws no caption. A `BandZone`
-    refuses it when it is built.
+    before the layout, and does not change with the pagination. For a reference in content the
+    document lays out with its own renderers, the save refuses it, before any layout, under PDF/UA-1,
+    when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
+    when the anchor is held by anything but a table, list or image (a paragraph in an anchored block
+    is refused; an image in a block that is not an artifact is accepted), and when the element's kind has no
+    counter, or the element has no caption, a caption with `Numbered` false, or a placement that
+    draws no caption. A reference in a renderer of your own is not covered; see `Document.Add(IRenderer)`.
+    A `BandZone` refuses it when it is built.
   - **Refused before any layout** (`InvalidOperationException`, so the document can be saved
     again): a `ChapterLevel` on any counter when the document sets no `HeadingNumbering`, whether
     or not a caption is counted; one counted `Caption` held by two elements or drawn by two

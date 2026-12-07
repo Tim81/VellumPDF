@@ -50,7 +50,7 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     internal string Label { get; private set; } = "1";
 
     /// <summary>
-    /// True for a heading reference, whose label the walk fixed before any layout, so no resolve
+    /// True for a heading or caption reference, whose label the walk fixed before any layout, so no resolve
     /// changes it.
     /// </summary>
     internal bool IsFixed { get; private set; }
@@ -348,7 +348,7 @@ internal sealed class PageReferenceTable : IPlanDependent
         foreach (var entry in _byRun.Values)
             if (entry.OnDemand)
                 throw new InvalidOperationException(
-                    $"The page reference to the anchor '{entry.Anchor}' was laid out by a renderer the document " +
+                    $"The {(entry.Run.ReferencesCaption ? "caption" : "page")} reference to the anchor '{entry.Anchor}' was laid out by a renderer the document " +
                     "did not find it in, so its label was never resolved against the pagination. " +
                     "Add the element that holds it with Document.Add. The layout has already run, so " +
                     "this document cannot be saved again; create a new Document.");

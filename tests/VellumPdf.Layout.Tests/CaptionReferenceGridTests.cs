@@ -24,12 +24,15 @@ namespace VellumPdf.Layout.Tests;
 /// </summary>
 public sealed class CaptionReferenceGridTests
 {
-    // Tokens: F figure, T table, L list; H0 and H1 a numbered heading of that level.
+    // Tokens: F figure, B figure in a block that is not an artifact, T table, S table of 40 rows that
+    // splits over pages, L list; H0 and H1 a numbered heading of that level. B counts as a figure and S as a table.
     private static readonly string[] Orders =
     [
-        "H0 F T L H0 F F T L H0 L F T",
-        "F H0 F H1 T H1 L F H0 T F H1 L F",
+        "H0 F T L H0 F F T L H0 L F T B S",
+        "F H0 F H1 T H1 L F H0 T F H1 L F S B",
     ];
+
+    private static int KindOf(string token) => token is "F" or "B" ? 0 : token is "T" or "S" ? 1 : 2;
 
     // Label, format and start of each kind: figures count 1 2 3, tables from 3, lists as a b c.
     private static readonly (string Label, bool Alpha, int Start)[] Kinds =
@@ -40,7 +43,7 @@ public sealed class CaptionReferenceGridTests
     ];
 
     private static readonly string[] Holders =
-        ["paragraph", "table-cell", "list-1", "list-2", "list-3-deep", "caption", "note-block", "block-paragraph"];
+        ["paragraph", "table-cell", "list-1", "list-2", "list-3-deep", "caption", "note-block", "block-paragraph", "block-image"];
 
     public static TheoryData<string> Cells()
     {
@@ -88,7 +91,7 @@ public sealed class CaptionReferenceGridTests
                 continue;
             }
 
-            var kind = token == "F" ? 0 : token == "T" ? 1 : 2;
+            var kind = KindOf(token);
             counts[kind] = counts[kind] == 0 ? Kinds[kind].Start : counts[kind] + 1;
             var chapter = chapterLevel is { } level
                 ? string.Join(".", Enumerable.Range(0, level + 1).Select(k => parts[k].ToString(CultureInfo.InvariantCulture))) + "."
@@ -145,10 +148,15 @@ public sealed class CaptionReferenceGridTests
                 case 'F':
                     doc.Add(Image(10, 10, caption, width: 50, anchor: anchor));
                     break;
-                case 'T':
+                case 'B':
+                    doc.Add(new AnchoredBlock(150) { Position = AnchorPosition.TopLeft, RelativeTo = AnchorFrame.Page }
+                        .Add(Image(10, 10, caption, width: 50, anchor: anchor)));
+                    break;
+                case 'T' or 'S':
                     var table = new TableElement { DefaultCellStyle = style, Caption = caption, Anchor = anchor };
                     table.SetColumnWidths(200);
-                    table.AddRow().AddCell("t" + i.ToString(CultureInfo.InvariantCulture));
+                    for (var row = 0; row < (token == "S" ? 40 : 1); row++)
+                        table.AddRow().AddCell("t" + i.ToString(CultureInfo.InvariantCulture));
                     doc.Add(table);
                     break;
                 default:
@@ -172,7 +180,7 @@ public sealed class CaptionReferenceGridTests
 
         foreach (var target in targets)
         {
-            var kind = tokens[target] == "F" ? 0 : tokens[target] == "T" ? 1 : 2;
+            var kind = KindOf(tokens[target]);
             var count = expected[target];
 
             // The caption's number text, read from its own line: what comes before the suffix.
@@ -236,6 +244,12 @@ public sealed class CaptionReferenceGridTests
                 break;
             case "note-block":
                 doc.Add(new NoteBlock(targets.Select(t => new Paragraph(Runs(t)))));
+                break;
+            case "block-image":
+                // The caption of an image in a block that is not an artifact, which takes no number either.
+                foreach (var t in targets)
+                    doc.Add(new AnchoredBlock(150) { Position = AnchorPosition.TopRight, RelativeTo = AnchorFrame.Page }
+                        .Add(Image(10, 10, new Caption(Runs(t)) { Numbered = false }, width: 20)));
                 break;
             default:
                 foreach (var t in targets)

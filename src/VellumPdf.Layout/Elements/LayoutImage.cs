@@ -272,7 +272,7 @@ public sealed class LayoutImage
     /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
     /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
     /// false and no run is a page, heading or caption reference, because the caption would draw nothing and be tagged
-    /// as an empty <c>Caption</c> element. A page or heading reference holds text the save fills in, so a
+    /// as an empty <c>Caption</c> element. A page, heading or caption reference holds text the save fills in, so a
     /// caption that holds one is accepted.
     /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
     /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a

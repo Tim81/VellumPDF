@@ -454,6 +454,14 @@ public sealed class CaptionNumberingRefusalTableTests
             doc.Add(Block(true, Pic(new Caption([TextRun.CaptionReference("t", Plain)])))); return doc;
         }, "a caption reference");
 
+        // A reference in a renderer of the caller's own is not read by the walk; after the layout the save
+        // refuses it and names its kind.
+        rows.Add(new("ref-in-a-renderer-of-yours-names-its-kind", () =>
+        {
+            var doc = New(); doc.Add(Tbl(Numbered(), anchor: "t"));
+            doc.Add(new Wrapper(new ParagraphRenderer(Ref("t")))); return doc;
+        }, When.After, "The caption reference to the anchor 't'", "renderer the document did not find it in"));
+
         // When one reference meets two refusals, the first of the remarks' order is raised.
         Before("order-ua1-before-reserved", () =>
         {
@@ -625,7 +633,8 @@ public sealed class CaptionNumberingRefusalTableTests
                 break;
 
             default:
-                Assert.Throws<InvalidOperationException>(() => Save(doc));
+                var after = Assert.Throws<InvalidOperationException>(() => Save(doc));
+                foreach (var text in row.Message) Assert.Contains(text, after.Message, StringComparison.Ordinal);
                 Assert.Contains("cannot be saved again", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
                 break;
         }

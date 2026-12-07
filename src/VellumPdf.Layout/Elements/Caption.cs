@@ -241,14 +241,20 @@ public sealed class Caption
     /// element. The default is true.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused here.</b> False leaves the caption drawn as it is without numbering:
-    /// it takes no number and advances no count.
-    /// A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to the element of a
-    /// caption with this false is refused by the save.
+    /// <b>A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to the element of a
+    /// caption with this false is refused</b> by the save, before any layout, because the caption has
+    /// no number to print. Nothing else is refused here: false leaves the caption drawn as it is
+    /// without numbering, taking no number and advancing no count.
     /// With no <see cref="Document.CaptionNumbering"/> the value has no effect. The rules that
     /// decide whether a placement is counted, and what is refused when it is, are on
     /// <see cref="CaptionNumbering"/>.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this property, before any layout, when a
+    /// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> names the anchor of the
+    /// element that holds this caption while this is <see langword="false"/>.
+    /// </exception>
     public bool Numbered { get; init; } = true;
 
     // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page,
