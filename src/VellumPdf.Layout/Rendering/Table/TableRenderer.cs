@@ -43,6 +43,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // that an earlier renderer began, so it never holds the table's top.
     private bool _continuation;
 
+    // The renderer a caller built that this one is a split, overflow or twin of; null on that one
+    // itself. A start past the first row places the anchor only when the plan walked that renderer
+    // (#825).
+    private TableRenderer? _origin;
+
+    private TableRenderer Origin => _origin ?? this;
+
     private double[] _colWidths = [];
     private double[] _rowHeights = [];
     private LayoutBox _occupied;
@@ -208,11 +215,29 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// refused by the save; a caption placed after the rows is drawn by every renderer that saves. Two renderers
     /// of one table that both draw its caption are refused when it is numbered; see
     /// <see cref="Elements.CaptionNumbering"/>.</para>
+    /// <para><b>An anchored table started at a row from 1 on is placed at the first row this
+    /// renderer draws,</b> or the header row drawn above it, when this renderer is one the document
+    /// is given, or a piece the document splits from one. For such a start the document drops the
+    /// report of a renderer it was not given, such as one inside an <see cref="IRenderer"/> of
+    /// yours, and of a piece you split off a renderer of yours and add, so the destination stays
+    /// with a renderer it was given, if there is one. A piece you split off and add is refused as
+    /// before: <see cref="Document.Save(Stream)"/> throws <see cref="InvalidOperationException"/>
+    /// saying the anchor was never placed. At start 0 nothing changed: a renderer inside one of
+    /// yours still places the destination. An instance you both add and wrap is one the document
+    /// was given, so its report counts wherever it is drawn first. <b>A negative start places none
+    /// either,</b> though its rows are drawn, with the same exception. Two
+    /// renderers of one anchored table that are both added to the document make
+    /// <see cref="Document.Save(Stream)"/> throw the same exception, for a name held by two
+    /// elements.</para>
     /// <para>Do not pass a start outside the table's rows. 3.0 will throw from
     /// this call.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="table"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(Stream)"/>, not from this call, for an anchored table
+    /// when <paramref name="startRow"/> is negative or two renderers hold the table.
     /// </exception>
     public TableRenderer(TableElement table, int startRow = 0)
     {
@@ -235,18 +260,24 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     bool IKeepSource.KeepTogether => _table.KeepTogether;
 
     // Explicit, as above. The anchor lands on the first line the table draws, which is its top
-    // edge, so only the renderer the caller built, or the split piece made from it, reports it.
-    // An overflow renderer never does, and a row cut between its lines resumes in an overflow
-    // renderer whose start row is the cut row, which is row 0 when the first row is the one cut:
-    // a test on the start row alone would report the table again from the next page. When the
+    // edge, so only the renderer the caller built, or the split piece made from it, reports it,
+    // from any start row but a negative one: a renderer that starts at row 2 draws row 2 first, and
+    // the anchor names that (#825). An overflow renderer never does, and a row cut between its lines
+    // resumes in an overflow renderer whose start row is the cut row, which is row 0 when the
+    // first row is the one cut: a test on the start row alone would report the table again from
+    // the next page. When the
     // overflow is laid out at another width the cut row restarts from its first line (see
     // Layout), but the table's top was already drawn by the first piece, so that restart is not
     // the top and reports nothing either.
     void IPlacementSource.ReportPlacements(PlacementSink sink)
     {
         // The destination is the top of the unit, so a caption placed before the rows is in view.
-        if (!_continuation && _startRow == 0 && _table.Anchor is { } anchor)
-            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied);
+        // A start past the first row counts only for a piece of a renderer the navigation plan
+        // walked or of a twin of one, so a renderer inside one of the caller's places none,
+        // wherever it stands among the walked ones. A negative start reports nothing, so it is
+        // refused as it was (#825).
+        if (!_continuation && _startRow >= 0 && _table.Anchor is { } anchor)
+            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied, walkedOrigin: _startRow > 0 ? Origin : null);
         (_laidOutBy ?? this)._caption?.ReportPlacements(sink);
 
         // The anchors of cell runs are reported from the rows this piece draws, in the order Draw
@@ -293,7 +324,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     IRenderer IContinuationTwin.Twin() =>
         _readsUnbrokenForTheLimit
             ? this
-            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true };
+            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true, _origin = Origin };
 
     /// <summary>Resolves column widths and row heights, fitting as many rows as possible and splitting at row boundaries on overflow, or between the lines of a row that fits no fresh page.</summary>
     /// <remarks>
@@ -709,6 +740,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// </summary>
     private TableRenderer Carrying(TableRenderer next)
     {
+        next._origin = Origin;
         next._colWidths = _colWidths;
         next._rowHeights = _rowHeights;
         next._oneLine = _oneLine;

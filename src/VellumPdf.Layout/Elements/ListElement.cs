@@ -312,7 +312,9 @@ public sealed class ListElement
     /// </summary>
     /// <remarks>
     /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. A list
-    /// with no items has no line; its destination is at the top of the box the list would fill.
+    /// with no items has no line; its destination is at the top of the box the list would fill. A
+    /// <see cref="Rendering.ListRenderer"/> built with a start item past the first draws from that
+    /// entry, so the destination is at the first entry it draws.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this

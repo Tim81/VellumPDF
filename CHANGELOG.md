@@ -1196,6 +1196,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The anchor of a table or list a renderer starts past its first row or item is placed (#825).**
+  `new TableRenderer(table, 2)` and `new ListRenderer(list, 2)` draw from that row or item, but
+  reported no destination for the element's `Anchor`, so the save refused it as never placed, and a
+  `TextRun.PageReference`, `TextRun.CaptionReference` (to a caption placed after the rows) or link to it
+  could not be saved. A renderer the document is given, and the pieces the document splits from
+  it, now place the anchor: the first piece reports it at the first row or item it draws, and the
+  overflow pieces after it report nothing. For a start past the first row or item, the document drops
+  the report of a renderer it was not given, such as one inside a custom `IRenderer` of yours,
+  wherever it stands among the document's own renderers of the element, so the destination and the
+  printed page reference stay with the renderer the document was given, as before. A piece you split
+  off such a renderer yourself and add is refused as never placed, as before. At start 0 nothing
+  changed: a renderer inside one of yours still places the destination. Documents with an inner
+  renderer started at 2, in the cases the tests cover (a table of 5 or 60 rows or a list of 5 or 80
+  items, one table row or list item cut across pages, and the 60-row table or 80-item list standing
+  before a placed renderer of the same element), save the bytes the commit before this fix wrote. A
+  negative table start and a start past the last item are still refused. The
+  refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
+  `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
+  or item the anchor names.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

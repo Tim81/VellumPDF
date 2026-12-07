@@ -29,6 +29,14 @@ internal sealed class NavigationPlan
     private Dictionary<string, int>? _byName;
     private HashSet<string>? _registered;
 
+    // The anchored table and list renderers the walk visited, by reference, so a report that only
+    // counts for a renderer the plan walked (#825) can tell it from one a renderer of the caller's
+    // draws, even when both hold the same element.
+    private HashSet<object>? _walked;
+
+    private void NoteWalked(object renderer) =>
+        (_walked ??= new HashSet<object>(ReferenceEqualityComparer.Instance)).Add(renderer);
+
     internal bool HasAnchors => _anchors.Count > 0;
 
     // Every name a style or a page reference links to, with where it sits, for the check at the end
@@ -141,6 +149,7 @@ internal sealed class NavigationPlan
                     break;
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
+                    if (table.Element.Anchor is not null) plan.NoteWalked(table);
                     plan.NoteCaptionHolder(table.Element.Anchor, CaptionKind.Table, table.Element.Caption, table.DrawsCaptionAtStart);
                     plan.WalkTable(table.Element, i);
                     plan.WalkCaption(table.Element.Caption, LayoutElementKind.Table, i);
@@ -187,6 +196,7 @@ internal sealed class NavigationPlan
                     break;
                 case ListRenderer list:
                     plan.WalkList(list.Element, i, ref deep);
+                    if (list.Element.Anchor is not null) plan.NoteWalked(list);
                     plan.NoteCaptionHolder(list.Element.Anchor, CaptionKind.List, list.Element.Caption, list.DrawsCaptionAtStart);
                     plan.WalkCaption(list.Element.Caption, LayoutElementKind.List, i);
                     break;
@@ -1061,12 +1071,16 @@ internal sealed class NavigationPlan
     /// a run's anchor: a run's report counts only when the plan holds that run, in the element it
     /// found the run in, under that name. Every other report of the name is a copy: a run another
     /// element holds, or the run of an element a renderer of the caller's draws, whose names no
-    /// link was checked against. An element's report is unchanged unless the name is a run's,
-    /// because an element anchor reported twice keeps its first placement as it always did.
+    /// link was checked against. An element's report is unchanged unless the name is a run's, or the
+    /// report is of a table or list piece started past its first row or item (#825) whose renderer
+    /// the caller built and the plan did not walk, which is dropped, whatever other renderer of the
+    /// same element the plan walked. An element anchor reported twice keeps its first placement as
+    /// it always did.
     /// </summary>
     internal bool Holds(in Placement placement)
     {
         if (placement.Anchor is not { } name) return true;
+        if (placement.WalkedOrigin is { } origin && (_walked is null || !_walked.Contains(origin))) return false;
         var held = _byName is not null && _byName.TryGetValue(name, out var at) ? _anchors[at] : default;
         if (placement.Key is TextRun run)
             return held.Name is not null && ReferenceEquals(held.Run, run) && ReferenceEquals(held.Owner, placement.Owner);
@@ -1102,8 +1116,10 @@ internal sealed class NavigationPlan
                     "The layout has already run, so this document cannot be saved again; create a new Document " +
                     "and anchor a run that is drawn.");
             throw new InvalidOperationException(
-                $"The anchor \"{name}\" on {site} was never placed, because the layout does not draw that element " +
-                "(an item of a list below the second level, for example, is neither laid out nor drawn). " +
+                $"The anchor \"{name}\" on {site} was never placed, because no drawn part of that element holds its destination " +
+                "(for example, an item of a list below the second level is neither laid out nor drawn, a list " +
+                "renderer that starts past its last item draws nothing, and a paragraph renderer that starts " +
+                "after the first line does not draw the line its anchor is on). " +
                 "The layout has already run, so this document cannot be saved again; create a new Document " +
                 "and anchor an element that is drawn.");
         }
