@@ -38,8 +38,9 @@ internal static class XmpMetadataWriter
     {
         var sb = new StringBuilder(1024);
 
-        // XMP packet header — the begin attribute contains U+FEFF encoded as UTF-8 (\xEF\xBB\xBF).
-        sb.Append("<?xpacket begin=\"\xEF\xBB\xBF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n");
+        // XMP packet header (ISO 16684-1, 7.3.2): begin holds the single character U+FEFF, which UTF-8
+        // encodes as EF BB BF. The old literal "\xEF\xBB\xBF" was three characters and wrote C3 AF C2 BB C2 BF (#742).
+        sb.Append("<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n");
         sb.Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n");
         sb.Append("<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n");
         sb.Append("  <rdf:Description rdf:about=\"\"\n");
