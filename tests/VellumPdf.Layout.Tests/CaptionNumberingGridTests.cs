@@ -633,16 +633,24 @@ public sealed class CaptionNumberingGridTests
     });
 
     // The operand of every Tj of a content stream, in the order drawn.
-    private static List<string> Tjs(string content) =>
+    internal static List<string> Tjs(string content) =>
         [.. Regex.Matches(content, @"^(?<o>\((?:\\.|[^\\)])*\)|<[0-9A-F]*>) Tj$", RegexOptions.Multiline).Select(m => m.Groups["o"].Value)];
 
     // The text of one Tj operand: a literal string for a standard font, a hex string for an embedded one.
-    private static string Decode(string operand)
+    internal static string Decode(string operand) => Decode(operand, false);
+
+    internal static string Decode(string operand, bool loose)
     {
         if (operand[0] == '(') return Regex.Replace(operand[1..^1], @"\\(.)", "$1");
         var text = new StringBuilder();
         for (var i = 1; i + 4 <= operand.Length - 1; i += 4)
-            text.Append(Glyphs.Value[operand.Substring(i, 4)]);
+        {
+            var glyph = operand.Substring(i, 4);
+
+            // A glyph outside the map (a list marker of a deeper level, say) reads as '?' when loose.
+            text.Append(loose && !Glyphs.Value.ContainsKey(glyph) ? '?' : Glyphs.Value[glyph]);
+        }
+
         return text.ToString();
     }
 }

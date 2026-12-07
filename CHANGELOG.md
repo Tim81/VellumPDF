@@ -45,6 +45,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `ChapterSeparator` (default `.`) sits between the chapter part and the count. A level no
     numbered heading has reached since its parent is written `0`, as a heading number writes it,
     and a heading with `Numbered = false` changes neither.
+  - `TextRun.CaptionReference(anchor, style, includeLabel = true)` prints the number of the caption
+    of the table, list or image whose `Anchor` is `anchor`, and links to it: `Figuur 2.3`, or `2.3`
+    with `includeLabel` false. It leaves out the counter's `Suffix` and `TextSeparator`, is fixed
+    before the layout, and does not change with the pagination. For a reference in content the
+    document lays out with its own renderers, the save refuses it, before any layout, under PDF/UA-1,
+    when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
+    when the anchor is held by anything but a table, list or image (a paragraph in an anchored block
+    is refused; an image in a block that is not an artifact is accepted), and when the element's kind has no
+    counter, or the element has no caption, a caption with `Numbered` false, or a placement that
+    draws no caption. A reference in a renderer of your own is not covered; see `Document.Add(IRenderer)`.
+    A `BandZone` refuses it when it is built.
   - **Refused before any layout** (`InvalidOperationException`, so the document can be saved
     again): a `ChapterLevel` on any counter when the document sets no `HeadingNumbering`, whether
     or not a caption is counted; one counted `Caption` held by two elements or drawn by two
@@ -97,8 +108,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     its layout and its `ListEntryPartDropped` report. The refusal comes from the layout, so the
     document cannot be saved again afterwards.
   - The pre-layout walk reads a caption's runs as a paragraph's: under PDF/UA-1 an anchor link
-    in a caption is refused before the layout, as is a page or heading reference (a `LinkUri` link is saved);
-    under the other claims a page or heading reference in a caption resolves, and a run anchor in a caption
+    in a caption is refused before the layout, as is a page, heading or caption reference (a `LinkUri` link is saved);
+    under the other claims a page, heading or caption reference in a caption resolves, and a run anchor in a caption
     can be linked to. A document with no caption saves to the bytes it saved to before.
 - **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
   a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`

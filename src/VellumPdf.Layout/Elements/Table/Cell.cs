@@ -338,7 +338,7 @@ public sealed class Cell
     /// </summary>
     internal CellRunText? RunText =>
         _firstReference is { } first
-            ? PageReferences.CurrentTable(first.ReferenceAnchor!).ViewOf(this).RunText
+            ? PageReferences.CurrentTable(first).ViewOf(this).RunText
             : _runText;
 
     /// <summary>
@@ -347,7 +347,7 @@ public sealed class Cell
     /// </summary>
     internal string LaidOutContent =>
         _firstReference is { } first
-            ? PageReferences.CurrentTable(first.ReferenceAnchor!).ViewOf(this).Content
+            ? PageReferences.CurrentTable(first).ViewOf(this).Content
             : Content;
 
     /// <summary>Creates a cell with the given text content.</summary>
