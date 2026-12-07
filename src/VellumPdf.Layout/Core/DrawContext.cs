@@ -327,6 +327,10 @@ public sealed class DrawContext
     /// <see cref="int.MaxValue"/>.
     /// <para>A null <paramref name="title"/> and a non-finite <paramref name="layoutY"/> are
     /// accepted here and make the save throw when it writes the outline.</para>
+    /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is written as U+FFFD.</b> The
+    /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
+    /// be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse
+    /// it.</para>
     /// <para>Do not pass a null title or a non-finite position. A later major version will refuse
     /// both from this call. This overload is equivalent to
     /// <see cref="AddOutlineEntry(string, int, double, bool)"/> with <c>expanded</c> true, without
@@ -374,6 +378,10 @@ public sealed class DrawContext
     /// at its level + 1 finds it as the most recent earlier entry at its level, and level 0 never
     /// has a parent. So an entry at level -1 never has children: the entries after it at level 0
     /// are top-level.</para>
+    /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is not refused; it is written as
+    /// U+FFFD.</b> The title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired
+    /// surrogate cannot be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0
+    /// will refuse it.</para>
     /// <para>These refusals are raised from the <c>Draw</c> of the renderer that calls this
     /// method, which <see cref="VellumPdf.Layout.Document"/> runs inside its save, so a throw
     /// leaves that document unable to be saved again.</para>

@@ -350,7 +350,7 @@ public sealed partial class ConformanceAuditG6Tests
     [Fact]
     public void Iso32000_1_12_7_1_PinsTodayAC0ControlAndDelInTheValueAreDrawnAsNothingThatReadsAsTheCharacter()
     {
-        // U+0001 and U+0009 are written as their byte in /V (PDFDocEncoding) and in the appearance; U+001F and U+007F take
+        // U+0009 is written as its byte in /V (PDFDocEncoding) and in the appearance; U+0001, U+001F and U+007F take
         // the UTF-16BE form in /V and the byte in the appearance. WinAnsiEncoding has no character for a code below
         // octal 40 and draws the bullet for 0x7F.
         foreach (var (input, byteShown, decoded) in new[] { ('\u0001', (byte)1, '\uFFFD'), ('\u0009', (byte)9, '\uFFFD'), ('\u001F', (byte)0x1F, '\uFFFD'), ('\u007F', (byte)0x7F, '\u2022') })

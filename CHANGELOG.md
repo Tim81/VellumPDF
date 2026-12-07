@@ -1166,6 +1166,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
+  (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
+  information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate
+  as the bare code unit, so `Info.Title = "a" + U+D800 + "b"` gave the bytes `FE FF 00 61 D8 00 00
+  62`, which a strict UTF-16BE decoder rejects. It now writes U+FFFD, as `FromTextString` does since
+  #625. A text string holding a code that PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B,
+  U+000C, U+000E to U+0017; ISO 32000-2, Table D.3) was written as that one byte; it now takes the
+  UTF-16BE form, so every string written through `FromTextString` changes if it holds such a code,
+  whichever entry it is for. The XMP packet now drops U+FFFE and U+FFFF, which the XML
+  1.0 `Char` production excludes, from every Info string and from `Document.Language`; an
+  `XmlReader` with character checking on rejected the old packet at the character. The form writer
+  already called `FromTextString` on this base (#646), so #668 needed no code change; its
+  byte-order-mark and control-code rows are in the new grid. Strings without those characters keep
+  their bytes: 63 documents covering Info, `/Lang`, outlines, page labels, `/Alt`, form strings,
+  signature strings and output intents hash the same as on 57ac17d5. A page-label prefix with an
+  unpaired surrogate is still refused. Every other public member that reaches these writers now
+  documents what is substituted or dropped and that 3.0 will refuse it.
 - **JPEG and JPEG 2000 data that DCTDecode and JPXDecode cannot carry is refused, and a JP2 colour
   specification is no longer overridden by a device name (#763).** `JpegImageLoader` chose
   `/DeviceRGB` for every component count other than 1 and 4 and accepted every frame type and

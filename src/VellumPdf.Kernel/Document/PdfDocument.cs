@@ -223,6 +223,17 @@ public sealed class PdfDocument : IDisposable
     /// no value is auto-defaulted for any conformance level).
     /// Leading and trailing whitespace is trimmed when the value is written.
     /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The
+    /// catalog <c>/Lang</c> is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an
+    /// unpaired surrogate cannot be part of, so <c>Save</c> writes U+FFFD in its place. The XMP
+    /// <c>dc:language</c> element leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not
+    /// allow (U+0000 to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2), and shows
+    /// U+FFFD for a lone surrogate. The catalog entry keeps those characters.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. Today the
+    /// first is substituted and the others are left out of the XMP packet only; version 3.0 will
+    /// refuse all of them.</para>
+    /// </remarks>
     public string? Language { get; set; }
 
     /// <summary>Adds a new page using <see cref="DefaultPageSize"/> and returns it.</summary>
@@ -671,6 +682,18 @@ public sealed class PdfDocument : IDisposable
     /// Adds a bookmark entry that will be written into the document outline tree.
     /// Entries are rendered in the order they are added.
     /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate in the title is written as U+FFFD.</b> The title is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
+    /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its bytes.
+    /// <para><b>A null entry or a null title is accepted here and makes the save throw.</b> This call
+    /// only stores the entry. <b>Do not pass</b> either, or a lone surrogate. The surrogate is
+    /// substituted today, and version 3.0 will refuse all three.</para>
+    /// </remarks>
+    /// <exception cref="NullReferenceException">
+    /// Raised from <see cref="Save"/> and the other save overloads, not from this call, when
+    /// <paramref name="entry"/> is <see langword="null"/> or its <see cref="PdfOutlineEntry.Title"/> is.
+    /// </exception>
     public void AddOutlineEntry(PdfOutlineEntry entry) => _outlineEntries.Add(entry);
 
     /// <summary>
@@ -696,10 +719,13 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <strong>The identifier is written as a PDF text string.</strong> The identifier and
-    /// <paramref name="info"/> (ISO 32000-2, Table 401) made only of U+0020 to U+007E, U+00A1 to
-    /// U+00FF except U+00AD, and U+0000 to U+0017 are written one byte per character, unless the
-    /// value begins with U+00FE U+00FF or U+00EF U+00BB U+00BF; any other value is written as
-    /// UTF-16BE with a byte order mark and keeps its characters. Nothing is refused on this
+    /// <paramref name="info"/> (ISO 32000-2, Table 401) made only of U+0009, U+000A, U+000D,
+    /// U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD are written one byte per character,
+    /// unless the value begins with U+00FE U+00FF or U+00EF U+00BB U+00BF; any other value, one with
+    /// a control code PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to
+    /// U+0017) included, is written as UTF-16BE with a byte order mark and keeps its characters.
+    /// <b>Do not pass</b> a lone UTF-16 surrogate: it is not a character and is written as U+FFFD
+    /// today, and version 3.0 will refuse it. Nothing is refused on this
     /// account, though Table 401 gives the name of a condition in an industry-standard registry as
     /// the typical value.
     /// </remarks>
@@ -729,10 +755,12 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <strong>The identifier is written as a PDF text string.</strong> The identifier (ISO
-    /// 32000-2, Table 401), when made only of U+0020 to U+007E, U+00A1 to U+00FF except U+00AD, and
-    /// U+0000 to U+0017 is written one byte per character, unless it begins with U+00FE U+00FF or
-    /// U+00EF U+00BB U+00BF; any other value is written as UTF-16BE with a byte order mark and keeps
-    /// its characters. Nothing is refused on this account, though Table 401 gives the name of a
+    /// 32000-2, Table 401), when made only of U+0009, U+000A, U+000D, U+0020 to U+007E, and U+00A1
+    /// to U+00FF except U+00AD is written one byte per character, unless it begins with U+00FE
+    /// U+00FF or U+00EF U+00BB U+00BF; any other value, one with a control code PDFDocEncoding
+    /// leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) included, is written as
+    /// UTF-16BE with a byte order mark and keeps its characters. <b>Do not pass</b> a lone UTF-16
+    /// surrogate: it is written as U+FFFD today, and version 3.0 will refuse it. Nothing is refused on this account, though Table 401 gives the name of a
     /// condition in an industry-standard registry as the typical value.
     /// </remarks>
     /// <param name="outputConditionIdentifier">The OutputConditionIdentifier string written to the OutputIntent dictionary.</param>
@@ -784,10 +812,12 @@ public sealed class PdfDocument : IDisposable
     /// dictionary.</b> <paramref name="name"/> and <paramref name="value"/> are written to
     /// <c>/T</c> and <c>/V</c> as PDF text strings (ISO 32000-2, 7.9.2), and the other field kinds
     /// write their names, options, selected option and caption the same way, to <c>/T</c>,
-    /// <c>/Opt</c>, <c>/V</c> and <c>/MK /CA</c>. A string made only of U+0000 to U+0017, U+0020 to
-    /// U+007E, and U+00A1 to U+00FF except U+00AD is written one byte per character, unless it begins
-    /// with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other string, including one with a character
-    /// above U+00FF, is written as UTF-16BE with a byte order mark and reaches the file as passed.
+    /// <c>/Opt</c>, <c>/V</c> and <c>/MK /CA</c>. A string made only of U+0009, U+000A, U+000D,
+    /// U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD is written one byte per character, unless
+    /// it begins with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other string, including one with a
+    /// character above U+00FF or one of the control codes PDFDocEncoding leaves undefined (U+0000 to
+    /// U+0008, U+000B, U+000C and U+000E to U+0017), is written as UTF-16BE with a byte order mark and
+    /// reaches the file as passed.
     /// <para>The appearance of a value, selected option or caption encodes each character as a
     /// WinAnsiEncoding byte, so U+0080 to U+009F are drawn as the glyph WinAnsiEncoding gives that
     /// byte (U+0080 as the euro sign), and the drawn text can differ from <c>/V</c>.</para>

@@ -9,16 +9,93 @@ namespace VellumPdf.Document;
 public sealed class PdfDocumentInfo
 {
     /// <summary>The document's title (<c>/Title</c>).</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value
+    /// is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate
+    /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
+    /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
+    /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
+    /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
+    /// them.</para>
+    /// </remarks>
     public string? Title { get; set; }
+
     /// <summary>The name of the person who created the document (<c>/Author</c>).</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value
+    /// is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate
+    /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
+    /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
+    /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
+    /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
+    /// them.</para>
+    /// </remarks>
     public string? Author { get; set; }
+
     /// <summary>The subject of the document (<c>/Subject</c>).</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value
+    /// is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate
+    /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
+    /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
+    /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
+    /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
+    /// them.</para>
+    /// </remarks>
     public string? Subject { get; set; }
+
     /// <summary>Keywords associated with the document (<c>/Keywords</c>).</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value
+    /// is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate
+    /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
+    /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
+    /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
+    /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
+    /// them.</para>
+    /// </remarks>
     public string? Keywords { get; set; }
+
     /// <summary>The application that created the original document (<c>/Creator</c>).</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value
+    /// is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate
+    /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
+    /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
+    /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
+    /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
+    /// them.</para>
+    /// </remarks>
     public string? Creator { get; set; }
+
     /// <summary>The application that produced the PDF (<c>/Producer</c>).</summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value
+    /// is a text string written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate
+    /// cannot be part of, so <c>Save</c> writes U+FFFD in its place. The value is also written to the
+    /// XMP packet, which leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not allow (U+0000
+    /// to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2); the Info entry keeps them. A
+    /// value with none of those characters and no lone surrogate is written to the Info entry as
+    /// passed.
+    /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
+    /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
+    /// them.</para>
+    /// </remarks>
     public string? Producer { get; set; }
 
     internal PdfDictionary BuildDictionary()

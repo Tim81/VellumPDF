@@ -159,17 +159,21 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_7_9_2_2_PinsTodayAControlCodePDFDocEncodingLeavesUndefinedIsWrittenAsOneByte()
+    public void Iso32000_1_7_9_2_2_AControlCodePDFDocEncodingLeavesUndefinedTakesTheUtf16BeForm()
     {
-        // Table D.3 marks the codes 0x00 to 0x08, 0x0B, 0x0C and 0x0E to 0x17 as undefined; U+0001 is written as byte 01.
+        // Table D.3 marks the codes 0x00 to 0x08, 0x0B, 0x0C and 0x0E to 0x17 as undefined; U+0001 has no byte of its
+        // own, so the string is UTF-16BE. U+0009, U+000A and U+000D are defined and keep the one-byte form (#778).
         var doc = NewDocument(PdfConformance.None);
-        doc.AddCheckBox(doc.AddPage(), "a\u0001b", Box(700));
+        var page = doc.AddPage();
+        doc.AddCheckBox(page, "a\u0001b", Box(700));
+        doc.AddCheckBox(page, "a\tb", Box(660));
         var p = Scan.Parse(Save(doc));
 
-        Assert.Equal("610162", Convert.ToHexString(Assert.IsType<Scan.PStr>(p.RootFields().Single().Dict!["T"]).Bytes));
+        var names = p.RootFields().Select(f => Convert.ToHexString(Assert.IsType<Scan.PStr>(f.Dict!["T"]).Bytes)).ToList();
+        Assert.Equal(["FEFF006100010062", "610962"], names);
     }
 
-    [Fact(Skip = "Gap #778: a text string with one of the control codes PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) is written as one byte (ISO 32000-1, 7.9.2.2: a text string is encoded in PDFDocEncoding or UTF-16BE; Annex D.3 marks those codes undefined).")]
+    [Fact]
     public void Iso32000_1_7_9_2_2_ATextStringHoldsNoCodePDFDocEncodingLeavesUndefined()
     {
         var undefined = new HashSet<byte>(Enumerable.Range(0, 9).Concat([0x0B, 0x0C]).Concat(Enumerable.Range(0x0E, 10)).Concat([0x7F, 0x9F, 0xAD]).Select(i => (byte)i));

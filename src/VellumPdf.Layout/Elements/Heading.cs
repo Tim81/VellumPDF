@@ -32,6 +32,11 @@ public sealed class Heading
     /// as stored, as <see cref="Paragraph.Text"/> is. The bookmark title is that string, so the
     /// runs <c>De </c>, <c>Save</c> and <c>-methode</c> give <c>De Save-methode</c>. Nothing is
     /// added at a run boundary and nothing is collapsed, whatever is drawn there.</para>
+    /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
+    /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
+    /// be part of, and the save succeeds, unless a running band prints the title in an embedded
+    /// font, as below. In an embedded font the save throws, as below. <b>Do not pass</b> one:
+    /// version 3.0 will refuse it in both.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -118,6 +123,13 @@ public sealed class Heading
     /// </summary>
     /// <remarks>
     /// Null means use <see cref="Text"/>. Empty is an empty bookmark title.
+    /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
+    /// UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
+    /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading
+    /// whose <see cref="Text"/> holds one is a different case, which <see cref="Text"/> describes: in
+    /// an embedded font the save throws, and in a Standard 14 font it succeeds and, when this
+    /// property is null, the outline title taken from <see cref="Text"/> gets U+FFFD, apart from the
+    /// band case <see cref="Text"/> names.</para>
     /// <para><b>An unpaired surrogate is refused where a band prints the title.</b> When
     /// the heading is level 0 and a band sets <see cref="RunningBand.ChapterToken"/> and holds
     /// <c>{chapter}</c> in an embedded font, the save throws <see cref="ArgumentException"/>,
@@ -295,8 +307,11 @@ public sealed class Heading
     /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
     /// file. An empty or whitespace-only string is not written, and nothing is written when the
     /// document is not tagged.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// writes U+FFFD in its place.</para>
+    /// <para>Do not pass a tag that is not well-formed BCP 47, or a lone surrogate. A later major
+    /// version will refuse them.</para>
     /// </remarks>
     public string? Language { get; init; }
 

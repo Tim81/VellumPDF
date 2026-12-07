@@ -1277,7 +1277,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Equal("a&b<c>\"d'ef\tg\U0001F600h", title);
     }
 
-    [Fact(Skip = "Gap #741: U+FFFE and U+FFFF in an Info or Language string reach the XMP packet, which is then not well-formed XML 1.0 (veraPDF 6.6.2.1-4, -5 and 6.6.4-1).")]
+    [Fact]
     public void Iso19005_2_6_6_2_1_XmpStaysWellFormedForEveryStringTheWriterAccepts()
     {
         foreach (var title in new[] { "a\uFFFEb", "a\uFFFFb" })
@@ -1692,7 +1692,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Equal("A\uFFFDB", Decode((Scan.PStr)sig["Name"]!));
     }
 
-    [Fact(Skip = "Gap #670: PdfLiteralString.FromUnicode copies a lone surrogate as it stands, so an Info, Lang, outline or page-label string with one is ill-formed UTF-16BE (ISO 32000-1, 7.9.2.2).")]
+    [Fact]
     public void Iso32000_1_7_9_2_2_InfoStringsWithALoneSurrogateAreWellFormedUtf16()
     {
         using var doc = new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId };
@@ -1700,7 +1700,7 @@ public sealed class ConformanceAuditG5Tests
         doc.AddPage();
         var p = Scan.Parse(Save(doc));
         var title = (Scan.PStr)p.Info!["Title"]!;
-        _ = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true).GetString(title.Bytes, 2, title.Bytes.Length - 2);
+        Assert.Equal("a\uFFFDb", new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true).GetString(title.Bytes, 2, title.Bytes.Length - 2));
     }
 
     [Fact]

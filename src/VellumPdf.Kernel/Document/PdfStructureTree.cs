@@ -27,6 +27,13 @@ public sealed class PdfStructElem
     /// Optional alternate text. Written as the <c>/Alt</c> entry on the struct elem dict
     /// when non-null. Used primarily for <c>Figure</c> elements (PDF/UA and PDF/A-2a).
     /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The value is a text string written as UTF-16BE
+    /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so <c>Save</c>
+    /// writes U+FFFD in its place. A well-formed value keeps its bytes.
+    /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
+    /// refuse it.</para>
+    /// </remarks>
     public string? AltText { get; set; }
 
     /// <summary>
@@ -34,6 +41,13 @@ public sealed class PdfStructElem
     /// Written as the <c>/Lang</c> entry on this struct element dict when non-null.
     /// Overrides the document-level <c>/Lang</c> for this element and its children.
     /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a text string written as
+    /// UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
+    /// <c>Save</c> writes U+FFFD in its place.
+    /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
+    /// refuse it.</para>
+    /// </remarks>
     public string? Language { get; set; }
 
     /// <summary>
