@@ -271,6 +271,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. When the document lays it out as its
     /// twin it reports no skipped clamp or move either, see
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>.
+    /// <para><b>The list's caption is drawn only by a renderer that starts at the first entry.</b>
+    /// With a later start it is not drawn, and under <see cref="Document.CaptionNumbering"/> that
+    /// placement takes no number and advances no count. Two renderers of one list that both draw its
+    /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para>Do not pass a start outside the list's entries, which count each child after its
     /// parent. 3.0 will throw from this constructor.</para>
     /// </remarks>
@@ -346,6 +350,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     }
 
     internal ListElement Element => _list;
+
+    /// <summary>
+    /// Whether a renderer made with this start item draws the list's caption: only the one that
+    /// starts at the first item does. Read by the caption numbering before any layout, so it
+    /// states what <see cref="Layout"/> does with the caption and must change with it.
+    /// </summary>
+    internal bool DrawsCaptionAtStart => _startItem == 0 && _partialContentOverrideAtStart is null;
 
     private ListRenderer(ListElement list, int startItem, ParagraphRenderer? partialContentOverride)
     {

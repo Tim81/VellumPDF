@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A document can number the captions of its images, tables and lists (#301).**
+  `Document.CaptionNumbering` takes a `CaptionNumbering` whose `Figures`, `Tables` and `Lists` each
+  hold a `CaptionCounter`, or `null` to number none of that kind. A counter sets `Label`,
+  `LabelSeparator`, `Format` (a `NumberingFormat`), `Start`, `Suffix` and `TextSeparator`, so
+  `Label = "Figuur"` and `Suffix = ":"` draw `Figuur 3: text`. The number is the first run of the
+  caption's own paragraph, so a tagged document still has one `Caption` holding one `P`, and
+  `Caption.Text` stays the caller's text. `Caption.Numbered` set to false leaves one caption out.
+  A placement is counted when its element has a caption, the caption is `Numbered`, the counter
+  of its kind is set, the placement draws its caption, and it is not an image in an `IsArtifact`
+  block. Counts run in the order the elements were added. A table that a `TableRenderer` starts after
+  its first row, with the caption before it, and a list that a `ListRenderer` starts after its
+  first item, draw no caption and take no number.
+  - **Refused before any layout** (`InvalidOperationException`, so the document can be saved
+    again): one counted `Caption` held by two elements or drawn by two placements, a Roman count
+    above 3999, and a counted caption whose first run has no style or a style the number cannot
+    be drawn in. A string in a counter that is null or holds an unpaired surrogate or a control
+    character, a `Format` `NumberingFormat` does not name and a `Start` below 1 are refused where
+    they are set.
+  - A document that does not set `CaptionNumbering` saves the bytes it saved before; a test pins
+    that for a population of captioned documents, and for a document that sets it with no counted
+    placement.
 - **A running band reports a brace token it does not replace (#598).** A band's text holds
   `{total}`, `{Page}` or `{ page }`, and it is drawn as written. A save now lists each such token
   once per band, kind and token in `Document.Diagnostics` as `LayoutDiagnosticCode.UnknownBandToken`,

@@ -93,6 +93,12 @@ internal sealed class ListLayoutRun
     internal NavigationPlan? Navigation { get; set; }
 
     /// <summary>
+    /// The caption numbers of this save, or null when the document numbers no captions. Read by
+    /// <see cref="CaptionBlock.Measure"/>, which lays a counted caption out with its number.
+    /// </summary>
+    internal CaptionNumberTable? CaptionNumbers { get; set; }
+
+    /// <summary>
     /// The page references of the layout and the label each holds, or null while none was found or
     /// read. Created on the first read of a reference the walk did not find, so a renderer of the
     /// caller's that holds one is seen.

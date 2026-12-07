@@ -298,6 +298,12 @@ public sealed class LayoutImage
     /// caption.</para>
     /// <para><see cref="Anchor"/> still names the top of the image; a caption below it does not
     /// move it.</para>
+    /// <para><b>A caption that <see cref="Document.CaptionNumbering"/> counts is not given to a
+    /// second element.</b> The save throws <see cref="InvalidOperationException"/> before any
+    /// layout, naming two sites, for one counted <see cref="Elements.Caption"/> that two elements
+    /// hold or that two placements both draw, because it would carry one number in two places. Give
+    /// each element its own caption, or set <see cref="Elements.Caption.Numbered"/> to false.
+    /// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
@@ -307,6 +313,8 @@ public sealed class LayoutImage
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, in the cases the remarks above give. Do not rely on which message a
     /// refusal gives; the remarks of <see cref="Elements.Caption"/> say why.
+    /// With <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption? Caption
     {

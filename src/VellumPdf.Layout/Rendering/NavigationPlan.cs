@@ -46,6 +46,12 @@ internal sealed class NavigationPlan
     /// <summary>The heading numbers of this save, or null when the document numbers nothing.</summary>
     internal HeadingNumberTable? Numbers { get; private set; }
 
+    /// <summary>The caption numbers of this save, or null when the document numbers no captions.</summary>
+    internal CaptionNumberTable? CaptionNumbers { get; private set; }
+
+    // The captioned placements the scan before the walk found, by position, when captions are numbered.
+    private Dictionary<(int Index, int Item), CaptionPlacementSite>? _captionSites;
+
     // True while the walk reads names the library generated, which start with the reserved prefix a
     // caller's own names may not.
     private bool _readingGenerated;
@@ -90,7 +96,7 @@ internal sealed class NavigationPlan
     internal static NavigationPlan Build(
         IReadOnlyList<IRenderer> renderers, PdfConformance conformance, RunningBand? header, RunningBand? footer,
         bool deepDrawn = false, PdfDocument? pdf = null, IReadOnlyList<RangeBandSite>? rangeBands = null,
-        HeadingNumbering? numbering = null)
+        HeadingNumbering? numbering = null, CaptionNumbering? captionNumbering = null)
     {
         var plan = new NavigationPlan
         {
@@ -100,7 +106,9 @@ internal sealed class NavigationPlan
             _pdf = pdf,
             _numbering = numbering,
             Numbers = numbering is null ? null : new HeadingNumberTable(numbering),
+            CaptionNumbers = captionNumbering is null ? null : new CaptionNumberTable(captionNumbering),
         };
+        plan.ScanCaptions(renderers);
         HashSet<ListItem>? deep = null;
         int? trailingBreak = null;
 
@@ -379,18 +387,31 @@ internal sealed class NavigationPlan
                 "of that depth could match, because the structure types stop at H6. Nothing has been laid out, so " +
                 "the document can be saved once the level is between 0 and 5 or Numbered is false.");
 
-        // The number is drawn in the style of the heading's first run, without that run's link,
-        // because the number is not part of a link the first run is. A first run that draws no
-        // text is never read by the layout, yet its style becomes the number's. So the style gets,
-        // here, every check a style gets that a run draws text in, while the document can still
-        // be saved again (#301): the size and colour (ParagraphRenderer.TakeLineHeight, through
-        // LayoutValidation.ValidateStyle), a Standard14 value the enumeration names (the font
-        // name table indexed in PdfFontResource.BaseFontName), a font handle this document can
-        // draw (PdfDocument.CanDrawFont, the test RefuseUndefinedForeignFonts makes at save), and
-        // the fallback chain (NoteChain below).
-        var first = heading.BackingRuns[0].Style;
+        var style = CheckNumberStyle(
+            heading.BackingRuns[0].Style,
+            $"The style the number of the heading {where} is drawn in, that of its first run,");
+
+        var number = Numbers.Assign(heading.Level, where);
+        var prefix = Numbers.PrefixOf(number);
+        var run = new TextRun(prefix, style);
+        renderer.ApplyNumber(run);
+        NoteChain(style, prefix, FallbackTextRule.Paragraph,
+            new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
+        Numbers.Add(new HeadingNumber(renderer, index, number, prefix), heading.Anchor);
+    }
+
+    // The number is drawn in the style of the first run of the heading or caption it is in, without
+    // that run's link, because the number is not part of a link the first run is. A first run that
+    // draws no text is never read by the layout, yet its style becomes the number's. So the style
+    // gets, here, every check a style gets that a run draws text in, while the document can still
+    // be saved again (#301): the size and colour (ParagraphRenderer.TakeLineHeight, through
+    // LayoutValidation.ValidateStyle), a Standard14 value the enumeration names (the font name
+    // table indexed in PdfFontResource.BaseFontName), a font handle this document can draw
+    // (PdfDocument.CanDrawFont, the test RefuseUndefinedForeignFonts makes at save), and the
+    // fallback chain (NoteChain, by the caller). Returns the style the number is drawn in.
+    private TextStyle CheckNumberStyle(TextStyle first, string owner)
+    {
         var style = first.LinkUri is null && first.LinkAnchor is null ? first : first.WithoutLink();
-        var owner = $"The style the number of the heading {where} is drawn in, that of its first run,";
         try
         {
             LayoutValidation.ValidateStyle(style, owner);
@@ -414,13 +435,7 @@ internal sealed class NavigationPlan
                 "Nothing has been laid out, so the document can be saved once the style names a font " +
                 "this document embedded.");
 
-        var number = Numbers.Assign(heading.Level, where);
-        var prefix = Numbers.PrefixOf(number);
-        var run = new TextRun(prefix, style);
-        renderer.ApplyNumber(run);
-        NoteChain(style, prefix, FallbackTextRule.Paragraph,
-            new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
-        Numbers.Add(new HeadingNumber(renderer, index, number, prefix), heading.Anchor);
+        return style;
     }
 
     // The label of each heading reference, now every number is known. A name no element holds is
@@ -463,13 +478,89 @@ internal sealed class NavigationPlan
 
     // The runs of a caption are read as a paragraph's are, in the paragraph the caption's renderer
     // lays out, so a link, an anchor, a page reference or a fallback chain in a caption is refused
-    // or registered here, before any layout, and not at the draw.
+    // or registered here, before any layout, and not at the draw. A counted caption is counted
+    // here, in element order, and its runs are read with the paragraph that holds its number as
+    // their owner, so a message names the run the caller wrote and the registration of an anchor
+    // matches the paragraph the renderer reports it from.
     private void WalkCaption(Caption? caption, LayoutElementKind kind, int index, int item = -1)
     {
         if (caption is null) return;
-        var body = caption.Body;
-        NoteRuns(body.Runs, new ElementSite(kind, index, Item: item, Caption: true), body, FallbackTextRule.Paragraph);
+        var site = new ElementSite(kind, index, Item: item, Caption: true);
+        if (CaptionNumbers is { } numbers && _captionSites is not null
+            && _captionSites.TryGetValue((index, item), out var placement) && numbers.IsCounted(placement))
+        {
+            var numbered = CountCaption(numbers, placement, site);
+            NoteRuns(caption.Runs, site, numbered, FallbackTextRule.Paragraph);
+            return;
+        }
+
+        // A placement of a caption that is counted at another placement of its element reads the
+        // paragraph with the number as the owner of its runs, as the renderer made for it reports.
+        var body = CaptionNumbers?.BodyOf(caption) ?? caption.Body;
+        NoteRuns(body.Runs, site, body, FallbackTextRule.Paragraph);
     }
+
+    // Gives one counted placement its number and returns the paragraph that draws it.
+    private Paragraph CountCaption(CaptionNumberTable numbers, CaptionPlacementSite placement, ElementSite site)
+    {
+        var caption = placement.Caption;
+        TextStyle? first = caption.Runs[0].Style;
+        var where = site.ToString();
+        if (first is null)
+            throw new InvalidOperationException(
+                $"{where} is numbered, but its first run has no style, and the number is drawn in the style of the first " +
+                "run. Nothing has been laid out, so the document can be saved once the run is given a style, " +
+                "Caption.Numbered is false or the counter of its kind is null.");
+
+        var style = CheckNumberStyle(first, $"The style the number of {where} is drawn in, that of its first run,");
+        var count = numbers.Assign(placement.Kind, where);
+        var prefix = numbers.PrefixOf(placement.Kind, count);
+        var body = caption.NumberedBody(new TextRun(prefix, style));
+        NoteChain(style, prefix, FallbackTextRule.Paragraph,
+            new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
+        numbers.Add(new CaptionNumber(placement.Kind, site, count, prefix, caption), body);
+        return body;
+    }
+
+    // Reads, before any layout, the placements of captioned elements when the document numbers
+    // captions, and refuses a caption that would carry one number in two places: a counted caption
+    // that two different elements hold, or that two placements both draw. Placements of one element
+    // that do not all draw the caption (the pieces of a table made by hand) are one placement. Read
+    // before the walk so the refusal does not depend on which placement comes first.
+    private void ScanCaptions(IReadOnlyList<IRenderer> renderers)
+    {
+        if (CaptionNumbers is not { } numbers) return;
+        var groups = new Dictionary<Caption, List<CaptionPlacementSite>>(ReferenceEqualityComparer.Instance);
+        _captionSites = [];
+        for (var i = 0; i < renderers.Count; i++)
+        {
+            foreach (var (item, placement) in CaptionNumberTable.CaptionsOf(renderers[i], i))
+            {
+                _captionSites[(i, item)] = placement;
+                if (!groups.TryGetValue(placement.Caption, out var list)) groups[placement.Caption] = list = [];
+                list.Add(placement);
+            }
+        }
+
+        foreach (var list in groups.Values)
+        {
+            if (list.Count < 2 || !list.Exists(p => numbers.IsCounted(p))) continue;
+            var other = list.FindIndex(p => !ReferenceEquals(p.Element, list[0].Element));
+            if (other < 0)
+            {
+                var drawing = list.FindAll(p => p.Draws);
+                if (drawing.Count < 2) continue;
+                throw SharedCaption(drawing[0].Site, drawing[1].Site);
+            }
+
+            throw SharedCaption(list[0].Site, list[other].Site);
+        }
+    }
+
+    private static InvalidOperationException SharedCaption(ElementSite first, ElementSite second) => new(
+        $"One numbered Caption is reached from {first} and from {second}, so it would carry one number in two places. " +
+        "Nothing has been laid out, so the document can be saved once each element has a Caption of its own, or " +
+        "Caption.Numbered is false.");
 
     // A name the library generates starts with a prefix a caller's own names may not use, so the two
     // never collide. The routes a caller's name takes into the plan call this: an element's anchor,

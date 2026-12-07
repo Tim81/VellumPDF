@@ -201,6 +201,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// each. A start past the last row lays out as <see cref="LayoutResult.Outcome.Nothing"/>, so a
     /// document saving it throws <see cref="InvalidOperationException"/> saying the element is too
     /// tall to fit. A null <paramref name="table"/> is refused here.
+    /// <para><b>A caption placed before the table is drawn only by a renderer that starts at the
+    /// first row.</b> With a later start it is not drawn, and under
+    /// <see cref="Document.CaptionNumbering"/> that placement takes no number and advances no
+    /// count; a caption placed after the rows is drawn by every renderer that saves. Two renderers
+    /// of one table that both draw its caption are refused when it is numbered; see
+    /// <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para>Do not pass a start outside the table's rows. 3.0 will throw from
     /// this call.</para>
     /// </remarks>
@@ -271,6 +277,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     }
 
     internal TableElement Element => _table;
+
+    /// <summary>
+    /// Whether a renderer made with this start row draws the table's caption: one placed after the
+    /// rows is drawn by every piece that saves, one placed before only by the piece that starts at
+    /// the first row. Read by the caption numbering before any layout, so it states what
+    /// <see cref="Layout"/> does with the caption and must change with it.
+    /// </summary>
+    internal bool DrawsCaptionAtStart =>
+        _table.CaptionPlacement == CaptionPlacement.After || (!_continuation && _startRow == 0);
 
     // Explicit, as above. The twin reads every cell unbroken from this renderer's start row, which
     // is what the table did before breaks were honoured. Removed in 3.0 (#688).

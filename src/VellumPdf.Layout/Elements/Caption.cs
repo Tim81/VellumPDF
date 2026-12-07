@@ -74,11 +74,19 @@ public enum CaptionPlacement
 /// on that page. A table that a renderer of yours lays out (forwarding the document's context,
 /// through <c>WithArea</c>, or under <c>new LayoutContext</c>) reads its cells unbroken (#679, see
 /// <see cref="Table.TableElement"/>), and none of this is promised there.</para>
-/// <para><b>The message of a refusal.</b> The save throws <see cref="InvalidOperationException"/>
-/// from the layout, which has started by then, so the document cannot be saved again. Do not rely
+/// <para><b>The message of a fit refusal.</b> For the refusals above, the save throws
+/// <see cref="InvalidOperationException"/> from the layout, which has started by then, so the
+/// document cannot be saved again. Do not rely
 /// on which message a given refusal gives, or whether it names the caption: it depends on the
 /// element, the reason and the context the renderer is laid out in, and a later release may change
 /// it.</para>
+/// <para><b>A caption takes a number</b> when <see cref="Document.CaptionNumbering"/> counts the
+/// placement of its element, and <see cref="Numbered"/> is true. In a tagged document the number
+/// is drawn in front of the caption's own runs, in the same <c>P</c>. <b>A counted caption is not
+/// shared:</b> the save throws <see cref="InvalidOperationException"/> when one counted caption is
+/// held by two elements or drawn by two placements, and when the first run of a counted caption
+/// has no style. These are raised before any layout, so the document can be saved again.
+/// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
 /// </remarks>
 public sealed class Caption
 {
@@ -110,7 +118,9 @@ public sealed class Caption
     /// Raised from the save, not from this constructor, where a paragraph's runs raise it (see
     /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and, in the document's flow, for a caption
     /// whose own lines do not fit the content height of an empty page, as the remarks of this type give. Under a renderer
-    /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome.
+    /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome. With
+    /// <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption(string text, TextStyle? style = null)
     {
@@ -141,7 +151,9 @@ public sealed class Caption
     /// Raised from the save, not from this constructor, where a paragraph's runs raise it (see
     /// <see cref="TextRun"/> and <see cref="TextStyle"/>), and, in the document's flow, for a caption
     /// whose own lines do not fit the content height of an empty page, as the remarks of this type give. Under a renderer
-    /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome.
+    /// of yours, see <see cref="Table.TableElement"/> (#679): do not rely on the outcome. With
+    /// <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption(IEnumerable<TextRun> runs)
     {
@@ -159,6 +171,7 @@ public sealed class Caption
     public IReadOnlyList<TextRun> Runs => _runs;
 
     /// <summary>The text of every run, concatenated in order.</summary>
+    /// <remarks>The number a counted caption draws is not part of it; see <see cref="CaptionNumbering"/>.</remarks>
     public string Text => string.Concat(_runs.Select(r => r.Text));
 
     /// <summary>How the caption's lines are aligned in the width it is given.</summary>
@@ -210,27 +223,31 @@ public sealed class Caption
     }
 
     // The paragraph the renderers lay out. Built once, on first use, because Alignment is an init
-    // property and so is not known while the constructor runs. Every layout of the caption reads
-    // this one object, which is also the owner the navigation walk registers run anchors under.
-    internal Paragraph Body => _body ??= new Paragraph(NumberPrefix is { Count: > 0 } prefix ? [.. prefix, .. _runs] : _runs)
+    // property and so is not known while the constructor runs. A caption whose placement takes a
+    // number is laid out through NumberedBody instead (CaptionNumberTable.BodyOf); this one is
+    // also the owner the navigation walk registers run anchors under for a caption that takes none.
+    internal Paragraph Body => _body ??= new Paragraph(_runs)
     {
         Alignment = _alignment,
     };
 
-    // The hook for numbering a caption: runs drawn before the caption's own, in the same paragraph
-    // and so in the same marked content. Null for every caption today, which leaves the bytes of an
-    // unnumbered caption as they are. Setting it drops the paragraph built so far.
-    internal IReadOnlyList<TextRun>? NumberPrefix
-    {
-        get => _numberPrefix;
-        set
-        {
-            _numberPrefix = value;
-            _body = null;
-        }
-    }
+    // The paragraph of a counted caption: the number's run in front of the caption's own, in one
+    // paragraph and so in one marked-content sequence. The caption's runs are shared, not copied.
+    internal Paragraph NumberedBody(TextRun number) =>
+        new([number, .. _runs]) { Alignment = _alignment };
 
-    private IReadOnlyList<TextRun>? _numberPrefix;
+    /// <summary>
+    /// Whether the caption takes a number when <see cref="Document.CaptionNumbering"/> counts its
+    /// element. The default is true.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused here.</b> False leaves the caption drawn as it is without numbering:
+    /// it takes no number and advances no count.
+    /// With no <see cref="Document.CaptionNumbering"/> the value has no effect. The rules that
+    /// decide whether a placement is counted, and what is refused when it is, are on
+    /// <see cref="CaptionNumbering"/>.
+    /// </remarks>
+    public bool Numbered { get; init; } = true;
 
     // Whether the caption's text is empty or white space by char.IsWhiteSpace, with no page or
     // heading reference, whose label the save fills in. A character that is not white space and

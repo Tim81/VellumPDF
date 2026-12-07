@@ -19,6 +19,25 @@ namespace VellumPdf.Layout.Core;
 internal static class LayoutText
 {
     /// <summary>
+    /// Returns <paramref name="value"/>, or throws <see cref="ArgumentException"/> naming the first
+    /// character for which <see cref="char.IsControl(char)"/> is true. A control character has no
+    /// glyph in the shipped fonts, so drawing it references .notdef, which ISO 14289-1 7.21.8 and
+    /// ISO 19005-2 6.2.11.8 forbid. Null is the caller's to refuse first.
+    /// </summary>
+    internal static string RefuseControlCharacters(string value, string paramName)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsControl(value[i]))
+                throw new ArgumentException(
+                    $"The text holds a control character, U+{(int)value[i]:X4} at index {i}.",
+                    paramName);
+        }
+
+        return value;
+    }
+
+    /// <summary>
     /// True for a white-space character that no font draws a glyph for: every character for which
     /// <see cref="char.IsWhiteSpace(char)"/> is true except the space separators (U+0020, the
     /// no-break spaces and the Unicode space separators).

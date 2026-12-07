@@ -705,6 +705,25 @@ public sealed class Document : IDisposable
     public HeadingNumbering? HeadingNumbering { get; set; }
 
     /// <summary>
+    /// How the document numbers the captions of its images, tables and lists.
+    /// <see langword="null"/>, the default, numbers none, and every document saves as it did
+    /// without the property.
+    /// </summary>
+    /// <remarks>
+    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between two
+    /// saves that could not complete takes effect on the next. Which captions are counted, the
+    /// refusals the save makes and the point of the save that raises each are on
+    /// <see cref="Elements.CaptionNumbering"/>, which holds a table of them. Nothing is stored in an
+    /// element: the numbers are worked out afresh on every save.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>. A caption in a renderer
+    /// of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
+    /// </exception>
+    public CaptionNumbering? CaptionNumbering { get; set; }
+
+    /// <summary>
     /// Optional header band drawn at the top of every page.
     /// Set via <see cref="SetHeader"/> for a fluent API.
     /// Supports {page} and {pages} tokens, {chapter} when
@@ -1555,6 +1574,10 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
+    /// <para>A <see cref="TableRenderer"/>, <see cref="ListRenderer"/> or
+    /// <see cref="LayoutImageRenderer"/> added here is numbered under
+    /// <see cref="CaptionNumbering"/> as its element is. A caption inside a renderer of yours is not
+    /// seen, so the wrapper draws whatever number its element gets elsewhere.</para>
     /// <para><b>A page reference, or a heading reference, that a renderer of yours holds can be
     /// refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
     /// <see cref="TableRenderer"/> or <see cref="ListRenderer"/> added here is read as its element
@@ -1580,7 +1603,9 @@ public sealed class Document : IDisposable
     /// <see cref="ParagraphRenderer"/> built to continue its paragraph from a later line holds an
     /// anchor, because that piece never draws the first line; see <see cref="Paragraph.Anchor"/>.
     /// It can also be raised after the layout for a page reference or heading reference that a
-    /// renderer of yours holds; do not rely on it.
+    /// renderer of yours holds; do not rely on it. With <see cref="CaptionNumbering"/> set, it is
+    /// also raised for a numbered caption that two of the library's renderers added here share;
+    /// see <see cref="Elements.CaptionNumbering"/>.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from the save, not from this call, when <paramref name="renderer"/> returns a null
@@ -1915,6 +1940,7 @@ public sealed class Document : IDisposable
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             HeadingNumbering = HeadingNumbering,
+            CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,
             StopOnUnknownBandToken = StrictDiagnostics,
         };
