@@ -44,7 +44,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </summary>
     internal ListRenderer Unclamped()
     {
-        _twin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true };
+        _twin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true, _resumed = _resumed };
 
         // The entries that fit no page are known once this list has built its entries in this
         // save, which the twin is asked for only after. The entries the clamp would have narrowed
@@ -58,7 +58,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // document never called would have, and so that nothing the document placed reaches it.
     // Removed in 3.0 (#688), with the twin.
     private ListRenderer HeldTwin() =>
-        _heldTwin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true };
+        _heldTwin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true, _resumed = _resumed };
 
     private bool[]? UnplaceableThisSave() =>
         _built is { } built && built.Save == ListLayoutRun.CurrentSave ? built.Unplaceable : null;
@@ -210,6 +210,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // twin.
     private bool _fromFirstEntry;
 
+    // A start past the last entry draws nothing, and a negative one is refused when the list has
+    // entries, so neither names a first drawn entry for the anchor. Start 0 is the list's own top,
+    // which is where an empty list's anchor has always been.
+    private bool DrawsAnEntryOrIsTheStart(Built built) =>
+        _startItem == 0 || (_startItem > 0 && _startItem < built.Items.Count);
+
+    // Set on the overflow a split makes, and carried by what is made from it: a renderer the caller
+    // built, and the split pieces and twins made from it, are not resumed, so they report the
+    // list's anchor at the first entry they draw, which is entry _startItem (#825).
+    private bool _resumed;
+
     // The twin Unclamped hands out, built once so the measuring and the drawing pass place the same
     // object.
     private ListRenderer? _twin;
@@ -275,6 +286,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// With a later start it is not drawn, and under <see cref="Document.CaptionNumbering"/> that
     /// placement takes no number and advances no count. Two renderers of one list that both draw its
     /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
+    /// <para><b>The list's <see cref="ListElement.Anchor"/> names the first entry this renderer
+    /// draws,</b> whatever its start; a start past the last entry draws nothing, so its anchor is
+    /// refused after the layout as never placed.</para>
     /// <para>Do not pass a start outside the list's entries, which count each child after its
     /// parent. 3.0 will throw from this constructor.</para>
     /// </remarks>
@@ -323,7 +337,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         if (_built is not { } built) return;
 
         // The destination is the top of the unit, so a caption placed before the items is in view.
-        if (_startItem == 0 && _partialContentOverrideAtStart is null && _list.Anchor is { } listAnchor)
+        if (!_resumed && DrawsAnEntryOrIsTheStart(built) && _list.Anchor is { } listAnchor)
             sink.ReportAnchor(_list, listAnchor, WithCaption(_occupied));
         _caption?.ReportPlacements(sink);
 
@@ -771,6 +785,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 _runAnchors = runAnchors;
                 var overflow = new ListRenderer(_list, i)
                 {
+                    _resumed = true,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -781,6 +796,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 };
                 var split = new ListRenderer(_list, _startItem, _partialContentOverrideAtStart)
                 {
+                    _resumed = _resumed,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -825,6 +841,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var contentOverflow = (ParagraphRenderer)contentResult.OverflowRenderer!;
                 var overflowList = new ListRenderer(_list, i, contentOverflow)
                 {
+                    _resumed = true,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -836,6 +853,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
                 var split = new ListRenderer(_list, _startItem, _partialContentOverrideAtStart)
                 {
+                    _resumed = _resumed,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,

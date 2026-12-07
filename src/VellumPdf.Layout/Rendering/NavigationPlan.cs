@@ -1020,8 +1020,9 @@ internal sealed class NavigationPlan
                     "The layout has already run, so this document cannot be saved again; create a new Document " +
                     "and anchor a run that is drawn.");
             throw new InvalidOperationException(
-                $"The anchor \"{name}\" on {site} was never placed, because the layout does not draw that element " +
-                "(an item of a list below the second level, for example, is neither laid out nor drawn). " +
+                $"The anchor \"{name}\" on {site} was never placed, because no drawn part of that element holds its destination " +
+                "(an item of a list below the second level is neither laid out nor drawn, and a table or list " +
+                "renderer that starts past its last row or item draws nothing). " +
                 "The layout has already run, so this document cannot be saved again; create a new Document " +
                 "and anchor an element that is drawn.");
         }

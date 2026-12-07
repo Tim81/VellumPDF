@@ -207,6 +207,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// count; a caption placed after the rows is drawn by every renderer that saves. Two renderers
     /// of one table that both draw its caption are refused when it is numbered; see
     /// <see cref="Elements.CaptionNumbering"/>.</para>
+    /// <para><b>The table's <see cref="TableElement.Anchor"/> names the first row this renderer
+    /// draws,</b> whatever its start row, or the header row drawn above it. Two renderers of one
+    /// table that are added both hold the name, so the save refuses it as held by two elements.</para>
     /// <para>Do not pass a start outside the table's rows. 3.0 will throw from
     /// this call.</para>
     /// </remarks>
@@ -234,17 +237,19 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     bool IKeepSource.KeepTogether => _table.KeepTogether;
 
     // Explicit, as above. The anchor lands on the first line the table draws, which is its top
-    // edge, so only the renderer the caller built, or the split piece made from it, reports it.
-    // An overflow renderer never does, and a row cut between its lines resumes in an overflow
-    // renderer whose start row is the cut row, which is row 0 when the first row is the one cut:
-    // a test on the start row alone would report the table again from the next page. When the
+    // edge, so only the renderer the caller built, or the split piece made from it, reports it,
+    // whatever its start row: a caller's renderer that starts at row 2 draws row 2 first, and the
+    // anchor names that (#825). An overflow renderer never does, and a row cut between its lines
+    // resumes in an overflow renderer whose start row is the cut row, which is row 0 when the
+    // first row is the one cut: a test on the start row alone would report the table again from
+    // the next page. When the
     // overflow is laid out at another width the cut row restarts from its first line (see
     // Layout), but the table's top was already drawn by the first piece, so that restart is not
     // the top and reports nothing either.
     void IPlacementSource.ReportPlacements(PlacementSink sink)
     {
         // The destination is the top of the unit, so a caption placed before the rows is in view.
-        if (!_continuation && _startRow == 0 && _table.Anchor is { } anchor)
+        if (!_continuation && _table.Anchor is { } anchor)
             sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied);
         (_laidOutBy ?? this)._caption?.ReportPlacements(sink);
 
