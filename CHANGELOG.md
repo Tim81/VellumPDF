@@ -17,9 +17,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   longer has to build a `PdfImageXObject` to configure an image.
   **Attention, source break:** the new constructors take one `byte[]`, `string` or `Stream`, as the
   `PdfImageXObject` constructor takes one image, so `new LayoutImage(null)`, `new LayoutImage(null!)`,
-  `new LayoutImage(default)` and `new LayoutImage(default!)` no longer compile (CS0121, ambiguous).
-  Each of those calls threw `ArgumentNullException` before; cast the argument, as in
-  `new LayoutImage((PdfImageXObject)null!)`. Callers that are already compiled are unaffected.
+  `new LayoutImage(default)`, `new LayoutImage(default!)` and the target-typed `new(null!)` and
+  `new(default)` no longer compile (CS0121, ambiguous). Each of those calls threw
+  `ArgumentNullException` before; cast the argument, as in `new LayoutImage((PdfImageXObject)null!)`,
+  or name it, as `new LayoutImage(image: null!)` still compiles. A call with a `PdfImageXObject`
+  argument compiles as before, but an argument of a type that converts implicitly to
+  `PdfImageXObject` and to `byte[]`, `string` or `Stream` is ambiguous too. A call bound at run time
+  with a null argument, through `Activator.CreateInstance` or `dynamic`, now throws `AmbiguousMatchException` or
+  `RuntimeBinderException` instead of `ArgumentNullException`, and code that expects `LayoutImage` to
+  have one public constructor finds ten.
 
 - **A document can number the captions of its images, tables and lists (#301).**
   `Document.CaptionNumbering` takes a `CaptionNumbering` whose `Figures`, `Tables` and `Lists` each

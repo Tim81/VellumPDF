@@ -385,13 +385,15 @@ public sealed class LayoutImage
     /// </summary>
     /// <param name="data">The whole file; see <see cref="FromBytes(byte[])"/> for the formats.</param>
     /// <remarks>
-    /// <b>This loads exactly as <see cref="FromBytes(byte[])"/> does</b>, which calls it: the same
-    /// data is refused, with the same exception type and message, and the image is the same. Empty
-    /// data and data with no known signature are refused. For a JPEG the image keeps a reference
-    /// to <paramref name="data"/>, so <b>do not change the array</b> before the document is saved.
-    /// The settings are <c>init</c>-only, so they are set in an object initializer:
-    /// <c>new LayoutImage(bytes) { AltText = "...", FitToPage = true }</c>. The array has no bound
-    /// here; see <see cref="FromBytes(byte[])"/>.
+    /// <b>Empty data, and data that begins with no known signature, is refused</b>:
+    /// <see cref="ArgumentException"/> for an empty array and <see cref="InvalidDataException"/>
+    /// for an unknown signature, because a format that cannot be read from the data cannot be
+    /// loaded. This loads as <see cref="FromBytes(byte[])"/> does, which calls it, so every other
+    /// refusal, with its exception type and message, and the image are that method's. For a JPEG the
+    /// image keeps a reference to <paramref name="data"/>, so <b>do not change the array</b> before
+    /// the document is saved. The array has no bound here; see <see cref="FromBytes(byte[])"/>.
+    /// <para>The settings are <c>init</c>-only, so they are set in an object initializer:
+    /// <c>new LayoutImage(bytes) { AltText = "...", FitToPage = true }</c>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="data"/> is empty.</exception>
@@ -697,14 +699,12 @@ public sealed class LayoutImage
     /// <para>For a JPEG the image keeps a reference to <paramref name="data"/>, not a copy.
     /// <b>Do not change the array</b> before the document is saved; the output holds whatever the
     /// array holds then.</para>
-    /// <para><b>The result takes no object initializer</b>: its settings are <c>init</c>-only, so they
-    /// cannot be set on what a factory returns. To set <see cref="AltText"/>, <see cref="Caption"/>,
-    /// <see cref="Anchor"/>, <see cref="FitToPage"/> or another setting, use the constructor of the
-    /// same arguments, such as <see cref="LayoutImage(byte[])"/>, with an object initializer. The
-    /// <c>FromFile</c> and <c>FromStream</c> factories have the same constructors.</para>
     /// <para>The array itself has no bound here. <see cref="TiffImageLoader"/> can allocate much
     /// more than the file holds before it refuses the file (#534), and this method reaches the
     /// same code.</para>
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(byte[])"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="data"/> is empty.</exception>
@@ -724,7 +724,6 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the loader that reads the data.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(byte[], ImageLoadOptions)"/>.
     /// <b>The options go to the data's loader exactly as an explicit call passes them.</b> What
     /// a loader does with each member, including a member it ignores for some inputs, is that
     /// loader's behaviour and is not repeated here. Issue #732 tracks the loaders that do not
@@ -739,6 +738,9 @@ public sealed class LayoutImage
     /// default, or call <see cref="FromBytes(byte[])"/>. A GIF takes the options of
     /// <see cref="FromBytes(byte[], GifLoadOptions)"/>, not these.</para>
     /// <para>Everything else is as for <see cref="FromBytes(byte[])"/>.</para>
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(byte[], ImageLoadOptions)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="data"/> or <paramref name="options"/> is <see langword="null"/>. A call with
@@ -767,7 +769,6 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the GIF loader when the data is a GIF.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(byte[], GifLoadOptions)"/>.
     /// <b>Options for a format that is not GIF are refused unless they equal
     /// <see cref="GifLoadOptions.Default"/>.</b> Only <see cref="GifImageLoader"/> takes
     /// <see cref="GifLoadOptions"/>, so for any other format the call throws
@@ -775,6 +776,9 @@ public sealed class LayoutImage
     /// go to the loader as given; see <see cref="GifImageLoader.Load(byte[], GifLoadOptions)"/>.
     /// <b>Do not pass</b> options that differ from the default unless the data is a GIF. Everything
     /// else is as for <see cref="FromBytes(byte[])"/>.
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(byte[], GifLoadOptions)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="data"/> or <paramref name="options"/> is <see langword="null"/>. A call with
@@ -795,7 +799,6 @@ public sealed class LayoutImage
     /// <param name="path">The path of an image file.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(string)"/>.
     /// <b>A file of more than 268,435,456 bytes (256 MiB) is refused</b> with
     /// <see cref="InvalidDataException"/>. A file whose reported size is over the bound is refused
     /// before it is read. One that yields more than its size says, such as a device on Linux that
@@ -808,6 +811,9 @@ public sealed class LayoutImage
     /// and the <see cref="IOException"/> that reports it, are those of the platform. The format is
     /// read from the bytes, not from the extension. Everything else is as for
     /// <see cref="FromBytes(byte[])"/>.
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(string)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
@@ -834,12 +840,14 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the loader that reads the file.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(string, ImageLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], ImageLoadOptions)"/>, and the file's are those of
     /// <see cref="FromFile(string)"/>. The file is read before the options are checked against its
     /// format. A call with a null <paramref name="path"/> and null <paramref name="options"/>
     /// reports the path.
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(string, ImageLoadOptions)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="path"/> or <paramref name="options"/> is <see langword="null"/>.
@@ -872,10 +880,12 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the GIF loader when the file is a GIF.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(string, GifLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], GifLoadOptions)"/>, and the file's are those of
     /// <see cref="FromFile(string)"/>.
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(string, GifLoadOptions)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="path"/> or <paramref name="options"/> is <see langword="null"/>.
@@ -902,7 +912,6 @@ public sealed class LayoutImage
     /// <param name="stream">A readable stream positioned at the first byte of the image file.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(Stream)"/>.
     /// <b>A stream with more than 268,435,456 bytes (256 MiB) left is refused</b> with
     /// <see cref="InvalidDataException"/>. A seekable stream whose <c>Length</c> says so is refused
     /// before a byte is read. Every stream is also read in chunks and refused once one byte past
@@ -923,6 +932,9 @@ public sealed class LayoutImage
     /// <para><b>The stream is not disposed or closed.</b> It belongs to the caller before and after
     /// the call, and the image holds no reference to it. Everything else is as for
     /// <see cref="FromBytes(byte[])"/>.</para>
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(Stream)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
@@ -952,11 +964,13 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the loader that reads the stream.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(Stream, ImageLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], ImageLoadOptions)"/>, and the stream's are those of
     /// <see cref="FromStream(Stream)"/>. The stream is read in full before the options are checked
     /// against its format, so it is consumed even when the options are refused.
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(Stream, ImageLoadOptions)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="stream"/> or <paramref name="options"/> is <see langword="null"/>.
@@ -986,11 +1000,13 @@ public sealed class LayoutImage
     /// <param name="options">The options passed to the GIF loader when the stream holds a GIF.</param>
     /// <returns>An element with the default size, margins and alignment.</returns>
     /// <remarks>
-    /// <b>The result takes no object initializer</b>, because its settings are <c>init</c>-only; to set them, use the constructor <see cref="LayoutImage(Stream, GifLoadOptions)"/>.
     /// The refusals for <paramref name="options"/> are those of
     /// <see cref="FromBytes(byte[], GifLoadOptions)"/>, and the stream's are those of
     /// <see cref="FromStream(Stream)"/>. The stream is read in full before the options are checked
     /// against its format.
+    /// <para><b>The result takes no object initializer</b>, because its settings are
+    /// <c>init</c>-only. To set them, use the matching constructor
+    /// <see cref="LayoutImage(Stream, GifLoadOptions)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="stream"/> or <paramref name="options"/> is <see langword="null"/>.

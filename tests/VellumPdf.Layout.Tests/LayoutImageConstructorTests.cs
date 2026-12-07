@@ -50,30 +50,35 @@ public sealed class LayoutImageConstructorTests : IDisposable
     // constructors are held to.
     public static TheoryData<string> CaseNames() => LayoutImageFactoryTests.CaseNames();
 
-    private static byte[] DataOf(string name) =>
-        LayoutImageFactoryTests.Cases().Single(c => c.Name == name).Data;
+    private static LayoutImageFactoryTests.Case CaseOf(string name) =>
+        LayoutImageFactoryTests.Cases().Single(c => c.Name == name);
 
+    // The expected bytes come from the loader a caller would have called by hand and the
+    // PdfImageXObject constructor, not from a factory: a factory is `new(...)` on the constructor
+    // under test, so comparing with it would compare a constructor with itself.
     [Theory]
     [MemberData(nameof(CaseNames))]
-    public void EveryConstructor_SavesTheBytesItsFactorySaves(string name)
+    public void EveryConstructor_SavesTheBytesTheExplicitLoaderGives(string name)
     {
-        var data = DataOf(name);
+        var c = CaseOf(name);
+        var data = c.Data;
+        var expected = Save(new LayoutImage(c.Explicit(data)));
         var path = Write(data);
         var image = ImageLoadOptions.Default;
         var gif = GifLoadOptions.Default;
 
-        Assert.Equal(Save(LayoutImage.FromBytes(data)), Save(new LayoutImage(data)));
-        Assert.Equal(Save(LayoutImage.FromBytes(data, image)), Save(new LayoutImage(data, image)));
-        Assert.Equal(Save(LayoutImage.FromBytes(data, gif)), Save(new LayoutImage(data, gif)));
-        Assert.Equal(Save(LayoutImage.FromFile(path)), Save(new LayoutImage(path)));
-        Assert.Equal(Save(LayoutImage.FromFile(path, image)), Save(new LayoutImage(path, image)));
-        Assert.Equal(Save(LayoutImage.FromFile(path, gif)), Save(new LayoutImage(path, gif)));
-        using (MemoryStream a = new(data), b = new(data))
-            Assert.Equal(Save(LayoutImage.FromStream(a)), Save(new LayoutImage(b)));
-        using (MemoryStream a = new(data), b = new(data))
-            Assert.Equal(Save(LayoutImage.FromStream(a, image)), Save(new LayoutImage(b, image)));
-        using (MemoryStream a = new(data), b = new(data))
-            Assert.Equal(Save(LayoutImage.FromStream(a, gif)), Save(new LayoutImage(b, gif)));
+        Assert.Equal(expected, Save(new LayoutImage(data)));
+        Assert.Equal(expected, Save(new LayoutImage(data, image)));
+        Assert.Equal(expected, Save(new LayoutImage(data, gif)));
+        Assert.Equal(expected, Save(new LayoutImage(path)));
+        Assert.Equal(expected, Save(new LayoutImage(path, image)));
+        Assert.Equal(expected, Save(new LayoutImage(path, gif)));
+        using (MemoryStream s = new(data))
+            Assert.Equal(expected, Save(new LayoutImage(s)));
+        using (MemoryStream s = new(data))
+            Assert.Equal(expected, Save(new LayoutImage(s, image)));
+        using (MemoryStream s = new(data))
+            Assert.Equal(expected, Save(new LayoutImage(s, gif)));
     }
 
     [Fact]
@@ -84,10 +89,44 @@ public sealed class LayoutImageConstructorTests : IDisposable
 
         Assert.Equal(Save(new LayoutImage(PngImageLoader.Load(png, reduce))), Save(new LayoutImage(png, reduce)));
         Assert.NotEqual(Save(new LayoutImage(PngImageLoader.Load(png))), Save(new LayoutImage(png, reduce)));
+        Assert.Equal(Save(new LayoutImage(PngImageLoader.Load(png, reduce))),
+            Save(new LayoutImage(Write(png), reduce)));
+        using var s = new MemoryStream(png);
+        Assert.Equal(Save(new LayoutImage(PngImageLoader.Load(png, reduce))), Save(new LayoutImage(s, reduce)));
+    }
 
-        var gif = ImageFixtures.Gif();
+    // A 3 x 3 logical screen with the frame at (1, 1): PlaceOnLogicalScreen makes a 3 x 3 image,
+    // and without it the image is the 1 x 1 frame, so a dropped option changes the saved bytes.
+    [Fact]
+    public void GifOptions_ReachTheLoaderThroughEveryConstructor()
+    {
+        var gif = ImageFixtures.Gif(screen: 3, left: 1, top: 1);
         var place = new GifLoadOptions { PlaceOnLogicalScreen = true };
-        Assert.Equal(Save(new LayoutImage(GifImageLoader.Load(gif, place))), Save(new LayoutImage(gif, place)));
+        var expected = Save(new LayoutImage(GifImageLoader.Load(gif, place)));
+        var plain = Save(new LayoutImage(GifImageLoader.Load(gif)));
+        Assert.NotEqual(plain, expected);
+
+        Assert.Equal(expected, Save(new LayoutImage(gif, place)));
+        Assert.Equal(expected, Save(new LayoutImage(Write(gif), place)));
+        using var s = new MemoryStream(gif);
+        Assert.Equal(expected, Save(new LayoutImage(s, place)));
+    }
+
+    // The source is checked before the options, as the factories always did, so a call with both
+    // null reports the source.
+    [Fact]
+    public void ANullSourceIsReportedBeforeANullOptionsObject_ForEverySource()
+    {
+        Assert.Equal("data", Assert.Throws<ArgumentNullException>(
+            () => new LayoutImage((byte[])null!, (GifLoadOptions)null!)).ParamName);
+        Assert.Equal("path", Assert.Throws<ArgumentNullException>(
+            () => new LayoutImage((string)null!, (ImageLoadOptions)null!)).ParamName);
+        Assert.Equal("path", Assert.Throws<ArgumentNullException>(
+            () => new LayoutImage((string)null!, (GifLoadOptions)null!)).ParamName);
+        Assert.Equal("stream", Assert.Throws<ArgumentNullException>(
+            () => new LayoutImage((Stream)null!, (ImageLoadOptions)null!)).ParamName);
+        Assert.Equal("stream", Assert.Throws<ArgumentNullException>(
+            () => new LayoutImage((Stream)null!, (GifLoadOptions)null!)).ParamName);
     }
 
     [Fact]
@@ -202,7 +241,12 @@ public sealed class LayoutImageConstructorTests : IDisposable
     [Fact]
     public void ALayoutOnlyProgram_SetsAltTextCaptionAnchorAndFitToPage_OnALoadedImage()
     {
-        var pdf = LayoutOnlyProgram.Build(ImageFixtures.Png(), "A red square", "Figure 1. A square", "fig-square");
+        // 1 x 4 pixels at the content width is taller than the page: without FitToPage the save
+        // refuses it, so a document that saves shows the setting reached the element.
+        var tall = ImageFitToPageTests.Bmp(1, 4);
+        Assert.Throws<InvalidOperationException>(() => Save(new LayoutImage(tall)));
+
+        var pdf = LayoutOnlyProgram.Build(tall, "A red square", "Figure 1. A square", "fig-square");
         var text = Encoding.Latin1.GetString(pdf);
 
         // The text string is written as UTF-16BE behind the byte order mark FE FF (ISO 32000-2,
