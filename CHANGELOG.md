@@ -8,6 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
+  `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
+  init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine
+  constructors match the nine factory overloads (bytes, path or stream, with no options,
+  `ImageLoadOptions` or `GifLoadOptions`). The factories now call them, so a constructor and its
+  factory give the same image, the same saved bytes and the same refusals. A Layout-only program no
+  longer has to build a `PdfImageXObject` to configure an image.
+  **Attention, source break:** the new constructors take one `byte[]`, `string` or `Stream`, as the
+  `PdfImageXObject` constructor takes one image, so `new LayoutImage(null)`, `new LayoutImage(null!)`,
+  `new LayoutImage(default)`, `new LayoutImage(default!)` and the target-typed `new(null!)` and
+  `new(default)` no longer compile (CS0121, ambiguous). Each of those calls threw
+  `ArgumentNullException` before; cast the argument, as in `new LayoutImage((PdfImageXObject)null!)`,
+  or name it, as `new LayoutImage(image: null!)` still compiles. A call with a `PdfImageXObject`
+  argument compiles as before, but an argument of a type that converts implicitly to
+  `PdfImageXObject` and to `byte[]`, `string` or `Stream` is ambiguous too. A call bound at run time
+  with a null argument, through `Activator.CreateInstance` or `dynamic`, now throws `AmbiguousMatchException` or
+  `RuntimeBinderException` instead of `ArgumentNullException`, and code that expects `LayoutImage` to
+  have one public constructor finds ten.
+
 - **A document can number the captions of its images, tables and lists (#301).**
   `Document.CaptionNumbering` takes a `CaptionNumbering` whose `Figures`, `Tables` and `Lists` each
   hold a `CaptionCounter`, or `null` to number none of that kind. A counter sets `Label`,
