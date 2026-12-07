@@ -1166,6 +1166,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
+  ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
+  signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the
+  default size, and so did the B-LTA document timestamp, so a file that claimed 2a, 2b or 2u failed
+  its own claim. Under a PDF/A-2 `Conformance` both reserves are now 32767. An explicit
+  `EstimatedSignatureSizeBytes` above 32767 is refused with `ArgumentOutOfRangeException`
+  (`ParamName` `options`) from `Sign` and `SignAsync`, before anything is written, and a signature
+  that overflows a 32767-byte reserve says the reserve cannot be raised further. Without a PDF/A-2 claim the
+  output is unchanged: B-B, B-T, B-LT and B-LTA over a fixed certificate and test TSA were
+  byte-identical to the previous commit. `NumericLimitsRule` no longer exempts a signature
+  `/Contents`, so `PdfPreflight` reports a 32768-byte one and passes a 32767-byte one.
+
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
   information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate

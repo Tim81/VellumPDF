@@ -31,15 +31,27 @@ internal static class PdfCmsSigner
     private const int TimestampedDefaultReserve = 32768;
 
     /// <summary>
+    /// The timestamped default under a PDF/A-2 claim: ISO 19005-2, 6.1.13 allows no string over
+    /// 32767 bytes and exempts no signature /Contents, so the reserve is one byte shorter.
+    /// </summary>
+    private const int PdfA2TimestampedDefaultReserve = PdfSignatureHelper.MaxPdfA2ContentsBytes;
+
+    /// <summary>Whether <paramref name="conformance"/> is one of the PDF/A-2 claims (2a, 2b, 2u).</summary>
+    internal static bool IsPdfA2Claim(PdfConformance conformance)
+        => conformance is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+
+    /// <summary>
     /// Returns the effective /Contents reserve to use for <paramref name="settings"/>.
     /// When a timestamp client is configured and the caller left
     /// <see cref="PdfSignatureSettings.EstimatedSignatureSizeBytes"/> at its public default
     /// (8192), a larger value is returned so the common timestamped path does not trip the
-    /// size guard.  An explicitly chosen value is always honoured.
+    /// size guard: 32768, or 32767 when <paramref name="pdfA2Claim"/> is set. An explicitly chosen
+    /// value is always returned as it is; a PDF/A-2 document refuses one above 32767 later, in
+    /// <c>PdfDocument.PrepareForSigning</c>.
     /// </summary>
-    internal static int EffectiveReserve(PdfSignatureSettings settings)
+    internal static int EffectiveReserve(PdfSignatureSettings settings, bool pdfA2Claim = false)
         => (settings.TimestampClient is not null && settings.EstimatedSignatureSizeBytes == 8192)
-            ? TimestampedDefaultReserve
+            ? (pdfA2Claim ? PdfA2TimestampedDefaultReserve : TimestampedDefaultReserve)
             : settings.EstimatedSignatureSizeBytes;
 
     /// <summary>
@@ -49,9 +61,10 @@ internal static class PdfCmsSigner
     internal static void Sign(
         byte[] unsignedBytes,
         PdfSignatureSettings settings,
-        Stream output)
+        Stream output,
+        bool pdfA2Claim = false)
     {
-        var effectiveReserve = EffectiveReserve(settings);
+        var effectiveReserve = EffectiveReserve(settings, pdfA2Claim);
 
         // ── Step 1: locate the /Contents placeholder ──────────────────────────
         // Anchor on the /ByteRange placeholder (unique, and overwritten in-place so it
@@ -71,7 +84,7 @@ internal static class PdfCmsSigner
         var sig = ComputeCmsSignature(signedContent, settings);
 
         // ── Step 6: validate size and hex-encode into the /Contents placeholder ─
-        SignaturePlaceholderPatcher.PatchContents(unsignedBytes, posLt, hexLen, sig, "CMS signature");
+        SignaturePlaceholderPatcher.PatchContents(unsignedBytes, posLt, hexLen, sig, "CMS signature", pdfA2Claim);
 
         // ── Step 7: write to output ────────────────────────────────────────────
         output.Write(unsignedBytes, 0, unsignedBytes.Length);
@@ -85,9 +98,10 @@ internal static class PdfCmsSigner
         byte[] unsignedBytes,
         PdfSignatureSettings settings,
         Stream output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool pdfA2Claim = false)
     {
-        var effectiveReserve = EffectiveReserve(settings);
+        var effectiveReserve = EffectiveReserve(settings, pdfA2Claim);
 
         var posLt = SignaturePlaceholderPatcher.LocateContentsToken(unsignedBytes, effectiveReserve, out var hexLen);
         var (br0, br1, br2, br3) = SignaturePlaceholderPatcher.ComputeAndPatchByteRange(unsignedBytes, posLt, hexLen);
@@ -95,7 +109,7 @@ internal static class PdfCmsSigner
 
         var sig = await ComputeCmsSignatureAsync(signedContent, settings, cancellationToken).ConfigureAwait(false);
 
-        SignaturePlaceholderPatcher.PatchContents(unsignedBytes, posLt, hexLen, sig, "CMS signature");
+        SignaturePlaceholderPatcher.PatchContents(unsignedBytes, posLt, hexLen, sig, "CMS signature", pdfA2Claim);
 
         await output.WriteAsync(unsignedBytes, cancellationToken).ConfigureAwait(false);
     }
