@@ -96,15 +96,15 @@ public sealed class CaptionTests
         Assert.Equal(1, PageTexts(pdf).SelectMany(p => p).Count(t => t == "List 1"));
     }
 
-    /// <summary>The caption of an image follows the Figure as its sibling, and the Alt text is the
-    /// image's own.</summary>
+    /// <summary>An image with a caption is a Div that holds the Figure and then the Caption, and
+    /// the Alt text is the Figure's own.</summary>
     [Fact]
-    public void AnImageCaptionIsTheSiblingThatFollowsTheFigure()
+    public void AnImageWithACaptionIsADivOfTheFigureAndTheCaption()
     {
         using var doc = Doc();
         doc.Add(Image(10, 10, Cap("Figure 1. A square"), width: 60));
         var pdf = Save(doc);
-        Assert.Equal("Document(Figure,Caption(P))", Tree(pdf));
+        Assert.Equal("Document(Div(Figure,Caption(P)))", Tree(pdf));
         Assert.Contains("/Alt ", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 

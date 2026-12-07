@@ -284,10 +284,14 @@ public sealed class LayoutImage
     /// scaled so that it and the caption share the room it is fitted to; <see cref="FitToPage"/>
     /// gives that height. The size the caption takes is measured at the content width of the area
     /// the image is offered, so it does not depend on the fitted width.</para>
-    /// <para>In a tagged document the <c>Figure</c> element is followed by a sibling
-    /// <c>Caption</c> element that holds a <c>P</c>, in the same parent, because ISO 32000-1 gives a
-    /// figure no containment rule for a caption. Inside an artifact block the image and its caption
-    /// are untagged. <see cref="AltText"/> is not changed by the caption.</para>
+    /// <para>In a tagged document, for an image the document draws in the flow or in a block, the
+    /// image and its caption are written in a <c>Div</c> whose children are the <c>Figure</c> and
+    /// then a <c>Caption</c> that holds a <c>P</c> (ISO 32000-2, Table 372 makes a Caption the first or
+    /// last child of its parent; ISO/TS 32005, Table 5 lists both as children of Div). The
+    /// <c>Div</c> has no <c>Alt</c>, <c>BBox</c> or <c>Lang</c> entry. <see cref="AltText"/> stays
+    /// on the <c>Figure</c>, because the alternate description replaces its whole element
+    /// (ISO 32000-2, 14.9.3), and the caption does not change it. Inside an artifact block the
+    /// image and its caption are untagged.</para>
     /// <para><b>In the document's flow, the save refuses an image that the caption leaves an empty page no room for.</b>
     /// It throws <see cref="InvalidOperationException"/> as the remarks of
     /// <see cref="Elements.Caption"/> give. A fitted extent that <see cref="FitToPage"/> refuses is refused as it is without a
@@ -318,8 +322,8 @@ public sealed class LayoutImage
     /// <b>The placement Before is refused.</b> This <c>init</c> accessor throws
     /// <see cref="ArgumentException"/>, <c>ParamName</c> <c>CaptionPlacement</c>, and so does a
     /// value the enumeration does not name (as <see cref="ArgumentOutOfRangeException"/>). The
-    /// caption is written as the sibling that follows the figure, and this version writes no
-    /// sibling that precedes it. The default is After.
+    /// caption is written as the last child of a <c>Div</c> that holds the <c>Figure</c> first,
+    /// and this version writes no <c>Div</c> with the caption first. The default is After.
     /// <para><b>Do not</b> rely on the refusal being permanent: a later major version can accept
     /// Before.</para>
     /// </remarks>
@@ -332,7 +336,7 @@ public sealed class LayoutImage
         get => _captionPlacement;
         init => _captionPlacement = Elements.Caption.ValidatePlacement(
             value, CaptionPlacement.Before, true, nameof(CaptionPlacement),
-            "An image takes its caption after the image only, as the sibling that follows the Figure.");
+            "An image takes its caption after the image only, as the last child of the Div that holds the Figure.");
     }
 
     private CaptionPlacement _captionPlacement = CaptionPlacement.After;

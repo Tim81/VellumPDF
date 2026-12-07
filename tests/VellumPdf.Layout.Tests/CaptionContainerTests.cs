@@ -12,8 +12,8 @@ namespace VellumPdf.Layout.Tests;
 
 /// <summary>
 /// Where a caption sits in the structure tree of every container that can hold a captioned element
-/// (#295): the Caption element is the next sibling of its Figure, Table or L inside the same
-/// parent. The containers are the document's flow and an <see cref="AnchoredBlock"/>, which holds
+/// (#295): a Table or L holds its Caption as a child, and an image is a Div that holds its Figure and
+/// then its Caption. The containers are the document's flow and an <see cref="AnchoredBlock"/>, which holds
 /// an image; a table cell and a list item hold text only. An artifact block is drawn untagged, so
 /// its caption is not in the tree.
 /// </summary>
@@ -35,15 +35,15 @@ public sealed class CaptionContainerTests
     }
 
     [Fact]
-    public void ACaptionInAPlainBlockWithOneElementFollowsItsFigureAtTheTopLevel() =>
-        Assert.Equal("Document(Figure,Caption(P),P)", Tree(false, false, false));
+    public void ACaptionedImageInAPlainBlockWithOneElementIsADivAtTheTopLevel() =>
+        Assert.Equal("Document(Div(Figure,Caption(P)),P)", Tree(false, false, false));
 
     [Fact]
     public void ACaptionInAPlainBlockWithTwoElementsFollowsItsFigureInsideTheDiv()
     {
-        Assert.Equal("Document(Div(P,Figure,Caption(P)),P)", Tree(false, true, false));
-        Assert.Equal("Document(Div(Figure,Caption(P),P),P)", Tree(false, false, true));
-        Assert.Equal("Document(Div(P,Figure,Caption(P),P),P)", Tree(false, true, true));
+        Assert.Equal("Document(Div(P,Div(Figure,Caption(P))),P)", Tree(false, true, false));
+        Assert.Equal("Document(Div(Div(Figure,Caption(P)),P),P)", Tree(false, false, true));
+        Assert.Equal("Document(Div(P,Div(Figure,Caption(P)),P),P)", Tree(false, true, true));
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class CaptionContainerTests
     {
         using var image = Doc();
         image.Add(Picture());
-        Assert.Equal("Document(Figure,Caption(P))", CaptionSupport.Tree(Save(image)));
+        Assert.Equal("Document(Div(Figure,Caption(P)))", CaptionSupport.Tree(Save(image)));
         using var before = Doc();
         before.Add(Table(1, Cap("CAPT")));
         Assert.Equal("Document(Table(Caption(P),TR(TD(P))))", CaptionSupport.Tree(Save(before)));

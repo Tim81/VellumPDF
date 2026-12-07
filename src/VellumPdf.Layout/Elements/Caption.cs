@@ -31,10 +31,11 @@ public enum CaptionPlacement
 /// text is empty or white space only, and a placement it does not support, from the
 /// <c>init</c> accessor that receives it, with <see cref="ArgumentException"/>.
 /// <para>In a tagged document a table holds the caption as its first or last structure child
-/// (ISO 32000-1, Table 337), a list as its first (Table 336), and an image's caption follows
-/// the image as its next sibling in the same parent, because 32000-1 gives a figure no containment
-/// rule. The parent is the document, or the <c>Div</c> of an anchored block that holds more than
-/// one element. An artifact block and its caption are drawn untagged. The
+/// (ISO 32000-1, Table 337), a list as its first (Table 336), and an image the document
+/// draws in the flow or in a block is written as a <c>Div</c> holding the <c>Figure</c> and then the
+/// caption; a band logo ignores its caption (ISO 32000-2, Table 372; ISO/TS 32005, Table 5).
+/// That <c>Div</c> is a child of the document, or of the <c>Div</c> of an anchored block that holds
+/// more than one element. An artifact block and its caption are drawn untagged. The
 /// caption's text is in a <c>P</c> inside a <c>Caption</c> element. An untagged document draws the
 /// same text and writes no structure.</para>
 /// <para><b>A caption is kept with what it describes.</b> It never stands alone on a page, and

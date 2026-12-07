@@ -82,7 +82,7 @@ public sealed class CaptionOracleTests : IDisposable
         Assert.Contains("Table(Caption(P),TR(", tree, StringComparison.Ordinal);
         Assert.Contains("Caption(P))", tree, StringComparison.Ordinal);
         Assert.Contains("L(Caption(P),LI(", tree, StringComparison.Ordinal);
-        Assert.Contains("Figure,Caption(P)", tree, StringComparison.Ordinal);
+        Assert.Contains("Div(Figure,Caption(P))", tree, StringComparison.Ordinal);
     }
 
     private string Write(Document doc, string name)
