@@ -387,10 +387,12 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Theory]
-    [InlineData("lone \uD800 end")]
-    [InlineData("lone \uDC00 end")]
-    public void Iso32000_2_7_9_2_2_ABookmarkTitleIsWellFormedUtf16(string title)
+    [InlineData(0xD800)]
+    [InlineData(0xDC00)]
+    public void Iso32000_2_7_9_2_2_ABookmarkTitleIsWellFormedUtf16(int unpairedSurrogate)
     {
+        // The string is built here: xunit's theory data cannot carry a lone surrogate.
+        var title = "lone " + (char)unpairedSurrogate + " end";
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         doc.Add(new Heading([new TextRun("h", new TextStyle { FontRef = font, FontSize = 11 })]) { BookmarkTitle = title });
@@ -403,10 +405,11 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Theory]
-    [InlineData("a\uD800b", "FEFF0061FFFD0062")]
-    [InlineData("x\uDC00y", "FEFF0078FFFD0079")]
-    public void Iso32000_2_7_9_2_2_AnInfoTitleIsWellFormedUtf16(string title, string expected)
+    [InlineData(0xD800, "FEFF0061FFFD0062")]
+    [InlineData(0xDC00, "FEFF0061FFFD0062")]
+    public void Iso32000_2_7_9_2_2_AnInfoTitleIsWellFormedUtf16(int unpairedSurrogate, string expected)
     {
+        var title = "a" + (char)unpairedSurrogate + "b";
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);
         doc.Info.Title = title;
         doc.Add(new Paragraph([new TextRun("p", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 })]));
@@ -419,10 +422,11 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Theory]
-    [InlineData("a\uD800b", "FEFF0061FFFD0062")]
-    [InlineData("x\uDC00y", "FEFF0078FFFD0079")]
-    public void Iso32000_2_7_9_2_2_AnImageAltTextIsWellFormedUtf16(string alt, string expected)
+    [InlineData(0xD800, "FEFF0061FFFD0062")]
+    [InlineData(0xDC00, "FEFF0061FFFD0062")]
+    public void Iso32000_2_7_9_2_2_AnImageAltTextIsWellFormedUtf16(int unpairedSurrogate, string expected)
     {
+        var alt = "a" + (char)unpairedSurrogate + "b";
         var doc = NewLayoutDocument(PdfConformance.PdfA2a);
         doc.Add(new LayoutImage(VellumPdf.Images.BmpImageLoader.Load(TinyBmp())) { Width = 40, AltText = alt });
         var p = AuditScanner.Parse(Save(doc));

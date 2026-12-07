@@ -28,11 +28,13 @@ public sealed class PdfLiteralString : PdfObject
     /// <para><strong>Do not pass</strong> a string with an unpaired surrogate. It is accepted and
     /// substituted today; version 3.0 will refuse it.</para>
     /// </remarks>
-    /// <param name="value">The text to encode.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <param name="value">The text to encode. <b>Do not pass null</b>: it throws
+    /// <see cref="NullReferenceException"/>, as it did before the substitution, and version 3.0 will
+    /// throw <see cref="ArgumentNullException"/>.</param>
     public static PdfLiteralString FromUnicode(string value)
     {
-        ArgumentNullException.ThrowIfNull(value);
+        // The length is read first so that null keeps the exception 2.3.3 threw, which a test pins.
+        _ = value.Length;
         return Utf16WithMark(value);
     }
 

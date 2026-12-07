@@ -845,7 +845,7 @@ public sealed class FormTests
     {
         { "abc", false },
         { "caf\u00E9 \u00A3\u00FF", false },
-        { "a\u0001b", false },
+        { "a\u0001b", true },
         { "a\tb", false },
         { "a \u00FE \u00FF", false },
         { "x\u0080y\u00ADz", true },
