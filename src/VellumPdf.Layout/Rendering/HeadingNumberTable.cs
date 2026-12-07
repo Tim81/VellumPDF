@@ -57,7 +57,7 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
             }
 
             var format = Options.FormatOf(k);
-            if (format is HeadingNumberFormat.UpperRoman or HeadingNumberFormat.LowerRoman && _counts[k] > MaxRoman)
+            if (format is NumberingFormat.UpperRoman or NumberingFormat.LowerRoman && _counts[k] > MaxRoman)
                 throw new InvalidOperationException(
                     $"{where} would get {_counts[k].ToString(CultureInfo.InvariantCulture)} as the part of level " +
                     $"{k.ToString(CultureInfo.InvariantCulture)}, but a Roman numeral is written only up to " +
@@ -87,17 +87,17 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
     /// <summary>Whether a heading holds the anchor; <paramref name="number"/> is null when it has none.</summary>
     internal bool TryGet(string anchor, out HeadingNumber? number) => _byAnchor.TryGetValue(anchor, out number);
 
-    internal static string Format(long value, HeadingNumberFormat format)
+    internal static string Format(long value, NumberingFormat format)
     {
         switch (format)
         {
-            case HeadingNumberFormat.UpperRoman:
-            case HeadingNumberFormat.LowerRoman:
+            case NumberingFormat.UpperRoman:
+            case NumberingFormat.LowerRoman:
                 var roman = Roman(value);
-                return format == HeadingNumberFormat.LowerRoman ? roman.ToLowerInvariant() : roman;
-            case HeadingNumberFormat.UpperAlpha:
+                return format == NumberingFormat.LowerRoman ? roman.ToLowerInvariant() : roman;
+            case NumberingFormat.UpperAlpha:
                 return Alpha(value, 'A');
-            case HeadingNumberFormat.LowerAlpha:
+            case NumberingFormat.LowerAlpha:
                 return Alpha(value, 'a');
             default:
                 return value.ToString(CultureInfo.InvariantCulture);

@@ -133,12 +133,12 @@ namespace VellumPdf.Layout.Elements;
 /// placement. A heading with <see cref="Heading.Numbered"/> false has no number and does not
 /// advance any counter. A heading inside an element a caller's own renderer holds is not
 /// seen.</para>
-/// <para>The letters of <see cref="HeadingNumberFormat.UpperAlpha"/> differ from the repeated
+/// <para>The letters of <see cref="NumberingFormat.UpperAlpha"/> differ from the repeated
 /// letters of a page label from 28 on; see that member.</para>
 /// </remarks>
 public sealed class HeadingNumbering
 {
-    private HeadingNumberFormat[] _formats = [HeadingNumberFormat.Decimal];
+    private NumberingFormat[] _formats = [NumberingFormat.Decimal];
     private int _start = 1;
     private string _separator = ".";
     private string _titleSeparator = " ";
@@ -147,7 +147,7 @@ public sealed class HeadingNumbering
     /// <summary>The format of each level, level 0 first. The default is decimal for every
     /// level.</summary>
     /// <remarks>
-    /// <b>A null list, an empty list and a value <see cref="HeadingNumberFormat"/> does not name
+    /// <b>A null list, an empty list and a value <see cref="NumberingFormat"/> does not name
     /// are refused</b> by this <c>init</c> accessor, with <see cref="ArgumentNullException"/>,
     /// <see cref="ArgumentException"/> and <see cref="ArgumentOutOfRangeException"/>. The list is
     /// copied. A level past the end of the list uses the last entry, so one entry formats every
@@ -160,7 +160,7 @@ public sealed class HeadingNumbering
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this accessor, when a Roman format gives a part above 3999.
     /// </exception>
-    public IReadOnlyList<HeadingNumberFormat> Formats
+    public IReadOnlyList<NumberingFormat> Formats
     {
         get => Array.AsReadOnly(_formats);
         init
@@ -168,12 +168,12 @@ public sealed class HeadingNumbering
             ArgumentNullException.ThrowIfNull(value);
             if (value.Count == 0)
                 throw new ArgumentException("A numbering needs the format of at least one level.", nameof(value));
-            var copy = new HeadingNumberFormat[value.Count];
+            var copy = new NumberingFormat[value.Count];
             for (var i = 0; i < copy.Length; i++)
             {
                 if (!Enum.IsDefined(value[i]))
                     throw new ArgumentOutOfRangeException(
-                        nameof(value), value[i], $"The format at index {i} is not a HeadingNumberFormat.");
+                        nameof(value), value[i], $"The format at index {i} is not a NumberingFormat.");
                 copy[i] = value[i];
             }
 
@@ -306,5 +306,5 @@ public sealed class HeadingNumbering
         return value;
     }
 
-    internal HeadingNumberFormat FormatOf(int level) => _formats[Math.Min(level, _formats.Length - 1)];
+    internal NumberingFormat FormatOf(int level) => _formats[Math.Min(level, _formats.Length - 1)];
 }

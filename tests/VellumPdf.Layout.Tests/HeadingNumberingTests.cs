@@ -126,7 +126,7 @@ public sealed class HeadingNumberingTests
     [Fact]
     public void ASkippedLevel_outsideUa_composesWithZero_inEveryFormat()
     {
-        using var doc = NewDoc(new HeadingNumbering { Formats = [HeadingNumberFormat.UpperRoman, HeadingNumberFormat.LowerAlpha, HeadingNumberFormat.Decimal] });
+        using var doc = NewDoc(new HeadingNumbering { Formats = [NumberingFormat.UpperRoman, NumberingFormat.LowerAlpha, NumberingFormat.Decimal] });
         doc.Add(H("A", 0));
         doc.Add(H("B", 2));
         doc.Add(H("C", 1));
@@ -154,28 +154,28 @@ public sealed class HeadingNumberingTests
     }
 
     [Theory]
-    [InlineData(HeadingNumberFormat.Decimal, 1, "1")]
-    [InlineData(HeadingNumberFormat.Decimal, 4000, "4000")]
-    [InlineData(HeadingNumberFormat.UpperRoman, 1, "I")]
-    [InlineData(HeadingNumberFormat.UpperRoman, 4, "IV")]
-    [InlineData(HeadingNumberFormat.UpperRoman, 26, "XXVI")]
-    [InlineData(HeadingNumberFormat.UpperRoman, 27, "XXVII")]
-    [InlineData(HeadingNumberFormat.UpperRoman, 3999, "MMMCMXCIX")]
-    [InlineData(HeadingNumberFormat.LowerRoman, 1994, "mcmxciv")]
-    [InlineData(HeadingNumberFormat.LowerRoman, 3999, "mmmcmxcix")]
-    [InlineData(HeadingNumberFormat.UpperAlpha, 1, "A")]
-    [InlineData(HeadingNumberFormat.UpperAlpha, 26, "Z")]
-    [InlineData(HeadingNumberFormat.UpperAlpha, 27, "AA")]
-    [InlineData(HeadingNumberFormat.UpperAlpha, 28, "AB")]
-    [InlineData(HeadingNumberFormat.UpperAlpha, 52, "AZ")]
-    [InlineData(HeadingNumberFormat.UpperAlpha, 53, "BA")]
-    [InlineData(HeadingNumberFormat.LowerAlpha, 1, "a")]
-    [InlineData(HeadingNumberFormat.LowerAlpha, 26, "z")]
-    [InlineData(HeadingNumberFormat.LowerAlpha, 27, "aa")]
-    [InlineData(HeadingNumberFormat.LowerAlpha, 28, "ab")]
-    [InlineData(HeadingNumberFormat.LowerAlpha, 52, "az")]
-    [InlineData(HeadingNumberFormat.LowerAlpha, 53, "ba")]
-    public void EveryFormat_writesTheValue_asTheTableSays_inADocument(HeadingNumberFormat format, int value, string expected)
+    [InlineData(NumberingFormat.Decimal, 1, "1")]
+    [InlineData(NumberingFormat.Decimal, 4000, "4000")]
+    [InlineData(NumberingFormat.UpperRoman, 1, "I")]
+    [InlineData(NumberingFormat.UpperRoman, 4, "IV")]
+    [InlineData(NumberingFormat.UpperRoman, 26, "XXVI")]
+    [InlineData(NumberingFormat.UpperRoman, 27, "XXVII")]
+    [InlineData(NumberingFormat.UpperRoman, 3999, "MMMCMXCIX")]
+    [InlineData(NumberingFormat.LowerRoman, 1994, "mcmxciv")]
+    [InlineData(NumberingFormat.LowerRoman, 3999, "mmmcmxcix")]
+    [InlineData(NumberingFormat.UpperAlpha, 1, "A")]
+    [InlineData(NumberingFormat.UpperAlpha, 26, "Z")]
+    [InlineData(NumberingFormat.UpperAlpha, 27, "AA")]
+    [InlineData(NumberingFormat.UpperAlpha, 28, "AB")]
+    [InlineData(NumberingFormat.UpperAlpha, 52, "AZ")]
+    [InlineData(NumberingFormat.UpperAlpha, 53, "BA")]
+    [InlineData(NumberingFormat.LowerAlpha, 1, "a")]
+    [InlineData(NumberingFormat.LowerAlpha, 26, "z")]
+    [InlineData(NumberingFormat.LowerAlpha, 27, "aa")]
+    [InlineData(NumberingFormat.LowerAlpha, 28, "ab")]
+    [InlineData(NumberingFormat.LowerAlpha, 52, "az")]
+    [InlineData(NumberingFormat.LowerAlpha, 53, "ba")]
+    public void EveryFormat_writesTheValue_asTheTableSays_inADocument(NumberingFormat format, int value, string expected)
     {
         // Start is the value of the first heading, so the number is the formatted value itself.
         using var doc = NewDoc(new HeadingNumbering { Formats = [format], Start = value });
@@ -184,9 +184,9 @@ public sealed class HeadingNumberingTests
     }
 
     [Theory]
-    [InlineData(HeadingNumberFormat.UpperRoman)]
-    [InlineData(HeadingNumberFormat.LowerRoman)]
-    public void ARomanNumeralPast3999_isRefusedBeforeLayout_naming3999_andTheHeading(HeadingNumberFormat format)
+    [InlineData(NumberingFormat.UpperRoman)]
+    [InlineData(NumberingFormat.LowerRoman)]
+    public void ARomanNumeralPast3999_isRefusedBeforeLayout_naming3999_andTheHeading(NumberingFormat format)
     {
         using var doc = NewDoc(new HeadingNumbering { Formats = [format], Start = 4000 });
         doc.Add(H("Big"));
@@ -206,7 +206,7 @@ public sealed class HeadingNumberingTests
     public void The4000thSibling_inARomanLevel_isRefused()
     {
         // 4000 headings at one level: the 4000th makes the part 4000.
-        using var many = NewDoc(new HeadingNumbering { Formats = [HeadingNumberFormat.UpperRoman] });
+        using var many = NewDoc(new HeadingNumbering { Formats = [NumberingFormat.UpperRoman] });
         for (var i = 0; i < 4000; i++) many.Add(H("h"));
         var ex = Assert.Throws<InvalidOperationException>(() => Save(many));
         Assert.Contains("Heading 3999", ex.Message, StringComparison.Ordinal);
@@ -215,9 +215,9 @@ public sealed class HeadingNumberingTests
     [Fact]
     public void ARepeatedLetter_pastZ_isNotWhatTheFormatWrites()
     {
-        Assert.Equal("AB", HeadingNumberTable.Format(28, HeadingNumberFormat.UpperAlpha));
-        Assert.NotEqual("BB", HeadingNumberTable.Format(28, HeadingNumberFormat.UpperAlpha));
-        Assert.Equal("BA", HeadingNumberTable.Format(53, HeadingNumberFormat.UpperAlpha));
+        Assert.Equal("AB", HeadingNumberTable.Format(28, NumberingFormat.UpperAlpha));
+        Assert.NotEqual("BB", HeadingNumberTable.Format(28, NumberingFormat.UpperAlpha));
+        Assert.Equal("BA", HeadingNumberTable.Format(53, NumberingFormat.UpperAlpha));
     }
 
     [Fact]
@@ -572,7 +572,7 @@ public sealed class HeadingNumberingTests
     {
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { Formats = null! });
         Assert.Throws<ArgumentException>(() => new HeadingNumbering { Formats = [] });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingNumbering { Formats = [(HeadingNumberFormat)9] });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingNumbering { Formats = [(NumberingFormat)9] });
         Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingNumbering { Start = 0 });
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { Separator = null! });
         Assert.Throws<ArgumentNullException>(() => new HeadingNumbering { TitleSeparator = null! });
@@ -1307,7 +1307,7 @@ public sealed class HeadingNumberingTests
         doc.Margins = new EdgeInsets(40);
         doc.Info.Title = "Numbered";
         doc.Language = "en-US";
-        doc.HeadingNumbering = new HeadingNumbering { Formats = [HeadingNumberFormat.Decimal, HeadingNumberFormat.LowerAlpha], Suffix = "." };
+        doc.HeadingNumbering = new HeadingNumbering { Formats = [NumberingFormat.Decimal, NumberingFormat.LowerAlpha], Suffix = "." };
         var font = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
         var style = new TextStyle { FontRef = font, FontSize = 12 };
         doc.Add(new Heading("Introduction", style) { Anchor = "intro" });

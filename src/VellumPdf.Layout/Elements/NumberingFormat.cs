@@ -11,7 +11,7 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="HeadingNumbering.Formats"/>, so a number never holds one. Digits are the invariant
 /// ASCII digits whatever the current culture.
 /// </remarks>
-public enum HeadingNumberFormat
+public enum NumberingFormat
 {
     /// <summary>Decimal digits: 1, 2, 10.</summary>
     Decimal,
