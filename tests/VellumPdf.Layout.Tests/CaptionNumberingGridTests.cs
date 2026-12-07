@@ -448,7 +448,16 @@ public sealed class CaptionNumberingGridTests
         _ => NumberingFormat.Decimal,
     };
 
-    private static List<(int Token, string Text)> ChapterModel(ChapterCase c, int? level, string headingSeparator, string chapterSeparator)
+    // One level for all three kinds ("1"), or one per kind as figures/tables/lists ("0/2/null"); "null" is
+    // no chapter part.
+    private static int?[] Levels(string spec)
+    {
+        int? One(string s) => s == "null" ? null : int.Parse(s, CultureInfo.InvariantCulture);
+        var each = spec.Split('/').Select(One).ToArray();
+        return each.Length == 3 ? each : [each[0], each[0], each[0]];
+    }
+
+    private static List<(int Token, string Text)> ChapterModel(ChapterCase c, int?[] levels, string headingSeparator, string chapterSeparator)
     {
         var tokens = c.Tokens.Split(' ');
         var parts = new int[6];
@@ -463,14 +472,15 @@ public sealed class CaptionNumberingGridTests
                 var at = token[1] - '0';
                 parts[at] = parts[at] == 0 ? c.HeadingStart : parts[at] + 1;
                 for (var k = at + 1; k < parts.Length; k++) parts[k] = 0;
-                if (level is { } restart && restart >= at) Array.Clear(counts);
+                for (var k = 0; k < counts.Length; k++)
+                    if (levels[k] is { } restart && restart >= at) counts[k] = 0;
                 continue;
             }
 
             var kind = token == "F" ? 0 : token == "T" ? 1 : 2;
             var model = ChapterCounters[kind];
             counts[kind] = counts[kind] == 0 ? model.Start : counts[kind] + 1;
-            var chapter = level is { } through
+            var chapter = levels[kind] is { } through
                 ? string.Join(headingSeparator, Enumerable.Range(0, through + 1).Select(k => parts[k] == 0 ? "0" : Numeral(parts[k], c.Formats[Math.Min(k, c.Formats.Length - 1)]))) + chapterSeparator
                 : "";
             result.Add((i, model.Label + model.LabelSeparator + chapter + Numeral(counts[kind], model.Numeral) + model.Suffix + model.TextSeparator + "cap-c" + i.ToString(CultureInfo.InvariantCulture)));
@@ -482,7 +492,7 @@ public sealed class CaptionNumberingGridTests
     // Saves the document of a case and returns the text of each caption by token index, with the page
     // contents the tagged-content check reads.
     private static (byte[] Pdf, Dictionary<int, string> Captions, List<string> Contents, bool Tagged) SaveChapter(
-        ChapterCase c, int? level, string headingSeparator, string chapterSeparator, PdfConformance claim)
+        ChapterCase c, int?[] levels, string headingSeparator, string chapterSeparator, PdfConformance claim)
     {
         using var doc = Doc(height: 300, tagged: claim is PdfConformance.None or PdfConformance.PdfA2a);
         doc.Timestamp = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
@@ -497,7 +507,7 @@ public sealed class CaptionNumberingGridTests
             Start = c.HeadingStart,
             Separator = headingSeparator,
         };
-        CaptionCounter Make(CounterModel m) => new()
+        CaptionCounter Make(CounterModel m, int? level) => new()
         {
             Label = m.Label,
             LabelSeparator = m.LabelSeparator,
@@ -510,9 +520,9 @@ public sealed class CaptionNumberingGridTests
         };
         doc.CaptionNumbering = new CaptionNumbering
         {
-            Figures = Make(ChapterCounters[0]),
-            Tables = Make(ChapterCounters[1]),
-            Lists = Make(ChapterCounters[2]),
+            Figures = Make(ChapterCounters[0], levels[0]),
+            Tables = Make(ChapterCounters[1], levels[1]),
+            Lists = Make(ChapterCounters[2], levels[2]),
         };
 
         var tokens = c.Tokens.Split(' ');
@@ -551,7 +561,7 @@ public sealed class CaptionNumberingGridTests
     {
         var data = new TheoryData<string>();
         foreach (var c in ChapterCases)
-            foreach (var level in new[] { "null", "0", "1", "2", "5" })
+            foreach (var level in new[] { "null", "0", "1", "2", "5", "0/2/null", "null/0/1", "2/null/0" })
                 foreach (var separators in new[] { ".|.", "/|-" })
                     foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2a })
                         data.Add($"{c.Name}|{level}|{separators}|{claim}");
@@ -564,12 +574,12 @@ public sealed class CaptionNumberingGridTests
     {
         var parts = cell.Split('|');
         var c = ChapterCases.Single(x => x.Name == parts[0]);
-        int? level = parts[1] == "null" ? null : int.Parse(parts[1], CultureInfo.InvariantCulture);
+        var levels = Levels(parts[1]);
         var (headingSeparator, chapterSeparator) = (parts[2], parts[3]);
         var claim = Enum.Parse<PdfConformance>(parts[4]);
 
-        var (_, captions, contents, tagged) = SaveChapter(c, level, headingSeparator, chapterSeparator, claim);
-        var expected = ChapterModel(c, level, headingSeparator, chapterSeparator);
+        var (_, captions, contents, tagged) = SaveChapter(c, levels, headingSeparator, chapterSeparator, claim);
+        var expected = ChapterModel(c, levels, headingSeparator, chapterSeparator);
         Assert.NotEmpty(expected);
         Assert.Equal(expected.Count, captions.Count);
         foreach (var (token, text) in expected)
@@ -597,7 +607,7 @@ public sealed class CaptionNumberingGridTests
     public void TheWorkedExampleReadsAsTheRuleSaysFromTheSavedFile(string level, string row)
     {
         var (_, captions, _, _) = SaveChapter(
-            ChapterCases[0], level == "null" ? null : int.Parse(level, CultureInfo.InvariantCulture), ".", ".", PdfConformance.None);
+            ChapterCases[0], Levels(level), ".", ".", PdfConformance.None);
         var figures = new[] { 0, 2, 4, 6, 7, 9 };
         var numbers = row.Split(' ');
         for (var i = 0; i < figures.Length; i++)

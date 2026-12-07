@@ -676,7 +676,9 @@ public sealed class Document : IDisposable
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
     /// <remarks>
-    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between
+    /// <b>This setter refuses nothing.</b> Leaving it <see langword="null"/> while a counter of
+    /// <see cref="CaptionNumbering"/> sets <see cref="CaptionCounter.ChapterLevel"/> is refused by
+    /// the save. It is read by each save, so changing it between
     /// two saves that could not complete, for example after a refused heading, takes effect on the
     /// next. The refusals, the numbers and what they do to the outline and to
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
@@ -700,7 +702,8 @@ public sealed class Document : IDisposable
     /// before any layout, or after it under <see cref="StrictDiagnostics"/>. A heading reference in a
     /// renderer of yours can also be refused after the layout; do not rely on it, see
     /// <see cref="Add(IRenderer)"/>. With <see langword="null"/> a heading reference is refused
-    /// before any layout in content the table covers.
+    /// before any layout in content the table covers, and so is a
+    /// <see cref="CaptionCounter.ChapterLevel"/> on any counter of <see cref="CaptionNumbering"/>.
     /// </exception>
     public HeadingNumbering? HeadingNumbering { get; set; }
 

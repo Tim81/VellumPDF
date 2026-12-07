@@ -33,9 +33,10 @@ namespace VellumPdf.Layout.Elements;
 /// document; a counted caption reached from two different
 /// elements, or from two placements that both draw it, because it would carry one number in two
 /// places; a Roman count above 3999; and a counted caption whose first run has no style or a style
-/// the number cannot be drawn in. All throw <see cref="InvalidOperationException"/> naming the
-/// element. The one exception is the <see cref="Document.StrictDiagnostics"/> row of the table,
-/// raised after the layout, which leaves the document unsaveable. Renderers of one element are one
+/// the number cannot be drawn in. All throw <see cref="InvalidOperationException"/>. The
+/// chapter-level refusal names the kind of the counter and its level; the others name the element.
+/// The one exception is the <see cref="Document.StrictDiagnostics"/> row of the table, raised
+/// after the layout, which leaves the document unsaveable. Renderers of one element are one
 /// placement when at most one of them draws the caption: a table with its caption before the rows
 /// drawn in two pieces is not refused, and with the caption after them it is, because each piece
 /// draws it. The table says which call raises each refusal.</para>
@@ -121,10 +122,11 @@ public sealed class CaptionNumbering
 /// character</b> with <see cref="ArgumentException"/>: a run holding a surrogate fails the save
 /// after the layout when it is drawn in an embedded font, and a control character has no glyph in
 /// the fonts the library ships, so drawing it references <c>.notdef</c>, which PDF/UA-1 and PDF/A-2
-/// forbid. <b>A <see cref="Format"/> the enumeration does not name, and a <see cref="Start"/>
-/// below 1, are refused</b> with <see cref="ArgumentOutOfRangeException"/>. A Roman count above
-/// 3999 and the number's text are refused by the save, not here;
-/// see <see cref="CaptionNumbering"/>.</para>
+/// forbid. <b>A <see cref="Format"/> the enumeration does not name, a <see cref="Start"/> below 1
+/// and a <see cref="ChapterLevel"/> outside 0 to 5 are refused</b> with
+/// <see cref="ArgumentOutOfRangeException"/>. A Roman count above 3999, a chapter level on a
+/// document with no <see cref="Document.HeadingNumbering"/>, and the number's text are refused
+/// by the save, not here; see <see cref="CaptionNumbering"/>.</para>
 /// </remarks>
 public sealed class CaptionCounter
 {
@@ -152,6 +154,11 @@ public sealed class CaptionCounter
     /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
     /// the save.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, before any layout, when a character of the number's
+    /// text is one the fallback chain of the caption's style refuses; see
+    /// <see cref="CaptionNumbering"/>.
+    /// </exception>
     public string Label
     {
         get => _label;
@@ -169,6 +176,11 @@ public sealed class CaptionCounter
     /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
     /// the save.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, before any layout, when a character of the number's
+    /// text is one the fallback chain of the caption's style refuses; see
+    /// <see cref="CaptionNumbering"/>.
+    /// </exception>
     public string LabelSeparator
     {
         get => _labelSeparator;
@@ -182,6 +194,9 @@ public sealed class CaptionCounter
     /// refused by the save; see <see cref="CaptionNumbering"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined member.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, when the format is Roman and a count passes 3999.
+    /// </exception>
     public NumberingFormat Format
     {
         get => _format;
@@ -199,6 +214,10 @@ public sealed class CaptionCounter
     /// be accepted here and refused there.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, when <see cref="Format"/> is Roman and a count
+    /// passes 3999, which a large value makes happen sooner.
+    /// </exception>
     public int Start
     {
         get => _start;
@@ -219,6 +238,11 @@ public sealed class CaptionCounter
     /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
     /// the save.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, before any layout, when a character of the number's
+    /// text is one the fallback chain of the caption's style refuses; see
+    /// <see cref="CaptionNumbering"/>.
+    /// </exception>
     public string Suffix
     {
         get => _suffix;
@@ -235,6 +259,11 @@ public sealed class CaptionCounter
     /// <exception cref="ArgumentException">
     /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
     /// the save.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, before any layout, when a character of the number's
+    /// text is one the fallback chain of the caption's style refuses; see
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public string TextSeparator
     {
@@ -262,6 +291,10 @@ public sealed class CaptionCounter
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or above 5. Raised by this
     /// accessor, not by the save.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, before any layout, when a value is set and
+    /// <see cref="Document.HeadingNumbering"/> is <see langword="null"/>.
+    /// </exception>
     public int? ChapterLevel
     {
         get => _chapterLevel;
@@ -278,11 +311,19 @@ public sealed class CaptionCounter
     /// <remarks>
     /// <b>A null string, or one with an unpaired surrogate or a control character, is
     /// refused</b> by this <c>init</c> accessor, as the type remarks say.
+    /// <para><b>Do not pass</b> an empty string unless the run-together number is wanted: it is
+    /// accepted, and the chapter part and the count then read as one, so chapter 2, count 3 reads
+    /// <c>23</c>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The value holds an unpaired surrogate or a control character. Raised by this accessor, not by
     /// the save.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised by the save, not by this accessor, before any layout, when a character of the number's
+    /// text is one the fallback chain of the caption's style refuses; see
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public string ChapterSeparator
     {

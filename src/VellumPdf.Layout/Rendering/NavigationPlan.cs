@@ -535,7 +535,7 @@ internal sealed class NavigationPlan
             if (numbers.CounterOf(kind)?.ChapterLevel is { } level)
                 throw new InvalidOperationException(
                     $"The caption counter of {kind.ToString().ToLowerInvariant()}s has ChapterLevel {level.ToString(CultureInfo.InvariantCulture)}, " +
-                    "which prefixes the count with the number of the heading it follows, but the document sets no " +
+                    "which prefixes the count with the heading number through that level, but the document sets no " +
                     "HeadingNumbering, so no heading has a number. Nothing has been laid out, so the document can be " +
                     "saved once HeadingNumbering is set or ChapterLevel is null.");
     }

@@ -290,7 +290,7 @@ public sealed class CaptionNumberingByteIdentityTests
 
     // SHA-256 of the results of every cell of the population, saved with EverythingWithNullChapterLevel()
     // (the population's own variants with and without heading numbering), taken from the build that
-    // numbered captions before ChapterLevel existed (dab4c15d, with the ChapterLevel lines taken out of
+    // numbered captions before ChapterLevel existed (main 11e75ac3, with the ChapterLevel lines taken out of
     // this file).
     private const string NumberedWithoutChapterLevelRecorded = "909B9F3B0354D6AC51A5DA00AB67952AF8F7638EE3457EF7F2DE990269327F62";
 

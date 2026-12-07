@@ -20,12 +20,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   block. Counts run in the order the elements were added. A table that a `TableRenderer` starts after
   its first row, with the caption before it, and a list that a `ListRenderer` starts after its
   first item, draw no caption and take no number.
-  - `CaptionCounter.ChapterLevel` (0 to 5, default `null`) puts the number of the heading the
-    caption follows in front of the count and starts the count again after each numbered heading up
+  - `CaptionCounter.ChapterLevel` (0 to 5, default `null`) puts the heading number through
+    `ChapterLevel` in front of the count and starts the count again after each numbered heading up
     to that level: with `ChapterLevel = 0` the third figure of chapter 2 reads `Figuur 2.3: text`.
     `ChapterSeparator` (default `.`) sits between the chapter part and the count. A level no
-    numbered heading has reached is written `0`, as a heading number writes it, and a heading with
-    `Numbered = false` changes neither.
+    numbered heading has reached since its parent is written `0`, as a heading number writes it,
+    and a heading with `Numbered = false` changes neither.
   - **Refused before any layout** (`InvalidOperationException`, so the document can be saved
     again): a `ChapterLevel` on any counter when the document sets no `HeadingNumbering`, whether
     or not a caption is counted; one counted `Caption` held by two elements or drawn by two
