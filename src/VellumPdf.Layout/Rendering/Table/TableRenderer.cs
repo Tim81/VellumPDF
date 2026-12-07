@@ -43,6 +43,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // that an earlier renderer began, so it never holds the table's top.
     private bool _continuation;
 
+    // The renderer a caller built that this one is a split, overflow or twin of; null on that one
+    // itself. A start past the first row places the anchor only when the plan walked that renderer
+    // (#825).
+    private TableRenderer? _origin;
+
+    private TableRenderer Origin => _origin ?? this;
+
     private double[] _colWidths = [];
     private double[] _rowHeights = [];
     private LayoutBox _occupied;
@@ -209,11 +216,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// of one table that both draw its caption are refused when it is numbered; see
     /// <see cref="Elements.CaptionNumbering"/>.</para>
     /// <para><b>An anchored table started at a row from 1 on is placed at the first row this
-    /// renderer draws,</b> or the header row drawn above it, when the renderer is added to the
-    /// document itself. A renderer of yours that forwards to this one places no destination, as
-    /// before. <b>A negative start places none either,</b> though its rows are drawn, so
-    /// <see cref="Document.Save(Stream)"/> throws <see cref="InvalidOperationException"/> saying the
-    /// anchor was never placed. Two renderers of one anchored table make
+    /// renderer draws,</b> or the header row drawn above it, when the document places this renderer
+    /// itself. A renderer inside one of yours, which the save does not read, places none: the
+    /// destination stays with a renderer the document did place, if there is one. <b>A negative
+    /// start places none either,</b> though its rows are drawn, so <see cref="Document.Save(Stream)"/>
+    /// throws <see cref="InvalidOperationException"/> saying the anchor was never placed. Two
+    /// renderers of one anchored table that are both added to the document make
     /// <see cref="Document.Save(Stream)"/> throw the same exception, for a name held by two
     /// elements.</para>
     /// <para>Do not pass a start outside the table's rows. 3.0 will throw from
@@ -259,11 +267,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     void IPlacementSource.ReportPlacements(PlacementSink sink)
     {
         // The destination is the top of the unit, so a caption placed before the rows is in view.
-        // A start past the first row counts only for a table the navigation plan walked, so a
-        // renderer of the caller's that forwards to one gains no destination it never had, and a
-        // negative start is refused as it was (#825).
+        // A start past the first row counts only for a piece of a renderer the navigation plan
+        // walked, so a renderer inside one of the caller's places none, wherever it stands among
+        // the walked ones, and a negative start is refused as it was (#825).
         if (!_continuation && _startRow >= 0 && _table.Anchor is { } anchor)
-            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied, walkedOnly: _startRow > 0);
+            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied, walkedOrigin: _startRow > 0 ? Origin : null);
         (_laidOutBy ?? this)._caption?.ReportPlacements(sink);
 
         // The anchors of cell runs are reported from the rows this piece draws, in the order Draw
@@ -310,7 +318,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     IRenderer IContinuationTwin.Twin() =>
         _readsUnbrokenForTheLimit
             ? this
-            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true };
+            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true, _origin = Origin };
 
     /// <summary>Resolves column widths and row heights, fitting as many rows as possible and splitting at row boundaries on overflow, or between the lines of a row that fits no fresh page.</summary>
     /// <remarks>
@@ -726,6 +734,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// </summary>
     private TableRenderer Carrying(TableRenderer next)
     {
+        next._origin = Origin;
         next._colWidths = _colWidths;
         next._rowHeights = _rowHeights;
         next._oneLine = _oneLine;

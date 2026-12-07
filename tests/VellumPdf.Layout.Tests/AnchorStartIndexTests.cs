@@ -299,4 +299,63 @@ public sealed class AnchorStartIndexTests
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdf));
         Assert.Equal(BytesOnC99ee72c[name], hash);
     }
+
+    // The sha256 of each document below, recorded by running the same code on origin/main 554ae276 in
+    // a detached worktree. There the destination and the printed page reference name the renderer the
+    // document placed, and they must still.
+    private static readonly Dictionary<string, string> BytesOn554ae276 = new()
+    {
+        ["table-add"] =
+            "43561DFB28992067A4B46B9460063C98B316C0E152045E325DAA5093D9D05689",
+        ["table-direct"] =
+            "43561DFB28992067A4B46B9460063C98B316C0E152045E325DAA5093D9D05689",
+        ["list-add"] =
+            "BBD9D0F5DCD8DAE50B15D8B8446C9DF619D1CBD83C34C8E20726E8D38C44AA1E",
+        ["list-direct"] =
+            "BBD9D0F5DCD8DAE50B15D8B8446C9DF619D1CBD83C34C8E20726E8D38C44AA1E",
+    };
+
+    [Theory]
+    [InlineData("table-add")]
+    [InlineData("table-direct")]
+    [InlineData("list-add")]
+    [InlineData("list-direct")]
+    public void ARendererOfTheCallersStartedAtItem2_standingBeforeAPlacedRendererOfTheSameElement_movesNothing(string name)
+    {
+        var table = name.StartsWith("table", StringComparison.Ordinal);
+        var direct = name.EndsWith("direct", StringComparison.Ordinal);
+        var tableElement = Table(60, null);
+        var listElement = new ListElement { Anchor = "a" };
+        for (var i = 0; i < 80; i++) listElement.Add($"item{i}", Style());
+
+        // The wrapper's table or list splits over several pages, and the renderer the document places
+        // stands after it, so a report from the wrapper's pieces would take the name first.
+        IRenderer inner = table ? new TableRenderer(tableElement, 2) : new ListRenderer(listElement, 2);
+        IRenderer placed = (table, direct) switch
+        {
+            (true, true) => new TableRenderer(tableElement, 0),
+            (false, true) => new ListRenderer(listElement, 0),
+            _ => null!,
+        };
+
+        var doc = ShortPage();
+        doc.Timestamp = new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero);
+        doc.DocumentId = new byte[16];
+        doc.Add(new Paragraph([new TextRun("see ", Style()), TextRun.PageReference("a", Style()), new TextRun(" go", Style(anchor: "a"))]));
+        doc.Add(new Wrap(inner, false));
+        doc.Add(new PageBreak());
+        if (placed is not null) doc.Add(placed);
+        else if (table) doc.Add(tableElement);
+        else doc.Add(listElement);
+
+        var pdf = Save(doc);
+        var (named, pairs) = Dests(pdf);
+
+        // The destination is on a page after the wrapper's pieces, and the reference prints it.
+        Assert.Equal(1, pairs);
+        Assert.True(named["a"].Page >= 2);
+        Assert.Contains((named["a"].Page + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Shown(pdf).Select(t => t.Trim()));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdf));
+        Assert.Equal(BytesOn554ae276[name], hash);
+    }
 }

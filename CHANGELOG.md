@@ -1200,13 +1200,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new TableRenderer(table, 2)` and `new ListRenderer(list, 2)` draw from that row or item, but
   reported no destination for the element's `Anchor`, so the save refused it as never placed, and a
   `TextRun.PageReference`, `TextRun.CaptionReference` (to a caption placed after the rows) or link to it
-  could not be saved. A renderer added to the document, and
-  the pieces split from it, now report the anchor at the first row or item they draw; an overflow
-  renderer still reports nothing. The report counts only for an element the document walked
-  before the layout, so an `IRenderer` of yours that forwards to such a renderer gets no
-  destination, as before: the bytes of those documents (one table and one list renderer, with and
-  without a split, 60 rows or 80 items, one page break) equal those the commit before this fix
-  wrote. A negative table start and a start past the last item are still refused. The
+  could not be saved. A renderer the document places, and the pieces split from it, now report the
+  anchor at the first row or item they draw; an overflow renderer still reports nothing. A renderer
+  inside a custom `IRenderer` of yours, which the save does not read, still places none, wherever it
+  stands among the document's own renderers of the element: the destination and the printed page
+  reference stay with the renderer the document placed, as before. Documents with such a
+  renderer, in the cases the tests cover (a table of 5 or 60 rows or a list of 5 or 80 items started
+  at 2, one table row or list item cut across pages, and the 60-row table or 80-item list standing before
+  a placed renderer of the same element), save the
+  bytes the commit before this fix wrote. A negative table start and a start past the last item are
+  still refused. The
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.

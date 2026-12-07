@@ -41,11 +41,13 @@ internal interface IPlacementSource
 /// (#262), otherwise null. The drawing pass registers a named destination for it.</param>
 /// <param name="Owner">For the anchor of a run, the element the renderer drew the run in: the
 /// paragraph, heading, note block paragraph, list item or cell. Null for every other placement.</param>
-/// <param name="WalkedOnly">For an element anchor, whether the plan keeps it only when it walked
-/// <paramref name="Key"/> itself (#825).</param>
+/// <param name="WalkedOrigin">For the anchor of a table or list that a renderer started past its
+/// first row or item, the renderer the caller built that this piece was split or resumed from; the
+/// plan keeps the report only when it walked that renderer itself (#825). Null for every other
+/// placement.</param>
 internal readonly record struct Placement(
     object Key, int PageIndex, double Y, IRenderer Renderer, LayoutBox Box, string? Anchor = null, object? Owner = null,
-    bool WalkedOnly = false);
+    object? WalkedOrigin = null);
 
 /// <summary>
 /// Collects the placements of one pass. The loop says which renderer is reporting and on which page
@@ -81,15 +83,16 @@ internal sealed class PlacementSink
     /// Reports that the element <paramref name="key"/>, which holds the anchor
     /// <paramref name="anchor"/>, has its first line at the top of <paramref name="box"/>. A
     /// renderer calls it for the piece that holds that line and no other, so a split element
-    /// reports once, on the page its first line is on. With <paramref name="walkedOnly"/> the
-    /// report is kept only when the navigation plan walked <paramref name="key"/> itself, so an
-    /// element that a renderer of the caller's draws, which the plan never saw, gains no
-    /// destination from a start the document did not place (#825).
+    /// reports once, on the page its first line is on. With <paramref name="walkedOrigin"/> the
+    /// report is kept only when the navigation plan walked that renderer itself, so a piece that a
+    /// renderer of the caller's draws, which the plan never saw, gains no destination from a start
+    /// the document did not place, whether or not the plan walked another renderer of the same
+    /// element (#825).
     /// </summary>
-    internal void ReportAnchor(object key, string anchor, LayoutBox box, bool walkedOnly = false)
+    internal void ReportAnchor(object key, string anchor, LayoutBox box, object? walkedOrigin = null)
     {
         _placements ??= [];
-        _placements.Add(new Placement(key, _pageIndex, box.Y, _renderer!, box, anchor, WalkedOnly: walkedOnly));
+        _placements.Add(new Placement(key, _pageIndex, box.Y, _renderer!, box, anchor, WalkedOrigin: walkedOrigin));
     }
 
     /// <summary>
@@ -107,7 +110,8 @@ internal sealed class PlacementSink
     /// <summary>
     /// Removes, from the reports made since <paramref name="first"/>, every run anchor that
     /// <paramref name="plan"/> does not hold in the element that reported it, and every element
-    /// anchor whose name the plan holds on a run. This is the one place a run anchor is accepted,
+    /// anchor whose name the plan holds on a run, and every anchor of a table or list piece started
+    /// past its first row or item whose renderer the plan did not walk (#825). This is the one place a run anchor is accepted,
     /// so no later reader of the placements, a destination or a page reference, can see a copy of
     /// the run that the plan does not hold.
     /// </summary>
