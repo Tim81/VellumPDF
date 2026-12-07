@@ -41,8 +41,11 @@ internal interface IPlacementSource
 /// (#262), otherwise null. The drawing pass registers a named destination for it.</param>
 /// <param name="Owner">For the anchor of a run, the element the renderer drew the run in: the
 /// paragraph, heading, note block paragraph, list item or cell. Null for every other placement.</param>
+/// <param name="WalkedOnly">For an element anchor, whether the plan keeps it only when it walked
+/// <paramref name="Key"/> itself (#825).</param>
 internal readonly record struct Placement(
-    object Key, int PageIndex, double Y, IRenderer Renderer, LayoutBox Box, string? Anchor = null, object? Owner = null);
+    object Key, int PageIndex, double Y, IRenderer Renderer, LayoutBox Box, string? Anchor = null, object? Owner = null,
+    bool WalkedOnly = false);
 
 /// <summary>
 /// Collects the placements of one pass. The loop says which renderer is reporting and on which page
@@ -78,12 +81,15 @@ internal sealed class PlacementSink
     /// Reports that the element <paramref name="key"/>, which holds the anchor
     /// <paramref name="anchor"/>, has its first line at the top of <paramref name="box"/>. A
     /// renderer calls it for the piece that holds that line and no other, so a split element
-    /// reports once, on the page its first line is on.
+    /// reports once, on the page its first line is on. With <paramref name="walkedOnly"/> the
+    /// report is kept only when the navigation plan walked <paramref name="key"/> itself, so an
+    /// element that a renderer of the caller's draws, which the plan never saw, gains no
+    /// destination from a start the document did not place (#825).
     /// </summary>
-    internal void ReportAnchor(object key, string anchor, LayoutBox box)
+    internal void ReportAnchor(object key, string anchor, LayoutBox box, bool walkedOnly = false)
     {
         _placements ??= [];
-        _placements.Add(new Placement(key, _pageIndex, box.Y, _renderer!, box, anchor));
+        _placements.Add(new Placement(key, _pageIndex, box.Y, _renderer!, box, anchor, WalkedOnly: walkedOnly));
     }
 
     /// <summary>

@@ -29,6 +29,13 @@ internal sealed class NavigationPlan
     private Dictionary<string, int>? _byName;
     private HashSet<string>? _registered;
 
+    // The anchored tables and lists the walk visited, by reference, so a report that only counts for
+    // an element the plan walked (#825) can tell it from one a renderer of the caller's draws.
+    private HashSet<object>? _walked;
+
+    private void NoteWalked(object element) =>
+        (_walked ??= new HashSet<object>(ReferenceEqualityComparer.Instance)).Add(element);
+
     internal bool HasAnchors => _anchors.Count > 0;
 
     // Every name a style or a page reference links to, with where it sits, for the check at the end
@@ -135,6 +142,7 @@ internal sealed class NavigationPlan
                     break;
                 case TableRenderer table:
                     plan.Add(table.Element.Anchor, LayoutElementKind.Table, i);
+                    if (table.Element.Anchor is not null) plan.NoteWalked(table.Element);
                     plan.WalkTable(table.Element, i);
                     plan.WalkCaption(table.Element.Caption, LayoutElementKind.Table, i);
                     break;
@@ -178,6 +186,7 @@ internal sealed class NavigationPlan
                     break;
                 case ListRenderer list:
                     plan.WalkList(list.Element, i, ref deep);
+                    if (list.Element.Anchor is not null) plan.NoteWalked(list.Element);
                     plan.WalkCaption(list.Element.Caption, LayoutElementKind.List, i);
                     break;
                 case TableOfContentsRenderer contents:
@@ -985,6 +994,7 @@ internal sealed class NavigationPlan
     internal bool Holds(in Placement placement)
     {
         if (placement.Anchor is not { } name) return true;
+        if (placement.WalkedOnly && (_walked is null || !_walked.Contains(placement.Key))) return false;
         var held = _byName is not null && _byName.TryGetValue(name, out var at) ? _anchors[at] : default;
         if (placement.Key is TextRun run)
             return held.Name is not null && ReferenceEquals(held.Run, run) && ReferenceEquals(held.Owner, placement.Owner);
@@ -1021,8 +1031,9 @@ internal sealed class NavigationPlan
                     "and anchor a run that is drawn.");
             throw new InvalidOperationException(
                 $"The anchor \"{name}\" on {site} was never placed, because no drawn part of that element holds its destination " +
-                "(an item of a list below the second level is neither laid out nor drawn, and a table or list " +
-                "renderer that starts past its last row or item draws nothing). " +
+                "(for example, an item of a list below the second level is neither laid out nor drawn, a list " +
+                "renderer that starts past its last item draws nothing, and a paragraph renderer that starts " +
+                "after the first line does not draw the line its anchor is on). " +
                 "The layout has already run, so this document cannot be saved again; create a new Document " +
                 "and anchor an element that is drawn.");
         }

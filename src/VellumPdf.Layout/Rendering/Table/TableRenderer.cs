@@ -207,14 +207,23 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// count; a caption placed after the rows is drawn by every renderer that saves. Two renderers
     /// of one table that both draw its caption are refused when it is numbered; see
     /// <see cref="Elements.CaptionNumbering"/>.</para>
-    /// <para><b>The table's <see cref="TableElement.Anchor"/> names the first row this renderer
-    /// draws,</b> whatever its start row, or the header row drawn above it. Two renderers of one
-    /// table that are added both hold the name, so the save refuses it as held by two elements.</para>
+    /// <para><b>An anchored table started at a row from 1 on is placed at the first row this
+    /// renderer draws,</b> or the header row drawn above it, when the renderer is added to the
+    /// document itself. A renderer of yours that forwards to this one places no destination, as
+    /// before. <b>A negative start places none either,</b> though its rows are drawn, so
+    /// <see cref="Document.Save(Stream)"/> throws <see cref="InvalidOperationException"/> saying the
+    /// anchor was never placed. Two renderers of one anchored table make
+    /// <see cref="Document.Save(Stream)"/> throw the same exception, for a name held by two
+    /// elements.</para>
     /// <para>Do not pass a start outside the table's rows. 3.0 will throw from
     /// this call.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="table"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(Stream)"/>, not from this call, for an anchored table
+    /// when <paramref name="startRow"/> is negative or two renderers hold the table.
     /// </exception>
     public TableRenderer(TableElement table, int startRow = 0)
     {
@@ -249,8 +258,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     void IPlacementSource.ReportPlacements(PlacementSink sink)
     {
         // The destination is the top of the unit, so a caption placed before the rows is in view.
-        if (!_continuation && _table.Anchor is { } anchor)
-            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied);
+        // A start past the first row counts only for a table the navigation plan walked, so a
+        // renderer of the caller's that forwards to one gains no destination it never had, and a
+        // negative start is refused as it was (#825).
+        if (!_continuation && _startRow >= 0 && _table.Anchor is { } anchor)
+            sink.ReportAnchor(_table, anchor, CaptionBefore ? WithCaptionAbove(_occupied) : _occupied, walkedOnly: _startRow > 0);
         (_laidOutBy ?? this)._caption?.ReportPlacements(sink);
 
         // The anchors of cell runs are reported from the rows this piece draws, in the order Draw

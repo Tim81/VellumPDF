@@ -286,14 +286,20 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// With a later start it is not drawn, and under <see cref="Document.CaptionNumbering"/> that
     /// placement takes no number and advances no count. Two renderers of one list that both draw its
     /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
-    /// <para><b>The list's <see cref="ListElement.Anchor"/> names the first entry this renderer
-    /// draws,</b> whatever its start; a start past the last entry draws nothing, so its anchor is
-    /// refused after the layout as never placed.</para>
+    /// <para><b>An anchored list started at an entry from 1 on is placed at the first entry this
+    /// renderer draws,</b> when the renderer is added to the document itself. A renderer of yours
+    /// that forwards to this one places no destination, as before. <b>A start past the last entry
+    /// places none,</b> so <see cref="Document.Save(Stream)"/> throws
+    /// <see cref="InvalidOperationException"/> saying the anchor was never placed.</para>
     /// <para>Do not pass a start outside the list's entries, which count each child after its
     /// parent. 3.0 will throw from this constructor.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="list"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(Stream)"/>, not from this call, for an anchored list
+    /// whose start is past the last entry.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from <see cref="Layout"/>, when <paramref name="startItem"/> is negative, the
@@ -338,7 +344,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         // The destination is the top of the unit, so a caption placed before the items is in view.
         if (!_resumed && DrawsAnEntryOrIsTheStart(built) && _list.Anchor is { } listAnchor)
-            sink.ReportAnchor(_list, listAnchor, WithCaption(_occupied));
+            sink.ReportAnchor(_list, listAnchor, WithCaption(_occupied), walkedOnly: _startItem > 0);
         _caption?.ReportPlacements(sink);
 
         for (var i = _startItem; i < _endItem; i++)

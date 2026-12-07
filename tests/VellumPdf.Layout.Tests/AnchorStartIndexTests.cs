@@ -108,14 +108,16 @@ public sealed class AnchorStartIndexTests
     [Fact]
     public void ATableStartedAtRow1_thatSplitsOverTwoPages_isAnchoredOnThePageOfItsFirstDrawnRow()
     {
-        // Eight rows of eight lines do not fit the 380 pt content height, so the renderer's
-        // overflow carries on to a third page and must not report the anchor again.
-        var pdf = Save(Referenced(new TableRenderer(Table(8, null, lines: 8), 1)));
+        // Sixty rows run past the page, so the renderer's overflow carries on. A report from the
+        // overflow would not show here, because the document keeps a name's first placement; the
+        // test pins one destination, on the first page.
+        var pdf = Save(Referenced(new TableRenderer(Table(60, null), 1)));
         var (named, pairs) = Dests(pdf);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(Encoding.Latin1.GetString(pdf), "/Type /Page[^s]").Count >= 3);
 
         Assert.Equal(1, pairs);
         Assert.Equal(new Dest(1, TopOfPage), named["a"]);
-        Assert.Contains("r7l0", Shown(pdf));
+        Assert.Contains("r59l0", Shown(pdf));
     }
 
     [Fact]
@@ -204,5 +206,97 @@ public sealed class AnchorStartIndexTests
 
         Assert.Contains("was never placed", message, StringComparison.Ordinal);
         Assert.DoesNotContain("does not draw that element", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnchoredTableStartedAtANegativeRow_isStillRefusedAsNeverPlaced()
+    {
+        var message = Assert.Throws<InvalidOperationException>(
+            () => Save(Referenced(new TableRenderer(Table(3, null), -1)))).Message;
+
+        Assert.Contains("The anchor \"a\" on Table", message, StringComparison.Ordinal);
+        Assert.Contains("was never placed", message, StringComparison.Ordinal);
+    }
+
+    // A renderer of the caller's that forwards to a library renderer, as an IRenderer does, and the
+    // same with a split it draws itself, which reports no placements.
+    private sealed class Wrap(IRenderer inner, bool ownSplit) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var result = inner.Layout(context);
+            return ownSplit && result.Status == LayoutResult.Outcome.Partial
+                ? LayoutResult.Partial(result.OccupiedArea!.Value, new Wrap(result.SplitRenderer!, false), result.OverflowRenderer!)
+                : result;
+        }
+
+        public void Draw(DrawContext context) => inner.Draw(context);
+    }
+
+    // The sha256 of each document, recorded by running the same code on c99ee72c, the commit before
+    // #825, in a detached worktree. A forwarding renderer gained no destination there, and must not
+    // here, so the bytes stay the same.
+    private static readonly Dictionary<string, string> BytesOnC99ee72c = new()
+    {
+        ["table-whole"] =
+            "E98E00051E5595BABBEE655AD9F1F850F8F2A611FF4197F3D3C0A2192991E9F9",
+        ["table-split"] =
+            "CB2E5258227703D7F1FC1172E1E59030091C5E4B6945B3027871EFDAC34BB5B8",
+        ["table-own-split"] =
+            "CB2E5258227703D7F1FC1172E1E59030091C5E4B6945B3027871EFDAC34BB5B8",
+        ["list-whole"] =
+            "058AFF88CD8CB983BDDB407E3FCF0A6DE0CFCBC7B3F3FB298988E68F3C0CACE9",
+        ["list-split"] =
+            "2F8CAD29C441D4594D082D39D1D4CD084DC6812786746CC3C2D77EFDA96DE408",
+        ["table-cut-own-split"] =
+            "D1DD2C519AB166CB2CB59BF096670BD0DFCC80460F3CAE98BBA64583DEE80E37",
+        ["list-cut-own-split"] =
+            "BE1111A5760ECEC35D8511D0DE2CB169127D5C01C948D2BF5A734F16B010C8B4",
+        ["list-own-split"] =
+            "2F8CAD29C441D4594D082D39D1D4CD084DC6812786746CC3C2D77EFDA96DE408",
+    };
+
+    [Theory]
+    [InlineData("table-whole")]
+    [InlineData("table-split")]
+    [InlineData("table-own-split")]
+    [InlineData("list-whole")]
+    [InlineData("list-split")]
+    [InlineData("list-own-split")]
+    [InlineData("table-cut-own-split")]
+    [InlineData("list-cut-own-split")]
+    public void ARendererOfTheCallersForwardingToALibraryRenderer_placesNoDestination_andKeepsItsBytes(string name)
+    {
+        var table = name.StartsWith("table", StringComparison.Ordinal);
+        var split = !name.EndsWith("whole", StringComparison.Ordinal);
+
+        // The "cut" cases start at the first row or item, which is taller than a page, so the
+        // overflow that carries on from the cut has a start of 0 (a row) or an override (an item)
+        // and only the flag that marks it an overflow keeps it from reporting the anchor.
+        var cut = name.Contains("cut", StringComparison.Ordinal);
+        IRenderer inner;
+        if (table)
+            inner = new TableRenderer(cut ? Table(1, null, lines: 400) : Table(split ? 60 : 5, null), cut ? 0 : 2);
+        else
+        {
+            var list = new ListElement { Anchor = "a" };
+            if (cut) list.Add(string.Join(" ", Enumerable.Range(0, 600).Select(i => "word" + i)), Style());
+            else
+                for (var i = 0; i < (split ? 80 : 5); i++) list.Add($"item{i}", Style());
+            inner = new ListRenderer(list, cut ? 0 : 2);
+        }
+
+        var doc = ShortPage();
+        doc.Timestamp = new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero);
+        doc.DocumentId = new byte[16];
+        doc.Add(new Paragraph("p", Style()) { Anchor = "p" });
+        doc.Add(new PageBreak());
+        doc.Add(new Wrap(inner, name.EndsWith("own-split", StringComparison.Ordinal)));
+
+        var pdf = Save(doc);
+
+        Assert.Equal(["p"], Dests(pdf).Named.Keys);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdf));
+        Assert.Equal(BytesOnC99ee72c[name], hash);
     }
 }
