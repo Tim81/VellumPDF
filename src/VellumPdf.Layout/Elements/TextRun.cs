@@ -348,13 +348,104 @@ public sealed class TextRun(string Text, TextStyle Style)
         };
     }
 
+    /// <summary>
+    /// A run that prints the automatic number of the caption of the table, list or image holding
+    /// <paramref name="anchor"/>, and links to that element.
+    /// </summary>
+    /// <remarks>
+    /// The label is <c>Label LabelSeparator</c> and the count of the element's caption, as in
+    /// <c>Figuur 2.3</c>: the counter's <see cref="CaptionCounter.Label"/> and
+    /// <see cref="CaptionCounter.LabelSeparator"/> (left out when <c>Label</c> is empty or
+    /// <paramref name="includeLabel"/> is <see langword="false"/>), then the count, led by the
+    /// chapter part and <see cref="CaptionCounter.ChapterSeparator"/> when the counter has a
+    /// <see cref="CaptionCounter.ChapterLevel"/>. It does not print <see cref="CaptionCounter.Suffix"/>
+    /// or <see cref="CaptionCounter.TextSeparator"/>. It is fixed before any layout and does not change
+    /// with the pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/>
+    /// does, in <paramref name="style"/> with the link added; it is a link under PDF/A and without a
+    /// claim. A caption has no language, so the label takes the document's.
+    /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
+    /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
+    /// the run, except as the next paragraph says:</b> any such run under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the
+    /// refusal an internal link gets there (the link would be untagged); an anchor that starts with
+    /// <c>_vellum-</c>, in every document, as for <see cref="PageReference(string, TextStyle)"/>; a
+    /// document with no <see cref="Document.CaptionNumbering"/>; a run in the runs of any
+    /// <see cref="Heading"/>; a <paramref name="style"/> that sets <see cref="TextStyle.LinkUri"/> or
+    /// <see cref="TextStyle.LinkAnchor"/>; an anchor held by anything but the <c>Anchor</c> of a
+    /// <see cref="Table.TableElement"/>, a <see cref="ListElement"/> or a <see cref="LayoutImage"/>
+    /// (a heading, a paragraph, a run, or a paragraph in an <see cref="AnchoredBlock"/> is refused,
+    /// and an image in the same block is not); an element of a kind whose counter in
+    /// <see cref="CaptionNumbering"/> is <see langword="null"/>; an element with no
+    /// <see cref="Caption"/>; a caption whose <see cref="Caption.Numbered"/> is false; a placement that
+    /// draws no caption and so takes no number (a table with its caption before it that a
+    /// <see cref="Rendering.Table.TableRenderer"/> starts after its first row, a list that a
+    /// <see cref="Rendering.ListRenderer"/> starts after its first item); and an anchor no
+    /// element holds. When one reference meets two of these, the first is raised, in the order the table
+    /// on <see cref="HeadingNumbering"/> gives.</para>
+    /// <para>An element whose numbered caption two elements share is refused with
+    /// <see cref="CaptionNumbering"/>'s own refusal, before the reference is read. An anchor on a <see cref="LayoutImage"/> in an
+    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> is refused by the block itself, with or without a
+    /// reference, naming the block ("The anchored block at element 0 is an artifact and holds an anchor
+    /// on an image"), not the element that holds the run.</para>
+    /// <para>The table on <see cref="HeadingNumbering"/> covers a reference in content the document
+    /// lays out and draws with its own renderers, and also gives the exception and the point of the save
+    /// for a character of the label that no font of the style's
+    /// <see cref="TextStyle.FallbackFonts"/> chain covers. For a reference in a renderer of yours, or in
+    /// content a renderer skips or does not draw, do not rely on whether the save refuses it, at which
+    /// stage, or with which exception; see <see cref="Document.Add(IRenderer)"/>.</para>
+    /// <para>The run is refused in a running band, as a page reference is, by the constructor of
+    /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
+    /// </remarks>
+    /// <param name="anchor">The <c>Anchor</c> of the table, list or image.</param>
+    /// <param name="style">The style of the label.</param>
+    /// <param name="includeLabel">Whether the counter's label and its separator come before the
+    /// count.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
+    /// <paramref name="style"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="anchor"/> is empty, longer than 127
+    /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
+    /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// method, when <paramref name="style"/> names an embedded font another document made, under a
+    /// resource name this document does not define.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this method, before any layout, for the refusals the remarks list except the band
+    /// zone's. After the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of
+    /// the label into a refusal.
+    /// </exception>
+    public static TextRun CaptionReference(string anchor, TextStyle style, bool includeLabel = true)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(style);
+        VellumPdf.Document.DestinationName.Validate(anchor, nameof(anchor));
+        return new TextRun(string.Empty, style)
+        {
+            ReferenceAnchor = anchor,
+            ReferencesCaption = true,
+            IncludesLabel = includeLabel,
+        };
+    }
+
     /// <summary>True for a run made by <see cref="HeadingReference"/>, whose label is fixed.</summary>
     internal bool ReferencesHeading { get; private init; }
+
+    /// <summary>True for a run made by <see cref="CaptionReference"/>, whose label is fixed.</summary>
+    internal bool ReferencesCaption { get; private init; }
+
+    /// <summary>
+    /// True for a reference whose label the elements decide before any layout, so no pagination
+    /// changes it: a heading reference or a caption reference. The one test that tells these from a
+    /// page reference.
+    /// </summary>
+    internal bool HasFixedLabel => ReferencesHeading || ReferencesCaption;
 
     /// <summary>For a heading reference, whether the heading's text follows the number.</summary>
     internal bool IncludesTitle { get; private init; }
 
-    /// <summary>The anchor a page or heading reference names, or null for any other run.</summary>
+    /// <summary>For a caption reference, whether the counter's label and its separator come first.</summary>
+    internal bool IncludesLabel { get; private init; }
+
+    /// <summary>The anchor a page, heading or caption reference names, or null for any other run.</summary>
     internal string? ReferenceAnchor { get; private init; }
 
     internal bool IsReference => ReferenceAnchor is not null;

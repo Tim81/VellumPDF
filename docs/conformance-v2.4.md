@@ -478,7 +478,7 @@ Annex A).
 
 Audited at origin/main bbf317b, 68 commits after v2.3.3. Fixtures are saved in the test with the fonts in the tree, under no claim and under PDF/A-2b, 2u, 2a and PDF/UA-1, through six paths: the Layout document, the Kernel document, object streams, linearization, the unsigned placeholder of the signing path, and the signed file. `AuditScanner` reads the saved bytes without the library's Reader. veraPDF 1.30.4 and qpdf 12.4.2 run on every claimed fixture, and veraPDF is not run on the unsigned placeholder, because its /ByteRange holds ten nines until the signature patches it.
 
-108 rows: 79 compliant, 19 gap, 10 not applicable, 0 human-only.
+109 rows: 80 compliant, 19 gap, 10 not applicable, 0 human-only.
 
 Feature key: SAVE is Save and SaveAsync on the Kernel and Layout documents; OBJ is UseObjectStreams; LIN is Linearize; SIGN is PrepareForSigning and Sign, which share the catalog builder with Save; ID is Timestamp and DocumentId; NUM is reals outside int32; EMPTY is the empty zlib stream; STR is literal-string line ends, Lang and signature text strings; TREE is the name and number tree writers; RECOV is the Reader's recovery bounds.
 
@@ -589,6 +589,7 @@ Feature key: SAVE is Save and SaveAsync on the Kernel and Layout documents; OBJ 
 | ISO 32000-1 14.3 | A pinned Timestamp is written in the XMP dates in the given offset, and the same pins give the same bytes. | ID | compliant | `Iso32000_1_14_3_PinnedTimestampAndDocumentIdGiveIdenticalBytesOnEverySavePath`, `Iso32000_1_14_3_TimestampSetsTheXmpDatesInThePinnedOffset` |
 | ISO 32000-1 14.4 | A derived /ID follows the title and timestamp, 16 bytes, both strings equal. | ID | compliant | `Iso32000_1_14_4_DerivedIdIsSixteenBytesAndFollowsTheTimestampAndTitle` |
 | ISO 19005-2 6.1.13 (signing path) | The placeholder's /ByteRange holds four integers above int32 until the signature patches them; the delivered file does not. | SIGN | compliant | `Iso19005_2_6_1_13_PrepareForSigningWritesTenNinesInByteRangeAndSigningReplacesThem` |
+| ISO 19005-2 6.1.13 (signing path, #795) | A signature or document timestamp /Contents is a string like any other: under a PDF/A-2 claim its reserve is at most 32767 bytes on the defaults, and a larger explicit size is refused before anything is written. | SIGN | compliant | `PdfA2_default_reserve_keeps_every_contents_at_or_under_the_string_limit`, `PdfA2_explicit_reserve_of_32768_is_refused_before_anything_is_written`, `Archive_timestamp_reserve_of_32768_is_refused_under_a_PdfA2_claim` |
 | ISO 19005-2 6.1.7.1 (empty page) | An empty page's content stream is the 8-byte empty zlib stream, /Length 8, accepted by qpdf and poppler for every claim, and by veraPDF for 2b and 2u. | EMPTY | compliant | `Iso19005_2_6_1_7_1_AnEmptyPageContentIsTheEmptyZlibStreamWithItsLengthAndPassesTheTools` |
 | ISO 19005-2 6.1 (all paths) | veraPDF 2b, 2u, 2a and ua1 and qpdf accept the saved file of every path. | SAVE, OBJ, LIN, SIGN | compliant | `Oracles_AcceptEveryClaimedFixture` |
 | Reader recovery bounds (#623) | Bounds what damaged-file recovery allocates; the Reader writes nothing in recovery. | RECOV | not applicable | none |

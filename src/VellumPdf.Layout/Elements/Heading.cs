@@ -371,7 +371,8 @@ public sealed class Heading
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>. The annotation covers that run and
     /// also a space that opens the next run, because the space belongs to the run before it, as in
     /// a <see cref="Paragraph"/>.</para>
-    /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> in the runs is
+    /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or a
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> in the runs is
     /// refused</b> when the document is saved, before any layout, with
     /// <see cref="InvalidOperationException"/>, whatever heading it names: <see cref="Text"/> and the
     /// outline title built from it are fixed here and have no place for the label.</para>
@@ -403,7 +404,8 @@ public sealed class Heading
     /// refused, or a channel of its text colour is not finite; see
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
     /// <see cref="TextStyle.Color"/>. It is also raised from the same calls, before any layout,
-    /// when a <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is among the runs, or
+    /// when a <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or a
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is among the runs, or
     /// when the heading is numbered and its first run's style is refused as the remarks say; see
     /// <see cref="HeadingNumbering"/>.
     /// </exception>

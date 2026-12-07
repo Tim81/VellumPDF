@@ -38,7 +38,7 @@ namespace VellumPdf.Layout.Elements;
 /// naming the block. The refusals fall in two groups.
 /// <i>Before any layout</i>, so the document can be saved once the block is changed:
 /// a block that holds no element; an <see cref="IsArtifact"/> block that holds a link, an anchor,
-/// a page reference or a heading reference; a tab stop beyond <see cref="Width"/> less the paragraph's own margins;
+/// a page reference, a heading reference or a caption reference; a tab stop beyond <see cref="Width"/> less the paragraph's own margins;
 /// a left or right edge outside the page; for a top position, a top edge outside the page; and,
 /// for a bottom position, a bottom edge outside it. The three edge checks read the page for
 /// <see cref="AnchorFrame.Page"/> and the content area of the first page for
@@ -199,16 +199,16 @@ public sealed class AnchoredBlock
     /// <summary>When <see langword="true"/>, the block is drawn as a generic artifact, outside the
     /// structure tree. The default, <see langword="false"/>, makes it real content.</summary>
     /// <remarks>
-    /// <b>An artifact block that holds a link, an anchor, a page reference or a heading reference is
+    /// <b>An artifact block that holds a link, an anchor, a page reference, a heading reference or a caption reference is
     /// refused.</b>
     /// The save throws <see cref="InvalidOperationException"/> naming the block, before any layout, in
     /// every document and not only a tagged one, so turning tagging on does not make a saved
     /// document invalid. A link annotation over an artifact would be an untagged link over content
     /// the structure tree does not hold, which ISO 14289-1, 7.18.1 and 7.18.5 do not allow, and an
-    /// anchor, a page reference or a heading reference would name or point at a place no structure element holds. The
+    /// anchor, a page reference, a heading reference or a caption reference would name or point at a place no structure element holds. The
     /// test reads <see cref="TextStyle.LinkUri"/>, <see cref="TextStyle.LinkAnchor"/>, an anchor on
     /// a <see cref="Paragraph"/>, a <see cref="TextRun"/> or a <see cref="LayoutImage"/>, and a
-    /// page reference or heading reference run, in a paragraph's runs and in the runs of an image's
+    /// page, heading or caption reference run, in a paragraph's runs and in the runs of an image's
     /// <see cref="LayoutImage.Caption"/>. In a document that is not tagged the flag writes no marked content.
     /// <para>Use it for decoration (a background tint, a logo that repeats the cover). Do not use
     /// it for text a reader needs: real content has to be tagged and an artifact is not in the
@@ -218,7 +218,7 @@ public sealed class AnchoredBlock
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this accessor, before any layout, for a block that holds a
-    /// link, an anchor, a page reference or a heading reference.
+    /// link, an anchor, a page reference, a heading reference or a caption reference.
     /// </exception>
     public bool IsArtifact { get; init; }
 
