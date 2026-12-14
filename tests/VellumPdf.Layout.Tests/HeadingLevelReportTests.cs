@@ -139,6 +139,20 @@ public sealed class HeadingLevelReportTests
         Assert.DoesNotContain("TAIL", item.Message);
     }
 
+    // A cut that lands between the two halves of a surrogate pair steps back, so the message holds no lone surrogate.
+    [Fact]
+    public void TheQuote_neverEndsInALoneSurrogate()
+    {
+        var (doc, style) = Headings(PdfConformance.PdfUA1);
+        doc.Add(new Heading(new string('a', 39) + "\U0001F600 tail", style) { Level = 2 });
+
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Contains("\"" + new string('a', 39) + "...\"", item.Message);
+        Assert.DoesNotContain(item.Message, char.IsSurrogate);
+    }
+
     // No element but a Heading added to the document writes an Hn, so these hold none: a list, a table,
     // a note block, an anchored block and a running band, between two headings that are in order.
     // A table of contents is refused under PDF/UA-1 before any report (GeneratedContents.Prepare), so none can

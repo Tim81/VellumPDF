@@ -1541,6 +1541,42 @@ public sealed class ConformanceAuditG5Tests
         Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
     }
 
+    // The text the save writes that no /Lang covers, each probe declaring every Language it has and
+    // leaving the title null so that only the construct decides: the report fires exactly when veraPDF
+    // refuses the file for the rule named. The control is a declared paragraph, which neither does.
+    [Theory]
+    [InlineData("control: a declared paragraph", null)]
+    [InlineData("a list item that declares its language: its Lbl marker has none", "7.2-34")]
+    [InlineData("a heading that declares its language: its outline entry has none", "7.2-2")]
+    [InlineData("a running header beside a declared paragraph", "7.2-34")]
+    [InlineData("an artifact anchored block of a declared paragraph", "7.2-34")]
+    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLang_reportsExactlyTheTextVeraPdfRefuses(string probe, string? rule)
+    {
+        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 };
+        if (probe.StartsWith("a list", StringComparison.Ordinal))
+            doc.Add(new ListElement(ListStyle.Unordered, [new ListItem("item", style) { Language = "en" }]) { DefaultStyle = style });
+        else if (probe.StartsWith("a heading", StringComparison.Ordinal))
+            doc.Add(new Heading("head", style) { Language = "en" });
+        else if (probe.StartsWith("a running", StringComparison.Ordinal))
+        {
+            doc.Header = new RunningBand("band text", style);
+            doc.Add(new Paragraph("x", style) { Language = "en" });
+        }
+        else if (probe.StartsWith("an artifact", StringComparison.Ordinal))
+            doc.Add(new AnchoredBlock(100) { IsArtifact = true }.Add(new Paragraph("x", style) { Language = "en" }));
+        else
+            doc.Add(new Paragraph("x", style) { Language = "en" });
+        var bytes = Save(doc);
+
+        var failures = ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes).Distinct().Order().ToList();
+        var reported = doc.Diagnostics.Any(d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage);
+        Assert.False(Scan.Parse(bytes).Catalog.Has("Lang"));
+        Assert.Equal(rule is not null, reported);
+        // No title, so 7.1-9 fails in every probe, and the rule under test is the only other one.
+        Assert.Equal(rule is null ? ["7.1-9"] : ["7.1-9", rule], failures);
+    }
+
     [Fact]
     public void Iso14289_1_7_1_PdfUA1WithATitleAndALanguageReportsNeitherAndVeraPdfPassesTheTitleAndLanguageRules()
     {

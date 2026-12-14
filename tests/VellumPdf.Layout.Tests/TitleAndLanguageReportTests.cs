@@ -30,13 +30,13 @@ public sealed class TitleAndLanguageReportTests
         string Name,
         Action<Document, TextStyle> Add,
         LayoutElementKind? Kind,
-        int Index = 0,
+        int? Index = 0,
         bool NoElementLanguage = false)
     {
         public override string ToString() => Name;
     }
 
-    private static Case Reported(string name, LayoutElementKind kind, int index, Action<Document, TextStyle> add, bool plain = false) =>
+    private static Case Reported(string name, LayoutElementKind kind, int? index, Action<Document, TextStyle> add, bool plain = false) =>
         new(name, add, kind, index, plain);
 
     private static Case NotReported(string name, Action<Document, TextStyle> add) => new(name, add, null);
@@ -53,27 +53,41 @@ public sealed class TitleAndLanguageReportTests
         yield return NotReported("paragraph of white space only", (d, s) => d.Add(P(" ", s)));
         yield return Reported("string added to the document", LayoutElementKind.Paragraph, 0, (d, s) => d.Add("text", s), plain: true);
         yield return Reported("heading with no language", LayoutElementKind.Heading, 0, (d, s) => d.Add(new Heading("h", s)), plain: true);
-        yield return NotReported("heading with its own language", (d, s) => d.Add(new Heading("h", s) { Language = "de" }));
+        // Every heading writes an outline entry, a text string, which has no language of its own.
+        yield return Reported("heading with its own language, whose bookmark has none", LayoutElementKind.Heading, 0,
+            (d, s) => d.Add(new Heading("h", s) { Language = "de" }));
         yield return Reported("declared paragraph, then an undeclared one", LayoutElementKind.Paragraph, 1,
             (d, s) => { d.Add(P("a", s, "fr")); d.Add(P("b", s)); });
-        yield return NotReported("declared heading, paragraph, list item and cell",
+        yield return NotReported("declared paragraph and cell, with a line separator",
             (d, s) =>
             {
-                d.Add(new Heading("h", s) { Language = "en" });
                 d.Add(P("a", s, "en"));
-                d.Add(new ListElement(ListStyle.Unordered, [new ListItem("i", s) { Language = "en" }]) { DefaultStyle = s });
                 var t = new TableElement { DefaultCellStyle = s }.SetColumnWidths(100);
                 t.AddRow().AddCell(new Cell("c") { Language = "en" });
                 d.Add(t);
+                d.Add(new LineSeparator());
             });
-        yield return NotReported("line separator and a running band beside a declared paragraph",
+        // A running band is an artifact, and veraPDF reads artifact text as text.
+        yield return Reported("running header beside a declared paragraph", LayoutElementKind.Header, null,
             (d, s) =>
             {
                 d.Header = new RunningBand("band text", s);
                 d.Add(P("a", s, "en"));
-                d.Add(new LineSeparator());
             });
-        yield return NotReported("list item declared",
+        yield return Reported("running footer of the page number beside a declared paragraph", LayoutElementKind.Footer, null,
+            (d, s) =>
+            {
+                d.Footer = new RunningBand("{page}", s);
+                d.Add(P("a", s, "en"));
+            });
+        yield return NotReported("running band of white space beside a declared paragraph",
+            (d, s) =>
+            {
+                d.Header = new RunningBand(" ", s);
+                d.Add(P("a", s, "en"));
+            });
+        // The marker is a Lbl with no /Lang of its own; the item's Language goes on the content paragraph only.
+        yield return Reported("list item that declares its language, whose marker does not", LayoutElementKind.List, 0,
             (d, s) => d.Add(new ListElement(ListStyle.Unordered, [new ListItem("i", s) { Language = "en" }]) { DefaultStyle = s }));
         yield return Reported("list item with no language", LayoutElementKind.List, 0,
             (d, s) => d.Add(new ListElement(ListStyle.Unordered, [new ListItem("i", s)]) { DefaultStyle = s }), plain: true);
@@ -105,6 +119,9 @@ public sealed class TitleAndLanguageReportTests
             (d, s) => d.Add(new NoteBlock().Add(P("n", s, "en")).Add(P("m", s))));
         yield return NotReported("anchored block of a declared paragraph",
             (d, s) => d.Add(new AnchoredBlock(100).Add(P("a", s, "en"))));
+        // An artifact block has no structure element, so its paragraph carries no /Lang whatever it declares.
+        yield return Reported("artifact anchored block of a declared paragraph", LayoutElementKind.AnchoredBlock, 0,
+            (d, s) => d.Add(new AnchoredBlock(100) { IsArtifact = true }.Add(P("a", s, "en"))));
         yield return Reported("anchored block with an undeclared paragraph", LayoutElementKind.AnchoredBlock, 0,
             (d, s) => d.Add(new AnchoredBlock(100).Add(P("a", s))));
         yield return Reported("preformatted block, which has no Language", LayoutElementKind.Preformatted, 0,

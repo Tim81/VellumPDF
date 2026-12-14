@@ -53,6 +53,11 @@ public sealed class PdfDocumentInfo
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
+    /// <para>A subject that is not null or empty is written to the XMP packet as <c>dc:description</c>
+    /// with <c>xml:lang="x-default"</c>, which names no language, so under
+    /// <see cref="PdfConformance.PdfUA1"/> a file with a subject and no catalog <c>/Lang</c> fails
+    /// veraPDF's rule 7.2-33. The Layout package's <c>Document</c> reports that case. See
+    /// <see cref="PdfDocument.Language"/>.</para>
     /// </remarks>
     public string? Subject { get; set; }
 

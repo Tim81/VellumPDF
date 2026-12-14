@@ -242,6 +242,58 @@ public sealed class LanguageTagGridTests
             items.Select(i => (i.ElementKind, i.ElementIndex!.Value)));
     }
 
+    // Only a value the save writes is reported: each probe ties the report to the bad value being in the file.
+    [Theory]
+    [MemberData(nameof(Claims))]
+    public void AValueTheSaveDoesNotWrite_isNotReported_andAValueItWrites_is(PdfConformance claim)
+    {
+        const string Bad = "en_bad";
+        var probes = new (string Name, Action<Document, TextStyle> Add, bool Written)[]
+        {
+            ("paragraph", (d, s) => d.Add(new Paragraph("p", s) { Language = Bad }), true),
+            ("paragraph of an artifact anchored block", (d, s) => d.Add(new AnchoredBlock(100) { IsArtifact = true }.Add(new Paragraph("p", s) { Language = Bad })), false),
+            ("paragraph of a structure anchored block", (d, s) => d.Add(new AnchoredBlock(100).Add(new Paragraph("p", s) { Language = Bad })), true),
+            ("child item, level 1", (d, s) => d.Add(GrandChild(s, depth: 1)), true),
+            ("grandchild item, level 2, nested levels off", (d, s) => d.Add(GrandChild(s, depth: 2)), false),
+            ("grandchild item, level 2, nested levels on", (d, s) => { d.DrawNestedListLevels = true; d.Add(GrandChild(s, depth: 2)); }, true),
+        };
+        foreach (var (name, add, written) in probes)
+        {
+            var doc = Build(claim, "en", add);
+            var bytes = Save(doc);
+            // A /Lang is a text string written as UTF-16BE after the byte order mark.
+            var utf16 = System.Text.Encoding.Latin1.GetString(System.Text.Encoding.BigEndianUnicode.GetBytes(Bad));
+            var inFile = System.Text.Encoding.Latin1.GetString(bytes).Contains(utf16, StringComparison.Ordinal);
+            var reported = doc.Diagnostics.Any(IsLanguageReport);
+            Assert.True(inFile == written, $"{name}: the file holds the value is {inFile}, expected {written}");
+            Assert.True(reported == written, $"{name}: reported is {reported}, expected {written}");
+        }
+    }
+
+    // A list of one item, with a child, and under it a grandchild, whose Language is the bad value at the depth asked.
+    private static ListElement GrandChild(TextStyle style, int depth)
+    {
+        var item = new ListItem("item", style);
+        var child = new ListItem("child", style) { Language = depth == 1 ? "en_bad" : null };
+        var grandchild = new ListItem("grandchild", style) { Language = depth == 2 ? "en_bad" : null };
+        child.AddChild(grandchild);
+        item.AddChild(child);
+        return new ListElement(ListStyle.Unordered, [item]) { DefaultStyle = style };
+    }
+
+    // The cut steps back when it would land between the two halves of a surrogate pair.
+    [Fact]
+    public void TheQuoteNeverEndsInALoneSurrogate()
+    {
+        var doc = Build(PdfConformance.PdfUA1, new string('a', 39) + "\U0001F600 tail");
+
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics, IsLanguageReport);
+        Assert.Contains("\"" + new string('a', 39) + "...\"", item.Message);
+        Assert.DoesNotContain(item.Message, char.IsSurrogate);
+    }
+
     [Fact]
     public void TheMessageQuotesAtMostFortyCharactersOfTheValue()
     {

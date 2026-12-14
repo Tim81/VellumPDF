@@ -247,19 +247,19 @@ public enum LayoutDiagnosticCode
     /// they left such an entry, and one reports it although the new layout would have placed its
     /// entries as the twin did.</para>
     /// <list type="bullet">
-    /// <item>A list a renderer of yours holds is laid out as before and does not report this code
-    /// or <see cref="ListEntryPartDropped"/>, because the document did not place it.</item>
-    /// <item>A <see cref="Rendering.ListRenderer"/> built to start at a later entry does not report
+    /// <item><description>A list a renderer of yours holds is laid out as before and does not report this code
+    /// or <see cref="ListEntryPartDropped"/>, because the document did not place it.</description></item>
+    /// <item><description>A <see cref="Rendering.ListRenderer"/> built to start at a later entry does not report
     /// this code, although it can report <see cref="ListEntryPartDropped"/>, so such a list can
-    /// save under strict mode although it differs from the new layout.</item>
-    /// <item>A list that holds an entry no page holds is placed where each entry falls by the new
+    /// save under strict mode although it differs from the new layout.</description></item>
+    /// <item><description>A list that holds an entry no page holds is placed where each entry falls by the new
     /// layout too. On its own it reports <see cref="ListEntryPartDropped"/> and not this code.
     /// When the continuation limit or a document-wide cause also lays it out as its twin, it
     /// reports this code, because the twin does not look for such an entry and counts that list's
     /// entries as it counts any other's. It reports <see cref="ListEntryPartDropped"/> only for a
     /// part it placed and could not draw. An entry whose text the clamp would have narrowed is
     /// counted here instead, so the same entries can report 208 alone, and 207 alone once a
-    /// renderer of yours is added to the document.</item>
+    /// renderer of yours is added to the document.</description></item>
     /// </list>
     /// <para>A moved entry is counted by the piece of the list that starts it, in the layout the
     /// list was given, so the count of a list that runs over several pages adds up its pieces and
@@ -468,37 +468,45 @@ public enum LayoutDiagnosticCode
     MissingDocumentTitle = 603,
 
     /// <summary>
-    /// The document claims PDF/UA-1, sets no <see cref="Document.Language"/>, and holds text that
-    /// declares no language of its own, so ISO 14289-1:2014, 7.2 is not met: the natural language
-    /// of that text cannot be determined. The item's element is the first one that holds such text,
-    /// or the document when only the title or subject is such text, and its clause is
-    /// <c>ISO 14289-1:2014, 7.2</c>.
+    /// The document claims PDF/UA-1, sets no <see cref="Document.Language"/>, and writes text with no
+    /// language declared on itself or on an enclosing element, so ISO 14289-1:2014, 7.2 is not met:
+    /// the natural language of that text cannot be determined. The item's element is the first one
+    /// that writes such text, the running band when it is a band's, or the document when only the
+    /// title or subject is; its clause is <c>ISO 14289-1:2014, 7.2</c>.
     /// </summary>
     /// <remarks>
     /// <b>Strict mode refuses it.</b> Clause 7.2 reads "Natural language shall be declared as
     /// discussed in ISO 32000-1:2008, 14.9.2 and/or as described in ISO 32000-1:2008, 7.9.2". The
-    /// catalog <c>/Lang</c> is the default of 14.9.2.3, and the save writes none when
-    /// <see cref="Document.Language"/> is <see langword="null"/>, empty or only white space. A
-    /// document without one meets the clause only if every piece of text carries its own language,
-    /// so this is reported when no <c>/Lang</c> is written <b>and</b> at least one piece of text has
-    /// none on its element. A title or subject that is written is such text:
-    /// <c>dc:title</c> and <c>dc:description</c> carry <c>xml:lang="x-default"</c>, which is not a
-    /// language, and <c>/Title</c> and <c>/Subject</c> in the Info dictionary are written without one, so a
-    /// document with either, set to anything but null or empty, and no <c>/Lang</c> is reported
-    /// whatever its elements declare. The text that can carry a language is that of a
+    /// catalog <c>/Lang</c> is the default of 14.9.2.3 for every text string and every piece of
+    /// content, and the save writes none when <see cref="Document.Language"/> is
+    /// <see langword="null"/>, empty or only white space. Without one, text meets the clause only if
+    /// it carries a language of its own, so this is reported when no <c>/Lang</c> is written
+    /// <b>and</b> the save writes text that does not. The rule is by what the save writes, not by
+    /// element type:
+    /// <list type="bullet">
+    /// <item><description>Content text with no <c>/Lang</c> on its structure element or an ancestor: a
     /// <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/>
-    /// and <see cref="Elements.Table.Cell"/>, and a <see cref="Elements.NoteBlock"/> or
-    /// <see cref="Elements.AnchoredBlock"/> through its paragraphs, each through its own
-    /// <c>Language</c>; a list item's <c>Language</c> does not reach its child items. A run has no
-    /// language of its own. The text that cannot: a <see cref="Elements.Preformatted"/> block, a
-    /// <see cref="Elements.Caption"/>, and the alternate text of a <see cref="Elements.LayoutImage"/>
-    /// or <see cref="Elements.PieChart"/>, which is written with the figure whether or not
-    /// <c>AltText</c> is set. Text of only white space, the text of a running band, which is an
-    /// artifact, and the output of a renderer you wrote are not read. An element whose
-    /// <c>Language</c> is <see langword="null"/>, empty or only white space declares none, because
-    /// the save writes none. The save writes the file unchanged, and veraPDF refuses it under its
-    /// rule 7.2-33. It is reported before any layout. <b>Do not claim PDF/UA-1 without setting
-    /// <see cref="Document.Language"/></b>; a later major version refuses it.
+    /// or <see cref="Elements.Table.Cell"/> whose <c>Language</c> is <see langword="null"/>, empty or
+    /// only white space, a <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/>
+    /// through its paragraphs, a <see cref="Elements.Preformatted"/> block and a
+    /// <see cref="Elements.Caption"/> (none of which has a <c>Language</c>), and the alternate text of a
+    /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/>, which is written whether or
+    /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
+    /// content only, so its marker, a <c>Lbl</c>, never carries it: a list with an item always
+    /// writes undeclared text. The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
+    /// an artifact with no structure element, and veraPDF reads it as text all the same.</description></item>
+    /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
+    /// undeclared whatever its <c>Language</c>.</description></item>
+    /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>
+    /// <item><description>A written <c>dc:title</c> or <c>dc:description</c>, from <c>Info.Title</c> or
+    /// <c>Info.Subject</c> that is not null or empty: both are written as <c>rdf:Alt</c> with
+    /// <c>xml:lang="x-default"</c>, which names no language.</description></item>
+    /// </list>
+    /// Text of only white space, and the output of a renderer you wrote, are not read. The save writes
+    /// the file unchanged. veraPDF refuses it under its rule 7.2-34 for content text, 7.2-2 for
+    /// an outline entry and 7.2-33 for a written title or subject; this is ISO 14289-1, 7.2 and not a
+    /// reading of those rules. It is reported before any layout. <b>Do not claim PDF/UA-1 without
+    /// setting <see cref="Document.Language"/></b>; a later major version refuses it.
     /// </remarks>
     MissingDocumentLanguage = 604,
 
@@ -516,15 +524,19 @@ public enum LayoutDiagnosticCode
     /// 3066, section 2.1, and nothing more: a first subtag of 1 to 8 ASCII letters, then any number
     /// of subtags of 1 to 8 ASCII letters or digits, each after one hyphen, in either case. No
     /// registry is read, so <c>xx</c> is well-formed, and so is <c>en-1</c>; a later BCP 47
-    /// grammar, which ISO 32000-2 names, is not applied to a claim built on ISO 32000-1. The value is
-    /// read as the save writes it, after trimming white space at both ends, and a value that is
-    /// empty or only white space writes no <c>/Lang</c> and is not reported. The members read are
-    /// <see cref="Document.Language"/> and the <c>Language</c> of <see cref="Elements.Paragraph"/>,
-    /// <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/> (children included) and
-    /// <see cref="Elements.Table.Cell"/>, whether or not the element draws text; those of a
-    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'.
-    /// A renderer you wrote is not read. The save writes the value as given, and veraPDF refuses the
-    /// file under its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
+    /// grammar, which ISO 32000-2 names for the PDF 2.0 file a save without a claim writes, is not
+    /// applied: the check runs only under a claim, where the file is PDF 1.7 and ISO 32000-1, 14.9.2
+    /// governs. The value is read as the save writes it, after trimming white space at both ends, and
+    /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. Only a
+    /// value the save writes is reported. The members read are <see cref="Document.Language"/> and the
+    /// <c>Language</c> of <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>,
+    /// <see cref="Elements.ListItem"/> and <see cref="Elements.Table.Cell"/>; those of a
+    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'. A
+    /// paragraph of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block writes no structure
+    /// element, and an item below the second list level writes nothing unless
+    /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. A renderer
+    /// you wrote is not read. The save writes the value as given, and veraPDF refuses the file under
+    /// its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
     /// <b>Do not pass a value that is not a Language-Tag</b>, such as <c>not a tag</c>,
     /// <c>en_US</c> or <c>en-</c>; a later major version refuses it.
     /// </remarks>
@@ -569,8 +581,7 @@ public enum LayoutDiagnosticCode
     /// one, is allowed. A document whose <see cref="Document.HeadingNumbering"/> is set is refused
     /// by the save before any layout for the same two defects, with
     /// <see cref="InvalidOperationException"/>, so this item is not reached for it.
-    /// <b>Do not give a PDF/UA-1 document a first heading below level 0, or a level more than one
-    /// below the previous heading's</b>; a later major version refuses it.
+    /// <b>Do not give a PDF/UA-1 document a first heading below level 0, or a tag more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6)</b>; a later major version refuses it.
     /// </remarks>
     HeadingLevelNotAllowedByPdfUa = 702,
 

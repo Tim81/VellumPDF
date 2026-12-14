@@ -15,14 +15,15 @@ namespace VellumPdf.Layout.Rendering;
 // a strict save that stops here costs no layout.
 public sealed partial class DocumentRenderer
 {
-    // Longest heading text a message quotes, as NavigationPlan.Describe cuts it.
+    // Longest heading text a message quotes.
     private const int QuotedHeadingLimit = 40;
 
     // Longest language value a message quotes.
     private const int QuotedLanguageLimit = 40;
 
-    // Every report this claim makes before the layout, in the order the codes are listed in
-    // Document.Diagnostics. Returns whether anything was reported.
+    // Every report this claim makes before the layout: the title and the language, then the language
+    // tags, then the heading levels; the list of codes in the Document.Diagnostics remarks is ordered
+    // differently. Returns whether anything was reported.
     private bool ReportClaimGaps()
     {
         var reported = false;
@@ -60,7 +61,7 @@ public sealed partial class DocumentRenderer
             {
                 _sink.CurrentKind = LayoutElementKind.Heading;
                 _sink.CurrentIndex = i;
-                var text = heading.Text.Length > QuotedHeadingLimit ? heading.Text[..QuotedHeadingLimit] + "..." : heading.Text;
+                var text = Cut(heading.Text, QuotedHeadingLimit);
                 var inv = CultureInfo.InvariantCulture;
                 _sink.Report(
                     LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa,
@@ -112,19 +113,16 @@ public sealed partial class DocumentRenderer
         if (string.IsNullOrWhiteSpace(_pdf.Language))
         {
             var undeclared = FirstUndeclaredText();
-            if (undeclared is not null || !string.IsNullOrEmpty(_pdf.Info.Title) || !string.IsNullOrEmpty(_pdf.Info.Subject))
+            var metadata = !string.IsNullOrEmpty(_pdf.Info.Title) || !string.IsNullOrEmpty(_pdf.Info.Subject);
+            if (undeclared is not null || metadata)
             {
-                var (kind, index) = undeclared ?? (LayoutElementKind.Document, 0);
+                var (kind, index, what) = undeclared ?? (LayoutElementKind.Document, null, "the title or subject written to the file");
                 _sink.CurrentKind = kind;
-                _sink.CurrentIndex = undeclared is null ? null : index;
+                _sink.CurrentIndex = index;
                 _sink.Report(
                     LayoutDiagnosticCode.MissingDocumentLanguage,
                     0,
-                    undeclared is null
-                        ? "The document sets no Language, so the catalog has no /Lang, and the title or subject written to the file has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language."
-                        : string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"The document sets no Language, so the catalog has no /Lang, and the text of the {kind} at position {index} has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language."),
+                    $"The document sets no Language, so the catalog has no /Lang, and {what} has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language.",
                     clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.MissingDocumentLanguage, _pdf.Conformance));
                 reported = true;
             }
@@ -135,15 +133,30 @@ public sealed partial class DocumentRenderer
         return reported;
     }
 
-    // The first element, in the order added, that holds text with no language declared on it. The
-    // elements are the ones Document.Add creates; a renderer of the caller's is not read. A running
-    // band is an artifact and holds no text a structure element carries.
-    private (LayoutElementKind Kind, int Index)? FirstUndeclaredText()
+    // The first thing, in the order the save writes it, that is text with no language declared on it
+    // or on a structure ancestor. "Text the save writes" is read from what the renderers write, not
+    // from the element types: a heading always writes an outline entry, a text string with no
+    // language (veraPDF 7.2-2); a list item always writes a marker, a Lbl with no /Lang of its own
+    // (7.2-34); an image or a chart writes a Figure with alternate text; a running band is an
+    // artifact, and veraPDF reads artifact text too (7.2-34). The elements are the ones Document.Add
+    // creates; a renderer of the caller's is not read.
+    private (LayoutElementKind Kind, int? Index, string What)? FirstUndeclaredText()
     {
         for (var i = 0; i < _renderers.Count; i++)
         {
-            if (HoldsUndeclaredText(_renderers[i]))
-                return (KindOf(_renderers[i]), i);
+            if (UndeclaredTextOf(_renderers[i]) is { } what)
+                return (KindOf(_renderers[i]), i, $"{what} of the {KindOf(_renderers[i])} at position {i}");
+        }
+
+        if (BandHoldsText(Header)) return (LayoutElementKind.Header, null, "the text of the header band");
+        if (BandHoldsText(Footer)) return (LayoutElementKind.Footer, null, "the text of the footer band");
+        if (_rangeBands is { } set)
+        {
+            foreach (var site in set.Sites)
+            {
+                if (BandHoldsText(site.Band))
+                    return (site.Kind == RunningBandKind.Header ? LayoutElementKind.Header : LayoutElementKind.Footer, null, $"the text of {site.Subject}");
+            }
         }
 
         return null;
@@ -153,38 +166,48 @@ public sealed partial class DocumentRenderer
 
     private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
 
-    private static bool HoldsUndeclaredText(IRenderer renderer) => renderer switch
+    private static bool BandHoldsText(RunningBand? band)
     {
-        ParagraphRenderer p => Has(p.Paragraph.Text) && !Declares(p.ElementLanguage),
-        HeadingRenderer h => Has(h.Element.Text) && !Declares(h.Element.Language),
-        ListRenderer l => ListHoldsUndeclaredText(l.Element.Items) || l.Element.Caption is { } lc && Has(lc.Text),
-        TableRenderer t => TableHoldsUndeclaredText(t.Element),
-        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => Has(p.Text) && !Declares(p.Language)),
-        AnchoredBlockRenderer a => a.Element.Content.Any(c => c switch
+        if (band is null) return false;
+        if (!band.IsZoned) return Has(band.Template);
+        foreach (var zone in new[] { band.Left, band.Center, band.Right })
         {
-            Paragraph p => Has(p.Text) && !Declares(p.Language),
-            LayoutImage => true,
-            _ => false,
-        }),
-        PreformattedRenderer pre => Has(pre.Element.Text),
-        // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
-        LayoutImageRenderer => true,
-        PieChartRenderer => true,
-        _ => false,
-    };
-
-    private static bool ListHoldsUndeclaredText(IReadOnlyList<ListItem>? items)
-    {
-        if (items is null) return false;
-        foreach (var item in items)
-        {
-            if (item is null) continue;
-            if (Has(item.Text) && !Declares(item.Language)) return true;
-            if (ListHoldsUndeclaredText(item.Children)) return true;
+            if (zone is not null && zone.Runs.Any(r => Has(r.Text))) return true;
         }
 
         return false;
     }
+
+    // What the renderer writes that has no language, as a noun phrase, or null when it writes none.
+    private static string? UndeclaredTextOf(IRenderer renderer) => renderer switch
+    {
+        ParagraphRenderer p => Has(p.Paragraph.Text) && !Declares(p.ElementLanguage) ? "the text" : null,
+        // The outline entry is written for every heading, with the heading's text or its BookmarkTitle.
+        HeadingRenderer => "the bookmark title",
+        ListRenderer l => ListWritesText(l.Element) ? "the item markers or text" : null,
+        TableRenderer t => TableHoldsUndeclaredText(t.Element) ? "the text" : null,
+        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => Has(p.Text) && !Declares(p.Language)) ? "the text" : null,
+        AnchoredBlockRenderer a => AnchoredBlockHoldsUndeclaredText(a.Element) ? "the text" : null,
+        PreformattedRenderer pre => Has(pre.Element.Text) ? "the text" : null,
+        // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
+        LayoutImageRenderer => "the alternate text",
+        PieChartRenderer => "the alternate text",
+        _ => null,
+    };
+
+    // An artifact block writes no structure element, so its paragraphs carry no /Lang whatever they
+    // declare, and its text is still text to veraPDF; an image in it is an artifact with no text.
+    private static bool AnchoredBlockHoldsUndeclaredText(AnchoredBlock block) => block.Content.Any(c => c switch
+    {
+        Paragraph p => Has(p.Text) && (block.IsArtifact || !Declares(p.Language)),
+        LayoutImage => !block.IsArtifact,
+        _ => false,
+    });
+
+    // Every item writes a marker, a Lbl whose text has no /Lang, so a list with an item writes
+    // undeclared text whatever its items declare.
+    private static bool ListWritesText(ListElement list) =>
+        list.Items is { } items && items.Any(i => i is not null) || list.Caption is { } caption && Has(caption.Text);
 
     private static bool TableHoldsUndeclaredText(TableElement table)
     {
@@ -218,7 +241,7 @@ public sealed partial class DocumentRenderer
             if (string.IsNullOrEmpty(written) || LanguageTags.IsLanguageTag(written)) return;
             _sink.CurrentKind = kind;
             _sink.CurrentIndex = index;
-            var quoted = written.Length > QuotedLanguageLimit ? written[..QuotedLanguageLimit] + "..." : written;
+            var quoted = Cut(written, QuotedLanguageLimit);
             _sink.Report(
                 LayoutDiagnosticCode.LanguageNotATag,
                 ordinal++,
@@ -245,8 +268,10 @@ public sealed partial class DocumentRenderer
         return reported;
     }
 
-    // Every Language the element and what it holds carry, in document order. A running band has none.
-    private static IEnumerable<string?> LanguagesOf(IRenderer renderer)
+    // Every Language the save writes for the element and what it holds, in document order. A running
+    // band has none, an artifact block writes no structure element, and a list level the layout does
+    // not draw writes nothing.
+    private IEnumerable<string?> LanguagesOf(IRenderer renderer)
     {
         switch (renderer)
         {
@@ -257,7 +282,7 @@ public sealed partial class DocumentRenderer
                 yield return h.Element.Language;
                 break;
             case ListRenderer l:
-                foreach (var language in ItemLanguages(l.Element.Items))
+                foreach (var language in ItemLanguages(l.Element.Items, 0))
                     yield return language;
                 break;
             case TableRenderer t:
@@ -272,7 +297,7 @@ public sealed partial class DocumentRenderer
                 foreach (var paragraph in n.Element.Paragraphs)
                     yield return paragraph.Language;
                 break;
-            case AnchoredBlockRenderer a:
+            case AnchoredBlockRenderer a when !a.Element.IsArtifact:
                 foreach (var content in a.Element.Content)
                 {
                     if (content is Paragraph paragraph)
@@ -283,14 +308,26 @@ public sealed partial class DocumentRenderer
         }
     }
 
-    private static IEnumerable<string?> ItemLanguages(IReadOnlyList<ListItem>? items)
+    // A list draws two levels, and every level when Document.DrawNestedListLevels is on.
+    private IEnumerable<string?> ItemLanguages(IReadOnlyList<ListItem>? items, int level)
     {
         foreach (var item in items ?? [])
         {
             if (item is null) continue;
             yield return item.Language;
-            foreach (var child in ItemLanguages(item.Children))
-                yield return child;
+            if (level == 0 || DrawNestedListLevels)
+            {
+                foreach (var child in ItemLanguages(item.Children, level + 1))
+                    yield return child;
+            }
         }
+    }
+
+    // The first limit UTF-16 units of the text, without a lone high surrogate at the cut.
+    private static string Cut(string text, int limit)
+    {
+        if (text.Length <= limit) return text;
+        var end = char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit;
+        return text[..end] + "...";
     }
 }

@@ -498,16 +498,18 @@ public sealed class Paragraph
     }
 
     /// <summary>
-    /// Optional per-element language override, a language tag such as <c>"en-US"</c> (ISO 32000-1,
-    /// 14.9.2.2, which names RFC 3066).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
+    /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
+    /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
     /// The string is trimmed and written as given, so a value that is not a language tag reaches the
-    /// file. A tag is a first subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits,
-    /// each after a hyphen, in either case; no registry is read. <b>Under PDF/A-2a or PDF/UA-1 the
-    /// save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, whether or
-    /// not the element draws text, and <see cref="Document.StrictDiagnostics"/> refuses the save. An
+    /// file. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII
+    /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
+    /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
+    /// refuses the save. A paragraph of an artifact <see cref="AnchoredBlock"/> writes no structure element, so a value there is not reported. The check runs only under a claim: a save without one is PDF 2.0, which names
+    /// BCP 47, and nothing is checked. An
     /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged. It is applied by <see cref="Document.Add(Paragraph)"/>; a
     /// <see cref="VellumPdf.Layout.Rendering.ParagraphRenderer"/> built directly ignores it.
@@ -517,6 +519,13 @@ public sealed class Paragraph
     /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/> or
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, and the value the save writes is not a language
+    /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// </exception>
     public string? Language { get; init; }
 
     // ── Constructors ─────────────────────────────────────────────────────────

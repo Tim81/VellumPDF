@@ -209,8 +209,7 @@ public sealed class Document : IDisposable
     /// part of the contract; do not rely on it.
     /// <para>A save precondition (a null or unwritable destination, a disposed document, an option
     /// conflict) and a refusal raised while the document is laid out, including a non-finite value
-    /// the canvas refuses, are reported first, exactly as with the switch off, except that an
-    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal comes before the layout. A refusal that only
+    /// the canvas refuses, are reported first, exactly as with the switch off, except that an <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal comes before the layout, and so do, under a claim, those of <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>, <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>, <see cref="LayoutDiagnosticCode.LanguageNotATag"/> and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>. A refusal that only
     /// writing the PDF would raise, such as a signature page past the last page or a null inside a
     /// <see cref="PdfDictionary"/>, is not reached: the strict refusal comes first. So is a
     /// cancellation seen after the layout started: a token cancelled while an element is drawn
@@ -248,7 +247,7 @@ public sealed class Document : IDisposable
 
     /// <summary>Document metadata (title, author, subject, keywords, etc.).</summary>
     /// <remarks>
-    /// Layout validates no field of this dictionary. Each entry is written to <c>/Info</c> as
+    /// Layout validates no field of this dictionary, and under <see cref="PdfConformance.PdfUA1"/> only reads <c>Title</c> (reported as <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> when null or empty, and, when set, as text with no language for <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>) and <c>Subject</c> (the same, when set). Each entry is written to <c>/Info</c> as
     /// given. The XMP metadata can differ from <c>/Info</c>. The XMP copy drops the C0 control
     /// characters other than tab, line feed and carriage return, replaces an unpaired surrogate
     /// with U+FFFD, can leave out an empty entry, and carries <c>VellumPdf</c> as the producer when
@@ -320,12 +319,12 @@ public sealed class Document : IDisposable
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
     /// <c>dc:title</c> (ISO 14289-1, 7.1); a title of only white space is written and is not
     /// reported. The language is reported as <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>
-    /// only when <see cref="Language"/> is null, empty or white space <b>and</b> some text has no
-    /// language of its own, a written title or subject included, because clause 7.2 allows each
-    /// piece of text to declare its own and those cannot; see that code for which text can. <b>Do not claim PDF/UA-1</b> without a title and a language;
-    /// a later major version refuses it.</para>
+    /// only when <see cref="Language"/> is null, empty or white space <b>and</b> some text the save
+    /// writes has no language declared on itself or on an enclosing element, because clause 7.2 allows
+    /// each piece of text to declare its own; see that code for which text counts.
+    /// <b>Do not claim PDF/UA-1</b> without a title and a language; a later major version refuses it.</para>
     /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
-    /// whose tag is more than one level below the previous heading's, is written as given and
+    /// whose tag is more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6), is written as given and
     /// reported as <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, which
     /// <see cref="StrictDiagnostics"/> refuses. <b>Do not pass</b> such a sequence of levels, such
     /// as 0, 2; a later major version refuses it. PDF/A-2a reports nothing here.</para>
@@ -365,7 +364,13 @@ public sealed class Document : IDisposable
     /// Raised from the same calls, not from this setter, when <see cref="StrictDiagnostics"/> is
     /// set and the document has a level and writes a Standard 14 font or a glyph 0; the save
     /// reports them as <see cref="LayoutDiagnosticCode.UnembeddedFont"/> and
-    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/>.
+    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/>. Under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> the same refusal, before any layout,
+    /// covers a missing title (<see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>), text with no
+    /// language declared (<see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>), a heading level
+    /// that breaks ISO 14289-1, 7.4.2 (<see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>)
+    /// and a <c>Language</c> that is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>,
+    /// also under <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
@@ -400,8 +405,9 @@ public sealed class Document : IDisposable
     }
 
     /// <summary>
-    /// Optional document language tag, such as <c>"en-US"</c> or <c>"fr"</c> (ISO 32000-1, 14.9.2.2, which
-    /// names RFC 3066).
+    /// Optional document language tag, such as <c>"en-US"</c> or <c>"fr"</c>. A file with no conformance
+    /// claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a PDF/A-2 or
+    /// PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// Forwarded to the underlying <see cref="PdfDocument"/>.
     /// When set, writes <c>/Lang</c> in the catalog and <c>dc:language</c> in XMP.
     /// Required by PDF/A-2a and PDF/UA-1 (set it explicitly — no default is applied).
@@ -410,14 +416,9 @@ public sealed class Document : IDisposable
     /// <remarks>
     /// <b>Attention</b>: the string is not validated when it is set. After trim, an empty value is
     /// omitted from <c>/Lang</c> and XMP. A non-empty value that is not a language tag, such as
-    /// <c>not a tag</c>, is written as given. A tag is a first subtag of 1 to 8 letters, then
-    /// subtags of 1 to 8 letters or digits, each after a hyphen, in either case; no registry is
-    /// read. PDF/A-2a and PDF/UA-1 both require one, and <b>under either the save reports a value
-    /// that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which
-    /// <see cref="StrictDiagnostics"/> refuses.
+    /// <c>not a tag</c>, is written as given. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII letters or digits (0 to 9), each after a hyphen; no registry is read. PDF/A-2a and PDF/UA-1 both require one, and <b>under either the save reports a value that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which <see cref="StrictDiagnostics"/> refuses. The check runs only under a claim: a save without one is PDF 2.0, which names BCP 47, and nothing is checked.
     /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
-    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text, a written title or
-    /// subject included, declares no language of its own, and <see cref="StrictDiagnostics"/> refuses the save. A null, empty or
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text the save writes has no language declared on itself or on an enclosing element, and <see cref="StrictDiagnostics"/> refuses the save. That text includes list markers, the outline entry of a heading, running band text and a written title or subject; see that code. A null, empty or
     /// white-space value writes no <c>/Lang</c>, so it counts as not set.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
