@@ -1206,6 +1206,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **An outline entry for a page the document does not hold is refused (#737).** An entry whose
+  `DestPage` came from another document saved without error and was written as
+  `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
+  indirect reference to a page object. `AddOutlineEntry` now throws `ArgumentException` (`ParamName`
+  `entry`) and adds nothing, so the document saves as if the call was never made. A null `DestPage`
+  is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
+  on a context built with a page of another document throws the same exception; it used to save the
+  `/Dest [null` entry.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

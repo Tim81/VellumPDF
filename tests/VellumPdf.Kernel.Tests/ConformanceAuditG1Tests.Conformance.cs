@@ -361,29 +361,91 @@ public sealed partial class ConformanceAuditG1Tests
 
     // ── Destinations and text strings that name nothing or are not text (#737 and #738) ──
 
-    [Fact(Skip = "#737: an outline entry for a page the document does not hold is written as /Dest [null /XYZ ...]; ISO 32000-1, 12.3.2.2")]
+    [Fact]
     public void Iso32000_1_12_3_2_2_AnOutlineEntryForAPageOfAnotherDocumentIsRefused()
     {
         using var other = new PdfDocument();
         var foreign = other.AddPage();
         using var doc = new PdfDocument { Timestamp = Pinned };
         doc.AddPage();
-        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "x", DestPage = foreign });
 
-        // Either the save refuses it, or the destination's first operand is an indirect reference.
-        byte[] bytes;
-        try
-        {
-            bytes = Save(doc);
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
+        // ISO 32000-1 and -2, 12.3.2.2: the first element of an explicit destination is an indirect
+        // reference to a page object, so a page this document has no object for cannot be a target.
+        var refusal = Assert.Throws<ArgumentException>(
+            () => doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "foreign title", DestPage = foreign }));
+        Assert.Equal("entry", refusal.ParamName);
+        Assert.Contains("foreign title", refusal.Message, StringComparison.Ordinal);
 
+        // R6: nothing was added, so the document saves as one that never saw the call.
+        using var fresh = new PdfDocument { Timestamp = Pinned };
+        fresh.AddPage();
+        var bytes = Save(doc);
+        Assert.Equal(Save(fresh), bytes);
         using var pdf = new Pdf(bytes);
-        var item = Assert.Single(Flatten(ReadOutline(pdf).Top));
-        Assert.IsType<PdfIndirectReference>(pdf.Array(item.Dict.Get(N("Dest")))[0]);
+        Assert.Null(pdf.Catalog.Get(N("Outlines")));
+    }
+
+    [Fact]
+    public void Iso32000_1_12_3_2_2_ARefusedNestedOutlineEntryLeavesTheValidOnesAndEverySavePath()
+    {
+        static PdfDocument Build(out PdfPage first, out PdfPage second)
+        {
+            var d = new PdfDocument { Timestamp = Pinned };
+            first = d.AddPage();
+            second = d.AddPage();
+            return d;
+        }
+
+        using var other = new PdfDocument();
+        var foreign = other.AddPage();
+        using var doc = Build(out var p1, out var p2);
+        using var fresh = Build(out var f1, out var f2);
+        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a", DestPage = p1 });
+        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a1", DestPage = p2, Level = 1 });
+        fresh.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a", DestPage = f1 });
+        fresh.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a1", DestPage = f2, Level = 1 });
+
+        // A child of a child, and a sibling after valid entries.
+        foreach (var level in new[] { 2, 1, 0 })
+        {
+            var refusal = Assert.Throws<ArgumentException>(() => doc.AddOutlineEntry(
+                new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad" + level, DestPage = foreign, Level = level }));
+            Assert.Equal("entry", refusal.ParamName);
+        }
+
+        var options = new SignaturePlaceholderOptions { SigningTime = Pinned };
+        Assert.Equal(fresh.PrepareForSigning(options), doc.PrepareForSigning(options));
+    }
+
+    [Fact]
+    public async Task Iso32000_1_12_3_2_2_ARefusedOutlineEntryLeavesSaveAndSaveAsyncAndLinearizedUnchanged()
+    {
+        using var other = new PdfDocument();
+        var foreign = other.AddPage();
+        foreach (var linearize in new[] { false, true })
+        {
+            using var doc = new PdfDocument { Timestamp = Pinned, Linearize = linearize };
+            using var fresh = new PdfDocument { Timestamp = Pinned, Linearize = linearize };
+            var page = doc.AddPage();
+            var freshPage = fresh.AddPage();
+            doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "ok", DestPage = page });
+            fresh.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "ok", DestPage = freshPage });
+            Assert.Throws<ArgumentException>(() => doc.AddOutlineEntry(
+                new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad", DestPage = foreign, Level = 1 }));
+
+            using var asyncStream = new MemoryStream();
+            await doc.SaveAsync(asyncStream, TestContext.Current.CancellationToken);
+            Assert.Equal(Save(fresh), asyncStream.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Iso32000_1_12_3_2_2_AnOutlineEntryWithNoPageIsStoredAndTheSaveThrowsAsBefore()
+    {
+        using var doc = new PdfDocument { Timestamp = Pinned };
+        doc.AddPage();
+        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "x", DestPage = null! });
+        Assert.Throws<ArgumentNullException>(() => Save(doc));
     }
 
     [Theory]

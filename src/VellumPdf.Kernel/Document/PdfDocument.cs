@@ -689,12 +689,35 @@ public sealed class PdfDocument : IDisposable
     /// <para><b>A null entry or a null title is accepted here and makes the save throw.</b> This call
     /// only stores the entry. <b>Do not pass</b> either, or a lone surrogate. The surrogate is
     /// substituted today, and version 3.0 will refuse all three.</para>
+    /// <para><b>An entry whose <see cref="PdfOutlineEntry.DestPage"/> is a page of another document is
+    /// refused at this call,</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>entry</c>), because a destination's first element is an indirect reference to a page object
+    /// of the document that holds the outline (ISO 32000-2, 12.3.2.2), and a page of another document
+    /// has none here. Nothing is added, so the document saves as if the call was never made. A null
+    /// <c>DestPage</c> is not judged here and is not refused today; see
+    /// <see cref="PdfOutlineEntry.DestPage"/>.</para>
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="entry"/>'s <see cref="PdfOutlineEntry.DestPage"/> was not returned by this
+    /// document's <see cref="AddPage()"/> (<c>ParamName</c> <c>entry</c>).
+    /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from <see cref="Save"/> and the other save overloads, not from this call, when
     /// <paramref name="entry"/> is <see langword="null"/> or its <see cref="PdfOutlineEntry.Title"/> is.
     /// </exception>
-    public void AddOutlineEntry(PdfOutlineEntry entry) => _outlineEntries.Add(entry);
+    public void AddOutlineEntry(PdfOutlineEntry entry)
+    {
+        // _pages changes only in AddPage, so a page that is not this document's now never will be.
+        // A null entry or page is stored as before and fails in Save.
+        if (entry?.DestPage is { } page && !ReferenceEquals(page.Owner, this))
+        {
+            throw new ArgumentException(
+                $"The destination page of the outline entry '{entry.Title}' was not returned by this document's AddPage.",
+                nameof(entry));
+        }
+
+        _outlineEntries.Add(entry!);
+    }
 
     /// <summary>
     /// Registers a structure element for the structure tree (PDF §14.7).
