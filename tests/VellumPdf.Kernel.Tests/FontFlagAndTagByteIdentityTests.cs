@@ -12,7 +12,7 @@ namespace VellumPdf.Kernel.Tests;
 /// #753 and #754 pins for files the fixes must leave alone: the bytes after normalisation (every Flate
 /// stream inflated, xref offsets blanked, so the compressor of the runtime drops out). Each value was
 /// recorded on 7c873852, before either fix, with this same body, which uses no member the fixes add.
-/// A difference means a file that was valid came out changed (R1): a subset whose characters are all
+/// A difference means a file that was valid came out changed: a subset whose characters are all
 /// in the Adobe standard Latin set, or a file written as PDF 2.0, or a PDF 1.7 file whose subset tags
 /// were already different.
 /// </summary>

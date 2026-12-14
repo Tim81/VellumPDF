@@ -1259,8 +1259,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   font name takes the same tag as `/BaseFont`; the name after the plus sign is whatever each already
   had. The tag stays six capitals and is the same on every save. A file with no claim is written
   as `%PDF-2.0`, where ISO 32000-2, 9.9.2, asks for different tags only for subsets of the same
-  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as on
-  7c873852, and so does a PDF/A-2b file with one font. A file under any claim (PDF/A-2 or PDF/UA-1)
+  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as
+  before this change, and so does a PDF/A-2b file with one font. A file under any claim (PDF/A-2 or PDF/UA-1)
   with two or more fonts that shared a tag changes: the later fonts' tags and the bytes that carry
   them.
 
@@ -1280,7 +1280,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD: both editions treat them as
   the space and the hyphen under codes 240 and 255. A subset of set glyphs only keeps its bytes:
   Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
-  narrow no-break space stand-in, hash the same as on 7c873852. veraPDF 1.30.4 accepts the changed
+  narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
   fixtures under 2b, 2u, 2a and UA-1.
 
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
