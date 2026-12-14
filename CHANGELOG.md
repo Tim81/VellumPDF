@@ -1206,6 +1206,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
+  requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
+  `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
+  `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
+  `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
+  on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
+  effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
+  save under any other claim or none, writes the same bytes as before: ISO 32000-1 makes the
+  attribute optional, and writing it in every tagged save is left to 3.0.
+  New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
+  any other with `ArgumentException`, and refuses an element that is not an `L` with
+  `InvalidOperationException`, both at the call.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
