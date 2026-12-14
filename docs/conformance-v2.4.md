@@ -85,8 +85,8 @@ with a cmap reader of its own. veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed
 back. veraPDF does not see glyph 0 in an OpenType CFF font (its 6.2.11.8-1 passed a Source Sans 3 file that shows
 glyph 0 once), so the tests assert the codes in the content stream and use the oracle as a second reading.
 
-56 rows: 38 compliant, 12 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
-for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and #752 and #753 are closed; the others cite the issue that
+56 rows: 39 compliant, 11 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
+for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and all three are closed; the others cite the issue that
 already tracks them. Behaviour that no clause requires is in the second table and is not counted.
 
 Feature key: EMB is an embedded TrueType or OpenType font written as a Type 0 font; LIB is the bundled Liberation
@@ -99,7 +99,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 |---|---|---|---|---|
 | ISO 32000-1 9.6.4; ISO 32000-2 9.9.2 | A subset's BaseFont and FontName are six capital letters, a plus sign and the source's PostScript name | EMB, LIB | compliant | `Iso32000_1_9_6_4_ASubsetNameIsSixCapitalsAPlusAndThePostScriptNameOfTheSource` |
 | ISO 32000-2 9.9.2 | Different subsets of the same font in one file have different tags | EMB, LIB | compliant: two registrations of one program share one handle, so the file holds one subset | `Iso32000_2_9_9_2_TwoSubsetsOfOneFontInOneFileShareAnEmbeddedFontAndSoOneTag` |
-| ISO 32000-1 9.6.4 | "Different subsets in the same PDF file" have different tags, read without the 32000-2 narrowing to one font | EMB, LIB | gap #754: the tag hashes the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" in a PDF/A-2b file share one | `Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags` (skipped), `Iso32000_1_9_6_4_FourFacesDrawingTheSameTextShareOneTagUnderAPdfAClaim` |
+| ISO 32000-1 9.6.4 | "Different subsets in the same PDF file" have different tags, read without the 32000-2 narrowing to one font | EMB, LIB | compliant: in a file written as PDF 1.7 (every claim) a later font whose glyph-set tag an earlier subset holds gets a tag derived from its program's SHA-256, in registration order (#754); a file with no claim is PDF 2.0, where 32000-2 9.9.2 governs, and keeps the glyph-set tag | `Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags`, `FontSubsetTagTests` |
 | ISO 32000-1 9.7.4.1, Table 117; 9.8.1; Table 121 | The CIDFont's BaseFont equals the descriptor's FontName (shall). The Type0 BaseFont matching a Type 2 descendant's is a should (Table 121), and for a CFF descendant Table 121 recommends another form that is not asserted | EMB, LIB, C12 | compliant | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
 | ISO 32000-1 9.7.4.1 | For a CFF CIDFont the BaseFont is the CIDFontName of the program | EMB (CFF) | compliant | `Iso32000_1_9_7_4_1_ACffCidFontIsNamedLikeItsProgram` |
 | ISO 32000-1 9.7.6, 9.7.5.2 | A composite font is a Type0 dictionary with one descendant and an Encoding of Identity-H, which is not used with an unembedded font | EMB, LIB | compliant | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
@@ -170,8 +170,8 @@ Notes on the rows above:
 
 - The glyph 0 entry of ToUnicode is U+FFFD, which meets the value rule of 6.2.11.7.2 and 7.21.7 while naming no
   character; #592 settled it that way.
-- The measured subset-tag clash (#754) spans Liberation Sans, Sans Bold, Serif and Mono Bold drawing the same text in
-  a file written under PDF/A-2b, which is the PDF 1.7 edition 32000-1 governs.
+- The subset-tag clash (#754) was measured on Liberation Sans, Sans Bold, Serif and Mono Bold drawing the same text in
+  a file written under PDF/A-2b, which is the PDF 1.7 edition 32000-1 governs; each now has its own tag there.
 
 Not done in this audit:
 

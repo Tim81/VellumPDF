@@ -1206,6 +1206,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
+  ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
+  the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
+  PDF/A-2 claim shared one. Under any `Conformance` claim, which writes `%PDF-1.7`, the first embedded
+  font keeps its tag and a later font whose tag is already in the file gets one derived from the
+  same glyph ids, the SHA-256 of its font program and a counter, until the tag is new. A CFF
+  program's own font name takes the same tag, so `/BaseFont` still equals the name inside the
+  program. The tag stays six capitals and is the same on every save. A file with no claim is written
+  as `%PDF-2.0`, where ISO 32000-2, 9.9.2, asks for different tags only for subsets of the same
+  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as on
+  7c873852, and so does a PDF/A-2b file with one font. A PDF/A-2 file with two or more fonts that
+  shared a tag changes its tag and the bytes that carry it.
+
 - **A font subset that shows a character outside the Adobe standard Latin set is now marked Symbolic (#753).**
   ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
   font holds any glyph outside Table D.2, but `BuildFontDescriptor` wrote `/Flags 32` for every

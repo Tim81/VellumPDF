@@ -345,8 +345,14 @@ public sealed class TrueTypeFontEmbedder
         _cffFellBackToWholeFont ? PostScriptName : $"{SubsetTag()}+{PostScriptName}";
 
     // Six uppercase letters derived deterministically from the embedded glyph set,
-    // so the same subset always gets the same tag and output stays reproducible.
-    private string SubsetTag()
+    // so the same subset always gets the same tag and output stays reproducible. A document that
+    // writes below PDF 2.0 may have replaced it with a tag no earlier subset of the file holds
+    // (ChooseSubsetTag).
+    private string SubsetTag() => _assignedTag ?? DefaultSubsetTag();
+
+    private string? _assignedTag;
+
+    private byte[] GlyphSetBytes()
     {
         var gids = _usedGids.Order().ToArray();
         var input = new byte[gids.Length * 2];
@@ -355,6 +361,11 @@ public sealed class TrueTypeFontEmbedder
             input[i * 2] = (byte)(gids[i] >> 8);
             input[i * 2 + 1] = (byte)gids[i];
         }
+        return input;
+    }
+
+    private static string TagOf(byte[] input)
+    {
         var hash = System.Security.Cryptography.SHA256.HashData(input);
         var tag = new char[6];
         for (var i = 0; i < 6; i++)
@@ -362,9 +373,61 @@ public sealed class TrueTypeFontEmbedder
         return new string(tag);
     }
 
+    private string DefaultSubsetTag() => TagOf(GlyphSetBytes());
+
+    internal string SubsetTagInUse => SubsetTag();
+
+    /// <summary>
+    /// Whether the font is embedded as a subset, so its name carries a tag. False once the
+    /// CFF subsetter fell back to the whole program, which is only known after the file stream is built.
+    /// </summary>
+    internal bool CarriesSubsetTag => !_cffFellBackToWholeFont;
+
+    /// <summary>
+    /// Fixes the tag of this subset for a file written below PDF 2.0, where ISO 32000-1, 9.6.4, says
+    /// "different subsets in the same PDF file shall have different tags". The glyph-set tag is kept
+    /// unless <paramref name="taken"/> holds it; then the tag is derived again from the same glyph
+    /// bytes, the SHA-256 of the font program (<paramref name="fontHash"/>) and a counter, until
+    /// no taken tag matches. Call it before the file stream is built, because the CFF program's own
+    /// name carries the tag. Returns the tag the subset uses.
+    /// </summary>
+    internal string ChooseSubsetTag(HashSet<string> taken, string fontHash)
+    {
+        _assignedTag = null;
+        var tag = DefaultSubsetTag();
+        if (!taken.Contains(tag))
+            return tag;
+        var glyphs = GlyphSetBytes();
+        var hash = Encoding.ASCII.GetBytes(fontHash);
+        for (var attempt = 0; ; attempt++)
+        {
+            var input = new byte[glyphs.Length + hash.Length + 4];
+            glyphs.CopyTo(input, 0);
+            hash.CopyTo(input, glyphs.Length);
+            // A counter of 0 is written too, so the first derived tag is a function of the font alone.
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(input.AsSpan(glyphs.Length + hash.Length), attempt);
+            tag = TagOf(input);
+            if (!taken.Contains(tag))
+            {
+                _assignedTag = tag;
+                return tag;
+            }
+        }
+    }
+
     // ── Build all required PDF objects ──────────────────────────────────────
 
     /// <summary>Builds the top-level Type0 composite font dictionary referencing the descendant CIDFont and ToUnicode CMap.</summary>
+    /// <remarks>
+    /// The /BaseFont tag is six capitals derived from the glyph ids of the subset, so two different
+    /// fonts that show the same glyph ids share a tag when this member is called directly.
+    /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> gives each subset of a file
+    /// written as PDF 1.7, which is every file with a <c>Conformance</c> claim, a tag no earlier
+    /// subset of the file holds, as ISO 32000-1, 9.6.4, requires; a file with no claim is written as
+    /// PDF 2.0 and keeps the glyph-set tag, which ISO 32000-2, 9.9.2, allows for subsets of different
+    /// fonts. <b>Do not rely on</b> a tag being the same in two documents: it can change when another
+    /// font is added to the file.
+    /// </remarks>
     public Core.PdfDictionary BuildFontDictionary(
         Core.PdfIndirectReference cidFontRef,
         Core.PdfIndirectReference toUnicodeRef)
@@ -685,7 +748,7 @@ public sealed class TrueTypeFontEmbedder
         byte[] newCff;
         try
         {
-            newCff = CffSubsetter.Subset(cff, _usedGids);
+            newCff = CffSubsetter.Subset(cff, _usedGids, _assignedTag);
         }
         catch (NotSupportedException)
         {
