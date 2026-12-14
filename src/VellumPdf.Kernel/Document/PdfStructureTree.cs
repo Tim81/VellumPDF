@@ -563,7 +563,7 @@ internal sealed class PdfStructureTree
                 .Set(new PdfName("S"), new PdfName(elem.StructType))
                 .Set(new PdfName("P"), parentRef);
 
-            // /Pg — the page this element's content is on. It is the element's own Page when set, else the page of
+            // /Pg: the page this element's content is on. It is the element's own Page when set, else the page of
             // its first marked-content kid (ISO 32000-1, 14.7.4.2: an MCR on another page names its own), else,
             // for grouping elements (Mcid == -1), the page of the first leaf descendant so the /Pg is still present.
             var pg = elem.Page ?? FirstMarkedContentPage(elem)
@@ -575,7 +575,7 @@ internal sealed class PdfStructureTree
                 writtenPg = pg;
             }
 
-            // /K — either the MCID integer (leaf) or an array of kids (grouping element): child element
+            // /K: either the MCID integer (leaf) or an array of kids (grouping element): child element
             // references, marked content and object references in the order they were added. An element with
             // kids always gets an array, a single kid included; a bare integer stays the Mcid path's form.
             if (elem.Mcid >= 0)

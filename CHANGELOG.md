@@ -1226,7 +1226,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   element that holds a field reference and another kid under a PDF/A or PDF/UA claim (ISO 32000-1,
   Table 340), and a link without `Contents` under PDF/UA-1. The document stays usable after a refusal.
   A lone surrogate in `Contents` throws `ArgumentException` at the setter.
-  **Not done:** a signature field has no `AddSignatureFieldReference` yet, and a PDF/UA-1 text field
+  Not done: a signature field has no `AddSignatureFieldReference` yet, and a PDF/UA-1 text field
   still fails the font rules (6.2.11.4.1-1, 7.21.4.1-1, 7.21.7-1) and the missing `TU` (7.18.1-3) that
   tagging does not touch.
 
