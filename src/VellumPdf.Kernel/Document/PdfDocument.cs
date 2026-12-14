@@ -444,12 +444,18 @@ public sealed class PdfDocument : IDisposable
         {
             if (exportValue is null)
                 return "is a radio group, which has one widget per button. Pass the export value of the button too.";
-            return group.RadioOptions.Any(o => string.Equals(o.ExportValue, exportValue, StringComparison.Ordinal))
-                ? null
-                : "has no radio button with that export value.";
+            var at = group.RadioOptions.ToList().FindIndex(o => string.Equals(o.ExportValue, exportValue, StringComparison.Ordinal));
+            if (at < 0)
+                return "has no radio button with that export value.";
+            var option = group.RadioOptions[at];
+            // A field's page is not checked where the field is added, so a page of another document saves today; the
+            // structure tree needs a reference to that page and cannot resolve one.
+            return ReferenceEquals(option.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
         }
 
-        return exportValue is null ? null : "is not a radio group, so it has no export value to choose a button by.";
+        if (exportValue is not null)
+            return "is not a radio group, so it has no export value to choose a button by.";
+        return ReferenceEquals(field.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
     }
 
     // The page of each widget the form fields write, for the object references that name them.
@@ -596,6 +602,9 @@ public sealed class PdfDocument : IDisposable
     /// later, by <see cref="Save(Stream)"/>, <see cref="SaveAsync"/> and
     /// <see cref="PrepareForSigning"/>, not here, because the destination may still be
     /// added.</para>
+    /// <para><b>A link that a structure element references through <see cref="PdfStructElem.AddLinkReference"/> shall be registered
+    /// exactly once on that page.</b> Registering it twice, or not at all, is refused later by the same three calls with
+    /// <see cref="InvalidOperationException"/>, not here, because the link may still be registered.</para>
     /// </remarks>
     /// <param name="page">The page that holds the link.</param>
     /// <param name="annotation">The link.</param>
@@ -1268,6 +1277,13 @@ public sealed class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
+    /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure element
+    /// that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>, <see cref="PdfStructElem.AddLinkReference"/> or
+    /// <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call throw, before anything is written, for a page that is
+    /// not one of the document's pages, a link not registered once on its page, a field, export value or widget page the document
+    /// does not hold, an annotation or an MCID claimed twice, an element with kids and two parents, an <see cref="PdfStructElem.Mcid"/> set after
+    /// kids were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names the element's structure type and the
+    /// MCID, link or field. The document stays usable: fix the tree and save again.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1642,7 +1658,8 @@ public sealed class PdfDocument : IDisposable
     /// written, for a link on one of the document's pages whose
     /// <see cref="PdfLinkAnnotation.DestName"/> no <see cref="AddNamedDestination"/> call added and
     /// for a <see cref="AddPageLabelRange"/> range that starts at or after the page count, as
-    /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. Serialisation
+    /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
+    /// structure kid the document cannot resolve (see <see cref="Save(System.IO.Stream)"/>). Serialisation
     /// runs on a thread-pool thread, so the exception is rethrown here when the wrapping task is
     /// awaited.
     /// </exception>
@@ -1778,8 +1795,9 @@ public sealed class PdfDocument : IDisposable
     /// names the value and the field. It is also thrown, before anything is written, for a link
     /// on one of the document's pages whose <see cref="PdfLinkAnnotation.DestName"/> no
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
-    /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes;
-    /// the document stays usable.
+    /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
+    /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
+    /// describes; the document stays usable.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {

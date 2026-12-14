@@ -110,10 +110,13 @@ public sealed class PdfLinkAnnotation
     /// reader that cannot show the link's text reads this instead.
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is refused.</b> The <see langword="init"/> accessor throws
-    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>) for a string that holds an unpaired surrogate, because a
-    /// text string is written without one. <see langword="null"/> means no description and is accepted, and an empty string is
-    /// a valid text string and is accepted too.
+    /// <b>A lone UTF-16 surrogate, and a value longer than 16,382 characters, are refused.</b> The <see langword="init"/> accessor
+    /// throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>) for a string that holds an unpaired surrogate, because a
+    /// text string is written without one, and for one of more than 16,382 UTF-16 code units, whatever the conformance level: a text
+    /// string written as UTF-16BE with its byte order mark takes 2 bytes plus 2 per code unit, and 16,383 units would exceed the
+    /// 32,767 bytes ISO 19005-2, 6.1.13 allows a string in a PDF/A-2 file. This is the bound and the point of refusal of the
+    /// page-label prefix (<c>AddPageLabelRange</c>). <see langword="null"/> means no description and is accepted, and an empty
+    /// string is a valid text string and is accepted too.
     /// <para>ISO 14289-1, 7.18.5 requires a link under PDF/UA-1 to have a description in this entry. A link referenced through
     /// <see cref="PdfStructElem.AddLinkReference"/> with a null, empty or white-space value is refused by <c>Save</c>,
     /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. A link
@@ -127,6 +130,11 @@ public sealed class PdfLinkAnnotation
         {
             if (value is not null)
             {
+                if (value.Length > PageLabelTable.MaxPrefixLength)
+                    throw new ArgumentException(
+                        $"The description is {value.Length} characters long, and a /Contents string is limited to {PageLabelTable.MaxPrefixLength}, " +
+                        "which encode to 32,766 bytes (ISO 19005-2, 6.1.13 limits a string in a PDF/A-2 file to 32,767).",
+                        nameof(value));
                 for (var i = 0; i < value.Length; i++)
                 {
                     if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
