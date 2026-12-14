@@ -650,6 +650,26 @@ public sealed class StructureKidRefusalTests
             "is its own ancestor");
     }
 
+    [Fact]
+    public void ACycleWhoseRepeatedElementHasNoContentKidsIsRefusedWhenAnotherElementOnItHasThem()
+    {
+        // The walk meets a again, and a holds no content kid; b, which does, is never met twice.
+        AssertRefusedByEveryWritePath(
+            () =>
+            {
+                var d = NewDoc();
+                var page = d.AddPage();
+                var a = new PdfStructElem("Sect");
+                var b = new PdfStructElem("P");
+                b.AddMarkedContent(page, 0);
+                a.AddChild(b);
+                b.AddChild(a);
+                d.RegisterStructElem(a);
+                return d;
+            },
+            "P structure element", "is its own ancestor");
+    }
+
     // ── The pre-write check grows with the references it resolves ───────────────────────
 
     [Theory]
@@ -681,5 +701,29 @@ public sealed class StructureKidRefusalTests
         // reference: four steps for each reference at most, whatever the number of links on a page. A scan of the page's
         // annotations for each reference would be links * links / pages.
         Assert.InRange(d.LastStructureCheckSteps, links, (4L * links) + pages + 16);
+    }
+
+    [Theory]
+    [InlineData(5000)]
+    [InlineData(10000)]
+    [InlineData(20000)]
+    public void TheStructureCheckFindsEachFieldByNameInConstantTime(int fields)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        for (var i = 0; i < fields; i++)
+        {
+            d.AddTextField(page, "f" + i, Box(100 + (i % 600)), "v");
+            // A Form element holds one field reference under no claim, so each reference has an element of its own.
+            var own = new PdfStructElem("Form");
+            own.AddFormFieldReference("f" + i);
+            d.RegisterStructElem(own);
+        }
+
+        d.RefuseUnresolvableStructure();
+
+        // One insert for the page, one for each field, and one lookup for each reference; a scan of the field list for
+        // each reference would be fields * fields / 2.
+        Assert.InRange(d.LastStructureCheckSteps, fields, (3L * fields) + 16);
     }
 }
