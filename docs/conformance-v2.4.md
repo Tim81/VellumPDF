@@ -702,6 +702,6 @@ ISO 19005-2 rows read in the standard on 2026-11-29: nothing in 6.7 names a widg
 
 - The CMS content of the signature (Annex B, PAdES profiles, the revocation attribute) and the DSS revision's structure; G5 covers the incremental revisions.
 - A form in an encrypted file, and a form saved with `SaveAsync` (it calls `Save`; the Add methods and the appearance writer are the same code).
-- A tagged document whose structure the caller builds by hand around a widget: no public member can tag a widget (#569).
+- A signature widget: it is written only by `PrepareForSigning`, under a name the library reserves, so no structure element can reference it (#569). The widgets of every other field kind are tagged through `PdfStructElem.AddFormFieldReference`.
 - Acrobat Reader and a viewer opening the files: the oracles are veraPDF, qpdf and the byte scanner; the poppler text of the appearance is not read.
 - The Conformance package's own rules for widgets and forms (`InteractiveFormRule`, `AnnotationRule`, the UA rules): the audit holds the written file to the standards and veraPDF, not to the preflight.

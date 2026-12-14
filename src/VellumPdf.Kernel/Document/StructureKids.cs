@@ -3,6 +3,7 @@
 
 using VellumPdf.Annotations;
 using VellumPdf.Core;
+using VellumPdf.Forms;
 using VellumPdf.IO;
 
 namespace VellumPdf.Document;
@@ -180,4 +181,73 @@ internal sealed class StructureChecks
 
     /// <summary>Why the reference to a field does not name a widget, or <see langword="null"/> when it does.</summary>
     internal required Func<string, string?, string?> FieldProblem { get; init; }
+}
+
+/// <summary>
+/// The lookups the pre-write structure check makes about the document, each in constant time: the 1-based number of a page, how
+/// many times a link is registered on a page, and a form field by name. The tables are built once, from the document's own lists,
+/// and a page's link table only when the check first asks about that page. <see cref="Steps"/> counts the entries inserted and the
+/// lookups made, so a test can assert that the check grows in proportion to the references it resolves.
+/// </summary>
+internal sealed class StructureLookups
+{
+    private readonly Dictionary<PdfPage, int> _pageNumbers = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfPage, List<PdfLinkAnnotation>> _pageAnnotations;
+    private readonly Dictionary<PdfPage, Dictionary<PdfLinkAnnotation, int>> _linkCounts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, PdfFormField> _fields = new(StringComparer.Ordinal);
+
+    internal StructureLookups(
+        IReadOnlyList<PdfPage> pages,
+        Dictionary<PdfPage, List<PdfLinkAnnotation>> pageAnnotations,
+        IReadOnlyList<PdfFormField> formFields)
+    {
+        _pageAnnotations = pageAnnotations;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            _pageNumbers.TryAdd(pages[i], i + 1);
+            Steps++;
+        }
+
+        foreach (var field in formFields)
+        {
+            _fields.TryAdd(field.Name, field);
+            Steps++;
+        }
+    }
+
+    /// <summary>The entries inserted into the tables and the lookups made on them.</summary>
+    internal long Steps { get; private set; }
+
+    internal int PageNumber(PdfPage page)
+    {
+        Steps++;
+        return _pageNumbers.TryGetValue(page, out var number) ? number : 0;
+    }
+
+    internal int Registrations(PdfPage page, PdfLinkAnnotation link)
+    {
+        Steps++;
+        if (!_linkCounts.TryGetValue(page, out var counts))
+        {
+            counts = new Dictionary<PdfLinkAnnotation, int>(ReferenceEqualityComparer.Instance);
+            if (_pageAnnotations.TryGetValue(page, out var list))
+            {
+                foreach (var registered in list)
+                {
+                    counts[registered] = counts.GetValueOrDefault(registered) + 1;
+                    Steps++;
+                }
+            }
+
+            _linkCounts[page] = counts;
+        }
+
+        return counts.GetValueOrDefault(link);
+    }
+
+    internal PdfFormField? Field(string name)
+    {
+        Steps++;
+        return _fields.GetValueOrDefault(name);
+    }
 }

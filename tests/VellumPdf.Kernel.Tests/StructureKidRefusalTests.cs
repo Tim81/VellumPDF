@@ -13,7 +13,8 @@ namespace VellumPdf.Kernel.Tests;
 /// What the content-kid members refuse, and where (#604, #569). A refusal that needs only the
 /// element and the page is raised at the call, with the parameter named. A refusal that needs the
 /// document is raised before anything is written by <c>Save</c>, <c>SaveAsync</c> and
-/// <c>PrepareForSigning</c>, and leaves the document usable.
+/// <c>PrepareForSigning</c>, writes nothing, and leaves the document as it was. Three refusals have a fix the caller can make on
+/// the same document, and those are saved again; the rest cannot be fixed, because no member removes a kid.
 /// </summary>
 public sealed class StructureKidRefusalTests
 {
@@ -168,28 +169,63 @@ public sealed class StructureKidRefusalTests
 
     // ── Before anything is written ──────────────────────────────────────────────────────────
 
-    private static string Refusal(PdfDocument d, Action? viaSigning = null)
+    private static readonly string[] WritePaths = ["Save", "SaveAsync", "PrepareForSigning"];
+
+    private static byte[] WriteBy(string path, PdfDocument d, MemoryStream destination)
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(d));
-        return ex.Message;
+        switch (path)
+        {
+            case "Save":
+                d.Save(destination);
+                return destination.ToArray();
+            case "SaveAsync":
+                d.SaveAsync(destination).GetAwaiter().GetResult();
+                return destination.ToArray();
+            default:
+                return d.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned });
+        }
     }
 
     /// <summary>
-    /// The three calls that write a document refuse the same input with the same message, before anything is written.
+    /// The three calls that write a document refuse the same input with the same message, before anything is written: the
+    /// destination of Save and SaveAsync is empty after the throw, and a second call on the same document gives the same
+    /// refusal and not "already been written", which is what a refusal moved after the header would give. A document that
+    /// cannot be fixed says to build it again.
     /// </summary>
-    private static void AssertRefusedByEveryWritePath(Func<PdfDocument> build, params string[] fragments)
+    private static void AssertRefusedByEveryWritePath(Func<PdfDocument> build, params string[] fragments) =>
+        AssertRefused(build, fix: null, fragments);
+
+    /// <summary>
+    /// As <see cref="AssertRefusedByEveryWritePath"/>, for a refusal the caller can fix on the same document: after
+    /// <paramref name="fix"/> the same path writes the bytes a fresh document with the same fix writes.
+    /// </summary>
+    private static void AssertRefusedThenFixed(Func<PdfDocument> build, Action<PdfDocument> fix, params string[] fragments) =>
+        AssertRefused(build, fix, fragments);
+
+    private static void AssertRefused(Func<PdfDocument> build, Action<PdfDocument>? fix, string[] fragments)
     {
-        foreach (var write in new Action<PdfDocument>[]
-        {
-            d => Save(d),
-            d => d.SaveAsync(new MemoryStream()).GetAwaiter().GetResult(),
-            d => d.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned }),
-        })
+        foreach (var path in WritePaths)
         {
             var d = build();
-            var ex = Assert.Throws<InvalidOperationException>(() => write(d));
+            var destination = new MemoryStream();
+            var ex = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, destination));
             foreach (var fragment in fragments)
                 Assert.Contains(fragment, ex.Message, StringComparison.Ordinal);
+            Assert.Contains(fix is null ? "Nothing was written, and the document is unchanged" : "fix it and save again", ex.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("can still be saved", ex.Message, StringComparison.Ordinal);
+            Assert.Equal(0, destination.Length);
+
+            var again = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, new MemoryStream()));
+            Assert.Equal(ex.Message, again.Message);
+            if (fix is null)
+                continue;
+
+            fix(d);
+            var fresh = build();
+            fix(fresh);
+            Assert.Equal(
+                CatalogGoldenTests.NormalisedSha256(WriteBy(path, fresh, new MemoryStream())),
+                CatalogGoldenTests.NormalisedSha256(WriteBy(path, d, new MemoryStream())));
         }
     }
 
@@ -239,7 +275,20 @@ public sealed class StructureKidRefusalTests
             return d;
         }
 
-        AssertRefusedByEveryWritePath(() => Build(register: false), "Link structure element", "page 1", "not registered");
+        PdfLinkAnnotation? latest = null;
+        AssertRefusedThenFixed(
+            () =>
+            {
+                var d = NewDoc();
+                var page = d.AddPage();
+                latest = Link(700);
+                var e = new PdfStructElem("Link");
+                e.AddLinkReference(page, latest);
+                d.RegisterStructElem(e);
+                return d;
+            },
+            d => d.RegisterLinkAnnotation(d.Pages[0], latest!),
+            "Link structure element", "page 1", "not registered");
 
         // Refuse, fix the input, save again: the same bytes a fresh document gives.
         var broken = NewDoc();
@@ -307,6 +356,19 @@ public sealed class StructureKidRefusalTests
     [Fact]
     public void AFieldThatNamesNoFieldIsRefusedAndTheDocumentSavesOnceItIsAdded()
     {
+        AssertRefusedThenFixed(
+            () =>
+            {
+                var broken = NewDoc();
+                broken.AddPage();
+                var element = new PdfStructElem("Form");
+                element.AddFormFieldReference("late");
+                broken.RegisterStructElem(element);
+                return broken;
+            },
+            d => d.AddTextField(d.Pages[0], "late", Box(700), "v"),
+            "Form structure element", "'late'");
+
         var d = NewDoc();
         var page = d.AddPage();
         var form = new PdfStructElem("Form");
@@ -330,6 +392,7 @@ public sealed class StructureKidRefusalTests
     [Theory]
     [InlineData("radio-by-name-only")]
     [InlineData("radio-unknown-button")]
+    [InlineData("radio-wrong-case")]
     [InlineData("text-with-export-value")]
     [InlineData("no-such-field")]
     public void ARadioGroupNeedsAButtonAndOtherFieldsNeedNone(string shape)
@@ -350,6 +413,9 @@ public sealed class StructureKidRefusalTests
                     case "radio-unknown-button":
                         form.AddFormFieldReference("radio", "C");
                         break;
+                    case "radio-wrong-case":
+                        form.AddFormFieldReference("radio", "a");
+                        break;
                     case "text-with-export-value":
                         form.AddFormFieldReference("text", "A");
                         break;
@@ -366,6 +432,7 @@ public sealed class StructureKidRefusalTests
             {
                 "radio-by-name-only" => "'radio'",
                 "radio-unknown-button" => "'C'",
+                "radio-wrong-case" => "'a'",
                 "text-with-export-value" => "'text'",
                 _ => "'missing'",
             });
@@ -432,17 +499,19 @@ public sealed class StructureKidRefusalTests
     [Fact]
     public void AnMcidSetAfterTheElementWasGivenNewKidsIsRefusedAtSave()
     {
-        AssertRefusedByEveryWritePath(
+        PdfStructElem? latest = null;
+        AssertRefusedThenFixed(
             () =>
             {
                 var d = NewDoc();
                 var page = d.AddPage();
-                var e = new PdfStructElem("P") { Page = page };
-                e.AddMarkedContent(page, 0);
-                e.Mcid = 3;
-                d.RegisterStructElem(e);
+                latest = new PdfStructElem("P") { Page = page };
+                latest.AddMarkedContent(page, 0);
+                latest.Mcid = 3;
+                d.RegisterStructElem(latest);
                 return d;
             },
+            _ => latest!.Mcid = -1,
             "P structure element", "Mcid is 3");
     }
 
@@ -517,7 +586,7 @@ public sealed class StructureKidRefusalTests
     {
         AssertRefusedByEveryWritePath(
             () => LinkUnder(PdfConformance.PdfUA1, contents),
-            "Link structure element", "page 1", "72", "700", "Contents");
+            "Link structure element", "page 1", "72", "700", "create the PdfLinkAnnotation with Contents");
     }
 
     [Fact]
@@ -533,27 +602,84 @@ public sealed class StructureKidRefusalTests
     // ── An untagged document discards the tree ──────────────────────────────────────────────
 
     [Fact]
-    public void AnUntaggedDocumentIgnoresTheTreeAndItsLinksKeepTheirBytes()
+    public void AnElementRegisteredWhileTaggedIsIgnoredOnceTheDocumentIsNoLongerTagged()
     {
-        byte[] Build(bool useKids)
+        // The element holds a kid on a page of another document, which a tagged save refuses. RegisterStructElem keeps
+        // the element only while Tagged is true, so this reaches the pre-write check with a tree that no longer applies.
+        var foreign = new PdfDocument().AddPage();
+
+        byte[] Build(bool withElement)
         {
-            var d = new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId };
+            var d = NewDoc();
             var page = d.AddPage();
             var link = Link(700);
             d.RegisterLinkAnnotation(page, link);
-            if (useKids)
+            if (withElement)
             {
-                var e = new PdfStructElem("Link");
-                e.AddLinkReference(page, link);
-                e.AddMarkedContent(Detached2(d), 0);
+                var e = new PdfStructElem("P");
+                e.AddMarkedContent(foreign, 7);
                 d.RegisterStructElem(e);
             }
 
+            d.Tagged = false;
             return Save(d);
         }
 
         Assert.Equal(CatalogGoldenTests.NormalisedSha256(Build(false)), CatalogGoldenTests.NormalisedSha256(Build(true)));
     }
 
-    private static PdfPage Detached2(PdfDocument d) => d.Pages[0];
+    // ── A cycle through content kids (ISO 32000-1, 14.7.2: the structure hierarchy is a tree) ──────
+
+    [Fact]
+    public void ACycleThroughElementsWithContentKidsIsRefusedBeforeAnythingIsWritten()
+    {
+        AssertRefusedByEveryWritePath(
+            () =>
+            {
+                var d = NewDoc();
+                var page = d.AddPage();
+                var a = new PdfStructElem("Sect");
+                var b = new PdfStructElem("P");
+                a.AddMarkedContent(page, 0);
+                b.AddMarkedContent(page, 1);
+                a.AddChild(b);
+                b.AddChild(a);
+                d.RegisterStructElem(a);
+                return d;
+            },
+            "is its own ancestor");
+    }
+
+    // ── The pre-write check grows with the references it resolves ───────────────────────
+
+    [Theory]
+    [InlineData(5000, 1)]
+    [InlineData(10000, 1)]
+    [InlineData(20000, 1)]
+    [InlineData(5000, 5000)]
+    [InlineData(10000, 10000)]
+    [InlineData(20000, 20000)]
+    public void TheStructureCheckResolvesEachReferenceInConstantTime(int links, int pages)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        for (var i = 1; i < pages; i++)
+            d.AddPage();
+        var e = new PdfStructElem("Link");
+        for (var i = 0; i < links; i++)
+        {
+            var target = d.Pages[i % pages];
+            var link = Link(100 + (i % 600));
+            d.RegisterLinkAnnotation(target, link);
+            e.AddLinkReference(target, link);
+        }
+
+        d.RegisterStructElem(e);
+        d.RefuseUnresolvableStructure();
+
+        // One insert for each page and each registration, and one lookup of the page number and one of the count for each
+        // reference: four steps for each reference at most, whatever the number of links on a page. A scan of the page's
+        // annotations for each reference would be links * links / pages.
+        Assert.InRange(d.LastStructureCheckSteps, links, (4L * links) + pages + 16);
+    }
 }

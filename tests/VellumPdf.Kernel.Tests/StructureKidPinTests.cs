@@ -14,6 +14,10 @@ namespace VellumPdf.Kernel.Tests;
 /// Each is the SHA-256 of the file after <see cref="CatalogGoldenTests.NormalisedSha256"/>, which
 /// drops what depends on the runtime's compressor and on byte offsets and keeps every object
 /// number, every dictionary key and every ParentTree entry.
+/// <para>None of these documents is linearized or written with object streams. The normalisation masks the hint
+/// tables and the xref stream, which is where a linearization defect would show, so a pin of a linearized file would
+/// also run <c>qpdf --check</c> and assert on its output text; <c>StructureKidRoundOneTests</c> does that for the
+/// kid members.</para>
 /// </summary>
 public sealed class StructureKidPinTests
 {

@@ -418,28 +418,33 @@ public sealed class PdfDocument : IDisposable
     /// the like may be called in any order, so only the finished document can answer. A document that is not tagged has no
     /// tree to check.
     /// </summary>
-    private void RefuseUnresolvableStructure()
+    internal void RefuseUnresolvableStructure()
     {
         if (!Tagged)
             return;
+        // One table of each lookup, built before the walk, so that resolving N references costs N lookups and not N scans.
+        var lookups = new StructureLookups(_pages, _pageAnnotations, _formFields);
         _structureTree.RefuseUnresolvable(new StructureChecks
         {
             Claim = Conformance,
             IsOwnPage = page => ReferenceEquals(page.Owner, this),
-            PageNumber = page => _pages.IndexOf(page) + 1,
-            Registrations = (page, link) =>
-                _pageAnnotations.TryGetValue(page, out var list) ? list.Count(l => ReferenceEquals(l, link)) : 0,
-            FieldProblem = DescribeFieldReferenceProblem,
+            PageNumber = lookups.PageNumber,
+            Registrations = lookups.Registrations,
+            FieldProblem = (name, export) => DescribeFieldReferenceProblem(lookups, name, export),
         });
+        LastStructureCheckSteps = lookups.Steps;
     }
+
+    /// <summary>The entries inserted and the lookups made by the last structure check; the tests read it to assert linear growth.</summary>
+    internal long LastStructureCheckSteps { get; private set; }
 
     // Why a reference to a form field names no widget, or null when it does. A radio group has one widget per button, so
     // it is referenced by (name, export value); every other kind has one widget and is referenced by name alone.
-    private string? DescribeFieldReferenceProblem(string name, string? exportValue)
+    private string? DescribeFieldReferenceProblem(StructureLookups lookups, string name, string? exportValue)
     {
-        var field = _formFields.Find(f => string.Equals(f.Name, name, StringComparison.Ordinal));
+        var field = lookups.Field(name);
         if (field is null)
-            return "names no field of this document.";
+            return PdfStructureTree.FieldNotFound;
         if (field is PdfFormField.RadioGroupField group)
         {
             if (exportValue is null)
@@ -1283,7 +1288,7 @@ public sealed class PdfDocument : IDisposable
     /// not one of the document's pages, a link not registered once on its page, a field, export value or widget page the document
     /// does not hold, an annotation or an MCID claimed twice, an element with kids and two parents, an <see cref="PdfStructElem.Mcid"/> set after
     /// kids were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names the element's structure type and the
-    /// MCID, link or field. The document stays usable: fix the tree and save again.</para>
+    /// MCID, link or field. Nothing is written and the document is unchanged. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back to -1 fixes the three refusals that can be fixed on the same document; for the rest the structure is built again, because no member removes a kid.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1659,7 +1664,7 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="PdfLinkAnnotation.DestName"/> no <see cref="AddNamedDestination"/> call added and
     /// for a <see cref="AddPageLabelRange"/> range that starts at or after the page count, as
     /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
-    /// structure kid the document cannot resolve (see <see cref="Save(System.IO.Stream)"/>). Serialisation
+    /// structure kid the document cannot resolve, with the limit on what can be fixed that <see cref="Save(System.IO.Stream)"/> gives. Serialisation
     /// runs on a thread-pool thread, so the exception is rethrown here when the wrapping task is
     /// awaited.
     /// </exception>
@@ -1797,7 +1802,7 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
-    /// describes; the document stays usable.
+    /// describes, including which of them can be fixed on the same document.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {

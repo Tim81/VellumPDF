@@ -3,6 +3,7 @@
 
 using VellumPdf.Annotations;
 using VellumPdf.Document;
+using VellumPdf.Forms;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG6Support;
 using Scan = VellumPdf.Kernel.Tests.AuditScanner;
@@ -91,6 +92,33 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.False(p.PageObj(0).Dict!.Has("StructParents"));
         Assert.Equal(Enumerable.Range(0, 8), widgets.Select(w => StructureKidSupport.Int(w.Dict!["StructParent"])).Order());
         Assert.Equal(8, p.NextKey());
+    }
+
+    [Fact]
+    public void Iso32000_1_14_7_4_3_ARadioGroupOverTwoPagesNamesEachWidgetsOwnPageInItsObjectReference()
+    {
+        var d = NewDocument(PdfConformance.PdfA2a);
+        var first = d.AddPage();
+        var second = d.AddPage();
+        d.AddRadioButtonGroup("radio", [new RadioOption(first, Box(700), "A"), new RadioOption(second, Box(700), "B")]);
+        foreach (var export in new[] { "A", "B" })
+        {
+            var form = new PdfStructElem("Form");
+            form.AddFormFieldReference("radio", export);
+            d.RegisterStructElem(form);
+        }
+
+        var p = Scan.Parse(Save(d));
+        var objrs = p.ElemsOf("Form").Select(f => p.KidDict(Assert.Single(p.Kids(f)))).ToList();
+        Assert.Equal(2, objrs.Count);
+        foreach (var objr in objrs)
+        {
+            var widget = StructureKidSupport.Ref(objr["Obj"]);
+            var holder = Enumerable.Range(0, 2).Single(i => p.AnnotNumbers(i).Contains(widget));
+            Assert.Equal(p.PageObj(holder).Number, StructureKidSupport.Ref(objr["Pg"]));
+        }
+
+        Assert.Equal(2, objrs.Select(o => StructureKidSupport.Ref(o["Pg"])).Distinct().Count());
     }
 
     private static int CountDirectObjr(Scan.Parsed p) =>

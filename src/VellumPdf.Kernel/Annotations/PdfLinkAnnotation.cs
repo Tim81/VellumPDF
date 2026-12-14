@@ -120,7 +120,9 @@ public sealed class PdfLinkAnnotation
     /// <para>ISO 14289-1, 7.18.5 requires a link under PDF/UA-1 to have a description in this entry. A link referenced through
     /// <see cref="PdfStructElem.AddLinkReference"/> with a null, empty or white-space value is refused by <c>Save</c>,
     /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. A link
-    /// that no structure element references keeps its behaviour: the entry is written when set, and nothing is refused.</para>
+    /// that no structure element references keeps its behaviour: the entry is written when set, and nothing is refused. The
+    /// accessor is <see langword="init"/>-only, so a link that was created without a description and then referenced cannot be
+    /// given one: the refusal leaves the document unchanged, and the link is created again with <c>Contents</c> set.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value holds an unpaired surrogate.</exception>
     public string? Contents

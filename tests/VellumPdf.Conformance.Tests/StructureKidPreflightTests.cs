@@ -114,6 +114,8 @@ public sealed class StructureKidPreflightTests
             var bytes = MixedKidsFile(claim);
             var text = Text(bytes);
             Assert.Contains("/Type /OBJR", text, StringComparison.Ordinal);
+            // The integer kids are there too: a file that dropped the marked content would still hold the OBJR.
+            Assert.Matches(@"/S /P[^>]*?/K \[0 ", text);
             var result = PdfPreflight.Validate(bytes, level);
             Assert.True(result.IsCompliant, $"{claim}: {Describe(result)}");
             Assert.DoesNotContain(result.Assertions, a => a.Severity == PreflightSeverity.Error);

@@ -85,6 +85,10 @@ internal static class StructureKidSupport
     internal static Scan.Obj PageObj(this Scan.Parsed p, int index) =>
         p.Objects.Where(o => o.Dict?.Name("Type") == "Page").ElementAt(index);
 
+    /// <summary>The object numbers a page's /Annots holds, in file order.</summary>
+    internal static List<int> AnnotNumbers(this Scan.Parsed p, int pageIndex) =>
+        [.. Assert.IsType<List<object?>>(p.Resolve(p.PageObj(pageIndex).Dict!["Annots"])).Select(Ref)];
+
     internal static Scan.PDict KidDict(this Scan.Parsed p, object? kid) =>
         Assert.IsType<Scan.PDict>(kid);
 }

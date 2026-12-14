@@ -224,8 +224,8 @@ public sealed class PdfStructElem
     /// page it is written as a marked-content reference dictionary (ISO 32000-1, 14.7.4.2, Table 324). A page that holds an MCID
     /// kid is given a <c>/StructParents</c> key in the parent tree, and each MCID of it points back at this element (14.7.4.4).</para>
     /// <para><b>The save refuses what needs the document</b>, before anything is written, with
-    /// <see cref="InvalidOperationException"/> naming this element's structure type and the MCID, and the document stays
-    /// usable: a <paramref name="page"/> that is not one of the saving document's pages, the same page and MCID claimed by two
+    /// <see cref="InvalidOperationException"/> naming this element's structure type and the MCID, and nothing is written. Only a link that is not registered, a field that is not added and an <see cref="Mcid"/> set after kids can be fixed
+    /// on the same document; no member removes a kid, so for any other refusal the structure is built again. The refusals are: a <paramref name="page"/> that is not one of the saving document's pages, the same page and MCID claimed by two
     /// elements, and an <see cref="Mcid"/> set on this element after the kid was added. <c>Save</c>,
     /// <c>SaveAsync</c> and <c>PrepareForSigning</c> make these checks, and only for a document whose
     /// <see cref="PdfDocument.Tagged"/> is true, which is the only kind that writes a structure tree.</para>
@@ -275,7 +275,8 @@ public sealed class PdfStructElem
     /// where it maps back to this element (14.7.4.4). An annotation referenced this way is part of the logical structure, which
     /// PDF/UA-1 requires of a link (ISO 14289-1, 7.18.1 and 7.18.5).</para>
     /// <para><b>The save refuses what needs the document</b>, before anything is written, with
-    /// <see cref="InvalidOperationException"/> naming this element's structure type, and the document stays usable: a
+    /// <see cref="InvalidOperationException"/> naming this element's structure type, and nothing is written. Only a link that is not registered, a field that is not added and an <see cref="Mcid"/> set after kids can be fixed
+    /// on the same document; no member removes a kid, so for any other refusal the structure is built again. The refusals are: a
     /// <paramref name="page"/> that is not one of the saving document's pages, a <paramref name="link"/> that
     /// <see cref="PdfDocument.RegisterLinkAnnotation"/> did not register on that page or registered there more than once (two
     /// annotation objects would answer to one reference), the same annotation referenced from two places in the tree, and, under
@@ -328,8 +329,8 @@ public sealed class PdfStructElem
     /// document holds the field by name: <c>AddTextField</c>, <c>AddCheckBox</c>, <c>AddChoiceField</c> and
     /// <c>AddPushButton</c> may be called before or after this one.</para>
     /// <para><b>The save refuses what needs the document</b>, before anything is written, with
-    /// <see cref="InvalidOperationException"/> naming this element's structure type and the field, and the document stays
-    /// usable: a name that no field of the document has, the name of a radio group (a group has one widget per button; use
+    /// <see cref="InvalidOperationException"/> naming this element's structure type and the field, and nothing is written. Only a link that is not registered, a field that is not added and an <see cref="Mcid"/> set after kids can be fixed
+    /// on the same document; no member removes a kid, so for any other refusal the structure is built again. The refusals are: a name that no field of the document has, the name of a radio group (a group has one widget per button; use
     /// <see cref="AddFormFieldReference(string, string)"/>), a field whose widget is on a page that is not one of the document's pages, the
     /// same widget referenced from two places in the tree, and, when the
     /// document claims any PDF/A level or PDF/UA-1, any other kid beside the reference. A file with such a claim is
@@ -785,10 +786,14 @@ internal sealed class PdfStructureTree
                 // An element under two parents is walked once per path by Build, which would reserve its kids twice, so a
                 // second link or widget reference, or a second claim of one MCID, would be found only after the header was written.
                 if (node.HasContentKids)
+                {
+                    RefuseCycleThroughContentKids();
                     throw new InvalidOperationException(
                         $"The {node.StructType} structure element holds marked content, link or form field references and is the child of more than one parent. " +
-                        "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. Give each parent its own element. " +
-                        "The document can still be saved.");
+                        "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. Give each parent its own element." +
+                        UnfixableTail);
+                }
+
                 continue;
             }
 
@@ -804,8 +809,8 @@ internal sealed class PdfStructureTree
                 if (node.Mcid >= 0)
                     throw new InvalidOperationException(
                         $"The {node.StructType} structure element holds marked content, link or form field references but its Mcid is {node.Mcid}. " +
-                        "An element with an Mcid of 0 or more writes only that integer and drops every other kid. Set Mcid back to -1. " +
-                        "The document is unchanged and can be saved again.");
+                        "An element with an Mcid of 0 or more writes only that integer and drops every other kid. Set Mcid back to -1." +
+                        FixableTail);
 
                 var formField = (string?)null;
                 for (var ki = 0; ki < node.KidCount; ki++)
@@ -825,20 +830,20 @@ internal sealed class PdfStructureTree
                                 if (registrations == 0)
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references a link {where}, which is not registered on that page. " +
-                                        "Call RegisterLinkAnnotation for it with the same page. The document can still be saved.");
+                                        "Call RegisterLinkAnnotation for it with the same page." + FixableTail);
                                 if (registrations > 1)
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references a link {where}, which is registered more than once on that page, " +
-                                        "so two annotations would answer to one reference. Register it once. The document can still be saved.");
+                                        "so two annotations would answer to one reference. A registration cannot be undone." + UnfixableTail);
                                 if (!links.Add((kid.Page!, kid.Link)))
                                     throw new InvalidOperationException(
                                         $"The link {where} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
-                                        "but an annotation has one /StructParent and its parent-tree entry names one element. The document can still be saved.");
+                                        "but an annotation has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
                                 if (checks.Claim == PdfConformance.PdfUA1 && string.IsNullOrWhiteSpace(kid.Link.Contents))
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references a link {where} that has no Contents. " +
                                         "ISO 14289-1, 7.18.5 requires a link to have an alternate description in its Contents entry under PDF/UA-1. " +
-                                        "Set PdfLinkAnnotation.Contents. The document can still be saved.");
+                                        "Contents is set when the link is created: create the PdfLinkAnnotation with Contents before registering and referencing it." + UnfixableTail);
                                 break;
                             }
 
@@ -850,11 +855,12 @@ internal sealed class PdfStructureTree
                                 var problem = checks.FieldProblem(kid.FieldName!, kid.ExportValue);
                                 if (problem is not null)
                                     throw new InvalidOperationException(
-                                        $"The {node.StructType} structure element references {describe}, which {problem} The document can still be saved.");
+                                        $"The {node.StructType} structure element references {describe}, which {problem}" +
+                                        (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
                                 if (!fields.Add((kid.FieldName!, kid.ExportValue)))
                                     throw new InvalidOperationException(
                                         $"The widget of {describe} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
-                                        "but a widget has one /StructParent and its parent-tree entry names one element. The document can still be saved.");
+                                        "but a widget has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
                                 formField ??= describe;
                                 break;
                             }
@@ -867,7 +873,7 @@ internal sealed class PdfStructureTree
                     throw new InvalidOperationException(
                         $"The {node.StructType} structure element references {formField} and holds {node.KidCount - 1} other kid(s). " +
                         $"A document that claims {checks.Claim} is written as PDF 1.7, and ISO 32000-1, Table 340 gives a Form element without a Role attribute " +
-                        "one child, the object reference to the widget. Give each kid its own element. The document can still be saved.");
+                        "one child, the object reference to the widget. Give each kid its own element." + UnfixableTail);
 
                 // The same row, from the other side: a Form that holds marked content or a link reference through the new members and no
                 // widget reference has a child that is not an object reference. A Form built with the shipped Mcid or AddChild alone has no
@@ -876,8 +882,8 @@ internal sealed class PdfStructureTree
                     throw new InvalidOperationException(
                         $"The Form structure element holds marked content or a link reference and no widget reference. " +
                         $"A document that claims {checks.Claim} is written as PDF 1.7, and ISO 32000-1, Table 340 gives a Form element without a Role attribute " +
-                        "one child, the object reference to the widget. Reference a field with AddFormFieldReference, or use another structure type for the content. " +
-                        "The document can still be saved.");
+                        "one child, the object reference to the widget. Reference a field with AddFormFieldReference, or use another structure type for the content." +
+                        UnfixableTail);
             }
 
             for (var i = node.Children.Count - 1; i >= 0; i--)
@@ -885,6 +891,70 @@ internal sealed class PdfStructureTree
                 if (node.Children[i] is { } child)
                     stack.Push(child);
             }
+        }
+
+        // A cycle whose repeated element has no content kid is not met by the check above; Build refuses it, after the header, unless
+        // some element on it holds content kids, which are refused here.
+        if (seen.Any(e => e.HasContentKids))
+            RefuseCycleThroughContentKids();
+    }
+
+    internal const string FieldNotFound = "names no field of this document.";
+
+    // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
+    // Three refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
+    // after kids); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
+    // document, and the init-only Contents cannot be set on a link that exists.
+    private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again.";
+
+    private const string UnfixableTail =
+        " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
+
+    // Refuses a cycle that runs through an element with content kids, before anything is written. Build refuses every cycle with
+    // the same message, but only after the header is out; a legacy cycle, with no content kid on it, is left to Build as before.
+    private void RefuseCycleThroughContentKids()
+    {
+        var onPath = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var done = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var path = new List<PdfStructElem>();
+        var next = new List<int>();
+        path.Add(_documentRoot);
+        next.Add(0);
+        onPath.Add(_documentRoot);
+        while (path.Count > 0)
+        {
+            var top = path.Count - 1;
+            var node = path[top];
+            if (next[top] >= node.Children.Count)
+            {
+                onPath.Remove(node);
+                done.Add(node);
+                path.RemoveAt(top);
+                next.RemoveAt(top);
+                continue;
+            }
+
+            var child = node.Children[next[top]++];
+            if (child is null || done.Contains(child))
+                continue;
+            if (onPath.Contains(child))
+            {
+                var from = path.IndexOf(child);
+                for (var i = from; i < path.Count; i++)
+                {
+                    if (path[i].HasContentKids)
+                        throw new InvalidOperationException(
+                            $"The {path[i].StructType} structure element holds marked content, link or form field references and is its own ancestor, " +
+                            "so the structure tree cannot be walked. Nothing was written, and the document is unchanged. No member removes a kid " +
+                            "from an element, so build the structure again.");
+                }
+
+                continue;
+            }
+
+            onPath.Add(child);
+            path.Add(child);
+            next.Add(0);
         }
     }
 
@@ -901,8 +971,8 @@ internal sealed class PdfStructureTree
             if (added || first.Added)
                 throw new InvalidOperationException(
                     $"The {element.StructType} structure element claims MCID {mcid} on a page that the {first.Element.StructType} structure element claims it on too. " +
-                    "A marked-content sequence has one parent element, and the parent tree names one. Give the second sequence an MCID of its own. " +
-                    "The document can still be saved.");
+                    "A marked-content sequence has one parent element, and the parent tree names one. Give the second sequence an MCID of its own." +
+                    UnfixableTail);
         }
     }
 
@@ -912,7 +982,7 @@ internal sealed class PdfStructureTree
         if (!checks.IsOwnPage(page))
             throw new InvalidOperationException(
                 $"The {node.StructType} structure element holds {what} on a page that is not one of this document's pages. " +
-                "Pass a page that this document's AddPage returned. The document can still be saved.");
+                "Pass a page that this document's AddPage returned." + UnfixableTail);
         return checks.PageNumber(page);
     }
 

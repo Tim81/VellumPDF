@@ -30,10 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   an element whose `Mcid` is 0 or more or whose `StructType` is not `Link` for `AddLinkReference` or
   `Form` for `AddFormFieldReference` (`InvalidOperationException`). `Save`, `SaveAsync` and
   `PrepareForSigning` refuse the rest, before anything is written, with an `InvalidOperationException`
-  that names the element type and the MCID, link or field, and the document stays usable: a page
+  that names the element type and the MCID, link or field. Nothing is written, and only a link not registered, a field not added and an `Mcid` set after kids can be fixed on the same document, because no member removes a kid. The refusals are a page
   of another document, a link not registered once on its page, a field, export value or widget page
   the document does not hold, an annotation or a (page, MCID) claimed twice, an element with content
-  kids under two parents, an `Mcid` set after kids were added, under a PDF/A or PDF/UA claim a `Form`
+  kids under two parents or in a cycle, an `Mcid` set after kids were added, under a PDF/A or PDF/UA claim a `Form`
   element that holds a field reference and another kid or that holds marked content or a link
   reference and no field reference (ISO 32000-1, Table 340), and a link without `Contents` under
   PDF/UA-1. Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field

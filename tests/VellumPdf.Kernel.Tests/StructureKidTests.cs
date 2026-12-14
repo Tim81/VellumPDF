@@ -22,6 +22,36 @@ public sealed class StructureKidTests
     // ── The shapes of 14.7.4.2 and 14.7.4.3 ─────────────────────────────────────────────────
 
     [Fact]
+    public void ALinkThatWrapsAcrossTwoPagesNamesEachAnnotationsOwnPageInItsObjectReference()
+    {
+        var d = NewDoc();
+        var first = d.AddPage();
+        var second = d.AddPage();
+        var onFirst = Link(700);
+        var onSecond = Link(660);
+        d.RegisterLinkAnnotation(first, onFirst);
+        d.RegisterLinkAnnotation(second, onSecond);
+        // One Link element that starts on page 1 and carries on over page 2: marked content and a reference on each.
+        var e = new PdfStructElem("Link");
+        e.AddMarkedContent(first, 0).AddLinkReference(first, onFirst).AddMarkedContent(second, 0).AddLinkReference(second, onSecond);
+        d.RegisterStructElem(e);
+
+        var p = Scan.Parse(Save(d));
+        var objrs = p.Kids(p.Elem("Link")).OfType<Scan.PDict>().Where(k => k.Name("Type") == "OBJR").ToList();
+        Assert.Equal(2, objrs.Count);
+        Assert.NotEqual(p.PageObj(0).Number, p.PageObj(1).Number);
+        // ISO 32000-1, Table 325: Pg is the page on which the object is rendered, which is the page whose /Annots holds it.
+        foreach (var objr in objrs)
+        {
+            var annotation = Ref(objr["Obj"]);
+            var holder = Enumerable.Range(0, 2).Single(i => p.AnnotNumbers(i).Contains(annotation));
+            Assert.Equal(p.PageObj(holder).Number, Ref(objr["Pg"]));
+        }
+
+        Assert.Equal([0, 1], objrs.Select(o => Enumerable.Range(0, 2).Single(i => p.AnnotNumbers(i).Contains(Ref(o["Obj"])))));
+    }
+
+    [Fact]
     public void AParagraphHoldsMarkedContentALinkElementAndMoreMarkedContentInCallOrder()
     {
         var d = NewDoc();
