@@ -206,7 +206,8 @@ public sealed class ListItem
     /// there. Under PDF/A-2a or PDF/UA-1 a second walk reads each item's <see cref="Language"/>, and
     /// every level of <see cref="Children"/> when the list is laid out with every level. It keeps its
     /// own stack and expands an item once, so a loop or a chain of 100,000 items does not overflow
-    /// it, and it neither adds nor removes a refusal. An item with a null text, or a null child, is counted once in the save, under the
+    /// it. For a loop, a chain of 100,000 items and 40 levels of shared children, the save does what
+    /// it did before the walk existed, with the setting on and off. An item with a null text, or a null child, is counted once in the save, under the
     /// first such list, in drawing order, that reaches it.
     /// <para><b>A list laid out with every level draws every level</b>, to
     /// <see cref="MaxNestingDepth"/> levels, and tolerates nothing below the second: a null text, a
