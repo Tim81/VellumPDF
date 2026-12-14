@@ -27,7 +27,8 @@ public sealed class RangeBandByteIdentityTests
     // item. Run through origin/main 0d9daf4b and through this branch, the outcome lines differ only by
     // those items, except for 19 documents with the strict switch on, which are refused in both and
     // are now refused for the token, before the layout, instead of for a cut band after it.
-    private const string CorpusDigest = "5EA9D6F740731206431834A7269591027A06A6E48FDE875770F40B9F2C9F632D";
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    private const string CorpusDigest = "390BDF008F8270BA07B13643D87CFB80386317C094052765AE3AC3A4298D1B42";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
