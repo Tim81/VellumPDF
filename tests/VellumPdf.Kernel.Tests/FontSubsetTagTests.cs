@@ -59,6 +59,20 @@ public sealed class FontSubsetTagTests
         Assert.DoesNotContain(plain[0], a2b.Skip(1));
     }
 
+    public static TheoryData<PdfConformance> OracleClaims() => new(ClaimsWithAnOracle);
+
+    [Theory]
+    [MemberData(nameof(OracleClaims))]
+    public void VeraPdfAcceptsAFileWhoseFontsWereRenamed(PdfConformance claim)
+    {
+        var bytes = Save(KernelDocument(claim, Lines(Faces)));
+
+        // The change is in the file before the oracle's verdict means anything: four tags, not one.
+        var tags = BaseFonts(bytes).Select(n => n[..6]).ToList();
+        Assert.Equal(4, tags.Distinct().Count());
+        Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
+    }
+
     [Fact]
     public void TheNameAfterThePlusSignIsUntouched()
     {

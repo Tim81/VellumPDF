@@ -204,6 +204,20 @@ public sealed class FontDescriptorSymbolicFlagTests
         Assert.Equal(32, flags);
     }
 
+    public static TheoryData<PdfConformance> OracleClaims() => new(ClaimsWithAnOracle);
+
+    [Theory]
+    [MemberData(nameof(OracleClaims))]
+    public void VeraPdfAcceptsASymbolicSubset(PdfConformance claim)
+    {
+        var bytes = Save(KernelDocument(claim, (DejaVu, "Hello, w\u00F6rld \u20AC \u03A9 \u2603")));
+
+        // The change is in the file before the oracle's verdict means anything: /Flags is 4, not 32.
+        using (var pdf = new Pdf(bytes))
+            Assert.Equal(Symbolic, Assert.IsType<PdfInteger>(Assert.Single(EmbeddedFonts(pdf)).Descriptor.Get(N("Flags"))).Value);
+        Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
+    }
+
     [Fact]
     public void TheTextOfASymbolicSubsetStaysReadableThroughItsToUnicodeMap()
     {
