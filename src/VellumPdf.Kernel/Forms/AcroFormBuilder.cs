@@ -35,7 +35,8 @@ internal static class AcroFormBuilder
         IReadOnlyList<PdfFormField> fields,
         PdfObjectRegistry registry,
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
-        PdfFontResource helveticaFont)
+        PdfFontResource helveticaFont,
+        StructureAnnotationPlan? tagging = null)
     {
         if (fields.Count == 0)
             return null;
@@ -66,6 +67,13 @@ internal static class AcroFormBuilder
                         var fieldRef = BuildRadioGroupField(rg, registry, zadbFontRef, pageRefMap);
                         fieldRefs.Add(fieldRef);
                         // Note: kid widgets are added to their pages inside BuildRadioGroupField.
+                        if (tagging is not null && registry.Peek(fieldRef) is PdfDictionary groupDict
+                            && groupDict.Get(new PdfName("Kids")) is PdfArray kidWidgets)
+                        {
+                            for (var i = 0; i < rg.RadioOptions.Count; i++)
+                                tagging.TagWidget(registry, rg.Name, rg.RadioOptions[i].ExportValue, (PdfIndirectReference)kidWidgets[i]);
+                        }
+
                         break;
                     }
 
@@ -84,6 +92,7 @@ internal static class AcroFormBuilder
 
                         fieldRefs.Add(widgetRef);
                         field.Page.AddAnnotation(widgetRef);
+                        tagging?.TagWidget(registry, field.Name, null, widgetRef);
                         break;
                     }
             }

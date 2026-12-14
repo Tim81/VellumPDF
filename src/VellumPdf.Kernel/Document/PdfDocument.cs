@@ -411,6 +411,65 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Refuses, before anything is written, what the content kids of the structure tree need this document to judge: a page
+    /// that is not one of its pages, a link that is not registered once on its page, a field or radio button that names no widget,
+    /// and the other conditions <see cref="PdfStructureTree.RefuseUnresolvable"/> lists. It runs at save with the checks of
+    /// <see cref="RefuseUnresolvedNavigation"/>, for the same reason: every <c>RegisterLinkAnnotation</c>, <c>AddTextField</c> and
+    /// the like may be called in any order, so only the finished document can answer. A document that is not tagged has no
+    /// tree to check.
+    /// </summary>
+    private void RefuseUnresolvableStructure()
+    {
+        if (!Tagged)
+            return;
+        _structureTree.RefuseUnresolvable(new StructureChecks
+        {
+            Claim = Conformance,
+            IsOwnPage = page => ReferenceEquals(page.Owner, this),
+            PageNumber = page => _pages.IndexOf(page) + 1,
+            Registrations = (page, link) =>
+                _pageAnnotations.TryGetValue(page, out var list) ? list.Count(l => ReferenceEquals(l, link)) : 0,
+            FieldProblem = DescribeFieldReferenceProblem,
+        });
+    }
+
+    // Why a reference to a form field names no widget, or null when it does. A radio group has one widget per button, so
+    // it is referenced by (name, export value); every other kind has one widget and is referenced by name alone.
+    private string? DescribeFieldReferenceProblem(string name, string? exportValue)
+    {
+        var field = _formFields.Find(f => string.Equals(f.Name, name, StringComparison.Ordinal));
+        if (field is null)
+            return "names no field of this document.";
+        if (field is PdfFormField.RadioGroupField group)
+        {
+            if (exportValue is null)
+                return "is a radio group, which has one widget per button. Pass the export value of the button too.";
+            return group.RadioOptions.Any(o => string.Equals(o.ExportValue, exportValue, StringComparison.Ordinal))
+                ? null
+                : "has no radio button with that export value.";
+        }
+
+        return exportValue is null ? null : "is not a radio group, so it has no export value to choose a button by.";
+    }
+
+    // The page of each widget the form fields write, for the object references that name them.
+    private void FillWidgetPages(StructureAnnotationPlan plan)
+    {
+        foreach (var field in _formFields)
+        {
+            if (field is PdfFormField.RadioGroupField group)
+            {
+                foreach (var option in group.RadioOptions)
+                    plan.WidgetPages[(group.Name, option.ExportValue)] = option.Page;
+            }
+            else
+            {
+                plan.WidgetPages[(field.Name, null)] = field.Page;
+            }
+        }
+    }
+
+    /// <summary>
     /// Refuses, before anything is written, a handle from another document whose resource name this
     /// document defines no font under: the page would name a font its resources do not hold.
     /// It runs at save, once every <c>UseTrueTypeFont</c> call has been made, so the order of those
@@ -1173,6 +1232,7 @@ public sealed class PdfDocument : IDisposable
         ValidateSaveOptions();
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
+        RefuseUnresolvableStructure();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -1323,6 +1383,10 @@ public sealed class PdfDocument : IDisposable
         for (var i = 0; i < _pages.Count; i++)
             pageRefMap[_pages[i]] = pageDictRefs[i];
 
+        // What the structure tree may reference: the link and widget objects below keep their numbers, and the
+        // tree adds /StructParent to them afterwards. Nothing is kept for a document that is not tagged.
+        var annotationPlan = Tagged ? new StructureAnnotationPlan() : null;
+
         // ── Write link annotations as indirect objects ─────────────────────
         // For each page that has annotations, build each annotation dict as an
         // indirect object and call AddAnnotation so the page dict gets /Annots.
@@ -1338,6 +1402,8 @@ public sealed class PdfDocument : IDisposable
                 var annotRef = registry.Reserve();
                 registry.SetValue(annotRef, annotDict);
                 page.AddAnnotation(annotRef);
+                if (annotationPlan is not null)
+                    annotationPlan.Links[(page, annot)] = (annotRef, annotDict);
             }
         }
 
@@ -1349,7 +1415,9 @@ public sealed class PdfDocument : IDisposable
         PdfIndirectReference? structTreeRootRef = null;
         if (Tagged)
         {
-            structTreeRootRef = _structureTree.Build(registry, pageRefMap, out var pageStructParents);
+            FillWidgetPages(annotationPlan!);
+            structTreeRootRef = _structureTree.Build(registry, pageRefMap, annotationPlan, out var pageStructParents);
+            annotationPlan!.WriteLinkKeys();
             // Stamp /StructParents on each page that has tagged content.
             foreach (var (page, key) in pageStructParents)
                 page.StructParentsKey = key;
@@ -1359,7 +1427,8 @@ public sealed class PdfDocument : IDisposable
         // MUST happen before page dicts are built so that page.AddAnnotation()
         // calls populate _annots before BuildDictionary consumes them.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms);
+        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        annotationPlan?.ResolveWidgetReferences();
 
         // ── Fill page dict values ──────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
@@ -1689,6 +1758,7 @@ public sealed class PdfDocument : IDisposable
 
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
+        RefuseUnresolvableStructure();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure leaves the document usable for a retry.
@@ -1810,6 +1880,8 @@ public sealed class PdfDocument : IDisposable
         for (var i = 0; i < _pages.Count; i++)
             pageRefMap[_pages[i]] = pageDictRefs[i];
 
+        var annotationPlan = Tagged ? new StructureAnnotationPlan() : null;
+
         // ── Link annotations ───────────────────────────────────────────────────
         foreach (var page in _pages)
         {
@@ -1823,6 +1895,8 @@ public sealed class PdfDocument : IDisposable
                 var annotRef = registry.Reserve();
                 registry.SetValue(annotRef, annotDict);
                 page.AddAnnotation(annotRef);
+                if (annotationPlan is not null)
+                    annotationPlan.Links[(page, annot)] = (annotRef, annotDict);
             }
         }
 
@@ -1833,7 +1907,9 @@ public sealed class PdfDocument : IDisposable
         PdfIndirectReference? structTreeRootRef = null;
         if (Tagged)
         {
-            structTreeRootRef = _structureTree.Build(registry, pageRefMap, out var pageStructParents);
+            FillWidgetPages(annotationPlan!);
+            structTreeRootRef = _structureTree.Build(registry, pageRefMap, annotationPlan, out var pageStructParents);
+            annotationPlan!.WriteLinkKeys();
             foreach (var (page, key) in pageStructParents)
                 page.StructParentsKey = key;
         }
@@ -1857,7 +1933,8 @@ public sealed class PdfDocument : IDisposable
         // /Annots — otherwise a field on a page other than page 1 would be orphaned.
         // Mirrors the ordering in the regular Save path.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms);
+        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        annotationPlan?.ResolveWidgetReferences();
 
         // ── Page dicts ────────────────────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)

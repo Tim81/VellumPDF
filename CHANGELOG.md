@@ -1206,6 +1206,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A structure element can hold marked content, links and form fields together (#604, #569).**
+  `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
+  only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
+  adds a marked-content kid, `AddLinkReference(page, link)` an object reference to a link annotation
+  that was registered on `page`, and `AddFormFieldReference(name)` or `AddFormFieldReference(name,
+  exportValue)` one to the widget of a field, or of one radio button. `/K` is an array in the order the
+  kids were added, so `P > [MCID, Link > [MCID, OBJR], MCID]` is one element tree. A kid on a page
+  other than the element's `/Pg` is written as a marked-content reference dictionary, an object
+  reference carries its page, and each annotation gets a `/StructParent` key that follows the page
+  keys, so `ParentTreeNextKey` is above every key of the number tree. `PdfLinkAnnotation.Contents`
+  writes the `/Contents` that ISO 14289-1, 7.18.5 asks of a link. A document that uses none of these
+  members keeps its bytes, and so does a widget that no element references: the Kernel tags no widget
+  by itself.
+  **A bad kid is refused at `Save`, `SaveAsync` or `PrepareForSigning`, before anything is written,**
+  with an `InvalidOperationException` that names the element type and the MCID, link or field: a page
+  of another document, a link not registered once on its page, a field or export value that names no
+  widget, an annotation or a (page, MCID) claimed twice, an `Mcid` set after kids were added, a `Form`
+  element that holds a field reference and another kid under a PDF/A or PDF/UA claim (ISO 32000-1,
+  Table 340), and a link without `Contents` under PDF/UA-1. The document stays usable after a refusal.
+  A lone surrogate in `Contents` throws `ArgumentException` at the setter.
+  **Not done:** a signature field has no `AddSignatureFieldReference` yet, and a PDF/UA-1 text field
+  still fails the font rules (6.2.11.4.1-1, 7.21.4.1-1, 7.21.7-1) and the missing `TU` (7.18.1-3) that
+  tagging does not touch.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

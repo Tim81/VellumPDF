@@ -103,6 +103,43 @@ public sealed class PdfLinkAnnotation
     /// </summary>
     public PdfAnnotationFlags Flags { get; init; } = PdfAnnotationFlags.Print;
 
+    private string? _contents;
+
+    /// <summary>
+    /// The alternate description of the link, written as <c>/Contents</c> when non-null (ISO 32000-1, 12.5.2, Table 164). A
+    /// reader that cannot show the link's text reads this instead.
+    /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate is refused.</b> The <see langword="init"/> accessor throws
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>) for a string that holds an unpaired surrogate, because a
+    /// text string is written without one. <see langword="null"/> means no description and is accepted, and an empty string is
+    /// a valid text string and is accepted too.
+    /// <para>ISO 14289-1, 7.18.5 requires a link under PDF/UA-1 to have a description in this entry. A link referenced through
+    /// <see cref="PdfStructElem.AddLinkReference"/> with a null, empty or white-space value is refused by <c>Save</c>,
+    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. A link
+    /// that no structure element references keeps its behaviour: the entry is written when set, and nothing is refused.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value holds an unpaired surrogate.</exception>
+    public string? Contents
+    {
+        get => _contents;
+        init
+        {
+            if (value is not null)
+            {
+                for (var i = 0; i < value.Length; i++)
+                {
+                    if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                        i++;
+                    else if (char.IsSurrogate(value[i]))
+                        throw new ArgumentException($"The description holds an unpaired surrogate at index {i}.", nameof(value));
+                }
+            }
+
+            _contents = value;
+        }
+    }
+
     /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
     internal PdfDictionary BuildDictionary(PdfIndirectReference? destPageRef)
     {
@@ -118,6 +155,9 @@ public sealed class PdfLinkAnnotation
             // is exempt from the appearance-stream requirement but not the flag requirements
             // (verified against veraPDF). The default keeps writer output PDF/A-conformant.
             .Set(new PdfName("F"), new PdfInteger((int)Flags));
+
+        if (Contents is not null)
+            dict.Set(new PdfName("Contents"), PdfLiteralString.FromTextString(Contents));
 
         if (Uri is not null)
         {
