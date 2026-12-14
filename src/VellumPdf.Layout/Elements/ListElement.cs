@@ -119,6 +119,17 @@ public enum ListStyle
 /// refused where a list reports <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> or
 /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/>, and a list that reports neither
 /// does not make it refuse.</para>
+/// <para><b>Under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> the <c>L</c> of an ordered list
+/// carries <c>ListNumbering</c>.</b> ISO 14289-1, 7.6 requires it, and the value follows
+/// <see cref="Style"/>: <c>Decimal</c> for <see cref="ListStyle.OrderedDecimal"/>, <c>LowerAlpha</c> for
+/// <see cref="ListStyle.OrderedAlpha"/> and <c>LowerRoman</c> for <see cref="ListStyle.OrderedRoman"/>.
+/// Each page piece of a split list is an <c>L</c> of its own and carries it. An
+/// <see cref="ListStyle.Unordered"/> list, a style the enumeration does not name, a save under any other
+/// claim or none, and an untagged save write no attribute, because ISO 32000-1, 14.8.5.5 makes it optional.
+/// ISO 32000-1 takes the alphabet of <c>LowerAlpha</c> from the <c>Lang</c> in effect, while the labels of
+/// <see cref="ListStyle.OrderedAlpha"/> are always a to z.
+/// <b>Do not rely</b> on that attribute to describe the labels of a list in a language whose alphabet is
+/// not the Latin one.</para>
 /// <para><b>Attention</b>: an item whose text holds only white space is laid out at the leading of
 /// <see cref="TextStyle.Default"/>, as on <see cref="Paragraph"/>, while its marker is laid out in
 /// the item's own style, so the marker's line can be the one that does not fit where the item

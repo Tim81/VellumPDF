@@ -32,3 +32,5 @@ VellumPdf.Canvas.PdfCanvas.NotdefGlyphs.get -> System.Collections.Generic.IReadO
 VellumPdf.Canvas.PdfCanvas.NotdefGlyphsDropped.get -> int
 VellumPdf.Document.PdfDocument.NotdefGlyphs.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Canvas.NotdefGlyphWarning!>!
 VellumPdf.Document.PdfDocument.NotdefGlyphsDropped.get -> int
+VellumPdf.Document.PdfStructElem.ListNumbering.get -> string?
+VellumPdf.Document.PdfStructElem.ListNumbering.set -> void
