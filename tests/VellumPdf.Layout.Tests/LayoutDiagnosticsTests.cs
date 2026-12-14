@@ -519,7 +519,8 @@ public sealed class LayoutDiagnosticsTests
         doc.Save(ms);
 
         var hash = Convert.ToHexString(SHA256.HashData(ms.ToArray()));
-        Assert.Equal("8C5E33CA07812BF9C03B8974108D011FF136A6EB9AF019AD9DF981D43FD7D988", hash);
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.Equal("95B3795DA9B98D65361672D8E45685460E8E780A59C5031D6B717F3BDD9A5981", hash);
     }
 
     // ── Strict mode ──────────────────────────────────────────────────────────

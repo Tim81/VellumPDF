@@ -99,21 +99,29 @@ public sealed class TableOfContentsNumbersByteIdentityTests
     private static readonly Dictionary<string, string> Recorded = new(StringComparer.Ordinal)
     {
         ["before-depth3"] =
-            "6667CD052008B8C46A29E683B6DD753E073DECAE0DA36F4EFA4575D185C2C403",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "DBBB7C9F39551DA1B0479B815AF02842A857B91A05AC7040049EEFCA7311DEF0",
         ["after-depth3"] =
-            "AD74B9CB905FD770E5EDC057AD1C725E95959822AA240D4239F2005BE193A469",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "B5E118EAAD6F03D66353248A6DD93912A3766A4D39C9149145234ECCE5BA7776",
         ["depth1"] =
-            "B29553D4853364DB722458939D5247DEC83A78525D586CA8BCA9224D05E5E413",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "0D140192E097480222F02B4C96831B40B7D978E064F9B9516B46B1F67B7FB6B0",
         ["depth2"] =
-            "79C72374D40720EEEDAD028BFB4DF49D2D3A900A34A9548AF3763CFC23D7D388",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "4A0149999859D4137DA91180AD9B415A67B70B8463EE708CE765CF5779CC0A57",
         ["bookmark-title"] =
-            "A28D2F56D9B0B4BCE7FD5C92F2823C6AEBED45A73524048FA7AC879975058A89",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "5450523393F42DDD529F0D7792624CEA827E7EF9BDC66722AE215BD930F0F8B2",
         ["in-contents-false"] =
-            "22FE96BB4E24509C53D928B7140B0C25D173079815F195D815AFAC4430DD6507",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "FB711B755EBDD78914E1D70F00722A2F5A7B06B93F35641B1E514B613A89F4CF",
         ["added-twice"] =
-            "19E284A55133AFF63CFBA3F3494B6EA682CB0DC15F331201B7082FC73B2F4ABD",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "DFBEDFAEFC8AB1AE76792C2DF361C034FF017FFD30B99DA1DB8AAF0A68CE09AA",
         ["level-styles"] =
-            "E31F08575332CE8D0C45C88822040384BE59EBE2C31C03B8CDC7131D91E54697",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "890F45011D54196205DD31A0856C02497DD491E595172EFA91054EB1E9BE3F75",
     };
 
     public static TheoryData<string> Names() => [.. Recorded.Keys];

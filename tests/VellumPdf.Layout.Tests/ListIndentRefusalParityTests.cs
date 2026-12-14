@@ -62,9 +62,10 @@ public sealed class ListIndentRefusalParityTests
     // The digests are the base commit's output for each layout, which does not depend on the style
     // that was discarded: the marker only (flat), the parent and a child marker (nested), 400
     // markers (many).
-    private const string FlatDigest = "B43E8CB320B26453";
-    private const string NestedDigest = "483FB82145AF91CF";
-    private const string ManyDigest = "B9D99E3C97B80840";
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    private const string FlatDigest = "2665451DCECE3CA9";
+    private const string NestedDigest = "B36641569D19A53B";
+    private const string ManyDigest = "94C3939D8307CCFB";
 
     /// <summary>
     /// A flat list whose indent would give the text a width, with a run style the line-height walk
@@ -170,7 +171,8 @@ public sealed class ListIndentRefusalParityTests
         doc.Add(list);
         doc.Add(new Paragraph("after", H(10)));
 
-        Assert.Equal("60DC9BDAB5A29371", Sha(doc));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.Equal("AF2EAAD037EEE7E2", Sha(doc));
         Assert.Equal(
             [LayoutDiagnosticCode.ListEntryPartDropped],
             doc.Diagnostics.Select(d => d.Code).ToArray());
