@@ -32,3 +32,9 @@ VellumPdf.Canvas.PdfCanvas.NotdefGlyphs.get -> System.Collections.Generic.IReadO
 VellumPdf.Canvas.PdfCanvas.NotdefGlyphsDropped.get -> int
 VellumPdf.Document.PdfDocument.NotdefGlyphs.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Canvas.NotdefGlyphWarning!>!
 VellumPdf.Document.PdfDocument.NotdefGlyphsDropped.get -> int
+VellumPdf.Annotations.PdfLinkAnnotation.Contents.get -> string?
+VellumPdf.Annotations.PdfLinkAnnotation.Contents.init -> void
+VellumPdf.Document.PdfStructElem.AddFormFieldReference(string! fieldName) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddFormFieldReference(string! fieldName, string! exportValue) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddLinkReference(VellumPdf.Document.PdfPage! page, VellumPdf.Annotations.PdfLinkAnnotation! link) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddMarkedContent(VellumPdf.Document.PdfPage! page, int mcid) -> VellumPdf.Document.PdfStructElem!

@@ -77,6 +77,9 @@ public sealed class PdfObjectRegistry
         _values[idx] = value;
     }
 
+    /// <summary>The value last set for <paramref name="reference"/>, or <see langword="null"/> when none was.</summary>
+    internal PdfObject? Peek(PdfIndirectReference reference) => _values[reference.ObjectNumber - 1];
+
     /// <summary>
     /// Writes all registered indirect objects to <paramref name="writer"/> in object-number order,
     /// recording each byte offset into <paramref name="xref"/>.
