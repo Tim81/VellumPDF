@@ -38,7 +38,8 @@ public sealed class ReproducibleOutputTests
     // later one, so a second process, and CI on Linux, must give the same bytes. It is normalised
     // (see Normalise) because the compressed bytes depend on the runtime's compressor, which the
     // library does not control. One value serves net10.0 and net11.0.
-    private const string StandardDocumentNormalisedSha256 = "8BCDADDFA5FE56302A8CE0161E467A9663E71F58E9B15FE8BB8722D709DDB507";
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    private const string StandardDocumentNormalisedSha256 = "F15884A52000969BAAEEC6034043DE39A7F9E1B4EF7C4C6E05D252FA4CC99E2E";
 
     // ── Documents under test ──────────────────────────────────────────────────
 

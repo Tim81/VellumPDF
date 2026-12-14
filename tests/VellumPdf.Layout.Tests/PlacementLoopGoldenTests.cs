@@ -40,20 +40,24 @@ public sealed class PlacementLoopGoldenTests
 
     [Fact]
     public void Plain_pinsBytesAndLayoutCalls() =>
-        Pin("EF54931F3AF68214B4771AB1A0C7D6A033FF32C63B81EC31F635ED781BC37E41 calls=5D97D336CB4974A41BB055CEDB427D9218F684911ABAF90A92337B2637FD42C6 n=36 pages=8", Summary(null, null));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("FD28DE7129E971CAA3868A9CBB4EFA9A38A23E486710B0A7544F01778FFE64DE calls=5D97D336CB4974A41BB055CEDB427D9218F684911ABAF90A92337B2637FD42C6 n=36 pages=8", Summary(null, null));
 
     [Fact]
     public void Footer_pinsBytesAndLayoutCalls() =>
-        Pin("7E385010EDBBC5CC3F478F52B7E044C956711D15155EBFD704A08E905A20FC8D calls=CD9A78B740AB92E75C5B11ABC97C5E7A335CE41B0919195C880437881D243519 n=68 pages=8", Summary(null, new RunningBand("Page {page}")));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("02F33E5ACC059065E56003DFC4FB86598C4F9C5BD10CFA68F23DEDE63C03A07B calls=CD9A78B740AB92E75C5B11ABC97C5E7A335CE41B0919195C880437881D243519 n=68 pages=8", Summary(null, new RunningBand("Page {page}")));
 
     [Fact]
     public void HeaderAndFooterWithPagesToken_pinBytesAndLayoutCalls() =>
-        Pin("DB554F95C62B4DDBD2A7AB99D8F64112F3BC1E015CE352CB3E8777757B5781FF calls=5ADF195645B63065606DBC400D2EA692F093D9B1027C6C6BAE9E607D1AFEC8EB n=76 pages=9", Summary(new RunningBand("Header"), new RunningBand("{page} of {pages}")));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("23CCEE2F1A299A223563981DBB1C31DC6DCEEF6AC388A806041EF65CEAC187C1 calls=5ADF195645B63065606DBC400D2EA692F093D9B1027C6C6BAE9E607D1AFEC8EB n=76 pages=9", Summary(new RunningBand("Header"), new RunningBand("{page} of {pages}")));
 
     // A caller-owned PdfDocument that already holds a page: {page} counts it, {pages} does not.
     [Fact]
     public void PdfDocumentWithAnExistingPage_andAFooter_pinsBytesAndLayoutCalls() =>
-        Pin("4DBD3B2D411EECBDBAF7681AE2BE3E099573259114FC76A47044CDEBB0E4E6BB calls=CD9A78B740AB92E75C5B11ABC97C5E7A335CE41B0919195C880437881D243519 n=68 pages=9", Summary(null, new RunningBand("{page}/{pages}"), existingPage: true));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("8525E70D059071D3FB79E0A7519A374401E0D5A9C3AC96DECE25576CAF744CD3 calls=CD9A78B740AB92E75C5B11ABC97C5E7A335CE41B0919195C880437881D243519 n=68 pages=9", Summary(null, new RunningBand("{page}/{pages}"), existingPage: true));
 
     // ── Too tall, in each pass, and what the caller's document holds afterwards ─
 
@@ -156,7 +160,8 @@ public sealed class PlacementLoopGoldenTests
         renderer.Add(Logging.Wrap(new ShrinkThenGrow(), log));
         renderer.Add(Logging.Wrap(new ParagraphRenderer(new Paragraph("after", Body)), log));
         var bytes = Render(renderer);
-        Pin("9BE80EE031AA3DB29B5B00C5E6A7673FD3922EF88A009AAE42630DDE312115E1 calls=A1ED36B08776FD606503253BF737F648DAE802C9206EC1460A4B25BE0D10CF98 n=4 pages=1", $"{NormalisedSha256(bytes)} calls={Sha256(log.Text)} n={log.Calls} pages={PageCount(bytes)}");
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("6A33E216ABB7604C8161CC3674E61FEABAB660639F3B0C71731F90D00DCC73A2 calls=A1ED36B08776FD606503253BF737F648DAE802C9206EC1460A4B25BE0D10CF98 n=4 pages=1", $"{NormalisedSha256(bytes)} calls={Sha256(log.Text)} n={log.Calls} pages={PageCount(bytes)}");
     }
 
     // ── Cost: Layout calls and allocation, no clock (#400) ───────────────────
@@ -246,7 +251,8 @@ public sealed class PlacementLoopGoldenTests
 
     [Fact]
     public void PdfA2uDocument_pinsBytes() =>
-        Pin("C560DB01C9CA871DC8A9EB35839E86D5F4C3930ECAB4A3ABC7E1118838F87C92", NormalisedSha256(PdfA2uDocument(), foldToUnicodeLineEnds: true));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("4377AD7E4000CC5AA047A065F458D565DC57BBD6444F33F9FC6E464BACD6EA84", NormalisedSha256(PdfA2uDocument(), foldToUnicodeLineEnds: true));
 
     [Fact]
     public void PdfA2uDocument_veraPdfReportsCompliant()

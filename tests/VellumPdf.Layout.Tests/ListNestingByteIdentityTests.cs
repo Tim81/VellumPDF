@@ -70,23 +70,24 @@ public sealed class ListNestingByteIdentityTests
     }
 
     [Theory]
-    [InlineData(ListStyle.Unordered, 20.0, 120.0, "flat3", true, "633A67F0BAF31F6AE69108949CD44BAD6A6EDB019B71BF94A551191BF5B9A67B")]
-    [InlineData(ListStyle.Unordered, 5.0, 300.0, "flat40", false, "C4E65051CAB7D21ACF3F6F426C91D4F1F5F7367DC6003EF64F61597A1D05EF2F")]
-    [InlineData(ListStyle.OrderedDecimal, 20.0, 300.0, "nested30", false, "794274726ADF20929DBA1646B4DC183D361611A64A766C168BA44A2954D95B3B")]
-    [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "flat3", true, "8E1FB34669197090145214CDED309E71BACBB2FFE8D9235EEC95D38DFE765ADC")]
-    [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "nestedRuns", false, "9EB48D5BC12AD6DCED1171D765C0A0539012DC67FACCD87ADDECB18F6D2EC007")]
-    [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "nested1x3", true, "5706B0AD2796D7D72D4D912ADED4BF4695D03C5E8355DFDC33D74E39DC6506F6")]
-    [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "flat40", false, "14820C0A04DC65461B37314BB1BFDA7D565A632F4FD61953958BAC68DDF8C351")]
-    [InlineData(ListStyle.OrderedAlpha, 20.0, 300.0, "nested30", false, "6C82A4FB46C9D08B1BCB139B78F7855A939A3C9DB232AA9581902B4263C823DF")]
-    [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "flat3", true, "3C401B628E9F410D8A126E2F7299D6B3BB65FC0B937AA53AA02FC06C16262A62")]
-    [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "nestedRuns", false, "0C3ACFD18541EF87210FFA2AC6203552FD5629980D247E11F11EF0DF283D7CD1")]
-    [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "nested1x3", true, "0686E748EF69760DAA6D7A6743D4DFD1659C2049736E67035D675B4FCE33FDCA")]
-    [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "flat40", false, "2FA43A3538A8FF4DB1EAA1211347D3909119E0E99447558528C9C53D522ADD8F")]
-    [InlineData(ListStyle.OrderedRoman, 20.0, 300.0, "nested30", false, "2AF5EF033450344781A49CF7CC4643F45F13327C1B8EA00400CC9F36CEC653D6")]
-    [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "flat3", true, "D1B4F77F2C0CD8276D416E708248B23D039FA5A6C5F5ECFBB485506538D18C33")]
-    [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "nestedRuns", false, "645659FD8271C6A3930CB1227C35759805BAEBF66302AA0FD3C2A289B1676F67")]
-    [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "nested1x3", true, "E7DFDF228F4E49CF9D77C9ABE8E8CD0B3DC94D9272B3B036E4AF44929EE28395")]
-    [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "flat40", false, "CAACC50F137CA7AEFDA11198B0845DCBEAE21E7C6F8C75F53268848468390013")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData(ListStyle.Unordered, 20.0, 120.0, "flat3", true, "C17479AA88D4110846B9BC7BBDCAC1D03AB1938955C1D6E23BCA24E5E2ACF201")]
+    [InlineData(ListStyle.Unordered, 5.0, 300.0, "flat40", false, "366328BA02439AF28701C85BB4C1582117130407E9A6C954E949479DA453713F")]
+    [InlineData(ListStyle.OrderedDecimal, 20.0, 300.0, "nested30", false, "46A064F3CF99D322C60B9B0E93AAC7086278F338579DFC203B68839B6CDFF597")]
+    [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "flat3", true, "B414C09C36667057C38F8856463EBBC79F75C2654B18AF7E352407A7E660DCB6")]
+    [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "nestedRuns", false, "C236EF0880B06B0360551BAE5FB914A3B406D184041A2E6260A206C7A988AA53")]
+    [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "nested1x3", true, "95428335B601F7E7655A03D58F0CB71467CE0B4F32620D0EB8E2C34B70FF1187")]
+    [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "flat40", false, "15D97EB86D519D4C6BE2B627EE6AFA3A1A5B6BEB425842F0461DB3B2EB45A262")]
+    [InlineData(ListStyle.OrderedAlpha, 20.0, 300.0, "nested30", false, "A65879F409948991439AE62417760BDEB1CDAF70CF5AE3E507A1D3DC06A8ADCD")]
+    [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "flat3", true, "9D65DEFA489A7607462BDE0099062069E0723FA0EAE6E7DDE66BE9862B59A263")]
+    [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "nestedRuns", false, "05640791060E9F10C0099E3524794941596F540840403DCE013E8BB37B428F68")]
+    [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "nested1x3", true, "D1B1D45F6D289ADB461A9FBEAA3114E7CAD5EC72EA0B345A1766AD7F1649F800")]
+    [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "flat40", false, "82D1B165EA220E9AAC1A3D950E680127D27FDD96088CD14FD6FED7F09EA70C0D")]
+    [InlineData(ListStyle.OrderedRoman, 20.0, 300.0, "nested30", false, "4615BCFCC43E5D669B1ADD48F4B645A4DE29DD5DE6346949F22D3DBAB19E27A3")]
+    [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "flat3", true, "B0B33BB4F5D57F8EEA51C87A1330B001343B556CBBDEA295F8C542AD7E89AF55")]
+    [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "nestedRuns", false, "8CB338F0BE2509384BEBB51CD12EF26EF8485C0BB9F22E1FBA6CBAC26BCE24AE")]
+    [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "nested1x3", true, "590C56E258CDA9A07536245A64A607FFF7259B9F9818EC000D00EC535D05ABAA")]
+    [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "flat40", false, "C46EC42EAD58A23656553BCAB9603594995685CBCCBCA633DFD564C982924479")]
     public void ADocumentOfAtMostTwoLevels_keepsItsBytes(ListStyle style, double indent, double width, string shape, bool tagged, string expected) =>
         Assert.True(expected == Hash(Build(style, indent, width, shape, tagged)), $"computed {Hash(Build(style, indent, width, shape, tagged))}");
 
@@ -106,12 +107,13 @@ public sealed class ListNestingByteIdentityTests
     // it) and in one it does not. A loop cut at level 2 would drop a marker and a line of text from
     // the content stream, so every row would change, and the drawn texts are read back as well.
     [Theory]
-    [InlineData("self", false, "0771D16EF7E91609681D867A2FB70808D78D93ABD0675E6B910869E901990CC5", "1. alpha 1. alpha")]
-    [InlineData("self", true, "0771D16EF7E91609681D867A2FB70808D78D93ABD0675E6B910869E901990CC5", "1. alpha 1. alpha")]
-    [InlineData("two", false, "058B8A329E33B44E2E27A72546A32134EF31B90E894307669085CE0F205B503F", "1. alpha 1. bravo")]
-    [InlineData("two", true, "058B8A329E33B44E2E27A72546A32134EF31B90E894307669085CE0F205B503F", "1. alpha 1. bravo")]
-    [InlineData("twoAtTheTop", false, "80E403975C7F788913564D41B584D3028EC36DBF4CB863ACD1FA4C9F76BD5251", "1. alpha 1. bravo 2. bravo 1. alpha")]
-    [InlineData("twoAtTheTop", true, "80E403975C7F788913564D41B584D3028EC36DBF4CB863ACD1FA4C9F76BD5251", "1. alpha 1. bravo 2. bravo 1. alpha")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData("self", false, "1DBCE52FD05A3C520F64AD8B219E5D47B377FCF8A17DB0F536C6C50270AE1F0E", "1. alpha 1. alpha")]
+    [InlineData("self", true, "1DBCE52FD05A3C520F64AD8B219E5D47B377FCF8A17DB0F536C6C50270AE1F0E", "1. alpha 1. alpha")]
+    [InlineData("two", false, "CF4310F5F6468C11CFC24459705EC854B1F2E12C8362DAB743C43E495DE5FC3A", "1. alpha 1. bravo")]
+    [InlineData("two", true, "CF4310F5F6468C11CFC24459705EC854B1F2E12C8362DAB743C43E495DE5FC3A", "1. alpha 1. bravo")]
+    [InlineData("twoAtTheTop", false, "AD7C714853857BB3396FC59C207D4EDE492D6E9B38EF09488E8D4D04C94B14C5", "1. alpha 1. bravo 2. bravo 1. alpha")]
+    [InlineData("twoAtTheTop", true, "AD7C714853857BB3396FC59C207D4EDE492D6E9B38EF09488E8D4D04C94B14C5", "1. alpha 1. bravo 2. bravo 1. alpha")]
     public void ALoopWithinTheFirstTwoLevels_keepsItsBytes(string shape, bool laidOutAsBefore, string expected, string drawn)
     {
         var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
@@ -150,10 +152,11 @@ public sealed class ListNestingByteIdentityTests
     // list lost the text of its level-2 item. The hashes were recorded on the commit before items
     // below the second level were drawn; the page is narrow so that the clamp applies.
     [Theory]
-    [InlineData("self", false, "110D1D00A41ABDFE7DD8A57600E8A08042F383B35DA09309CF441A650F4C5E29", "1. first list item 2. second 1. alpha 1. alpha 2. tail item")]
-    [InlineData("two", false, "4CB80D1B1ED6181ED4FC6775A869005D8C2CFA0D760FF21D8420FFFA824BBE94", "1. first list item 2. second 1. alpha 1. bravo 2. tail item")]
-    [InlineData("self", true, "E41B517B7B269BC6A47668DBEE9DDCC550206BEBB8393816A05F292C3ABEA523", "1. first list item 2. second 1. alpha 1. 2. tail item")]
-    [InlineData("two", true, "E41B517B7B269BC6A47668DBEE9DDCC550206BEBB8393816A05F292C3ABEA523", "1. first list item 2. second 1. alpha 1. 2. tail item")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData("self", false, "5BB7152B41AFF1D1B28133E232E641D2F6A592D9ACE5D3785C1D7F0DCB573C7D", "1. first list item 2. second 1. alpha 1. alpha 2. tail item")]
+    [InlineData("two", false, "9DA009056434E12FED4F2F7DF76236A9234DC6D10FA0FDBDD6876A039C7FA2C4", "1. first list item 2. second 1. alpha 1. bravo 2. tail item")]
+    [InlineData("self", true, "010E6456A062514B91149D00DC4A8CE636A3A257D905AC798F6BFC06D00A22D9", "1. first list item 2. second 1. alpha 1. 2. tail item")]
+    [InlineData("two", true, "010E6456A062514B91149D00DC4A8CE636A3A257D905AC798F6BFC06D00A22D9", "1. first list item 2. second 1. alpha 1. 2. tail item")]
     public void ALoopWithinTheFirstTwoLevels_ofASecondList_keepsItsBytes(string shape, bool laidOutAsBefore, string expected, string drawn)
     {
         var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
@@ -210,7 +213,8 @@ public sealed class ListNestingByteIdentityTests
 
         var shown = ContentStreamReadback.TextPlacements(PdfTestUtil.DecompressAllFlatStreams(pdf));
         Assert.Equal("1. P 1. child of the first list 1. T 1. S", string.Join(' ', shown.Select(p => p.Text)));
-        Assert.True("901469903AF1A2A122D1A5E0F269EA7E2ACF4CD8DE78137333735F479427B6E8" == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.True("4FB49616C2738FEF2A1166ADE2C7E18556E2C490BF8901ED76A45E1892A53A63" == NormalisedSha256(pdf), $"computed {NormalisedSha256(pdf)}");
         Assert.Equal(1, Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn).Count);
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.ListIndentClampSkipped);
     }
@@ -219,8 +223,9 @@ public sealed class ListNestingByteIdentityTests
     // levels use the indent itself, so they were drawn and the file was valid; a level whose
     // position is not a number is skipped and reported, not thrown from the save.
     [Theory]
-    [InlineData(-1e308, 3, "7C4A7F32EB4684EA89CB66539ACF7A5B50F5C38FE8BB98E1A065A5C6D53D180F")]
-    [InlineData(-9e307, 4, "D8E6261388D5E3A1E6D079D1D5BE7C664022D6DB9A06511D6EF6502C3499CED5")]
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    [InlineData(-1e308, 3, "26DD99D190A46F71CAB60C02D7E77BE3034B53F8596EC1F719EF2C635C55D2B1")]
+    [InlineData(-9e307, 4, "84E841EA5623AF4061F9616F2F85CF3DB84571AAA8A1E729C81C2787FEBB376F")]
     public void ANegativeIndentThatOverflowsBelowTheSecondLevel_keepsTheBytesOfTheFirstTwo(double indent, int levels, string expected)
     {
         var textStyle = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 9 };
