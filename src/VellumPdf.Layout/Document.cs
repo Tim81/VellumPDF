@@ -1019,9 +1019,13 @@ public sealed class Document : IDisposable
     /// tables.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// call, when a value in the font makes a font metric non-finite, such as a
-    /// <c>unitsPerEm</c> of 0. <c>ParamName</c> is <c>value</c>.
+    /// <b>A font whose PostScript name holds the null character is refused by this call</b> (<c>ParamName</c>
+    /// <c>fontData</c>), and the font is not registered, because a name holds no null character
+    /// (ISO 32000-2, 7.3.5). Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads,
+    /// not from this call, when a value in the font makes a font metric non-finite, such as a
+    /// <c>unitsPerEm</c> of 0. <c>ParamName</c> is <c>value</c>. Under a PDF/A <see cref="Conformance"/> the
+    /// save also refuses a font whose name is too long or is not valid UTF-8; see
+    /// <see cref="Save(System.IO.Stream)"/>.
     /// </exception>
     public EmbeddedFontHandle UseTrueTypeFont(byte[] fontData) =>
         _pdf.UseTrueTypeFont(fontData);
@@ -1041,7 +1045,8 @@ public sealed class Document : IDisposable
     /// Other characters the file system refuses raise <see cref="IOException"/>.
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads also raise
     /// <see cref="ArgumentException"/>, not this call, for a value in the font that makes a font
-    /// metric non-finite; see <see cref="UseTrueTypeFont"/>.
+    /// metric non-finite; see <see cref="UseTrueTypeFont"/>. This call raises it for a font whose
+    /// PostScript name holds the null character, as <see cref="UseTrueTypeFont"/> does.
     /// </exception>
     /// <exception cref="FileNotFoundException">
     /// <paramref name="path"/> names a file that does not exist.
@@ -2178,7 +2183,11 @@ public sealed class Document : IDisposable
     /// font with a value that makes a font metric non-finite, such as a <c>unitsPerEm</c> of 0,
     /// reports <c>value</c>; see <see cref="UseTrueTypeFont"/>. Text that
     /// holds an unpaired surrogate and is measured in an embedded font raises it too, and reports
-    /// <c>s</c>.
+    /// <c>s</c>. Under a PDF/A <see cref="Conformance"/> an embedded font whose name, with its subset tag, is
+    /// longer than 127 bytes, holds a character above U+00FF or is not valid UTF-8 reports <c>handle</c>, and
+    /// a resource name or marked-content tag longer than 127 bytes reports <c>resourceName</c> or <c>tag</c>
+    /// (ISO 19005-2, 6.1.8 and 6.1.13). Those refusals come after the layout, so the document cannot be saved
+    /// again; use a font whose name conforms, or clear <see cref="Conformance"/>, in a new document.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="PageSize"/> has a width or height that is not a positive finite number.
@@ -2417,7 +2426,7 @@ public sealed class Document : IDisposable
     /// metric non-finite, such as a <c>unitsPerEm</c> of 0, raises it too; see
     /// <see cref="UseTrueTypeFont"/>. So does text that holds an unpaired surrogate and is measured
     /// in an embedded font, and a non-finite position the save writes outside the content stream;
-    /// see <see cref="Margins"/>.
+    /// see <see cref="Margins"/>. A PDF/A name refusal raises it as <see cref="Save(System.IO.Stream)"/> says.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// A token that is already cancelled when the call starts ends the task with a

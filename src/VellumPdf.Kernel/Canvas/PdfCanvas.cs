@@ -43,6 +43,10 @@ public sealed class PdfCanvas
     private readonly MemoryStream _ops = new();
     private readonly PdfPage _page;
     private readonly Dictionary<string, PdfFontResource> _usedFonts = new();
+    // Written form of each font resource name used here, to the name itself: two names with one form are one key.
+    private readonly Dictionary<string, string> _usedFontForms = new(StringComparer.Ordinal);
+    // The marked-content tag with the most characters, which a PDF/A save judges (ISO 19005-2, 6.1.13).
+    private string? _longestTag;
     private int _mcidCounter;
 
     // ExtGState dedup: key encodes the parameters, value is the resource name.
@@ -190,7 +194,7 @@ public sealed class PdfCanvas
     /// </summary>
     /// <exception cref="ArgumentException">
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
-    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
@@ -206,7 +210,7 @@ public sealed class PdfCanvas
     /// </summary>
     /// <exception cref="ArgumentException">
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
-    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
@@ -589,12 +593,24 @@ public sealed class PdfCanvas
     public PdfCanvas EndText() { WriteOp("ET"u8); return this; }
 
     /// <summary>Selects the given font resource at the specified size, registering it for inclusion in the page resources. Emits <c>Tf</c>.</summary>
+    /// <remarks>
+    /// <b>A font whose resource name is written as the same bytes as a different font resource name
+    /// already used on this canvas is refused</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>font</c>), and nothing changes. A character above U+00FF is written as one Latin-1 byte, the closest one or <c>?</c>, so two names
+    /// that differ only there would be one key of the page's font dictionary, and ISO 32000-2, 7.3.7
+    /// allows a key once. Only the font resources this canvas was given are compared.
+    /// </remarks>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentException">
+    /// The collision above. A name that holds the null character is refused earlier, when the
+    /// <see cref="PdfFontResource"/> is constructed.
+    /// </exception>
     public PdfCanvas SetFont(PdfFontResource font, double size)
     {
-        // Format the size before touching any state or writing the name, so a refused size leaves
-        // neither a half-written operator nor a changed current font behind.
+        // Format the size and judge the name before touching any state or writing it, so a refused
+        // call leaves neither a half-written operator nor a changed current font behind.
         var sizeToken = N(size);
+        Core.NameRules.ClaimForm(_usedFontForms, font.ResourceName, nameof(font), "font resource on this canvas");
         _usedFonts[font.ResourceName] = font;
         _currentFont = font;
         _currentFontResource = font.ResourceName;
@@ -612,7 +628,7 @@ public sealed class PdfCanvas
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     /// <exception cref="ArgumentException">
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
-    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
@@ -841,11 +857,19 @@ public sealed class PdfCanvas
     /// Returns the MCID so callers can register a structure element.
     /// When tagging is disabled this can still be called harmlessly.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.</exception>
+    /// <remarks>
+    /// <b>A tag that holds the null character is refused at this call</b> (ISO 32000-2, 7.3.5), and nothing is
+    /// written. <b>Under a PDF/A claim a tag longer than 127 bytes is refused by the save</b> (ISO 19005-2, 6.1.13),
+    /// not by this call: <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> throws before it writes anything.
+    /// <para><b>Do not pass</b> a character above U+00FF. It is written as a Latin-1 byte, the closest one or <c>?</c>, today, and version 3.0 will refuse it.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (<c>ParamName</c> <c>tag</c>).</exception>
     public int BeginMarkedContent(string tag)
     {
         Core.NameRules.RefuseNull(tag, nameof(tag));
         var mcid = _mcidCounter++;
+        if (_longestTag is null || tag.Length > _longestTag.Length)
+            _longestTag = tag;
         // /<tag> <</MCID mcid>> BDC
         WriteEscapedName(tag, nameof(tag));
         _ops.Write(Encoding.ASCII.GetBytes($" <</MCID {mcid}>> BDC\n"));
@@ -866,7 +890,7 @@ public sealed class PdfCanvas
     /// <summary>Paints the named XObject (image or form) from the page resources. Emits <c>Do</c>.</summary>
     /// <exception cref="ArgumentException">
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
-    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
     public PdfCanvas DoXObject(string resourceName)
     {
@@ -894,7 +918,7 @@ public sealed class PdfCanvas
     {
         foreach (var (name, font) in _usedFonts)
             _page.RegisterStandard14FontUsage(name, font);
-        _page.SetContent(_ops.ToArray(), _notdef?.Snapshot());
+        _page.SetContent(_ops.ToArray(), _notdef?.Snapshot(), _longestTag);
     }
 
     // ── Private helpers ─────────────────────────────────────────────────────

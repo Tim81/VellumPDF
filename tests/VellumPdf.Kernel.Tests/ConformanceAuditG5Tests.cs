@@ -37,7 +37,7 @@ namespace VellumPdf.Kernel.Tests;
 /// standard, and the test names use them as written there. The other standards are the
 /// copies in <c>docs/iso</c>.
 /// </remarks>
-public sealed class ConformanceAuditG5Tests
+public sealed partial class ConformanceAuditG5Tests
 {
     public enum FixturePath
     {
@@ -983,9 +983,10 @@ public sealed class ConformanceAuditG5Tests
                 if (psName.Any(c => c > 0xFF) && baseFont.Text.Contains('?'))
                     failures.Add($"{label}: /BaseFont has '?' where the name had a character above U+00FF");
             }
-            catch (ArgumentException)
+            catch (ArgumentException refusal)
             {
-                // A refusal meets the clause too.
+                // A refusal meets the clause too; the save judges the name the font table gives.
+                Assert.Equal("handle", refusal.ParamName);
             }
         }
 
@@ -1005,9 +1006,10 @@ public sealed class ConformanceAuditG5Tests
                 if (p.Tokens.Any(t => t.Kind == 'N' && t.Raw.Contains("#00", StringComparison.Ordinal)))
                     failures.Add($"{label}: a name holds the null character");
             }
-            catch (ArgumentException)
+            catch (ArgumentException refusal)
             {
-                // A refusal meets the clause too.
+                // A refusal meets the clause too, from the registration or the save.
+                Assert.Equal("resourceName", refusal.ParamName);
             }
         }
         Assert.Empty(failures);
@@ -1026,117 +1028,11 @@ public sealed class ConformanceAuditG5Tests
             var p = Scan.Parse(Save(doc));
             Assert.DoesNotContain(p.Tokens, t => t.Kind == 'N' && t.Raw.Contains("#00", StringComparison.Ordinal));
         }
-        catch (ArgumentException)
+        catch (ArgumentException refusal)
         {
-            // A refusal meets the clause too.
+            // A refusal meets the clause too, here from the registration.
+            Assert.Equal("resourceName", refusal.ParamName);
         }
-    }
-
-    // The boundary grid of #740. The expected verdict is computed from the rule, not read from the
-    // output: a name holds no null (ISO 32000-2, 7.3.5) under any claim; under PDF/A a name is at most
-    // 127 bytes (ISO 19005-2, 6.1.13) and a font name is ASCII: veraPDF 1.30.4 fails 6.1.8-1 on the
-    // valid UTF-8 pair C3 A9 written one byte per character, so the narrower rule is the one measured.
-    private static IEnumerable<(string Label, string Name)> NameGrid(int taggedPrefix)
-    {
-        var room = 127 - taggedPrefix;
-        yield return ("126 bytes", new string('P', room - 1));
-        yield return ("127 bytes", new string('P', room));
-        yield return ("128 bytes", new string('P', room + 1));
-        yield return ("2-byte UTF-8 ending at 127", new string('P', room - 2) + "\u00C3\u00A9");
-        yield return ("2-byte UTF-8 straddling 127", new string('P', room - 1) + "\u00C3\u00A9");
-        yield return ("U+0080", "A\u0080");
-        yield return ("U+00FF", "A\u00FF");
-        yield return ("U+0100", "A\u0100");
-        yield return ("CJK", "\u65E5\u672C");
-        yield return ("U+0000", "A\0B");
-    }
-
-    [Theory]
-    [InlineData(PdfConformance.PdfA2b)]
-    [InlineData(PdfConformance.None)]
-    public void Iso19005_2_6_1_8_And_6_1_13_TheNameGridIsRefusedOrWrittenAsTheRuleSays(PdfConformance claim)
-    {
-        var pdfA = claim == PdfConformance.PdfA2b;
-        var accepted = new List<string>();
-
-        foreach (var (label, ps) in NameGrid("AAAAAA+".Length))
-        {
-            var written = Encoding.Latin1.GetBytes("AAAAAA+" + ps);
-            var refused = ps.Contains('\0') || (pdfA && (written.Length > 127 || ps.Any(c => c > 0x7F)));
-            var font = EmbeddedFontFixtures.WithTables(DejaVu, add: new Dictionary<string, byte[]> { ["name"] = PostScriptNameTable(ps) });
-            using var doc = new PdfDocument { Conformance = claim, Timestamp = Pinned, DocumentId = PinnedId };
-            DrawHelloIn(doc, font);
-            if (refused)
-            {
-                Assert.Throws<ArgumentException>(() => Save(doc));
-                continue;
-            }
-
-            var bytes = Save(doc);
-            var baseFont = AllDictionaries(Scan.Parse(bytes)).Select(d => d["BaseFont"]).OfType<Scan.PName>().First();
-            // The name is the font's own, behind a six-letter tag and a plus sign: no byte rewritten.
-            Assert.Equal(Encoding.Latin1.GetBytes(ps), baseFont.Bytes[7..]);
-            if (pdfA)
-            {
-                var (compliant, failed) = VeraPdf("2b", bytes);
-                Assert.True(compliant, $"font {label}: {string.Join(",", failed)}");
-            }
-
-            accepted.Add("font " + label);
-        }
-
-        foreach (var (label, name) in NameGrid(0))
-        {
-            var written = Encoding.Latin1.GetBytes(name);
-            var refused = name.Contains('\0') || (pdfA && written.Length > 127);
-            using var doc = new PdfDocument { Conformance = claim, Timestamp = Pinned, DocumentId = PinnedId };
-            var page = doc.AddPage();
-            Action build = () =>
-            {
-                doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), name);
-                new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(name).RestoreState().Finish();
-                Save(doc);
-            };
-            if (refused)
-            {
-                Assert.Throws<ArgumentException>(build);
-                continue;
-            }
-
-            doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), name);
-            new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(name).RestoreState().Finish();
-            var bytes = Save(doc);
-            // The resource key and the Do operand are the same name, of the length the rule gives.
-            var expectedRaw = string.Concat(written.Select(b => b is < 0x21 or > 0x7E or (byte)'#' ? "#" + b.ToString("X2", CultureInfo.InvariantCulture) : ((char)b).ToString()));
-            Assert.True(2 == Scan.Parse(bytes).Tokens.Count(t => t.Kind == 'N' && t.Raw == expectedRaw), $"resource {label}");
-            if (pdfA)
-            {
-                var (compliant, failed) = VeraPdf("2b", bytes);
-                Assert.True(compliant, $"resource {label}: {string.Join(",", failed)}");
-            }
-
-            accepted.Add("resource " + label);
-        }
-
-        Assert.NotEmpty(accepted);
-    }
-
-    [Fact]
-    public void Iso32000_2_7_3_7_TwoResourceNamesThatDifferOnlyAboveU00FFAreRefusedAtTheSecondRegistration()
-    {
-        using var doc = new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId };
-        var page = doc.AddPage();
-        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "I\u6F22");
-
-        // Both would be written /I? : one key, and 7.3.7 allows a key once.
-        var refusal = Assert.Throws<ArgumentException>(
-            () => doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "I\u5B57"));
-        Assert.Equal("resourceName", refusal.ParamName);
-        // The same name twice is one name, as before.
-        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "I\u6F22");
-        // The refused call added nothing: one more page-level name still saves.
-        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "Other");
-        Assert.NotEmpty(Save(doc));
     }
 
     [Fact]

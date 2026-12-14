@@ -35,7 +35,7 @@ public sealed class PdfOutlineEntry
     /// Must not be null when actually writing the PDF.
     /// </summary>
     /// <remarks>
-    /// <b>A page of another document is refused when the entry is added.</b>
+    /// <b>A page this document did not return from <c>AddPage</c> is refused when the entry is added.</b>
     /// <see cref="VellumPdf.Document.PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/> throws
     /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>entry</c>) and adds nothing, because a
     /// destination's first element is an indirect reference to a page object of the document

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using System.Text.Unicode;
 
 namespace VellumPdf.Core;
 
@@ -14,8 +15,34 @@ internal static class NameRules
     /// <summary>The longest name ISO 19005-2, 6.1.13 allows, in bytes after <c>#</c> expansion.</summary>
     internal const int MaxPdfABytes = 127;
 
-    /// <summary>The bytes <see cref="PdfName.WriteTo"/> writes before escaping: Latin-1, with <c>?</c> for a character above U+00FF.</summary>
+    /// <summary>The bytes <see cref="PdfName.WriteTo"/> writes before escaping: Latin-1, with the closest byte or <c>?</c> for a character above U+00FF.</summary>
     internal static byte[] WrittenBytes(string name) => Encoding.Latin1.GetBytes(name);
+
+    /// <summary>
+    /// The name as it reads back from the bytes <see cref="WrittenBytes"/> gives: two names are one dictionary
+    /// key exactly when their written forms are equal.
+    /// </summary>
+    internal static string WrittenForm(string name) => Encoding.Latin1.GetString(Encoding.Latin1.GetBytes(name));
+
+    /// <summary>
+    /// Records <paramref name="name"/> under its written form in <paramref name="forms"/>, or throws when a different name
+    /// already holds that form. ISO 32000-2, 7.3.7 allows a key once in a dictionary, and a character above U+00FF is
+    /// written as one Latin-1 byte, so two names that differ only there are one key. The same name twice is not a collision.
+    /// One lookup and one insert, so registering n names costs n lookups.
+    /// </summary>
+    internal static void ClaimForm(Dictionary<string, string> forms, string name, string paramName, string place)
+    {
+        ArgumentNullException.ThrowIfNull(name, paramName);
+        var form = WrittenForm(name);
+        if (!forms.TryAdd(form, name) && !string.Equals(forms[form], name, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"The name '{Quote(name)}' is written as the same bytes as '{Quote(forms[form])}' for this {place}, " +
+                "because a character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per key " +
+                "(ISO 32000-2, 7.3.7).",
+                paramName);
+        }
+    }
 
     /// <summary>ISO 32000-2, 7.3.5: a name holds any character code except null (U+0000).</summary>
     internal static void RefuseNull(string? name, string paramName)
@@ -23,30 +50,37 @@ internal static class NameRules
         if (name is not null && name.Contains('\0', StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                $"The name '{Printable(name)}' holds the null character, which a PDF name cannot hold (ISO 32000-2, 7.3.5).",
+                $"The name '{Quote(name)}' holds the null character, which a PDF name cannot hold (ISO 32000-2, 7.3.5).",
                 paramName);
         }
     }
 
     /// <summary>
     /// Why <paramref name="name"/> cannot be written under a PDF/A claim, or <see langword="null"/>.
-    /// A font name also has to be ASCII, the part of UTF-8 (ISO 19005-2, 6.1.8) that veraPDF 1.30.4 accepts; any name
-    /// has to be at most 127 bytes (6.1.13).
+    /// A name is at most 127 bytes as written, <paramref name="prefixBytes"/> included (ISO 19005-2, 6.1.13). A font
+    /// name also has to be written as the program's own name and as valid UTF-8 (6.1.8).
     /// </summary>
-    internal static string? PdfARefusal(string name, bool fontName)
+    internal static string? PdfARefusal(string name, int prefixBytes, bool fontName)
     {
         var bytes = WrittenBytes(name);
-        if (bytes.Length > MaxPdfABytes)
-            return $"is {bytes.Length} bytes, and ISO 19005-2, 6.1.13 allows no name longer than {MaxPdfABytes}";
+        if (bytes.Length + prefixBytes > MaxPdfABytes)
+            return $"is {bytes.Length + prefixBytes} bytes, and ISO 19005-2, 6.1.13 allows no name longer than {MaxPdfABytes}";
         if (!fontName)
             return null;
-        // Measured with veraPDF 1.30.4: a name made of the bytes C3 A9, valid UTF-8, still fails 6.1.8-1, so
-        // the rule is narrower than the clause reads. A font name outside ASCII does not follow the OpenType
-        // name table's rule for name ID 6 either, so it is refused rather than written as a file that fails.
-        if (name.Any(c => c > 0x7F))
-            return "holds a character outside ASCII, which neither the OpenType name table (name ID 6) allows nor veraPDF 1.30.4 accepts under ISO 19005-2, 6.1.8";
+        // A character above U+00FF becomes another byte, so /BaseFont would name a font the program does not: ISO 32000-1,
+        // 9.6.3 and 9.7.4 say the name table's PostScript name shall be used.
+        if (name.Any(c => c > 0xFF))
+            return "holds a character above U+00FF, which is written as another byte, so the name written differs from the one in the font program (ISO 32000-1, 9.6.3 and 9.7.4)";
+        // ISO 19005-2, 6.1.8 (a paraphrase; the clause is read on NEN, not held): a font name has to be valid UTF-8.
+        if (!Utf8.IsValid(bytes))
+            return "is written as bytes that are not valid UTF-8, which ISO 19005-2, 6.1.8 requires of a font name";
         return null;
     }
 
-    internal static string Printable(string name) => name.Replace("\0", "\\0", StringComparison.Ordinal);
+    /// <summary>A name for a message: the null character shown, and cut after 40 characters.</summary>
+    internal static string Quote(string name)
+    {
+        var cut = name.Length <= 40 ? name : string.Concat(name.AsSpan(0, 40), "...");
+        return cut.Replace("\0", "\\0", StringComparison.Ordinal);
+    }
 }
