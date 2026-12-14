@@ -242,7 +242,7 @@ public sealed class LanguageTagGridTests
             items.Select(i => (i.ElementKind, i.ElementIndex!.Value)));
     }
 
-    // Only a value the save writes is reported: each probe ties the report to the bad value being in the file.
+    // With the setting off, a value the save does not write is not reported: each probe ties the report to the bad value being in the file. The twin row below is the one case where the two differ.
     [Theory]
     [MemberData(nameof(Claims))]
     public void AValueTheSaveDoesNotWrite_isNotReported_andAValueItWrites_is(PdfConformance claim)
@@ -268,6 +268,40 @@ public sealed class LanguageTagGridTests
             Assert.True(inFile == written, $"{name}: the file holds the value is {inFile}, expected {written}");
             Assert.True(reported == written, $"{name}: reported is {reported}, expected {written}");
         }
+    }
+
+    // The report runs before layout, which is where a list falls back to two levels, so with the
+    // setting on it reads every level: a value the fallback list does not write is still reported,
+    // and strict mode refuses the save.
+    [Theory]
+    [MemberData(nameof(Claims))]
+    public void WithNestedLevelsOn_aValueBelowTheSecondLevelOfAListThatFallsBackToTwoLevels_isReportedAndNotWritten(PdfConformance claim)
+    {
+        const string Bad = "en_bad";
+        void Add(Document d, TextStyle s)
+        {
+            d.DrawNestedListLevels = true;
+            var top = new ListItem("0", s) { Language = "en" };
+            var last = top;
+            for (var i = 1; i < ClaimReportBaseCases.ChainLength; i++)
+            {
+                var next = new ListItem("n", s) { Language = i == 3 ? Bad : "en" };
+                last.AddChild(next);
+                last = next;
+            }
+
+            d.Add(new ListElement(ListStyle.Unordered, [top]) { DefaultStyle = s });
+        }
+
+        var doc = Build(claim, "en", Add);
+        var bytes = Save(doc);
+
+        var utf16 = System.Text.Encoding.Latin1.GetString(System.Text.Encoding.BigEndianUnicode.GetBytes(Bad));
+        Assert.DoesNotContain(utf16, System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.Single(doc.Diagnostics, IsLanguageReport);
+        var strict = Build(claim, "en", Add);
+        strict.StrictDiagnostics = true;
+        Assert.Contains(nameof(LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(strict)).Message);
     }
 
     // A list of one item, with a child, and under it a grandchild, whose Language is the bad value at the depth asked.

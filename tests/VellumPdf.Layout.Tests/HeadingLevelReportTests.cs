@@ -181,8 +181,8 @@ public sealed class HeadingLevelReportTests
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
     }
 
-    // The walk of HeadingNumbering refuses the same two defects before any layout (R2: that refusal
-    // stays), so with numbering set a broken sequence throws and the channel holds no report; an
+    // The walk of HeadingNumbering refuses the same two defects before any layout (that refusal
+    // predates the report and stays), so with numbering set a broken sequence throws and the channel holds no report; an
     // unbroken one saves with none.
     [Theory]
     [InlineData(false)]

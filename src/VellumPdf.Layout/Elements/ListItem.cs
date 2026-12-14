@@ -204,7 +204,8 @@ public sealed class ListItem
     /// visits each item below the first level of a list it reports once, however many lists and
     /// second-level items reach it, so that walk is linear in the items and child links you built
     /// there. Under PDF/A-2a or PDF/UA-1 a second walk reads each item's <see cref="Language"/>, and
-    /// every level of <see cref="Children"/> when the list is laid out with every level. It keeps its
+    /// every level of <see cref="Children"/> when <see cref="Document.DrawNestedListLevels"/> is on, including
+    /// in a list the layout then draws as two levels. It keeps its
     /// own stack and expands an item once, so a loop or a chain of 100,000 items does not overflow
     /// it. For a loop, a chain of 100,000 items and 40 levels of shared children, the save does what
     /// it did before the walk existed, with the setting on and off. An item with a null text, or a null child, is counted once in the save, under the

@@ -246,10 +246,10 @@ public sealed partial class DocumentRenderer
                 LayoutDiagnosticCode.LanguageNotATag,
                 ordinal++,
                 kind == LayoutElementKind.Document
-                    ? $"The document's Language \"{quoted}\" is not a language tag, so the catalog /Lang is written as given. A tag is letters, digits and hyphens: a first subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."
+                    ? $"The document's Language \"{quoted}\" is not a language tag, so the catalog /Lang is written as given. A tag is ASCII letters, digits and hyphens: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."
                     : string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The Language \"{quoted}\" of the {kind} at position {index} is not a language tag, so the structure element's /Lang is written as given. A tag is letters, digits and hyphens: a first subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."),
+                        $"The Language \"{quoted}\" of the {kind} at position {index} is not a language tag, so the structure element's /Lang is written as given. A tag is ASCII letters, digits and hyphens: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."),
                 perElement: true,
                 clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.LanguageNotATag, _pdf.Conformance));
             reported = true;

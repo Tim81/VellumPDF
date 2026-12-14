@@ -6,11 +6,12 @@ using VellumPdf.Layout.Elements;
 namespace VellumPdf.Layout.Rendering;
 
 /// <summary>
-/// Reads the Language of every list item the save writes, before layout runs. The caller built the
-/// item graph, and <see cref="ListItem.AddChild(ListItem)"/> accepts a loop, a chain of 100,000
-/// items and a subtree shared by many parents, so the walk keeps its own stack and expands each
-/// item once. Layout refuses a loop and a deep chain later, in <c>ListItemWalk</c>; this walk must
-/// neither pre-empt that refusal nor fail on a graph the layout accepts.
+/// Reads list item languages before layout runs: those the save writes and, with
+/// <c>everyLevel</c>, some it does not. The caller built the item graph, and
+/// <see cref="ListItem.AddChild(ListItem)"/> accepts a loop, a chain of 100,000 items and a subtree
+/// shared by many parents, so the walk keeps its own stack and expands each item once. Layout
+/// refuses a loop, and a chain it draws below 100 levels, later, in <c>ListItemWalk</c>; this walk
+/// must neither pre-empt that refusal nor fail on a graph the layout accepts.
 /// </summary>
 internal sealed class ListLanguageWalk
 {
@@ -19,8 +20,9 @@ internal sealed class ListLanguageWalk
 
     /// <summary>
     /// The Language of each item in document order. Level 0 is the top of the list. Children are read
-    /// for level 0, and for every level when <paramref name="everyLevel"/> is set, matching what the
-    /// save draws. An item that is already expanded contributes its own Language again but not its
+    /// for level 0, and for every level when <paramref name="everyLevel"/> is set. The caller passes
+    /// <c>Document.DrawNestedListLevels</c>, so a list the layout later draws as two levels is read
+    /// to every level too, because the layout decides that later. An item that is already expanded contributes its own Language again but not its
     /// children, so a loop ends at the repeat and a shared subtree is read once.
     /// </summary>
     internal IEnumerable<string?> Languages(IReadOnlyList<ListItem>? items, bool everyLevel)

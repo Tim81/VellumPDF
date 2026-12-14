@@ -504,7 +504,7 @@ public enum LayoutDiagnosticCode
     /// </list>
     /// Text of only white space, and the output of a renderer you wrote, are not read. The save writes
     /// the file unchanged. veraPDF refuses it under its rule 7.2-34 for content text, 7.2-2 for
-    /// an outline entry and 7.2-33 for a written title or subject; this is ISO 14289-1, 7.2 and not a
+    /// an outline entry, 7.2-22 for the alternate text of a Figure and 7.2-33 for a written title or subject; this is ISO 14289-1, 7.2 and not a
     /// reading of those rules. It is reported before any layout. <b>Do not claim PDF/UA-1 without
     /// setting <see cref="Document.Language"/></b>; a later major version refuses it.
     /// </remarks>
@@ -527,14 +527,17 @@ public enum LayoutDiagnosticCode
     /// grammar, which ISO 32000-2 names for the PDF 2.0 file a save without a claim writes, is not
     /// applied: the check runs only under a claim, where the file is PDF 1.7 and ISO 32000-1, 14.9.2
     /// governs. The value is read as the save writes it, after trimming white space at both ends, and
-    /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. Only a
-    /// value the save writes is reported. The members read are <see cref="Document.Language"/> and the
+    /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. The members read are <see cref="Document.Language"/> and the
     /// <c>Language</c> of <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>,
     /// <see cref="Elements.ListItem"/> and <see cref="Elements.Table.Cell"/>; those of a
     /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'. A
     /// paragraph of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block writes no structure
     /// element, and an item below the second list level writes nothing unless
-    /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. A renderer
+    /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. <b>With
+    /// that setting on, every level is read</b>, because the report runs before layout and cannot know
+    /// which lists the layout draws as two levels: a value below the second level of such a list is
+    /// reported, and <see cref="Document.StrictDiagnostics"/> refuses the save, though no
+    /// <c>/Lang</c> holds it. A renderer
     /// you wrote is not read. The save writes the value as given, and veraPDF refuses the file under
     /// its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
     /// <b>Do not pass a value that is not a Language-Tag</b>, such as <c>not a tag</c>,

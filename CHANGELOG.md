@@ -1258,9 +1258,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   layout. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
   8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits after a hyphen, in either case,
   with no registry lookup. It runs only under a claim: a save without one is PDF 2.0, where ISO
-  32000-2, 14.9.2.2 names BCP 47, and nothing is checked. Only a value the save writes is reported:
-  a paragraph of an artifact `AnchoredBlock`, and an item below the second list level while
-  `DrawNestedListLevels` is off, write no `/Lang`. The value is read after trimming, and a value that
+  32000-2, 14.9.2.2 names BCP 47, and nothing is checked. A paragraph of an artifact `AnchoredBlock`,
+  and an item below the second list level while `DrawNestedListLevels` is off, write no `/Lang` and
+  are not reported. The report runs before layout, which is where a list falls back to two levels,
+  so with `DrawNestedListLevels` on it reads every level: a value below the second level of a list
+  the layout then draws as two levels is reported, and strict mode refuses it, though no `/Lang`
+  holds it. The value is read after trimming, and a value that
   trims to nothing writes no `/Lang` and is not reported. Without strict mode the file is
   byte-identical to what the same document saved before this change for six documents, pinned by
   SHA-256. Documents with a list item that is its own child, two items that are each other's child,
@@ -1285,7 +1288,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
   title or subject, whose `x-default` entries name no language. A document with a title and no
   `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its
-  rule 7.2-34 (content), 7.2-2 (bookmarks) or 7.2-33 (title and subject). Without strict mode the
+  rule 7.2-34 (content), 7.2-2 (bookmarks), 7.2-22 (a Figure's alternate text) or 7.2-33 (title and subject). Without strict mode the
   file is byte-identical to what the same document saved before this change for seven documents,
   pinned by SHA-256. The Kernel's `PdfDocument.Conformance` says the same in its new "Do not"
   paragraph, and that 3.0 refuses it.

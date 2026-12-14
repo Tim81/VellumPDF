@@ -426,6 +426,14 @@ public sealed class Document : IDisposable
     /// <para>Do not pass a value that is not a language tag, a lone surrogate, U+FFFE, U+FFFF or
     /// such a control code. A later major version will refuse them.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="StrictDiagnostics"/> is set and the document claims
+    /// <see cref="PdfConformance.PdfA2a"/> or <see cref="PdfConformance.PdfUA1"/> and the value the
+    /// save writes is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>), or
+    /// claims <see cref="PdfConformance.PdfUA1"/> and the value is null, empty or white space while
+    /// some text has no language of its own (<see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>).
+    /// </exception>
     public string? Language
     {
         get => _pdf.Language;

@@ -1560,6 +1560,7 @@ public sealed class ConformanceAuditG5Tests
     [InlineData("a heading that declares its language: its outline entry has none", "7.2-2")]
     [InlineData("a running header beside a declared paragraph", "7.2-34")]
     [InlineData("an artifact anchored block of a declared paragraph", "7.2-34")]
+    [InlineData("an image with alternate text and no other text", "7.2-22")]
     public void Iso14289_1_7_2_PdfUA1WithNoCatalogLang_reportsExactlyTheTextVeraPdfRefuses(string probe, string? rule)
     {
         var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
@@ -1573,6 +1574,8 @@ public sealed class ConformanceAuditG5Tests
             doc.Header = new RunningBand("band text", style);
             doc.Add(new Paragraph("x", style) { Language = "en" });
         }
+        else if (probe.StartsWith("an image", StringComparison.Ordinal))
+            doc.Add(new LayoutImage(Images.PngImageLoader.Load(TinyPng())) { Width = 20, Height = 20, AltText = "a red square" });
         else if (probe.StartsWith("an artifact", StringComparison.Ordinal))
             doc.Add(new AnchoredBlock(100) { IsArtifact = true }.Add(new Paragraph("x", style) { Language = "en" }));
         else
