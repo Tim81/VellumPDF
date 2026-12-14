@@ -75,7 +75,7 @@ public sealed partial class ConformanceAuditG5Tests
 
     // The 2-byte UTF-8 sequences (C3 A9, C2 80, C2 A9) are valid UTF-8 and the library writes them, yet
     // veraPDF 1.30.4 fails 6.1.8-1 on each, while 3 and 4-byte sequences pass. Those rows are not sent
-    // to veraPDF as expected to pass; the maintainer rules on whether to refuse them.
+    // to veraPDF as expected to pass; whether to refuse them is undecided.
     private static bool VeraPdfFailsTwoByteUtf8(string name) => name.Any(c => c is >= 'Â' and <= 'ß');
 
     private static IEnumerable<(string Label, string Name)> NameGrid(int taggedPrefix)
@@ -132,7 +132,7 @@ public sealed partial class ConformanceAuditG5Tests
                 var nullRefusal = Assert.Throws<ArgumentException>(() => DrawHelloIn(doc, font));
                 Assert.Equal("fontData", nullRefusal.ParamName);
 
-                // R6: the refused call registered nothing, so the document draws as one that never saw it.
+                // the refused call registered nothing, so the document draws as one that never saw it.
                 DrawHelloIn(doc, DejaVu);
                 using var freshAfterNull = NewNameDocument(claim);
                 DrawHelloIn(freshAfterNull, DejaVu);
@@ -146,7 +146,7 @@ public sealed partial class ConformanceAuditG5Tests
                 var refusal = Assert.Throws<ArgumentException>(() => SaveKeepingDocument(doc));
                 Assert.Equal("handle", refusal.ParamName);
 
-                // R6: nothing was written and the document is usable. With the claim cleared it saves as a
+                // nothing was written and the document is usable. With the claim cleared it saves as a
                 // fresh document with no claim does.
                 doc.Conformance = PdfConformance.None;
                 using var fresh = NewNameDocument(PdfConformance.None);
@@ -231,7 +231,7 @@ public sealed partial class ConformanceAuditG5Tests
                 var refusal = Assert.Throws<ArgumentException>(() => RegisterResource(doc, page, kind, name));
                 Assert.Equal("resourceName", refusal.ParamName);
 
-                // R6: the refused call added nothing.
+                // the refused call added nothing.
                 RegisterResource(doc, page, kind, "Ok");
                 DrawResource(page, kind, "Ok");
                 using var fresh = NewResourceDocument(claim, kind, "Ok");
@@ -396,7 +396,7 @@ public sealed partial class ConformanceAuditG5Tests
             var refusal = Assert.Throws<ArgumentException>(() => RegisterResource(doc, page, kind, second));
             Assert.Equal("resourceName", refusal.ParamName);
 
-            // R6: the refused call added nothing, so the document saves as one with the first name only.
+            // the refused call added nothing, so the document saves as one with the first name only.
             using var fresh = NewResourceDocument(PdfConformance.None, kind, first);
             Assert.Equal(SaveKeepingDocument(fresh), SaveKeepingDocument(doc));
         }
@@ -635,7 +635,7 @@ public sealed partial class ConformanceAuditG5Tests
         var signingRefusal = Assert.Throws<ArgumentException>(() => doc.PrepareForSigning(options));
         Assert.Equal("handle", signingRefusal.ParamName);
 
-        // R6 for both: with the claim cleared the document prepares for signing as a fresh one does.
+        // With the claim cleared the document prepares for signing as a fresh one does.
         doc.Conformance = PdfConformance.None;
         using var fresh = NewNameDocument(PdfConformance.None);
         DrawHelloIn(fresh, font);
