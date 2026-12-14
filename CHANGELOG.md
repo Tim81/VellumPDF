@@ -1247,6 +1247,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **A name the library cannot write as a valid PDF name is refused (#740).** A resource name or an
+  embedded font's PostScript name that holds the null character is refused under every claim
+  (ISO 32000-2, 7.3.5). `RegisterImageXObject`, `RegisterIccBasedColorSpace` and the `PdfCanvas`
+  members that take a resource name or marked-content tag throw `ArgumentException` at the call.
+  `Save`, `SaveAsync` and `PrepareForSigning` throw it for a font name, before anything is written.
+  Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save also refuses a font name, counted with its subset
+  tag, that is longer than 127 bytes or holds a character outside ASCII (ISO 19005-2, 6.1.8 and
+  6.1.13), and an image or colour-space resource name longer than 127 bytes. The ASCII rule is
+  narrower than the clause: veraPDF 1.30.4 fails 6.1.8-1 on a font name written as the bytes C3 A9,
+  which is valid UTF-8. A resource name written as the same bytes as another name on its page is
+  refused at the second registration under every claim (ISO 32000-2, 7.3.7). Two names that differ
+  only above U+00FF are one such pair, because both are written with `?`. With no claim every other
+  name keeps its bytes, and a character above U+00FF is still written as `?`; the member
+  documentation says so and names 3.0. A radio export value is not covered and stays open on #740.
+
+- **An outline entry for a page the document does not hold is refused (#737).** An entry whose
+  `DestPage` came from another document saved without error and was written as
+  `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
+  indirect reference to a page object. `AddOutlineEntry` now throws `ArgumentException` (`ParamName`
+  `entry`) and adds nothing, so the document saves as if the call had never been made. A null `DestPage`
+  is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
+  on a context built with a page of another document throws the same exception; it used to save the
+  `/Dest [null` entry.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

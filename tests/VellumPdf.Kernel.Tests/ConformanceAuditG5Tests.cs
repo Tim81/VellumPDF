@@ -961,7 +961,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Empty(failures);
     }
 
-    [Fact(Skip = "Gap #740: a font name or resource name over 127 bytes, with a byte above 127 (invalid UTF-8), with a character above U+00FF (written as '?') or with the null character (written /..#00..) is written; veraPDF 6.1.13-4 and 6.1.8-1 see the first two.")]
+    [Fact]
     public void Iso19005_2_6_1_8_And_6_1_13_NamesAreUtf8AndAtMost127BytesUnderAPdfAClaim()
     {
         var failures = new List<string>();
@@ -994,10 +994,11 @@ public sealed class ConformanceAuditG5Tests
         {
             using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2b, Timestamp = Pinned, DocumentId = PinnedId };
             var page = doc.AddPage();
-            doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), resource);
-            new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(resource).RestoreState().Finish();
             try
             {
+                // The refusal may come from the registration, the canvas call or the save.
+                doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), resource);
+                new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(resource).RestoreState().Finish();
                 var p = Scan.Parse(Save(doc));
                 if (p.Tokens.Any(t => t.Kind == 'N' && t.Length > 127))
                     failures.Add($"{label}: a name over 127 bytes");
@@ -1012,15 +1013,16 @@ public sealed class ConformanceAuditG5Tests
         Assert.Empty(failures);
     }
 
-    [Fact(Skip = "Gap #740: PdfName accepts the null character, which ISO 32000-1, 7.3.5 excludes from a name, and writes it as #00; qpdf 12.4.2 warns 'null character not allowed in name token' and damages the resource dictionary; under no claim too.")]
+    [Fact]
     public void Iso32000_1_7_3_5_ANameHoldsNoNullCharacter()
     {
         using var doc = new PdfDocument();
         var page = doc.AddPage();
-        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "Im\0x");
-        new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject("Im\0x").RestoreState().Finish();
         try
         {
+            // The refusal may come from the registration, the canvas call or the save.
+            doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "Im\0x");
+            new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject("Im\0x").RestoreState().Finish();
             var p = Scan.Parse(Save(doc));
             Assert.DoesNotContain(p.Tokens, t => t.Kind == 'N' && t.Raw.Contains("#00", StringComparison.Ordinal));
         }
@@ -1028,6 +1030,113 @@ public sealed class ConformanceAuditG5Tests
         {
             // A refusal meets the clause too.
         }
+    }
+
+    // The boundary grid of #740. The expected verdict is computed from the rule, not read from the
+    // output: a name holds no null (ISO 32000-2, 7.3.5) under any claim; under PDF/A a name is at most
+    // 127 bytes (ISO 19005-2, 6.1.13) and a font name is ASCII: veraPDF 1.30.4 fails 6.1.8-1 on the
+    // valid UTF-8 pair C3 A9 written one byte per character, so the narrower rule is the one measured.
+    private static IEnumerable<(string Label, string Name)> NameGrid(int taggedPrefix)
+    {
+        var room = 127 - taggedPrefix;
+        yield return ("126 bytes", new string('P', room - 1));
+        yield return ("127 bytes", new string('P', room));
+        yield return ("128 bytes", new string('P', room + 1));
+        yield return ("2-byte UTF-8 ending at 127", new string('P', room - 2) + "\u00C3\u00A9");
+        yield return ("2-byte UTF-8 straddling 127", new string('P', room - 1) + "\u00C3\u00A9");
+        yield return ("U+0080", "A\u0080");
+        yield return ("U+00FF", "A\u00FF");
+        yield return ("U+0100", "A\u0100");
+        yield return ("CJK", "\u65E5\u672C");
+        yield return ("U+0000", "A\0B");
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.None)]
+    public void Iso19005_2_6_1_8_And_6_1_13_TheNameGridIsRefusedOrWrittenAsTheRuleSays(PdfConformance claim)
+    {
+        var pdfA = claim == PdfConformance.PdfA2b;
+        var accepted = new List<string>();
+
+        foreach (var (label, ps) in NameGrid("AAAAAA+".Length))
+        {
+            var written = Encoding.Latin1.GetBytes("AAAAAA+" + ps);
+            var refused = ps.Contains('\0') || (pdfA && (written.Length > 127 || ps.Any(c => c > 0x7F)));
+            var font = EmbeddedFontFixtures.WithTables(DejaVu, add: new Dictionary<string, byte[]> { ["name"] = PostScriptNameTable(ps) });
+            using var doc = new PdfDocument { Conformance = claim, Timestamp = Pinned, DocumentId = PinnedId };
+            DrawHelloIn(doc, font);
+            if (refused)
+            {
+                Assert.Throws<ArgumentException>(() => Save(doc));
+                continue;
+            }
+
+            var bytes = Save(doc);
+            var baseFont = AllDictionaries(Scan.Parse(bytes)).Select(d => d["BaseFont"]).OfType<Scan.PName>().First();
+            // The name is the font's own, behind a six-letter tag and a plus sign: no byte rewritten.
+            Assert.Equal(Encoding.Latin1.GetBytes(ps), baseFont.Bytes[7..]);
+            if (pdfA)
+            {
+                var (compliant, failed) = VeraPdf("2b", bytes);
+                Assert.True(compliant, $"font {label}: {string.Join(",", failed)}");
+            }
+
+            accepted.Add("font " + label);
+        }
+
+        foreach (var (label, name) in NameGrid(0))
+        {
+            var written = Encoding.Latin1.GetBytes(name);
+            var refused = name.Contains('\0') || (pdfA && written.Length > 127);
+            using var doc = new PdfDocument { Conformance = claim, Timestamp = Pinned, DocumentId = PinnedId };
+            var page = doc.AddPage();
+            Action build = () =>
+            {
+                doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), name);
+                new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(name).RestoreState().Finish();
+                Save(doc);
+            };
+            if (refused)
+            {
+                Assert.Throws<ArgumentException>(build);
+                continue;
+            }
+
+            doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), name);
+            new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(name).RestoreState().Finish();
+            var bytes = Save(doc);
+            // The resource key and the Do operand are the same name, of the length the rule gives.
+            var expectedRaw = string.Concat(written.Select(b => b is < 0x21 or > 0x7E or (byte)'#' ? "#" + b.ToString("X2", CultureInfo.InvariantCulture) : ((char)b).ToString()));
+            Assert.True(2 == Scan.Parse(bytes).Tokens.Count(t => t.Kind == 'N' && t.Raw == expectedRaw), $"resource {label}");
+            if (pdfA)
+            {
+                var (compliant, failed) = VeraPdf("2b", bytes);
+                Assert.True(compliant, $"resource {label}: {string.Join(",", failed)}");
+            }
+
+            accepted.Add("resource " + label);
+        }
+
+        Assert.NotEmpty(accepted);
+    }
+
+    [Fact]
+    public void Iso32000_2_7_3_7_TwoResourceNamesThatDifferOnlyAboveU00FFAreRefusedAtTheSecondRegistration()
+    {
+        using var doc = new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId };
+        var page = doc.AddPage();
+        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "I\u6F22");
+
+        // Both would be written /I? : one key, and 7.3.7 allows a key once.
+        var refusal = Assert.Throws<ArgumentException>(
+            () => doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "I\u5B57"));
+        Assert.Equal("resourceName", refusal.ParamName);
+        // The same name twice is one name, as before.
+        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "I\u6F22");
+        // The refused call added nothing: one more page-level name still saves.
+        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "Other");
+        Assert.NotEmpty(Save(doc));
     }
 
     [Fact]

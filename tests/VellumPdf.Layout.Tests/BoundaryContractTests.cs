@@ -199,11 +199,12 @@ public sealed class BoundaryContractTests
     /// <summary>
     /// A page from another document is accepted, and the two members answer it differently: the
     /// save visits its own pages only, so a link annotation registered on a foreign page is left
-    /// out of the file, with its coordinates never checked, while an outline entry is still
-    /// written, pointing at a null destination.
+    /// out of the file, with its coordinates never checked, while an outline entry is refused at
+    /// the call (#737; it was written, pointing at a null destination, which ISO 32000-2, 12.3.2.2
+    /// does not allow).
     /// </summary>
     [Fact]
-    public void ForeignPage_dropsTheAnnotation_andKeepsTheOutlineEntry()
+    public void ForeignPage_dropsTheAnnotation_andRefusesTheOutlineEntry()
     {
         using var pdf = new PdfDocument();
         var own = pdf.AddPage();
@@ -213,7 +214,8 @@ public sealed class BoundaryContractTests
             new RendererContext(foreign, pdf), pdf, foreign);
 
         ctx.AddUriLinkAnnotation(new LayoutBox(double.NaN, 0, 1, 1), "https://example.org");
-        ctx.AddOutlineEntry("T", 0, 10);
+        var refusal = Assert.Throws<ArgumentException>(() => ctx.AddOutlineEntry("T", 0, 10));
+        Assert.Equal("entry", refusal.ParamName);
 
         using var ms = new MemoryStream();
         pdf.Save(ms);
@@ -221,7 +223,7 @@ public sealed class BoundaryContractTests
 
         Assert.DoesNotContain("/Annots", bytes, StringComparison.Ordinal);
         Assert.DoesNotContain("example.org", bytes, StringComparison.Ordinal);
-        Assert.Contains("/Dest [null", bytes, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Outlines", bytes, StringComparison.Ordinal);
     }
 
     // ── Document.Add: the overloads that carry a TextStyle defer its refusals to the save ───────

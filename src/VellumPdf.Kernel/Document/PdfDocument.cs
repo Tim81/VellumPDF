@@ -432,6 +432,71 @@ public sealed class PdfDocument : IDisposable
         }
     }
 
+    /// <summary>
+    /// Refuses a resource name that is written as the same bytes as a different name on the same
+    /// page: <see cref="PdfName"/> writes a character above U+00FF as <c>?</c>, so two names that differ only
+    /// there would be one key, and ISO 32000-2, 7.3.7 allows no repeated key in a dictionary.
+    /// </summary>
+    private static void RefuseCollidingName(IEnumerable<string?> registered, string resourceName)
+    {
+        if (resourceName is null)
+            return;
+        var written = NameRules.WrittenBytes(resourceName);
+        foreach (var other in registered)
+        {
+            if (other is not null && !string.Equals(other, resourceName, StringComparison.Ordinal)
+                && NameRules.WrittenBytes(other).AsSpan().SequenceEqual(written))
+            {
+                throw new ArgumentException(
+                    $"The resource name '{resourceName}' is written as the same bytes as '{other}' on this page, " +
+                    "because a character above U+00FF is written as '?', and a dictionary holds one entry per key " +
+                    "(ISO 32000-2, 7.3.7).",
+                    nameof(resourceName));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses, before anything is written, the names a PDF/A claim cannot hold: an embedded font whose
+    /// name holds a character outside ASCII or is longer than 127 bytes with its subset tag (ISO 19005-2,
+    /// 6.1.8 and 6.1.13), and an image or colour-space resource name longer than 127 bytes (6.1.13). The null
+    /// character is refused under every claim (ISO 32000-2, 7.3.5). A font name counted with the tag
+    /// is refused even when a CFF program the subsetter cannot reduce would be written without one.
+    /// </summary>
+    private void RefuseUnwritableNames()
+    {
+        var pdfA = Conformance is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        foreach (var handle in _embeddedFonts)
+        {
+            var name = handle.PostScriptName;
+            NameRules.RefuseNull(name, "handle");
+            if (pdfA && NameRules.PdfARefusal("AAAAAA+" + name, fontName: true) is { } why)
+            {
+                throw new ArgumentException(
+                    $"The PostScript name '{name}' of the embedded font {handle.ResourceName}, written with its subset tag, {why}. " +
+                    "A font whose name table gives a name outside printable ASCII, or longer than 63 characters, does not follow " +
+                    "the OpenType name table's rule for name ID 6; use a font that does, or clear Conformance.",
+                    "handle");
+            }
+        }
+
+        if (!pdfA)
+            return;
+        foreach (var page in _pages)
+        {
+            var names = (_pageImages.TryGetValue(page, out var images) ? images.Select(i => i.Name) : [])
+                .Concat(_pageColorSpaces.TryGetValue(page, out var spaces) ? spaces.Select(s => s.Name) : []);
+            foreach (var name in names)
+            {
+                if (name is not null && NameRules.PdfARefusal(name, fontName: false) is { } why)
+                {
+                    throw new ArgumentException(
+                        $"The resource name '{name}' {why}. Use a shorter name, or clear Conformance.", "resourceName");
+                }
+            }
+        }
+    }
+
     /// <summary>The fonts this document embeds, in the order they were added.</summary>
     internal IReadOnlyList<EmbeddedFontHandle> EmbeddedFontHandles => _embeddedFonts;
 
@@ -503,8 +568,25 @@ public sealed class PdfDocument : IDisposable
     /// The image stream (and its SMask if present) are allocated in the object
     /// registry and written during <see cref="Save"/>.
     /// </summary>
+    /// <remarks>
+    /// <b>A name that holds the null character, or that is written as the same bytes as another name on
+    /// the page, is refused at this call</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>resourceName</c>), and nothing is added. ISO 32000-2, 7.3.5 excludes the null character from a
+    /// name, and 7.3.7 allows a key once, while a character above U+00FF is written as <c>?</c>, so two names that differ
+    /// only there would be one key. <b>Under a PDF/A claim a name longer than 127 bytes is refused by
+    /// the save</b> (ISO 19005-2, 6.1.13), before anything is written; see <see cref="Save(System.IO.Stream)"/>.
+    /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
+    /// <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
+    /// version 3.0 will refuse them.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character, or is written as the same bytes as a
+    /// different name already registered on <paramref name="page"/> (<c>ParamName</c> <c>resourceName</c>).
+    /// </exception>
     public string RegisterImageXObject(PdfPage page, PdfImageXObject image, string resourceName)
     {
+        NameRules.RefuseNull(resourceName, nameof(resourceName));
+        RefuseCollidingName(_pageImages.TryGetValue(page, out var existing) ? existing.Select(e => e.Name) : [], resourceName);
         if (!_pageImages.TryGetValue(page, out var list))
         {
             list = [];
@@ -689,12 +771,35 @@ public sealed class PdfDocument : IDisposable
     /// <para><b>A null entry or a null title is accepted here and makes the save throw.</b> This call
     /// only stores the entry. <b>Do not pass</b> either, or a lone surrogate. The surrogate is
     /// substituted today, and version 3.0 will refuse all three.</para>
+    /// <para><b>An entry whose <see cref="PdfOutlineEntry.DestPage"/> is a page of another document is
+    /// refused at this call,</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>entry</c>), because a destination's first element is an indirect reference to a page object
+    /// of the document that holds the outline (ISO 32000-2, 12.3.2.2), and a page of another document
+    /// has none here. Nothing is added, so the document saves as if the call had never been made. A null
+    /// <c>DestPage</c> is not judged here and is not refused today; see
+    /// <see cref="PdfOutlineEntry.DestPage"/>.</para>
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="entry"/>'s <see cref="PdfOutlineEntry.DestPage"/> was not returned by this
+    /// document's <see cref="AddPage()"/> (<c>ParamName</c> <c>entry</c>).
+    /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from <see cref="Save"/> and the other save overloads, not from this call, when
     /// <paramref name="entry"/> is <see langword="null"/> or its <see cref="PdfOutlineEntry.Title"/> is.
     /// </exception>
-    public void AddOutlineEntry(PdfOutlineEntry entry) => _outlineEntries.Add(entry);
+    public void AddOutlineEntry(PdfOutlineEntry entry)
+    {
+        // _pages changes only in AddPage, so a page that is not this document's now never will be.
+        // A null entry or page is stored as before and fails in Save.
+        if (entry?.DestPage is { } page && !ReferenceEquals(page.Owner, this))
+        {
+            throw new ArgumentException(
+                $"The destination page of the outline entry '{entry.Title}' was not returned by this document's AddPage.",
+                nameof(entry));
+        }
+
+        _outlineEntries.Add(entry!);
+    }
 
     /// <summary>
     /// Registers a structure element for the structure tree (PDF §14.7).
@@ -780,12 +885,24 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="Canvas.PdfCanvas.SetStrokeColor"/> to paint.
     /// </para>
     /// </summary>
+    /// <remarks>
+    /// <b>A name that holds the null character, or that is written as the same bytes as another name on
+    /// the page, is refused at this call</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>resourceName</c>), and nothing is added. ISO 32000-2, 7.3.5 excludes the null character from a
+    /// name, and 7.3.7 allows a key once, while a character above U+00FF is written as <c>?</c>, so two names that differ
+    /// only there would be one key. <b>Under a PDF/A claim a name longer than 127 bytes is refused by
+    /// the save</b> (ISO 19005-2, 6.1.13), before anything is written; see <see cref="Save(System.IO.Stream)"/>.
+    /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
+    /// <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
+    /// version 3.0 will refuse them.</para>
+    /// </remarks>
     /// <param name="page">The page on which the colour space will be used.</param>
     /// <param name="iccProfile">The raw ICC profile bytes.</param>
     /// <param name="componentCount">Number of colour components: 1 (Gray), 3 (RGB), or 4 (CMYK).</param>
     /// <param name="resourceName">The resource name used in content stream operators (e.g. "CS0").</param>
     /// <returns><paramref name="resourceName"/> for convenience in fluent call chains.</returns>
-    /// <exception cref="ArgumentException"><paramref name="iccProfile"/> is null or empty, or <paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="iccProfile"/> is null or empty, or <paramref name="resourceName"/> is null,
+    /// holds the null character, or is written as the same bytes as a different name already registered on <paramref name="page"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="componentCount"/> is not 1, 3, or 4.</exception>
     public string RegisterIccBasedColorSpace(PdfPage page, byte[] iccProfile, int componentCount, string resourceName)
     {
@@ -794,6 +911,8 @@ public sealed class PdfDocument : IDisposable
         if (componentCount != 1 && componentCount != 3 && componentCount != 4)
             throw new ArgumentOutOfRangeException(nameof(componentCount), "componentCount must be 1, 3, or 4.");
         ArgumentNullException.ThrowIfNull(resourceName);
+        NameRules.RefuseNull(resourceName, nameof(resourceName));
+        RefuseCollidingName(_pageColorSpaces.TryGetValue(page, out var existing) ? existing.Select(e => e.Name) : [], resourceName);
         if (!_pageColorSpaces.TryGetValue(page, out var list))
         {
             list = [];
@@ -1182,7 +1301,11 @@ public sealed class PdfDocument : IDisposable
     /// closed, unless <see cref="Linearize"/> is set; see the remarks. It is also thrown, naming the
     /// handle, when a page was registered with an <see cref="EmbeddedFontHandle"/> from another
     /// document and this document defines no font under its resource name; see
-    /// <see cref="RegisterEmbeddedFontUsage"/>. It is also thrown when a form field's drawn value,
+    /// <see cref="RegisterEmbeddedFontUsage"/>. Before anything is written it is
+    /// also thrown for an embedded font whose PostScript name holds the null character (ISO 32000-2, 7.3.5), and under a PDF/A
+    /// <see cref="Conformance"/> for a font whose name, with its subset tag, is longer than 127 bytes or holds a character
+    /// outside ASCII (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), and for an image or colour-space resource name
+    /// longer than 127 bytes (<c>ParamName</c> <c>resourceName</c>). The document stays usable. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>
@@ -1219,6 +1342,7 @@ public sealed class PdfDocument : IDisposable
 
         ValidateSaveOptions();
         RefuseUndefinedForeignFonts();
+        RefuseUnwritableNames();
         RefuseUnresolvedNavigation();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
@@ -1553,7 +1677,11 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ArgumentException">
     /// A page was registered with an <see cref="EmbeddedFontHandle"/> from another document and this
     /// document defines no font under its resource name (<c>ParamName</c> <c>handle</c>); see
-    /// <see cref="RegisterEmbeddedFontUsage"/>. It is also raised from the serialisation, with
+    /// <see cref="RegisterEmbeddedFontUsage"/>. Before anything is written it is
+    /// also thrown for an embedded font whose PostScript name holds the null character (ISO 32000-2, 7.3.5), and under a PDF/A
+    /// <see cref="Conformance"/> for a font whose name, with its subset tag, is longer than 127 bytes or holds a character
+    /// outside ASCII (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), and for an image or colour-space resource name
+    /// longer than 127 bytes (<c>ParamName</c> <c>resourceName</c>). The document stays usable. It is also raised from the serialisation, with
     /// <c>ParamName</c> <c>value</c>, when a form field's drawn value, selected option or caption
     /// holds a character outside WinAnsiEncoding; see <see cref="AddTextField"/>.
     /// </exception>
@@ -1698,7 +1826,11 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ArgumentException">
     /// A page was registered with an <see cref="EmbeddedFontHandle"/> from another document and this
     /// document defines no font under its resource name (<c>ParamName</c> <c>handle</c>); see
-    /// <see cref="RegisterEmbeddedFontUsage"/>. It is also thrown when a form field's drawn value,
+    /// <see cref="RegisterEmbeddedFontUsage"/>. Before anything is written it is
+    /// also thrown for an embedded font whose PostScript name holds the null character (ISO 32000-2, 7.3.5), and under a PDF/A
+    /// <see cref="Conformance"/> for a font whose name, with its subset tag, is longer than 127 bytes or holds a character
+    /// outside ASCII (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), and for an image or colour-space resource name
+    /// longer than 127 bytes (<c>ParamName</c> <c>resourceName</c>). The document stays usable. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>
@@ -1735,6 +1867,7 @@ public sealed class PdfDocument : IDisposable
             throw new InvalidOperationException("The document has no pages.");
 
         RefuseUndefinedForeignFonts();
+        RefuseUnwritableNames();
         RefuseUnresolvedNavigation();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
