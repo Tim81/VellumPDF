@@ -10,7 +10,7 @@ using static VellumPdf.Kernel.Tests.StructureKidSupport;
 namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
-/// The review of #604 and #569 (PR #834), round 1: a linearized file that holds a referenced link, a form field on a page
+/// Edge cases of the content kids (#604, #569): a linearized file that holds a referenced link, a form field on a page
 /// outside the document, the bound on <c>PdfLinkAnnotation.Contents</c>, a <c>Form</c> element without a widget reference,
 /// and an element with content kids under two parents.
 /// </summary>

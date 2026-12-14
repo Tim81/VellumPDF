@@ -269,7 +269,7 @@ public sealed class StructureKidTests
             signed.ParentTree().Select(t => t.Key));
     }
 
-    // ── The shipped members keep their meaning (R3) ─────────────────────────────────────────
+    // ── The shipped members keep their meaning ─────────────────────────────────────────
 
     [Fact]
     public void AnElementWithAnMcidStillWritesOnlyThatMcidAndIgnoresItsChildren()
@@ -310,7 +310,7 @@ public sealed class StructureKidTests
         Assert.False(p.Elem("Sect").Dict!.Has("K"));
     }
 
-    // ── Page keys follow the walk (R1) ──────────────────────────────────────────────────────
+    // ── Page keys follow the walk ──────────────────────────────────────────────────────
 
     [Fact]
     public void APageFirstMetAsThePageOfAContentKidIsKeyedWhereTheWalkMeetsIt()
