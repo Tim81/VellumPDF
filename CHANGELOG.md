@@ -1247,6 +1247,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+
+- **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
+  ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
+  the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
+  PDF/A-2 claim shared one. Under any `Conformance` claim, which writes `%PDF-1.7`, the first embedded
+  font keeps its tag and a later font whose tag is already in the file gets one derived from the
+  same glyph ids, the SHA-256 of its font program and a counter, until the tag is new. `Save`,
+  `SaveAsync`, a linearized save and `PrepareForSigning` choose the same tags. A CFF program's own
+  font name takes the same tag as `/BaseFont`; the name after the plus sign is whatever each already
+  had. The tag stays six capitals and is the same on every save. A file with no claim is written
+  as `%PDF-2.0`, where ISO 32000-2, 9.9.2, asks for different tags only for subsets of the same
+  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as
+  before this change, and so does a PDF/A-2b file with one font. A file under any claim (PDF/A-2 or PDF/UA-1)
+  with two or more fonts that shared a tag changes: the later fonts' tags and the bytes that carry
+  them.
+
+- **A font that holds a glyph outside the Adobe standard Latin set is now marked Symbolic (#753).**
+  ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
+  font holds any glyph outside the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2), but
+  `BuildFontDescriptor` wrote `/Flags 32` for every embedded font. The test is on glyphs: a glyph
+  is in the set when a character of the set maps to the same glyph id in the font's cmap, so Source
+  Sans 3 drawing U+03BC with the glyph of U+00B5, or U+2010 with that of U+002D, stays at 32. A
+  subset that shows a character whose glyph no character of the set reaches (Greek omega in DejaVu, a
+  snowman, an emoji, Latin Extended-B) now writes bit 3 and clears bit 6, so `/Flags` is 4 plus the
+  FixedPitch and Italic bits. A character counts once `GetGlyphId` or a measurement that registers
+  has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
+  components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
+  for, which it blanks. A program embedded whole (a CID-keyed CFF, or one that does not parse)
+  holds every glyph it has, so every glyph its cmap reaches counts. The set is the 229
+  characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD: both editions treat them as
+  the space and the hyphen under codes 240 and 255. A subset of set glyphs only keeps its bytes:
+  Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
+  narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
+  fixtures under 2b, 2u, 2a and UA-1.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

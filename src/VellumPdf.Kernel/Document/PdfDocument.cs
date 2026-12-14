@@ -1336,6 +1336,7 @@ public sealed class PdfDocument : IDisposable
         //   Type0 dict → DescendantFonts array → CIDFontType2 dict → FontDescriptor → FontFile2
         //   Type0 dict → ToUnicode stream
         MergeForeignFontUsage();
+        var subsetTags = NewSubsetTagSet();
         foreach (var handle in _embeddedFonts)
         {
             var emb = handle.Embedder;
@@ -1348,7 +1349,9 @@ public sealed class PdfDocument : IDisposable
             var type0Ref = registry.Reserve();      // Type0 font dict
 
             // Set values (subset is built here — all glyphs have been registered by Draw)
+            if (subsetTags is not null) emb.ChooseSubsetTag(subsetTags, handle.FontHash);
             registry.SetValue(fontFileRef, emb.BuildFontFileStream());
+            if (subsetTags is not null && emb.CarriesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
             registry.SetValue(descriptorRef, emb.BuildFontDescriptor(fontFileRef));
             registry.SetValue(cidFontRef, emb.BuildCidFontDictionary(descriptorRef));
 
@@ -1831,6 +1834,7 @@ public sealed class PdfDocument : IDisposable
 
         // ── Embedded TrueType fonts ────────────────────────────────────────────
         MergeForeignFontUsage();
+        var subsetTags = NewSubsetTagSet();
         foreach (var handle in _embeddedFonts)
         {
             var emb = handle.Embedder;
@@ -1839,7 +1843,9 @@ public sealed class PdfDocument : IDisposable
             var cidFontRef = registry.Reserve();
             var toUnicodeRef = registry.Reserve();
             var type0Ref = registry.Reserve();
+            if (subsetTags is not null) emb.ChooseSubsetTag(subsetTags, handle.FontHash);
             registry.SetValue(fontFileRef, emb.BuildFontFileStream());
+            if (subsetTags is not null && emb.CarriesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
             registry.SetValue(descriptorRef, emb.BuildFontDescriptor(fontFileRef));
             registry.SetValue(cidFontRef, emb.BuildCidFontDictionary(descriptorRef));
             registry.SetValue(toUnicodeRef, emb.BuildToUnicodeCMap(Conformance));
@@ -2505,6 +2511,15 @@ public sealed class PdfDocument : IDisposable
 
         return ms.ToArray();
     }
+
+    // The tags of the subsets written so far, or null when the file is written as PDF 2.0, which is
+    // the case with no conformance claim (see the header written in Save). ISO 32000-1, 9.6.4, which
+    // governs a file written as PDF 1.7, says different subsets in one file shall have different
+    // tags; ISO 32000-2, 9.9.2, asks it only of different subsets of the same font, which one handle
+    // per font program already gives. Fonts are visited in registration order, so the first keeps
+    // its glyph-set tag and a later one that clashes gets a new tag.
+    private HashSet<string>? NewSubsetTagSet() =>
+        Conformance == PdfConformance.None ? null : new HashSet<string>(StringComparer.Ordinal);
 
     private static void WriteLinearizedHeader(PdfWriter w, PdfConformance conformance)
     {
