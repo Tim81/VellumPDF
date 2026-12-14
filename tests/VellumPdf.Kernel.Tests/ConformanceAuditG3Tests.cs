@@ -498,13 +498,26 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(withLang, e => Assert.IsType<PdfLiteralString>(e.Dict.Get(N("Lang"))));
     }
 
-    [Fact(Skip = "Gap #749: a language value that is not a language tag is written as given under PDF/A-2a and " +
-        "PDF/UA-1; the save does not report it.")]
+    [Fact]
     public void Iso19005_2_6_7_4_AValueThatIsNotALanguageTagIsReportedUnderALevelAClaim()
     {
-        var doc = G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
-            d.Add(new Paragraph("x", new TextStyle { FontRef = font, FontSize = 11 }) { Language = "not a tag!" }));
-        Assert.ThrowsAny<Exception>(() => Save(doc));
+        LayoutDocument Build(bool strict) => G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
+        {
+            d.Add(new Paragraph("x", new TextStyle { FontRef = font, FontSize = 11 }) { Language = "not a tag!" });
+            d.StrictDiagnostics = strict;
+        });
+
+        // A default save still saves, writes the value as given, and lists it as a diagnostic that names the
+        // clause; strict mode refuses it. 14.9.2.2 of ISO 32000-1 names RFC 3066, whose grammar has no space.
+        var doc = Build(strict: false);
+        var bytes = Save(doc);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag);
+        Assert.Equal("ISO 19005-2:2011, 6.7.4", item.Clause);
+        Assert.Equal(VellumPdf.Layout.LayoutElementKind.Paragraph, item.ElementKind);
+        using var pdf = new Pdf(bytes);
+        var (_, structure) = Read(pdf);
+        Assert.Contains("not a tag!", structure.All.Select(LangOf));
+        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
     }
 
     [Fact(Skip = "Gap #759: Preformatted has no Language member, so its text cannot be declared " +

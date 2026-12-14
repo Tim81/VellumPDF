@@ -498,6 +498,34 @@ public enum LayoutDiagnosticCode
     MissingDocumentLanguage = 604,
 
     /// <summary>
+    /// A <c>Language</c> value of the document or of an element that is not a language identifier,
+    /// under a claim of PDF/A-2a or PDF/UA-1, so the save writes a <c>/Lang</c> that the claim's
+    /// standard forbids. The message names the value, cut after 40 characters, and the element; the
+    /// clause is <c>ISO 19005-2:2011, 6.7.4</c> under PDF/A-2a and <c>ISO 14289-1:2014, 7.2</c>
+    /// under PDF/UA-1. Each element and value is one item.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> ISO 32000-1:2008, 14.9.2.2 reads "A language identifier shall
+    /// either be the empty text string, to indicate that the language is unknown, or a Language-Tag
+    /// as defined in RFC 3066", and both standards are built on it. The check is the grammar of RFC
+    /// 3066, section 2.1, and nothing more: a first subtag of 1 to 8 ASCII letters, then any number
+    /// of subtags of 1 to 8 ASCII letters or digits, each after one hyphen, in either case. No
+    /// registry is read, so <c>xx</c> is well-formed, and so is <c>en-1</c>; a later BCP 47
+    /// grammar, which ISO 32000-2 names, is not applied to a claim built on ISO 32000-1. The value is
+    /// read as the save writes it, after trimming white space at both ends, and a value that is
+    /// empty or only white space writes no <c>/Lang</c> and is not reported. The members read are
+    /// <see cref="Document.Language"/> and the <c>Language</c> of <see cref="Elements.Paragraph"/>,
+    /// <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/> (children included) and
+    /// <see cref="Elements.Table.Cell"/>, whether or not the element draws text; those of a
+    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'.
+    /// A renderer you wrote is not read. The save writes the value as given, and veraPDF refuses the
+    /// file under its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
+    /// <b>Do not pass a value that is not a Language-Tag</b>, such as <c>not a tag</c>,
+    /// <c>en_US</c> or <c>en-</c>; a later major version refuses it.
+    /// </remarks>
+    LanguageNotATag = 605,
+
+    /// <summary>
     /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of
     /// <see cref="Elements.Table.TableElement.DefaultCellStyle"/> or of a running band was not
     /// written, because the document's conformance is PDF/UA-1, where an untagged link breaks ISO

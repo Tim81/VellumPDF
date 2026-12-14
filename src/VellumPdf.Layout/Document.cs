@@ -105,7 +105,8 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
     /// and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>,
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
-    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> items, which the elements and the
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
     /// document's own settings alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
     /// follow all the others, and
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
@@ -138,6 +139,8 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> (a PDF/UA-1 document with no
     /// <c>dc:title</c>, or with no language declared for some text),
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> (a <c>Language</c> that is not a language
+    /// tag, under PDF/A-2a or PDF/UA-1),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -162,8 +165,8 @@ public sealed class Document : IDisposable
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
-    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
-    /// cut after 40.</para>
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading
+    /// and the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -397,16 +400,21 @@ public sealed class Document : IDisposable
     }
 
     /// <summary>
-    /// Optional document language tag (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>, <c>"fr"</c>).
+    /// Optional document language tag, such as <c>"en-US"</c> or <c>"fr"</c> (ISO 32000-1, 14.9.2.2, which
+    /// names RFC 3066).
     /// Forwarded to the underlying <see cref="PdfDocument"/>.
     /// When set, writes <c>/Lang</c> in the catalog and <c>dc:language</c> in XMP.
     /// Required by PDF/A-2a and PDF/UA-1 (set it explicitly — no default is applied).
     /// Leading and trailing whitespace is trimmed when the value is written.
     /// </summary>
     /// <remarks>
-    /// <b>Attention</b>: the string is not validated as BCP 47. After trim, an empty value is
-    /// omitted from <c>/Lang</c> and XMP. A non-empty ill-formed tag such as <c>not a tag</c> is
-    /// written as given. PDF/A-2a and PDF/UA-1 both require a well-formed tag.
+    /// <b>Attention</b>: the string is not validated when it is set. After trim, an empty value is
+    /// omitted from <c>/Lang</c> and XMP. A non-empty value that is not a language tag, such as
+    /// <c>not a tag</c>, is written as given. A tag is a first subtag of 1 to 8 letters, then
+    /// subtags of 1 to 8 letters or digits, each after a hyphen, in either case; no registry is
+    /// read. PDF/A-2a and PDF/UA-1 both require one, and <b>under either the save reports a value
+    /// that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which
+    /// <see cref="StrictDiagnostics"/> refuses.
     /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text declares no
     /// language of its own, and <see cref="StrictDiagnostics"/> refuses the save. A null, empty or
@@ -414,7 +422,7 @@ public sealed class Document : IDisposable
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
     /// refuses them. See <see cref="PdfDocument.Language"/>.</para>
-    /// <para>Do not pass a tag that is not well-formed BCP 47, a lone surrogate, U+FFFE, U+FFFF or
+    /// <para>Do not pass a value that is not a language tag, a lone surrogate, U+FFFE, U+FFFF or
     /// such a control code. A later major version will refuse them.</para>
     /// </remarks>
     public string? Language

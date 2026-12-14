@@ -1206,6 +1206,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
+  32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and both
+  claims rest on it. A value of `Document.Language`, `Paragraph.Language`, `Heading.Language`,
+  `ListItem.Language` or `Cell.Language` that is not one, such as `not a tag`, `en_US` or `en-`, is
+  listed in `Document.Diagnostics` as the new `LayoutDiagnosticCode.LanguageNotATag` (605), an
+  error that names the value (cut after 40 characters), the element and the clause, and
+  `StrictDiagnostics` refuses the save before any layout. The check is the grammar of RFC 3066,
+  section 2.1 and nothing else: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8
+  ASCII letters or digits after a hyphen, in either case, with no registry lookup. The value is
+  read as the save writes it, after trimming, and a value that trims to nothing writes no `/Lang`
+  and is not reported. Without strict mode the file is byte-identical to the previous commit for six
+  documents, pinned by SHA-256, and a 46-row grid of valid and malformed values runs under both
+  claims. The Kernel's `PdfDocument.Language` says the same and that 3.0 refuses it.
+
 - **A PDF/UA-1 save reports a missing title and a missing language (#748).** A document that claims
   PDF/UA-1 with `Info.Title` null or empty has no `dc:title` (ISO 14289-1, 7.1), and one with no
   catalog `/Lang` (`Language` null, empty or white space) may lack the declared language 7.2 asks

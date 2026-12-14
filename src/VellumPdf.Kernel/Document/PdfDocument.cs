@@ -224,7 +224,8 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Optional document language tag (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>, <c>"fr"</c>).
+    /// Optional document language tag, such as <c>"en-US"</c> or <c>"fr"</c> (ISO 32000-1, 14.9.2.2,
+    /// which names RFC 3066).
     /// When non-null and non-whitespace, written as <c>/Lang</c> in the catalog and
     /// <c>dc:language</c> in the XMP metadata stream.
     /// Valid in any PDF; required by PDF/A-2a and PDF/UA-1 (set it explicitly —
@@ -238,6 +239,12 @@ public sealed class PdfDocument : IDisposable
     /// <c>dc:language</c> element leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not
     /// allow (U+0000 to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2), and shows
     /// U+FFFD for a lone surrogate. The catalog entry keeps those characters.
+    /// <para><b>A value that is not a language tag is written as given.</b> A tag is a first
+    /// subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits, each after a hyphen, in
+    /// either case (RFC 3066, section 2.1); no registry is read. ISO 19005-2, 6.7.4 (level A) and
+    /// ISO 14289-1, 7.2 require one, so a file that claims either and holds <c>not a tag</c> breaks
+    /// its claim. A Kernel caller gets no report. <b>Do not pass</b> such a value under those claims;
+    /// version 3.0 will refuse it. The Layout package's <c>Document</c> reports it as a diagnostic.</para>
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. Today the
     /// first is substituted and the others are left out of the XMP packet only; version 3.0 will
     /// refuse all of them.</para>

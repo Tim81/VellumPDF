@@ -51,4 +51,23 @@ public sealed class ClaimReportBytePins
         var bytes = ClaimReportSupport.Save(doc);
         Assert.True(sha256 == ClaimReportSupport.Sha256(bytes), $"{name}: {ClaimReportSupport.Sha256(bytes)}");
     }
+
+    public static TheoryData<string, PdfConformance, string?, string?, string> LanguageFiles => new()
+    {
+        { "UA-1, document language not a tag", PdfConformance.PdfUA1, "not a tag", "en", "9717CB6ED8D8C1A311FE44C30F08EC12E880EED6E786FAF794F97DA6AEAF7FAA" },
+        { "UA-1, paragraph language not a tag", PdfConformance.PdfUA1, "en", "en_US", "1A0CBEAE7EA476B85885E8FCC3F586B6BC61D45A56E15BC49BAD312670A0112C" },
+        { "UA-1, both well-formed", PdfConformance.PdfUA1, "en-US", "nl", "289B003C07ACDB8BB932D2DA27EFEDAF3FC14080BEBD02AC6A02DCA064DC7336" },
+        { "PDF/A-2a, document language not a tag", PdfConformance.PdfA2a, "en-", "en", "685C5D3AAB155032747E50659710EAB6844D05D1A14199D6D81128F7718A7114" },
+        { "PDF/A-2a, paragraph language not a tag", PdfConformance.PdfA2a, "en", "abcdefghi", "BE604CBDFAC4A2B7ED39580AB71B5F2A169770D8FF633ACD4790886FE1E195BD" },
+        { "PDF/A-2a, both well-formed", PdfConformance.PdfA2a, "x-private", "i-klingon", "972483046D18F59B0E209E72A9D5D26240212B428E2EF3C56B1AA8528F5C201D" },
+    };
+
+    [Theory]
+    [MemberData(nameof(LanguageFiles))]
+    public void Languages_underAnyClaim_saveTheFileThatWasSavedBeforeTheReport(
+        string name, PdfConformance claim, string? documentLanguage, string? paragraphLanguage, string sha256)
+    {
+        var bytes = ClaimReportSupport.Save(ClaimReportSupport.WithLanguages(claim, documentLanguage, paragraphLanguage));
+        Assert.True(sha256 == ClaimReportSupport.Sha256(bytes), $"{name}: {ClaimReportSupport.Sha256(bytes)}");
+    }
 }

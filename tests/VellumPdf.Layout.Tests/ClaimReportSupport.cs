@@ -71,4 +71,17 @@ internal static class ClaimReportSupport
     /// <summary>Whether the saved file holds a <c>/Lang</c> key anywhere. A document whose elements
     /// declare no language has one only in its catalog.</summary>
     internal static bool HasLangKey(byte[] pdf) => Regex.IsMatch(System.Text.Encoding.Latin1.GetString(pdf), @"/Lang\s*[(<]");
+
+    /// <summary>A document with the claim, a title, and one paragraph; the languages are the ones given.</summary>
+    internal static Document WithLanguages(PdfConformance claim, string? documentLanguage, string? paragraphLanguage)
+    {
+        var doc = FontReportSupport.NewDocument(claim);
+        doc.Info.Title = "Language";
+        doc.Language = documentLanguage;
+        doc.Add(new Paragraph("text", new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 })
+        {
+            Language = paragraphLanguage,
+        });
+        return doc;
+    }
 }

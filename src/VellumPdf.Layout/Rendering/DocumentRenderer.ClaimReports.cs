@@ -18,6 +18,9 @@ public sealed partial class DocumentRenderer
     // Longest heading text a message quotes, as NavigationPlan.Describe cuts it.
     private const int QuotedHeadingLimit = 40;
 
+    // Longest language value a message quotes.
+    private const int QuotedLanguageLimit = 40;
+
     // Every report this claim makes before the layout, in the order the codes are listed in
     // Document.Diagnostics. Returns whether anything was reported.
     private bool ReportClaimGaps()
@@ -26,6 +29,7 @@ public sealed partial class DocumentRenderer
         _sink.CurrentIndex = null;
         _sink.CurrentPage = null;
         reported |= ReportMissingTitleAndLanguage();
+        reported |= ReportLanguageTags();
         reported |= ReportHeadingLevels();
         _sink.CurrentKind = LayoutElementKind.Document;
         _sink.CurrentIndex = null;
@@ -183,5 +187,99 @@ public sealed partial class DocumentRenderer
         }
 
         return false;
+    }
+
+    // ISO 19005-2:2011, 6.7.4 (level A) and ISO 14289-1:2014, 7.2: where /Lang is present, its value
+    // is a language identifier, which ISO 32000-1:2008, 14.9.2.2 defines as the empty string or a
+    // Language-Tag as RFC 3066 defines it; see LanguageTags. The value read is the one the writer
+    // writes, which is the string after Trim, and a value that trims to nothing is not written, so
+    // it is not read. Every Language member of Layout is read: the document's, and those of
+    // Paragraph, Heading, ListItem and Cell, reached through the elements Document.Add creates.
+    private bool ReportLanguageTags()
+    {
+        if (_pdf.Conformance is not (PdfConformance.PdfUA1 or PdfConformance.PdfA2a)) return false;
+
+        var reported = false;
+        var ordinal = 0L;
+        void Check(LayoutElementKind kind, int? index, string? language)
+        {
+            var written = language?.Trim();
+            if (string.IsNullOrEmpty(written) || LanguageTags.IsLanguageTag(written)) return;
+            _sink.CurrentKind = kind;
+            _sink.CurrentIndex = index;
+            var quoted = written.Length > QuotedLanguageLimit ? written[..QuotedLanguageLimit] + "..." : written;
+            _sink.Report(
+                LayoutDiagnosticCode.LanguageNotATag,
+                ordinal++,
+                kind == LayoutElementKind.Document
+                    ? $"The document's Language \"{quoted}\" is not a language tag, so the catalog /Lang is written as given. A tag is letters, digits and hyphens: a first subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The Language \"{quoted}\" of the {kind} at position {index} is not a language tag, so the structure element's /Lang is written as given. A tag is letters, digits and hyphens: a first subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."),
+                perElement: true,
+                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.LanguageNotATag, _pdf.Conformance));
+            reported = true;
+        }
+
+        Check(LayoutElementKind.Document, null, _pdf.Language);
+        for (var i = 0; i < _renderers.Count; i++)
+        {
+            var kind = KindOf(_renderers[i]);
+            foreach (var language in LanguagesOf(_renderers[i]))
+                Check(kind, i, language);
+        }
+
+        _sink.CurrentKind = LayoutElementKind.Document;
+        _sink.CurrentIndex = null;
+        return reported;
+    }
+
+    // Every Language the element and what it holds carry, in document order. A running band has none.
+    private static IEnumerable<string?> LanguagesOf(IRenderer renderer)
+    {
+        switch (renderer)
+        {
+            case ParagraphRenderer p:
+                yield return p.ElementLanguage;
+                break;
+            case HeadingRenderer h:
+                yield return h.Element.Language;
+                break;
+            case ListRenderer l:
+                foreach (var language in ItemLanguages(l.Element.Items))
+                    yield return language;
+                break;
+            case TableRenderer t:
+                foreach (var row in t.Element.Rows)
+                {
+                    foreach (var cell in row.Cells)
+                        yield return cell.Language;
+                }
+
+                break;
+            case NoteBlockRenderer n:
+                foreach (var paragraph in n.Element.Paragraphs)
+                    yield return paragraph.Language;
+                break;
+            case AnchoredBlockRenderer a:
+                foreach (var content in a.Element.Content)
+                {
+                    if (content is Paragraph paragraph)
+                        yield return paragraph.Language;
+                }
+
+                break;
+        }
+    }
+
+    private static IEnumerable<string?> ItemLanguages(IReadOnlyList<ListItem>? items)
+    {
+        foreach (var item in items ?? [])
+        {
+            if (item is null) continue;
+            yield return item.Language;
+            foreach (var child in ItemLanguages(item.Children))
+                yield return child;
+        }
     }
 }

@@ -316,17 +316,22 @@ public sealed class Heading
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
 
     /// <summary>
-    /// Optional per-element language override (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c> (ISO 32000-1,
+    /// 14.9.2.2, which names RFC 3066).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
-    /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
-    /// file. An empty or whitespace-only string is not written, and nothing is written when the
+    /// The string is trimmed and written as given, so a value that is not a language tag reaches the
+    /// file. A tag is a first subtag of 1 to 8 letters, then subtags of 1 to 8 letters or digits,
+    /// each after a hyphen, in either case; no registry is read. <b>Under PDF/A-2a or PDF/UA-1 the
+    /// save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, whether or
+    /// not the element draws text, and <see cref="Document.StrictDiagnostics"/> refuses the save. An
+    /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
     /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
     /// writes U+FFFD in its place.</para>
-    /// <para>Do not pass a tag that is not well-formed BCP 47, or a lone surrogate. A later major
+    /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>
     /// </remarks>
     public string? Language { get; init; }
