@@ -535,7 +535,7 @@ public sealed class TrueTypeFontEmbedder
     /// glyph id passed to <c>ShowGlyphs</c> without being registered is not added to the subset. The
     /// components a composite glyph pulls in are parts of that character's glyph and are not judged
     /// on their own. The glyphs no character asked for are not judged either, although a CFF subset
-    /// keeps their ids: it blanks them. <b>A program embedded whole</b> (a CID-keyed CFF, or one
+    /// keeps their ids: it blanks them. A program embedded whole (a CID-keyed CFF, or one
     /// that does not parse) holds every glyph it has, so then every glyph the cmap reaches is
     /// judged; the fallback is known only after <see cref="BuildFontFileStream"/>, so a direct call
     /// before it judges the subset case.</para>

@@ -9,8 +9,7 @@ namespace VellumPdf.Fonts;
 /// of Table D.2 of ISO 32000-2 ("Latin character set and encodings"), plus U+00A0 and U+00AD. A
 /// font whose glyphs are not all in the set is symbolic (9.8.2 of both editions);
 /// <see cref="TrueTypeFontEmbedder.BuildFontDescriptor"/> reads this set for that flag.
-/// U+00A0 and U+00AD are members in both editions, which is what keeps the bytes of a font that
-/// shows them. ISO 32000-1, D.2, notes 6 and 5: the duplicate codes 240 and 255 "shall signify" a
+/// U+00A0 and U+00AD are members in both editions, so a font that shows them stays Nonsymbolic. ISO 32000-1, D.2, notes 6 and 5: the duplicate codes 240 and 255 "shall signify" a
 /// nonbreaking space and a soft hyphen and "shall be typographically the same" as the space and the
 /// hyphen. ISO 32000-2, D.2, notes 6 and 5: Windows code page 1252 associates those codes with the
 /// no-break space (U+00A0) and the soft hyphen (U+00AD), the set's own characters being the space
