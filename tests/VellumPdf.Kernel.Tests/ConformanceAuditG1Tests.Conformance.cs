@@ -376,7 +376,7 @@ public sealed partial class ConformanceAuditG1Tests
         Assert.Equal("entry", refusal.ParamName);
         Assert.Contains("foreign title", refusal.Message, StringComparison.Ordinal);
 
-        // R6: nothing was added, so the document saves as one that never saw the call.
+        // Nothing was added, so the document saves as one that never saw the call.
         using var fresh = new PdfDocument { Timestamp = Pinned };
         fresh.AddPage();
         var bytes = Save(doc);

@@ -458,8 +458,8 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>
     /// Refuses, before anything is written, the names a PDF/A claim cannot hold: an embedded font whose
-    /// name is not valid UTF-8 or is longer than 127 bytes with its subset tag (ISO 19005-2, 6.1.8 and
-    /// 6.1.13), and an image or colour-space resource name longer than 127 bytes (6.1.13). The null
+    /// name holds a character outside ASCII or is longer than 127 bytes with its subset tag (ISO 19005-2,
+    /// 6.1.8 and 6.1.13), and an image or colour-space resource name longer than 127 bytes (6.1.13). The null
     /// character is refused under every claim (ISO 32000-2, 7.3.5). A font name counted with the tag
     /// is refused even when a CFF program the subsetter cannot reduce would be written without one.
     /// </summary>
@@ -775,7 +775,7 @@ public sealed class PdfDocument : IDisposable
     /// refused at this call,</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
     /// <c>entry</c>), because a destination's first element is an indirect reference to a page object
     /// of the document that holds the outline (ISO 32000-2, 12.3.2.2), and a page of another document
-    /// has none here. Nothing is added, so the document saves as if the call was never made. A null
+    /// has none here. Nothing is added, so the document saves as if the call had never been made. A null
     /// <c>DestPage</c> is not judged here and is not refused today; see
     /// <see cref="PdfOutlineEntry.DestPage"/>.</para>
     /// </remarks>

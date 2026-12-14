@@ -30,7 +30,7 @@ internal static class NameRules
 
     /// <summary>
     /// Why <paramref name="name"/> cannot be written under a PDF/A claim, or <see langword="null"/>.
-    /// A font name also has to be ASCII, the part of UTF-8 (ISO 19005-2, 6.1.8) that every checker reads alike; any name
+    /// A font name also has to be ASCII, the part of UTF-8 (ISO 19005-2, 6.1.8) that veraPDF 1.30.4 accepts; any name
     /// has to be at most 127 bytes (6.1.13).
     /// </summary>
     internal static string? PdfARefusal(string name, bool fontName)
