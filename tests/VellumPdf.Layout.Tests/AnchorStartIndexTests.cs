@@ -236,24 +236,25 @@ public sealed class AnchorStartIndexTests
     // The sha256 of each document, recorded by running the same code on c99ee72c, the commit before
     // #825, in a detached worktree. A forwarding renderer gained no destination there, and must not
     // here, so the bytes stay the same.
+    // Re-recorded after #828 shrank the XMP header by 3 bytes; only that shift differs.
     private static readonly Dictionary<string, string> BytesOnC99ee72c = new()
     {
         ["table-whole"] =
-            "E98E00051E5595BABBEE655AD9F1F850F8F2A611FF4197F3D3C0A2192991E9F9",
+            "2533C33FB4B4CEF3F26F06CBB28CD093BAD80B2FA8A055744F051851C0F6F80D",
         ["table-split"] =
-            "CB2E5258227703D7F1FC1172E1E59030091C5E4B6945B3027871EFDAC34BB5B8",
+            "43119B3CE8B064211F2BA222E5DE715EE4FB7240454131C2DE68161AE79C766F",
         ["table-own-split"] =
-            "CB2E5258227703D7F1FC1172E1E59030091C5E4B6945B3027871EFDAC34BB5B8",
+            "43119B3CE8B064211F2BA222E5DE715EE4FB7240454131C2DE68161AE79C766F",
         ["list-whole"] =
-            "058AFF88CD8CB983BDDB407E3FCF0A6DE0CFCBC7B3F3FB298988E68F3C0CACE9",
+            "C684B6BE365A4F38DBF725CEAFF9FB7796C89F9FBBADCF365EABDE3F808621FE",
         ["list-split"] =
-            "2F8CAD29C441D4594D082D39D1D4CD084DC6812786746CC3C2D77EFDA96DE408",
+            "25FB86F47AA73B28E69C484BD15C65602F2F401AD5A2FE35A3FEB542BFDE89C4",
         ["table-cut-own-split"] =
-            "D1DD2C519AB166CB2CB59BF096670BD0DFCC80460F3CAE98BBA64583DEE80E37",
+            "F36ECE3F1DA083C13EDF17A12356CCFBCF11F7B2A9D5ED0EFE359B076E87A3D1",
         ["list-cut-own-split"] =
-            "BE1111A5760ECEC35D8511D0DE2CB169127D5C01C948D2BF5A734F16B010C8B4",
+            "CAE165E771ECF4E613DB3F182058B5AAACBD998D6B69562BCEF076E7F393613B",
         ["list-own-split"] =
-            "2F8CAD29C441D4594D082D39D1D4CD084DC6812786746CC3C2D77EFDA96DE408",
+            "25FB86F47AA73B28E69C484BD15C65602F2F401AD5A2FE35A3FEB542BFDE89C4",
     };
 
     [Theory]
@@ -303,16 +304,17 @@ public sealed class AnchorStartIndexTests
     // The sha256 of each document below, recorded by running the same code on origin/main 554ae276 in
     // a detached worktree. There the destination and the printed page reference name the renderer the
     // document placed, and they must still.
+    // Re-recorded after #828 shrank the XMP header by 3 bytes; only that shift differs.
     private static readonly Dictionary<string, string> BytesOn554ae276 = new()
     {
         ["table-add"] =
-            "43561DFB28992067A4B46B9460063C98B316C0E152045E325DAA5093D9D05689",
+            "E2EC30102D2EEDAEBC102A8152AD9250BDA4F81757E73F9EF86ABA91B529277D",
         ["table-direct"] =
-            "43561DFB28992067A4B46B9460063C98B316C0E152045E325DAA5093D9D05689",
+            "E2EC30102D2EEDAEBC102A8152AD9250BDA4F81757E73F9EF86ABA91B529277D",
         ["list-add"] =
-            "BBD9D0F5DCD8DAE50B15D8B8446C9DF619D1CBD83C34C8E20726E8D38C44AA1E",
+            "198A7A51E1CEDAA36ADF1B74BD49C10372E7B20A5718E92840DB84D9C7A25049",
         ["list-direct"] =
-            "BBD9D0F5DCD8DAE50B15D8B8446C9DF619D1CBD83C34C8E20726E8D38C44AA1E",
+            "198A7A51E1CEDAA36ADF1B74BD49C10372E7B20A5718E92840DB84D9C7A25049",
     };
 
     [Theory]
