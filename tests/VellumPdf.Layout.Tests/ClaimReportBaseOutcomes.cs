@@ -1,4 +1,4 @@
-// Copyright © Timothy van der Ham (@Tim81)
+// Copyright Â© Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Document;
