@@ -220,7 +220,9 @@ public sealed class TableElement
     /// </summary>
     /// <remarks>
     /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. A table
-    /// that splits across pages is anchored on the page of its first row.
+    /// that splits across pages is anchored on the page of its first row. A
+    /// <see cref="Rendering.Table.TableRenderer"/> built with a start row past the first draws from
+    /// that row, so the destination is at the first row it draws.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
