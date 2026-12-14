@@ -1,0 +1,189 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using VellumPdf.Document;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using static VellumPdf.Layout.Tests.ClaimReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>
+/// The report of a heading level that breaks ISO 14289-1:2014, 7.4.2 under a PDF/UA-1 claim (#767).
+/// The clause: H1 is the first heading, and a descent proceeds in strict numerical order without
+/// skipping a level ("H1 H2 H3 is permissible, while H1 H3 is not"); a document "may use more than
+/// one instance of any specific tag level" and may rise to a shallower level at any point.
+/// </summary>
+public sealed class HeadingLevelReportTests
+{
+    private const string Clause = "ISO 14289-1:2014, 7.4.2";
+
+    // The tag a level is written as: 0 to 4 are H1 to H5, any other level is H6.
+    private static int TagOf(int level) => level is >= 0 and <= 4 ? level + 1 : 6;
+
+    // The clause, applied to a list of tags: the headings that are the first and not H1, and those
+    // whose tag is more than one below the one before.
+    private static int[] BreakingIndexes(int[] levels)
+    {
+        var tags = levels.Select(TagOf).ToArray();
+        var found = new List<int>();
+        for (var i = 0; i < tags.Length; i++)
+        {
+            var allowed = i == 0 ? tags[i] == 1 : tags[i] <= tags[i - 1] + 1;
+            if (!allowed) found.Add(i);
+        }
+
+        return [.. found];
+    }
+
+    public static TheoryData<int[]> Sequences => new()
+    {
+        // The issue's measured rows and the one it says must keep saving.
+        { new[] { 2, 0 } },
+        { new[] { 0, 2 } },
+        { new[] { 0, 1 } },
+        { new[] { 0, 1, 2, 2, 1 } },
+        // The clause's own notes: H1 H2 H3 H4 H3 H4 H3 H4 H2 H3 is permissible.
+        { new[] { 0, 1, 2, 3, 2, 3, 2, 3, 1, 2 } },
+        // A level of 9, a negative one and level 5 are all H6; H5 to H6 descends by one.
+        { new[] { 0, 1, 2, 3, 4, 5 } },
+        { new[] { 0, 9 } },
+        { new[] { 0, -1 } },
+        { new[] { 0, 1, 2, 3, 4, 9, -3, 5 } },
+        // Only the first heading is checked for being H1; a rise past H1 is fine, a later skip is not.
+        { new[] { 1 } },
+        { new[] { 0, 2, 0, 2, 4 } },
+        { new[] { 0, 3, 1, 2, 4 } },
+        { new[] { 0 } },
+    };
+
+    [Theory]
+    [MemberData(nameof(Sequences))]
+    public void UnderPdfUa1_aHeadingThatIsFirstAndNotH1_orSkipsALevel_isReportedOnce_andNoOtherIs(int[] levels)
+    {
+        var doc = WithLevels(PdfConformance.PdfUA1, levels);
+
+        var bytes = Save(doc);
+
+        var reported = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa).ToList();
+        var expected = BreakingIndexes(levels);
+        Assert.Equal(expected, reported.Select(d => d.ElementIndex!.Value));
+        Assert.All(reported, d =>
+        {
+            Assert.Equal(LayoutDiagnosticSeverity.Error, d.Severity);
+            Assert.Equal(Clause, d.Clause);
+            Assert.Equal(LayoutElementKind.Heading, d.ElementKind);
+            Assert.Equal(1, d.Count);
+            Assert.Contains($"\"h{d.ElementIndex}\"", d.Message);
+            Assert.Contains($"(level {levels[d.ElementIndex!.Value]})", d.Message);
+            Assert.Contains($"H{TagOf(levels[d.ElementIndex!.Value])}", d.Message);
+        });
+
+        // Nothing else is reported, and the headings are written as given.
+        Assert.Equal(reported.Count, doc.Diagnostics.Count);
+        Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(bytes));
+    }
+
+    [Theory]
+    [MemberData(nameof(Sequences))]
+    public void Strict_refusesExactlyTheSequencesThatAreReported_beforeAnyLayout(int[] levels)
+    {
+        var broken = BreakingIndexes(levels).Length > 0;
+        var strict = WithLevels(PdfConformance.PdfUA1, levels, strict: true);
+
+        if (!broken)
+        {
+            Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(Save(strict)));
+            return;
+        }
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(strict));
+        Assert.Contains("StrictDiagnostics refused the save", ex.Message);
+        Assert.Contains(nameof(LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), ex.Message);
+        Assert.Contains(Clause, ex.Message);
+        Assert.Equal(BreakingIndexes(levels), strict.Diagnostics.Select(d => d.ElementIndex!.Value));
+
+        // The refusal came before any layout, so the document still saves once the switch is off.
+        strict.StrictDiagnostics = false;
+        Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(Save(strict)));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfA2u)]
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.None)]
+    public void WithoutAPdfUa1Claim_nothingIsReported(PdfConformance claim)
+    {
+        var doc = WithLevels(claim, [2, 0, 4], strict: true);
+
+        var bytes = Save(doc);
+
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        // Only a tagged document writes the Hn types: PDF/A-2a does, 2b, 2u and no claim do not.
+        Assert.Equal(claim == PdfConformance.PdfA2a ? ["H3", "H1", "H5"] : [], HeadingTypes(bytes));
+    }
+
+    [Fact]
+    public void TheMessage_quotesAtMostFortyCharactersOfTheHeadingText()
+    {
+        var (doc, style) = Headings(PdfConformance.PdfUA1);
+        var text = new string('a', 40) + "TAIL";
+        doc.Add(new Heading(text, style) { Level = 2 });
+
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Contains("\"" + new string('a', 40) + "...\"", item.Message);
+        Assert.DoesNotContain("TAIL", item.Message);
+    }
+
+    // No element but a Heading added to the document writes an Hn, so these hold none: a list, a table,
+    // a note block, an anchored block and a running band, between two headings that are in order.
+    // A table of contents is refused under PDF/UA-1 before any report (GeneratedContents.Prepare), so none can
+    // hold a heading there. Had any of them written an H3 the file would hold it.
+    [Fact]
+    public void ElementsThatCannotHoldAHeading_writeNoHn_andReportNothing()
+    {
+        var (doc, style) = Headings(PdfConformance.PdfUA1);
+        doc.Header = new RunningBand("band", style);
+        doc.Add(new Heading("first", style) { Level = 0, Anchor = "first" });
+        doc.Add(new ListElement(ListStyle.OrderedDecimal, [new ListItem("item", style)]) { DefaultStyle = style });
+        var table = new TableElement { DefaultCellStyle = style }.SetColumnWidths(100, 100);
+        table.AddHeaderRow().AddCell("h1").AddCell("h2");
+        table.AddRow().AddCell("a").AddCell("b");
+        doc.Add(table);
+        doc.Add(new NoteBlock().Add("note", style));
+        doc.Add(new AnchoredBlock(100).Add(new Paragraph("anchored", style)));
+        doc.Add(new Heading("second", style) { Level = 1 });
+
+        var bytes = Save(doc);
+
+        Assert.Equal(["H1", "H2"], HeadingTypes(bytes));
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+    }
+
+    // The walk of HeadingNumbering refuses the same two defects before any layout (R2: that refusal
+    // stays), so with numbering set a broken sequence throws and the channel holds no report; an
+    // unbroken one saves with none.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithHeadingNumbering_theExistingRefusalStaysAndNothingIsReportedTwice(bool strict)
+    {
+        var doc = WithLevels(PdfConformance.PdfUA1, [2, 0], strict);
+        doc.HeadingNumbering = new HeadingNumbering();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("7.4.2", ex.Message);
+        Assert.DoesNotContain("StrictDiagnostics", ex.Message);
+        Assert.Empty(doc.Diagnostics);
+
+        var fine = WithLevels(PdfConformance.PdfUA1, [0, 1, 1], strict);
+        fine.HeadingNumbering = new HeadingNumbering();
+        Save(fine);
+        Assert.DoesNotContain(fine.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+    }
+}

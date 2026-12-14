@@ -282,6 +282,7 @@ internal sealed class LayoutDiagnosticSink
             (LayoutDiagnosticCode.ToUnicodeValueSubstituted, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.21.7",
             (LayoutDiagnosticCode.ToUnicodeValueSubstituted, PdfConformance.PdfA2u or PdfConformance.PdfA2a) =>
                 "ISO 19005-2:2011, 6.2.11.7.2",
+            (LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.4.2",
             _ => null,
         };
 

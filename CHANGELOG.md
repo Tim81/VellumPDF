@@ -1206,6 +1206,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A PDF/UA-1 save reports a heading level that breaks ISO 14289-1, 7.4.2 (#767).** A first heading
+  that is not level 0, or a heading more than one level below the one before it, is listed in
+  `Document.Diagnostics` as the new `LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa` (702), an
+  error that names the heading's text (cut after 40 characters), its level and the tag, and
+  `StrictDiagnostics` refuses the save before any layout. Without strict mode the file is
+  byte-identical to the previous commit for five level sequences, pinned by SHA-256. Only a
+  `Heading` added with `Document.Add` is read, in the order added: no other element holds one. With
+  `HeadingNumbering` set, the walk that already refused these two defects still throws first, so
+  nothing is reported twice. PDF/A-2a and an unclaimed document report nothing.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

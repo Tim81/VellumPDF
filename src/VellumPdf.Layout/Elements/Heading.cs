@@ -101,6 +101,15 @@ public sealed class Heading
     /// level</b>: the refusal exists because no number can be composed for such a level, and that
     /// heading gets none. It is tagged as without numbering, <c>H6</c> for a level below 0 or above
     /// 4, and under PDF/UA-1 the level check still reads it.</para>
+    /// <para><b>Under PDF/UA-1 the save reports a level that breaks ISO 14289-1, 7.4.2.</b> A
+    /// heading that is the first one in the document and whose tag is not <c>H1</c>, or whose tag is
+    /// more than one level below the tag of the heading added before it (levels 0, 2 give
+    /// <c>H1</c>, <c>H3</c>), is listed in <see cref="Document.Diagnostics"/> as
+    /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, and
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save. The heading is written as given,
+    /// with the tag its level maps to. Only a heading added with <see cref="Document.Add(Heading)"/>
+    /// is read, in the order added. PDF/A-2a and an unclaimed document report nothing. <b>Do not
+    /// pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
     /// under the most recent earlier heading whose level is exactly one less, and puts it at the
     /// top level when there is none; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
@@ -115,6 +124,13 @@ public sealed class Heading
     /// and the heading is numbered at a level below 0 or above 5, or the document is
     /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and this heading's tag skips a level;
     /// see <see cref="HeadingNumbering"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the same calls, not from this property, when
+    /// <see cref="Document.StrictDiagnostics"/> is set, the document is
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and a level breaks ISO 14289-1, 7.4.2
+    /// as described above. The refusal comes before any layout, so the same document saves once
+    /// <see cref="Document.StrictDiagnostics"/> is off.
     /// </exception>
     public int Level { get; init; }
 

@@ -103,7 +103,8 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> fills it with the items reported up to the refusal.
     /// <para>The order is drawing order, except that
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
-    /// are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
+    /// and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> items, which the elements
+    /// alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
     /// follow all the others, and
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
@@ -130,6 +131,8 @@ public sealed class Document : IDisposable
     /// specifications, colour method, colour-channel count or colour-channel bit depths PDF/A-2 does not allow),
     /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a table cell or a
     /// running band that a PDF/UA-1 claim left unwritten),
+    /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
+    /// or a descent that skips a level, under a PDF/UA-1 claim),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -152,8 +155,10 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> after them when it dropped any, so the
     /// list can hold 1,001. That item's <see cref="LayoutDiagnostic.Count"/> is the number of
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
-    /// text beyond the one code point it names, and the token of a
-    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters.</para>
+    /// text beyond the one code point it names, the token of a
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
+    /// cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -302,6 +307,11 @@ public sealed class Document : IDisposable
     /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
     /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
     /// <see cref="TextStyle.LinkUri"/>).</para>
+    /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
+    /// whose tag is more than one level below the previous heading's, is written as given and
+    /// reported as <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, which
+    /// <see cref="StrictDiagnostics"/> refuses. <b>Do not pass</b> such a sequence of levels, such
+    /// as 0, 2; a later major version refuses it. PDF/A-2a reports nothing here.</para>
     /// <para>Combined with <see cref="Encrypt"/>, the save throws
     /// <see cref="InvalidOperationException"/> for every PDF/A level, because ISO 19005-2 §6.1.3
     /// forbids the <c>Encrypt</c> key in a PDF/A file. For PDF/UA-1 it throws only when the
@@ -1957,7 +1967,7 @@ public sealed class Document : IDisposable
             HeadingNumbering = HeadingNumbering,
             CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,
-            StopOnUnknownBandToken = StrictDiagnostics,
+            StopOnPreLayoutError = StrictDiagnostics,
         };
         foreach (var r in _content) renderer.Add(r);
         return renderer;

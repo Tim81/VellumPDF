@@ -467,6 +467,33 @@ public enum LayoutDiagnosticCode
     LinkNotWritten = 701,
 
     /// <summary>
+    /// A <see cref="Elements.Heading"/> whose tag would be the first heading of a PDF/UA-1 document
+    /// without being H1, or would descend more than one level below the heading before it. The
+    /// message names the heading's text, cut after 40 characters, its level and the tag, and the
+    /// clause is <c>ISO 14289-1:2014, 7.4.2</c>. The item's element is the heading, and
+    /// <see cref="LayoutDiagnostic.Count"/> is 1.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> The save writes the file as the levels say, and veraPDF
+    /// refuses that file under its UA-1 rule 7.4.2-1. Only a document whose
+    /// <see cref="Document.Conformance"/> is <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>
+    /// is read. PDF/A-2a has no such rule, so it reports nothing. The headings read are the ones
+    /// added with <see cref="Document.Add(Elements.Heading)"/>, in the order added; a heading
+    /// holds no other element and no element holds one, so a list, a table, a running band, an
+    /// anchored block, a note block and a generated table of contents contribute none. The tag is
+    /// the one <see cref="Elements.Heading.Level"/> gives: levels 0 to 4 are <c>H1</c> to
+    /// <c>H5</c>, and every other level, negative ones included, is <c>H6</c>. Each heading is
+    /// compared with the tag of the one before it, whether or not that one was reported, so
+    /// <c>H3, H1, H3</c> reports the first and the last. Moving to a shallower level, or repeating
+    /// one, is allowed. A document whose <see cref="Document.HeadingNumbering"/> is set is refused
+    /// by the save before any layout for the same two defects, with
+    /// <see cref="InvalidOperationException"/>, so this item is not reached for it.
+    /// <b>Do not give a PDF/UA-1 document a first heading below level 0, or a level more than one
+    /// below the previous heading's</b>; a later major version refuses it.
+    /// </remarks>
+    HeadingLevelNotAllowedByPdfUa = 702,
+
+    /// <summary>
     /// A run of elements that asked to stay with the element after it, by
     /// <c>KeepWithNext</c>, was placed without that request, because the group of elements did not
     /// hold together on a page of its own, or the run already started at the top of a page, where
