@@ -282,7 +282,7 @@ public sealed partial class DocumentRenderer
                 yield return h.Element.Language;
                 break;
             case ListRenderer l:
-                foreach (var language in ItemLanguages(l.Element.Items, 0))
+                foreach (var language in new ListLanguageWalk().Languages(l.Element.Items, DrawNestedListLevels))
                     yield return language;
                 break;
             case TableRenderer t:
@@ -305,21 +305,6 @@ public sealed partial class DocumentRenderer
                 }
 
                 break;
-        }
-    }
-
-    // A list draws two levels, and every level when Document.DrawNestedListLevels is on.
-    private IEnumerable<string?> ItemLanguages(IReadOnlyList<ListItem>? items, int level)
-    {
-        foreach (var item in items ?? [])
-        {
-            if (item is null) continue;
-            yield return item.Language;
-            if (level == 0 || DrawNestedListLevels)
-            {
-                foreach (var child in ItemLanguages(item.Children, level + 1))
-                    yield return child;
-            }
         }
     }
 

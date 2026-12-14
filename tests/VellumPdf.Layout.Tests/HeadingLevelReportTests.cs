@@ -49,6 +49,9 @@ public sealed class HeadingLevelReportTests
         // A level of 9, a negative one and level 5 are all H6; H5 to H6 descends by one.
         { new[] { 0, 1, 2, 3, 4, 5 } },
         { new[] { 0, 9 } },
+        // A break moves the baseline: H4 after the H3 that skipped is one level down and allowed.
+        { new[] { 0, 2, 3 } },
+        { new[] { 0, 2, 3, 5 } },
         { new[] { 0, -1 } },
         { new[] { 0, 1, 2, 3, 4, 9, -3, 5 } },
         // Only the first heading is checked for being H1; a rise past H1 is fine, a later skip is not.

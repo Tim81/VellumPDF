@@ -305,11 +305,12 @@ public sealed partial class ConformanceAuditG3Tests
         // A default save still saves, and lists the case as a diagnostic that names the clause; strict
         // mode refuses it. The first heading is the one reported for (2, -1) and (2, 0), the second for (0, 2).
         var doc = Build(strict: false);
-        Save(doc);
+        var bytes = Save(doc);
         var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
         Assert.Equal("ISO 14289-1:2014, 7.4.2", item.Clause);
         Assert.Equal(first == 2 ? 0 : 1, item.ElementIndex);
-        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
+        Assert.Contains("7.4.2-1", VeraPdfFailures("ua1", bytes));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
     }
 
     [Fact]

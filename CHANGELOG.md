@@ -1263,7 +1263,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `DrawNestedListLevels` is off, write no `/Lang`. The value is read after trimming, and a value that
   trims to nothing writes no `/Lang` and is not reported. Without strict mode the file is
   byte-identical to what the same document saved before this change for six documents, pinned by
-  SHA-256, and a grid of valid and malformed values runs under both claims. The Kernel's
+  SHA-256. Documents with a list item that is its own child, two items that are each other's child,
+  a chain of 100,000 items and 40 levels of shared children, saved under both claims with nested
+  levels off and on, save what they saved before (or throw the same refusal), pinned the same way:
+  the report reads item languages with its own stack and expands each item once. A grid of valid
+  and malformed values runs under both claims. The Kernel's
   `PdfDocument.Language` says the same and that 3.0 refuses it.
 
 - **A PDF/UA-1 save reports a missing title and a missing language (#748).** A document that claims

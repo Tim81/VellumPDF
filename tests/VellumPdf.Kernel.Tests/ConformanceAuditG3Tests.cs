@@ -517,7 +517,7 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(bytes);
         var (_, structure) = Read(pdf);
         Assert.Contains("not a tag!", structure.All.Select(LangOf));
-        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
     }
 
     [Fact(Skip = "Gap #759: Preformatted has no Language member, so its text cannot be declared " +

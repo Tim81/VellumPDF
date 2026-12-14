@@ -193,7 +193,7 @@ public sealed class ListItem
     /// from the document, and a list the document draws from its first item reports that once as
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses. The save looks one level below the second
-    /// for that, and no deeper, so nothing about a loop or a deep chain is read. The save does look
+    /// for that, and no deeper, so nothing about a loop or a deep chain is read for that report. The save does look
     /// at the items below the second level for one more thing, in a list the document draws from
     /// its first item: a null text or a null child on such an item is reported as
     /// <see cref="LayoutDiagnosticCode.NullGrandchildText"/> or
@@ -202,8 +202,11 @@ public sealed class ListItem
     /// reported. A list that starts at a later item, or that a renderer of yours lays out and does
     /// not draw, reports nothing, and its items are left for a list that does report. The save
     /// visits each item below the first level of a list it reports once, however many lists and
-    /// second-level items reach it, so the work is linear in the items and child links you built
-    /// there. An item with a null text, or a null child, is counted once in the save, under the
+    /// second-level items reach it, so that walk is linear in the items and child links you built
+    /// there. Under PDF/A-2a or PDF/UA-1 a second walk reads each item's <see cref="Language"/>, and
+    /// every level of <see cref="Children"/> when the list is laid out with every level. It keeps its
+    /// own stack and expands an item once, so a loop or a chain of 100,000 items does not overflow
+    /// it, and it neither adds nor removes a refusal. An item with a null text, or a null child, is counted once in the save, under the
     /// first such list, in drawing order, that reaches it.
     /// <para><b>A list laid out with every level draws every level</b>, to
     /// <see cref="MaxNestingDepth"/> levels, and tolerates nothing below the second: a null text, a

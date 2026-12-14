@@ -58,6 +58,17 @@ public sealed class TitleAndLanguageReportTests
             (d, s) => d.Add(new Heading("h", s) { Language = "de" }));
         yield return Reported("declared paragraph, then an undeclared one", LayoutElementKind.Paragraph, 1,
             (d, s) => { d.Add(P("a", s, "fr")); d.Add(P("b", s)); });
+        // The first element is the one named, not the last.
+        yield return Reported("two undeclared paragraphs", LayoutElementKind.Paragraph, 0,
+            (d, s) => { d.Add(P("a", s)); d.Add(P("b", s)); });
+        yield return Reported("undeclared heading, then an undeclared table", LayoutElementKind.Heading, 0,
+            (d, s) =>
+            {
+                d.Add(new Heading("h", s));
+                var t = new TableElement { DefaultCellStyle = s }.SetColumnWidths(100);
+                t.AddRow().AddCell("c");
+                d.Add(t);
+            });
         yield return NotReported("declared paragraph and cell, with a line separator",
             (d, s) =>
             {

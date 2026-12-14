@@ -1465,7 +1465,7 @@ public sealed class ConformanceAuditG5Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_2_LanguageThatIsNotATagIsNotWrittenUnderPdfUA1()
+    public void Iso14289_1_7_2_LanguageThatIsNotATagIsWrittenAsGivenAndReportedUnderPdfUA1()
     {
         LayoutDocument Build(bool strict)
         {
@@ -1477,15 +1477,22 @@ public sealed class ConformanceAuditG5Tests
 
         // The construct: a document language that is not a Language-Tag (RFC 3066, which ISO 32000-1, 14.9.2.2
         // names; veraPDF's pattern is the same). The Layout save writes it as given, so the file bytes of a
-        // document that was saved before are unchanged, and reports it; strict mode refuses it. The Kernel's
-        // PdfDocument takes the same value and reports nothing (#614 refuses it in 3.0).
+        // document that was saved before are unchanged, and reports it; strict mode refuses it.
         var doc = Build(strict: false);
         var p = Scan.Parse(Save(doc));
         Assert.Equal("not a tag", Decode((Scan.PStr)p.Catalog["Lang"]!));
         var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag);
         Assert.Equal("ISO 14289-1:2014, 7.2", item.Clause);
         Assert.Equal(VellumPdf.Layout.LayoutElementKind.Document, item.ElementKind);
-        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
+
+        // veraPDF refuses the value it writes, by 7.2-29 under UA-1 and by 6.7.4-1 under PDF/A-2.
+        Assert.Contains("7.2-29", ConformanceAuditG1Support.VeraPdfFailures("ua1", Save(Build(strict: false))));
+        // The Kernel's PdfDocument writes the same value and throws nothing.
+        using var kernel = new PdfDocument { Language = "not a tag", Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+        kernel.Info.Title = "G5 audit";
+        kernel.AddPage();
+        Assert.Equal("not a tag", Decode((Scan.PStr)Scan.Parse(Save(kernel)).Catalog["Lang"]!));
     }
 
     [Fact]
@@ -1538,7 +1545,10 @@ public sealed class ConformanceAuditG5Tests
         Assert.Contains("7.1", title.Message);
         Assert.Contains("7.2", language.Message);
         Assert.All(new[] { title, language }, d => Assert.Equal(VellumPdf.Layout.LayoutDiagnosticSeverity.Error, d.Severity));
-        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message;
+        // The refusal names the first error and counts the rest.
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle), refusal);
+        Assert.Contains("1 further error item(s)", refusal);
     }
 
     // The text the save writes that no /Lang covers, each probe declaring every Language it has and
@@ -1586,6 +1596,10 @@ public sealed class ConformanceAuditG5Tests
         var bytes = Save(doc);
 
         Assert.Empty(doc.Diagnostics);
+        // The verdict only means something when the file holds what the rules ask for.
+        var parsed = Scan.Parse(bytes);
+        Assert.Equal("en-US", Decode((Scan.PStr)parsed.Catalog["Lang"]!));
+        Assert.Equal("G5 audit", Description(parsed.MetadataXml).Element(Dc + "title")!.Descendants(Rdf + "li").Single().Value);
         Assert.DoesNotContain(ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes), f => f is "7.1-9" or "7.2-34");
     }
 
@@ -1684,7 +1698,7 @@ public sealed class ConformanceAuditG5Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_4_LanguageThatIsNotATagIsNotWrittenUnderPdfA2a()
+    public void Iso19005_2_6_7_4_LanguageThatIsNotATagIsWrittenAsGivenAndReportedUnderPdfA2a()
     {
         LayoutDocument Build(bool strict)
         {
@@ -1696,15 +1710,22 @@ public sealed class ConformanceAuditG5Tests
 
         // The construct: a document language that is not a Language-Tag (RFC 3066, which ISO 32000-1, 14.9.2.2
         // names; veraPDF's pattern is the same). The Layout save writes it as given, so the file bytes of a
-        // document that was saved before are unchanged, and reports it; strict mode refuses it. The Kernel's
-        // PdfDocument takes the same value and reports nothing (#614 refuses it in 3.0).
+        // document that was saved before are unchanged, and reports it; strict mode refuses it.
         var doc = Build(strict: false);
         var p = Scan.Parse(Save(doc));
         Assert.Equal("not a tag", Decode((Scan.PStr)p.Catalog["Lang"]!));
         var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag);
         Assert.Equal("ISO 19005-2:2011, 6.7.4", item.Clause);
         Assert.Equal(VellumPdf.Layout.LayoutElementKind.Document, item.ElementKind);
-        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
+
+        // veraPDF refuses the value it writes, by 7.2-29 under UA-1 and by 6.7.4-1 under PDF/A-2.
+        Assert.Contains("6.7.4-1", ConformanceAuditG1Support.VeraPdfFailures("2a", Save(Build(strict: false))));
+        // The Kernel's PdfDocument writes the same value and throws nothing.
+        using var kernel = new PdfDocument { Language = "not a tag", Conformance = PdfConformance.PdfA2a, Timestamp = Pinned, DocumentId = PinnedId };
+        kernel.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
+        kernel.AddPage();
+        Assert.Equal("not a tag", Decode((Scan.PStr)Scan.Parse(Save(kernel)).Catalog["Lang"]!));
     }
 
     // ── The catalog the Save and the signing path share (#635, #626) ───────────────────────────
