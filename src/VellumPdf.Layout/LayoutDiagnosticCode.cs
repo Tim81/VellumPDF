@@ -450,6 +450,54 @@ public enum LayoutDiagnosticCode
     ToUnicodeValueSubstituted = 602,
 
     /// <summary>
+    /// The document claims PDF/UA-1 and has no title, so the file has no <c>dc:title</c> in its
+    /// metadata stream, which ISO 14289-1:2014, 7.1 requires. A document-wide item; its clause is
+    /// <c>ISO 14289-1:2014, 7.1</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> The title is missing exactly when
+    /// <see cref="VellumPdf.Document.PdfDocumentInfo.Title"/> of <see cref="Document.Info"/> is
+    /// <see langword="null"/> or empty, which is when the writer leaves out <c>dc:title</c>. A title
+    /// of only white space is written as given, so it is not reported, although it identifies
+    /// nothing. The save writes the file unchanged, and veraPDF refuses it under its rule 7.1-9.
+    /// Only <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> is read: PDF/A does not require
+    /// <c>dc:title</c>. It is reported before any layout, so a document refused for it saves once
+    /// the title is set. <b>Do not claim PDF/UA-1 without setting <see cref="Document.Info"/>
+    /// <c>.Title</c></b>; a later major version refuses it.
+    /// </remarks>
+    MissingDocumentTitle = 603,
+
+    /// <summary>
+    /// The document claims PDF/UA-1, sets no <see cref="Document.Language"/>, and holds text that
+    /// declares no language of its own, so ISO 14289-1:2014, 7.2 is not met: the natural language
+    /// of that text cannot be determined. The item's element is the first one that holds such text,
+    /// and its clause is <c>ISO 14289-1:2014, 7.2</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> Clause 7.2 reads "Natural language shall be declared as
+    /// discussed in ISO 32000-1:2008, 14.9.2 and/or as described in ISO 32000-1:2008, 7.9.2". The
+    /// catalog <c>/Lang</c> is the default of 14.9.2.3, and the save writes none when
+    /// <see cref="Document.Language"/> is <see langword="null"/>, empty or only white space. A
+    /// document without one meets the clause only if every piece of text carries its own language,
+    /// so this is reported when no <c>/Lang</c> is written <b>and</b> at least one piece of text has
+    /// none on its element. The text that can carry a language is that of a
+    /// <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/>
+    /// and <see cref="Elements.Table.Cell"/>, and a <see cref="Elements.NoteBlock"/> or
+    /// <see cref="Elements.AnchoredBlock"/> through its paragraphs, each through its own
+    /// <c>Language</c>; a list item's <c>Language</c> does not reach its child items. A run has no
+    /// language of its own. The text that cannot: a <see cref="Elements.Preformatted"/> block, a
+    /// <see cref="Elements.Caption"/>, and the alternate text of a <see cref="Elements.LayoutImage"/>
+    /// or <see cref="Elements.PieChart"/>, which is written with the figure whether or not
+    /// <c>AltText</c> is set. Text of only white space, the text of a running band, which is an
+    /// artifact, and the output of a renderer you wrote are not read. An element whose
+    /// <c>Language</c> is <see langword="null"/>, empty or only white space declares none, because
+    /// the save writes none. The save writes the file unchanged, and veraPDF refuses it under its
+    /// rule 7.2-34. It is reported before any layout. <b>Do not claim PDF/UA-1 without setting
+    /// <see cref="Document.Language"/></b>; a later major version refuses it.
+    /// </remarks>
+    MissingDocumentLanguage = 604,
+
+    /// <summary>
     /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of
     /// <see cref="Elements.Table.TableElement.DefaultCellStyle"/> or of a running band was not
     /// written, because the document's conformance is PDF/UA-1, where an untagged link breaks ISO

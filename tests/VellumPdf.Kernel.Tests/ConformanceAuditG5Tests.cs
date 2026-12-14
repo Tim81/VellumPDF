@@ -1500,21 +1500,70 @@ public sealed class ConformanceAuditG5Tests
             Assert.False(Parsed(claim, FixturePath.Layout).Catalog.Has("ViewerPreferences"));
     }
 
-    [Fact(Skip = "Gap #748 (the 3.0 refusal is #474): a PDF/UA-1 claim is stamped on a Layout document with no title or no language; the file has no dc:title (ISO 14289-1, 7.1) and no /Lang (7.2), and fails veraPDF 7.1-9 and 7.2-34; Document.Language says to set it explicitly.")]
-    public void Iso14289_1_7_1_PdfUA1RefusesOrCarriesATitleAndALanguage()
+    [Fact]
+    public void Iso14289_1_7_1_PdfUA1WithNoTitleAndNoLanguageIsSavedAsGivenAndReportedAndStrictRefusesIt()
     {
-        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+        LayoutDocument Build(bool strict)
+        {
+            var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, StrictDiagnostics = strict };
+            doc.Add(new Paragraph("x", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
+            return doc;
+        }
+
+        var doc = Build(strict: false);
+        var bytes = Save(doc);
+        var p = Scan.Parse(bytes);
+
+        // The construct: a UA-1 claim, no title and no language. The file has no dc:title (7.1) and no
+        // catalog /Lang (7.2), and veraPDF refuses it by 7.1-9 and 7.2-34.
+        Assert.Null(Description(p.MetadataXml).Element(Dc + "title"));
+        Assert.False(p.Catalog.Has("Lang"));
+        var failures = ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes);
+        Assert.Contains("7.1-9", failures);
+        Assert.Contains("7.2-34", failures);
+
+        // One error each, with the clause; strict mode refuses the save.
+        var title = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle);
+        var language = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage);
+        Assert.Equal("ISO 14289-1:2014, 7.1", title.Clause);
+        Assert.Equal("ISO 14289-1:2014, 7.2", language.Clause);
+        Assert.Contains("7.1", title.Message);
+        Assert.Contains("7.2", language.Message);
+        Assert.All(new[] { title, language }, d => Assert.Equal(VellumPdf.Layout.LayoutDiagnosticSeverity.Error, d.Severity));
+        Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true)));
+    }
+
+    [Fact]
+    public void Iso14289_1_7_1_PdfUA1WithATitleAndALanguageReportsNeitherAndVeraPdfPassesTheTitleAndLanguageRules()
+    {
+        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, Language = "en-US", StrictDiagnostics = true };
+        doc.Info.Title = "G5 audit";
         doc.Add(new Paragraph("x", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
-        try
-        {
-            var p = Scan.Parse(Save(doc));
-            Assert.NotNull(Description(p.MetadataXml).Element(Dc + "title"));
-            Assert.True(p.Catalog.Has("Lang"));
-        }
-        catch (InvalidOperationException)
-        {
-            // A refusal meets the clause too.
-        }
+        var bytes = Save(doc);
+
+        Assert.Empty(doc.Diagnostics);
+        Assert.DoesNotContain(ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes), f => f is "7.1-9" or "7.2-34");
+    }
+
+    [Fact]
+    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLangAndEveryParagraphDeclaredIsNotReportedAndVeraPdfRefusesItByRule7_2_33()
+    {
+        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, StrictDiagnostics = true };
+        doc.Info.Title = "G5 audit";
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 };
+        doc.Add(new Paragraph("a", style) { Language = "en" });
+        doc.Add(new Paragraph("b", style) { Language = "nl" });
+        var bytes = Save(doc);
+        var p = Scan.Parse(bytes);
+
+        // The construct: no catalog /Lang, and each paragraph's element declares its language. Clause 7.2
+        // reads "as discussed in ISO 32000-1:2008, 14.9.2 and/or as described in 7.9.2", so the save reports
+        // nothing and strict mode saves it. veraPDF's rule 7.2-33, "Natural language for document metadata
+        // shall be determined", needs the catalog entry for the language of the title, so it refuses the file
+        // (measured with veraPDF 1.30.4); this pins that difference between the clause text and the validator.
+        Assert.False(p.Catalog.Has("Lang"));
+        Assert.Empty(doc.Diagnostics);
+        Assert.Equal(["7.2-33"], ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
     // ── The 19005-2 rows read in full on NEN (2026-11-27): 6.6.3, 6.6.5, 6.7.4 ─────────────────

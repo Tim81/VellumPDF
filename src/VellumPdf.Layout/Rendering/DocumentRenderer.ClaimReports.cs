@@ -3,7 +3,10 @@
 
 using System.Globalization;
 using VellumPdf.Document;
+using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using VellumPdf.Layout.Rendering.Table;
 
 namespace VellumPdf.Layout.Rendering;
 
@@ -22,6 +25,7 @@ public sealed partial class DocumentRenderer
         var reported = false;
         _sink.CurrentIndex = null;
         _sink.CurrentPage = null;
+        reported |= ReportMissingTitleAndLanguage();
         reported |= ReportHeadingLevels();
         _sink.CurrentKind = LayoutElementKind.Document;
         _sink.CurrentIndex = null;
@@ -71,5 +75,113 @@ public sealed partial class DocumentRenderer
         }
 
         return reported;
+    }
+
+    // ISO 14289-1:2014, 7.1: the catalog's metadata stream has a dc:title. XmpMetadataWriter writes
+    // one exactly when Info.Title is neither null nor empty, so a title of only white space is
+    // written and is not reported here. 7.2: natural language is declared "as discussed in ISO
+    // 32000-1:2008, 14.9.2 and/or as described in ISO 32000-1:2008, 7.9.2". The catalog /Lang is the
+    // default of 14.9.2.3, and PdfDocument.ApplyLanguage writes none for a null, empty or
+    // white-space value. Without one, the language is declared when each piece of text carries its
+    // own, so it is reported only when some text has none.
+    private bool ReportMissingTitleAndLanguage()
+    {
+        if (_pdf.Conformance != PdfConformance.PdfUA1) return false;
+
+        var reported = false;
+        _sink.CurrentKind = LayoutElementKind.Document;
+        _sink.CurrentIndex = null;
+        if (string.IsNullOrEmpty(_pdf.Info.Title))
+        {
+            _sink.Report(
+                LayoutDiagnosticCode.MissingDocumentTitle,
+                0,
+                "The document has no title, so the file has no dc:title in its metadata stream, which ISO 14289-1:2014, 7.1 requires of a PDF/UA-1 file. Set Info.Title.",
+                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.MissingDocumentTitle, _pdf.Conformance));
+            reported = true;
+        }
+
+        if (string.IsNullOrWhiteSpace(_pdf.Language) && FirstUndeclaredText() is var (kind, index))
+        {
+            _sink.CurrentKind = kind;
+            _sink.CurrentIndex = index;
+            _sink.Report(
+                LayoutDiagnosticCode.MissingDocumentLanguage,
+                0,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The document sets no Language, so the catalog has no /Lang, and the text of the {kind} at position {index} has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language, or a Language on every element that holds text."),
+                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.MissingDocumentLanguage, _pdf.Conformance));
+            reported = true;
+        }
+
+        _sink.CurrentKind = LayoutElementKind.Document;
+        _sink.CurrentIndex = null;
+        return reported;
+    }
+
+    // The first element, in the order added, that holds text with no language declared on it. The
+    // elements are the ones Document.Add creates; a renderer of the caller's is not read. A running
+    // band is an artifact and holds no text a structure element carries.
+    private (LayoutElementKind Kind, int Index)? FirstUndeclaredText()
+    {
+        for (var i = 0; i < _renderers.Count; i++)
+        {
+            if (HoldsUndeclaredText(_renderers[i]))
+                return (KindOf(_renderers[i]), i);
+        }
+
+        return null;
+    }
+
+    private static bool Has(string? text) => !string.IsNullOrWhiteSpace(text);
+
+    private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
+
+    private static bool HoldsUndeclaredText(IRenderer renderer) => renderer switch
+    {
+        ParagraphRenderer p => Has(p.Paragraph.Text) && !Declares(p.ElementLanguage),
+        HeadingRenderer h => Has(h.Element.Text) && !Declares(h.Element.Language),
+        ListRenderer l => ListHoldsUndeclaredText(l.Element.Items) || l.Element.Caption is { } lc && Has(lc.Text),
+        TableRenderer t => TableHoldsUndeclaredText(t.Element),
+        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => Has(p.Text) && !Declares(p.Language)),
+        AnchoredBlockRenderer a => a.Element.Content.Any(c => c switch
+        {
+            Paragraph p => Has(p.Text) && !Declares(p.Language),
+            LayoutImage => true,
+            _ => false,
+        }),
+        PreformattedRenderer pre => Has(pre.Element.Text),
+        // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
+        LayoutImageRenderer => true,
+        PieChartRenderer => true,
+        _ => false,
+    };
+
+    private static bool ListHoldsUndeclaredText(IReadOnlyList<ListItem>? items)
+    {
+        if (items is null) return false;
+        foreach (var item in items)
+        {
+            if (item is null) continue;
+            if (Has(item.Text) && !Declares(item.Language)) return true;
+            if (ListHoldsUndeclaredText(item.Children)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool TableHoldsUndeclaredText(TableElement table)
+    {
+        if (table.Caption is { } caption && Has(caption.Text)) return true;
+        foreach (var row in table.Rows)
+        {
+            foreach (var cell in row.Cells)
+            {
+                if (Has(cell.Content) && !Declares(cell.Language)) return true;
+            }
+        }
+
+        return false;
     }
 }

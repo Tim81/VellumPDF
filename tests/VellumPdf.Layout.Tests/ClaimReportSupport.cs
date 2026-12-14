@@ -49,4 +49,26 @@ internal static class ClaimReportSupport
     /// <summary>The structure types <c>H1</c> to <c>H6</c> of the saved file, in file order.</summary>
     internal static string[] HeadingTypes(byte[] pdf) =>
         [.. Regex.Matches(System.Text.Encoding.Latin1.GetString(pdf), @"/S\s*/(H\d)\b").Select(m => m.Groups[1].Value)];
+
+    /// <summary>
+    /// A PDF/UA-1 document with exactly the title and language given, which may be null, and the
+    /// elements <paramref name="add"/> puts in it.
+    /// </summary>
+    internal static Document TitleAndLanguage(
+        string? title, string? language, Action<Document, TextStyle> add, bool strict = false)
+    {
+        var doc = FontReportSupport.NewDocument(PdfConformance.PdfUA1);
+        doc.Info.Title = title;
+        doc.Language = language;
+        doc.StrictDiagnostics = strict;
+        add(doc, new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 });
+        return doc;
+    }
+
+    /// <summary>Whether the saved file holds a <c>dc:title</c> element, which is what 7.1 asks for.</summary>
+    internal static bool HasDcTitle(byte[] pdf) => System.Text.Encoding.Latin1.GetString(pdf).Contains("<dc:title>", StringComparison.Ordinal);
+
+    /// <summary>Whether the saved file holds a <c>/Lang</c> key anywhere. A document whose elements
+    /// declare no language has one only in its catalog.</summary>
+    internal static bool HasLangKey(byte[] pdf) => Regex.IsMatch(System.Text.Encoding.Latin1.GetString(pdf), @"/Lang\s*[(<]");
 }

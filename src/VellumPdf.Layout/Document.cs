@@ -103,8 +103,10 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> fills it with the items reported up to the refusal.
     /// <para>The order is drawing order, except that
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
-    /// and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> items, which the elements
-    /// alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
+    /// and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>,
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> items, which the elements and the
+    /// document's own settings alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
     /// follow all the others, and
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
@@ -133,6 +135,9 @@ public sealed class Document : IDisposable
     /// running band that a PDF/UA-1 claim left unwritten),
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
     /// or a descent that skips a level, under a PDF/UA-1 claim),
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> (a PDF/UA-1 document with no
+    /// <c>dc:title</c>, or with no language declared for some text),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -307,6 +312,15 @@ public sealed class Document : IDisposable
     /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
     /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
     /// <see cref="TextStyle.LinkUri"/>).</para>
+    /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
+    /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
+    /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
+    /// <c>dc:title</c> (ISO 14289-1, 7.1); a title of only white space is written and is not
+    /// reported. The language is reported as <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>
+    /// only when <see cref="Language"/> is null, empty or white space <b>and</b> some text has no
+    /// language of its own, because clause 7.2 allows each piece of text to declare its own; see
+    /// that code for which text can. <b>Do not claim PDF/UA-1</b> without a title and a language;
+    /// a later major version refuses it.</para>
     /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
     /// whose tag is more than one level below the previous heading's, is written as given and
     /// reported as <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, which
@@ -393,6 +407,10 @@ public sealed class Document : IDisposable
     /// <b>Attention</b>: the string is not validated as BCP 47. After trim, an empty value is
     /// omitted from <c>/Lang</c> and XMP. A non-empty ill-formed tag such as <c>not a tag</c> is
     /// written as given. PDF/A-2a and PDF/UA-1 both require a well-formed tag.
+    /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text declares no
+    /// language of its own, and <see cref="StrictDiagnostics"/> refuses the save. A null, empty or
+    /// white-space value writes no <c>/Lang</c>, so it counts as not set.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
     /// refuses them. See <see cref="PdfDocument.Language"/>.</para>

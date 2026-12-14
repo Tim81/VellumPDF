@@ -1206,6 +1206,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A PDF/UA-1 save reports a missing title and a missing language (#748).** A document that claims
+  PDF/UA-1 with `Info.Title` null or empty has no `dc:title` (ISO 14289-1, 7.1), and one with no
+  catalog `/Lang` (`Language` null, empty or white space) may lack the declared language 7.2 asks
+  for. The save lists each as an error, `LayoutDiagnosticCode.MissingDocumentTitle` (603) and
+  `MissingDocumentLanguage` (604), with the clause in the message, and `StrictDiagnostics` refuses
+  the save before any layout. A title of only white space is written to `dc:title` as given, so it is
+  not reported. Clause 7.2 reads "as discussed in ISO 32000-1:2008, 14.9.2 and/or as described in
+  7.9.2", so the language is reported only when no catalog `/Lang` is written and some text has none
+  on its own element; a document whose every paragraph, heading, list item and cell declares one is
+  not. A preformatted block, a caption, and the alternate text of an image or a chart cannot declare
+  one, so they count as undeclared. Without strict mode the file is byte-identical to the previous
+  commit for seven documents, pinned by SHA-256. The Kernel's `PdfDocument.Conformance` says the
+  same in its new "Do not" paragraph, and that 3.0 refuses it.
+
 - **A PDF/UA-1 save reports a heading level that breaks ISO 14289-1, 7.4.2 (#767).** A first heading
   that is not level 0, or a heading more than one level below the one before it, is listed in
   `Document.Diagnostics` as the new `LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa` (702), an

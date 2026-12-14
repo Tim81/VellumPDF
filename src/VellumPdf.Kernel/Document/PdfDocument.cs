@@ -156,6 +156,14 @@ public sealed class PdfDocument : IDisposable
     /// no claim keep the font's own mapping, and a Kernel caller gets no report.
     /// <para><b>Do not pass</b> U+FEFF, which is also a byte order mark, as text under these
     /// claims; remove it first.</para>
+    /// <para><b>PDF/UA-1 is stamped whether or not the document meets it.</b> Without a title, which
+    /// is <see cref="PdfDocumentInfo.Title"/> null or empty, the metadata stream has no
+    /// <c>dc:title</c>, which ISO 14289-1, 7.1 requires. Without a language, which is
+    /// <see cref="Language"/> null, empty or only white space, the catalog has no <c>/Lang</c>, which
+    /// veraPDF's rule 7.2-34 requires for ISO 14289-1, 7.2. Both files are written and refused by
+    /// that validator. <b>Do not claim PDF/UA-1 without setting both.</b> A Kernel caller gets no
+    /// report; version 3.0 will refuse such a save. The Layout package's <c>Document</c> reports
+    /// both as diagnostics and refuses them under its strict mode.</para>
     /// </remarks>
     public PdfConformance Conformance { get; set; } = PdfConformance.None;
 
