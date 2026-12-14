@@ -85,8 +85,8 @@ with a cmap reader of its own. veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed
 back. veraPDF does not see glyph 0 in an OpenType CFF font (its 6.2.11.8-1 passed a Source Sans 3 file that shows
 glyph 0 once), so the tests assert the codes in the content stream and use the oracle as a second reading.
 
-56 rows: 36 compliant, 14 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
-for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and #752 is closed; the others cite the issue that
+56 rows: 38 compliant, 12 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
+for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and #752 and #753 are closed; the others cite the issue that
 already tracks them. Behaviour that no clause requires is in the second table and is not counted.
 
 Feature key: EMB is an embedded TrueType or OpenType font written as a Type 0 font; LIB is the bundled Liberation
@@ -110,7 +110,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 | ISO 32000-1 9.8.1, Table 122 | A descriptor has Type, FontName, Flags, FontBBox, ItalicAngle, Ascent, Descent, CapHeight and StemV; Descent is negative; at most one FontFile key; no descriptor on a Type0 font | EMB, LIB | compliant | `Iso32000_1_9_8_TheDescriptorHoldsEveryRequiredKeyAndTheSignsTheTextGives`, `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
 | ISO 32000-1 9.8.1 | FontBBox is a rectangle enclosing the glyphs | BBOX | compliant: the head box scaled to 1000, lower edges down and upper edges up | `Iso32000_1_9_8_FontBBoxIsTheHeadBoxScaledToAThousandAndRoundedOutward`, `Iso32000_1_9_8_FontBBoxOfALiberationProgramIsItsHeadBoxRoundedOutward` |
 | ISO 32000-1 9.8.2, Table 123 | Undefined flag bits are 0, and Symbolic and Nonsymbolic are never both set or both clear | EMB, LIB | compliant | `Iso32000_1_9_8_2_FlagsHoldNoUndefinedBitAndExactlyOneOfSymbolicAndNonsymbolic` |
-| ISO 32000-1 9.8.2, Table 123 | A font with a glyph outside the Adobe standard Latin set is Symbolic and not Nonsymbolic | EMB, C12 | gap #753: every descriptor is Nonsymbolic | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic` (skipped) |
+| ISO 32000-1 9.8.2, Table 123 | A font with a glyph outside the Adobe standard Latin set is Symbolic and not Nonsymbolic | EMB, C12 | compliant: a subset with a character outside Table D.2 (the 229 characters plus U+00A0 and U+00AD) is flagged Symbolic and not Nonsymbolic (#753) | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic`, `FontDescriptorSymbolicFlagTests` |
 | ISO 32000-1 9.8.2 | FixedPitch and Italic describe the font | EMB, LIB | compliant (from the post table) | `Iso32000_1_9_8_2_FixedPitchAndItalicFollowThePostTableOfTheProgram` |
 | ISO 32000-1 9.8.3.1; 19005-2 6.2.11.4.2; 14289-1 7.21.4.2 | A CIDSet, when present, identifies every CID in the program; a Type 1 CharSet lists every glyph | EMB | not applicable: no CIDSet and no CharSet is written (`git grep -n CIDSet` over `src` on this branch finds only Conformance and Reader code) | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` checks the absence |
 | ISO 32000-1 9.9, Tables 126 and 127; ISO 32000-2 9.9.1, Tables 124 and 125 | A glyf program has head, hhea, hmtx, loca, maxp, glyf and the cvt, fpgm and prep tables the source has, no cmap for a CIDFont, and Length1 | EMB, LIB | compliant; every table checksum and head.checkSumAdjustment also verified | `Iso32000_1_9_9_AGlyfProgramHasTheRequiredTablesAndNoCmapAndACffProgramKeepsIt` |
@@ -152,7 +152,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 | ISO 32000-1 9.8.1, Table 122; ISO 32000-2 Table 120 | ItalicAngle is negative for a font that slopes to the right | EMB, LIB | compliant: the written angle is the post table's, negative for the six Liberation italic and oblique faces | `Iso32000_1_9_8_ItalicAngleIsNegativeForAFaceThatSlopesToTheRight` |
 | ISO 32000-1 9.6.2, Table 111 | For a standard 14 font FirstChar, LastChar, Widths and FontDescriptor are all present or all absent | Standard 14 | compliant: none of the four is written | `Iso19005_2_6_2_11_4_1_EveryStandard14FaceIsWrittenWithoutAFontProgramAndTheKernelDoesNotRefuseIt` |
 | ISO 32000-1 14.8.2.5 | A paragraph's explicit line break has the separator that plain text would have | SOFT | gap #588: "alpha beta" and "gamma delta" are two show strings, so the stream reads "betagamma"; #588's Scope sentence about explicit line breaks conflicts with its comment on Preformatted | `Iso19005_2_6_7_3_2_AParagraphLineBreakHasASpaceInItsShowString` (skipped), `Iso19005_2_6_7_3_2_AParagraphLineBreakHasNoSpaceInItsShowStringAsIssue588Describes` |
-| ISO 14289-1 6.2; ISO 19005-2 5 | The file meets ISO 32000-1 as the part modifies it, including 9.8.2 | EMB | gap #753: the Nonsymbolic flag (see the 9.8.2 row) | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic` (skipped) |
+| ISO 14289-1 6.2; ISO 19005-2 5 | The file meets ISO 32000-1 as the part modifies it, including 9.8.2 | EMB | compliant: the Nonsymbolic flag follows the 9.8.2 row (#753) | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic` |
 
 Product rules pinned without a clause (not counted above). The tests keep them from drifting, and each says what was
 measured:

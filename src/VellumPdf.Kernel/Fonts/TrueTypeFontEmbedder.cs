@@ -222,7 +222,9 @@ public sealed class TrueTypeFontEmbedder
     /// A code point the font has no glyph for gives glyph 0 (<c>.notdef</c>), except the stand-ins
     /// described on <see cref="EmbeddedFontHandle.GetGlyphId(int)"/>. Glyph 0 is registered like
     /// any other glyph, and the font's ToUnicode CMap maps it to U+FFFD, not to the code point.
-    /// Nothing is refused and nothing throws.
+    /// Nothing is refused and nothing throws. A code point with a glyph outside the Adobe standard
+    /// Latin set (ISO 32000-2 Table D.2) makes <see cref="BuildFontDescriptor"/> write the Symbolic
+    /// flag, whether or not the glyph is drawn.
     /// </remarks>
     public ushort GetGlyphId(int codePoint)
     {
@@ -309,6 +311,27 @@ public sealed class TrueTypeFontEmbedder
         return total;
     }
 
+    // Whether the subset holds a glyph for a character outside the Adobe standard Latin set, the
+    // test of ISO 32000-2, 9.8.2 ("If the font contains any glyphs outside this set"). Every glyph
+    // the subset keeps was asked for through GetGlyphId (a glyph id passed to ShowGlyphs that was
+    // never asked for is not in the subset), so the characters asked for are the glyphs held:
+    // - a character with no glyph in the font draws glyph 0, .notdef, which is no Latin glyph and
+    //   no other glyph either, so it does not count;
+    // - U+202F and U+2007 drawn with the space glyph of the font because it has none of its own
+    //   (_fallbackCodePoints) show a glyph that is in the set, so they do not count; a font with
+    //   a glyph of its own for either has a glyph outside the set;
+    // - several characters on one glyph are judged by character, so a font that maps both a
+    //   Latin character and another character to one glyph counts as soon as the other is asked for.
+    private bool ShowsCharacterOutsideStandardLatin()
+    {
+        foreach (var (codePoint, gid) in _unicodeToGid)
+        {
+            if (gid != 0 && !_fallbackCodePoints.Contains(codePoint) && !StandardLatinCharacterSet.Contains(codePoint))
+                return true;
+        }
+        return false;
+    }
+
     // The name without the subset tag, as a glyph-0 report names the font.
     internal string PostScriptName =>
         _name.PostScriptName ?? _name.FamilyName ?? "Unknown";
@@ -393,6 +416,15 @@ public sealed class TrueTypeFontEmbedder
     /// <b>A font whose <c>head.unitsPerEm</c> is 0 is refused.</b> The call throws
     /// <see cref="ArgumentException"/> when it writes /Ascent, because every metric divides by the
     /// unit size and PDF has no token for the NaN or infinity that gives.
+    /// <para><b>/Flags is Symbolic (bit 3) and not Nonsymbolic (bit 6) when any character asked
+    /// for is outside the Adobe standard Latin set,</b> and the reverse otherwise, as ISO 32000-2,
+    /// 9.8.2, requires. The set is Table D.2 (229 characters, which is not WinAnsiEncoding: it has
+    /// caron, fi and minus, for instance) plus U+00A0 and U+00AD, the duplicate encodings of the
+    /// space and the hyphen. A character counts once <see cref="GetGlyphId"/> or a measurement has
+    /// registered it, drawn or not, and a character the font has no glyph for does not count
+    /// (it draws glyph 0). U+202F and U+2007 do not count when the font has no glyph of its own
+    /// for them and a space glyph stands in. A glyph id that was never registered is not in the
+    /// subset.</para>
     /// <para>/FontBBox is the <c>head</c> table's xMin, yMin, xMax and yMax scaled to 1000 units
     /// per em, each rounded to a whole number: down for xMin and yMin, up for xMax and yMax, so the
     /// rectangle of a well-formed font still encloses what it draws. The box is the font's own, for
@@ -411,7 +443,9 @@ public sealed class TrueTypeFontEmbedder
         var unitsPerEm = _head.UnitsPerEm;
         double Scale(int v) => Math.Round(v * 1000.0 / unitsPerEm);
 
-        var flags = 32; // Nonsymbolic (bit 6 = 32)
+        // ISO 32000-2, 9.8.2: a font with any glyph outside the standard Latin set (Table D.2) is
+        // Symbolic (bit 3 = 4) and not Nonsymbolic (bit 6 = 32); the two bits are never equal.
+        var flags = ShowsCharacterOutsideStandardLatin() ? 4 : 32;
         if (_post.IsFixedPitch) flags |= 1;
         if (_post.ItalicAngle != 0) flags |= 64; // Italic (bit 7)
 

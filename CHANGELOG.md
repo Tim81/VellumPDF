@@ -1206,6 +1206,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A font subset that shows a character outside the Adobe standard Latin set is now marked Symbolic (#753).**
+  ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
+  font holds any glyph outside Table D.2, but `BuildFontDescriptor` wrote `/Flags 32` for every
+  embedded font. A subset that shows a character the table lacks (Greek omega, a snowman, an emoji,
+  Latin Extended-B) now writes bit 3 and clears bit 6, so `/Flags` is 4 plus the FixedPitch and
+  Italic bits. A character counts once the font has a glyph for it and it was drawn or measured; one
+  the font lacks (glyph 0), and U+202F or U+2007 drawn with a stand-in space glyph, do not. The set is
+  the 229 characters of Table D.2, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, the
+  duplicate encodings of the space and the hyphen. A subset of Table D.2 characters only keeps its
+  bytes: Latin-only DejaVu and Source Sans 3 fixtures under all five claims hash the same as on
+  7c873852. veraPDF 1.30.4 accepts the changed fixtures under 2b, 2u, 2a and UA-1.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the

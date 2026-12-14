@@ -1,0 +1,217 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using VellumPdf.Core;
+using VellumPdf.Document;
+using VellumPdf.Fonts;
+using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
+using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
+
+namespace VellumPdf.Kernel.Tests;
+
+/// <summary>
+/// #753: ISO 32000-2, 9.8.2, "If the font contains any glyphs outside this set [Table D.2], the Symbolic
+/// flag shall be set and the Nonsymbolic flag shall be clear" (ISO 32000-1, 9.8.2, says the same). The
+/// expected flag is computed here from the table in <see cref="Iso32000D2LatinSet"/>, not from the
+/// writer's own set.
+/// </summary>
+public sealed class FontDescriptorSymbolicFlagTests
+{
+    private const int FixedPitch = 1;
+    private const int Symbolic = 4;
+    private const int Nonsymbolic = 32;
+    private const int Italic = 64;
+
+    private static long DescriptorFlags(byte[] font, params int[] codePoints)
+    {
+        var embedder = new TrueTypeFontEmbedder(font, "TT1");
+        foreach (var cp in codePoints)
+            embedder.GetGlyphId(cp);
+        var flags = Assert.IsType<PdfInteger>(embedder.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags")));
+        return flags.Value;
+    }
+
+    [Fact]
+    public void TableD2HoldsTwoHundredAndTwentyNineCharactersAndTheWriterSetIsThatTablePlusTwoDuplicateEncodings()
+    {
+        // The table of both editions, parsed from the held documents: 229 names with 229 scalars.
+        Assert.Equal(229, Iso32000D2LatinSet.Entries.Length);
+        Assert.Equal(229, Iso32000D2LatinSet.Entries.Select(e => e.Name).Distinct().Count());
+        Assert.Equal(229, Iso32000D2LatinSet.Entries.Select(e => e.CodePoint).Distinct().Count());
+
+        // The writer's set is those scalars and, by notes 5 and 6 of the table, the soft hyphen and the
+        // no-break space (the duplicate encodings of the hyphen and the space). Every scalar is compared,
+        // so a member missing from or added to the writer's set fails here.
+        var expected = Iso32000D2LatinSet.Entries.Select(e => e.CodePoint).Concat([0xA0, 0xAD]).ToHashSet();
+        Assert.Equal(231, expected.Count);
+        Assert.Equal(231, StandardLatinCharacterSet.Count);
+        var members = Enumerable.Range(0, 0x110000).Where(StandardLatinCharacterSet.Contains).ToHashSet();
+        Assert.True(expected.SetEquals(members), "writer set differs from Table D.2 at: "
+            + string.Join(", ", expected.Except(members).Concat(members.Except(expected)).Order().Select(c => $"U+{c:X4}")));
+    }
+
+    [Fact]
+    public void EveryCharacterOfTableD2AloneLeavesTheSubsetNonsymbolic()
+    {
+        var font = DejaVu;
+        foreach (var (name, codePoint) in Iso32000D2LatinSet.Entries)
+        {
+            var embedder = new TrueTypeFontEmbedder(font, "TT1");
+            // The fixture is only worth something if the font draws the character.
+            Assert.True(embedder.Covers(codePoint), $"DejaVu Sans has no glyph for {name} (U+{codePoint:X4})");
+            Assert.True(embedder.GetGlyphId(codePoint) != 0);
+            var flags = Assert.IsType<PdfInteger>(embedder.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value;
+            Assert.True(flags == Nonsymbolic, $"{name} (U+{codePoint:X4}) gave /Flags {flags}");
+        }
+    }
+
+    [Theory]
+    [InlineData(0x3A9, "GREEK CAPITAL LETTER OMEGA")]
+    [InlineData(0x2603, "SNOWMAN")]
+    [InlineData(0x1F600, "GRINNING FACE, outside the BMP")]
+    [InlineData(0x1D538, "MATHEMATICAL DOUBLE-STRUCK CAPITAL A, outside the BMP")]
+    [InlineData(0x3BC, "GREEK SMALL LETTER MU, which is not the character named mu in the table (U+00B5)")]
+    [InlineData(0x1B9, "a Latin Extended-B letter, which the table does not hold")]
+    [InlineData(0x2213, "MINUS-OR-PLUS SIGN, beside MINUS SIGN, which the table holds")]
+    public void ACharacterOutsideTableD2MakesTheSubsetSymbolicAndNotNonsymbolic(int codePoint, string what)
+    {
+        var embedder = new TrueTypeFontEmbedder(DejaVu, "TT1");
+        Assert.True(embedder.Covers(codePoint), what);
+
+        // Latin text around it does not matter.
+        Assert.Equal(Symbolic, DescriptorFlags(DejaVu, 'H', 'i', 0xE9, 0x20AC, codePoint));
+        Assert.Equal(Symbolic, DescriptorFlags(DejaVu, codePoint));
+    }
+
+    [Fact]
+    public void TheMicroSignOfTableD2IsNonsymbolicAndGreekMuIsNot()
+    {
+        Assert.Equal(Nonsymbolic, DescriptorFlags(DejaVu, 0xB5));
+        Assert.Equal(Symbolic, DescriptorFlags(DejaVu, 0x3BC));
+    }
+
+    [Fact]
+    public void ABitIsSetAndTheOtherClearWhateverTheCharacters()
+    {
+        foreach (var cps in new[] { new[] { 0x41 }, [0x41, 0x3A9], [0x3A9], [0x1F600], [0xA0, 0xAD] })
+        {
+            var flags = DescriptorFlags(DejaVu, cps);
+            Assert.NotEqual((flags & Symbolic) != 0, (flags & Nonsymbolic) != 0);
+        }
+    }
+
+    [Fact]
+    public void ACharacterWithNoGlyphDrawsNotdefAndDoesNotMakeTheSubsetSymbolic()
+    {
+        // Glyph 0 is no glyph of any character set; asking for a character the font lacks leaves the
+        // flag where the characters with glyphs put it. Liberation Sans has no CJK ideograph.
+        var font = Standard14Substitutes.GetFontProgram(Standard14.Helvetica);
+        var embedder = new TrueTypeFontEmbedder(font, "TT1");
+        Assert.False(embedder.Covers(0x4E2D));
+        Assert.Equal(0, embedder.GetGlyphId(0x4E2D));
+        Assert.Equal(Nonsymbolic, DescriptorFlags(font, 'A', 0x4E2D));
+        Assert.Equal(Nonsymbolic, DescriptorFlags(font, 0x4E2D));
+    }
+
+    [Fact]
+    public void ASpaceStandInForAnAbsentNarrowNoBreakSpaceDoesNotMakeTheSubsetSymbolic()
+    {
+        // #562: a font with no glyph of its own for U+202F or U+2007 draws the glyph of U+00A0 or U+0020;
+        // the Courier substitute, Liberation Mono, lacks U+202F and has U+2007 (asserted below).
+        // The glyph shown is in the set, so the subset stays Nonsymbolic; a font that has its own glyph
+        // for the character shows a glyph outside the set.
+        var lacking = EveryProgram().Where(f =>
+        {
+            var e = new TrueTypeFontEmbedder(f, "T");
+            return !e.Covers(0x202F) && e.Covers(0xA0);
+        }).ToList();
+        Assert.NotEmpty(lacking);
+        var font = lacking[0];
+        var embedder = new TrueTypeFontEmbedder(font, "TT1");
+        Assert.NotEqual(0, embedder.GetGlyphId(0x202F));
+        Assert.Equal(embedder.GetGlyphId(0xA0), embedder.GetGlyphId(0x202F));
+        Assert.Equal(DescriptorFlags(font, 'A'), DescriptorFlags(font, 'A', 0x202F));
+        Assert.Equal(Nonsymbolic, DescriptorFlags(font, 'A', 0x202F) & Nonsymbolic);
+
+        // The same font has a glyph of its own for U+2007, which is outside the set.
+        Assert.True(embedder.Covers(0x2007));
+        Assert.Equal(Symbolic, DescriptorFlags(font, 'A', 0x2007) & Symbolic);
+
+        Assert.True(new TrueTypeFontEmbedder(DejaVu, "T").Covers(0x202F));
+        Assert.Equal(Symbolic, DescriptorFlags(DejaVu, 0x202F));
+    }
+
+    private static IEnumerable<byte[]> EveryProgram() =>
+        new[] { Standard14.Helvetica, Standard14.HelveticaBold, Standard14.TimesRoman, Standard14.CourierBold }
+            .Select(Standard14Substitutes.GetFontProgram);
+
+    [Fact]
+    public void ACharacterMeasuredButNeverDrawnStillCountsBecauseItIsInTheSubset()
+    {
+        // MeasureString registers the characters it measures, and the save writes every registered glyph.
+        var embedder = new TrueTypeFontEmbedder(DejaVu, "TT1");
+        _ = embedder.MeasureString("A\u03A9", 12);
+        var flags = Assert.IsType<PdfInteger>(embedder.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value;
+        Assert.Equal(Symbolic, flags);
+
+        var peeked = new TrueTypeFontEmbedder(DejaVu, "TT1");
+        _ = peeked.MeasureStringWithoutRegistering("A\u03A9", 12);
+        Assert.Equal(Nonsymbolic, Assert.IsType<PdfInteger>(
+            peeked.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
+    }
+
+    [Theory]
+    [InlineData(Standard14.Courier, FixedPitch)]
+    [InlineData(Standard14.CourierOblique, FixedPitch | Italic)]
+    [InlineData(Standard14.Helvetica, 0)]
+    [InlineData(Standard14.TimesItalic, Italic)]
+    public void FixedPitchAndItalicAreKeptBesideTheSymbolicBit(Standard14 face, int pitchAndItalic)
+    {
+        var font = Standard14Substitutes.GetFontProgram(face);
+        Assert.True(new TrueTypeFontEmbedder(font, "T").Covers(0x3A9));
+        Assert.Equal(Symbolic | pitchAndItalic, DescriptorFlags(font, 'A', 0x3A9));
+        Assert.Equal(Nonsymbolic | pitchAndItalic, DescriptorFlags(font, 'A'));
+    }
+
+    // ── What a saved file holds ────────────────────────────────────────────────────────────────
+
+    public static TheoryData<PdfConformance> EveryClaim() => new(Claims);
+
+    [Theory]
+    [MemberData(nameof(EveryClaim))]
+    public void ASavedSubsetWithGreekAndASnowmanIsSymbolicUnderEveryClaim(PdfConformance claim)
+    {
+        using var pdf = new Pdf(Save(KernelDocument(claim, (DejaVu, "Hello, w\u00F6rld \u20AC \u03A9 \u2603"))));
+        var flags = Assert.IsType<PdfInteger>(Assert.Single(EmbeddedFonts(pdf)).Descriptor.Get(N("Flags"))).Value;
+        Assert.Equal(Symbolic, flags);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryClaim))]
+    public void ASavedOpenTypeCffSubsetWithAnEmojiIsSymbolicUnderEveryClaim(PdfConformance claim)
+    {
+        using var pdf = new Pdf(Save(KernelDocument(claim, (SourceSans, "Hello \u00E9 \U0001F4A9"))));
+        var flags = Assert.IsType<PdfInteger>(Assert.Single(EmbeddedFonts(pdf)).Descriptor.Get(N("Flags"))).Value;
+        Assert.Equal(Symbolic, flags);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryClaim))]
+    public void ASavedLatinOnlySubsetKeepsFlagsThirtyTwo(PdfConformance claim)
+    {
+        using var pdf = new Pdf(Save(KernelDocument(claim, (DejaVu, "Hello, w\u00F6rld \u20AC\u00A0\u2013 \u2018q\u2019 \uFB01"))));
+        var flags = Assert.IsType<PdfInteger>(Assert.Single(EmbeddedFonts(pdf)).Descriptor.Get(N("Flags"))).Value;
+        Assert.Equal(32, flags);
+    }
+
+    [Fact]
+    public void TheTextOfASymbolicSubsetStaysReadableThroughItsToUnicodeMap()
+    {
+        // The flag only chooses an implicit base encoding for a simple font; a Type 0 font maps codes
+        // through Identity-H and ToUnicode, which the fix does not touch.
+        using var pdf = new Pdf(Save(KernelDocument(PdfConformance.PdfA2u, (DejaVu, "A\u03A9"))));
+        var font = Assert.Single(EmbeddedFonts(pdf));
+        var map = ParseToUnicode(font.ToUnicodeBytes);
+        Assert.Contains(map.Entries, e => e.Value.Contains("\u03A9"));
+    }
+}

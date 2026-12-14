@@ -288,9 +288,7 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.NotEqual((flags & 4) != 0, (flags & 32) != 0);
     }
 
-    [Fact(Skip = "Gap #753: the Nonsymbolic flag is written for every font, so a subset that shows characters " +
-        "outside the Adobe standard Latin set (here Greek, a snowman and an emoji) is not marked " +
-        "Symbolic, which 9.8.2 requires whenever the font holds such glyphs.")]
+    [Fact]
     public void Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic()
     {
         using var pdf = new Pdf(KernelFixture(Kind.DejaVuBmp, PdfConformance.None));
