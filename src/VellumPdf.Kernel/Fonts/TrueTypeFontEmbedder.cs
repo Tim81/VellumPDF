@@ -222,9 +222,10 @@ public sealed class TrueTypeFontEmbedder
     /// A code point the font has no glyph for gives glyph 0 (<c>.notdef</c>), except the stand-ins
     /// described on <see cref="EmbeddedFontHandle.GetGlyphId(int)"/>. Glyph 0 is registered like
     /// any other glyph, and the font's ToUnicode CMap maps it to U+FFFD, not to the code point.
-    /// Nothing is refused and nothing throws. A code point with a glyph outside the Adobe standard
-    /// Latin set (ISO 32000-2 Table D.2) makes <see cref="BuildFontDescriptor"/> write the Symbolic
-    /// flag, whether or not the glyph is drawn.
+    /// Nothing is refused and nothing throws. A code point whose glyph is outside the Adobe standard
+    /// Latin set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2) makes
+    /// <see cref="BuildFontDescriptor"/> write the Symbolic flag, whether or not the glyph is drawn;
+    /// a glyph counts as Latin when a character of the set maps to the same glyph id.
     /// </remarks>
     public ushort GetGlyphId(int codePoint)
     {
@@ -311,23 +312,53 @@ public sealed class TrueTypeFontEmbedder
         return total;
     }
 
-    // Whether the subset holds a glyph for a character outside the Adobe standard Latin set, the
-    // test of ISO 32000-2, 9.8.2 ("If the font contains any glyphs outside this set"). Every glyph
-    // the subset keeps was asked for through GetGlyphId (a glyph id passed to ShowGlyphs that was
-    // never asked for is not in the subset), so the characters asked for are the glyphs held:
-    // - a character with no glyph in the font draws glyph 0, .notdef, which is no Latin glyph and
-    //   no other glyph either, so it does not count;
-    // - U+202F and U+2007 drawn with the space glyph of the font because it has none of its own
-    //   (_fallbackCodePoints) show a glyph that is in the set, so they do not count; a font with
-    //   a glyph of its own for either has a glyph outside the set;
-    // - several characters on one glyph are judged by character, so a font that maps both a
-    //   Latin character and another character to one glyph counts as soon as the other is asked for.
-    private bool ShowsCharacterOutsideStandardLatin()
+    // Whether the font program the file carries holds a glyph outside the Adobe standard Latin set,
+    // the test of ISO 32000-1 and ISO 32000-2, 9.8.2 ("If the font contains any glyphs outside this
+    // set"). The test is on glyphs, not on characters: a glyph is a Latin glyph when at least one
+    // character of the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2, plus U+00A0 and
+    // U+00AD) maps to that glyph id in the font's cmap, so U+03BC drawn with the glyph that U+00B5
+    // has, or U+2010 with the glyph of U+002D, shows a glyph that is in the set.
+    // Which glyphs are judged:
+    // - a subset keeps the glyphs a character asked for through GetGlyphId or a registering
+    //   measurement, so those are judged, by the character that reached them;
+    // - the components a composite glyph pulls in (Liberation Sans keeps acute.uc for U+00C1) are
+    //   parts of the composite's glyph, not characters, and are not judged;
+    // - a character with no glyph draws glyph 0, .notdef, which is no Latin glyph and no other
+    //   glyph either, so it does not count;
+    // - U+202F and U+2007 drawn with the space glyph because the font has none of their own show
+    //   the glyph of U+00A0 or U+0020, a Latin glyph, so the glyph test covers them as well;
+    // - the glyphs of the program that no character asked for (a CFF subset keeps every glyph id and
+    //   blanks the unused ones to endchar, and its charset still names them) are not judged: they
+    //   draw nothing, so the file shows no glyph outside the set;
+    // - a program embedded whole (a CID-keyed CFF, or a CFF that did not parse) holds every glyph
+    //   it has, so every glyph its cmap reaches is judged. That is known only after
+    //   BuildFontFileStream has run.
+    private bool ShowsGlyphOutsideStandardLatin()
     {
+        HashSet<ushort>? latinGlyphs = null;
+
+        bool IsOutside(int codePoint, ushort gid)
+        {
+            if (gid == 0 || StandardLatinCharacterSet.Contains(codePoint)) return false;
+            if (latinGlyphs is null)
+            {
+                latinGlyphs = new HashSet<ushort>();
+                foreach (var scalar in StandardLatinCharacterSet.Scalars)
+                    latinGlyphs.Add(_cmap.GetGlyphId(scalar));
+            }
+            return !latinGlyphs.Contains(gid);
+        }
+
         foreach (var (codePoint, gid) in _unicodeToGid)
         {
-            if (gid != 0 && !_fallbackCodePoints.Contains(codePoint) && !StandardLatinCharacterSet.Contains(codePoint))
-                return true;
+            if (IsOutside(codePoint, gid)) return true;
+        }
+        if (_cffFellBackToWholeFont)
+        {
+            foreach (var (codePoint, gid) in _cmap.Entries)
+            {
+                if (IsOutside(codePoint, gid)) return true;
+            }
         }
         return false;
     }
@@ -391,6 +422,10 @@ public sealed class TrueTypeFontEmbedder
     /// no taken tag matches. Call it before the file stream is built, because the CFF program's own
     /// name carries the tag. Returns the tag the subset uses.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="taken"/> holds the default tag and also the first 1,000 derived tags, which
+    /// a file with that many fonts could not reach by chance.
+    /// </exception>
     internal string ChooseSubsetTag(HashSet<string> taken, string fontHash)
     {
         _assignedTag = null;
@@ -399,12 +434,16 @@ public sealed class TrueTypeFontEmbedder
             return tag;
         var glyphs = GlyphSetBytes();
         var hash = Encoding.ASCII.GetBytes(fontHash);
-        for (var attempt = 0; ; attempt++)
+        // The tag space is 26^6 = 308,915,776 and `taken` holds one tag per font of the file, so the
+        // chance that an attempt clashes is about k / 3.1e8 and the expected number of attempts is
+        // about 1; 1,000 is there so that an impossible state ends in an exception, not a spin.
+        for (var attempt = 0; attempt < MaxTagAttempts; attempt++)
         {
             var input = new byte[glyphs.Length + hash.Length + 4];
             glyphs.CopyTo(input, 0);
             hash.CopyTo(input, glyphs.Length);
-            // A counter of 0 is written too, so the first derived tag is a function of the font alone.
+            // A counter of 0 is written too, so the first derived tag is a function of the glyph set
+            // and the font program alone, not of which tags are taken.
             System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(input.AsSpan(glyphs.Length + hash.Length), attempt);
             tag = TagOf(input);
             if (!taken.Contains(tag))
@@ -413,7 +452,11 @@ public sealed class TrueTypeFontEmbedder
                 return tag;
             }
         }
+        throw new InvalidOperationException(
+            $"No unused subset tag was found for the font '{PostScriptName}' in {MaxTagAttempts} attempts.");
     }
+
+    private const int MaxTagAttempts = 1000;
 
     // ── Build all required PDF objects ──────────────────────────────────────
 
@@ -479,15 +522,23 @@ public sealed class TrueTypeFontEmbedder
     /// <b>A font whose <c>head.unitsPerEm</c> is 0 is refused.</b> The call throws
     /// <see cref="ArgumentException"/> when it writes /Ascent, because every metric divides by the
     /// unit size and PDF has no token for the NaN or infinity that gives.
-    /// <para><b>/Flags is Symbolic (bit 3) and not Nonsymbolic (bit 6) when any character asked
-    /// for is outside the Adobe standard Latin set,</b> and the reverse otherwise, as ISO 32000-2,
-    /// 9.8.2, requires. The set is Table D.2 (229 characters, which is not WinAnsiEncoding: it has
-    /// caron, fi and minus, for instance) plus U+00A0 and U+00AD, the duplicate encodings of the
-    /// space and the hyphen. A character counts once <see cref="GetGlyphId"/> or a measurement has
-    /// registered it, drawn or not, and a character the font has no glyph for does not count
-    /// (it draws glyph 0). U+202F and U+2007 do not count when the font has no glyph of its own
-    /// for them and a space glyph stands in. A glyph id that was never registered is not in the
-    /// subset.</para>
+    /// <para><b>/Flags is Symbolic (bit 3) and not Nonsymbolic (bit 6) when the font file holds a
+    /// glyph outside the Adobe standard Latin set,</b> and the reverse otherwise, as 9.8.2 of ISO
+    /// 32000-1 and ISO 32000-2 requires. The set is clause D.2 of ISO 32000-1 and Table D.2 of ISO
+    /// 32000-2 (229 characters, which is not WinAnsiEncoding: it has caron, fi and minus, for
+    /// instance) plus U+00A0 and U+00AD, which both editions treat as the space and the hyphen under
+    /// other codes. The test is on glyphs: a glyph is in the set when a character of the set maps to
+    /// the same glyph id in the font's cmap, so a font that draws U+2010 with the glyph of U+002D
+    /// stays Nonsymbolic. A character counts once <see cref="GetGlyphId"/> or a registering
+    /// measurement has asked for it, drawn or not. A character the font has no glyph for does not
+    /// count (it draws glyph 0), and neither do U+202F and U+2007 when a space glyph stands in. A
+    /// glyph id passed to <c>ShowGlyphs</c> without being registered is not added to the subset. The
+    /// components a composite glyph pulls in are parts of that character's glyph and are not judged
+    /// on their own. The glyphs no character asked for are not judged either, although a CFF subset
+    /// keeps their ids: it blanks them. <b>A program embedded whole</b> (a CID-keyed CFF, or one
+    /// that does not parse) holds every glyph it has, so then every glyph the cmap reaches is
+    /// judged; the fallback is known only after <see cref="BuildFontFileStream"/>, so a direct call
+    /// before it judges the subset case.</para>
     /// <para>/FontBBox is the <c>head</c> table's xMin, yMin, xMax and yMax scaled to 1000 units
     /// per em, each rounded to a whole number: down for xMin and yMin, up for xMax and yMax, so the
     /// rectangle of a well-formed font still encloses what it draws. The box is the font's own, for
@@ -506,9 +557,9 @@ public sealed class TrueTypeFontEmbedder
         var unitsPerEm = _head.UnitsPerEm;
         double Scale(int v) => Math.Round(v * 1000.0 / unitsPerEm);
 
-        // ISO 32000-2, 9.8.2: a font with any glyph outside the standard Latin set (Table D.2) is
+        // ISO 32000-2, 9.8.2: a font with any glyph outside the standard Latin set is
         // Symbolic (bit 3 = 4) and not Nonsymbolic (bit 6 = 32); the two bits are never equal.
-        var flags = ShowsCharacterOutsideStandardLatin() ? 4 : 32;
+        var flags = ShowsGlyphOutsideStandardLatin() ? 4 : 32;
         if (_post.IsFixedPitch) flags |= 1;
         if (_post.ItalicAngle != 0) flags |= 64; // Italic (bit 7)
 

@@ -4,21 +4,26 @@
 namespace VellumPdf.Fonts;
 
 /// <summary>
-/// The Unicode scalars of the Adobe standard Latin character set, the 229 characters of Table D.2
-/// of ISO 32000-1 and ISO 32000-2 ("Latin character set and encodings"), plus U+00A0 and U+00AD.
-/// A font whose character set is not a subset of it is symbolic (ISO 32000-2, 9.8.2, Table 121 and
-/// the paragraph after it); <see cref="TrueTypeFontEmbedder.BuildFontDescriptor"/> reads this set
-/// for that flag. Notes 6 and 5 of the table encode the space as code 240 and the hyphen as code
-/// 255 in WinAnsiEncoding, as the no-break space and the soft hyphen, "typographically the same"
-/// as the space and the hyphen, so both are members. The table is not WinAnsiEncoding: this set
-/// has caron, breve, dotaccent, ogonek, ring, hungarumlaut, dotlessi, Lslash, lslash, fi, fl,
+/// The Unicode scalars of the Adobe standard Latin character set: the 229 characters of clause D.2
+/// of ISO 32000-1 (its table has no number there; "Table D.2" in that edition is PDFDocEncoding) and
+/// of Table D.2 of ISO 32000-2 ("Latin character set and encodings"), plus U+00A0 and U+00AD. A
+/// font whose glyphs are not all in the set is symbolic (9.8.2 of both editions);
+/// <see cref="TrueTypeFontEmbedder.BuildFontDescriptor"/> reads this set for that flag.
+/// U+00A0 and U+00AD are members in both editions, which is what keeps the bytes of a font that
+/// shows them. ISO 32000-1, D.2, notes 6 and 5: the duplicate codes 240 and 255 "shall signify" a
+/// nonbreaking space and a soft hyphen and "shall be typographically the same" as the space and the
+/// hyphen. ISO 32000-2, D.2, notes 6 and 5: Windows code page 1252 associates those codes with the
+/// no-break space (U+00A0) and the soft hyphen (U+00AD), the set's own characters being the space
+/// (U+0020) and the hyphen (U+002D), and the Adobe Glyph List names nonbreakingspace and softhyphen
+/// are reached only through a Differences array. The table is not WinAnsiEncoding: this set has
+/// caron, breve, dotaccent, ogonek, ring, hungarumlaut, dotlessi, Lslash, lslash, fi, fl,
 /// fraction and minus, which WinAnsiEncoding has no code for.
 /// </summary>
 internal static class StandardLatinCharacterSet
 {
     // Sorted, so Contains can bisect. Pinned in size and compared name by name with the table in
     // Iso32000D2LatinSet (tests).
-    private static readonly int[] Scalars =
+    internal static readonly int[] Scalars =
     [
         0x0020, 0x0021, 0x0022, 0x0023, 0x0024, 0x0025, 0x0026, 0x0027,
         0x0028, 0x0029, 0x002A, 0x002B, 0x002C, 0x002D, 0x002E, 0x002F,

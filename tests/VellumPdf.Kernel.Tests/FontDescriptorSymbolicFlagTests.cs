@@ -10,7 +10,7 @@ using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
 namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
-/// #753: ISO 32000-2, 9.8.2, "If the font contains any glyphs outside this set [Table D.2], the Symbolic
+/// #753: ISO 32000-2, 9.8.2, "If the font contains any glyphs outside this set [the Latin set], the Symbolic
 /// flag shall be set and the Nonsymbolic flag shall be clear" (ISO 32000-1, 9.8.2, says the same). The
 /// expected flag is computed here from the table in <see cref="Iso32000D2LatinSet"/>, not from the
 /// writer's own set.
@@ -46,7 +46,7 @@ public sealed class FontDescriptorSymbolicFlagTests
         Assert.Equal(231, expected.Count);
         Assert.Equal(231, StandardLatinCharacterSet.Count);
         var members = Enumerable.Range(0, 0x110000).Where(StandardLatinCharacterSet.Contains).ToHashSet();
-        Assert.True(expected.SetEquals(members), "writer set differs from Table D.2 at: "
+        Assert.True(expected.SetEquals(members), "writer set differs from the D.2 set at: "
             + string.Join(", ", expected.Except(members).Concat(members.Except(expected)).Order().Select(c => $"U+{c:X4}")));
     }
 
@@ -227,5 +227,62 @@ public sealed class FontDescriptorSymbolicFlagTests
         var font = Assert.Single(EmbeddedFonts(pdf));
         var map = ParseToUnicode(font.ToUnicodeBytes);
         Assert.Contains(map.Entries, e => e.Value.Contains("\u03A9"));
+    }
+
+    [Theory]
+    [InlineData(0x3BC, "GREEK SMALL LETTER MU, on the glyph mu that U+00B5 has")]
+    [InlineData(0x2010, "HYPHEN, on the glyph hyphen that U+002D has")]
+    [InlineData(0x2011, "NON-BREAKING HYPHEN, on the glyph hyphen that U+002D has")]
+    public void ACharacterOutsideTheSetThatShowsAGlyphOfTheSetKeepsTheSubsetNonsymbolic(int codePoint, string what)
+    {
+        // 9.8.2 speaks of glyphs: Source Sans 3 maps these characters to glyphs that characters of the set
+        // map to as well, so the subset holds no glyph outside the set and main's bytes (32) stand.
+        var embedder = new TrueTypeFontEmbedder(SourceSans, "TT1");
+        var gid = embedder.GetGlyphId(codePoint);
+        Assert.True(gid != 0, what);
+        Assert.Contains(StandardLatinCharacterSet.Scalars, s => embedder.GetGlyphId(s) == gid);
+        Assert.Equal(Nonsymbolic, DescriptorFlags(SourceSans, 'H', 'e', codePoint));
+    }
+
+    [Fact]
+    public void TheSameCharacterOnAGlyphOfItsOwnMakesTheSubsetSymbolic()
+    {
+        // DejaVu Sans draws U+2010 and U+03BC with glyphs no character of the set maps to.
+        foreach (var cp in new[] { 0x2010, 0x3BC })
+        {
+            var embedder = new TrueTypeFontEmbedder(DejaVu, "TT1");
+            var gid = embedder.GetGlyphId(cp);
+            Assert.True(gid != 0);
+            Assert.DoesNotContain(StandardLatinCharacterSet.Scalars, s => embedder.GetGlyphId(s) == gid);
+            Assert.Equal(Symbolic, DescriptorFlags(DejaVu, cp));
+        }
+    }
+
+    [Fact]
+    public void ACompositeGlyphsComponentsAreNotCharactersAndDoNotMakeTheSubsetSymbolic()
+    {
+        // Liberation Sans builds U+00C1 from the glyphs of A and acute.uc; the subset keeps acute.uc, which
+        // no character of the set maps to. It is part of the glyph of the character that was asked for.
+        var font = Standard14Substitutes.GetFontProgram(Standard14.Helvetica);
+        Assert.Equal(Nonsymbolic, DescriptorFlags(font, 0xC1, 0xC9, 0xD1));
+    }
+
+    [Fact]
+    public void AProgramEmbeddedWholeHoldsEveryGlyphItsCmapReachesAndIsJudgedByThem()
+    {
+        // A CFF that does not parse is embedded whole, as a CID-keyed one is; the file then holds every
+        // glyph of the program, so a font with Greek in its cmap is Symbolic although only "Hello" was asked
+        // for. The same text with the intact program is Nonsymbolic.
+        var intact = new TrueTypeFontEmbedder(SourceSans, "TT1");
+        foreach (var c in "Hello") intact.GetGlyphId(c);
+        intact.BuildFontFileStream();
+        Assert.Equal(Nonsymbolic, Assert.IsType<PdfInteger>(intact.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
+
+        var broken = new TrueTypeFontEmbedder(
+            EmbeddedFontFixtures.WithTables(SourceSans, add: new Dictionary<string, byte[]> { ["CFF "] = [1, 2, 3] }), "TT1");
+        foreach (var c in "Hello") broken.GetGlyphId(c);
+        broken.BuildFontFileStream();
+        Assert.False(broken.CarriesSubsetTag, "the program was not embedded whole");
+        Assert.Equal(Symbolic, Assert.IsType<PdfInteger>(broken.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
     }
 }

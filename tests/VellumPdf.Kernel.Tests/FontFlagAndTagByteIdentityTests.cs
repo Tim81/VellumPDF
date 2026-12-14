@@ -21,7 +21,7 @@ public sealed class FontFlagAndTagByteIdentityTests
     private static void Pin(string expected, byte[] saved) =>
         Assert.True(expected == CatalogGoldenTests.NormalisedSha256(saved), $"computed {CatalogGoldenTests.NormalisedSha256(saved)}");
 
-    // Every character is in Table D.2 or is U+00A0, which note 6 of that table makes the space: a no-break
+    // Every character is in the Latin set (clause D.2) or is U+00A0, which note 6 of ISO 32000-1 D.2 makes the space: a no-break
     // space, an en dash, curly quotes, the euro sign and the fi ligature, none of them in Latin-1 proper.
     private const string LatinText = "Hello, w\u00F6rld \u20AC\u00A0\u2013 \u2018q\u2019 \u201Cr\u201D \uFB01";
 
@@ -57,6 +57,19 @@ public sealed class FontFlagAndTagByteIdentityTests
     [Fact]
     public void OneLiberationFaceInAPdfA2bFileKeepsItsBytes() =>
         Pin("65FE594BD290781725B929391954FE5179BD0D580BA6ED91ED360AC1D9171DFD", Save(KernelDocument(PdfConformance.PdfA2b, Faces(Standard14.Helvetica))));
+
+    [Fact]
+    public void ADejaVuAndASourceSansSubsetWithDifferentTagsInAPdfA2bFileKeepTheirBytes() =>
+        Pin("409639C5A3D3782BB4EAE0ACF4C2D3D1E46096981341F78639406724508EA37E", Save(KernelDocument(PdfConformance.PdfA2b, (DejaVu, "Hello"), (SourceSans, "Hello \u00E9"))));
+
+    [Fact]
+    public void ASoftHyphenInADejaVuSubsetKeepsItsBytes() =>
+        Pin("3C7213B4C757057DD01D65F275558FF123477AC9073232AE5F1EE0A17628EF9C", Save(KernelDocument(PdfConformance.PdfA2b, (DejaVu, "Hello\u00ADworld"))));
+
+    [Fact]
+    public void ASpaceStandInForAnAbsentNarrowNoBreakSpaceKeepsItsBytes() =>
+        Pin("DB4D5715D68BCF5A80562813F522F5BE865855757C8383B6F92A31C1DFABE38B", Save(KernelDocument(PdfConformance.PdfA2b,
+            (Standard14Substitutes.GetFontProgram(Standard14.CourierBold), "Hello\u202Fworld"))));
 
     private static (byte[] Font, string Text)[] Faces(params Standard14[] faces) =>
         [.. faces.Select(f => (Standard14Substitutes.GetFontProgram(f), "Hello"))];

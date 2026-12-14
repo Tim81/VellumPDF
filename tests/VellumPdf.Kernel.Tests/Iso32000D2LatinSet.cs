@@ -4,15 +4,16 @@
 namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
-/// The 229 character names of Table D.2, "Latin character set and encodings", with the Unicode scalar
+/// The 229 character names of clause D.2 of ISO 32000-1 (an unnumbered table there) and Table D.2 of ISO 32000-2, "Latin character set and encodings", with the Unicode scalar
 /// each names (the Adobe Glyph List is not among the held documents, so the scalar is the
 /// character the table prints beside the name, read from the held ISO 32000-1 with pdftotext in
 /// -layout and in plain mode, which give the same 229 names; ISO 32000-2 lists the same names with
 /// the same four code columns). Two scalars are
 /// not the printed character: <c>space</c> prints nothing, and <c>mu</c> prints Greek U+03BC in the
 /// ISO 32000-1 text layer, while the table gives it code 265 octal in WinAnsiEncoding, which is
-/// U+00B5. Names are in ordinal order. Generated, do not edit by hand: the
-/// pinned size is asserted by the tests that read it.
+/// U+00B5. Names are in ordinal order. Transcribed from the held text with no generator kept in the
+/// tree, so edit it only against the table itself: the pinned size and the name-by-name comparison with
+/// <see cref="VellumPdf.Fonts.StandardLatinCharacterSet"/> are asserted by the tests that read it.
 /// </summary>
 internal static class Iso32000D2LatinSet
 {

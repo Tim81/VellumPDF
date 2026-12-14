@@ -177,6 +177,65 @@ public sealed class FontSubsetTagTests
         Assert.Equal(baseFont, CffName(program));
     }
 
+    private static byte[] SourceSansCopy => EmbeddedFontFixtures.WithTables(
+        SourceSans, add: new Dictionary<string, byte[]> { ["zzzz"] = [1, 2, 3, 4] });
+
+    private static PdfDocument TwoCffPrograms() =>
+        KernelDocument(PdfConformance.PdfA2b, (SourceSans, "Hello \u00E9"), (SourceSansCopy, "Hello \u00E9"));
+
+    private static void AssertEachCffProgramIsNamedLikeItsFont(byte[] saved)
+    {
+        using var pdf = new Pdf(saved);
+        var fonts = EmbeddedFonts(pdf);
+        Assert.Equal(2, fonts.Count);
+        Assert.NotEqual(BaseFont(fonts[0].Type0)[..6], BaseFont(fonts[1].Type0)[..6]);
+        foreach (var f in fonts)
+        {
+            var cff = SfntFont.Parse(f.ProgramBytes).GetTableBytes(new Tag("CFF ")).ToArray();
+            Assert.Equal(BaseFont(f.CidFont), CffName(cff));
+        }
+    }
+
+    [Fact]
+    public void TwoCffProgramsThatShareGlyphIdsAreEachNamedLikeTheirProgramInASavedFile()
+    {
+        // The embedder tests cannot see the order of calls in the save loop: the tag has to be chosen
+        // before the file stream is built, or the program keeps the glyph-set tag and /BaseFont does not.
+        AssertEachCffProgramIsNamedLikeItsFont(Save(TwoCffPrograms()));
+    }
+
+    [Fact]
+    public void TwoCffProgramsThatShareGlyphIdsAreEachNamedLikeTheirProgramInASignablePdf()
+    {
+        AssertEachCffProgramIsNamedLikeItsFont(
+            TwoCffPrograms().PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned }));
+    }
+
+    [Fact]
+    public void PrepareForSigningGivesTheFourFacesTheTagsSaveWrites()
+    {
+        var saved = BaseFonts(Save(KernelDocument(PdfConformance.PdfA2b, Lines(Faces))));
+        var signable = BaseFonts(
+            KernelDocument(PdfConformance.PdfA2b, Lines(Faces))
+                .PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned }));
+        Assert.Equal(4, signable.Select(n => n[..6]).Distinct().Count());
+        Assert.Equal(saved, signable);
+    }
+
+    [Fact]
+    public void TheTagLoopEndsInAnExceptionNamingTheFontOnceItsFirstThousandDerivedTagsAreTaken()
+    {
+        // Each call takes the first derived tag not yet taken, so after a thousand calls the counters
+        // 0 to 999 are all in the set and the next attempt has nowhere to go.
+        var embedder = new TrueTypeFontEmbedder(SourceSans, "TT1");
+        foreach (var c in "Hello") embedder.GetGlyphId(c);
+        var taken = new HashSet<string> { embedder.ChooseSubsetTag([], "x") };
+        for (var i = 0; i < 1000; i++)
+            Assert.True(taken.Add(embedder.ChooseSubsetTag(taken, "hash")));
+        var ex = Assert.Throws<InvalidOperationException>(() => embedder.ChooseSubsetTag(taken, "hash"));
+        Assert.Contains(embedder.PostScriptName, ex.Message, StringComparison.Ordinal);
+    }
+
     // The program as a reader would decode it: the stream written out, then inflated.
     private static byte[] Inflated(PdfStream stream)
     {
