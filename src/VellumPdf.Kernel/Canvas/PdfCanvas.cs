@@ -188,6 +188,10 @@ public sealed class PdfCanvas
     /// Use after registering an ICCBased space via
     /// <see cref="Document.PdfDocument.RegisterIccBasedColorSpace"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
         WriteEscapedName(resourceName);
@@ -200,6 +204,10 @@ public sealed class PdfCanvas
     /// Selects the named colour space as the current stroking colour space.
     /// Emits <c>/resourceName CS</c>.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
         WriteEscapedName(resourceName);
@@ -602,9 +610,14 @@ public sealed class PdfCanvas
     /// before the content stream is consumed.
     /// </summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
         var sizeToken = N(size);
+        Core.NameRules.RefuseNull(resourceName, nameof(resourceName));
         _currentFont = null;
         _currentFontResource = resourceName;
         WriteEscapedName(resourceName);
@@ -828,11 +841,13 @@ public sealed class PdfCanvas
     /// Returns the MCID so callers can register a structure element.
     /// When tagging is disabled this can still be called harmlessly.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.</exception>
     public int BeginMarkedContent(string tag)
     {
+        Core.NameRules.RefuseNull(tag, nameof(tag));
         var mcid = _mcidCounter++;
         // /<tag> <</MCID mcid>> BDC
-        WriteEscapedName(tag);
+        WriteEscapedName(tag, nameof(tag));
         _ops.Write(Encoding.ASCII.GetBytes($" <</MCID {mcid}>> BDC\n"));
         return mcid;
     }
@@ -849,6 +864,10 @@ public sealed class PdfCanvas
     // ── XObject ─────────────────────────────────────────────────────────────
 
     /// <summary>Paints the named XObject (image or form) from the page resources. Emits <c>Do</c>.</summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A name above U+00FF is written as <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
     public PdfCanvas DoXObject(string resourceName)
     {
         WriteEscapedName(resourceName);
@@ -907,8 +926,11 @@ public sealed class PdfCanvas
     /// Writes a PDF name token (with leading '/') to the content stream,
     /// applying the same #XX escaping as <see cref="VellumPdf.Core.PdfName.WriteTo"/>.
     /// </summary>
-    private void WriteEscapedName(string name)
+    private void WriteEscapedName(string name, string paramName = "resourceName")
     {
+        // ISO 32000-2, 7.3.5: no name holds the null character. Refused here, before a byte is
+        // written, so a refused call leaves the content stream as it was.
+        Core.NameRules.RefuseNull(name, paramName);
         _ops.WriteByte((byte)'/');
         foreach (var b in Encoding.Latin1.GetBytes(name))
         {

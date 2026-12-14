@@ -1206,6 +1206,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A name the library cannot write as a valid PDF name is refused (#740).** A resource name or an
+  embedded font's PostScript name that holds the null character is refused under every claim
+  (ISO 32000-2, 7.3.5): `RegisterImageXObject`, `RegisterIccBasedColorSpace` and the `PdfCanvas`
+  members that take a resource name or marked-content tag throw `ArgumentException` at the call, and
+  `Save`, `SaveAsync` and `PrepareForSigning` throw it for a font name, before anything is written.
+  Under `PdfA2b`, `PdfA2u` and `PdfA2a`, the save also refuses a font name that is longer than 127
+  bytes with its subset tag or holds a character outside ASCII (ISO 19005-2, 6.1.8 and 6.1.13), and an
+  image or colour-space resource name longer than 127 bytes. A font name with the pair C3 A9, valid
+  UTF-8, is refused too, because veraPDF 1.30.4 fails 6.1.8-1 on it. A second resource name that is written as the same bytes as
+  another on its page, as two names that differ only above U+00FF are (both become `?`), is refused
+  at the second registration under every claim (ISO 32000-2, 7.3.7). With no claim, every other name
+  keeps its bytes, and a character above U+00FF is still written as `?`; the member documentation
+  says so and names 3.0. A radio export value is not covered and stays open on #740.
+
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document saved without error and was written as
   `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
