@@ -296,19 +296,33 @@ public sealed class Cell
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
 
     /// <summary>
-    /// Optional per-element language override (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
+    /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
+    /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
-    /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
-    /// file. An empty or whitespace-only string is not written, and nothing is written when the
+    /// The string is trimmed and written as given, so a value that is not a language tag reaches the
+    /// file. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII
+    /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
+    /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
+    /// refuses the save. The check runs only under a claim: a save without one is PDF 2.0, which names
+    /// BCP 47, and nothing is checked. An
+    /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
     /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
     /// writes U+FFFD in its place.</para>
-    /// <para>Do not pass a tag that is not well-formed BCP 47, or a lone surrogate. A later major
+    /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/> or
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, and the value the save writes is not a language
+    /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// </exception>
     public string? Language { get; init; }
 
     /// <summary>The runs the cell was built from, or null for a cell built from a string.</summary>

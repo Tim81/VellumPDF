@@ -90,6 +90,12 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
 
     bool IKeepSource.KeepTogether => _heading.KeepTogether;
 
+    /// <summary>
+    /// The zero-based number of the Hn tag a heading level is written as: 0 to 4 for H1 to H5, and 5,
+    /// which is H6, for every other level, negative ones included.
+    /// </summary>
+    internal static int TagIndex(int level) => level is >= 0 and <= 4 ? level : 5;
+
     /// <summary>Maps a heading level (0-based) to a PDF structure type.</summary>
     private static string HeadingStructType(int level) => level switch
     {
