@@ -379,110 +379,108 @@ public sealed partial class ConformanceAuditG6Tests
 
     // ── Gaps found in the field dictionary ──────────────────────────────────────────────────
 
-    [Fact]
-    public void Iso32000_1_12_7_3_2_PinsTodayAPeriodInAPartialFieldNameIsWritten()
+    [Theory]
+    [InlineData("text")]
+    [InlineData("check")]
+    [InlineData("choice")]
+    [InlineData("push")]
+    [InlineData("radio")]
+    public void Iso32000_1_12_7_3_2_APartialFieldNameHasNoPeriod(string kind)
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "a.b", Box(700), "v"));
-
-        // The construct: the field's /T is the three characters a . b, the separator of a fully qualified name.
-        Assert.NotNull(p);
-        var t = Assert.IsType<Scan.PStr>(p.Widgets().Single().Dict!["T"]);
-        Assert.Equal("a.b", Decode(t));
-    }
-
-    [Fact(Skip = "Gap #772: a partial field name holding a period is written (ISO 32000-1, 12.7.3.2: a partial name shall not contain a PERIOD).")]
-    public void Iso32000_1_12_7_3_2_APartialFieldNameHasNoPeriod()
-    {
-        var failures = new List<string>();
-        foreach (var kind in new[] { "text", "check", "choice", "push", "radio" })
+        // The construct: the name a.b, whose period would make a reader see the child b of a field a.
+        foreach (var name in new[] { "a.b", ".", "a.", ".b" })
         {
-            var p = SaveOrRefusal((d, page) =>
+            var doc = NewDocument(PdfConformance.None);
+            var page = doc.AddPage();
+            var ex = Assert.Throws<ArgumentException>(() =>
             {
                 switch (kind)
                 {
                     case "text":
-                        d.AddTextField(page, "a.b", Box(700), "v");
+                        doc.AddTextField(page, name, Box(700), "v");
                         break;
                     case "check":
-                        d.AddCheckBox(page, "a.b", Box(700));
+                        doc.AddCheckBox(page, name, Box(700));
                         break;
                     case "choice":
-                        d.AddChoiceField(page, "a.b", Box(700), ["x"], "x");
+                        doc.AddChoiceField(page, name, Box(700), ["x"], "x");
                         break;
                     case "push":
-                        d.AddPushButton(page, "a.b", Box(700), "Go");
+                        doc.AddPushButton(page, name, Box(700), "Go");
                         break;
                     default:
-                        d.AddRadioButtonGroup("a.b", [new RadioOption(page, Box(700), "A")], "A");
+                        doc.AddRadioButtonGroup(name, [new RadioOption(page, Box(700), "A")], "A");
                         break;
                 }
             });
-            if (p is null)
-                continue; // a refusal meets the clause
+            Assert.Equal("name", ex.ParamName);
 
-            if (p.RootFields().Any(f => Decode(Assert.IsType<Scan.PStr>(f.Dict!["T"])).Contains('.')))
-                failures.Add(kind);
+            // The refusal reserved nothing: the same call with a name without a period saves, and /T is that name.
+            switch (kind)
+            {
+                case "text":
+                    doc.AddTextField(page, "ab", Box(700), "v");
+                    break;
+                case "check":
+                    doc.AddCheckBox(page, "ab", Box(700));
+                    break;
+                case "choice":
+                    doc.AddChoiceField(page, "ab", Box(700), ["x"], "x");
+                    break;
+                case "push":
+                    doc.AddPushButton(page, "ab", Box(700), "Go");
+                    break;
+                default:
+                    doc.AddRadioButtonGroup("ab", [new RadioOption(page, Box(700), "A")], "A");
+                    break;
+            }
+            var p = Scan.Parse(Save(doc));
+            Assert.Equal("ab", Decode(Assert.IsType<Scan.PStr>(p.FieldNamed("ab").Dict!["T"])));
         }
-
-        Assert.Empty(failures);
     }
 
-    [Fact]
-    public void Iso32000_1_12_7_4_2_4_PinsTodayARadioValueThatNamesNoButtonIsWrittenAndNoButtonIsOn()
+    [Theory]
+    [InlineData("Z")]
+    [InlineData("a")]
+    [InlineData("Off")]
+    [InlineData("")]
+    public void Iso32000_1_12_7_4_2_4_ARadioValueNamesTheButtonThatIsOn(string selected)
+    {
+        // The construct: a group of buttons A and B and a selected value that is neither (ISO 32000-2, 12.7.5.2.4: V also is the AS of the button that is on).
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        var ex = Assert.Throws<ArgumentException>(() => doc.AddRadioButtonGroup(
+            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], selected));
+        Assert.Equal("selectedExportValue", ex.ParamName);
+
+        // The refusal reserved no name, and a value that is an export value is accepted and is the AS of exactly that kid.
+        doc.AddRadioButtonGroup("rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "A");
+        var p = Scan.Parse(Save(doc));
+        var group = p.FieldNamed("rg").Dict!;
+        var states = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => Assert.IsType<Scan.PName>(p.Get(r.Number).Dict!["AS"]).Text).ToArray();
+        Assert.Equal("A", Assert.IsType<Scan.PName>(group["V"]).Text);
+        Assert.Equal(["A", "Off"], states);
+    }
+
+    [Theory]
+    [InlineData(null, 32768)]
+    [InlineData("A", 49152)]
+    [InlineData("B", 49152)]
+    public void Iso32000_1_12_7_4_2_4_NoToggleToOffNeedsExactlyOneButtonOn(string? selected, long expectedFf)
     {
         var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "Z"));
+            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], selected));
 
         Assert.NotNull(p);
-        var group = p.FieldNamed("rg").Dict!;
-        var kids = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => p.Get(r.Number).Dict!).ToList();
-        // V names a state Z that neither kid's appearance subdictionary has, and every kid is Off.
-        Assert.Equal("Z", Assert.IsType<Scan.PName>(group["V"]).Text);
-        Assert.All(kids, k => Assert.Equal("Off", Assert.IsType<Scan.PName>(k["AS"]).Text));
-        Assert.All(kids, k => Assert.DoesNotContain("Z", p.Dict(p.Dict(k["AP"])["N"]).Entries.Select(e => e.Key)));
-    }
-
-    [Fact(Skip = "Gap #783: a radio group whose selected export value names no button is written with V naming a state no button has (ISO 32000-2, 12.7.5.2.4: the value of the V key shall also be the value of the AS key; the no-claim file is PDF 2.0). The outcome #783 asks for: the call is refused, or the parent's V equals the AS of a kid.")]
-    public void Iso32000_1_12_7_4_2_4_ARadioValueNamesTheButtonThatIsOn()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")], "Z"));
-        if (p is null)
-            return; // the refusal #783 proposes
-
-        var group = p.FieldNamed("rg").Dict!;
-        var v = Assert.IsType<Scan.PName>(group["V"]).Text;
-        var states = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => Assert.IsType<Scan.PName>(p.Get(r.Number).Dict!["AS"]).Text).ToList();
-        Assert.Contains(v, states);
-    }
-
-    [Fact]
-    public void Iso32000_1_12_7_4_2_4_PinsTodayARadioGroupWithNoSelectionSetsNoToggleToOff()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")]));
-
-        Assert.NotNull(p);
-        var group = p.FieldNamed("rg").Dict!;
-        var kids = p.Arr(group["Kids"]).Cast<Scan.PRef>().Select(r => p.Get(r.Number).Dict!).ToList();
-        // NoToggleToOff (bit 15) is set, V is Off and no button is on.
-        Assert.NotEqual(0, long.Parse(Assert.IsType<Scan.PNum>(group["Ff"]).Raw) & (1 << 14));
-        Assert.Equal("Off", Assert.IsType<Scan.PName>(group["V"]).Text);
-        Assert.All(kids, k => Assert.Equal("Off", Assert.IsType<Scan.PName>(k["AS"]).Text));
-    }
-
-    [Fact(Skip = "Gap #773: a radio group with no selection is written with NoToggleToOff set and every button off (ISO 32000-1, Table 226: if NoToggleToOff is set, exactly one button shall be selected at all times).")]
-    public void Iso32000_1_12_7_4_2_4_NoToggleToOffNeedsExactlyOneButtonOn()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "rg", [new RadioOption(page, Box(700), "A"), new RadioOption(page, Box(660), "B")]));
-        if (p is null)
-            return;
-
         var group = p.FieldNamed("rg").Dict!;
         var on = p.Arr(group["Kids"]).Cast<Scan.PRef>().Count(r => Assert.IsType<Scan.PName>(p.Get(r.Number).Dict!["AS"]).Text != "Off");
-        var noToggleToOff = (long.Parse(Assert.IsType<Scan.PNum>(group["Ff"]).Raw) & (1 << 14)) != 0;
-        Assert.True(!noToggleToOff || on == 1, $"NoToggleToOff set with {on} buttons on");
+        var ff = long.Parse(Assert.IsType<Scan.PNum>(group["Ff"]).Raw);
+        // Table 229: NoToggleToOff (bit 15) set means exactly one button on at all times; the value of Ff is
+        // Radio (bit 16, 32768) alone with none on, and with bit 15 (16384) added when one is on.
+        Assert.Equal(expectedFf, ff);
+        Assert.Equal(selected is null ? 0 : 1, on);
+        Assert.True((ff & (1 << 14)) == 0 || on == 1, $"NoToggleToOff set with {on} buttons on");
+        Assert.Equal(selected ?? "Off", Assert.IsType<Scan.PName>(group["V"]).Text);
     }
 
     [Fact]
@@ -515,41 +513,43 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Empty(failures);
     }
 
-    [Fact]
-    public void Iso32000_1_12_7_4_4_PinsTodayAChoiceValueThatIsNotAnOptionIsWritten()
+    [Theory]
+    [InlineData("q")]
+    [InlineData("X")]
+    [InlineData("")]
+    [InlineData("x ")]
+    public void Iso32000_1_12_7_4_4_AChoiceValueThatIsNotAnOptionIsRefused(string selected)
     {
-        var notAnOption = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], "q"));
-        var noOptions = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), [], null));
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        var ex = Assert.Throws<ArgumentException>(() => doc.AddChoiceField(page, "c", Box(700), ["x", "y"], selected));
+        Assert.Equal("selected", ex.ParamName);
+        // No option can match a value: refused as well.
+        Assert.Equal("selected", Assert.Throws<ArgumentException>(() => doc.AddChoiceField(page, "c", Box(700), [], selected)).ParamName);
 
-        Assert.NotNull(notAnOption);
-        Assert.NotNull(noOptions);
-        // V is the text string q, which Opt does not list; with no options V is the empty string where the default is null.
-        var w1 = notAnOption.Widgets().Single().Dict!;
-        Assert.Equal("q", Decode(Assert.IsType<Scan.PStr>(w1["V"])));
-        Assert.DoesNotContain("q", notAnOption.Arr(w1["Opt"]).Select(o => Decode((Scan.PStr)o!)));
-        var w2 = noOptions.Widgets().Single().Dict!;
-        Assert.Empty(noOptions.Arr(w2["Opt"]));
-        Assert.Equal(string.Empty, Decode(Assert.IsType<Scan.PStr>(w2["V"])));
+        // The refusal reserved no name.
+        doc.AddChoiceField(page, "c", Box(700), ["x", "y"], "y");
+        var p = Scan.Parse(Save(doc));
+        Assert.Equal("y", Decode(Assert.IsType<Scan.PStr>(p.FieldNamed("c").Dict!["V"])));
     }
 
-    [Fact(Skip = "Gap #775: a choice field is written with a V that is not one of its options, and with V () when it has no options (ISO 32000-1, 12.7.4.4: V is the name of the selected item as given in Opt; the default is null).")]
+    [Fact]
     public void Iso32000_1_12_7_4_4_AChoiceValueIsAnItemOfTheOptionArrayOrAbsent()
     {
-        foreach (var build in new Action<PdfDocument, PdfPage>[]
-        {
-            (d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], "q"),
-            (d, page) => d.AddChoiceField(page, "c", Box(700), [], null),
-        })
-        {
-            var p = SaveOrRefusal(build);
-            if (p is null)
-                continue;
+        // The construct: no options and no selection. V is absent (default null, no item selected).
+        var none = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), [], null));
+        Assert.NotNull(none);
+        var w = none.Widgets().Single().Dict!;
+        Assert.Empty(none.Arr(w["Opt"]));
+        Assert.False(w.Entries.Any(e => e.Key == "V"), "V is written for a field with no option");
 
-            var w = p.Widgets().Single().Dict!;
-            if (w["V"] is not Scan.PStr v)
-                continue;
-            Assert.Contains(Decode(v), p.Arr(w["Opt"]).Select(o => Decode((Scan.PStr)o!)));
-        }
+        // Options and no selection: V is the first option, as before. An option is its own V, whichever it is.
+        var first = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], null));
+        Assert.NotNull(first);
+        Assert.Equal("x", Decode(Assert.IsType<Scan.PStr>(first.Widgets().Single().Dict!["V"])));
+        var second = SaveOrRefusal((d, page) => d.AddChoiceField(page, "c", Box(700), ["x", "y"], "y"));
+        Assert.NotNull(second);
+        Assert.Equal("y", Decode(Assert.IsType<Scan.PStr>(second.Widgets().Single().Dict!["V"])));
     }
 
     [Fact]
