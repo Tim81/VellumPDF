@@ -321,8 +321,8 @@ public sealed class Document : IDisposable
     /// <c>dc:title</c> (ISO 14289-1, 7.1); a title of only white space is written and is not
     /// reported. The language is reported as <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>
     /// only when <see cref="Language"/> is null, empty or white space <b>and</b> some text has no
-    /// language of its own, because clause 7.2 allows each piece of text to declare its own; see
-    /// that code for which text can. <b>Do not claim PDF/UA-1</b> without a title and a language;
+    /// language of its own, a written title or subject included, because clause 7.2 allows each
+    /// piece of text to declare its own and those cannot; see that code for which text can. <b>Do not claim PDF/UA-1</b> without a title and a language;
     /// a later major version refuses it.</para>
     /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
     /// whose tag is more than one level below the previous heading's, is written as given and
@@ -416,8 +416,8 @@ public sealed class Document : IDisposable
     /// that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which
     /// <see cref="StrictDiagnostics"/> refuses.
     /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
-    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text declares no
-    /// language of its own, and <see cref="StrictDiagnostics"/> refuses the save. A null, empty or
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text, a written title or
+    /// subject included, declares no language of its own, and <see cref="StrictDiagnostics"/> refuses the save. A null, empty or
     /// white-space value writes no <c>/Lang</c>, so it counts as not set.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing

@@ -160,7 +160,7 @@ public sealed class PdfDocument : IDisposable
     /// is <see cref="PdfDocumentInfo.Title"/> null or empty, the metadata stream has no
     /// <c>dc:title</c>, which ISO 14289-1, 7.1 requires. Without a language, which is
     /// <see cref="Language"/> null, empty or only white space, the catalog has no <c>/Lang</c>, which
-    /// veraPDF's rule 7.2-34 requires for ISO 14289-1, 7.2. Both files are written and refused by
+    /// veraPDF's rules 7.2-33 (with a title) and 7.2-34 (with text) require for ISO 14289-1, 7.2. Both files are written and refused by
     /// that validator. <b>Do not claim PDF/UA-1 without setting both.</b> A Kernel caller gets no
     /// report; version 3.0 will refuse such a save. The Layout package's <c>Document</c> reports
     /// both as diagnostics and refuses them under its strict mode.</para>

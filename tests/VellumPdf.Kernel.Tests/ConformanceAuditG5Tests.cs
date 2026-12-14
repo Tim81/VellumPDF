@@ -1554,9 +1554,9 @@ public sealed class ConformanceAuditG5Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLangAndEveryParagraphDeclaredIsNotReportedAndVeraPdfRefusesItByRule7_2_33()
+    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLangAndEveryParagraphDeclaredIsReportedForTheTitleAndVeraPdfRefusesItByRule7_2_33()
     {
-        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, StrictDiagnostics = true };
+        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
         doc.Info.Title = "G5 audit";
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 };
         doc.Add(new Paragraph("a", style) { Language = "en" });
@@ -1564,13 +1564,14 @@ public sealed class ConformanceAuditG5Tests
         var bytes = Save(doc);
         var p = Scan.Parse(bytes);
 
-        // The construct: no catalog /Lang, and each paragraph's element declares its language. Clause 7.2
-        // reads "as discussed in ISO 32000-1:2008, 14.9.2 and/or as described in 7.9.2", so the save reports
-        // nothing and strict mode saves it. veraPDF's rule 7.2-33, "Natural language for document metadata
-        // shall be determined", needs the catalog entry for the language of the title, so it refuses the file
-        // (measured with veraPDF 1.30.4); this pins that difference between the clause text and the validator.
+        // The construct: no catalog /Lang, and each paragraph's element declares its language. The title is
+        // text too, and dc:title carries xml:lang="x-default", which names no language. veraPDF's rule 7.2-33,
+        // "Natural language for document metadata shall be determined", needs the catalog entry for it, so it
+        // refuses the file (measured with veraPDF 1.30.4); the save reports the same gap, once, on the document.
         Assert.False(p.Catalog.Has("Lang"));
-        Assert.Empty(doc.Diagnostics);
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage, item.Code);
+        Assert.Equal(VellumPdf.Layout.LayoutElementKind.Document, item.ElementKind);
         Assert.Equal(["7.2-33"], ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 

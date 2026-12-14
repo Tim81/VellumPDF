@@ -1216,7 +1216,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   section 2.1 and nothing else: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8
   ASCII letters or digits after a hyphen, in either case, with no registry lookup. The value is
   read as the save writes it, after trimming, and a value that trims to nothing writes no `/Lang`
-  and is not reported. Without strict mode the file is byte-identical to the previous commit for six
+  and is not reported. Without strict mode the file is byte-identical to what the same document saved before this change for six
   documents, pinned by SHA-256, and a 46-row grid of valid and malformed values runs under both
   claims. The Kernel's `PdfDocument.Language` says the same and that 3.0 refuses it.
 
@@ -1228,10 +1228,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the save before any layout. A title of only white space is written to `dc:title` as given, so it is
   not reported. Clause 7.2 reads "as discussed in ISO 32000-1:2008, 14.9.2 and/or as described in
   7.9.2", so the language is reported only when no catalog `/Lang` is written and some text has none
-  on its own element; a document whose every paragraph, heading, list item and cell declares one is
-  not. A preformatted block, a caption, and the alternate text of an image or a chart cannot declare
-  one, so they count as undeclared. Without strict mode the file is byte-identical to the previous
-  commit for seven documents, pinned by SHA-256. The Kernel's `PdfDocument.Conformance` says the
+  on its own element. A preformatted block, a caption, the alternate text of an image or a chart,
+  and a written title or subject cannot declare one, so they count as undeclared: a document with
+  either and no `/Lang` is reported even when every paragraph, heading, list item and cell declares one, which
+  is also what veraPDF's rule 7.2-33 refuses. Without strict mode the file is byte-identical to what the same
+  document saved before this change for seven documents, pinned by SHA-256. The Kernel's `PdfDocument.Conformance` says the
   same in its new "Do not" paragraph, and that 3.0 refuses it.
 
 - **A PDF/UA-1 save reports a heading level that breaks ISO 14289-1, 7.4.2 (#767).** A first heading
@@ -1239,7 +1240,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Document.Diagnostics` as the new `LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa` (702), an
   error that names the heading's text (cut after 40 characters), its level and the tag, and
   `StrictDiagnostics` refuses the save before any layout. Without strict mode the file is
-  byte-identical to the previous commit for five level sequences, pinned by SHA-256. Only a
+  byte-identical to what the same document saved before this change for five level sequences, pinned by SHA-256. Only a
   `Heading` added with `Document.Add` is read, in the order added: no other element holds one. With
   `HeadingNumbering` set, the walk that already refused these two defects still throws first, so
   nothing is reported twice. PDF/A-2a and an unclaimed document report nothing.

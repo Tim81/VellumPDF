@@ -126,7 +126,8 @@ public sealed class TitleAndLanguageReportTests
     [MemberData(nameof(CaseData))]
     public void WithoutACatalogLang_theLanguageIsReportedExactlyWhenSomeTextHasNoLanguageOfItsOwn(Case c)
     {
-        var doc = TitleAndLanguage("Title", null, c.Add);
+        // No title, so only the elements decide; the title's own part is the theory below.
+        var doc = TitleAndLanguage(null, null, c.Add);
 
         var bytes = Save(doc);
 
@@ -145,9 +146,60 @@ public sealed class TitleAndLanguageReportTests
         Assert.Contains("7.2", item.Message);
         Assert.Contains("/Lang", item.Message);
 
-        // The file holds no /Lang for a document whose elements declare none: the report is of a real gap.
+        // The file holds no /Lang for a document whose elements declare none: the report points at a gap in the file.
         if (c.NoElementLanguage) Assert.False(HasLangKey(bytes));
-        Assert.DoesNotContain(doc.Diagnostics, IsTitle);
+    }
+
+    // The title and the subject are text with no language of their own: dc:title and dc:description are
+    // written as rdf:Alt with xml:lang="x-default", which is no language, and veraPDF's 7.2-33 refuses an
+    // x-default entry without a catalog /Lang. Every paragraph here declares its language, so the title
+    // and the subject alone decide. The file ties the verdict to the mechanism: a report exactly when the
+    // saved file holds an x-default entry.
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData("", "", false)]
+    [InlineData("Title", null, true)]
+    [InlineData(null, "Subject", true)]
+    [InlineData("Title", "Subject", true)]
+    [InlineData(" ", null, true)]
+    [InlineData("", "Subject", true)]
+    public void WithoutACatalogLang_aWrittenTitleOrSubjectIsReported_evenWhenEveryParagraphDeclaresALanguage(
+        string? title, string? subject, bool reported)
+    {
+        var doc = TitleAndLanguage(title, null, (d, s) => d.Add(P("text", s, "nl")));
+        doc.Info.Subject = subject;
+
+        var bytes = Save(doc);
+
+        var items = doc.Diagnostics.Where(IsLanguage).ToList();
+        Assert.Equal(reported, items.Count == 1);
+        Assert.Equal(reported, System.Text.Encoding.Latin1.GetString(bytes).Contains("xml:lang=\"x-default\"", StringComparison.Ordinal));
+        // The title is also missing when it is null or empty, and its own report is not the language's.
+        Assert.Equal(string.IsNullOrEmpty(title), doc.Diagnostics.Any(IsTitle));
+        if (!reported) return;
+        var item = Assert.Single(items);
+        Assert.Equal(LayoutElementKind.Document, item.ElementKind);
+        Assert.Null(item.ElementIndex);
+        Assert.Equal("ISO 14289-1:2014, 7.2", item.Clause);
+        Assert.Contains("title or subject", item.Message);
+
+        // Strict mode refuses the same document before any layout.
+        var strict = TitleAndLanguage(title, null, (d, s) => d.Add(P("text", s, "nl")), strict: true);
+        strict.Info.Subject = subject;
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(strict));
+        // The first error names the code, and a missing title comes before the language.
+        Assert.Contains(string.IsNullOrEmpty(title) ? "MissingDocumentTitle" : "MissingDocumentLanguage", ex.Message);
+    }
+
+    [Fact]
+    public void WithoutACatalogLang_aTitleAndAnUndeclaredParagraphAreOneItem_onTheParagraph()
+    {
+        var doc = TitleAndLanguage("Title", null, (d, s) => d.Add(P("text", s)));
+
+        Save(doc);
+
+        var item = Assert.Single(doc.Diagnostics, IsLanguage);
+        Assert.Equal(LayoutElementKind.Paragraph, item.ElementKind);
     }
 
     [Theory]

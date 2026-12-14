@@ -471,7 +471,8 @@ public enum LayoutDiagnosticCode
     /// The document claims PDF/UA-1, sets no <see cref="Document.Language"/>, and holds text that
     /// declares no language of its own, so ISO 14289-1:2014, 7.2 is not met: the natural language
     /// of that text cannot be determined. The item's element is the first one that holds such text,
-    /// and its clause is <c>ISO 14289-1:2014, 7.2</c>.
+    /// or the document when only the title or subject is such text, and its clause is
+    /// <c>ISO 14289-1:2014, 7.2</c>.
     /// </summary>
     /// <remarks>
     /// <b>Strict mode refuses it.</b> Clause 7.2 reads "Natural language shall be declared as
@@ -480,7 +481,11 @@ public enum LayoutDiagnosticCode
     /// <see cref="Document.Language"/> is <see langword="null"/>, empty or only white space. A
     /// document without one meets the clause only if every piece of text carries its own language,
     /// so this is reported when no <c>/Lang</c> is written <b>and</b> at least one piece of text has
-    /// none on its element. The text that can carry a language is that of a
+    /// none on its element. A title or subject that is written is such text:
+    /// <c>dc:title</c> and <c>dc:description</c> carry <c>xml:lang="x-default"</c>, which is not a
+    /// language, and <c>/Title</c> and <c>/Subject</c> in the Info dictionary are written without one, so a
+    /// document with either, set to anything but null or empty, and no <c>/Lang</c> is reported
+    /// whatever its elements declare. The text that can carry a language is that of a
     /// <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/>
     /// and <see cref="Elements.Table.Cell"/>, and a <see cref="Elements.NoteBlock"/> or
     /// <see cref="Elements.AnchoredBlock"/> through its paragraphs, each through its own
@@ -492,7 +497,7 @@ public enum LayoutDiagnosticCode
     /// artifact, and the output of a renderer you wrote are not read. An element whose
     /// <c>Language</c> is <see langword="null"/>, empty or only white space declares none, because
     /// the save writes none. The save writes the file unchanged, and veraPDF refuses it under its
-    /// rule 7.2-34. It is reported before any layout. <b>Do not claim PDF/UA-1 without setting
+    /// rule 7.2-33. It is reported before any layout. <b>Do not claim PDF/UA-1 without setting
     /// <see cref="Document.Language"/></b>; a later major version refuses it.
     /// </remarks>
     MissingDocumentLanguage = 604,

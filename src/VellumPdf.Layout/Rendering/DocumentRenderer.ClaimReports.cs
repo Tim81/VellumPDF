@@ -87,7 +87,11 @@ public sealed partial class DocumentRenderer
     // 32000-1:2008, 14.9.2 and/or as described in ISO 32000-1:2008, 7.9.2". The catalog /Lang is the
     // default of 14.9.2.3, and PdfDocument.ApplyLanguage writes none for a null, empty or
     // white-space value. Without one, the language is declared when each piece of text carries its
-    // own, so it is reported only when some text has none.
+    // own, so it is reported only when some text has none. The title and the subject are such text:
+    // XmpMetadataWriter writes dc:title and dc:description as rdf:Alt with xml:lang="x-default" only,
+    // which names no language, and Info /Title and /Subject are text strings with none, so what is
+    // written falls back on the catalog /Lang. veraPDF's rule 7.2-33 refuses an x-default entry
+    // without one.
     private bool ReportMissingTitleAndLanguage()
     {
         if (_pdf.Conformance != PdfConformance.PdfUA1) return false;
@@ -105,18 +109,25 @@ public sealed partial class DocumentRenderer
             reported = true;
         }
 
-        if (string.IsNullOrWhiteSpace(_pdf.Language) && FirstUndeclaredText() is var (kind, index))
+        if (string.IsNullOrWhiteSpace(_pdf.Language))
         {
-            _sink.CurrentKind = kind;
-            _sink.CurrentIndex = index;
-            _sink.Report(
-                LayoutDiagnosticCode.MissingDocumentLanguage,
-                0,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The document sets no Language, so the catalog has no /Lang, and the text of the {kind} at position {index} has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language, or a Language on every element that holds text."),
-                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.MissingDocumentLanguage, _pdf.Conformance));
-            reported = true;
+            var undeclared = FirstUndeclaredText();
+            if (undeclared is not null || !string.IsNullOrEmpty(_pdf.Info.Title) || !string.IsNullOrEmpty(_pdf.Info.Subject))
+            {
+                var (kind, index) = undeclared ?? (LayoutElementKind.Document, 0);
+                _sink.CurrentKind = kind;
+                _sink.CurrentIndex = undeclared is null ? null : index;
+                _sink.Report(
+                    LayoutDiagnosticCode.MissingDocumentLanguage,
+                    0,
+                    undeclared is null
+                        ? "The document sets no Language, so the catalog has no /Lang, and the title or subject written to the file has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language."
+                        : string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The document sets no Language, so the catalog has no /Lang, and the text of the {kind} at position {index} has no language of its own; ISO 14289-1:2014, 7.2 requires the natural language to be declared. Set Document.Language."),
+                    clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.MissingDocumentLanguage, _pdf.Conformance));
+                reported = true;
+            }
         }
 
         _sink.CurrentKind = LayoutElementKind.Document;
