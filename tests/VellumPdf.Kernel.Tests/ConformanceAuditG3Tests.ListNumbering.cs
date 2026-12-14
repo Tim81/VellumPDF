@@ -56,7 +56,7 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_6_NoOtherClaimWritesAListNumberingAttribute(PdfConformance claim)
     {
         // Tagged, so the L elements exist; the claim alone decides.
-        var bytes = Save(G3Fixtures.Probe(claim, G3Fixtures.OrderedLists, tagged: true));
+        var bytes = Save(G3Fixtures.Probe(claim, (d, f) => G3Fixtures.OrderedLists(d, f, caption: false), tagged: true));
         using var pdf = new Pdf(bytes);
         var (_, structure) = Read(pdf);
 
@@ -66,9 +66,19 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact]
+    public void Iso14289_1_7_6_AnOrderedListWithACaptionCarriesTheAttributeOnItsL()
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, f) => G3Fixtures.OrderedLists(d, f, caption: true));
+        using var pdf = new Pdf(Save(doc));
+        var (_, structure) = Read(pdf);
+        var captioned = Assert.Single(structure.OfType("L"), l => l.Children.Any(c => c.Type == "Caption"));
+        Assert.Equal("LowerRoman", ListNumberingOf(pdf, captioned));
+    }
+
+    [Fact]
     public void Iso14289_1_7_6_AnUntaggedDocumentWritesNoLAndNoAttribute()
     {
-        var bytes = Save(G3Fixtures.Probe(PdfConformance.None, G3Fixtures.OrderedLists, tagged: false));
+        var bytes = Save(G3Fixtures.Probe(PdfConformance.None, (d, f) => G3Fixtures.OrderedLists(d, f, caption: false), tagged: false));
         Assert.DoesNotContain("ListNumbering", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
         Assert.DoesNotContain("/StructTreeRoot", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
     }
