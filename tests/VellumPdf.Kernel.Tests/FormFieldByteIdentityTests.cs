@@ -1,0 +1,128 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Security.Cryptography;
+using VellumPdf.Document;
+using VellumPdf.Forms;
+
+namespace VellumPdf.Kernel.Tests;
+
+/// <summary>
+/// A form document that is valid today keeps its bytes while the Add field methods gain refusals
+/// (#772, #775, #783) and the radio flag changes (#773). The population is every Add kind with and
+/// without a value, a radio group with a selection, and a choice field with a valid selection or with
+/// options and none, under a fixed <see cref="PdfDocument.Timestamp"/> and
+/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as the SHA-256 of the saved
+/// file, taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
+/// packet header fix (#742), which shortens each file by 3 bytes and shifts the offsets after it. A radio
+/// group with no selection and a choice field with neither options nor selection are not in the population: their bytes
+/// change on purpose (#773, #775).
+/// </summary>
+public sealed class FormFieldByteIdentityTests
+{
+    private static readonly DateTimeOffset Pinned = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
+    private static readonly byte[] PinnedId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
+
+    private static PdfRectangle Box(double y) => new(72, y, 272, y + 20);
+
+    private static readonly FormFieldOptions Flags = new() { ReadOnly = true, Required = true, Multiline = true, FontSize = 9 };
+
+    private static readonly Dictionary<string, Action<PdfDocument, PdfPage, PdfPage>> Cells = new(StringComparer.Ordinal)
+    {
+        ["text-default"] = (d, p, _) => d.AddTextField(p, "t", Box(700)),
+        ["text-value"] = (d, p, _) => d.AddTextField(p, "t", Box(700), "hello"),
+        ["text-value-flags"] = (d, p, _) => d.AddTextField(p, "t", Box(700), "hello", Flags),
+        ["text-name-chars"] = (d, p, _) => d.AddTextField(p, "a b-c_dé", Box(700), "v"),
+        ["check-off"] = (d, p, _) => d.AddCheckBox(p, "c", Box(700)),
+        ["check-on"] = (d, p, _) => d.AddCheckBox(p, "c", Box(700), true),
+        ["check-on-flags"] = (d, p, _) => d.AddCheckBox(p, "c", Box(700), true, Flags),
+        ["push"] = (d, p, _) => d.AddPushButton(p, "b", Box(700), "Go"),
+        ["push-flags"] = (d, p, _) => d.AddPushButton(p, "b", Box(700), "Go", Flags),
+        ["choice-combo-no-selection"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["x", "y", "z"]),
+        ["choice-list-no-selection"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["x", "y", "z"], null, false),
+        ["choice-combo-first"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["x", "y", "z"], "x"),
+        ["choice-combo-middle"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["x", "y", "z"], "y"),
+        ["choice-list-last"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["x", "y", "z"], "z", false),
+        ["choice-one-option-flags"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["only"], "only", true, Flags),
+        ["choice-text-options"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), ["a b", "é", ""], "é"),
+        ["radio-first"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A"),
+        ["radio-middle"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "B"),
+        ["radio-last-flags"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "C", Flags),
+        ["radio-two-pages"] = (d, p, q) => d.AddRadioButtonGroup("rg", Radios(p, q), "C"),
+        ["radio-one-button"] = (d, p, _) => d.AddRadioButtonGroup("rg", [new RadioOption(p, Box(700), "Only")], "Only"),
+        ["all-kinds"] = (d, p, q) =>
+        {
+            d.AddTextField(p, "t", Box(700), "hello");
+            d.AddCheckBox(p, "c", Box(660), true);
+            d.AddChoiceField(q, "ch", Box(700), ["x", "y"], "y");
+            d.AddRadioButtonGroup("rg", Radios(p, q), "B");
+            d.AddPushButton(q, "b", Box(500), "Go");
+        },
+    };
+
+    private static RadioOption[] Radios(PdfPage first, PdfPage second) =>
+    [
+        new RadioOption(first, Box(600), "A"),
+        new RadioOption(first, Box(560), "B"),
+        new RadioOption(second, Box(520), "C"),
+    ];
+
+    private static readonly Dictionary<string, string> Recorded = new(StringComparer.Ordinal)
+    {
+        ["all-kinds"] = "440F7CBB236689B3B97053AF5EF0B04FB2A8CA2EDA169B8D03274EECEE63729A",
+        ["check-off"] = "079E98930DB2936D35D21C2568110D0B1394A27C079A18FB5474EB0539F889C6",
+        ["check-on"] = "3F68E9D2FA206AC8FE50F31D1264F4D828E9B0B554CA2C23F1BBCA62E423FE49",
+        ["check-on-flags"] = "9888366241DF85EE54988764BA9AED57FF27C9324259A70A996F48D79D144553",
+        ["choice-combo-first"] = "79DE2C32CED2692EC1762C3E8142E526B2E22DC82477365ADC70D0F6B5EBB872",
+        ["choice-combo-middle"] = "390FEA54AD05238F7E43565E929A3A74A556D69583E0B93FE3B9797985DFAF86",
+        ["choice-combo-no-selection"] = "79DE2C32CED2692EC1762C3E8142E526B2E22DC82477365ADC70D0F6B5EBB872",
+        ["choice-list-last"] = "D489D6034A0C18E874186D37A964CA1864ED32A3D98AA9E558569059D9541D91",
+        ["choice-list-no-selection"] = "758EFB1BEFD9B7D0169CC84D671A01E5A1BDF896DE89FD7E2C284A3EFEF6571A",
+        ["choice-one-option-flags"] = "821F696B66A845165542DE72878F53381D1D2D4660A161329266AFEEFE5A05F9",
+        ["choice-text-options"] = "EC0812F97333A485ABDE9F3A81DF1AFF97B7622D560667D0B6E571C04C5CD9EB",
+        ["push"] = "71AF0724555C3B34BE3EB8CC93E4E28B8ECBADEB679E5CEE4D21621299E43CD2",
+        ["push-flags"] = "B90214311877280F994BBD8DCB7094DD9AEC338C9F50E4E88C6BFDA236E67EE8",
+        ["radio-first"] = "93B736005DC7C274AA80F939AEFE65BC86A9BD1767F5C32A99105F58875B95B5",
+        ["radio-last-flags"] = "139DA504B0C1E9EB99C5E6B55A2AC54CD83C2FC848CF1DB4CD91F6DE5CD38337",
+        ["radio-middle"] = "D0B01DCABFC7CBF7F3A9B09DBEA9720E36BDC7565F2B5E75A7BA14551AD4F5AC",
+        ["radio-one-button"] = "A50F08807379B7CF6FFA12F87CD5C43D2C21E4E3232F41F24E2FF2EA79A0B1ED",
+        ["radio-two-pages"] = "F0FCC943FA623CC9F65031406BF1069F1AFD11364E89C35DD390C0F12D7FE1C3",
+        ["text-default"] = "6AAE6309BB51FBF2FDAF409DADD76FDC75CD3223EFE5AD3F9FB0F75CABC370FA",
+        ["text-name-chars"] = "780C59BEA1F83764B8FD3D25416E2E658823908BB6CB42508F01EFC9F30AF1F9",
+        ["text-value"] = "DA0B9AD85DB5525DE976BD84185BF838C5BAACDAAAF26A012435AF7A56E0DCA7",
+        ["text-value-flags"] = "C22FADED1E7BE902980550F5C0996C1EAE68A2A8C18B86086198D370D62231FD",
+    };
+
+    private static string Hash(string cell)
+    {
+        using var doc = new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId };
+        var p = doc.AddPage();
+        var q = doc.AddPage();
+        Cells[cell](doc, p, q);
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return Convert.ToHexString(SHA256.HashData(ms.ToArray()));
+    }
+
+    public static TheoryData<string> CellNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in Cells.Keys)
+            data.Add(name);
+        return data;
+    }
+
+    [Fact]
+    public void EveryCellHasARecordedHash_AndEveryRecordedHashHasACell()
+    {
+        Assert.Equal(Cells.Keys.Order(StringComparer.Ordinal), Recorded.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(CellNames))]
+    public void AValidFormDocumentKeepsItsBytes(string cell)
+    {
+        Assert.True(Recorded.TryGetValue(cell, out var expected), $"[\"{cell}\"] = \"{Hash(cell)}\",");
+        Assert.Equal(expected, Hash(cell));
+    }
+}
