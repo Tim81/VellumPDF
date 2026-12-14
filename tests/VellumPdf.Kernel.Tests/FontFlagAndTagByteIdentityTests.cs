@@ -21,7 +21,7 @@ public sealed class FontFlagAndTagByteIdentityTests
     private static void Pin(string expected, byte[] saved) =>
         Assert.True(expected == CatalogGoldenTests.NormalisedSha256(saved), $"computed {CatalogGoldenTests.NormalisedSha256(saved)}");
 
-    // Every character is in Table D.2 or is U+00A0, which notes 6 of that table makes the space: a no-break
+    // Every character is in Table D.2 or is U+00A0, which note 6 of that table makes the space: a no-break
     // space, an en dash, curly quotes, the euro sign and the fi ligature, none of them in Latin-1 proper.
     private const string LatinText = "Hello, w\u00F6rld \u20AC\u00A0\u2013 \u2018q\u2019 \u201Cr\u201D \uFB01";
 
