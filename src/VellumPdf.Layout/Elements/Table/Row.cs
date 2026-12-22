@@ -28,6 +28,9 @@ public sealed class Row
     /// An empty row among rows that have cells is not refused. A table in which no row has a cell
     /// is; see <see cref="TableElement.Rows"/>. No cell is null: <see cref="AddCell(Cell)"/> refuses
     /// a null.
+    /// <para><b>Do not</b> change the list behind this property, for example through a cast to
+    /// <c>List&lt;Cell&gt;</c>: a save under way need not see the change on a later page. Use
+    /// <see cref="AddCell(Cell)"/>.</para>
     /// </remarks>
     public IReadOnlyList<Cell> Cells => _cells;
 
@@ -76,6 +79,16 @@ public sealed class Row
     /// </exception>
     public ColorRgb? Background { get; init; }
 
+    // The version of the first table that took this row, which AddCell counts up.
+    private TableVersion? _version;
+
+    /// <summary>
+    /// Gives the row the version of a table that takes it. False when another table had the row
+    /// first: its version is not the one this table reads.
+    /// </summary>
+    internal bool Follow(TableVersion version) =>
+        Interlocked.CompareExchange(ref _version, version, null) is not { } first || first == version;
+
     /// <summary>Adds a cell to the row. Returns this row.</summary>
     /// <remarks>
     /// A null <paramref name="cell"/> is refused here. A cell added after the row is in a table is
@@ -90,6 +103,7 @@ public sealed class Row
     {
         ArgumentNullException.ThrowIfNull(cell);
         _cells.Add(cell);
+        if (_version is { } version) version.Value++;
         return this;
     }
 

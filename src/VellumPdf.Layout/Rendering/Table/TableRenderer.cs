@@ -156,11 +156,17 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // are not changed once the table is laid out.
     private bool? _holdsReferences;
 
+    // What all the rows answer, handed to the pieces this renderer splits into, so that a page does
+    // not read the whole table again (#517).
+    private TableRowFacts? _facts;
+
+    private TableRowFacts Facts => _facts is { IsCurrent: true } facts ? facts : _facts = new TableRowFacts(_table);
+
     // The epoch of the page-reference labels while this table holds a reference, else 0, so a table
     // without one has the key it always had.
     private long LabelsEpoch()
     {
-        _holdsReferences ??= _table.Rows.Any(r => r.Cells.Any(c => c.HoldsReferences));
+        _holdsReferences ??= Facts.HoldsReferences;
         return _holdsReferences.Value && ListLayoutRun.Current?.References is { } table ? table.Epoch : 0;
     }
 
@@ -303,7 +309,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             return;
         }
 
-        _holdsRunAnchors ??= _table.Rows.Any(r => r.Cells.Any(c => c is not null && c.HoldsRunAnchors));
+        _holdsRunAnchors ??= Facts.HoldsRunAnchors;
         if (_holdsRunAnchors.Value)
             DrawRows(null, sink);
     }
@@ -614,7 +620,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // The repeatable header is the leading contiguous run of IsHeader rows — see
         // FindHeaderRowIndices for why a header row elsewhere in the table is not part of it.
-        var headerRowIndices = FindHeaderRowIndices(rows);
+        var headerRowIndices = Facts.HeaderRows;
         var headerHeight = headerRowIndices.Sum(i => _rowHeights[i]);
         var lastHeaderRow = headerRowIndices.Count > 0 ? headerRowIndices[^1] + 1 : 0;
         var dataStartRow = Math.Max(_startRow, lastHeaderRow);
@@ -623,7 +629,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // For each rowspan cell, mark all rows from startRow+1 through startRow+rowSpan-1
         // as "rowspan continuation" — we must not split after any row that has a span
         // that continues into the next row.
-        var rowspanBlockedAfter = BuildRowspanBlockedSet(rows, lastHeaderRow);
+        var rowspanBlockedAfter = Facts.BlockedAfter;
 
         var refusal = new RefusalContext(fresh, headerRowIndices, headerHeight, lastHeaderRow);
 
@@ -741,6 +747,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private TableRenderer Carrying(TableRenderer next)
     {
         next._origin = Origin;
+        next._facts = _facts;
         next._colWidths = _colWidths;
         next._rowHeights = _rowHeights;
         next._oneLine = _oneLine;
@@ -1072,7 +1079,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         LayoutBox[] fresh, TextStyle style, double areaWidth, TableMeasureCache cache)
     {
         var rows = _table.Rows;
-        var header = FindHeaderRowIndices(rows);
+        var header = Facts.HeaderRows;
         var lastHeaderRow = header.Count > 0 ? header[^1] + 1 : 0;
         var headerHeight = 0.0;
         foreach (var i in header) headerHeight += _rowHeights[i];
@@ -1429,7 +1436,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// The runs of rows that the layout keeps whole, which the decision judges one at a time: the
     /// runs of rows held together by <see cref="Cell.RowSpan"/> declarations in the data rows,
     /// merged where one reaches into another, and each data row that lies under a span declared in
-    /// a header row. The same runs as <see cref="BuildRowspanBlockedSet"/> never splits, found in
+    /// a header row. The same runs as <see cref="TableRowFacts.BlockedAfter"/> never splits, found in
     /// one pass over the rows, in order.
     /// </summary>
     /// <remarks>
@@ -1534,7 +1541,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private long ContinuationBoundOf(LayoutBox[] fresh)
     {
         var rows = _table.Rows;
-        var header = FindHeaderRowIndices(rows);
+        var header = Facts.HeaderRows;
         var headerHeight = 0.0;
         foreach (var i in header) headerHeight += _rowHeights[i];
         var style = _table.DefaultCellStyle ?? TextStyle.Default;
@@ -1586,7 +1593,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <remarks>
     /// The layout answers Nothing where no row fits the page it is given and the first row cannot
     /// be cut. It is given a fresh page after every break, and a break falls only where
-    /// <see cref="BuildRowspanBlockedSet"/> allows one, so the layout is refused exactly when a
+    /// <see cref="TableRowFacts.BlockedAfter"/> allows one, so the layout is refused exactly when a
     /// run of rows it never breaks inside does not fit a page under the header rows, and the run
     /// is not a single row that can be cut between its lines. Header rows that do not fit a page
     /// leave every run without room and are the same case. Fitting is the fit loop's own test,
@@ -1595,7 +1602,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private bool RefusedOnAFreshPage(LayoutBox[] fresh, TextStyle style)
     {
         var rows = _table.Rows;
-        var header = FindHeaderRowIndices(rows);
+        var header = Facts.HeaderRows;
         var lastHeaderRow = header.Count > 0 ? header[^1] + 1 : 0;
         var headerHeight = 0.0;
         foreach (var i in header) headerHeight += _rowHeights[i];
@@ -1603,7 +1610,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var first = Math.Max(_startRow, lastHeaderRow);
         if (first >= rows.Count) return false;
 
-        var blocked = BuildRowspanBlockedSet(rows, lastHeaderRow);
+        var blocked = Facts.BlockedAfter;
         var ctx = new RefusalContext(fresh, header, headerHeight, lastHeaderRow);
         for (var s = first; s < rows.Count;)
         {
@@ -1654,15 +1661,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// True when row <paramref name="r"/> declares a <see cref="Cell.RowSpan"/> above one, or lies
     /// under one declared by an earlier row, header rows included.
     /// </summary>
-    private bool InSpanGroup(int r)
-    {
-        var rows = _table.Rows;
-        for (var q = 0; q <= r && q < rows.Count; q++)
-            foreach (var cell in rows[q].Cells)
-                if (cell.RowSpan > 1 && (long)q + cell.RowSpan - 1 >= r)
-                    return true;
-        return false;
-    }
+    private bool InSpanGroup(int r) => Facts.InSpanGroup(r);
 
     /// <summary>
     /// The first cell of row <paramref name="r"/> that cannot hold one line, with its padding, in a
@@ -1941,7 +1940,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var rows = _table.Rows;
 
         // Determine which rows to draw (headers + data rows starting at _startRow)
-        var headerRowIndices = FindHeaderRowIndices(rows);
+        var headerRowIndices = Facts.HeaderRows;
         var dataStartRow = Math.Max(_startRow, headerRowIndices.Count > 0 ? headerRowIndices[^1] + 1 : 0);
 
         // RowSpan occupancy: tracks which (row, col) slots are covered by a span from a prior row.
@@ -2471,43 +2470,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     }
 
     /// <summary>
-    /// Returns the indices of the repeatable header: the leading contiguous run of header rows,
-    /// when at least one row that is not a header follows it, and an empty list otherwise. The two
-    /// loops in <see cref="Draw"/> partition the rows whenever this list is a prefix of them, and
-    /// the leading contiguous run is the longest prefix that holds header rows alone; a header row
-    /// elsewhere in the table draws as an ordinary row instead of extending it.
-    ///
-    /// A run that covers every row has no data below it to repeat over. Returning it would set
-    /// <c>dataStartRow</c> to the row count, so <see cref="Layout"/> would never enter its fit loop
-    /// and would give up on every area, however large. An empty list makes the rows the table's
-    /// body: each is laid out and drawn once, in order, and the table splits between rows like any
-    /// other. Both <see cref="Layout"/> and <see cref="Draw"/> read this list, so they agree on
-    /// which case a table is in.
-    ///
-    /// The list stops at the first row that is not a header. Collecting every header row wherever
-    /// it sits would set <c>dataStartRow</c>, taken from the list's last index, past the *last*
-    /// header while the header loop drew only the rows the list held, so a data row between two
-    /// headers would be reached by neither loop: header H0, data D1, header H2, data D3 would draw
-    /// H0, H2 and D3 and never D1.
-    /// </summary>
-    private static List<int> FindHeaderRowIndices(IReadOnlyList<Row> rows)
-    {
-        var indices = new List<int>();
-        for (var i = 0; i < rows.Count; i++)
-        {
-            if (!rows[i].IsHeader) return indices;
-            indices.Add(i);
-        }
-        // Every row is a header: nothing follows the run, so there is no header to repeat.
-        return [];
-    }
-
-    /// <summary>
     /// How many leading rows the table draws again on every page: the length of the run
-    /// <see cref="FindHeaderRowIndices"/> returns, so the two cannot disagree about which rows
+    /// <see cref="TableRowFacts.FindHeaderRowIndices"/> returns, so the two cannot disagree about which rows
     /// repeat.
     /// </summary>
-    internal static int RepeatedHeaderRows(IReadOnlyList<Row> rows) => FindHeaderRowIndices(rows).Count;
+    internal static int RepeatedHeaderRows(IReadOnlyList<Row> rows) => TableRowFacts.FindHeaderRowIndices(rows).Count;
 
     private double ColSpanWidth(int startCol, int span)
     {
@@ -2746,27 +2713,5 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         foreach (var rune in word.EnumerateRunes())
             measured.Add(rune, style.MeasureString(RuneString(rune)));
         return measured;
-    }
-
-    /// <summary>
-    /// Builds a set of row indices after which we must NOT split the table because
-    /// a rowspan cell starting at or before that row continues into the next row.
-    /// </summary>
-    private static HashSet<int> BuildRowspanBlockedSet(IReadOnlyList<Row> rows, int firstDataRow)
-    {
-        var blocked = new HashSet<int>();
-        for (var r = firstDataRow; r < rows.Count; r++)
-        {
-            foreach (var cell in rows[r].Cells)
-            {
-                if (cell.RowSpan > 1)
-                {
-                    // All rows from r through r+rowSpan-2 are blocked (can't split after them).
-                    for (var span = r; span < r + cell.RowSpan - 1 && span < rows.Count - 1; span++)
-                        blocked.Add(span);
-                }
-            }
-        }
-        return blocked;
     }
 }

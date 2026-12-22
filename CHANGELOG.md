@@ -1206,6 +1206,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
+  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
+  a page reference or a run anchor are now found once and carried from page to page. Output is
+  unchanged, except in the last case below. Three cases still read more than that. A renderer of yours that lays a table
+  out under a context built with the `LayoutContext` constructor measures every row on every page.
+  A table whose cells give up line breaks in many `Cell.RowSpan` groups can measure every row once
+  per group. A row that two tables hold has its cell count read on every page of the table that
+  took it second. The last case: a cell added to the list behind `Row.Cells`, or a row replaced in
+  the list behind `TableElement.Rows`, through a cast and during a save, need not be noticed by the
+  later pages of that save. Use `Row.AddCell` and `TableElement.Add`.
+
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
