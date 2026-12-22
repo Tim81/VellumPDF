@@ -6,6 +6,7 @@ using System.Text;
 using VellumPdf.Document;
 using VellumPdf.Forms;
 using VellumPdf.TestSupport;
+using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG6Support;
 using Scan = VellumPdf.Kernel.Tests.AuditScanner;
@@ -238,6 +239,51 @@ public sealed class FormFieldAppearanceGeometryTests
         var refused = Assert.Throws<ArgumentException>(() => FileWith(kind, Rect(200, 20), 0, "a\u4E00"));
         Assert.Contains("U+4E00", refused.Message, StringComparison.Ordinal);
     }
+
+    // ── The save calls ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>A field of each kind on a rectangle with both corner pairs swapped, at size 0.</summary>
+    private static PdfDocument SwappedForm(PdfConformance claim)
+    {
+        var doc = new PdfDocument { Conformance = claim, Language = "en-US" };
+        doc.Info.Title = "Forms";
+        if (claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a)
+            doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
+        var page = doc.AddPage();
+        var options = new FormFieldOptions { FontSize = 0 };
+        PdfRectangle At(double y) => new(272, y + 20, 72, y);
+        doc.AddTextField(page, "text", At(700), "v", options);
+        doc.AddCheckBox(page, "check", At(660), true, options);
+        doc.AddChoiceField(page, "choice", At(620), ["x"], "x", true, options);
+        doc.AddPushButton(page, "push", At(580), "Go", options);
+        doc.AddRadioButtonGroup("radio", [new RadioOption(page, At(540), "A")], "A", options);
+        return doc;
+    }
+
+    // An encrypted cell is held to its outcome alone: the scanner reads no encrypted file.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
+    public Task EverySaveCall_writesPositiveBoxesAndSizes_orIsRefused(
+        PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunKernel(SwappedForm, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            var encrypted = (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0;
+            if (outcome.Refusal is not null || encrypted)
+                return;
+
+            var p = Scan.Parse(outcome.Bytes);
+            var streams = p.Widgets()
+                .Where(w => w.Dict!.Has("AP"))
+                .SelectMany(w => NormalAppearances(p, w.Dict!))
+                .Where(a => a.Key != "Off")
+                .Select(a => a.Value)
+                .ToList();
+
+            Assert.Equal(5, streams.Count);
+            Assert.All(streams, s => Assert.Equal([0, 0, 200, 20], p.Nums(s.Dict!["BBox"])));
+            Assert.All(streams, s => Assert.True(Assert.Single(FontsSelected(s)).Size > 0));
+        });
 
     // ── What a renderer draws ───────────────────────────────────────────────────────────────
 
