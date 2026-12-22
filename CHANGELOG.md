@@ -1206,20 +1206,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
-  requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
-  `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
-  `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
-  `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
-  on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
-  effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
-  save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
-  PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
-  PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as
-  unordered. Writing it in every tagged save is left to 3.0 (#836).
-  New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
-  any other with `ArgumentException`, and refuses an element that is not an `L` with
-  `InvalidOperationException`, both at the call.
 - **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
   field name before it checked the export values, so after it refused an `Off` or repeated value, a
   corrected call with the same name was refused too. The checks now run first. The exceptions are
@@ -1241,6 +1227,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
+  requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
+  `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
+  `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
+  `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
+  on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
+  effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
+  save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
+  PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
+  PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as
+  unordered. Writing it in every tagged save is left to 3.0 (#836).
+  New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
+  any other with `ArgumentException`, and refuses an element that is not an `L` with
+  `InvalidOperationException`, both at the call.
 - **A radio group's selected value names a button (#783).** `AddRadioButtonGroup` wrote a
   `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
   32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
