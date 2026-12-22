@@ -233,7 +233,7 @@ public static class SaveMatrix
         Assert.True(outcome.WasRead, "The assertion read neither Bytes nor Refusal, so it checked nothing.");
     }
 
-    // A setting that was never applied, or a call that fell through to another, shows in the file.
+    // Checks that the settings and the signature level the cell asks for reached the file.
     private static void AssertCarriesTheSettings(byte[] bytes, SaveCall call, SaveSettings settings)
     {
         var text = Encoding.Latin1.GetString(bytes);
