@@ -5,6 +5,7 @@
 
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)../../eng/StrongNamePublicKeyAssertion.cs" Link="StrongNamePublicKeyAssertion.cs" />
+    <Compile Include="..\VellumPdf.Kernel.Tests\TestTimestampClient.cs" Link="TestTimestampClient.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -862,6 +862,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   counts a font as used only when a glyph is referenced. The human-readable text of a
   one-dimensional barcode, set in `Barcode1D.TextFont` (Helvetica by default), selects its font
   without the diagnostics channel and is not reported.
+- **Preflight reports revocation data that a signature carries unsigned (#796).** ISO 19005-2,
+  Annex B.1 requires revocation information in the signature to be a signed attribute. The new
+  `ISO19005-2:B.1-revocation` finding (PDF/A-2b, 2u and 2a) fires when a signer of the CMS holds
+  `adbe-revocationInfoArchival` as an unsigned attribute. Other attributes and the CMS `crls` set
+  are not checked, and a DSS dictionary is not read. veraPDF has no such check.
 - **Internal name tree and number tree writers (#241).** `NameTreeWriter` and `NumberTreeWriter`
   in `VellumPdf.Kernel` build the structures ISO 32000-2, 7.9.6 and 7.9.7 define, which the
   catalog's `/Names` and `/PageLabels` entries, and later named destinations and embedded files,
