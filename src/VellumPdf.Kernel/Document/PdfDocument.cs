@@ -159,6 +159,14 @@ public sealed class PdfDocument : IDisposable
     /// no claim keep the font's own mapping, and a Kernel caller gets no report.
     /// <para><b>Do not pass</b> U+FEFF, which is also a byte order mark, as text under these
     /// claims; remove it first.</para>
+    /// <para><b>PDF/UA-1 is stamped whether or not the document meets it.</b> Without a title, which
+    /// is <see cref="PdfDocumentInfo.Title"/> null or empty, the metadata stream has no
+    /// <c>dc:title</c>, which ISO 14289-1, 7.1 requires. Without a language, which is
+    /// <see cref="Language"/> null, empty or only white space, the catalog has no <c>/Lang</c>, which
+    /// veraPDF's rules 7.2-33 (a title or subject), 7.2-2 (bookmarks) and 7.2-34 (text without a Lang of its own) require for ISO 14289-1, 7.2. Both files are written and refused by
+    /// that validator. <b>Do not claim PDF/UA-1 without setting both.</b> A Kernel caller gets no
+    /// report; version 3.0 will refuse such a save. The Layout package's <c>Document</c> reports
+    /// both as diagnostics and refuses them under its strict mode.</para>
     /// </remarks>
     public PdfConformance Conformance { get; set; } = PdfConformance.None;
 
@@ -219,7 +227,9 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Optional document language tag (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>, <c>"fr"</c>).
+    /// Optional document language tag, such as <c>"en-US"</c> or <c>"fr"</c>. A file with no conformance
+    /// claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a PDF/A-2 or
+    /// PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When non-null and non-whitespace, written as <c>/Lang</c> in the catalog and
     /// <c>dc:language</c> in the XMP metadata stream.
     /// Valid in any PDF; required by PDF/A-2a and PDF/UA-1 (set it explicitly —
@@ -233,6 +243,10 @@ public sealed class PdfDocument : IDisposable
     /// <c>dc:language</c> element leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not
     /// allow (U+0000 to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2), and shows
     /// U+FFFD for a lone surrogate. The catalog entry keeps those characters.
+    /// <para><b>A value that is not a language tag is written as given.</b> A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII letters or digits (0 to 9), each after a hyphen (RFC 3066, section 2.1); no registry is read. ISO 19005-2, 6.7.4 (level A) and
+    /// ISO 14289-1, 7.2 require one, so a file that claims either and holds <c>not a tag</c> breaks
+    /// its claim. A Kernel caller gets no report. <b>Do not pass</b> such a value under those claims;
+    /// version 3.0 will refuse it. The Layout package's <c>Document</c> reports it as a diagnostic.</para>
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. Today the
     /// first is substituted and the others are left out of the XMP packet only; version 3.0 will
     /// refuse all of them.</para>

@@ -1114,37 +1114,64 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Empty(failures);
     }
 
-    [Fact(Skip = "Gap #746: the incremental update Sign writes at PadesLevel B_LT or B_LTA drops /Info from the trailer and keeps the second /ID string equal to the first, against ISO 32000-1, 7.5.6 and 14.4; veraPDF 2b accepts the file.")]
-    public void Iso32000_1_7_5_6_IncrementalTrailersKeepEveryEntryAndTheSecondIdChanges()
+    [Theory]
+    [InlineData(PadesLevel.B_LT, false, 2)]
+    [InlineData(PadesLevel.B_LT, true, 2)]
+    [InlineData(PadesLevel.B_LTA, false, 4)]
+    [InlineData(PadesLevel.B_LTA, true, 4)]
+    public void Iso32000_1_7_5_6_IncrementalTrailersKeepEveryEntryAndTheSecondIdChanges(PadesLevel level, bool pdfA, int revisions)
     {
-        using var doc = NewKernel(PdfConformance.PdfA2b);
+        using var doc = NewKernel(pdfA ? PdfConformance.PdfA2b : PdfConformance.None);
         using var ms = new MemoryStream();
         doc.Sign(ms, new PdfSignatureSettings
         {
             Certificate = Certificate.Value,
             SigningTime = Pinned,
-            Level = PadesLevel.B_LT,
+            Level = level,
             TimestampClient = new TestTimestampClient(Pinned),
             RevocationClient = new CannedRevocation(),
         });
         var p = Scan.Parse(ms.ToArray());
 
-        // The construct: the file holds the signing revision and at least one appended revision, each with a trailer.
+        // The construct: the file holds the signing revision and the appended revisions (at B_LT the DSS, and at
+        // B_LTA more of them), each with a trailer; the first trailer names /Info.
+        var patchedRevisions = 0;
         var trailers = p.Xrefs.Select(x => x.Trailer!).ToList();
-        Assert.True(trailers.Count >= 2, $"{trailers.Count} trailers");
-        Assert.Contains(p.Xrefs.Skip(1), x => x.Trailer!.Has("Prev"));
+        Assert.Equal(revisions, trailers.Count);
+        Assert.True(trailers[0].Has("Info"));
+        Assert.All(p.Xrefs.Skip(1), x => Assert.True(x.Trailer!.Has("Prev")));
 
-        // 7.5.6: an added trailer holds every entry of the previous one except /Prev; 14.4: the second /ID
-        // string is the changing one, based on the file as last updated.
+        // 7.5.6: an added trailer holds every entry of the previous one except /Prev; 14.4: the first /ID
+        // string stays and the second one, the changing one, differs from the previous revision's.
         for (var i = 1; i < trailers.Count; i++)
         {
             foreach (var (key, _) in trailers[i - 1].Entries.Where(e => e.Key != "Prev"))
                 Assert.True(trailers[i].Has(key), $"trailer {i} lacks /{key}");
+            Assert.Equal(trailers[0]["Info"]!.ToString(), trailers[i]["Info"]!.ToString());
             var previous = (List<object?>)trailers[i - 1]["ID"]!;
             var current = (List<object?>)trailers[i]["ID"]!;
             Assert.Equal(((Scan.PStr)previous[0]!).Bytes, ((Scan.PStr)current[0]!).Bytes);
-            Assert.NotEqual(((Scan.PStr)current[0]!).Bytes, ((Scan.PStr)current[1]!).Bytes);
+            Assert.NotEqual(((Scan.PStr)previous[1]!).Bytes, ((Scan.PStr)current[1]!).Bytes);
+            Assert.Equal(16, ((Scan.PStr)current[1]!).Bytes.Length);
+
+            // The derivation, recomputed from the file: the appended revision starts where the previous one
+            // ends (after its "%%EOF\n") and its objects run up to its own "xref" keyword, which is where
+            // the hash stops. The xref section and trailer after that point are not hashed.
+            var appendedFrom = p.Text.IndexOf("%%EOF\n", (int)p.Xrefs[i - 1].Offset, StringComparison.Ordinal) + "%%EOF\n".Length;
+            var appendedTo = (int)p.Xrefs[i].Offset;
+            Assert.True(appendedTo > appendedFrom, $"revision {i} appended no objects");
+            // The time-stamp revision is hashed with its /Contents and /ByteRange still placeholders and
+            // patched after the hash (the token signs the ID), so its final bytes are not the hashed ones.
+            if (p.Text.IndexOf("/DocTimeStamp", appendedFrom, appendedTo - appendedFrom, StringComparison.Ordinal) >= 0)
+            {
+                patchedRevisions++;
+                continue;
+            }
+            var expected = SHA256.HashData([.. ((Scan.PStr)previous[1]!).Bytes, .. p.Bytes.AsSpan(appendedFrom, appendedTo - appendedFrom)])[..16];
+            Assert.Equal(expected, ((Scan.PStr)current[1]!).Bytes);
         }
+        Assert.EndsWith("%%EOF\n", p.Text, StringComparison.Ordinal);
+        Assert.Equal(level == PadesLevel.B_LTA ? 1 : 0, patchedRevisions);
     }
 
     private sealed class CannedRevocation : IRevocationClient
@@ -1469,20 +1496,35 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Null(Description(q.MetadataXml).Element(Dc + "language"));
     }
 
-    [Fact(Skip = "Gap #749 (the 3.0 refusal is #614): Document.Language is not validated as BCP 47, so a tag such as 'not a tag' is written to /Lang and fails veraPDF 7.2-29 under PDF/UA-1; the member's documentation says so.")]
-    public void Iso14289_1_7_2_LanguageThatIsNotATagIsNotWrittenUnderPdfUA1()
+    [Fact]
+    public void Iso14289_1_7_2_LanguageThatIsNotATagIsWrittenAsGivenAndReportedUnderPdfUA1()
     {
-        using var doc = new PdfDocument { Language = "not a tag", Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
-        doc.AddPage();
-        try
+        LayoutDocument Build(bool strict)
         {
-            var p = Scan.Parse(Save(doc));
-            Assert.Matches(@"^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$", Decode((Scan.PStr)p.Catalog["Lang"]!));
+            var doc = new LayoutDocument { Language = "not a tag", Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, StrictDiagnostics = strict };
+            doc.Info.Title = "G5 audit";
+            doc.Add(new Paragraph("x", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
+            return doc;
         }
-        catch (ArgumentException)
-        {
-            // A refusal meets the clause too.
-        }
+
+        // The construct: a document language that is not a Language-Tag (RFC 3066, which ISO 32000-1, 14.9.2.2
+        // names; veraPDF's pattern is the same). The Layout save writes it as given, so the file bytes of a
+        // document that was saved before are unchanged, and reports it; strict mode refuses it.
+        var doc = Build(strict: false);
+        var p = Scan.Parse(Save(doc));
+        Assert.Equal("not a tag", Decode((Scan.PStr)p.Catalog["Lang"]!));
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag);
+        Assert.Equal("ISO 14289-1:2014, 7.2", item.Clause);
+        Assert.Equal(VellumPdf.Layout.LayoutElementKind.Document, item.ElementKind);
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
+
+        // veraPDF refuses the value it writes, by 7.2-29 under UA-1 and by 6.7.4-1 under PDF/A-2.
+        Assert.Contains("7.2-29", ConformanceAuditG1Support.VeraPdfFailures("ua1", Save(Build(strict: false))));
+        // The Kernel's PdfDocument writes the same value and throws nothing.
+        using var kernel = new PdfDocument { Language = "not a tag", Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+        kernel.Info.Title = "G5 audit";
+        kernel.AddPage();
+        Assert.Equal("not a tag", Decode((Scan.PStr)Scan.Parse(Save(kernel)).Catalog["Lang"]!));
     }
 
     [Fact]
@@ -1505,21 +1547,117 @@ public sealed partial class ConformanceAuditG5Tests
             Assert.False(Parsed(claim, FixturePath.Layout).Catalog.Has("ViewerPreferences"));
     }
 
-    [Fact(Skip = "Gap #748 (the 3.0 refusal is #474): a PDF/UA-1 claim is stamped on a Layout document with no title or no language; the file has no dc:title (ISO 14289-1, 7.1) and no /Lang (7.2), and fails veraPDF 7.1-9 and 7.2-34; Document.Language says to set it explicitly.")]
-    public void Iso14289_1_7_1_PdfUA1RefusesOrCarriesATitleAndALanguage()
+    [Fact]
+    public void Iso14289_1_7_1_PdfUA1WithNoTitleAndNoLanguageIsSavedAsGivenAndReportedAndStrictRefusesIt()
+    {
+        LayoutDocument Build(bool strict)
+        {
+            var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, StrictDiagnostics = strict };
+            doc.Add(new Paragraph("x", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
+            return doc;
+        }
+
+        var doc = Build(strict: false);
+        var bytes = Save(doc);
+        var p = Scan.Parse(bytes);
+
+        // The construct: a UA-1 claim, no title and no language. The file has no dc:title (7.1) and no
+        // catalog /Lang (7.2), and veraPDF refuses it by 7.1-9 and 7.2-34.
+        Assert.Null(Description(p.MetadataXml).Element(Dc + "title"));
+        Assert.False(p.Catalog.Has("Lang"));
+        var failures = ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes);
+        Assert.Contains("7.1-9", failures);
+        Assert.Contains("7.2-34", failures);
+
+        // One error each, with the clause; strict mode refuses the save.
+        var title = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle);
+        var language = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage);
+        Assert.Equal("ISO 14289-1:2014, 7.1", title.Clause);
+        Assert.Equal("ISO 14289-1:2014, 7.2", language.Clause);
+        Assert.Contains("7.1", title.Message);
+        Assert.Contains("7.2", language.Message);
+        Assert.All(new[] { title, language }, d => Assert.Equal(VellumPdf.Layout.LayoutDiagnosticSeverity.Error, d.Severity));
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message;
+        // The refusal names the first error and counts the rest.
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle), refusal);
+        Assert.Contains("1 further error item(s)", refusal);
+    }
+
+    // The text the save writes that no /Lang covers, each probe declaring every Language it has and
+    // leaving the title null so that only the construct decides: the report fires exactly when veraPDF
+    // refuses the file for the rule named. The control is a declared paragraph, which neither does.
+    [Theory]
+    [InlineData("control: a declared paragraph", null)]
+    [InlineData("a list item that declares its language: its Lbl marker has none", "7.2-34")]
+    [InlineData("a heading that declares its language: its outline entry has none", "7.2-2")]
+    [InlineData("a running header beside a declared paragraph", "7.2-34")]
+    [InlineData("an artifact anchored block of a declared paragraph", "7.2-34")]
+    [InlineData("an image with alternate text and no other text", "7.2-22")]
+    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLang_reportsExactlyTheTextVeraPdfRefuses(string probe, string? rule)
     {
         var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 };
+        if (probe.StartsWith("a list", StringComparison.Ordinal))
+            doc.Add(new ListElement(ListStyle.Unordered, [new ListItem("item", style) { Language = "en" }]) { DefaultStyle = style });
+        else if (probe.StartsWith("a heading", StringComparison.Ordinal))
+            doc.Add(new Heading("head", style) { Language = "en" });
+        else if (probe.StartsWith("a running", StringComparison.Ordinal))
+        {
+            doc.Header = new RunningBand("band text", style);
+            doc.Add(new Paragraph("x", style) { Language = "en" });
+        }
+        else if (probe.StartsWith("an image", StringComparison.Ordinal))
+            doc.Add(new LayoutImage(Images.PngImageLoader.Load(TinyPng())) { Width = 20, Height = 20, AltText = "a red square" });
+        else if (probe.StartsWith("an artifact", StringComparison.Ordinal))
+            doc.Add(new AnchoredBlock(100) { IsArtifact = true }.Add(new Paragraph("x", style) { Language = "en" }));
+        else
+            doc.Add(new Paragraph("x", style) { Language = "en" });
+        var bytes = Save(doc);
+
+        var failures = ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes).Distinct().Order().ToList();
+        var reported = doc.Diagnostics.Any(d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage);
+        Assert.False(Scan.Parse(bytes).Catalog.Has("Lang"));
+        Assert.Equal(rule is not null, reported);
+        // No title, so 7.1-9 fails in every probe, and the rule under test is the only other one.
+        Assert.Equal(rule is null ? ["7.1-9"] : ["7.1-9", rule], failures);
+    }
+
+    [Fact]
+    public void Iso14289_1_7_1_PdfUA1WithATitleAndALanguageReportsNeitherAndVeraPdfPassesTheTitleAndLanguageRules()
+    {
+        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId, Language = "en-US", StrictDiagnostics = true };
+        doc.Info.Title = "G5 audit";
         doc.Add(new Paragraph("x", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
-        try
-        {
-            var p = Scan.Parse(Save(doc));
-            Assert.NotNull(Description(p.MetadataXml).Element(Dc + "title"));
-            Assert.True(p.Catalog.Has("Lang"));
-        }
-        catch (InvalidOperationException)
-        {
-            // A refusal meets the clause too.
-        }
+        var bytes = Save(doc);
+
+        Assert.Empty(doc.Diagnostics);
+        // The verdict only means something when the file holds what the rules ask for.
+        var parsed = Scan.Parse(bytes);
+        Assert.Equal("en-US", Decode((Scan.PStr)parsed.Catalog["Lang"]!));
+        Assert.Equal("G5 audit", Description(parsed.MetadataXml).Element(Dc + "title")!.Descendants(Rdf + "li").Single().Value);
+        Assert.DoesNotContain(ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes), f => f is "7.1-9" or "7.2-34");
+    }
+
+    [Fact]
+    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLangAndEveryParagraphDeclaredIsReportedForTheTitleAndVeraPdfRefusesItByRule7_2_33()
+    {
+        var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+        doc.Info.Title = "G5 audit";
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 };
+        doc.Add(new Paragraph("a", style) { Language = "en" });
+        doc.Add(new Paragraph("b", style) { Language = "nl" });
+        var bytes = Save(doc);
+        var p = Scan.Parse(bytes);
+
+        // The construct: no catalog /Lang, and each paragraph's element declares its language. The title is
+        // text too, and dc:title carries xml:lang="x-default", which names no language. veraPDF's rule 7.2-33,
+        // "Natural language for document metadata shall be determined", needs the catalog entry for it, so it
+        // refuses the file (measured with veraPDF 1.30.4); the save reports the same gap, once, on the document.
+        Assert.False(p.Catalog.Has("Lang"));
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage, item.Code);
+        Assert.Equal(VellumPdf.Layout.LayoutElementKind.Document, item.ElementKind);
+        Assert.Equal(["7.2-33"], ConformanceAuditG1Support.VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
     // ── The 19005-2 rows read in full on NEN (2026-11-27): 6.6.3, 6.6.5, 6.7.4 ─────────────────
@@ -1594,20 +1732,35 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.All(tags, t => Assert.Matches(@"^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$", t));
     }
 
-    [Fact(Skip = "Gap #749 (the 3.0 refusal is #614): Document.Language is not validated as BCP 47, so a tag such as 'not a tag' is written to the catalog /Lang under PDF/A-2a, where 6.7.4 makes a malformed value a shall; the member's documentation says so.")]
-    public void Iso19005_2_6_7_4_LanguageThatIsNotATagIsNotWrittenUnderPdfA2a()
+    [Fact]
+    public void Iso19005_2_6_7_4_LanguageThatIsNotATagIsWrittenAsGivenAndReportedUnderPdfA2a()
     {
-        using var doc = new PdfDocument { Language = "not a tag", Conformance = PdfConformance.PdfA2a, Timestamp = Pinned, DocumentId = PinnedId };
-        doc.AddPage();
-        try
+        LayoutDocument Build(bool strict)
         {
-            var p = Scan.Parse(Save(doc));
-            Assert.Matches(@"^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$", Decode((Scan.PStr)p.Catalog["Lang"]!));
+            var doc = new LayoutDocument { Language = "not a tag", Conformance = PdfConformance.PdfA2a, Timestamp = Pinned, DocumentId = PinnedId, StrictDiagnostics = strict };
+            doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
+            doc.Add(new Paragraph("x", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVu), FontSize = 11 }));
+            return doc;
         }
-        catch (ArgumentException)
-        {
-            // A refusal meets the clause too.
-        }
+
+        // The construct: a document language that is not a Language-Tag (RFC 3066, which ISO 32000-1, 14.9.2.2
+        // names; veraPDF's pattern is the same). The Layout save writes it as given, so the file bytes of a
+        // document that was saved before are unchanged, and reports it; strict mode refuses it.
+        var doc = Build(strict: false);
+        var p = Scan.Parse(Save(doc));
+        Assert.Equal("not a tag", Decode((Scan.PStr)p.Catalog["Lang"]!));
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag);
+        Assert.Equal("ISO 19005-2:2011, 6.7.4", item.Clause);
+        Assert.Equal(VellumPdf.Layout.LayoutElementKind.Document, item.ElementKind);
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
+
+        // veraPDF refuses the value it writes, by 7.2-29 under UA-1 and by 6.7.4-1 under PDF/A-2.
+        Assert.Contains("6.7.4-1", ConformanceAuditG1Support.VeraPdfFailures("2a", Save(Build(strict: false))));
+        // The Kernel's PdfDocument writes the same value and throws nothing.
+        using var kernel = new PdfDocument { Language = "not a tag", Conformance = PdfConformance.PdfA2a, Timestamp = Pinned, DocumentId = PinnedId };
+        kernel.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
+        kernel.AddPage();
+        Assert.Equal("not a tag", Decode((Scan.PStr)Scan.Parse(Save(kernel)).Catalog["Lang"]!));
     }
 
     // ── The catalog the Save and the signing path share (#635, #626) ───────────────────────────
@@ -1787,7 +1940,7 @@ public sealed partial class ConformanceAuditG5Tests
         var m = Decode((Scan.PStr)p.Objects.Single(o => o.Dict?.Name("Type") == "Sig").Dict!["M"]!);
 
         // The construct: a date string with the "D:" prefix and every field present.
-        var match = Regex.Match(m, @"^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Z])(\d\d)'(\d\d)'?$");
+        var match = Regex.Match(m, @"^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Z])(\d\d)'(\d\d)$");
         Assert.True(match.Success, m);
         Assert.Equal("2026", match.Groups[1].Value);
         Assert.Equal("11", match.Groups[2].Value);
@@ -1800,7 +1953,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal("00", match.Groups[9].Value);
     }
 
-    [Fact(Skip = "Gap #743: the signature /M date ends in an apostrophe (D:20261120120000+00'00'), where the grammar of ISO 32000-2, 7.9.4 ends at the minutes; NOTE 2 calls the apostrophe the form up to PDF 1.7, which a reader should accept, not the form a writer produces.")]
+    [Fact]
     public void Iso32000_2_7_9_4_SignatureDateEndsAtTheMinutesInAPdf20File()
     {
         var p = Parsed(PdfConformance.None, FixturePath.Signed);
@@ -1808,7 +1961,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Matches(@"^D:\d{14}[+\-Z]\d\d'\d\d$", m);
     }
 
-    [Fact(Skip = "Gap #743: the signature /M date of a signed PDF/A-2b file ends in an apostrophe; the date grammar of ISO 32000-1, 7.9.4 (page 87 of the held copy), which ISO 19005-2 clause 5 and ISO 14289-1 6.2 bind, ends at the minutes, so the file is invalid under its claim.")]
+    [Fact]
     public void Iso32000_1_7_9_4_SignatureDateEndsAtTheMinutesInAPdfAFile()
     {
         var p = Parsed(PdfConformance.PdfA2b, FixturePath.Signed);

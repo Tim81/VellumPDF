@@ -128,52 +128,40 @@ public sealed class CatalogGoldenTests
     private static readonly Dictionary<string, Golden> SignGoldens = new()
     {
         ["plain"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "9E9BE66079B23B05B216BF0B6245384A3F37EEB63BBF246836F3B5D33062B131",
+            "B8E5DA0205924B9B6B09DC67FDC4D27B5239CBC238248C98CFE345D3A1BF4E50",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n>>\nendobj"),
         ["outline"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "FCB7931DBDA5429EDDBE760491C6A6F076A475FC4CF17C8B007DAEBE3DC393CE",
+            "E32BB4FE9F98077AC93C66F787496D78336E28EB99178132976A19DC544C43C9",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Outlines 10 0 R\n/PageMode /UseOutlines\n>>\nendobj"),
         ["tagged"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "F05BDC0F01CE3D11B5D44AD07B428186F66896A1533F62421BBE9CF2FA85A6B0",
+            "75AEFAD3196FA07EB862079F0F40D4B27B0DFB2F6DE32A569D8CEBB8B7F7BA38",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n>>\nendobj"),
         ["pdfa2u"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "8342BB35850765E305ED0378A7205A8A87CAC53CAE955F0A5852928E220500FC",
+            "D76F72EA62B6DC95B61AFA5E8486786CAA07A4DED072565CA3D1FEAAD516C160",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [10 0 R]\n>>\nendobj"),
         ["pdfua1"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "DA2758BD2E760E00307676C0AB4FDAFC50C3A185A751975C4DFADFB8CEAAD00F",
+            "398015E5C8FE4E1757802A6300D6983088EFB43B784C265CB7F97296C95BDBA4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [13 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "F759A7C6767A5311DD7FF240B336AAEC76DA499AC4F6DDA1792F115253FB41A5",
+            "38AEFCDF3AB10E1FEAD36B88CBD2BA8E34C8CBC01F8B603EDFFA3CF8C015FD8F",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n>>\nendobj"),
         ["lang"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "B562FED7A954CC6C4F1A501B23FEF4A131A49AFB8CE0C23FBF98C3B7B7F3C169",
+            "02799833A392736A8BA0D3EE64CF4371D11F2DE334CA90B681755A28152106B4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Lang (\u00FE\u00FF\0e\0n)\n>>\nendobj"),
         ["everything"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "CBB5F126E264D35AF782FBFD5F2771DF7975896B430AFCA5C09A3B427A37BA5F",
+            "FDE99FCE48F4064566E3BEB53589B909655B60F9B15A2C2F5F40EAC59F9022C2",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [14 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 11 0 R\n/ZaDb 12 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [19 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form-pdfa2u"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "144A4D118CE92233F7F3A2110AB97203A8C9D002978F85BC48822F1D9713BD64",
+            "3AA0BE92EE902F27A463997E0AA5762D181A7D0CAAEF34F964D4937DF1B358BA",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [14 0 R]\n>>\nendobj"),
         ["navigation"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "39BD368CE0F45DDCE97AC6806D5063B38B8FA1A8021587FF4696ECEB8B752B81",
+            "4B343171142A9B5F777E4F0E07538334157905E73265B3B339E31F0945DA2284",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/SigFlags 3\n>>\n/Names <<\n/Dests <<\n/Names [(chap-1) 16 0 R (end) 17 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["navigation-pdfa2u"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "979EDF88FCA106BC1C1084224117839C892A937E917ABF85DDB2DAA7DE0673C0",
+            "2B68BBC52044ACBD968FB8B2C263C9F31DF37FE3FADB7B57DEDFCE0D7D8050E1",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [17 0 R]\n/Names <<\n/Dests <<\n/Names [(chap-1) 18 0 R (end) 19 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["outline-pdfa2u"] = new(
-            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "8633D20C1172FD3BE9B9041D21B22F32E478A4D2ABC857C54760CF2D65B669A7",
+            "79539B7802C4FA4458FC21B794E19698173A8A9ADD607CC9BBB552BA909C8EA4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Outlines 10 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [12 0 R]\n>>\nendobj"),
     };
 
