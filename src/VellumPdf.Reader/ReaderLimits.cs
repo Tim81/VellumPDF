@@ -34,12 +34,22 @@ namespace VellumPdf.Reader;
 /// The nesting-depth ceiling <c>ContentInterpreter</c> enforces on recursive Form XObject <c>Do</c>
 /// invocations (ISO 32000-2 §8.10); see <see cref="PdfReaderOptions.MaxFormXObjectDepth"/>.
 /// </param>
+/// <param name="DisableResolveMemos">
+/// Turns off what <see cref="PdfDocumentReader"/> remembers about failed and aliased resolves (#633), so
+/// that a test can compare outcomes with and without it. No public option sets it.
+/// </param>
+/// <param name="MaxResolveDepth">
+/// How deep <see cref="PdfDocumentReader"/> follows indirect references inside one resolve. Always 100
+/// outside tests, which lower it to reach the cap with a small file.
+/// </param>
 internal readonly record struct ReaderLimits(
     long MaxDecodedBytes,
     long MaxAggregateReconstructionDecodeBytes,
     int ReconstructionBudgetMultiplier,
     int MaxDiagnostics,
-    int MaxFormXObjectDepth)
+    int MaxFormXObjectDepth,
+    bool DisableResolveMemos = false,
+    int MaxResolveDepth = ReaderLimits.DefaultMaxResolveDepth)
 {
     /// <summary>The processor's own choice of default per-decode ceiling: 512 MiB.</summary>
     internal const long DefaultMaxDecodedBytes = 512L * 1024 * 1024;
@@ -76,6 +86,9 @@ internal readonly record struct ReaderLimits(
     /// (a Form XObject may still be invoked, but may not itself invoke another one).
     /// </summary>
     internal const int MinMaxFormXObjectDepth = 1;
+
+    /// <summary>The processor's own choice of indirect-reference depth: 100.</summary>
+    internal const int DefaultMaxResolveDepth = 100;
 
     /// <summary>The library's built-in ceilings — what every read used before this option existed.</summary>
     internal static ReaderLimits Defaults { get; } =

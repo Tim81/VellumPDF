@@ -621,6 +621,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because cells
+  spanning down from earlier rows leave its row no column (#487).** The item is listed for a cell
+  that holds text or has a background of its own, and names the row and the cell. It has error
+  severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the cell out.
+  Without strict mode the file's bytes are unchanged. A row that no page draws for another reason
+  is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -856,6 +862,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   counts a font as used only when a glyph is referenced. The human-readable text of a
   one-dimensional barcode, set in `Barcode1D.TextFont` (Helvetica by default), selects its font
   without the diagnostics channel and is not reported.
+- **Preflight reports revocation data that a signature carries unsigned (#796).** ISO 19005-2,
+  Annex B.1 requires revocation information in the signature to be a signed attribute. The new
+  `ISO19005-2:B.1-revocation` finding (PDF/A-2b, 2u and 2a) fires when a signer of the CMS holds
+  `adbe-revocationInfoArchival` as an unsigned attribute. Other attributes and the CMS `crls` set
+  are not checked, and a DSS dictionary is not read. veraPDF has no such check.
 - **Internal name tree and number tree writers (#241).** `NameTreeWriter` and `NumberTreeWriter`
   in `VellumPdf.Kernel` build the structures ISO 32000-2, 7.9.6 and 7.9.7 define, which the
   catalog's `/Names` and `/PageLabels` entries, and later named destinations and embedded files,
@@ -2533,6 +2544,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   evidence it cannot carry gives `UnsupportedPdfFeatureException`, and every other failure,
   including the budget running out while it verifies an encrypted file's cross-reference streams,
   gives `InvalidDataException`.
+
+- **The reader parses a broken object stream or object once, however many entries lead to it (#633).**
+  Each request for a member of an object stream that failed to load decoded the container again:
+  1,000 members behind a bad header pair in a 4 MiB Flate body allocated 21 GB from a 12.8 KB file.
+  Cross-reference entries under other numbers that pointed at one object, valid or not, parsed it
+  once each. The reader now keeps the failure of a container, of an object-stream member and of an
+  object, and the object number an object's header names. Container numbers that lead to the same
+  object stream share one decoded body. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged.
+
+  Some repeats remain, as in 2.3.3:
+  - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
+    `/Length` that names a second cross-reference entry for its own object is one such case, and
+    with it 100 members behind a bad header still decode a 4 MiB body 100 times.
+  - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
+    cross-reference entries give it, because the generation is part of the key.
+  - Members that share or overlap one value that parses are parsed once per member.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
