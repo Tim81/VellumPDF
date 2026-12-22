@@ -67,8 +67,9 @@ internal static class NameRules
             return $"is {bytes.Length + prefixBytes} bytes, and ISO 19005-2, 6.1.13 allows no name longer than {MaxPdfABytes}";
         if (!fontName)
             return null;
-        // A character above U+00FF becomes another byte, so /BaseFont would name a font the program does not: ISO 32000-1,
-        // 9.6.3 and 9.7.4 say the name table's PostScript name shall be used.
+        // A character above U+00FF becomes another byte, so /BaseFont would name a font the program does not. ISO 32000-1,
+        // 9.6.3 (TrueType) and 9.7.4 (Type 2 CIDFont) take the name from the name table. For a CFF program, written as
+        // a Type 0 CIDFont, 9.7.4 gives the CIDFontName of that program.
         if (name.Any(c => c > 0xFF))
             return "holds a character above U+00FF, which is written as another byte, so the name written differs from the one in the font program (ISO 32000-1, 9.6.3 and 9.7.4)";
         // ISO 19005-2, 6.1.8 (a paraphrase; the clause is read on NEN, not held): a font name has to be valid UTF-8.

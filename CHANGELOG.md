@@ -1256,8 +1256,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   save also refuses an image or colour-space resource name, a marked-content tag and a
   `TableHeaderScope` longer than 127 bytes (ISO 19005-2, 6.1.13), and an embedded font name that is,
   with the subset tag the file carries, longer than 127 bytes, holds a character above U+00FF, or is
-  written as bytes that are not valid UTF-8 (6.1.8; ISO 32000-1, 9.6.3). A font name written as a
-  valid 2-byte UTF-8 sequence is not refused, though veraPDF 1.30.4 fails 6.1.8-1 on it. A name
+  written as bytes that are not valid UTF-8 (6.1.8; ISO 32000-1, 9.6.3). A font name whose
+  UTF-8 text holds a character from U+0080 to U+00FF (lead byte C2 or C3) is not refused, though
+  veraPDF 1.30.4 fails 6.1.8-1 on it. A name
   written as the same bytes as another name in one dictionary is refused at the second use under
   every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
   `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the

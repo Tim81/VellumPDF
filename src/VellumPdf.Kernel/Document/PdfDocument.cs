@@ -623,6 +623,8 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     public string RegisterImageXObject(PdfPage page, PdfImageXObject image, string resourceName)
     {
+        // A null page is refused first, so a call that is wrong in both ways keeps that exception type.
+        ArgumentNullException.ThrowIfNull(page);
         NameRules.RefuseNull(resourceName, nameof(resourceName));
         ClaimImageName(page, resourceName);
         if (!_pageImages.TryGetValue(page, out var list))
@@ -949,6 +951,7 @@ public sealed class PdfDocument : IDisposable
         if (componentCount != 1 && componentCount != 3 && componentCount != 4)
             throw new ArgumentOutOfRangeException(nameof(componentCount), "componentCount must be 1, 3, or 4.");
         ArgumentNullException.ThrowIfNull(resourceName);
+        ArgumentNullException.ThrowIfNull(page);
         NameRules.RefuseNull(resourceName, nameof(resourceName));
         if (!_pageColorSpaceForms.TryGetValue(page, out var forms))
         {
@@ -1388,8 +1391,8 @@ public sealed class PdfDocument : IDisposable
 
         ValidateSaveOptions();
         RefuseUndefinedForeignFonts();
-        RefuseUnwritableNames();
         RefuseUnresolvedNavigation();
+        RefuseUnwritableNames();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -1917,8 +1920,8 @@ public sealed class PdfDocument : IDisposable
             throw new InvalidOperationException("The document has no pages.");
 
         RefuseUndefinedForeignFonts();
-        RefuseUnwritableNames();
         RefuseUnresolvedNavigation();
+        RefuseUnwritableNames();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure leaves the document usable for a retry.

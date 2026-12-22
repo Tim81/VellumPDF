@@ -73,10 +73,10 @@ public sealed partial class ConformanceAuditG5Tests
     private static bool ResourceNameRefused(string name, bool pdfA) =>
         name.Contains('\0') || (pdfA && WrittenName(name).Length > 127);
 
-    // The 2-byte UTF-8 sequences (C3 A9, C2 80, C2 A9) are valid UTF-8 and the library writes them, yet
-    // veraPDF 1.30.4 fails 6.1.8-1 on each, while 3 and 4-byte sequences pass. Those rows are not sent
-    // to veraPDF as expected to pass; whether to refuse them is undecided.
-    private static bool VeraPdfFailsTwoByteUtf8(string name) => name.Any(c => c is >= 'Â' and <= 'ß');
+    // veraPDF 1.30.4 fails 6.1.8-1 on a font name whose UTF-8 text holds a character from U+0080 to
+    // U+00FF (lead byte C2 or C3), though the bytes are valid UTF-8 and the library writes them. Those
+    // rows are not sent to veraPDF. A name here holds one char per byte.
+    private static bool VeraPdfFailsU0080ToU00FF(string name) => name.Any(c => c is 'Â' or 'Ã');
 
     private static IEnumerable<(string Label, string Name)> NameGrid(int taggedPrefix)
     {
@@ -87,6 +87,7 @@ public sealed partial class ConformanceAuditG5Tests
         yield return ("128 bytes", P(room + 1));
         yield return ("2-byte UTF-8 ending at 127", P(room - 2) + "Ã©");
         yield return ("2-byte UTF-8 straddling 127", P(room - 1) + "Ã©");
+        yield return ("2-byte UTF-8 with lead CE", "XÎ©");
         yield return ("3-byte UTF-8 as three bytes", "Xæ\u0097¥");
         yield return ("4-byte UTF-8 as four bytes", "Xð\u009F\u0098\u0080");
         yield return ("U+0080", "A\u0080");
@@ -173,7 +174,7 @@ public sealed partial class ConformanceAuditG5Tests
         var checkedRows = 0;
         foreach (var (label, ps) in NameGrid(7))
         {
-            if (FontNameRefused(ps, pdfA: true) || VeraPdfFailsTwoByteUtf8(ps))
+            if (FontNameRefused(ps, pdfA: true) || VeraPdfFailsU0080ToU00FF(ps))
                 continue;
             using var doc = NewNameDocument(PdfConformance.PdfA2b);
             DrawHelloIn(doc, FontWithName(ps));
@@ -455,6 +456,24 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.NotEmpty(SaveKeepingDocument(doc));
     }
 
+    [Fact]
+    public void Iso32000_2_7_3_7_FontNamesOfTwoCanvasesOnOnePageAreNotComparedToday()
+    {
+        // Gap #856: both names are written /F?, so the page's font dictionary holds one key twice.
+        using var doc = NewNameDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        foreach (var name in new[] { "F\u6F22", "F\u5B57" })
+        {
+            var canvas = new PdfCanvas(page);
+            canvas.BeginText().SetFont(new PdfFontResource(Standard14.Helvetica, name), 12)
+                .SetTextMatrix(1, 0, 0, 1, 72, 720).ShowText("Hi").EndText().Finish();
+        }
+
+        var tokens = Scan.Parse(SaveKeepingDocument(doc)).Tokens;
+        // Two keys in the font dictionary, and one use in the content of the canvas that finished last.
+        Assert.Equal(3, tokens.Count(t => t.Kind == 'N' && t.Raw == "F?"));
+    }
+
     // ── What a refusal message holds ──
 
     [Fact]
@@ -678,6 +697,70 @@ public sealed partial class ConformanceAuditG5Tests
         doc.Conformance = PdfConformance.None;
         using var fresh = NewResourceDocument(PdfConformance.None, ResourceKind.Image, name);
         Assert.Equal(fresh.PrepareForSigning(options), doc.PrepareForSigning(options));
+    }
+
+    // ── An input with two faults keeps the exception type it had before the name rules ──
+
+    [Theory]
+    [InlineData(ResourceKind.Image)]
+    [InlineData(ResourceKind.Icc)]
+    public void ANullPageIsRefusedBeforeAResourceNameWithTheNullCharacter(ResourceKind kind)
+    {
+        using var doc = NewNameDocument(PdfConformance.None);
+
+        Assert.Throws<ArgumentNullException>(() => RegisterResource(doc, null!, kind, "I\0"));
+    }
+
+    [Fact]
+    public void AnUnknownDestinationIsRefusedBeforeALongResourceName()
+    {
+        using var doc = NewResourceDocument(PdfConformance.PdfA2b, ResourceKind.Image, new string('I', 128));
+        var page = doc.AddPage();
+        doc.RegisterLinkAnnotation(page, new VellumPdf.Annotations.PdfLinkAnnotation
+        {
+            Rect = new PdfRectangle(10, 10, 60, 30),
+            DestName = "nowhere",
+        });
+
+        Assert.Throws<InvalidOperationException>(() => SaveKeepingDocument(doc));
+        var options = new SignaturePlaceholderOptions { SigningTime = Pinned };
+        Assert.Throws<InvalidOperationException>(() => doc.PrepareForSigning(options));
+    }
+
+    // ── What the save-time check reads ──
+
+    [Fact]
+    public void Iso19005_2_6_1_13_ContentSetDirectlyDropsTheCanvassTag()
+    {
+        using var doc = NewNameDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        var canvas = new PdfCanvas(page);
+        canvas.BeginMarkedContent(new string('T', 128));
+        canvas.EndMarkedContent().Finish();
+        page.ContentBytes = "q Q\n"u8.ToArray();
+
+        Assert.NotEmpty(SaveKeepingDocument(doc));
+    }
+
+    [Fact]
+    public void Iso19005_2_6_1_13_AScopeIsJudgedAsItIsWrittenWithoutItsSurroundingSpaces()
+    {
+        using var doc = BuildTaggedDocument(PdfConformance.PdfA2b, "P", "  " + new string('R', 127) + "  ");
+
+        var bytes = SaveKeepingDocument(doc);
+        Assert.Equal(1, Scan.Parse(bytes).Tokens.Count(t => t.Kind == 'N' && t.Raw == new string('R', 127)));
+    }
+
+    [Fact]
+    public void Iso19005_2_6_1_13_AResourceNameOnTheSecondPageIsJudged()
+    {
+        using var doc = NewResourceDocument(PdfConformance.PdfA2b, ResourceKind.Image, "Ok");
+        var second = doc.AddPage();
+        RegisterResource(doc, second, ResourceKind.Image, new string('I', 128));
+        DrawResource(second, ResourceKind.Image, new string('I', 128));
+
+        var refusal = Assert.Throws<ArgumentException>(() => SaveKeepingDocument(doc));
+        Assert.Equal("resourceName", refusal.ParamName);
     }
 
     // A glyf program and a CFF program the subsetter reduces carry the six-letter tag; a CFF program it
