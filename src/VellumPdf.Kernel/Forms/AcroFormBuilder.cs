@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Fonts;
 
@@ -42,6 +43,7 @@ internal static class AcroFormBuilder
         PdfObjectRegistry registry,
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         PdfFontResource helveticaFont,
+        PdfConformance claim,
         StructureAnnotationPlan? tagging = null)
     {
         if (fields.Count == 0)
@@ -70,14 +72,21 @@ internal static class AcroFormBuilder
                     {
                         // Radio group: one field ref (no widget annotation on its own page),
                         // kid widget refs go onto their respective pages.
-                        var fieldRef = BuildRadioGroupField(rg, registry, zadbFontRef, pageRefMap);
+                        // The list is the caller's and can change, so it is read once. It is read by
+                        // enumerating it: a collection expression would use the Count and CopyTo of a
+                        // list that implements ICollection, which need not agree with its items.
+                        var read = new List<RadioOption>();
+                        foreach (var option in rg.RadioOptions)
+                            read.Add(option);
+                        RadioOption[] options = [.. read];
+                        var fieldRef = BuildRadioGroupField(rg, options, claim, registry, zadbFontRef, pageRefMap);
                         fieldRefs.Add(fieldRef);
                         // Note: kid widgets are added to their pages inside BuildRadioGroupField.
                         if (tagging is not null && registry.Peek(fieldRef) is PdfDictionary groupDict
                             && groupDict.Get(new PdfName("Kids")) is PdfArray kidWidgets)
                         {
-                            for (var i = 0; i < rg.RadioOptions.Count; i++)
-                                tagging.TagWidget(registry, rg.Name, rg.RadioOptions[i].ExportValue, (PdfIndirectReference)kidWidgets[i]);
+                            for (var i = 0; i < options.Length; i++)
+                                tagging.TagWidget(registry, rg.Name, options[i].ExportValue, (PdfIndirectReference)kidWidgets[i]);
                         }
 
                         break;
@@ -303,6 +312,8 @@ internal static class AcroFormBuilder
 
     private static PdfIndirectReference BuildRadioGroupField(
         PdfFormField.RadioGroupField field,
+        RadioOption[] options,
+        PdfConformance claim,
         PdfObjectRegistry registry,
         PdfIndirectReference zadbFontRef,
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap)
@@ -312,18 +323,32 @@ internal static class AcroFormBuilder
         // Reserve the parent field ref so kids can reference it via /Parent.
         var fieldRef = registry.Reserve();
 
+        foreach (var option in options)
+            ArgumentException.ThrowIfNullOrEmpty(option.ExportValue, "value");
+
+        // With /Opt each on state is named by its button's position, and /Opt holds the export values
+        // (ISO 32000-2, Table 230). The selected button is then the first with the selected value.
+        var numbered = NeedsOpt(options, claim);
+        var selected = numbered
+            ? Array.FindIndex(options, o => string.Equals(o.ExportValue, field.SelectedExportValue, StringComparison.Ordinal))
+            : -1;
+        var valueName = !numbered ? field.SelectedExportValue ?? "Off"
+            : selected < 0 ? "Off"
+            : selected.ToString(CultureInfo.InvariantCulture);
+
         // NoToggleToOff says exactly one button shall be on at all times (ISO 32000-2, Table 229), so a group
         // with none on leaves it clear.
-        var ff = field.SelectedExportValue is null ? FfRadio : FfRadio | FfNoToggleToOff;
+        var noneOn = numbered ? selected < 0 : field.SelectedExportValue is null;
+        var ff = noneOn ? FfRadio : FfRadio | FfNoToggleToOff;
         if (opts.ReadOnly) ff |= FfReadOnly;
         if (opts.Required) ff |= FfRequired;
 
-        var valueName = field.SelectedExportValue ?? "Off";
-
         // Build each kid widget annotation.
-        var kidRefs = new List<PdfIndirectReference>(field.RadioOptions.Count);
-        foreach (var option in field.RadioOptions)
+        var kidRefs = new List<PdfIndirectReference>(options.Length);
+        for (var i = 0; i < options.Length; i++)
         {
+            var option = options[i];
+            var onState = numbered ? i.ToString(CultureInfo.InvariantCulture) : option.ExportValue;
             var rect = option.Rect;
             double w = rect.Width;
             double h = rect.Height;
@@ -339,18 +364,19 @@ internal static class AcroFormBuilder
             var offApRef = registry.Reserve();
             registry.SetValue(offApRef, offStream);
 
-            // /AP /N dict keyed by export value and /Off.
+            // /AP /N dict keyed by the on state and /Off.
             var apNDict = new PdfDictionary()
-                .Set(new PdfName(option.ExportValue), onApRef)
+                .Set(new PdfName(onState), onApRef)
                 .Set(new PdfName("Off"), offApRef);
 
             var ap = new PdfDictionary()
                 .Set(PdfName.N, apNDict);
 
-            // /AS is the export value if this kid is selected, otherwise /Off.
-            var asName = string.Equals(option.ExportValue, field.SelectedExportValue, StringComparison.Ordinal)
-                ? option.ExportValue
-                : "Off";
+            // /AS is the on state if this kid is selected, otherwise /Off.
+            var isOn = numbered
+                ? i == selected
+                : string.Equals(option.ExportValue, field.SelectedExportValue, StringComparison.Ordinal);
+            var asName = isOn ? onState : "Off";
 
             var mk = new PdfDictionary()
                 .Set(new PdfName("CA"), TextString("l"));
@@ -389,8 +415,21 @@ internal static class AcroFormBuilder
             .Set(new PdfName("DA"), new PdfLiteralString("/ZaDb 0 Tf 0 g"u8.ToArray()))
             .Set(new PdfName("Kids"), kidsArray);
 
+        if (numbered)
+            fieldDict.Set(new PdfName("Opt"), new PdfArray(options.Select(o => (PdfObject)TextString(o.ExportValue))));
+
         registry.SetValue(fieldRef, fieldDict);
         return fieldRef;
+    }
+
+    // A name is bytes and holds no null (ISO 32000-2, 7.3.5), and PdfName writes a character above
+    // U+00FF as another byte. PDF/A-2 also limits a name to 127 bytes (ISO 19005-2, 6.1.13). Under
+    // that length each character left here is one byte.
+    private static bool NeedsOpt(RadioOption[] options, PdfConformance claim)
+    {
+        var limited = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        return options.Any(o => o.ExportValue.AsSpan().ContainsAnyExceptInRange('\u0001', '\u00FF')
+            || (limited && o.ExportValue.Length > NameRules.MaxPdfABytes));
     }
 
     // ── Push button field ────────────────────────────────────────────────────

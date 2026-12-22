@@ -862,6 +862,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   counts a font as used only when a glyph is referenced. The human-readable text of a
   one-dimensional barcode, set in `Barcode1D.TextFont` (Helvetica by default), selects its font
   without the diagnostics channel and is not reported.
+- **Preflight reports revocation data that a signature carries unsigned (#796).** ISO 19005-2,
+  Annex B.1 requires revocation information in the signature to be a signed attribute. The new
+  `ISO19005-2:B.1-revocation` finding (PDF/A-2b, 2u and 2a) fires when a signer of the CMS holds
+  `adbe-revocationInfoArchival` as an unsigned attribute. Other attributes and the CMS `crls` set
+  are not checked, and a DSS dictionary is not read. veraPDF has no such check.
 - **Internal name tree and number tree writers (#241).** `NameTreeWriter` and `NumberTreeWriter`
   in `VellumPdf.Kernel` build the structures ISO 32000-2, 7.9.6 and 7.9.7 define, which the
   catalog's `/Names` and `/PageLabels` entries, and later named destinations and embedded files,
@@ -1415,8 +1420,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
   `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
   closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
-  keeps its bytes; the member documentation says so and names 3.0. A radio export value is not
-  covered and stays open on #740.
+  keeps its bytes; the member documentation says so and names 3.0. Radio export values have their
+  own entry below.
+
+- **A radio export value that cannot be a name is kept in `/Opt` (#740).** `AddRadioButtonGroup`
+  wrote each export value as the name of a button's on state. A character above U+00FF became
+  another byte or `?`, so two buttons could share one name; U+0000 gave a file `qpdf --check`
+  rejects; and under a PDF/A claim a value over 127 bytes failed ISO 19005-2, 6.1.13. A group that holds U+0000 or a
+  character above U+00FF, or under PDF/A-2b, 2u or 2a a value over 127 bytes, now lists its export
+  values in the field's `/Opt` array and names each on state by the button's position from 0
+  (ISO 32000-2, Table 230). Other groups keep their bytes. **Attention:** the whole group is
+  renumbered, `/V` included. With `"A"` and `"\u6F22"` and `A` selected, `/V /A` becomes `/V /0`.
+  A program that reads `/V` without `/Opt` now gets the position, and `/Opt` holds the export
+  values (ISO 32000-2, 12.7.5.2.3). If
+  the selected value has left the list by the save, such a group is written with no button on.
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
