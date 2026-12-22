@@ -75,6 +75,36 @@ public sealed class TableElement
     public TableElement() { }
 
     private readonly List<Row> _rows = [];
+    private readonly TableVersion _version = new();
+
+    // Rows that another table had first, so that a cell added to one counts up that table's version
+    // and not this one's.
+    private List<Row>? _sharedRows;
+
+    /// <summary>
+    /// What changes when a row is added or a cell is added to a row through this library's methods.
+    /// A list changed behind <see cref="Rows"/> or <see cref="Row.Cells"/> is seen only as far as
+    /// it changes the number of rows, or the cells of a row another table had first.
+    /// </summary>
+    internal (int Version, int Rows, long SharedCells) RowStamp
+    {
+        get
+        {
+            var sharedCells = 0L;
+            if (_sharedRows is { } shared)
+                foreach (var row in shared)
+                    sharedCells += row.Cells.Count;
+            return (_version.Value, _rows.Count, sharedCells);
+        }
+    }
+
+    private Row Take(Row row)
+    {
+        _rows.Add(row);
+        if (!row.Follow(_version)) (_sharedRows ??= []).Add(row);
+        return row;
+    }
+
     private readonly List<double> _colWidths = [];   // 0 = auto
 
     /// <summary>Text style applied to cells that have no explicit style.</summary>
@@ -327,6 +357,11 @@ public sealed class TableElement
     /// A mix of empty rows and rows that have cells is not that case.
     /// <see cref="Document.Save(System.IO.Stream)"/> throws
     /// <see cref="InvalidOperationException"/> when there is nothing to draw.
+    /// <para><b>Do not</b> change the list behind this property or <see cref="Row.Cells"/> through a
+    /// cast. A change made that way, after a renderer has first laid the table out, need not be
+    /// noticed by that renderer, in the same save or a later one. <see cref="Row.AddCell(Cell)"/>
+    /// is not noticed either on a row that was put in the table through such a cast.
+    /// <see cref="Add(Row)"/> adds a row that has a <see cref="Row.Background"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from a save, when this collection is empty or every row has no cells.
@@ -390,8 +425,7 @@ public sealed class TableElement
     public Row AddRow(bool isHeader = false)
     {
         var row = new Row { IsHeader = isHeader };
-        _rows.Add(row);
-        return row;
+        return Take(row);
     }
 
     /// <summary>
@@ -425,8 +459,7 @@ public sealed class TableElement
     {
         ArgumentNullException.ThrowIfNull(row);
         LayoutValidation.ValidateRowBackground(row.Background, nameof(row));
-        _rows.Add(row);
-        return row;
+        return Take(row);
     }
 
     /// <summary>
@@ -440,8 +473,7 @@ public sealed class TableElement
     public Row AddHeaderRow()
     {
         var row = new Row { IsHeader = true };
-        _rows.Add(row);
-        return row;
+        return Take(row);
     }
 
     private double _spaceAfter;
