@@ -667,7 +667,13 @@ public sealed partial class PdfDocumentReader : IDisposable
                 {
                     // The xref didn't have a usable generation; the header is the only authority left.
                     if (generation is not null && result.Generation != generation)
+                    {
+                        // Silent here, and reported once this object is cached: no run that met it
+                        // is remembered.
+                        _guardTrips++;
                         return null;
+                    }
+
                     actualGeneration = result.Generation;
                 }
 
@@ -841,6 +847,13 @@ public sealed partial class PdfDocumentReader : IDisposable
     /// </summary>
     internal ParsedStream DecryptedStreamView(ParsedStream stream)
     {
+        CryptFilterMethod? picked = null;
+        return DecryptedViewOf(stream, ref picked);
+    }
+
+    // picked is set before the body is decrypted, so a caller has it where the decryption throws.
+    private ParsedStream DecryptedViewOf(ParsedStream stream, ref CryptFilterMethod? picked)
+    {
         ThrowIfDisposed();
 
         if (_decryptor is null)
@@ -852,6 +865,7 @@ public sealed partial class PdfDocumentReader : IDisposable
             IsDocumentMetadataStream(stream.ObjectNumber),
             _embeddedFileFilter,
             _decryptor.V >= 4);
+        picked = method;
 
         if (method == CryptFilterMethod.Identity)
             return stream;
@@ -1185,7 +1199,6 @@ public sealed partial class PdfDocumentReader : IDisposable
                 ? result.Stream!.Generation
                 : containerEntry.Generation);
         var dict = streamObj.Dictionary;
-        keyedByGeneration = KeyedByGeneration(dict);
 
         if (dict.Get(new PdfName("N")) is not PdfInteger nObj)
             throw ContainerError(containerObjNum, containerEntry, "Object stream \0n missing /N.");
@@ -1198,13 +1211,27 @@ public sealed partial class PdfDocumentReader : IDisposable
             throw ContainerError(containerObjNum, containerEntry, "Object stream \0n missing /First.");
         var first = (int)firstObj.Value;
 
-        // Decode the stream body. Routed through GetDecodedStreamData, not PdfFilters.Decode
-        // directly, so an encrypted document's object stream gets decrypted here, ONCE, using the
+        // Decode the stream body. Decrypted first, as GetDecodedStreamData does, so an encrypted document's object stream gets decrypted here, ONCE, using the
         // container's own identity — ISO 32000-2 §7.5.7: "In an encrypted file ... strings occurring
         // anywhere in an object stream shall not be separately encrypted." ResolveFromObjectStream
         // parses each member straight out of this already-plaintext body and never calls
         // DecryptObjectGraph on it, which is what keeps that half of the rule true.
-        var body = GetDecodedStreamData(streamObj)
+        // Whether the generation is part of this container's key is read off the decryption itself.
+        // Where that throws before it has picked a method, the answer is the widest one.
+        keyedByGeneration = _decryptor is not null && AnyFilterKeysByGeneration();
+        CryptFilterMethod? method = null;
+        ParsedStream view;
+        try
+        {
+            view = DecryptedViewOf(streamObj, ref method);
+        }
+        finally
+        {
+            if (method is { } picked)
+                keyedByGeneration = KeysByGeneration(picked);
+        }
+
+        var body = PdfFilters.Decode(view, _limits, ResolveMaybe, _diagnostics)
             ?? throw ContainerError(containerObjNum, containerEntry, "Object stream \0n uses an image filter that cannot be decoded.");
 
         if (first < 0 || first > body.Length)
@@ -1650,4 +1677,7 @@ internal sealed class ResolveWork
 
     /// <summary>Indirect objects parsed at their own file offset.</summary>
     internal int PlainParses;
+
+    /// <summary>Bytes read to find the header that an entry leads to.</summary>
+    internal long HeaderBytes;
 }

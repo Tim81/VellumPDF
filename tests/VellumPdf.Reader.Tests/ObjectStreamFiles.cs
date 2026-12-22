@@ -77,12 +77,13 @@ internal sealed class ObjectStreamFiles
         for (var i = 0; i <= xref; i++)
         {
             var (type, a, b) = Rows.TryGetValue(i, out var row) ? row : (0, 0L, 0);
-            table.Write([(byte)type, (byte)(a >> 24), (byte)(a >> 16), (byte)(a >> 8), (byte)a, (byte)(b >> 8), (byte)b]);
+            table.Write(
+                [(byte)type, (byte)(a >> 24), (byte)(a >> 16), (byte)(a >> 8), (byte)a, (byte)(b >> 16), (byte)(b >> 8), (byte)b]);
         }
 
         var rows = Flate(table.ToArray());
         var offset = Position;
-        Add($"{xref} 0 obj\n<</Type/XRef/Size {xref + 1}/W[1 4 2]/Root 1 0 R{TrailerExtra}/Filter/FlateDecode/Length {rows.Length}>>\nstream\n");
+        Add($"{xref} 0 obj\n<</Type/XRef/Size {xref + 1}/W[1 4 3]/Root 1 0 R{TrailerExtra}/Filter/FlateDecode/Length {rows.Length}>>\nstream\n");
         _file.Write(rows);
         Add($"\nendstream\nendobj\nstartxref\n{(breakStartXref ? 7 : offset)}\n%%EOF\n");
         return _file.ToArray();

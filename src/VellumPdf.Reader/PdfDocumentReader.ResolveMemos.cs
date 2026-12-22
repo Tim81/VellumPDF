@@ -13,8 +13,9 @@ namespace VellumPdf.Reader;
 // remembered run is used only where running it again would give the same one.
 //
 // A run depends on the path to it through three guards: the depth cap, the /Length cycle guard and
-// the object-stream re-entry guard. A run in which one of them fired is not remembered. The depth a
-// run reached is stored with it, and it is not used where running it again would pass the cap. Its
+// the object-stream re-entry guard. A run in which one of them fired is not remembered, and neither
+// is one that answered null to a generation only the object's header records: the same request is
+// reported once that object is cached. The depth a run reached is stored with it, and it is not used where running it again would pass the cap. Its
 // suppressed diagnostics are stored too and counted again. A run that had any is not used while a
 // /Length is being resolved, since it can then take another path.
 //
@@ -122,11 +123,10 @@ public sealed partial class PdfDocumentReader
         var start = lexer.Position;
         try
         {
-            var number = lexer.NextToken();
-            var generation = lexer.NextToken();
-            var keyword = lexer.NextToken();
-            if (IsHeaderNumber(number, out var n) && IsHeaderNumber(generation, out var g)
-                && keyword.Kind == TokenKind.Keyword && keyword.Raw.Span.SequenceEqual("obj"u8))
+            // Each token is read only after the one before it has passed, so that a bad one costs no
+            // more here than in the parser, which stops at it: a long run may follow.
+            if (IsHeaderNumber(lexer.NextToken(), out var n) && IsHeaderNumber(lexer.NextToken(), out var g)
+                && lexer.NextToken() is { Kind: TokenKind.Keyword } keyword && keyword.Raw.Span.SequenceEqual("obj"u8))
             {
                 return new HeaderKey(lexer.Position, n, g);
             }
@@ -134,6 +134,10 @@ public sealed partial class PdfDocumentReader
         catch (InvalidDataException)
         {
             // No header here: the parse fails too, and is keyed by where it starts.
+        }
+        finally
+        {
+            Work.HeaderBytes += lexer.Position - offset;
         }
 
         return new HeaderKey(start, -1, -1);
@@ -221,6 +225,8 @@ public sealed partial class PdfDocumentReader
                     if (_containerFailures.TryGetValue((header, generation), out var failed) && Usable(failed.Cost))
                     {
                         Take(failed.Cost);
+                        // Before the throw: an enclosing run's filter reads _deepest ahead of the finally.
+                        Close(mark);
                         throw new InvalidDataException(
                             failed.Template is null ? failed.Message : Fill(failed.Template, containerObjNum, containerEntry),
                             failed.Inner);
@@ -281,23 +287,15 @@ public sealed partial class PdfDocumentReader
         .Replace("\0n", $"{containerObjNum}", StringComparison.Ordinal)
         .Replace("\0o", $"{containerEntry.Offset}", StringComparison.Ordinal);
 
-    // Whether the container's body may be decrypted under a key that the generation is part of
-    // (ISO 32000-1 §7.6.2, Algorithm 1): RC4 and AES-128. A /Crypt filter can name such a method
-    // where /StmF does not, and an indirect /Filter is not followed here, so both count.
-    private bool KeyedByGeneration(PdfDictionary containerDictionary)
-    {
-        if (_decryptor is null)
-            return false;
-        if (_decryptor.StreamFilter is CryptFilterMethod.Rc4 or CryptFilterMethod.Aes128)
-            return true;
-        if (_decryptor.V < 4)
-            return false;
+    // RC4 and AES-128 derive the key of a stream from its object number and generation (ISO 32000-1
+    // §7.6.2, Algorithm 1). AES-256 does not use either.
+    private static bool KeysByGeneration(CryptFilterMethod method) =>
+        method is CryptFilterMethod.Rc4 or CryptFilterMethod.Aes128;
 
-        var filter = containerDictionary.Get(PdfName.Filter);
-        if (filter is PdfArray { Count: > 0 } array)
-            filter = array[0];
-        return filter is PdfIndirectReference || filter is PdfName { Value: "Crypt" };
-    }
+    private bool AnyFilterKeysByGeneration() =>
+        KeysByGeneration(_decryptor!.StreamFilter)
+        || (_embeddedFileFilter is { } embedded && KeysByGeneration(embedded))
+        || _cryptFilterTable.Values.Any(KeysByGeneration);
 
     private bool RememberMember(ObjStmEntry entry, int absoluteOffset, InvalidDataException ex)
     {
