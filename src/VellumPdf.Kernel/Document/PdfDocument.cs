@@ -1100,6 +1100,12 @@ public sealed class PdfDocument : IDisposable
     /// character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
+    /// <para><b><paramref name="rect"/> may give any two opposite corners,</b> here and in
+    /// <see cref="AddCheckBox"/>, <see cref="AddChoiceField"/>, <see cref="AddRadioButtonGroup"/> and
+    /// <see cref="AddPushButton"/>. <c>/Rect</c> is written as given, and the appearance takes the
+    /// absolute width and height. A rectangle with no area shows nothing.</para>
+    /// <para><b>Do not</b> pass a rectangle with a NaN or infinite coordinate to any of the five. The
+    /// call accepts it, and the save throws <see cref="ArgumentException"/>.</para>
     /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
     /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
     /// </remarks>
@@ -1111,6 +1117,8 @@ public sealed class PdfDocument : IDisposable
     /// WinAnsiEncoding (<c>ParamName</c> <c>value</c>), because the appearance font is a Standard-14
     /// font that cannot draw it.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite.</exception>
     public void AddTextField(
         PdfPage page,
         string name,
@@ -1137,6 +1145,8 @@ public sealed class PdfDocument : IDisposable
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite.</exception>
     public void AddCheckBox(
         PdfPage page,
         string name,
@@ -1184,6 +1194,8 @@ public sealed class PdfDocument : IDisposable
     /// WinAnsiEncoding (<c>ParamName</c> <c>value</c>), because the appearance font is a Standard-14
     /// font that cannot draw it.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite.</exception>
     public void AddChoiceField(
         PdfPage page,
         string name,
@@ -1271,6 +1283,8 @@ public sealed class PdfDocument : IDisposable
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when an export value is empty.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of a button's rectangle is NaN or infinite.</exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -1334,6 +1348,8 @@ public sealed class PdfDocument : IDisposable
     /// WinAnsiEncoding (<c>ParamName</c> <c>value</c>), because the appearance font is a Standard-14
     /// font that cannot draw it.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite.</exception>
     public void AddPushButton(
         PdfPage page,
         string name,
