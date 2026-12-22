@@ -57,6 +57,10 @@ public static class PngImageLoader
     /// The bytes are not a PNG file, are truncated, use a variant this loader does not read, or
     /// declare a pixel count above the limit.
     /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="options"/> is <see langword="null"/> and the image has 16 bits per sample.
+    /// <c>ParamName</c> is <c>options</c>.
+    /// </exception>
     /// <remarks>
     /// The same boundaries as the single-argument overload, which delegates here. Malformed input
     /// raises <see cref="InvalidDataException"/>; a null array raises
@@ -71,8 +75,7 @@ public static class PngImageLoader
     /// <para>A 16-bit image is written at 16 bits, or at 8 under
     /// <see cref="ImageBitDepth.ReduceToEight"/>. Every other PNG is written at 8 bits, one with
     /// 1, 2 or 4 bits per sample included.</para>
-    /// <para><b>Do not pass</b> a null <paramref name="options"/>. A 16-bit image reads it and
-    /// raises <see cref="NullReferenceException"/>.</para>
+    /// <para><b>Do not pass</b> a null <paramref name="options"/> for any image.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] pngBytes, ImageLoadOptions options)
     {
@@ -415,6 +418,7 @@ public static class PngImageLoader
         int sMaskBitsPerComponent;
         if (bitDepth == 16)
         {
+            ArgumentNullException.ThrowIfNull(options);
             if (options.BitDepth == ImageBitDepth.ReduceToEight)
             {
                 colorBytes = Downsample16(colorBytes);

@@ -330,8 +330,8 @@ public sealed class TrueTypeFontEmbedder
     // - the glyphs a CFF subset blanks to endchar (it keeps every glyph id, and its charset still
     //   names them) are not judged: they draw nothing;
     // - in a program embedded whole (a CID-keyed CFF, or a CFF that did not parse) the glyphs its
-    //   cmap reaches are judged, and glyphs no cmap entry reaches are not. The fallback is known
-    //   only after BuildFontFileStream has run.
+    //   cmap reaches are judged, and glyphs no cmap entry reaches are not. The fallback is set when
+    //   the CFF subsetter runs.
     private bool ShowsGlyphOutsideStandardLatin()
     {
         HashSet<ushort>? latinGlyphs = null;
@@ -368,7 +368,7 @@ public sealed class TrueTypeFontEmbedder
 
     // Whether the save writes the six-letter subset tag: every glyf font, and a CFF font the subsetter reduces.
     // A CID-keyed CFF font, or one that does not parse, is written whole and untagged. The answer comes from
-    // the subsetting itself, run now on the glyphs used so far; the save runs it again on the same glyphs.
+    // the subsetting itself, run now on the glyphs used so far; the save runs it again.
     internal bool WritesSubsetTag()
     {
         if (!_sfnt.IsCff)

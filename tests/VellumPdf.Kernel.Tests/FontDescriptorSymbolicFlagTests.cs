@@ -330,16 +330,22 @@ public sealed class FontDescriptorSymbolicFlagTests
         Assert.True(large - small < 1024, $"cut cmap: {small} bytes, full cmap: {large} bytes");
     }
 
+    // The least of five runs: a GC that another test causes during a run adds to this thread's figure.
     private static long DescriptorAllocation(byte[] font)
     {
-        var embedder = WholeProgram(font);
-        var reference = new PdfIndirectReference(1);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var descriptor = embedder.BuildFontDescriptor(reference);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        // Nonsymbolic means the scan ran to the last entry.
-        Assert.Equal(Nonsymbolic, Assert.IsType<PdfInteger>(descriptor.Get(N("Flags"))).Value);
-        return allocated;
+        var least = long.MaxValue;
+        for (var i = 0; i < 5; i++)
+        {
+            var embedder = WholeProgram(font);
+            var reference = new PdfIndirectReference(1);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var descriptor = embedder.BuildFontDescriptor(reference);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            // Nonsymbolic means the scan ran to the last entry.
+            Assert.Equal(Nonsymbolic, Assert.IsType<PdfInteger>(descriptor.Get(N("Flags"))).Value);
+        }
+
+        return least;
     }
 
     // Sets directly the state the CID-keyed fallback leaves.

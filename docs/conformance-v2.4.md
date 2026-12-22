@@ -247,7 +247,7 @@ logo and a rule (#735). TBL stands for both table features, and "all" for every 
 | ISO 32000-1 14.8.2.2; ISO 14289-1 7.1 | Artifacts are not in the structure tree, and real content is | BAND, ZONE, NOTE, PRE, TBL | compliant: the band with its rule and logo, the note-block box, the wrap marker of a Preformatted line and the table borders are bare artifacts matched to no element, and no band text is the text of any element | `Iso14289_1_7_1_ABandItsRuleAndItsLogoAreOneArtifactOutsideTheStructureTree`, `Iso14289_1_7_1_TheMarkerAtTheEndOfAWrappedPreformattedLineIsAnArtifactOutsideTheP`, `Iso32000_1_14_8_4_2_ANoteBlockIsOneDivHoldingOnePPerParagraphAndItsBoxIsAnArtifact` |
 | ISO 14289-1 7.1; Matterhorn 01-005 | Every painted object is real content in a tagged sequence or an artifact | all | compliant: no show, path-painting, shading or Do operator stands outside a sequence in any fixture | `Iso14289_1_7_1_EveryPaintedObjectIsInAnArtifactOrATaggedSequence` |
 | ISO 32000-1 14.8.2.2.2, Table 330; ISO 32000-2 14.8.2.2.2, Table 363 | The property list of an artifact is optional: Type, if present, is Pagination, Layout, Page or Background; a generic artifact is `/Artifact BMC` | all | compliant: every artifact is a bare `/Artifact BMC` | `Iso32000_1_14_8_2_2_2_EveryArtifactIsABareBmcWithNoPropertyList` |
-| ISO 14289-1 7.8; Matterhorn 18-001, 18-002 | A running header or footer is a Pagination artifact with a Header or Footer subtype | BAND, ZONE | gap #303: the bands are bare artifacts, so none has Type or Subtype (#605 asks for the same Kernel overload, so the two overlap) | `Iso14289_1_7_8_ARunningHeaderAndFooterArePaginationArtifactsWithTheirSubtype` (skipped), `Iso14289_1_7_8_VeraPdfDoesNotCheckThePaginationTypeOfABand`, `Iso32000_1_14_8_2_2_2_EveryArtifactIsABareBmcWithNoPropertyList` |
+| ISO 14289-1 7.8; Matterhorn 18-001, 18-002 | A running header or footer is a Pagination artifact with a Header or Footer subtype | BAND, ZONE | gap #303: the bands are bare artifacts, so none has Type or Subtype (`PdfCanvas.BeginArtifactMarkedContent` can write both since #605; Layout does not call it) | `Iso14289_1_7_8_ARunningHeaderAndFooterArePaginationArtifactsWithTheirSubtype` (skipped), `Iso14289_1_7_8_VeraPdfDoesNotCheckThePaginationTypeOfABand`, `Iso32000_1_14_8_2_2_2_EveryArtifactIsABareBmcWithNoPropertyList` |
 | ISO 19005-2 6.7.3.1 (should) | Running heads and page numbers are Pagination artifacts, rules and backgrounds Layout artifacts | BAND, ZONE, NOTE | gap #303: each is an artifact, none is typed | `Iso14289_1_7_8_ARunningHeaderAndFooterArePaginationArtifactsWithTheirSubtype` (skipped), `Iso32000_1_14_8_2_2_2_EveryArtifactIsABareBmcWithNoPropertyList` |
 | ISO 32000-1 14.7.4.4 | A page whose content is artifacts only has no StructParents and no parent tree entry | BAND | compliant | `Iso14289_1_7_1_ThePageThatHoldsOnlyArtifactsHasNoStructParentsAndNoParentTreeEntry` |
 | ISO 14289-1 7.3 | A graphic that is not meaningful content is an artifact and carries no Figure or Alt | ZONE | compliant: the logo of a band is a Do inside the artifact, with no Figure element; whether a logo is meaningful is Matterhorn 13-001, below | `Iso14289_1_7_1_ABandItsRuleAndItsLogoAreOneArtifactOutsideTheStructureTree` |
@@ -357,6 +357,22 @@ makes the hierarchy rooted in the structure tree root a shall and the finest gra
 should, so the one element that a page end splits into two (#285) breaks a should and no shall. 6.7.1 asks writers not
 to add structure the source lacks, also a should, so a Div that stands for a note block and the P of a blank paragraph
 break no shall. 6.7.5 and 6.7.6 are shoulds as well. None are left unread in G3.
+
+### PdfCanvas property lists (#605)
+
+The Kernel members that write a property list. Layout does not call them, so the gaps above that concern what Layout
+writes stay with #303. Tests: `PdfCanvasPropertyListTests` in `tests/VellumPdf.Kernel.Tests`,
+`PdfCanvasPropertyListSaveTests` and `PdfCanvasPropertyListOracleTests` in `tests/VellumPdf.Conformance.Tests`.
+
+| Standard and clause | Requirement | Verdict | Test |
+|---|---|---|---|
+| 32000-1/-2 14.6 | A marked-content operator stands between graphics objects | the new members refuse a call inside a path begun with `m` or `re`; a call inside `BT`..`ET` is allowed. The older members are not checked | `ANewSequenceIsRefusedInsideAPathThatMOrReBegan`, `ANewSequenceIsAcceptedWhereNoPathWasBegun` |
+| 32000-1 14.7.4.1; 32000-2 14.7.5.1.1 | A content item holds no other content item | the new MCID member refuses one; the older `BeginMarkedContent(tag)` writes it | `ANewContentItemIsRefusedInsideAContentItemAtAnyDepth`, `TheOldMemberStillNestsInsideAContentItem` |
+| 32000-1/-2 14.8.2.2.2, Table 330 / 363 | Artifact Type, Subtype, BBox and Attached; a generic artifact is `BMC` | compliant for the rules the member checks; a box outside the crop box and edges the box does not touch are not checked | `TheArtifactMemberFollowsItsRuleTable`, `AnArtifactWithNothingToSayIsTheGenericForm` |
+| 32000-1 14.9.2.2; 32000-2 14.9.2.2 | A Lang value is a language identifier | compliant for RFC 5646 syntax; no registry lookup | `AWellFormedLanguageTagIsWritten`, `ALanguageTagThatIsNotWellFormedIsRefused` |
+| 32000-1 7.9.2.2; 32000-2 7.9.2.2.1 | A text string outside PDFDocEncoding is UTF-16BE with its mark | compliant | `ActualTextOutsidePrintableAsciiIsUtf16`, `TheContentReadBackDecodesToTheSameText` |
+| 19005-2 6.1.13 | A name is at most 127 bytes, a string at most 32,767, a real within 3.403e38 | compliant for what the new members write: refused at save | `APdfASaveRefusesAValueOverItsLimit` |
+| ISO 14289-1 7.2 (veraPDF 7.2-30) | The language of replacement text is stated | compliant where the Span has `lang` | `TheLangOfASpanIsSeenByVeraPdf` |
 
 ## G4 Graphics and images
 
