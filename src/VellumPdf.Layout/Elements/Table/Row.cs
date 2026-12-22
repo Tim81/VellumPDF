@@ -96,8 +96,9 @@ public sealed class Row
     /// <remarks>
     /// A null <paramref name="cell"/> is refused here. A cell added after the row is in a table is
     /// drawn by that table's next save. In a row that a cell
-    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
-    /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells are placed in order past
+    /// the columns taken from above, and a cell that gets no column is not drawn, though its text is
+    /// still measured.
     /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
     /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
     /// </remarks>
@@ -118,8 +119,9 @@ public sealed class Row
     /// ends a line, a tab is a space, and the rest is as <see cref="Cell.Content"/> describes. A
     /// null <paramref name="text"/> is added as an
     /// empty cell. In a row that a cell
-    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
-    /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells are placed in order past
+    /// the columns taken from above, and a cell that gets no column is not drawn, though its text is
+    /// still measured.
     /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
     /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
     /// </remarks>

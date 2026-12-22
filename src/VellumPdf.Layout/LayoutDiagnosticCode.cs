@@ -151,10 +151,12 @@ public enum LayoutDiagnosticCode
     CellWhiteSpaceDropped = 301,
 
     /// <summary>
-    /// A table cell that holds text, or has a background of its own, is not drawn, because cells
-    /// spanning down from earlier rows (<see cref="Elements.Table.Cell.RowSpan"/>) leave its row no
-    /// column for it. The message names the row and the cell, counted from zero in the order they
-    /// were added.
+    /// A table cell that holds text, or has a background of its own, is not drawn, because it got
+    /// no column: cells spanning down from earlier rows
+    /// (<see cref="Elements.Table.Cell.RowSpan"/>) take the columns, or a
+    /// <see cref="Elements.Table.Cell.ColSpan"/> cell of its row or an earlier one runs into such a
+    /// span. The message names the row and the cell, counted from zero in the order they were
+    /// added.
     /// </summary>
     /// <remarks>
     /// <b>The cell is missing from the page and from extracted text, so this is an error and strict
@@ -163,7 +165,8 @@ public enum LayoutDiagnosticCode
     /// background of its own is not listed, whatever its row's
     /// <see cref="Elements.Table.Row.Background"/>. A row that no page draws is not listed either.
     /// <b>Do not pass</b> more cells to a row than it has free columns: a later major version
-    /// refuses them.
+    /// refuses them. <b>Do not pass</b> a <see cref="Elements.Table.Cell.ColSpan"/> cell whose
+    /// columns a span from above partly takes.
     /// </remarks>
     SurplusCell = 302,
 

@@ -2155,7 +2155,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             col += colSpan;
         }
 
-        // The cells the loop did not reach: cells above fill the columns they would have taken.
+        // The cells the loop did not reach got no column.
         if (report is null && reportSurplus)
             for (var i = cellIdx; i < cells.Count; i++)
                 ReportSurplusCell(ctx, cells[i], rowIdx, i);
@@ -2170,7 +2170,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             ((long)rowIndex << 32) | (uint)cellIndex,
             static subject => string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"Table row {(int)(subject >> 32)}, cell {(int)subject} is not drawn: cells spanning down from earlier rows leave it no column. Give the row only as many cells as it has free columns."),
+                $"Table row {(int)(subject >> 32)}, cell {(int)subject} is not drawn: it got no column. Cells spanning down from earlier rows take the columns, or a ColSpan cell of this row or an earlier one runs into such a span. Give a row no more cells than it has free columns, and no ColSpan cell over a column that a span from above takes."),
             perElement: true);
     }
 
