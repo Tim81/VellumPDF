@@ -81,6 +81,9 @@ public sealed class PdfDocument : IDisposable
 
     // Per-page ICC colour space registrations: page → list of (icc, components, name)
     private readonly Dictionary<PdfPage, List<(byte[] Icc, int Components, string Name)>> _pageColorSpaces = new();
+    // Written form of each resource name to the name, per page: a registration is one lookup (ISO 32000-2, 7.3.7).
+    private readonly Dictionary<PdfPage, Dictionary<string, string>> _pageImageForms = new();
+    private readonly Dictionary<PdfPage, Dictionary<string, string>> _pageColorSpaceForms = new();
 
     /// <summary>Document metadata (title, author, producer, …) written to the /Info dictionary.</summary>
     public PdfDocumentInfo Info { get; } = new();
@@ -366,6 +369,12 @@ public sealed class PdfDocument : IDisposable
     /// past <c>numGlyphs</c>, if the composite glyphs form a cycle, or if the <c>CFF </c> table
     /// does not parse; the message names the rule.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <b>A font whose PostScript name holds the null character is refused</b> (<c>ParamName</c>
+    /// <c>fontData</c>), and the font is not registered, because a name holds no null character
+    /// (ISO 32000-2, 7.3.5). Under a PDF/A <see cref="Conformance"/> the save also refuses a font whose name is too
+    /// long or is not valid UTF-8; see <see cref="Save(System.IO.Stream)"/>.
+    /// </exception>
     public EmbeddedFontHandle UseTrueTypeFont(byte[] fontData)
     {
         // Dedup by content so loading the same font twice shares one embedded subset.
@@ -375,6 +384,14 @@ public sealed class PdfDocument : IDisposable
 
         var resourceName = $"TT{++_ttFontCounter}";
         var embedder = new TrueTypeFontEmbedder(fontData, resourceName);
+        // Refused before the font is registered, and the resource number is given back, so a refused
+        // call leaves the document as it was.
+        if (embedder.PostScriptName.Contains('\0', StringComparison.Ordinal))
+        {
+            _ttFontCounter--;
+            NameRules.RefuseNull(embedder.PostScriptName, nameof(fontData));
+        }
+
         var handle = new EmbeddedFontHandle(embedder, this, hash);
         _embeddedFonts.Add(handle);
         _embeddedFontByHash[hash] = handle;
@@ -425,6 +442,79 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Refuses, before anything is written, what the content kids of the structure tree need this document to judge: a page
+    /// that is not one of its pages, a link that is not registered once on its page, a field or radio button that names no widget,
+    /// and the other conditions <see cref="PdfStructureTree.RefuseUnresolvable"/> lists. It runs at save with the checks of
+    /// <see cref="RefuseUnresolvedNavigation"/>, for the same reason: every <c>RegisterLinkAnnotation</c>, <c>AddTextField</c> and
+    /// the like may be called in any order, so only the finished document can answer. A document that is not tagged has no
+    /// tree to check.
+    /// </summary>
+    internal void RefuseUnresolvableStructure()
+    {
+        if (!Tagged)
+            return;
+        // One table of each lookup, built before the walk, so that resolving N references costs N lookups and not N scans.
+        var lookups = new StructureLookups(_pages, _pageAnnotations, _formFields);
+        _structureTree.RefuseUnresolvable(new StructureChecks
+        {
+            Claim = Conformance,
+            IsOwnPage = page => ReferenceEquals(page.Owner, this),
+            PageNumber = lookups.PageNumber,
+            Registrations = lookups.Registrations,
+            FieldProblem = (name, export) => DescribeFieldReferenceProblem(lookups, name, export),
+        });
+        LastStructureCheckSteps = lookups.Steps;
+    }
+
+    /// <summary>The entries inserted and the lookups made by the last structure check; the tests read it to assert linear growth.</summary>
+    internal long LastStructureCheckSteps { get; private set; }
+
+    /// <summary>The elements entered and the child links followed by the last structure check's walks of the tree.</summary>
+    internal long LastStructureWalkSteps => _structureTree.LastCheckWalkSteps;
+
+    // Why a reference to a form field names no widget, or null when it does. A radio group has one widget per button, so
+    // it is referenced by (name, export value); every other kind has one widget and is referenced by name alone.
+    private string? DescribeFieldReferenceProblem(StructureLookups lookups, string name, string? exportValue)
+    {
+        var field = lookups.Field(name);
+        if (field is null)
+            return PdfStructureTree.FieldNotFound;
+        if (field is PdfFormField.RadioGroupField group)
+        {
+            if (exportValue is null)
+                return "is a radio group, which has one widget per button. Pass the export value of the button too.";
+            var at = group.RadioOptions.ToList().FindIndex(o => string.Equals(o.ExportValue, exportValue, StringComparison.Ordinal));
+            if (at < 0)
+                return "has no radio button with that export value.";
+            var option = group.RadioOptions[at];
+            // A field's page is not checked where the field is added, so a page of another document saves today; the
+            // structure tree needs a reference to that page and cannot resolve one.
+            return ReferenceEquals(option.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
+        }
+
+        if (exportValue is not null)
+            return "is not a radio group, so it has no export value to choose a button by.";
+        return ReferenceEquals(field.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
+    }
+
+    // The page of each widget the form fields write, for the object references that name them.
+    private void FillWidgetPages(StructureAnnotationPlan plan)
+    {
+        foreach (var field in _formFields)
+        {
+            if (field is PdfFormField.RadioGroupField group)
+            {
+                foreach (var option in group.RadioOptions)
+                    plan.WidgetPages[(group.Name, option.ExportValue)] = option.Page;
+            }
+            else
+            {
+                plan.WidgetPages[(field.Name, null)] = field.Page;
+            }
+        }
+    }
+
+    /// <summary>
     /// Refuses, before anything is written, a handle from another document whose resource name this
     /// document defines no font under: the page would name a font its resources do not hold.
     /// It runs at save, once every <c>UseTrueTypeFont</c> call has been made, so the order of those
@@ -442,6 +532,64 @@ public sealed class PdfDocument : IDisposable
                     "document's UseTrueTypeFont cannot be used on another; embed the font through the " +
                     "document that saves the page.",
                     "handle");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses, before anything is written, the names a PDF/A claim cannot hold: an embedded font whose
+    /// name, with the subset tag that is written, is longer than 127 bytes, holds a character above U+00FF
+    /// or is written as bytes that are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13), and an image,
+    /// colour-space or marked-content name longer than 127 bytes (6.1.13). Under no claim there is nothing
+    /// to refuse here: the null character is refused where the name enters, not at save.
+    /// </summary>
+    private void RefuseUnwritableNames()
+    {
+        if (Conformance is not (PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a))
+            return;
+        foreach (var handle in _embeddedFonts)
+        {
+            var name = handle.PostScriptName;
+            // The six-letter tag and the plus sign are 7 bytes; a CFF program the subsetter cannot reduce is
+            // written whole and without them. The tag is looked up only when it decides the length.
+            var prefix = NameRules.WrittenBytes(name).Length is > NameRules.MaxPdfABytes - 7 and <= NameRules.MaxPdfABytes
+                && !handle.Embedder.WritesSubsetTag()
+                ? 0
+                : 7;
+            if (NameRules.PdfARefusal(name, prefix, fontName: true) is { } why)
+            {
+                throw new ArgumentException(
+                    $"The PostScript name '{NameRules.Quote(name)}' of the embedded font {handle.ResourceName} {why}. " +
+                    "Use a font whose name table gives a PostScript name that is printable ASCII and at most 63 characters, " +
+                    "or clear Conformance.",
+                    "handle");
+            }
+        }
+
+        if (Tagged && _structureTree.LongestTableHeaderScope() is { } scope
+            && NameRules.PdfARefusal(scope, 0, fontName: false) is { } scopeWhy)
+        {
+            throw new ArgumentException(
+                $"The table header scope '{NameRules.Quote(scope)}' {scopeWhy}. Use a shorter value, or clear Conformance.", "value");
+        }
+
+        foreach (var page in _pages)
+        {
+            var names = (_pageImages.TryGetValue(page, out var images) ? images.Select(i => i.Name) : [])
+                .Concat(_pageColorSpaces.TryGetValue(page, out var spaces) ? spaces.Select(s => s.Name) : []);
+            foreach (var name in names)
+            {
+                if (name is not null && NameRules.PdfARefusal(name, 0, fontName: false) is { } why)
+                {
+                    throw new ArgumentException(
+                        $"The resource name '{NameRules.Quote(name)}' {why}. Use a shorter name, or clear Conformance.", "resourceName");
+                }
+            }
+
+            if (page.LongestMarkedContentTag is { } tag && NameRules.PdfARefusal(tag, 0, fontName: false) is { } tagWhy)
+            {
+                throw new ArgumentException(
+                    $"The marked-content tag '{NameRules.Quote(tag)}' {tagWhy}. Use a shorter tag, or clear Conformance.", "tag");
             }
         }
     }
@@ -512,13 +660,46 @@ public sealed class PdfDocument : IDisposable
         set.Add(handle.ResourceName);
     }
 
+    // A null name is stored as before and fails in Save, so it claims nothing.
+    private void ClaimImageName(PdfPage page, string? resourceName)
+    {
+        if (resourceName is null)
+            return;
+        if (!_pageImageForms.TryGetValue(page, out var forms))
+        {
+            forms = new(StringComparer.Ordinal);
+            _pageImageForms[page] = forms;
+        }
+
+        NameRules.ClaimForm(forms, resourceName, nameof(resourceName), "page's XObject dictionary");
+    }
+
     /// <summary>
     /// Registers an image XObject on the given page, returning the resource name.
     /// The image stream (and its SMask if present) are allocated in the object
     /// registry and written during <see cref="Save"/>.
     /// </summary>
+    /// <remarks>
+    /// <b>A name that holds the null character, or that is written as the same bytes as another name on
+    /// the page, is refused at this call</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>resourceName</c>), and nothing is added. ISO 32000-2, 7.3.5 excludes the null character from a
+    /// name, and 7.3.7 allows a key once, while a character above U+00FF is written as one Latin-1 byte, so two names that differ
+    /// only there would be one key. <b>Under a PDF/A claim a name longer than 127 bytes is refused by
+    /// the save</b> (ISO 19005-2, 6.1.13), before anything is written; see <see cref="Save(System.IO.Stream)"/>.
+    /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
+    /// the closest Latin-1 byte or <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
+    /// version 3.0 will refuse them.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character, or is written as the same bytes as a
+    /// different name already registered on <paramref name="page"/> (<c>ParamName</c> <c>resourceName</c>).
+    /// </exception>
     public string RegisterImageXObject(PdfPage page, PdfImageXObject image, string resourceName)
     {
+        // A null page is refused first, so a call that is wrong in both ways keeps that exception type.
+        ArgumentNullException.ThrowIfNull(page);
+        NameRules.RefuseNull(resourceName, nameof(resourceName));
+        ClaimImageName(page, resourceName);
         if (!_pageImages.TryGetValue(page, out var list))
         {
             list = [];
@@ -551,6 +732,9 @@ public sealed class PdfDocument : IDisposable
     /// later, by <see cref="Save(Stream)"/>, <see cref="SaveAsync"/> and
     /// <see cref="PrepareForSigning"/>, not here, because the destination may still be
     /// added.</para>
+    /// <para><b>A link that a structure element references through <see cref="PdfStructElem.AddLinkReference"/> shall be registered
+    /// exactly once on that page.</b> Registering it twice, or not at all, is refused later by the same three calls with
+    /// <see cref="InvalidOperationException"/>, not here, because the link may still be registered.</para>
     /// </remarks>
     /// <param name="page">The page that holds the link.</param>
     /// <param name="annotation">The link.</param>
@@ -703,12 +887,35 @@ public sealed class PdfDocument : IDisposable
     /// <para><b>A null entry or a null title is accepted here and makes the save throw.</b> This call
     /// only stores the entry. <b>Do not pass</b> either, or a lone surrogate. The surrogate is
     /// substituted today, and version 3.0 will refuse all three.</para>
+    /// <para><b>An entry whose <see cref="PdfOutlineEntry.DestPage"/> is a page this document did not return
+    /// from <see cref="AddPage()"/> is refused at this call,</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>entry</c>), because a destination's first element is an indirect reference to a page object
+    /// of the document that holds the outline (ISO 32000-2, 12.3.2.2), and a page of another document
+    /// has none here. Nothing is added, so the document saves as if the call had never been made. A null
+    /// <c>DestPage</c> is not judged here and is not refused today; see
+    /// <see cref="PdfOutlineEntry.DestPage"/>.</para>
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="entry"/>'s <see cref="PdfOutlineEntry.DestPage"/> was not returned by this
+    /// document's <see cref="AddPage()"/> (<c>ParamName</c> <c>entry</c>).
+    /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from <see cref="Save"/> and the other save overloads, not from this call, when
     /// <paramref name="entry"/> is <see langword="null"/> or its <see cref="PdfOutlineEntry.Title"/> is.
     /// </exception>
-    public void AddOutlineEntry(PdfOutlineEntry entry) => _outlineEntries.Add(entry);
+    public void AddOutlineEntry(PdfOutlineEntry entry)
+    {
+        // _pages changes only in AddPage, so a page that is not this document's now never will be.
+        // A null entry or page is stored as before and fails in Save.
+        if (entry?.DestPage is { } page && !ReferenceEquals(page.Owner, this))
+        {
+            throw new ArgumentException(
+                $"The destination page of the outline entry '{entry.Title}' was not returned by this document's AddPage.",
+                nameof(entry));
+        }
+
+        _outlineEntries.Add(entry!);
+    }
 
     /// <summary>
     /// Registers a structure element for the structure tree (PDF §14.7).
@@ -794,12 +1001,24 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="Canvas.PdfCanvas.SetStrokeColor"/> to paint.
     /// </para>
     /// </summary>
+    /// <remarks>
+    /// <b>A name that holds the null character, or that is written as the same bytes as another name on
+    /// the page, is refused at this call</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>resourceName</c>), and nothing is added. ISO 32000-2, 7.3.5 excludes the null character from a
+    /// name, and 7.3.7 allows a key once, while a character above U+00FF is written as one Latin-1 byte, so two names that differ
+    /// only there would be one key. <b>Under a PDF/A claim a name longer than 127 bytes is refused by
+    /// the save</b> (ISO 19005-2, 6.1.13), before anything is written; see <see cref="Save(System.IO.Stream)"/>.
+    /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
+    /// the closest Latin-1 byte or <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
+    /// version 3.0 will refuse them.</para>
+    /// </remarks>
     /// <param name="page">The page on which the colour space will be used.</param>
     /// <param name="iccProfile">The raw ICC profile bytes.</param>
     /// <param name="componentCount">Number of colour components: 1 (Gray), 3 (RGB), or 4 (CMYK).</param>
     /// <param name="resourceName">The resource name used in content stream operators (e.g. "CS0").</param>
     /// <returns><paramref name="resourceName"/> for convenience in fluent call chains.</returns>
-    /// <exception cref="ArgumentException"><paramref name="iccProfile"/> is null or empty, or <paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="iccProfile"/> is null or empty, or <paramref name="resourceName"/> is null,
+    /// holds the null character, or is written as the same bytes as a different name already registered on <paramref name="page"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="componentCount"/> is not 1, 3, or 4.</exception>
     public string RegisterIccBasedColorSpace(PdfPage page, byte[] iccProfile, int componentCount, string resourceName)
     {
@@ -808,6 +1027,15 @@ public sealed class PdfDocument : IDisposable
         if (componentCount != 1 && componentCount != 3 && componentCount != 4)
             throw new ArgumentOutOfRangeException(nameof(componentCount), "componentCount must be 1, 3, or 4.");
         ArgumentNullException.ThrowIfNull(resourceName);
+        ArgumentNullException.ThrowIfNull(page);
+        NameRules.RefuseNull(resourceName, nameof(resourceName));
+        if (!_pageColorSpaceForms.TryGetValue(page, out var forms))
+        {
+            forms = new(StringComparer.Ordinal);
+            _pageColorSpaceForms[page] = forms;
+        }
+
+        NameRules.ClaimForm(forms, resourceName, nameof(resourceName), "page's colour space dictionary");
         if (!_pageColorSpaces.TryGetValue(page, out var list))
         {
             list = [];
@@ -825,6 +1053,14 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"The field name '{name}' holds a period (U+002E). A period separates the parts of a fully qualified field name, so a partial name shall not contain one (ISO 32000-2, 12.7.4.2).",
                 nameof(name));
+    }
+
+    // Split from the reservation so a method can check the rest of its arguments in between: a call
+    // that throws leaves no name reserved, and a taken name is still reported ahead of a bad element.
+    private void ThrowIfFieldNameTaken(string name)
+    {
+        if (_fieldNames.Contains(name))
+            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
     }
 
     /// <summary>
@@ -855,8 +1091,10 @@ public sealed class PdfDocument : IDisposable
     /// character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
+    /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
+    /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
@@ -875,8 +1113,9 @@ public sealed class PdfDocument : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(name);
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        ArgumentNullException.ThrowIfNull(value);
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.TextField(page, name, rect, value, options ?? new()));
     }
 
@@ -900,8 +1139,8 @@ public sealed class PdfDocument : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(name);
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.CheckBoxField(page, name, rect, checkedState, options ?? new()));
     }
 
@@ -920,8 +1159,15 @@ public sealed class PdfDocument : IDisposable
     /// option is written as <c>/V</c> and drawn; with no options <c>/V</c> is not written, which is the
     /// default of no item selected, and a non-null <paramref name="selected"/> is refused because no
     /// option can match it.</para>
+    /// <para><b>A null element of <paramref name="options"/> is refused.</b> The call throws
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>options</c>), because each item of
+    /// <c>/Opt</c> is a text string (ISO 32000-2, 12.7.5.4).</para>
+    /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
+    /// list and reads it again at the save without repeating these checks, so a null added later
+    /// makes the save throw <see cref="NullReferenceException"/> and leaves the document
+    /// unusable.</para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/>, or an element of <paramref name="options"/>, is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, or <paramref name="selected"/> is not one of <paramref name="options"/> (<c>ParamName</c> <c>selected</c>).</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
@@ -947,8 +1193,15 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"The selected value '{selected}' is not one of the options. V names the selected item as the Opt array gives it (ISO 32000-2, 12.7.5.4).",
                 nameof(selected));
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        var index = 0;
+        foreach (var option in options)
+        {
+            if (option is null)
+                throw new ArgumentNullException(nameof(options), $"The option at index {index} is null.");
+            index++;
+        }
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.ChoiceField(page, name, rect, options, selected, combo, fieldOptions ?? new()));
     }
 
@@ -973,9 +1226,27 @@ public sealed class PdfDocument : IDisposable
     /// no button on is valid only when the flag is clear, because a set flag means exactly one button
     /// shall be selected at all times (ISO 32000-2, Table 229), so a reader may let the user switch the
     /// selected button off again. A group with a selected button sets the flag.</para>
+    /// <para><b>A button with a null member is refused.</b> The call throws
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>options</c>) for a null
+    /// <see cref="RadioOption.Page"/>, <see cref="RadioOption.Rect"/> or
+    /// <see cref="RadioOption.ExportValue"/>, a <see langword="default"/> <see cref="RadioOption"/>
+    /// included. <c>Off</c> and a repeated export value are reported first, and two null export values
+    /// count as repeated (<see cref="ArgumentException"/>).</para>
+    /// <para><b>Do not</b> pass an empty export value. The call accepts it, and if it is still in the
+    /// list at the save, the save throws <see cref="ArgumentException"/> and leaves the document
+    /// unusable: the export value names the button's on state, and <c>PdfName</c>, which writes it,
+    /// takes no empty name.</para>
+    /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
+    /// list and reads it again at the save without repeating these checks: a button added later with
+    /// a null member or an empty export value makes the save throw and leaves the document unusable,
+    /// and one added later with the export value <c>Off</c> is written.</para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when an export value is empty.
+    /// </exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -991,8 +1262,7 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"The selected export value '{selectedExportValue}' is not the export value of any button in the group. V names the appearance state of the button that is on (ISO 32000-2, 12.7.5.2.4).",
                 nameof(selectedExportValue));
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
         var exportValues = new HashSet<string>(StringComparer.Ordinal);
         foreach (var opt in options)
         {
@@ -1005,7 +1275,22 @@ public sealed class PdfDocument : IDisposable
                     $"Duplicate radio button export value '{opt.ExportValue}' within the group.",
                     nameof(options));
         }
-        _formFields.Add(new PdfFormField.RadioGroupField(name, options, selectedExportValue, fieldOptions ?? new()));
+        // A second pass, so that two null export values still report as repeated.
+        var index = 0;
+        foreach (var opt in options)
+        {
+            if (opt.Rect is null)
+                throw new ArgumentNullException(nameof(options), $"The button at index {index} has a null Rect.");
+            if (opt.ExportValue is null)
+                throw new ArgumentNullException(nameof(options), $"The button at index {index} has a null ExportValue.");
+            if (opt.Page is null)
+                throw new ArgumentNullException(nameof(options), $"The button at index {index} has a null Page.");
+            index++;
+        }
+        // Built before the name is reserved: its constructor reads the list and can throw.
+        var field = new PdfFormField.RadioGroupField(name, options, selectedExportValue, fieldOptions ?? new());
+        _fieldNames.Add(name);
+        _formFields.Add(field);
     }
 
     /// <summary>
@@ -1037,8 +1322,8 @@ public sealed class PdfDocument : IDisposable
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         ArgumentNullException.ThrowIfNull(caption);
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.PushButtonField(page, name, rect, caption, options ?? new()));
     }
 
@@ -1196,7 +1481,13 @@ public sealed class PdfDocument : IDisposable
     /// closed, unless <see cref="Linearize"/> is set; see the remarks. It is also thrown, naming the
     /// handle, when a page was registered with an <see cref="EmbeddedFontHandle"/> from another
     /// document and this document defines no font under its resource name; see
-    /// <see cref="RegisterEmbeddedFontUsage"/>. It is also thrown when a form field's drawn value,
+    /// <see cref="RegisterEmbeddedFontUsage"/>. Under a PDF/A
+    /// <see cref="Conformance"/> it is also thrown, before anything is written, for an embedded font whose name, with the
+    /// subset tag that is written, is longer than 127 bytes, holds a character above U+00FF or is written as bytes that
+    /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
+    /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
+    /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
+    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>
@@ -1223,6 +1514,16 @@ public sealed class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
+    /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
+    /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
+    /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
+    /// throw, before anything is written, for a page that is not one of the document's pages, a link not registered once on its
+    /// page, a form field reference that does not name one widget on a page of the document, an annotation or an MCID claimed by
+    /// two elements, such an element reached by more than one path or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
+    /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type,
+    /// except the one for a cycle that no element with such a kid is on; do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
+    /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
+    /// removes a kid.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1234,6 +1535,8 @@ public sealed class PdfDocument : IDisposable
         ValidateSaveOptions();
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
+        RefuseUnresolvableStructure();
+        RefuseUnwritableNames();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -1350,6 +1653,7 @@ public sealed class PdfDocument : IDisposable
         //   Type0 dict → DescendantFonts array → CIDFontType2 dict → FontDescriptor → FontFile2
         //   Type0 dict → ToUnicode stream
         MergeForeignFontUsage();
+        var subsetTags = NewSubsetTagSet();
         foreach (var handle in _embeddedFonts)
         {
             var emb = handle.Embedder;
@@ -1362,7 +1666,9 @@ public sealed class PdfDocument : IDisposable
             var type0Ref = registry.Reserve();      // Type0 font dict
 
             // Set values (subset is built here — all glyphs have been registered by Draw)
+            if (subsetTags is not null) emb.ChooseSubsetTag(subsetTags, handle.FontHash);
             registry.SetValue(fontFileRef, emb.BuildFontFileStream());
+            if (subsetTags is not null && emb.CarriesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
             registry.SetValue(descriptorRef, emb.BuildFontDescriptor(fontFileRef));
             registry.SetValue(cidFontRef, emb.BuildCidFontDictionary(descriptorRef));
 
@@ -1384,6 +1690,10 @@ public sealed class PdfDocument : IDisposable
         for (var i = 0; i < _pages.Count; i++)
             pageRefMap[_pages[i]] = pageDictRefs[i];
 
+        // What the structure tree may reference: the link and widget objects below keep their numbers, and the
+        // tree adds /StructParent to them afterwards. Nothing is kept for a document that is not tagged.
+        var annotationPlan = Tagged ? new StructureAnnotationPlan() : null;
+
         // ── Write link annotations as indirect objects ─────────────────────
         // For each page that has annotations, build each annotation dict as an
         // indirect object and call AddAnnotation so the page dict gets /Annots.
@@ -1399,6 +1709,8 @@ public sealed class PdfDocument : IDisposable
                 var annotRef = registry.Reserve();
                 registry.SetValue(annotRef, annotDict);
                 page.AddAnnotation(annotRef);
+                if (annotationPlan is not null)
+                    annotationPlan.Links[(page, annot)] = (annotRef, annotDict);
             }
         }
 
@@ -1410,7 +1722,9 @@ public sealed class PdfDocument : IDisposable
         PdfIndirectReference? structTreeRootRef = null;
         if (Tagged)
         {
-            structTreeRootRef = _structureTree.Build(registry, pageRefMap, out var pageStructParents);
+            FillWidgetPages(annotationPlan!);
+            structTreeRootRef = _structureTree.Build(registry, pageRefMap, annotationPlan, out var pageStructParents);
+            annotationPlan!.WriteLinkKeys();
             // Stamp /StructParents on each page that has tagged content.
             foreach (var (page, key) in pageStructParents)
                 page.StructParentsKey = key;
@@ -1420,7 +1734,8 @@ public sealed class PdfDocument : IDisposable
         // MUST happen before page dicts are built so that page.AddAnnotation()
         // calls populate _annots before BuildDictionary consumes them.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms);
+        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        annotationPlan?.ResolveWidgetReferences();
 
         // ── Fill page dict values ──────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
@@ -1567,7 +1882,13 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ArgumentException">
     /// A page was registered with an <see cref="EmbeddedFontHandle"/> from another document and this
     /// document defines no font under its resource name (<c>ParamName</c> <c>handle</c>); see
-    /// <see cref="RegisterEmbeddedFontUsage"/>. It is also raised from the serialisation, with
+    /// <see cref="RegisterEmbeddedFontUsage"/>. Under a PDF/A
+    /// <see cref="Conformance"/> it is also thrown, before anything is written, for an embedded font whose name, with the
+    /// subset tag that is written, is longer than 127 bytes, holds a character above U+00FF or is written as bytes that
+    /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
+    /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
+    /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
+    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also raised from the serialisation, with
     /// <c>ParamName</c> <c>value</c>, when a form field's drawn value, selected option or caption
     /// holds a character outside WinAnsiEncoding; see <see cref="AddTextField"/>.
     /// </exception>
@@ -1587,7 +1908,8 @@ public sealed class PdfDocument : IDisposable
     /// written, for a link on one of the document's pages whose
     /// <see cref="PdfLinkAnnotation.DestName"/> no <see cref="AddNamedDestination"/> call added and
     /// for a <see cref="AddPageLabelRange"/> range that starts at or after the page count, as
-    /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. Serialisation
+    /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
+    /// structure kid the document cannot resolve, with the limit on what can be fixed that <see cref="Save(System.IO.Stream)"/> gives. Serialisation
     /// runs on a thread-pool thread, so the exception is rethrown here when the wrapping task is
     /// awaited.
     /// </exception>
@@ -1712,7 +2034,13 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ArgumentException">
     /// A page was registered with an <see cref="EmbeddedFontHandle"/> from another document and this
     /// document defines no font under its resource name (<c>ParamName</c> <c>handle</c>); see
-    /// <see cref="RegisterEmbeddedFontUsage"/>. It is also thrown when a form field's drawn value,
+    /// <see cref="RegisterEmbeddedFontUsage"/>. Under a PDF/A
+    /// <see cref="Conformance"/> it is also thrown, before anything is written, for an embedded font whose name, with the
+    /// subset tag that is written, is longer than 127 bytes, holds a character above U+00FF or is written as bytes that
+    /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
+    /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
+    /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
+    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>
@@ -1723,8 +2051,9 @@ public sealed class PdfDocument : IDisposable
     /// names the value and the field. It is also thrown, before anything is written, for a link
     /// on one of the document's pages whose <see cref="PdfLinkAnnotation.DestName"/> no
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
-    /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes;
-    /// the document stays usable.
+    /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
+    /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
+    /// describes, including which of them can be fixed on the same document.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
@@ -1750,6 +2079,8 @@ public sealed class PdfDocument : IDisposable
 
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
+        RefuseUnresolvableStructure();
+        RefuseUnwritableNames();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure leaves the document usable for a retry.
@@ -1845,6 +2176,7 @@ public sealed class PdfDocument : IDisposable
 
         // ── Embedded TrueType fonts ────────────────────────────────────────────
         MergeForeignFontUsage();
+        var subsetTags = NewSubsetTagSet();
         foreach (var handle in _embeddedFonts)
         {
             var emb = handle.Embedder;
@@ -1853,7 +2185,9 @@ public sealed class PdfDocument : IDisposable
             var cidFontRef = registry.Reserve();
             var toUnicodeRef = registry.Reserve();
             var type0Ref = registry.Reserve();
+            if (subsetTags is not null) emb.ChooseSubsetTag(subsetTags, handle.FontHash);
             registry.SetValue(fontFileRef, emb.BuildFontFileStream());
+            if (subsetTags is not null && emb.CarriesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
             registry.SetValue(descriptorRef, emb.BuildFontDescriptor(fontFileRef));
             registry.SetValue(cidFontRef, emb.BuildCidFontDictionary(descriptorRef));
             registry.SetValue(toUnicodeRef, emb.BuildToUnicodeCMap(Conformance));
@@ -1871,6 +2205,8 @@ public sealed class PdfDocument : IDisposable
         for (var i = 0; i < _pages.Count; i++)
             pageRefMap[_pages[i]] = pageDictRefs[i];
 
+        var annotationPlan = Tagged ? new StructureAnnotationPlan() : null;
+
         // ── Link annotations ───────────────────────────────────────────────────
         foreach (var page in _pages)
         {
@@ -1884,6 +2220,8 @@ public sealed class PdfDocument : IDisposable
                 var annotRef = registry.Reserve();
                 registry.SetValue(annotRef, annotDict);
                 page.AddAnnotation(annotRef);
+                if (annotationPlan is not null)
+                    annotationPlan.Links[(page, annot)] = (annotRef, annotDict);
             }
         }
 
@@ -1894,7 +2232,9 @@ public sealed class PdfDocument : IDisposable
         PdfIndirectReference? structTreeRootRef = null;
         if (Tagged)
         {
-            structTreeRootRef = _structureTree.Build(registry, pageRefMap, out var pageStructParents);
+            FillWidgetPages(annotationPlan!);
+            structTreeRootRef = _structureTree.Build(registry, pageRefMap, annotationPlan, out var pageStructParents);
+            annotationPlan!.WriteLinkKeys();
             foreach (var (page, key) in pageStructParents)
                 page.StructParentsKey = key;
         }
@@ -1918,7 +2258,8 @@ public sealed class PdfDocument : IDisposable
         // /Annots — otherwise a field on a page other than page 1 would be orphaned.
         // Mirrors the ordering in the regular Save path.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms);
+        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        annotationPlan?.ResolveWidgetReferences();
 
         // ── Page dicts ────────────────────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
@@ -2519,6 +2860,15 @@ public sealed class PdfDocument : IDisposable
 
         return ms.ToArray();
     }
+
+    // The tags of the subsets written so far, or null when the file is written as PDF 2.0, which is
+    // the case with no conformance claim (see the header written in Save). ISO 32000-1, 9.6.4, which
+    // governs a file written as PDF 1.7, says different subsets in one file shall have different
+    // tags; ISO 32000-2, 9.9.2, asks it only of different subsets of the same font, which one handle
+    // per font program already gives. Fonts are visited in registration order, so the first keeps
+    // its glyph-set tag and a later one that clashes gets a new tag.
+    private HashSet<string>? NewSubsetTagSet() =>
+        Conformance == PdfConformance.None ? null : new HashSet<string>(StringComparer.Ordinal);
 
     private static void WriteLinearizedHeader(PdfWriter w, PdfConformance conformance)
     {

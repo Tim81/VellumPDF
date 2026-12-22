@@ -342,7 +342,10 @@ public sealed class DrawContext
     /// overloads, not from this call, when <paramref name="title"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
+    /// Raised from this call when this context was constructed with a page that its document did
+    /// not return from <c>AddPage</c> (<c>ParamName</c> <c>entry</c>, from
+    /// <see cref="PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/>); nothing is added. Also raised
+    /// from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
     /// save overloads, not from this call, when this context was constructed with a non-null page,
     /// <paramref name="title"/> is not null, and the Y written for the destination is not finite.
     /// <paramref name="layoutY"/> reaches it through <see cref="ToPdfY"/>, so a finite one is
@@ -397,6 +400,11 @@ public sealed class DrawContext
     /// Raised from this call when the Y written for the destination, <paramref name="layoutY"/>
     /// passed through <see cref="ToPdfY"/>, is not finite. A finite <paramref name="layoutY"/> is
     /// refused when <see cref="PageBounds"/>'s height is not finite or the subtraction overflows.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from this call when this context was constructed with a page that its document did
+    /// not return from <c>AddPage</c> (<c>ParamName</c> <c>entry</c>, from
+    /// <see cref="PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/>); nothing is added.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when this context was constructed with a null document.

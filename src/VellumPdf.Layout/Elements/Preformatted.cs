@@ -50,7 +50,10 @@ namespace VellumPdf.Layout.Elements;
 /// in the embedded font. Under PDF/A-2a, PDF/A-2u and PDF/UA-1 a U+FEFF or U+FFFE is refused as
 /// well, even when the font has a glyph for it, because a ToUnicode value may not be either; a
 /// paragraph writes U+FEFF with another ToUnicode value instead, see
-/// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/>. The default style is Courier,
+/// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/>. Under PDF/A-2a a private-use
+/// character (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to U+10FFFD) is refused too, whether
+/// or not the font has a glyph for it: ISO 19005-2, 6.2.11.7.3 asks for <c>/ActualText</c>, which
+/// the library does not write. The default style is Courier,
 /// which is not embedded, so a document that claims a standard must pass an embedded font.</para>
 /// <para><b>With no claim</b>, a character the embedded font has no glyph for is drawn as glyph 0,
 /// and the save lists it as <see cref="LayoutDiagnosticCode.NotdefGlyph"/>, as for a paragraph;
@@ -302,6 +305,8 @@ public sealed class Preformatted
     /// <see cref="ArgumentException"/>; see <see cref="FontReference(EmbeddedFontHandle)"/>.
     /// A font size so large that one line does not fit the page is refused by the save, before any
     /// layout, with <see cref="InvalidOperationException"/>; see the type.</para>
+    /// <para>A private-use character is accepted here. A save that claims PDF/A-2a refuses it; see
+    /// the type.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.

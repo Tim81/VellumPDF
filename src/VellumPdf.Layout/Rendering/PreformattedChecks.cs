@@ -111,6 +111,17 @@ internal static class PreformattedChecks
                     " Remove the character, or set Document.Conformance to None.");
             }
 
+            // Ahead of the glyph check, so a private-use character the font lacks is named as one.
+            // The fallback chain's check reads the same range.
+            if (claim == PdfConformance.PdfA2a && FallbackChecks.IsPrivateUse(scalar))
+            {
+                throw new InvalidOperationException(
+                    FormattableString.Invariant(
+                        $"Preformatted element {index} holds U+{scalar:X4} at index {i} of its text (line {line}), and the document claims {ClaimName(claim)}.") +
+                    " ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and the library writes none." +
+                    " Remove the character, or set Document.Conformance to PdfA2u or None.");
+            }
+
             if (handle.PeekGlyphId(scalar) == 0)
             {
                 throw new InvalidOperationException(

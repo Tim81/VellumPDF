@@ -8,6 +8,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A structure element can hold marked content, links and form fields together (#604, #569).**
+  `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
+  only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
+  adds a marked-content kid, `AddLinkReference(page, link)` an object reference to a link annotation
+  that was registered on `page`, and `AddFormFieldReference(name)` or `AddFormFieldReference(name,
+  exportValue)` one to the widget of a field, or of one radio button. `/K` is an array in the order the
+  kids were added, so `P > [MCID, Link > [MCID, OBJR], MCID]` is one element tree. A marked-content kid
+  on a page other than the element's `/Pg` is written as a marked-content reference dictionary, an
+  object reference always carries its own page, and each annotation that an element references gets a
+  `/StructParent` key that follows the page keys, so `ParentTreeNextKey` is above every key of the
+  number tree. `PdfLinkAnnotation.Contents` writes the `/Contents` that ISO 14289-1, 7.18.5 asks of a
+  link; it takes at most 16,382 characters, the bound of a page-label prefix. A document that uses
+  none of these members keeps its bytes, and so does a widget that no element references: the Kernel
+  tags no widget by itself. A linearized file that holds a referenced link keeps that link in its
+  page's section, so the hint table matches the file.
+  **A bad kid is refused at the call or at save.**
+  - At the call: a null argument (`ArgumentNullException`); a page built with the `PdfPage`
+    constructor, an empty field name or export value, an MCID outside 0 to 1,000,000, a kid added
+    twice, and a lone surrogate or more than 16,382 characters in `Contents` (`ArgumentException` or
+    `ArgumentOutOfRangeException`); a kid added to an element whose `Mcid` is 0 or more, a link
+    reference on an element that is not `Link` and a field reference on one that is not `Form`
+    (`InvalidOperationException`).
+  - At `Save`, `SaveAsync` and `PrepareForSigning`, for a tagged document, with an
+    `InvalidOperationException` raised before anything is written: a page of another document; a link
+    not registered once on its page; a field reference that does not name one widget on a page of the
+    document; an annotation or a (page, MCID) claimed by two elements; an element that holds one of
+    the new kids and is reached by more than one path or is its own ancestor; an `Mcid` set after kids
+    were added; under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and
+    another kid, or marked content and no field reference (ISO 32000-1, Table 340); and under
+    PDF/UA-1 a referenced link without `Contents`. The message names a structure element type,
+    except the one for a cycle that no element with such a kid is on; not every one names a kid.
+  - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
+    be fixed. For the rest the structure is built again, because no member removes a kid.
+
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
+  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
+  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
+  `AddSignatureFieldReference` yet.
+
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
   init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine
@@ -1206,23 +1245,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **The reader parses a broken object stream or object once, however many entries lead to it (#633).**
-  Each request for a member of an object stream that failed to load decoded the container again:
-  1,000 members behind a bad header pair in a 4 MiB Flate body allocated 21 GB from a 12.8 KB file.
-  Cross-reference entries under other numbers that pointed at one object, valid or not, parsed it
-  once each. The reader now keeps the failure of a container, of an object-stream member and of an
-  object, and the object number an object's header names. Container numbers that lead to the same
-  object stream share one decoded body. Values, `null` answers, exception types, messages and
-  diagnostics are unchanged.
-
-  Some repeats remain, as in 2.3.3:
-  - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
-    `/Length` that names a second cross-reference entry for its own object is one such case, and
-    with it 100 members behind a bad header still decode a 4 MiB body 100 times.
-  - In a document encrypted with RC4 or AES-128, a container is loaded once for each generation its
-    cross-reference entries give it, because the generation is part of the key.
-  - Members that share or overlap one value that parses are parsed once per member.
-
+- **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
+  field name before it checked the export values, so after it refused an `Off` or repeated value, a
+  corrected call with the same name was refused too. The checks now run first. The exceptions are
+  the same ones.
+- **A null form input is refused at the call (#669).** A null `value` of `AddTextField`, a null
+  option of `AddChoiceField`, and a radio button with a null `Page`, `Rect` or `ExportValue` were
+  accepted, and the save then threw and left the document unusable. The call now throws
+  `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
+  **Attention:** an option list that holds a null at the call is refused even if the caller replaced
+  the null before saving, which used to save.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -1234,6 +1266,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
+  requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
+  `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
+  `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
+  `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
+  on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
+  effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
+  save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
+  PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
+  PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as
+  unordered. Writing it in every tagged save is left to 3.0 (#836).
+  New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
+  any other with `ArgumentException`, and refuses an element that is not an `L` with
+  `InvalidOperationException`, both at the call.
 - **A radio group's selected value names a button (#783).** `AddRadioButtonGroup` wrote a
   `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
   32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
@@ -1264,6 +1310,72 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
+  ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
+  the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
+  PDF/A-2 claim shared one. Under any `Conformance` claim, which writes `%PDF-1.7`, the first embedded
+  font keeps its tag and a later font whose tag is already in the file gets one derived from the
+  same glyph ids, the SHA-256 of its font program and a counter, until the tag is new. `Save`,
+  `SaveAsync`, a linearized save and `PrepareForSigning` choose the same tags. A CFF program's own
+  font name takes the same tag as `/BaseFont`; the name after the plus sign is whatever each already
+  had. The tag stays six capitals and is the same on every save. A file with no claim is written
+  as `%PDF-2.0`, where ISO 32000-2, 9.9.2, asks for different tags only for subsets of the same
+  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as
+  before this change, and so does a PDF/A-2b file with one font. A file under any claim (PDF/A-2 or PDF/UA-1)
+  with two or more fonts that shared a tag changes: the later fonts' tags and the bytes that carry
+  them.
+
+- **A font is now marked Symbolic when a character asked for reaches a glyph outside the Adobe
+  standard Latin set (#753).**
+  ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
+  font holds any glyph outside the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2), but
+  `BuildFontDescriptor` wrote `/Flags 32` for every embedded font. The test is on glyphs: a glyph
+  is in the set when a character of the set maps to the same glyph id in the font's cmap, so Source
+  Sans 3 drawing U+03BC with the glyph of U+00B5, or U+2010 with that of U+002D, stays at 32. A
+  subset that shows a character whose glyph no character of the set reaches (Greek omega in DejaVu, a
+  snowman, an emoji, Latin Extended-B) now writes bit 3 and clears bit 6, so `/Flags` is 4 plus the
+  FixedPitch and Italic bits. For example, an unordered list with a second level in
+  DejaVu Sans now writes `/Flags 4`, with or without a claim, because its bullet U+25E6 is outside
+  the set. A character counts once `GetGlyphId` or a measurement that registers
+  has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
+  components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
+  the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
+  characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
+  members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
+  (octal), the duplicate codes of the space and the hyphen, with the no-break space and the soft
+  hyphen. A subset of set glyphs only keeps its bytes:
+  Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
+  narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
+  fixtures under 2b, 2u, 2a and UA-1.
+
+- **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
+  null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
+  (`RegisterImageXObject`, `RegisterIccBasedColorSpace`, the `PdfCanvas` members that take one, and
+  the `PdfFontResource` constructor), a marked-content tag, a `TableHeaderScope` and the
+  PostScript name of a font handed to `UseTrueTypeFont`. Under `PdfA2b`, `PdfA2u` and `PdfA2a` the
+  save also refuses an image or colour-space resource name, a marked-content tag and a
+  `TableHeaderScope` longer than 127 bytes (ISO 19005-2, 6.1.13), and an embedded font name that is,
+  with the subset tag the file carries, longer than 127 bytes, holds a character above U+00FF, or is
+  written as bytes that are not valid UTF-8 (6.1.8; ISO 32000-1, 9.6.3). A font name whose
+  UTF-8 text holds a character from U+0080 to U+00FF (lead byte C2 or C3) is not refused, though
+  veraPDF 1.30.4 fails 6.1.8-1 on it. A name
+  written as the same bytes as another name in one dictionary is refused at the second use under
+  every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
+  `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
+  closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
+  keeps its bytes; the member documentation says so and names 3.0. A radio export value is not
+  covered and stays open on #740.
+
+- **An outline entry for a page the document does not hold is refused (#737).** An entry whose
+  `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
+  `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
+  indirect reference to a page object. `AddOutlineEntry` now throws `ArgumentException` (`ParamName`
+  `entry`) and adds nothing, so the document saves as if the call had never been made. A null `DestPage`
+  is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
+  on a context built with a page of another document throws the same exception; it used to save the
+  `/Dest [null` entry.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
@@ -1536,6 +1648,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2a or PDF/UA-1 file that draws such a character; no claim and PDF/A-2b write the same bytes
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
+
+- **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
+  `InvalidOperationException` before any layout, naming the character, its index and its line. The
+  private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and the
+  library writes none. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
+  same document saves once `Conformance` is set to `PdfA2u`.
 
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
   save built each page's parent-tree array with a walk over every element, so the time grew with
@@ -2129,6 +2248,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   radius, or a zero or non-finite sweep, it returns without drawing and without throwing. A negative
   radius, negative infinity included, throws `ArgumentOutOfRangeException` (`radius`).
 
+- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
+  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
+  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
+  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
+  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
+  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
+  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
+
 - **A non-finite number is mostly not checked before the layout.** An inset, indent, colour channel
   or band height of `NaN` or infinity is accepted by the member that holds it, and the layout runs
   as it did on 2.3.3. The save throws only where the value is written: `PdfCanvas`, and `PdfReal`
@@ -2337,6 +2464,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   evidence it cannot carry gives `UnsupportedPdfFeatureException`, and every other failure,
   including the budget running out while it verifies an encrypted file's cross-reference streams,
   gives `InvalidDataException`.
+
+- **The reader parses a broken object stream or object once, however many entries lead to it (#633).**
+  Each request for a member of an object stream that failed to load decoded the container again:
+  1,000 members behind a bad header pair in a 4 MiB Flate body allocated 21 GB from a 12.8 KB file.
+  Cross-reference entries under other numbers that pointed at one object, valid or not, parsed it
+  once each. The reader now keeps the failure of a container, of an object-stream member and of an
+  object, and the object number an object's header names. Container numbers that lead to the same
+  object stream share one decoded body. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged.
+
+  Some repeats remain, as in 2.3.3:
+  - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
+    `/Length` that names a second cross-reference entry for its own object is one such case, and
+    with it 100 members behind a bad header still decode a 4 MiB body 100 times.
+  - In a document encrypted with RC4 or AES-128, a container is loaded once for each generation its
+    cross-reference entries give it, because the generation is part of the key.
+  - Members that share or overlap one value that parses are parsed once per member.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers

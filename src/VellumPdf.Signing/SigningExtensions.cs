@@ -63,7 +63,8 @@ public static class SigningExtensions
     /// <see cref="VellumPdf.Annotations.PdfLinkAnnotation.DestName"/> no
     /// <see cref="PdfDocument.AddNamedDestination"/> call added and for a
     /// <see cref="PdfDocument.AddPageLabelRange"/> range that starts at or after the page count;
-    /// the document stays usable. It is also thrown, after the document is built, when the CMS
+    /// the document stays usable. The same holds, before anything is written, for a structure kid the document
+    /// cannot resolve, as <see cref="PdfDocument.PrepareForSigning"/> describes, which also says which of them can be fixed on the same document. It is also thrown, after the document is built, when the CMS
     /// signature or a timestamp token is longer than the reserved <c>/Contents</c> space; under a
     /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so.
     /// </exception>

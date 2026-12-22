@@ -24,9 +24,10 @@ internal static class CffSubsetter
     /// </summary>
     /// <param name="font">Parsed CFF font.</param>
     /// <param name="usedGids">Set of GIDs to keep verbatim; GID 0 is always added.</param>
+    /// <param name="subsetTag">The six-letter tag for the program's own name; null derives it from the glyph set.</param>
     /// <returns>A new CFF table byte array with the subset applied.</returns>
     /// <exception cref="NotSupportedException">Thrown when <paramref name="font"/> is CID-keyed.</exception>
-    public static byte[] Subset(CffFont font, IReadOnlySet<int> usedGids)
+    public static byte[] Subset(CffFont font, IReadOnlySet<int> usedGids, string? subsetTag = null)
     {
         if (font.IsCidKeyed)
             throw new NotSupportedException(
@@ -95,7 +96,7 @@ internal static class CffSubsetter
         }
 
         // ── 5. Build the new Name INDEX with subset tag ───────────────────────
-        var tag = ComputeSubsetTag(effectiveGids);
+        var tag = subsetTag ?? ComputeSubsetTag(effectiveGids);
         var newFontName = $"{tag}+{font.FontName}";
         var nameBytes = Encoding.Latin1.GetBytes(newFontName);
         var (newNameIndexBytes, _) = BuildIndex([nameBytes]);

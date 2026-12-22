@@ -1,6 +1,8 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Annotations;
+using VellumPdf.Core;
 using VellumPdf.IO;
 
 namespace VellumPdf.Document;
@@ -12,15 +14,37 @@ namespace VellumPdf.Document;
 public sealed class PdfStructElem
 {
     /// <summary>Structure type, e.g. "P", "H1", "H2", "Table", "TR", "TD", "L", "Figure".</summary>
+    /// <remarks>
+    /// <b><see cref="AddLinkReference"/> and <see cref="AddFormFieldReference(string)"/> check it.</b> The first throws
+    /// <see cref="InvalidOperationException"/> at the call unless the type is <c>Link</c>, the second unless it is <c>Form</c>.
+    /// Under a PDF/A or PDF/UA-1 claim <c>Save</c> refuses a <c>Form</c> element that holds marked content added with
+    /// <see cref="AddMarkedContent"/> and no field reference. <b>Do not pass</b> a <c>Form</c> element built only with
+    /// <see cref="Mcid"/> or <see cref="AddChild"/> to such a document, because a later major refuses it (ISO 32000-1, Table 340).
+    /// </remarks>
     public string StructType { get; }
 
     /// <summary>The page that owns this element's marked content.</summary>
+    /// <remarks>
+    /// The page the element's <c>/Pg</c> names when set; without it, the page of the element's first marked-content kid, then of its
+    /// first leaf descendant. A marked-content kid on another page is written as a marked-content reference that names its own
+    /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. For a kid added
+    /// with <see cref="AddMarkedContent"/> or <see cref="AddLinkReference"/>, a page that belongs to no document is refused at
+    /// the call, and <c>Save</c> of a tagged document refuses a page of another document. A page used with <see cref="Mcid"/>
+    /// alone is not refused.
+    /// </remarks>
     public PdfPage? Page { get; set; }
 
     /// <summary>
     /// Marked-content identifier (MCID) on the page.
     /// -1 means this is a grouping element (e.g. Table, TR) with no direct MCID.
     /// </summary>
+    /// <remarks>
+    /// <b>An element whose Mcid is 0 or more takes no kid from <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or
+    /// <see cref="AddFormFieldReference(string)"/>.</b> They throw <see cref="InvalidOperationException"/> at the call for such an
+    /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
+    /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>,
+    /// before anything is written; set it back to -1 and save again.
+    /// </remarks>
     public int Mcid { get; set; } = -1;
 
     /// <summary>
@@ -55,7 +79,28 @@ public sealed class PdfStructElem
     /// <c>"Row"</c>). Emitted as <c>/A &lt;&lt; /O /Table /Scope /&lt;value&gt; &gt;&gt;</c>;
     /// required by PDF/UA-1 (ISO 14289-1 clause 7.5) so data cells can resolve their headers.
     /// </summary>
-    public string? TableHeaderScope { get; set; }
+    /// <remarks>
+    /// <b>A value that holds the null character is refused</b> by the setter with
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed, because
+    /// a name holds no null character (ISO 32000-2, 7.3.5). <b>Under a PDF/A conformance claim a value
+    /// that is longer than 127 bytes once trimmed is refused by the save</b> (ISO 19005-2, 6.1.13) when the
+    /// element is reachable from the structure tree of a tagged document; see
+    /// <see cref="PdfDocument.Save(System.IO.Stream)"/>. The value is written as a name with one Latin-1 byte
+    /// per character, and a character above U+00FF as the closest byte or <c>?</c>.
+    /// <para><b>Do not pass</b> a character above U+00FF. It is written as the closest Latin-1 byte or <c>?</c> today, and version 3.0
+    /// will refuse it.</para>
+    /// </remarks>
+    public string? TableHeaderScope
+    {
+        get => _tableHeaderScope;
+        set
+        {
+            Core.NameRules.RefuseNull(value, nameof(value));
+            _tableHeaderScope = value;
+        }
+    }
+
+    private string? _tableHeaderScope;
 
     /// <summary>
     /// For table cell (<c>TH</c>/<c>TD</c>) elements — the number of rows the cell spans.
@@ -76,10 +121,97 @@ public sealed class PdfStructElem
     /// </summary>
     public int? TableColSpan { get; set; }
 
+    // The nine names of ISO 32000-1 Table 347, which ISO 32000-2 Table 382 keeps. Ordinal and
+    // case-sensitive.
+    private static readonly HashSet<string> ListNumberingNames = new(StringComparer.Ordinal)
+    {
+        "None", "Disc", "Circle", "Square", "Decimal", "UpperRoman", "LowerRoman", "UpperAlpha", "LowerAlpha",
+    };
+
+    private string? _listNumbering;
+
+    /// <summary>
+    /// For list (<c>L</c>) elements, the <c>/ListNumbering</c> value. Written as
+    /// <c>/A &lt;&lt; /O /List /ListNumbering /&lt;value&gt; &gt;&gt;</c>; ISO 14289-1 clause 7.6 requires it on
+    /// the <c>L</c> of an ordered list (ISO 32000-1, 14.8.5.5, Table 347).
+    /// </summary>
+    /// <remarks>
+    /// <b>A name outside Table 347 is refused at the call.</b> The setter throws
+    /// <see cref="ArgumentException"/> for any value other than <c>None</c>, <c>Disc</c>,
+    /// <c>Circle</c>, <c>Square</c>, <c>Decimal</c>, <c>UpperRoman</c>, <c>LowerRoman</c>,
+    /// <c>UpperAlpha</c> or <c>LowerAlpha</c>, compared exactly: case, white space and the empty
+    /// string all count. <b>The setter throws <see cref="InvalidOperationException"/> on an
+    /// element whose <see cref="StructType"/> is not <c>L</c></b>, because 14.8.5.5 allows the
+    /// attribute on an <c>L</c> only; the type cannot change after construction. Null, the
+    /// default, writes nothing and is always accepted.
+    /// <para>The save writes the value as given and does not check that the list is ordered or that
+    /// its labels match: that is the caller's to keep true.
+    /// <b>Do not pass</b> the <c>Ordered</c>, <c>Unordered</c> or <c>Description</c> values of
+    /// ISO 32000-2: they are refused, because the setter does not know the claim and takes only the
+    /// names both editions list.
+    /// <b>Do not</b> leave a nested unordered <c>L</c> null under an ordered one: the attribute is
+    /// inherited (14.8.5.5), so set <c>None</c> or a bullet name on it.
+    /// The alphabet that <c>UpperAlpha</c> and <c>LowerAlpha</c> stand for comes from the
+    /// <c>/Lang</c> in effect for the element (14.8.5.5), not from this property.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is not null and not one of the nine names.</exception>
+    /// <exception cref="InvalidOperationException">This element's <see cref="StructType"/> is not <c>L</c>.</exception>
+    public string? ListNumbering
+    {
+        get => _listNumbering;
+        set
+        {
+            if (value is not null)
+            {
+                if (!ListNumberingNames.Contains(value))
+                    throw new ArgumentException(
+                        $"'{value}' is not a ListNumbering value of ISO 32000-1 Table 347.", nameof(value));
+                if (!string.Equals(StructType, "L", StringComparison.Ordinal))
+                    throw new InvalidOperationException(
+                        $"ListNumbering belongs on an L element, not on '{StructType}' (ISO 32000-1, 14.8.5.5).");
+            }
+            _listNumbering = value;
+        }
+    }
+
     private readonly List<PdfStructElem> _children = [];
 
+    // The ordered kid list, which holds element kids and content kids in call order. It stays null until
+    // the first content kid is added, so a tree built with AddChild alone carries no second list and
+    // reads its kids from _children. PreOrder indexes _children, so that list is kept as it is.
+    private List<StructKid>? _kids;
+
+    // What this element already holds, so a repeat is refused at the call without a scan of the kid list.
+    private HashSet<(PdfPage Page, int Mcid)>? _mcidKids;
+    private HashSet<(PdfPage Page, PdfLinkAnnotation Link)>? _linkKids;
+    private HashSet<(string Name, string? Export)>? _fieldKids;
+
     /// <summary>Child structure elements (for grouping elements such as Table, TR, L, LI).</summary>
+    /// <remarks>
+    /// <b>Only element kids are listed.</b> Marked content, a link reference and a form field reference
+    /// added with <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> and
+    /// <see cref="AddFormFieldReference(string)"/> are not elements, so they are not here, and the
+    /// elements keep their order among them in what <c>Save</c> writes.
+    /// </remarks>
     public IReadOnlyList<PdfStructElem> Children => _children;
+
+    internal int KidCount => _kids?.Count ?? _children.Count;
+
+    internal bool HasContentKids => _kids is not null;
+
+    internal StructKid KidAt(int index) => _kids is null ? StructKid.OfElement(_children[index]) : _kids[index];
+
+    private List<StructKid> ContentKids()
+    {
+        if (_kids is null)
+        {
+            _kids = new List<StructKid>(_children.Count + 1);
+            foreach (var child in _children)
+                _kids.Add(StructKid.OfElement(child));
+        }
+
+        return _kids;
+    }
 
     /// <summary>Creates a structure element of the given structure type.</summary>
     public PdfStructElem(string structType) => StructType = structType;
@@ -90,8 +222,13 @@ public sealed class PdfStructElem
     /// A child that is this element, or that already holds this element somewhere in its own subtree,
     /// closes a cycle, and a walk over a cycle would never end.
     /// <c>Save</c> therefore throws <see cref="InvalidOperationException"/> for a tagged document whose
-    /// structure tree reaches such an element. This call accepts it, because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the element was registered. An element reachable by
-    /// two routes without a cycle is not refused.
+    /// structure tree reaches such an element. This call accepts it, because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the element was registered. An element reached by two
+    /// routes without a cycle is accepted here too, and <c>Save</c> of a tagged document throws
+    /// <see cref="InvalidOperationException"/> for it. When it, or an element below it, holds a kid added with
+    /// <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or <see cref="AddFormFieldReference(string)"/>, the throw
+    /// comes before anything is written; otherwise it comes after writing has begun, and the document cannot be saved again.
+    /// <para>A <c>Form</c> element that holds a form field reference takes no other kid under a PDF/A or PDF/UA claim; adding a child
+    /// to it is refused by <c>Save</c>, not here (see <see cref="AddFormFieldReference(string)"/>).</para>
     /// <para><b>The depth of the tree is not limited by <c>Save</c>.</b> The walks that number and
     /// write the tree do not recurse, so a tree's depth does not depend on the stack of the
     /// calling thread. Where each element has one parent, the walks take time and memory in
@@ -113,13 +250,238 @@ public sealed class PdfStructElem
     /// reachable from the structure tree and holds a null child. <c>ParamName</c> is <c>child</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from <c>Save</c>, not from this call, when the document is tagged and the structure tree
-    /// reaches an element that is its own ancestor.
+    /// Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c>, not from this call, when the document is tagged and
+    /// the structure tree reaches an element that is its own ancestor, an element by more than one path, or a
+    /// <c>Form</c> element that holds a form field reference and another kid under a PDF/A or PDF/UA claim.
     /// </exception>
     public PdfStructElem AddChild(PdfStructElem child)
     {
         _children.Add(child);
+        _kids?.Add(StructKid.OfElement(child));
         return child;
+    }
+
+    // What every content-kid member refuses before it looks at its own arguments' meaning: an element
+    // with Mcid 0 or more writes only that integer, so a kid added to it would never reach the file.
+    private void RefuseWhenLeaf(string member)
+    {
+        if (Mcid >= 0)
+            throw new InvalidOperationException(
+                $"{member} was called on a {StructType} structure element whose Mcid is {Mcid}. An element with an Mcid of 0 or more " +
+                "writes only that integer as its /K and ignores every other kid, so the kid would be lost. Set Mcid to -1 and add each " +
+                "marked-content sequence with AddMarkedContent instead.");
+    }
+
+    // A page built with the constructor belongs to no document, so no save can resolve it. A page of another document
+    // cannot be told apart here, because an element holds no document; Save refuses it.
+    private static void RefuseDetachedPage(PdfPage page)
+    {
+        if (page.Owner is null)
+            throw new ArgumentException(
+                "The page was built with the PdfPage constructor, so it belongs to no document. Pass a page that PdfDocument.AddPage returned.",
+                nameof(page));
+    }
+
+    /// <summary>
+    /// Adds the marked-content sequence of <paramref name="page"/> whose <c>/MCID</c> is <paramref name="mcid"/> as a kid of this
+    /// element, after the kids already added, and returns this element.
+    /// </summary>
+    /// <remarks>
+    /// <b>An argument outside the rule is refused here.</b> A null <paramref name="page"/> throws
+    /// <see cref="ArgumentNullException"/>. A page built with the <see cref="PdfPage"/> constructor, which belongs to no
+    /// document, throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>page</c>). An <paramref name="mcid"/> below 0 or
+    /// above 1,000,000 throws <see cref="ArgumentOutOfRangeException"/> (<c>ParamName</c> <c>mcid</c>): the parent tree holds an
+    /// array indexed by MCID per page, and the writer caps its length at that bound. The same page and MCID already added to this
+    /// element throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>mcid</c>). An element whose <see cref="Mcid"/> is 0
+    /// or more throws <see cref="InvalidOperationException"/>, because it writes only that integer. No kid is added by a call
+    /// that throws.
+    /// <para>The kid is written as the integer MCID when <paramref name="page"/> is the page the element's <c>/Pg</c> names,
+    /// which is <see cref="Page"/> when that is set and otherwise the page of the first marked-content kid added; on any other
+    /// page it is written as a marked-content reference dictionary (ISO 32000-1, 14.7.4.2, Table 324). A page that holds an MCID
+    /// kid is given a <c>/StructParents</c> key in the parent tree, and each MCID of it points back at this element (14.7.4.4).</para>
+    /// <para><b>The save refuses three things for an element that holds a kid from any of these members.</b> Those members are
+    /// this one, <see cref="AddLinkReference"/> and both <c>AddFormFieldReference</c> overloads. For a
+    /// <see cref="PdfDocument.Tagged"/> document, <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
+    /// <see cref="InvalidOperationException"/>, before anything is written, when the structure tree reaches such an element by
+    /// more than one path, when the element is its own ancestor, or when its <see cref="Mcid"/> was set to 0 or more. Setting
+    /// <c>Mcid</c> back to -1 fixes the third on the same document. No member removes a kid, so for the other two the structure is built again.</para>
+    /// <para><b>The same calls refuse, the same way, what needs the document:</b> a <paramref name="page"/> that is not one of
+    /// the saving document's pages, the same page and MCID claimed by two elements, and, under a PDF/A or PDF/UA-1 claim,
+    /// marked content on a <c>Form</c> element. For these the structure is built again. Each of these messages names a structure
+    /// element type, except the one for a cycle that no element with such a kid is on; do not rely on a message to name the
+    /// kid.</para>
+    /// <para><b>The save does not check that the marked-content sequence exists.</b> <see cref="PdfPage.ContentBytes"/> accepts
+    /// any bytes, so nothing here can tell whether the page's content stream draws a sequence with this MCID. <b>Do not pass</b>
+    /// an MCID the page never draws: the file then holds a structure kid with no content, and a validator reports it. The MCID of
+    /// <see cref="Canvas.PdfCanvas.BeginMarkedContent"/> is the one to pass.</para>
+    /// </remarks>
+    /// <param name="page">The page whose content stream holds the sequence.</param>
+    /// <param name="mcid">The marked-content identifier, unique within that page's content stream.</param>
+    /// <returns>This element, so kids chain in reading order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="page"/> belongs to no document (<c>ParamName</c> <c>page</c>), or this
+    /// element already holds that page and MCID (<c>ParamName</c> <c>mcid</c>).</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mcid"/> is below 0 or above 1,000,000.</exception>
+    /// <exception cref="InvalidOperationException">This element's <see cref="Mcid"/> is 0 or more. Raised from <c>Save</c>,
+    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> as well, not from this call, for the conditions above that need the document.</exception>
+    public PdfStructElem AddMarkedContent(PdfPage page, int mcid)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        RefuseDetachedPage(page);
+        if (mcid < 0 || mcid > PdfStructureTree.MaxParentTreeIndex)
+            throw new ArgumentOutOfRangeException(
+                nameof(mcid), mcid, $"An MCID must be between 0 and {PdfStructureTree.MaxParentTreeIndex}.");
+        RefuseWhenLeaf(nameof(AddMarkedContent));
+        if (!(_mcidKids ??= []).Add((page, mcid)))
+            throw new ArgumentException(
+                $"This {StructType} structure element already holds MCID {mcid} on that page.", nameof(mcid));
+        ContentKids().Add(StructKid.OfMarkedContent(page, mcid));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an object reference to <paramref name="link"/>, the link annotation registered on <paramref name="page"/>, as a kid of
+    /// this <c>Link</c> element, after the kids already added, and returns this element.
+    /// </summary>
+    /// <remarks>
+    /// <b>An argument outside the rule is refused here.</b> A null <paramref name="page"/> or <paramref name="link"/> throws
+    /// <see cref="ArgumentNullException"/>. A page built with the <see cref="PdfPage"/> constructor throws
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>page</c>). The same page and link already added to this element throws
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>link</c>). An element whose <see cref="StructType"/> is not
+    /// <c>Link</c>, or whose <see cref="Mcid"/> is 0 or more, throws <see cref="InvalidOperationException"/>. The type rule is
+    /// this API's own: ISO 32000-2, Table 368 says only that <c>Annot</c> shall not be used for a link annotation. No kid is added
+    /// by a call that throws.
+    /// <para>The save writes an object reference dictionary, <c>/Type /OBJR</c>, <c>/Pg</c> the page and <c>/Obj</c> the
+    /// annotation (14.7.4.3, Table 325), gives the annotation a <c>/StructParent</c> key and adds the key to the parent tree,
+    /// where it maps back to this element (14.7.4.4). An annotation referenced this way is part of the logical structure, which
+    /// PDF/UA-1 requires of a link (ISO 14289-1, 7.18.1 and 7.18.5).</para>
+    /// <para><b>The save refuses what needs the document</b>, under the conditions and with the exception that
+    /// <see cref="AddMarkedContent"/> gives, its three shared refusals included. This member's own are a
+    /// <paramref name="page"/> that is not one of the saving document's pages, a <paramref name="link"/> that
+    /// <see cref="PdfDocument.RegisterLinkAnnotation"/> did not register on that page or registered there more than once (two
+    /// annotation objects would answer to one reference), the same link and page referenced by two elements, and, under
+    /// <see cref="PdfConformance.PdfUA1"/>, a link whose <see cref="PdfLinkAnnotation.Contents"/> is null, empty or only white
+    /// space (ISO 14289-1, 7.18.5). Registering a missing link fixes that refusal on the same document; for the others here the
+    /// structure is built again, because no member removes a kid.</para>
+    /// <para><b>Do not pass</b> several annotations, one for each line of a wrapped link, to one <c>Link</c> element. The calls
+    /// and the save accept them, but for a span that wraps to the next line the element shall include a single object reference,
+    /// and the annotation shall use <c>/QuadPoints</c> (ISO 32000-1, 14.8.4.4.2; ISO 32000-2, 14.8.4.7.3).
+    /// <see cref="PdfLinkAnnotation"/> has no member that sets <c>/QuadPoints</c>, so a wrapped link cannot meet that
+    /// requirement with it. NOTE 2 of each clause also deprecates a <c>Link</c> element that encloses "multiple link
+    /// annotations" (ISO 32000-1), or "multiple link annotations on a single page" (ISO 32000-2).</para>
+    /// </remarks>
+    /// <param name="page">The page the link is registered on.</param>
+    /// <param name="link">The link, the instance passed to <see cref="PdfDocument.RegisterLinkAnnotation"/>.</param>
+    /// <returns>This element, so kids chain in reading order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/> or <paramref name="link"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="page"/> belongs to no document (<c>ParamName</c> <c>page</c>), or this
+    /// element already holds that link on that page (<c>ParamName</c> <c>link</c>).</exception>
+    /// <exception cref="InvalidOperationException">This element is not a <c>Link</c>, or its <see cref="Mcid"/> is 0 or more.
+    /// Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> as well, not from this call, for the conditions above
+    /// that need the document.</exception>
+    public PdfStructElem AddLinkReference(PdfPage page, PdfLinkAnnotation link)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(link);
+        RefuseDetachedPage(page);
+        if (StructType != "Link")
+            throw new InvalidOperationException(
+                $"AddLinkReference needs a Link structure element, and this one is {StructType}.");
+        RefuseWhenLeaf(nameof(AddLinkReference));
+        if (!(_linkKids ??= []).Add((page, link)))
+            throw new ArgumentException(
+                $"This {StructType} structure element already holds a reference to that link on that page.", nameof(link));
+        ContentKids().Add(StructKid.OfLink(page, link));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an object reference to the widget of the form field named <paramref name="fieldName"/> as a kid of this
+    /// <c>Form</c> element, after the kids already added, and returns this element. Use it for a field of one widget: a
+    /// text field, check box, choice field or push button.
+    /// </summary>
+    /// <remarks>
+    /// <b>An argument outside the rule is refused here.</b> A null <paramref name="fieldName"/> throws
+    /// <see cref="ArgumentNullException"/>, an empty one <see cref="ArgumentException"/> (<c>ParamName</c> <c>fieldName</c>). The
+    /// same field already added to this element throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>fieldName</c>). An
+    /// element whose <see cref="StructType"/> is not <c>Form</c>, or whose <see cref="Mcid"/> is 0 or more, throws
+    /// <see cref="InvalidOperationException"/>. The type rule is the API's own, resting on ISO 32000-2, Table 368: a widget
+    /// annotation that belongs to the real content is tagged with a <c>Form</c> element. No kid is added by a call that throws.
+    /// <para>The save writes an object reference dictionary, <c>/Type /OBJR</c>, <c>/Pg</c> the page of the widget and
+    /// <c>/Obj</c> the widget (14.7.4.3), gives the widget a <c>/StructParent</c> key and adds the key to the parent tree. The
+    /// document holds the field by name: <c>AddTextField</c>, <c>AddCheckBox</c>, <c>AddChoiceField</c> and
+    /// <c>AddPushButton</c> may be called before or after this one.</para>
+    /// <para><b>The save refuses what needs the document</b>, under the conditions and with the exception that
+    /// <see cref="AddMarkedContent"/> gives, its three shared refusals included. This member's own are a name that no field of
+    /// the document has, the name of a radio group (a group has one widget per button; use
+    /// <see cref="AddFormFieldReference(string, string)"/>), a field whose widget is on a page that is not one of the document's
+    /// pages, the same widget referenced by two elements, and, when the document claims any PDF/A level or PDF/UA-1, any other
+    /// kid beside the reference. A file with such a claim is written as PDF 1.7, and ISO 32000-1, Table 340 gives a <c>Form</c>
+    /// element that omits a <c>Role</c> attribute one child, the object reference to the widget; the Kernel writes no
+    /// <c>Role</c> attribute. A document with no claim is written as PDF 2.0, whose Table 368 has no such rule, so a <c>Lbl</c>
+    /// beside the reference is accepted there. Adding a missing field fixes that refusal on the same document; for the others
+    /// here the structure is built again, because no member removes a kid.</para>
+    /// <para><b>A <c>Form</c> element that holds marked content and no field reference is refused under a claim.</b>
+    /// <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> for it, for the
+    /// reason above: a <c>Form</c> element has one child, the object reference. <b>Do not pass</b> a <c>Form</c> element built only
+    /// with <see cref="Mcid"/> or <see cref="AddChild"/> to a document that claims a PDF/A level or PDF/UA-1 either:
+    /// <c>Save</c> writes it today, and a later major refuses it.</para>
+    /// <para><b>A signature field has no handle yet.</b> The signature widget is written only by <c>PrepareForSigning</c> and
+    /// <c>Sign</c>, under a name the library reserves, so no name can be passed for it; do not pass <c>Signature1</c>.</para>
+    /// </remarks>
+    /// <param name="fieldName">The name given to the field when it was added to the document.</param>
+    /// <returns>This element, so kids chain in reading order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="fieldName"/> is empty, or this element already holds that field
+    /// (<c>ParamName</c> <c>fieldName</c>).</exception>
+    /// <exception cref="InvalidOperationException">This element is not a <c>Form</c>, or its <see cref="Mcid"/> is 0 or more.
+    /// Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> as well, not from this call, for the conditions above
+    /// that need the document.</exception>
+    public PdfStructElem AddFormFieldReference(string fieldName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fieldName);
+        return AddFormKid(fieldName, null, nameof(fieldName));
+    }
+
+    /// <summary>
+    /// Adds an object reference to the widget of one radio button, the button of the group named <paramref name="fieldName"/>
+    /// whose export value is <paramref name="exportValue"/>, as a kid of this <c>Form</c> element, after the kids already added, and
+    /// returns this element.
+    /// </summary>
+    /// <remarks>
+    /// Every rule, refusal and <b>Do not</b> of <see cref="AddFormFieldReference(string)"/> holds here, and a null or empty
+    /// <paramref name="exportValue"/> is refused as that member refuses the name (<c>ParamName</c> <c>exportValue</c>). A radio
+    /// group writes one widget per button, each on the page of its <c>RadioOption</c>, and each is referenced from a <c>Form</c> element
+    /// of its own. <b>The save refuses</b>, with <see cref="InvalidOperationException"/> naming the field, an export value the group
+    /// does not have and a field that is not a radio group.
+    /// </remarks>
+    /// <param name="fieldName">The name of the radio group.</param>
+    /// <param name="exportValue">The export value of the button, as given in its <c>RadioOption</c>.</param>
+    /// <returns>This element, so kids chain in reading order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldName"/> or <paramref name="exportValue"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="fieldName"/> or <paramref name="exportValue"/> is empty, or this element
+    /// already holds that button (<c>ParamName</c> <c>fieldName</c>).</exception>
+    /// <exception cref="InvalidOperationException">This element is not a <c>Form</c>, or its <see cref="Mcid"/> is 0 or more.
+    /// Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> as well, not from this call, for the conditions
+    /// above that need the document.</exception>
+    public PdfStructElem AddFormFieldReference(string fieldName, string exportValue)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fieldName);
+        ArgumentException.ThrowIfNullOrEmpty(exportValue);
+        return AddFormKid(fieldName, exportValue, nameof(fieldName));
+    }
+
+    private PdfStructElem AddFormKid(string fieldName, string? exportValue, string parameter)
+    {
+        if (StructType != "Form")
+            throw new InvalidOperationException(
+                $"AddFormFieldReference needs a Form structure element, and this one is {StructType}.");
+        RefuseWhenLeaf(nameof(AddFormFieldReference));
+        if (!(_fieldKids ??= []).Add((fieldName, exportValue)))
+            throw new ArgumentException(
+                $"This {StructType} structure element already holds a reference to the form field '{fieldName}'.", parameter);
+        ContentKids().Add(StructKid.OfFormField(fieldName, exportValue));
+        return this;
     }
 }
 
@@ -138,7 +500,7 @@ internal sealed class PdfStructureTree
 {
     // Upper bound on a per-page MCID, used to cap the ParentTree array allocation against a
     // pathological hand-built value. Far above any real page's marked-content count.
-    private const int MaxParentTreeIndex = 1_000_000;
+    internal const int MaxParentTreeIndex = 1_000_000;
 
     // The top-level /Document struct elem that holds all other elems as children.
     private readonly PdfStructElem _documentRoot = new("Document");
@@ -158,6 +520,32 @@ internal sealed class PdfStructureTree
 
     public void AddStructElem(PdfStructElem elem) => _documentRoot.AddChild(elem);
 
+    /// <summary>
+    /// The longest <see cref="PdfStructElem.TableHeaderScope"/>, trimmed as the save trims it, of an element
+    /// reachable from the document root; null when none is set. It visits each element once and refuses
+    /// nothing, a cycle or a null child included.
+    /// </summary>
+    internal string? LongestTableHeaderScope()
+    {
+        string? longest = null;
+        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        stack.Push(_documentRoot);
+        while (stack.Count > 0)
+        {
+            var elem = stack.Pop();
+            if (elem is null || !seen.Add(elem))
+                continue;
+            var scope = elem.TableHeaderScope?.Trim();
+            if (scope is not null && (longest is null || scope.Length > longest.Length))
+                longest = scope;
+            foreach (var child in elem.Children)
+                stack.Push(child);
+        }
+
+        return longest;
+    }
+
     // IsEmpty was removed with #120: its only two callers were the Save-time gates that decided
     // whether to emit a structure tree at all, and both now emit one whenever the document is
     // Tagged. Detecting content that no structure element describes is the conformance engine's job
@@ -173,6 +561,19 @@ internal sealed class PdfStructureTree
     internal PdfIndirectReference Build(
         PdfObjectRegistry registry,
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
+        out Dictionary<PdfPage, int> pageStructParents)
+        => Build(registry, pageRefMap, null, out pageStructParents);
+
+    /// <summary>
+    /// As the overload without a plan. <paramref name="annotations"/> gives the references of the link annotations and the pages
+    /// of the widgets that object-reference kids name, and receives the keys the tree gives them; it is null for a tree that
+    /// references no annotation. The tree reserves no object for a kid: a marked-content reference and an object reference are
+    /// direct dictionaries inside <c>/K</c>, so a document that uses no content kid keeps every object number.
+    /// </summary>
+    internal PdfIndirectReference Build(
+        PdfObjectRegistry registry,
+        Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
+        StructureAnnotationPlan? annotations,
         out Dictionary<PdfPage, int> pageStructParents)
     {
         pageStructParents = [];
@@ -224,14 +625,14 @@ internal sealed class PdfStructureTree
 
             // Compute (max MCID + 1) as the array size; 0 when there are no leaf elems.
             var maxMcid = -1;
-            foreach (var elem in elemsOnPage)
+            foreach (var (elem, mcid) in elemsOnPage)
             {
-                if (elem.Mcid < 0)
+                if (mcid < 0)
                     throw new InvalidOperationException(
-                        $"Structure element on page {pi} has negative MCID {elem.Mcid}. " +
+                        $"Structure element on page {pi} has negative MCID {mcid}. " +
                         "MCIDs must be non-negative integers.");
-                if (elem.Mcid > maxMcid)
-                    maxMcid = elem.Mcid;
+                if (mcid > maxMcid)
+                    maxMcid = mcid;
             }
 
             // The per-page ParentTree is an array indexed by MCID, sized by (max MCID + 1).
@@ -248,14 +649,14 @@ internal sealed class PdfStructureTree
             var n = maxMcid + 1; // 0 when elemsOnPage is empty
             var indexed = new PdfObject?[n];
 
-            foreach (var elem in elemsOnPage)
+            foreach (var (elem, mcid) in elemsOnPage)
             {
-                if (indexed[elem.Mcid] is not null)
+                if (indexed[mcid] is not null)
                     throw new InvalidOperationException(
-                        $"Structure element on page {pi} has duplicate MCID {elem.Mcid}. " +
+                        $"Structure element on page {pi} has duplicate MCID {mcid}. " +
                         "Two structure elements claim the same MCID on the same page.");
 
-                indexed[elem.Mcid] = elemRefs[elem];
+                indexed[mcid] = elemRefs[elem];
             }
 
             // Build the array; null slots become PDF null objects (valid sparse holes).
@@ -283,6 +684,10 @@ internal sealed class PdfStructureTree
             registry.SetValue(docRootRef, d);
         }
 
+        // The keys the annotations get, after every page key, in the order this walk meets their object
+        // references (ISO 32000-1, 14.7.4.4: the key of each is the one its StructParent holds).
+        var annotationEntries = new List<(int Key, PdfIndirectReference Element)>();
+
         // Write leaf/child struct elems
         foreach (var elem in allElems)
         {
@@ -300,26 +705,78 @@ internal sealed class PdfStructureTree
                 .Set(new PdfName("S"), new PdfName(elem.StructType))
                 .Set(new PdfName("P"), parentRef);
 
-            // /Pg — the page this element's content is on.
-            // For grouping elements (Mcid == -1) without an explicit Page, derive it from
-            // the first leaf descendant so the /Pg is still present.
-            var pg = elem.Page ?? (firstLeafPages.TryGetValue(elem, out var firstLeaf) ? firstLeaf : null);
+            // /Pg: the page this element's content is on. It is the element's own Page when set, else the page of
+            // its first marked-content kid (ISO 32000-1, 14.7.4.2: an MCR on another page names its own), else,
+            // for grouping elements (Mcid == -1), the page of the first leaf descendant so the /Pg is still present.
+            var pg = elem.Page ?? FirstMarkedContentPage(elem)
+                ?? (firstLeafPages.TryGetValue(elem, out var firstLeaf) ? firstLeaf : null);
+            PdfPage? writtenPg = null;
             if (pg is not null && pageRefMap.TryGetValue(pg, out var pgRef))
+            {
                 d.Set(new PdfName("Pg"), pgRef);
+                writtenPg = pg;
+            }
 
-            // /K — either the MCID integer (leaf) or an array of child refs (grouping element).
+            // /K: either the MCID integer (leaf) or an array of kids (grouping element): child element
+            // references, marked content and object references in the order they were added. An element with
+            // kids always gets an array, a single kid included; a bare integer stays the Mcid path's form.
             if (elem.Mcid >= 0)
             {
                 d.Set(new PdfName("K"), new PdfInteger(elem.Mcid));
             }
-            else if (elem.Children.Count > 0)
+            else if (elem.KidCount > 0)
             {
-                var childRefs = elem.Children
-                    .Where(c => elemRefs.ContainsKey(c))
-                    .Select(c => (PdfObject)elemRefs[c])
-                    .ToList();
-                if (childRefs.Count > 0)
-                    d.Set(new PdfName("K"), new PdfArray(childRefs));
+                var kidValues = new List<PdfObject>(elem.KidCount);
+                for (var ki = 0; ki < elem.KidCount; ki++)
+                {
+                    var kid = elem.KidAt(ki);
+                    switch (kid.Kind)
+                    {
+                        case StructKidKind.Element:
+                            if (kid.Element is not null && elemRefs.TryGetValue(kid.Element, out var childRef))
+                                kidValues.Add(childRef);
+                            break;
+                        case StructKidKind.MarkedContent:
+                            // An integer is the common form, for the page the element's /Pg names; any other page needs
+                            // its own marked-content reference (14.7.4.2, Table 324).
+                            if (ReferenceEquals(kid.Page, writtenPg))
+                                kidValues.Add(new PdfInteger(kid.Mcid));
+                            else
+                                kidValues.Add(new PdfDictionary()
+                                    .Set(PdfName.Type, new PdfName("MCR"))
+                                    .Set(new PdfName("Pg"), RequirePageRef(pageRefMap, kid.Page!, elem))
+                                    .Set(new PdfName("MCID"), kid.Mcid));
+                            break;
+                        case StructKidKind.Link:
+                            {
+                                if (annotations is null || !annotations.Links.TryGetValue((kid.Page!, kid.Link!), out var linkEntry))
+                                    throw new InvalidOperationException(
+                                        $"The {elem.StructType} structure element references a link annotation that is not registered on its page.");
+                                var key = pageOrder.Count + annotationEntries.Count;
+                                annotations.AddLinkKey(kid.Page!, kid.Link!, key);
+                                annotationEntries.Add((key, elemRefs[elem]));
+                                kidValues.Add(ObjectReference(RequirePageRef(pageRefMap, kid.Page!, elem), linkEntry.Ref));
+                                break;
+                            }
+
+                        case StructKidKind.FormField:
+                            {
+                                if (annotations is null || !annotations.WidgetPages.TryGetValue((kid.FieldName!, kid.ExportValue), out var widgetPage))
+                                    throw new InvalidOperationException(
+                                        $"The {elem.StructType} structure element references the form field '{kid.FieldName}', which names no widget.");
+                                var key = pageOrder.Count + annotationEntries.Count;
+                                annotationEntries.Add((key, elemRefs[elem]));
+                                // The widget does not exist yet: its /Obj is filled in once AcroFormBuilder has written it.
+                                var objr = ObjectReference(RequirePageRef(pageRefMap, widgetPage, elem), PdfNull.Instance);
+                                annotations.AddFieldKey(kid.FieldName!, kid.ExportValue, key, objr);
+                                kidValues.Add(objr);
+                                break;
+                            }
+                    }
+                }
+
+                if (kidValues.Count > 0)
+                    d.Set(new PdfName("K"), new PdfArray(kidValues));
             }
 
             // /Alt — alternate text for Figure (and other elements that carry it).
@@ -332,25 +789,8 @@ internal sealed class PdfStructureTree
             if (!string.IsNullOrEmpty(elemLang))
                 d.Set(new PdfName("Lang"), PdfLiteralString.FromUnicode(elemLang));
 
-            // /A — the table attribute dictionary (ISO 32000-1 14.8.5.7 Table 349). ISO
-            // 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
-            // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans
-            // are written only when greater than 1, since Table 349 defaults an absent value to 1
-            // and a validator checks each row's column count against exactly that default.
-            var scope = elem.TableHeaderScope?.Trim();
-            var rowSpan = elem.TableRowSpan;
-            var colSpan = elem.TableColSpan;
-            if (!string.IsNullOrEmpty(scope) || rowSpan > 1 || colSpan > 1)
-            {
-                var attrs = new PdfDictionary().Set(new PdfName("O"), new PdfName("Table"));
-                if (!string.IsNullOrEmpty(scope))
-                    attrs.Set(new PdfName("Scope"), new PdfName(scope));
-                if (rowSpan > 1)
-                    attrs.Set(new PdfName("RowSpan"), new PdfInteger(rowSpan.Value));
-                if (colSpan > 1)
-                    attrs.Set(new PdfName("ColSpan"), new PdfInteger(colSpan.Value));
-                d.Set(new PdfName("A"), attrs);
-            }
+            if (BuildAttributes(elem) is { } attributes)
+                d.Set(new PdfName("A"), attributes);
 
             // /StructParents is NOT set on individual struct elems; it belongs on the page.
             registry.SetValue(ref_, d);
@@ -358,11 +798,17 @@ internal sealed class PdfStructureTree
 
         // Build ParentTree number tree (flat; one entry per page with tagged content).
         // Number tree format: /Nums [key0 val0 key1 val1 …]
-        var numsItems = new List<PdfObject>(pageOrder.Count * 2);
+        // Annotation entries follow the page entries, so the keys stay in ascending order (ISO 32000-1, 7.9.7).
+        var numsItems = new List<PdfObject>((pageOrder.Count + annotationEntries.Count) * 2);
         for (var pi = 0; pi < pageOrder.Count; pi++)
         {
             numsItems.Add(new PdfInteger(pi));
             numsItems.Add(parentTreeArrayRefs[pi]);
+        }
+        foreach (var (key, element) in annotationEntries)
+        {
+            numsItems.Add(new PdfInteger(key));
+            numsItems.Add(element);
         }
         var parentTreeDict = new PdfDictionary()
             .Set(new PdfName("Nums"), new PdfArray(numsItems));
@@ -390,13 +836,358 @@ internal sealed class PdfStructureTree
             .Set(PdfName.Type, new PdfName("StructTreeRoot"))
             .Set(new PdfName("K"), docRootRef)
             .Set(new PdfName("ParentTree"), parentTreeRef)
-            .Set(new PdfName("ParentTreeNextKey"), new PdfInteger(pageOrder.Count));
+            .Set(new PdfName("ParentTreeNextKey"), new PdfInteger(pageOrder.Count + annotationEntries.Count));
         registry.SetValue(structTreeRootRef, structTreeRoot);
 
         return structTreeRootRef;
     }
 
+    // ── The save-time refusals ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Refuses, before anything is written, what the content kids need the document to judge: a page that is not one of its
+    /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
+    /// MCID claimed by two elements, an element with such kids that is reached by more than one path or is its own ancestor, an Mcid set on an
+    /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
+    /// link's Contents, ISO 14289-1, 7.18.5). Every refusal is an <see cref="InvalidOperationException"/>. It names a
+    /// structure element type, except for a cycle that no element with content kids is on; not every message names a kid.
+    /// </summary>
+    /// <remarks>
+    /// It walks each reachable element once, in the order <see cref="Build(PdfObjectRegistry, Dictionary{PdfPage, PdfIndirectReference}, out Dictionary{PdfPage, int})"/>
+    /// does, and keeps the elements it has seen, so a null child ends the walk's work on that branch, and <c>Build</c> raises it.
+    /// Elements without content kids that it meets twice are walked once more, all with one visited set, for a content kid
+    /// below them. A cycle is raised here when content kids are on it or an element met twice has one below it, and by
+    /// <c>Build</c> otherwise. A tree without content kids is refused nothing here.
+    /// </remarks>
+    internal void RefuseUnresolvable(StructureChecks checks)
+    {
+        LastCheckWalkSteps = 0;
+        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        stack.Push(_documentRoot);
+
+        // Who claims a page and an MCID, and whether that claim came through the content-kid members.
+        var claims = new Dictionary<(PdfPage Page, int Mcid), (PdfStructElem Element, bool Added)>();
+        var links = new HashSet<(PdfPage Page, PdfLinkAnnotation Link)>();
+        var fields = new HashSet<(string Name, string? Export)>();
+        // Elements without a content kid that the walk met again; what hangs below them is looked at once, after the walk.
+        var shared = new List<PdfStructElem>();
+
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            LastCheckWalkSteps++;
+            if (node is null)
+                continue;
+            if (!seen.Add(node))
+            {
+                // An element under two parents is walked once per path by Build, which would reserve its kids twice, so a
+                // second link or widget reference, or a second claim of one MCID, would be found only after the header was written.
+                if (node.HasContentKids)
+                {
+                    RefuseCycleThroughContentKids();
+                    throw new InvalidOperationException(
+                        $"The {node.StructType} structure element holds marked content, link or form field references and is the child of more than one parent " +
+                        "or was added to one parent twice. " +
+                        "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. Give each parent its own element." +
+                        UnfixableTail);
+                }
+
+                shared.Add(node);
+                continue;
+            }
+
+            if (!node.HasContentKids)
+            {
+                // A legacy leaf claims its MCID too, so that a content kid colliding with it is found here. Two legacy
+                // leaves that collide are left to Build, which refuses them with its own message.
+                if (node.Page is { } leafPage && node.Mcid >= 0)
+                    ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
+            }
+            else
+            {
+                if (node.Mcid >= 0)
+                    throw new InvalidOperationException(
+                        $"The {node.StructType} structure element holds marked content, link or form field references but its Mcid is {node.Mcid}. " +
+                        "An element with an Mcid of 0 or more writes only that integer and drops every other kid. Set Mcid back to -1." +
+                        FixableTail);
+
+                var formField = (string?)null;
+                for (var ki = 0; ki < node.KidCount; ki++)
+                {
+                    var kid = node.KidAt(ki);
+                    switch (kid.Kind)
+                    {
+                        case StructKidKind.MarkedContent:
+                            RefuseForeignPage(checks, node, kid.Page!, $"marked content (MCID {kid.Mcid})");
+                            ClaimMcid(claims, kid.Page!, kid.Mcid, node, added: true);
+                            break;
+                        case StructKidKind.Link:
+                            {
+                                var number = RefuseForeignPage(checks, node, kid.Page!, "a reference to a link annotation");
+                                var registrations = checks.Registrations(kid.Page!, kid.Link!);
+                                var where = $"on page {number}, rectangle {Rectangle(kid.Link!.Rect)}";
+                                if (registrations == 0)
+                                    throw new InvalidOperationException(
+                                        $"The {node.StructType} structure element references a link {where}, which is not registered on that page. " +
+                                        "Call RegisterLinkAnnotation for it with the same page." + FixableTail);
+                                if (registrations > 1)
+                                    throw new InvalidOperationException(
+                                        $"The {node.StructType} structure element references a link {where}, which is registered more than once on that page, " +
+                                        "so two annotations would answer to one reference. A registration cannot be undone." + UnfixableTail);
+                                if (!links.Add((kid.Page!, kid.Link)))
+                                    throw new InvalidOperationException(
+                                        $"The link {where} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
+                                        "but an annotation has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
+                                if (checks.Claim == PdfConformance.PdfUA1 && string.IsNullOrWhiteSpace(kid.Link.Contents))
+                                    throw new InvalidOperationException(
+                                        $"The {node.StructType} structure element references a link {where} that has no Contents. " +
+                                        "ISO 14289-1, 7.18.5 requires a link to have an alternate description in its Contents entry under PDF/UA-1. " +
+                                        "Contents is set when the link is created: create the PdfLinkAnnotation with Contents before registering and referencing it." + UnfixableTail);
+                                break;
+                            }
+
+                        case StructKidKind.FormField:
+                            {
+                                var describe = kid.ExportValue is null
+                                    ? $"the form field '{kid.FieldName}'"
+                                    : $"the radio button with export value '{kid.ExportValue}' of the form field '{kid.FieldName}'";
+                                var problem = checks.FieldProblem(kid.FieldName!, kid.ExportValue);
+                                if (problem is not null)
+                                    throw new InvalidOperationException(
+                                        $"The {node.StructType} structure element references {describe}, which {problem}" +
+                                        (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
+                                if (!fields.Add((kid.FieldName!, kid.ExportValue)))
+                                    throw new InvalidOperationException(
+                                        $"The widget of {describe} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
+                                        "but a widget has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
+                                formField ??= describe;
+                                break;
+                            }
+                    }
+                }
+
+                // ISO 32000-1, Table 340: a Form element without a Role attribute has one child, the object reference to the widget.
+                // The Kernel writes no Role, and a claim makes the file PDF 1.7. Without a claim the file is PDF 2.0, whose Table 368 has no such rule.
+                if (formField is not null && checks.Claim != PdfConformance.None && node.KidCount > 1)
+                    throw new InvalidOperationException(
+                        $"The {node.StructType} structure element references {formField} and holds {node.KidCount - 1} other kid(s). " +
+                        $"A document that claims {checks.Claim} is written as PDF 1.7, and ISO 32000-1, Table 340 gives a Form element without a Role attribute " +
+                        "one child, the object reference to the widget. Give each kid its own element." + UnfixableTail);
+
+                // The same row, from the other side: a Form that holds marked content and no widget reference has a child that is not
+                // an object reference. A Form built with the shipped Mcid or AddChild alone has no
+                // content kid, so it is not looked at here.
+                if (formField is null && node.StructType == "Form" && checks.Claim != PdfConformance.None)
+                    throw new InvalidOperationException(
+                        $"The Form structure element holds marked content and no widget reference. " +
+                        $"A document that claims {checks.Claim} is written as PDF 1.7, and ISO 32000-1, Table 340 gives a Form element without a Role attribute " +
+                        "one child, the object reference to the widget. Reference a field with AddFormFieldReference, or use another structure type for the content." +
+                        UnfixableTail);
+            }
+
+            for (var i = node.Children.Count - 1; i >= 0; i--)
+            {
+                if (node.Children[i] is { } child)
+                    stack.Push(child);
+            }
+        }
+
+        // A tree without content kids is left to Build from here on.
+        if (!seen.Any(e => e.HasContentKids))
+            return;
+
+        // A cycle whose repeated element has no content kid is not met by the check above.
+        var hasCycle = RefuseCycleThroughContentKids();
+
+        // Build writes what hangs below a shared element once per path, so a content kid there is refused here. A cycle
+        // keeps the message Build gives it.
+        if (FindContentKidBelow(shared) is { } found)
+        {
+            if (hasCycle)
+                throw new InvalidOperationException(CycleMessage);
+            throw new InvalidOperationException(
+                $"The {found.Shared.StructType} structure element is in the structure tree more than once, and the " +
+                $"{found.Holder.StructType} structure element below it holds marked content, link or form field references. " +
+                "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. " +
+                "Use a separate element in each place." + UnfixableTail);
+        }
+    }
+
+    // The first element with content kids below one of the shared elements. The visited set is one for all of them, so
+    // every child link is followed once, however many elements are shared and however they nest.
+    private (PdfStructElem Shared, PdfStructElem Holder)? FindContentKidBelow(List<PdfStructElem> shared)
+    {
+        var visited = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        foreach (var root in shared)
+        {
+            if (!visited.Add(root))
+                continue;
+            stack.Push(root);
+            while (stack.Count > 0)
+            {
+                foreach (var child in stack.Pop().Children)
+                {
+                    LastCheckWalkSteps++;
+                    if (child is null || !visited.Add(child))
+                        continue;
+                    if (child.HasContentKids)
+                        return (root, child);
+                    stack.Push(child);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    internal long LastCheckWalkSteps { get; private set; }
+
+    internal const string FieldNotFound = "names no field of this document.";
+
+    // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
+    // Three refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
+    // after kids); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
+    // document, and the init-only Contents cannot be set on a link that exists.
+    private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again.";
+
+    private const string UnfixableTail =
+        " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
+
+    // Refuses a cycle that runs through an element with content kids, before anything is written, and returns whether the walk
+    // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it after the header.
+    private bool RefuseCycleThroughContentKids()
+    {
+        var hasCycle = false;
+        var done = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var path = new List<PdfStructElem>();
+        var next = new List<int>();
+        // Where each element on the path sits, and for each position the last position at or before it whose element holds
+        // content kids (-1 for none), so a back edge is judged by one lookup however long the cycle is.
+        var onPath = new Dictionary<PdfStructElem, int>(ReferenceEqualityComparer.Instance);
+        var lastWithKids = new List<int>();
+
+        void Enter(PdfStructElem element)
+        {
+            var position = path.Count;
+            onPath.Add(element, position);
+            lastWithKids.Add(element.HasContentKids ? position : position == 0 ? -1 : lastWithKids[position - 1]);
+            path.Add(element);
+            next.Add(0);
+        }
+
+        Enter(_documentRoot);
+        while (path.Count > 0)
+        {
+            var top = path.Count - 1;
+            var node = path[top];
+            if (next[top] >= node.Children.Count)
+            {
+                onPath.Remove(node);
+                done.Add(node);
+                path.RemoveAt(top);
+                next.RemoveAt(top);
+                lastWithKids.RemoveAt(top);
+                continue;
+            }
+
+            var child = node.Children[next[top]++];
+            LastCheckWalkSteps++;
+            if (child is null || done.Contains(child))
+                continue;
+            if (onPath.TryGetValue(child, out var from))
+            {
+                hasCycle = true;
+                if (lastWithKids[top] < from)
+                    continue;
+
+                // The message names the first element on the cycle that holds content kids. This scan runs once, to throw.
+                var named = path.Skip(from).First(e => e.HasContentKids);
+                throw new InvalidOperationException(
+                    $"The {named.StructType} structure element holds marked content, link or form field references and is its own ancestor, " +
+                    "so the structure tree cannot be walked. Nothing was written, and the document is unchanged. No member removes a kid " +
+                    "from an element, so build the structure again.");
+            }
+
+            Enter(child);
+        }
+
+        return hasCycle;
+    }
+
+    private static void ClaimMcid(
+        Dictionary<(PdfPage Page, int Mcid), (PdfStructElem Element, bool Added)> claims,
+        PdfPage page,
+        int mcid,
+        PdfStructElem element,
+        bool added)
+    {
+        if (!claims.TryAdd((page, mcid), (element, added)))
+        {
+            var first = claims[(page, mcid)];
+            if (added || first.Added)
+                throw new InvalidOperationException(
+                    $"The {element.StructType} structure element claims MCID {mcid} on a page that the {first.Element.StructType} structure element claims it on too. " +
+                    "A marked-content sequence has one parent element, and the parent tree names one. Give the second sequence an MCID of its own." +
+                    UnfixableTail);
+        }
+    }
+
+    // Returns the 1-based number of the page.
+    private static int RefuseForeignPage(StructureChecks checks, PdfStructElem node, PdfPage page, string what)
+    {
+        if (!checks.IsOwnPage(page))
+            throw new InvalidOperationException(
+                $"The {node.StructType} structure element holds {what} on a page that is not one of this document's pages. " +
+                "Pass a page that this document's AddPage returned." + UnfixableTail);
+        return checks.PageNumber(page);
+    }
+
+    private static string Rectangle(PdfRectangle r) => string.Create(
+        System.Globalization.CultureInfo.InvariantCulture, $"[{r.LlX:0.####} {r.LlY:0.####} {r.UrX:0.####} {r.UrY:0.####}]");
+
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349) and
+    // the List owner's (14.8.5.5 Table 347), or null when the element has neither. One dictionary is
+    // written directly and two as an array, Table first (14.7.5.1: /A holds an attribute object or an
+    // array of them). No revision numbers are written, so each is 0 (14.7.5.3).
+    //
+    // Table: ISO 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
+    // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans are
+    // written only when greater than 1, since Table 349 defaults an absent value to 1 and a
+    // validator checks each row's column count against exactly that default.
+    private static PdfObject? BuildAttributes(PdfStructElem elem)
+    {
+        PdfDictionary? table = null;
+        var scope = elem.TableHeaderScope?.Trim();
+        var rowSpan = elem.TableRowSpan;
+        var colSpan = elem.TableColSpan;
+        if (!string.IsNullOrEmpty(scope) || rowSpan > 1 || colSpan > 1)
+        {
+            table = new PdfDictionary().Set(new PdfName("O"), new PdfName("Table"));
+            if (!string.IsNullOrEmpty(scope))
+                table.Set(new PdfName("Scope"), new PdfName(scope));
+            if (rowSpan > 1)
+                table.Set(new PdfName("RowSpan"), new PdfInteger(rowSpan.Value));
+            if (colSpan > 1)
+                table.Set(new PdfName("ColSpan"), new PdfInteger(colSpan.Value));
+        }
+
+        PdfDictionary? list = null;
+        if (elem.ListNumbering is { } numbering)
+        {
+            list = new PdfDictionary()
+                .Set(new PdfName("O"), new PdfName("List"))
+                .Set(new PdfName("ListNumbering"), new PdfName(numbering));
+        }
+
+        if (table is not null && list is not null)
+            return new PdfArray([table, list]);
+        return table ?? list;
+    }
+
 
     // The walks below visit every element with an explicit stack, so the depth of a tree is not
     // limited by the stack of the thread that saves it. Where each element has one parent, each
@@ -410,11 +1201,14 @@ internal sealed class PdfStructureTree
     // because each runs after CollectPages has walked the same tree from the document root and
     // refused a cycle. Reorder them and a graph put together some other way would run until memory
     // ran out instead of raising the cycle error.
+    private const string CycleMessage =
+        "The structure tree contains a cycle: an element is its own ancestor, so the tree cannot be walked.";
+
     private static void EnterElement(HashSet<PdfStructElem> path, PdfStructElem element)
     {
         if (!path.Add(element))
             throw new InvalidOperationException(
-                "The structure tree contains a cycle: an element is its own ancestor, so the tree cannot be walked.");
+                CycleMessage);
     }
 
     // Work the walks of the last Build call did: one for each element a pre-order walk entered,
@@ -477,23 +1271,40 @@ internal sealed class PdfStructureTree
         {
             if (node is null)
                 throw new ArgumentNullException("child", "A structure element has a null child.");
-            if (node.Page is not null && !pageStructParents.ContainsKey(node.Page))
+            if (node.Page is not null)
+                KeyPage(node.Page, pageOrder, pageStructParents);
+
+            // A page that holds an MCID kid is keyed where the walk enters the element that holds the kid. An
+            // object reference does not key its page: the page has no marked content of its own to find (14.7.4.4).
+            if (node.HasContentKids)
             {
-                pageStructParents[node.Page] = pageOrder.Count;
-                pageOrder.Add(node.Page);
+                for (var ki = 0; ki < node.KidCount; ki++)
+                {
+                    var kid = node.KidAt(ki);
+                    if (kid.Kind == StructKidKind.MarkedContent)
+                        KeyPage(kid.Page!, pageOrder, pageStructParents);
+                }
             }
         });
 
-    // One walk that sorts every leaf (a page and an MCID of 0 or more, under a parent) into the
-    // list of its page, in the order the walk enters them. A walk per page would visit every
+    private static void KeyPage(PdfPage page, List<PdfPage> pageOrder, Dictionary<PdfPage, int> pageStructParents)
+    {
+        if (pageStructParents.ContainsKey(page))
+            return;
+        pageStructParents[page] = pageOrder.Count;
+        pageOrder.Add(page);
+    }
+
+    // One walk that sorts every leaf (a page and an MCID of 0 or more, under a parent, and each
+    // marked-content kid of an element) into the list of its page, in the order the walk enters them. A walk per page would visit every
     // element once per page. pageStructParents maps each page CollectPages found to its index in
     // the page order, and every element with a page is under that walk, so the lookup cannot miss.
-    private List<PdfStructElem>[] CollectLeavesByPage(
+    private List<(PdfStructElem Element, int Mcid)>[] CollectLeavesByPage(
         PdfStructElem root,
         int pageCount,
         Dictionary<PdfPage, int> pageStructParents)
     {
-        var byPage = new List<PdfStructElem>[pageCount];
+        var byPage = new List<(PdfStructElem Element, int Mcid)>[pageCount];
         for (var i = 0; i < pageCount; i++)
             byPage[i] = [];
         if (pageCount == 0)
@@ -502,7 +1313,19 @@ internal sealed class PdfStructureTree
         PreOrder(root, guard: true, (node, p) =>
         {
             if (p is not null && node.Page is { } page && node.Mcid >= 0)
-                byPage[pageStructParents[page]].Add(node);
+                byPage[pageStructParents[page]].Add((node, node.Mcid));
+
+            // An element with an Mcid writes only that integer, so its content kids, which an element with an Mcid
+            // cannot be given and which Save refuses when the Mcid was set later, are not listed.
+            if (p is not null && node.HasContentKids && node.Mcid < 0)
+            {
+                for (var ki = 0; ki < node.KidCount; ki++)
+                {
+                    var kid = node.KidAt(ki);
+                    if (kid.Kind == StructKidKind.MarkedContent)
+                        byPage[pageStructParents[kid.Page!]].Add((node, kid.Mcid));
+                }
+            }
         });
         return byPage;
     }
@@ -538,9 +1361,18 @@ internal sealed class PdfStructureTree
         while (stack.Count > 0)
         {
             var (node, next, found) = stack[^1];
-            if (next < node.Children.Count)
+            if (next < node.KidCount)
             {
-                var child = node.Children[next];
+                var kid = node.KidAt(next);
+                if (kid.Kind != StructKidKind.Element)
+                {
+                    // A marked-content kid is a leaf in its element's reading order: the first one met before
+                    // any element kid answered names the page. A link or form kid names no marked content.
+                    stack[^1] = (node, next + 1, found ?? (kid.Kind == StructKidKind.MarkedContent ? kid.Page : null));
+                    continue;
+                }
+
+                var child = kid.Element!;
                 count++;
                 stack[^1] = (node, next + 1, found);
                 if (map.TryGetValue(child, out var known))
@@ -571,6 +1403,35 @@ internal sealed class PdfStructureTree
     }
 
     private static bool IsLeaf(PdfStructElem element) => element.Page is not null && element.Mcid >= 0;
+
+    // The page of the first marked-content kid of an element, in kid order; null when it has none.
+    private static PdfPage? FirstMarkedContentPage(PdfStructElem element)
+    {
+        if (!element.HasContentKids || element.Mcid >= 0)
+            return null;
+        for (var i = 0; i < element.KidCount; i++)
+        {
+            var kid = element.KidAt(i);
+            if (kid.Kind == StructKidKind.MarkedContent)
+                return kid.Page;
+        }
+
+        return null;
+    }
+
+    private static PdfIndirectReference RequirePageRef(
+        Dictionary<PdfPage, PdfIndirectReference> pageRefMap, PdfPage page, PdfStructElem element) =>
+        pageRefMap.TryGetValue(page, out var pageRef)
+            ? pageRef
+            : throw new InvalidOperationException(
+                $"The {element.StructType} structure element has a kid on a page that is not one of the document's pages.");
+
+    // <</Type /OBJR /Pg page /Obj obj>>, in the key order of ISO 32000-1, Table 325.
+    private static PdfDictionary ObjectReference(PdfIndirectReference page, PdfObject obj) =>
+        new PdfDictionary()
+            .Set(PdfName.Type, new PdfName("OBJR"))
+            .Set(new PdfName("Pg"), page)
+            .Set(new PdfName("Obj"), obj);
 
     private void CollectStructTypes(PdfStructElem elem, HashSet<string> types)
         => PreOrder(elem, guard: false, (node, _) => types.Add(node.StructType));
