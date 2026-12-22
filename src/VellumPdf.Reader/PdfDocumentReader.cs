@@ -847,30 +847,25 @@ public sealed partial class PdfDocumentReader : IDisposable
     /// </summary>
     internal ParsedStream DecryptedStreamView(ParsedStream stream)
     {
-        CryptFilterMethod? picked = null;
-        return DecryptedViewOf(stream, ref picked);
-    }
-
-    // picked is set before the body is decrypted, so a caller has it where the decryption throws.
-    private ParsedStream DecryptedViewOf(ParsedStream stream, ref CryptFilterMethod? picked)
-    {
         ThrowIfDisposed();
 
-        if (_decryptor is null)
-            return stream;
+        return _decryptor is null ? stream : Decrypted(stream, CryptMethodOf(stream));
+    }
 
-        var method = CryptFilterResolver.ResolveStreamMethod(
-            stream.Dictionary, _decryptor.StreamFilter, _cryptFilterTable, _encryptMetadata, ResolveMaybe,
-            IsCrossReferenceStream(stream.ObjectNumber),
-            IsDocumentMetadataStream(stream.ObjectNumber),
-            _embeddedFileFilter,
-            _decryptor.V >= 4);
-        picked = method;
+    // The crypt filter method of one stream of an encrypted document.
+    private CryptFilterMethod CryptMethodOf(ParsedStream stream) => CryptFilterResolver.ResolveStreamMethod(
+        stream.Dictionary, _decryptor!.StreamFilter, _cryptFilterTable, _encryptMetadata, ResolveMaybe,
+        IsCrossReferenceStream(stream.ObjectNumber),
+        IsDocumentMetadataStream(stream.ObjectNumber),
+        _embeddedFileFilter,
+        _decryptor.V >= 4);
 
+    private ParsedStream Decrypted(ParsedStream stream, CryptFilterMethod method)
+    {
         if (method == CryptFilterMethod.Identity)
             return stream;
 
-        var decryptedBody = _decryptor.DecryptWithMethod(
+        var decryptedBody = _decryptor!.DecryptWithMethod(
             _fileKey!, stream.ObjectNumber, stream.Generation, stream.RawBody.Span, method);
         return new ParsedStream(stream.Dictionary, decryptedBody, stream.BodyOffset, stream.ObjectNumber, stream.Generation);
     }
@@ -1216,19 +1211,16 @@ public sealed partial class PdfDocumentReader : IDisposable
         // anywhere in an object stream shall not be separately encrypted." ResolveFromObjectStream
         // parses each member straight out of this already-plaintext body and never calls
         // DecryptObjectGraph on it, which is what keeps that half of the rule true.
-        // Whether the generation is part of this container's key is read off the decryption itself.
-        // Where that throws before it has picked a method, the answer is the widest one.
-        keyedByGeneration = _decryptor is not null && AnyFilterKeysByGeneration();
-        CryptFilterMethod? method = null;
-        ParsedStream view;
-        try
+        // Whether the generation is part of this container's key is read off the method the body is
+        // decrypted with. It is set before the decryption, which an exception filter would otherwise
+        // overtake. Where no method can be picked, the answer is the widest one.
+        var view = streamObj;
+        if (_decryptor is not null)
         {
-            view = DecryptedViewOf(streamObj, ref method);
-        }
-        finally
-        {
-            if (method is { } picked)
-                keyedByGeneration = KeysByGeneration(picked);
+            keyedByGeneration = AnyFilterKeysByGeneration();
+            var method = CryptMethodOf(streamObj);
+            keyedByGeneration = KeysByGeneration(method);
+            view = Decrypted(streamObj, method);
         }
 
         var body = PdfFilters.Decode(view, _limits, ResolveMaybe, _diagnostics)

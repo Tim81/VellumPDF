@@ -78,6 +78,53 @@ public sealed class ObjectStreamKeyTests
         Assert.Equal(expectedLoads, loads);
     }
 
+    [Theory]
+    [InlineData("/StmF /Identity", "", 1)]
+    [InlineData("/StmF /StdCF", "", 2)]
+    [InlineData("/StmF /StdCF", "/Filter/Crypt", 1)]
+    public void A_load_that_fails_is_keyed_by_the_method_it_picked(string stmF, string filter, int expectedLoads)
+    {
+        // /N is one more than the header holds, so the load fails after the body has been read.
+        var (encrypt, id, key) = EncryptionOf("enc-aes-128.pdf");
+        encrypt = encrypt.Replace("/StmF /StdCF", stmF, StringComparison.Ordinal);
+        var plain = Latin(Head + Members);
+        var file = new ObjectStreamFiles(pages: false);
+        file.Obj(1, "<</Type/Catalog>>");
+        file.Encrypt(encrypt, id);
+        var at = file.Position;
+        var body = stmF == "/StmF /StdCF" && filter.Length == 0 ? AesV2(key, plain) : plain;
+        file.RawStream("9 0 obj", $"/Type/ObjStm/N 9/First {Head.Length}{filter}/Length {body.Length}", body);
+        file.Rows[3] = (1, at, 0);
+        file.Rows[4] = (1, at, 1);
+        file.Rows[20] = (2, 3, 0);
+        file.Rows[21] = (2, 4, 1);
+        var bytes = file.Build();
+
+        var actual = Answers(bytes, [20, 21], memos: true, out var loads);
+
+        Assert.Equal(Answers(bytes, [20, 21], memos: false, out _), actual);
+        Assert.Equal(expectedLoads, loads);
+    }
+
+    [Fact]
+    public void A_decryption_that_fails_is_keyed_by_the_method_it_picked()
+    {
+        // AES-256 refuses a body that is not whole blocks. Its key does not use the generation, though
+        // the document also declares an AESV2 filter, so the refusal is shared.
+        var (encrypt, id, _) = EncryptionOf("enc-aes-256-r6.pdf");
+        encrypt = encrypt.Replace("/CF <<", "/CF <</Old <</CFM /AESV2 /Length 16 >> ", StringComparison.Ordinal);
+        var file = new ObjectStreamFiles(pages: false);
+        file.Obj(1, "<</Type/Catalog>>");
+        file.Encrypt(encrypt, id);
+        var bytes = Finish(file, "/Type/ObjStm", new byte[33]);
+
+        var actual = Answers(bytes, [20, 21], memos: true, out var loads);
+
+        Assert.Equal(Answers(bytes, [20, 21], memos: false, out _), actual);
+        Assert.Contains("AES-CBC", actual[0]);
+        Assert.Equal(1, loads);
+    }
+
     // ── what a hit reads ──
 
     [Theory]
