@@ -331,9 +331,9 @@ public sealed class Heading
     /// BCP 47, and nothing is checked. An
     /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
-    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
-    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
-    /// writes U+FFFD in its place.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> A <c>/Lang</c> value that holds one is
+    /// written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which it cannot be part of, so the save writes
+    /// U+FFFD in its place.</para>
     /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>
     /// </remarks>

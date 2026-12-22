@@ -1118,6 +1118,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   file) and changes a hash of a whole file. In an AES-encrypted document the padding usually absorbs the 3
   bytes, so the metadata stream often keeps its length and the offsets stay, but the encrypted bytes and
   so the file hash still change. Nothing else in the packet changes.
+- **A `/Lang` in printable ASCII is written as a plain literal string (#844).** The catalog `/Lang` and a
+  structure element's were UTF-16BE with a byte order mark whatever the value, so `en` was the bytes
+  `FE FF 00 65 00 6E`. A value made only of U+0020 to U+007E is now written as it stands, `(en)`, and any
+  other value keeps the UTF-16BE form. Both forms decode to the same text. This changes the bytes of every
+  saved document that has such a language.
 - **The enumeration `HeadingNumberFormat` is now `NumberingFormat`.** It was renamed from the name
   2.4.0-preview.1 shipped, because figure, table and list counters will share it. The members and their values are
   unchanged; a caller of the preview replaces the type name. `HeadingNumbering.Formats` is now an
@@ -1492,7 +1497,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
-  information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate
+  information, outline titles, page-label prefixes, `/Alt` and, until #844, every `/Lang`, wrote an unpaired surrogate
   as the bare code unit, so `Info.Title = "a" + U+D800 + "b"` gave the bytes `FE FF 00 61 D8 00 00
   62`, which a strict UTF-16BE decoder rejects. It now writes U+FFFD, as `FromTextString` does since
   #625. A text string holding a code that PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B,
