@@ -2491,7 +2491,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
     `/Length` that names a second cross-reference entry for its own object is one such case, and
     with it 100 members behind a bad header still decode a 4 MiB body 100 times.
-  - In a document encrypted with RC4 or AES-128, a container is loaded once for each generation its
+  - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader

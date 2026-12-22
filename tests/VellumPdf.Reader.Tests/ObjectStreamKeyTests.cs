@@ -35,6 +35,7 @@ public sealed class ObjectStreamKeyTests
         { "V5, /EFF names AESV2", true },
         { "Identity /Crypt filter", false },
         { "/StmF Identity", false },
+        { "/F, an external file", false },
         { "/EncryptMetadata false, the container is /Metadata", false },
     };
 
@@ -54,6 +55,27 @@ public sealed class ObjectStreamKeyTests
             if (!refused)
                 Assert.Equal(1, loads);
         }
+    }
+
+    [Theory]
+    [InlineData("enc-aes-128.pdf", 2)]
+    [InlineData("enc-aes-256-r6.pdf", 1)]
+    public void A_failure_before_any_method_was_picked_is_keyed_by_the_widest_answer(string fixture, int expectedLoads)
+    {
+        // /F leads to a member of a container that the table does not hold, so the load fails while
+        // the method is being picked. It is shared between generations only where no filter of the
+        // document derives a key from them.
+        var (encrypt, id, _) = EncryptionOf(fixture);
+        var file = new ObjectStreamFiles(pages: false);
+        file.Obj(1, "<</Type/Catalog>>");
+        file.Encrypt(encrypt, id);
+        file.Rows[32] = (2, 99, 0);
+        var bytes = Finish(file, "/Type/ObjStm/F 32 0 R", Latin(Head + Members));
+
+        var actual = Answers(bytes, [20, 21], memos: true, out var loads);
+
+        Assert.Equal(Answers(bytes, [20, 21], memos: false, out _), actual);
+        Assert.Equal(expectedLoads, loads);
     }
 
     // ── what a hit reads ──
@@ -259,6 +281,11 @@ public sealed class ObjectStreamKeyTests
             case "Identity /Crypt filter":
                 body = plain;
                 dictionary += "/Filter/Crypt";
+                break;
+            case "/F, an external file":
+                encrypt = encrypt.Replace("/StmF /Identity", "/StmF /StdCF", StringComparison.Ordinal);
+                body = plain;
+                dictionary += "/F (elsewhere)";
                 break;
             case "/StmF Identity" or "/EncryptMetadata false, the container is /Metadata":
                 body = plain;
