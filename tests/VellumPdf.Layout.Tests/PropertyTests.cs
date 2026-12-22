@@ -306,7 +306,7 @@ public sealed class PropertyTests
     [Fact]
     public void FormatMarker_isNeverEmpty_forTheBulletAndNumberedStyles()
     {
-        var styles = Gen.OneOfConst(
+        var styles = Gen.OneOf(
             ListStyle.Unordered, ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman,
             ListStyle.OrderedUpperAlpha, ListStyle.OrderedUpperRoman);
         Gen.Select(styles, Gen.Int[1, 5000]).Sample(pair =>
@@ -321,7 +321,7 @@ public sealed class PropertyTests
     public void FormatMarker_orderedStyles_areDistinctAcrossConsecutiveIndices()
     {
         Gen.Select(
-            Gen.OneOfConst(
+            Gen.OneOf(
                 ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman,
                 ListStyle.OrderedUpperAlpha, ListStyle.OrderedUpperRoman),
             Gen.Int[1, 2000]).Sample(pair =>
