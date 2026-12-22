@@ -183,9 +183,10 @@ public sealed class Cell
     /// is an accident of how the draw loop tests the span, not a guarantee, so do not write code
     /// that depends on it. A later major version will reject both.</para>
     /// <para>A span reaching past the rows this page draws is reduced to the rows actually
-    /// drawn. The <c>/RowSpan</c> attribute written into the tagged structure follows the reduced
-    /// figure, not the one you set, so a reader is never told about rows that are not on the
-    /// page.</para>
+    /// drawn. In a tagged document the <c>/RowSpan</c> attribute is the number of those rows that
+    /// have a <c>TR</c> element, and is left out when that is one. A row that draws no cell, such
+    /// as one whose columns are all covered from above, has no <c>TR</c>, so the attribute can be
+    /// less than the number of rows the cell is painted across.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from a save rather than from this property, when a spanning group that starts in a

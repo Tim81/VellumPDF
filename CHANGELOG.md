@@ -1266,6 +1266,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **A text field whose value has a line break is multi-line (#774).** `AddTextField` wrote U+000A,
+  U+000B, U+000C, U+000D or U+0085 to `/V` of a field with the Multiline flag clear, though ISO
+  32000-2, Table 231 restricts the text of such a field to a single line. The save now sets
+  `/Ff` bit 13 for that field. No input is newly refused, `/V` is unchanged, and the
+  `FormFieldOptions` passed in is not modified.
+  **Attention:** such a field is now multi-line for editing. The appearance still draws one line
+  (#715).
+- **A control character in a value or caption is drawn as a space (#782).** The appearance of a
+  text value, selected option or push button caption copied U+0000 to U+001F, U+007F and U+0080
+  to U+009F as bytes, which WinAnsiEncoding draws as nothing or as another character (U+0080 as
+  the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
+  deliberate change to the appearance stream of a value or caption that holds one; `/V` and
+  `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -1310,6 +1323,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
+  out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
+  **Deliberate output change:** in every tagged document, with or without a claim, a table with such
+  a span writes a smaller `/RowSpan` or none. veraPDF's PDF/A-2a profile passed the shapes tested
+  before this change and passes them after it.
+  The painted page is the same: the cell keeps its height, and a reader of the structure is told it
+  covers fewer rows.
 
 - **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
   ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
@@ -2845,6 +2868,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The XML documentation of `TableElement`, `Cell.RowSpan`, `Cell.Padding`,
     `Document.Add(TableElement)` and `TableRenderer` states the rule for cutting a row.
 
+- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
+  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
+  a page reference or a run anchor are now found once and carried from page to page. The output
+  bytes of a save are unchanged.
+
+  The exception is a change made through a cast to the list behind `Row.Cells` or
+  `TableElement.Rows`, after a renderer has first laid the table out: that renderer need not notice
+  it, in the same save or a later one. `Row.AddCell` is not noticed either on a row that was put in
+  the table through such a cast. `TableElement.Add` adds a row that has a `Background`.
+
+  These still read more than the rows of each page. A renderer of yours that lays a table out under
+  a context built with the `LayoutContext` constructor, or at a width that differs from page to
+  page, measures every row on every page. A table that a renderer changes on every page is read
+  again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
+  measure every row once per group. A row that two tables hold has its cell count read on every page
+  of the table that took it second.
+
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
   form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still
@@ -2935,6 +2975,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Messages that cite a wrong clause (for example the `Table 333` wording in the role-map
     messages) are left as they are and are corrected with their rules, tracked in #418 and #428.
 
+- **The image loaders say what `ImageLoadOptions` does (#732).** `BitDepth` is read by the PNG
+  and TIFF loaders, for 16-bit images, and ignored by the CCITT, JBIG2 and JPEG 2000 loaders.
+  `DecodeMode` is ignored by the PNG loader and by TIFF files other than a Group 3 strip. The
+  `ImageBitDepth.Preserve` summary said that a 1-bit source stays 1-bit, and a 1-bit PNG is
+  written at 8 bits. No behaviour changes.
+
 - **Every file in `docs/` is now either in the site navigation or kept off the site on purpose
   (#220).** `docs/toc.yml` already lists nine of the eleven Markdown files. The other two,
   `vellumpdf-inline-fontdict-quirk.md` and `vellumpdf-showtext-winansi-quirk.md`, are Dutch
@@ -2944,6 +2990,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   note left out of `toc.yml` while `toc.yml` listed it. Its opening now says what the page is,
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
+
+- **`DocumentRenderer.Header` and `Footer` name the exception a null band template raises, and
+  `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
+  the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
+  after a level -1 heading. No behaviour changes.
 
 ## [2.4.0-preview.1] - 2026-12-06
 

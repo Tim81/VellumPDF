@@ -136,4 +136,22 @@ internal sealed class TableMeasureProbe
 
     /// <summary>The number of times the decision measured the whole table.</summary>
     public int Passes { get; set; }
+
+    /// <summary>
+    /// Rows read by the scans that look for header rows, row spans, page references and run anchors.
+    /// </summary>
+    public long RowVisits { get; set; }
+
+    /// <summary>Rows that row spans were followed over while the rows a page may not end after were found.</summary>
+    public long SpanSteps { get; set; }
+
+    internal static void VisitRow()
+    {
+        if (s_current is { } probe) probe.RowVisits++;
+    }
+
+    internal static void StepSpan()
+    {
+        if (s_current is { } probe) probe.SpanSteps++;
+    }
 }

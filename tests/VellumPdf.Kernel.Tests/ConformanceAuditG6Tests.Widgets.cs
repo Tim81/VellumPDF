@@ -333,39 +333,6 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_12_7_1_PinsTodayAControlCharacterInTheValueIsDrawnAsTheWinAnsiGlyphOfItsByte()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a\u0080b\u0095c"));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single().Dict!;
-        // V holds U+0080 and U+0095, which are C1 controls; the appearance holds the bytes 0x80 and 0x95, which
-        // WinAnsiEncoding draws as the euro sign and the bullet.
-        Assert.Equal("a\u0080b\u0095c", Decode(Assert.IsType<Scan.PStr>(w["V"])));
-        var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
-        Assert.Equal([(byte)'a', 0x80, (byte)'b', 0x95, (byte)'c'], shown);
-        Assert.Equal("a€b•c", WinAnsiDecode(shown));
-    }
-
-    [Fact]
-    public void Iso32000_1_12_7_1_PinsTodayAC0ControlAndDelInTheValueAreDrawnAsNothingThatReadsAsTheCharacter()
-    {
-        // U+0009 is written as its byte in /V (PDFDocEncoding) and in the appearance; U+0001, U+001F and U+007F take
-        // the UTF-16BE form in /V and the byte in the appearance. WinAnsiEncoding has no character for a code below
-        // octal 40 and draws the bullet for 0x7F.
-        foreach (var (input, byteShown, decoded) in new[] { ('\u0001', (byte)1, '\uFFFD'), ('\u0009', (byte)9, '\uFFFD'), ('\u001F', (byte)0x1F, '\uFFFD'), ('\u007F', (byte)0x7F, '\u2022') })
-        {
-            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a" + input + "b"));
-            Assert.NotNull(p);
-            var w = p.Widgets().Single().Dict!;
-            Assert.Equal("a" + input + "b", Decode(Assert.IsType<Scan.PStr>(w["V"])));
-            var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
-            Assert.Equal([(byte)'a', byteShown, (byte)'b'], shown);
-            Assert.Equal("a" + decoded + "b", WinAnsiDecode(shown));
-        }
-    }
-
-    [Fact(Skip = "Gap #782: a value or caption with a C0 control, DEL or a C1 control is written with the byte WinAnsiEncoding draws as nothing or as another character (a bullet for DEL, the euro sign for U+0080), so the appearance can read as a different character from /V (ISO 32000-1, 12.7.1: the appearance shall be consistent with the current value). The outcome #782 asks for: the save succeeds, /V holds the character, and the appearance draws it as nothing or as a space.")]
     public void Iso32000_1_12_7_1_TheAppearanceOfAControlCharacterValueIsConsistentWithTheValue()
     {
         var failures = new List<string>();
@@ -389,12 +356,13 @@ public sealed partial class ConformanceAuditG6Tests
                             break;
                     }
                 });
-                // The issue refuses nothing: the save has to succeed.
+                // #782 refuses nothing: the save has to succeed.
                 Assert.NotNull(p);
                 var w = p.Widgets().Single().Dict!;
                 var held = kind == "push" ? w["MK"] is Scan.PDict mk ? mk["CA"] : null : w["V"];
                 Assert.Contains(c, Decode(Assert.IsType<Scan.PStr>(held)));
-                // Annex D.2 gives these codes no glyph, or another character's: a fix draws the character as nothing or as a space.
+                // Annex D.2 gives these codes no glyph, or another character's: the character is
+                // drawn as nothing or as a space.
                 var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
                 if (shown.Any(b => b < 0x20 || b == 0x7F || b is >= 0x80 and <= 0x9F))
                     failures.Add($"U+{(int)c:X4} in a {kind} is drawn with the byte(s) {Convert.ToHexString(shown.Where(b => b < 0x20 || b == 0x7F || b is >= 0x80 and <= 0x9F).ToArray())}");

@@ -68,6 +68,11 @@ public static class PngImageLoader
     /// loader reads <see cref="ImageLoadOptions.BitDepth"/> and never reads
     /// <see cref="ImageLoadOptions.DecodeMode"/>, so asking for a decode mode changes nothing;
     /// PNG is always decoded to a raster. Neither member relaxes the safety limit.</para>
+    /// <para>A 16-bit image is written at 16 bits, or at 8 under
+    /// <see cref="ImageBitDepth.ReduceToEight"/>. Every other PNG is written at 8 bits, one with
+    /// 1, 2 or 4 bits per sample included.</para>
+    /// <para><b>Do not pass</b> a null <paramref name="options"/>. A 16-bit image reads it and
+    /// raises <see cref="NullReferenceException"/>.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] pngBytes, ImageLoadOptions options)
     {

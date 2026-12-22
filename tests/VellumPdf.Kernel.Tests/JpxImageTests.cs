@@ -434,7 +434,7 @@ public sealed class JpxImageTests
     ///   SOC (FF4F) + SIZ marker segment + minimal EOC (FF D9).
     /// The SIZ segment encodes the given dimensions, component count, and bit depth.
     /// </summary>
-    private static byte[] BuildRawCodestream(
+    internal static byte[] BuildRawCodestream(
         int width, int height, int components, int bpc, bool signedSsiz = false)
     {
         // SIZ segment layout (ISO 15444-1 §A.5.1):
@@ -497,14 +497,14 @@ public sealed class JpxImageTests
 
     // ── JP2 box file builder ──────────────────────────────────────────────────
 
-    private sealed record Jp2FileResult(byte[] File, byte[] Codestream);
+    internal sealed record Jp2FileResult(byte[] File, byte[] Codestream);
 
     /// <summary>
     /// Builds a minimal JP2 box file containing:
     ///   signature box (12 bytes) + ftyp box + jp2h(ihdr[+colr]) + jp2c box.
     /// The jp2c payload is a minimal raw codestream built by <see cref="BuildRawCodestream"/>.
     /// </summary>
-    private static Jp2FileResult BuildJp2File(
+    internal static Jp2FileResult BuildJp2File(
         int width, int height, int nc, int bpc, int? colrEnum = null)
     {
         var codestream = BuildRawCodestream(width, height, nc, bpc);
