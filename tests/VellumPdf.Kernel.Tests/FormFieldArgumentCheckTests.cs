@@ -283,6 +283,14 @@ public sealed class FormFieldArgumentCheckTests
         var choices = Enumerable.Range(0, Count).Select(i => "o" + i).ToArray();
         var buttons = Enumerable.Range(0, Count).Select(i => Button(page, "v" + i)).ToArray();
 
+        // Call both once on a short list, so no first-call cost is measured.
+        using (var warm = NewDocument())
+        {
+            var warmPage = warm.AddPage();
+            warm.AddChoiceField(warmPage, "c", Box(700), ["a", "b"], "b");
+            warm.AddRadioButtonGroup("r", [Button(warmPage, "v0"), Button(warmPage, "v1")]);
+        }
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         doc.AddChoiceField(page, "c", Box(700), choices, choices[^1]);
         var choice = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -291,7 +299,10 @@ public sealed class FormFieldArgumentCheckTests
         doc.AddRadioButtonGroup("r", buttons);
         var radio = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.True(choice < 4096, $"choice call allocated {choice} bytes");
+        // A copy of the options would take 800,000 bytes. The limit is not tighter because a GC that
+        // another test causes during the call adds to this thread's figure: a call that allocates
+        // about 240 bytes has read 7,192.
+        Assert.True(choice < 100_000, $"choice call allocated {choice} bytes");
         Assert.True(radio < Count * 100, $"radio call allocated {radio} bytes");
     }
 }
