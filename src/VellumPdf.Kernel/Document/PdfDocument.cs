@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using System.Text;
 using VellumPdf.Annotations;
 using VellumPdf.Canvas;
@@ -540,7 +541,8 @@ public sealed class PdfDocument : IDisposable
     /// Refuses, before anything is written, the names a PDF/A claim cannot hold: an embedded font whose
     /// name, with the subset tag that is written, is longer than 127 bytes, holds a character above U+00FF
     /// or is written as bytes that are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13), and an image,
-    /// colour-space or marked-content name longer than 127 bytes (6.1.13). Under no claim there is nothing
+    /// colour-space or marked-content name longer than 127 bytes, a property-list string over 32,767 bytes or
+    /// a BBox number beyond the real range (6.1.13). Under no claim there is nothing
     /// to refuse here: the null character is refused where the name enters, not at save.
     /// </summary>
     private void RefuseUnwritableNames()
@@ -590,6 +592,23 @@ public sealed class PdfDocument : IDisposable
             {
                 throw new ArgumentException(
                     $"The marked-content tag '{NameRules.Quote(tag)}' {tagWhy}. Use a shorter tag, or clear Conformance.", "tag");
+            }
+
+            var values = page.PropertyListExtremes;
+            if (values.StringBytes > Canvas.PropertyListExtremes.MaxPdfAStringBytes)
+            {
+                var preview = values.StringPreview is null ? "" : $" '{values.StringPreview}'";
+                throw new ArgumentException(
+                    $"The {values.StringParameter} string{preview} of a marked-content property list is {values.StringBytes} bytes, " +
+                    $"and ISO 19005-2, 6.1.13 allows no string longer than {Canvas.PropertyListExtremes.MaxPdfAStringBytes}. " +
+                    "Use a shorter value, or clear Conformance.", values.StringParameter);
+            }
+
+            if (values.BBoxMagnitude > Canvas.PropertyListExtremes.MaxPdfAReal)
+            {
+                throw new ArgumentException(
+                    string.Create(CultureInfo.InvariantCulture, $"An artifact's BBox holds a number of magnitude {values.BBoxMagnitude}, ") +
+                    "outside the range of a real in ISO 19005-2, 6.1.13. Use a smaller box, or clear Conformance.", "bbox");
             }
         }
     }
@@ -1496,7 +1515,10 @@ public sealed class PdfDocument : IDisposable
     /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
     /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
     /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
-    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also thrown when a form field's drawn value,
+    /// <c>value</c>), for a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes (<c>ParamName</c> <c>lang</c> or
+    /// <c>actualText</c>) or an artifact <c>BBox</c> number beyond 3.403 × 10^38 (<c>bbox</c>) that a <see cref="PdfCanvas"/>
+    /// wrote in a property list (ISO 19005-2, 6.1.13). The document stays usable: clear <see cref="Conformance"/>
+    /// and save again. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>
@@ -1897,7 +1919,10 @@ public sealed class PdfDocument : IDisposable
     /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
     /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
     /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
-    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also raised from the serialisation, with
+    /// <c>value</c>), for a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes (<c>ParamName</c> <c>lang</c> or
+    /// <c>actualText</c>) or an artifact <c>BBox</c> number beyond 3.403 × 10^38 (<c>bbox</c>) that a <see cref="PdfCanvas"/>
+    /// wrote in a property list (ISO 19005-2, 6.1.13). The document stays usable: clear <see cref="Conformance"/>
+    /// and save again. It is also raised from the serialisation, with
     /// <c>ParamName</c> <c>value</c>, when a form field's drawn value, selected option or caption
     /// holds a character outside WinAnsiEncoding; see <see cref="AddTextField"/>.
     /// </exception>
@@ -2049,7 +2074,10 @@ public sealed class PdfDocument : IDisposable
     /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
     /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
     /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
-    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also thrown when a form field's drawn value,
+    /// <c>value</c>), for a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes (<c>ParamName</c> <c>lang</c> or
+    /// <c>actualText</c>) or an artifact <c>BBox</c> number beyond 3.403 × 10^38 (<c>bbox</c>) that a <see cref="PdfCanvas"/>
+    /// wrote in a property list (ISO 19005-2, 6.1.13). The document stays usable: clear <see cref="Conformance"/>
+    /// and save again. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>

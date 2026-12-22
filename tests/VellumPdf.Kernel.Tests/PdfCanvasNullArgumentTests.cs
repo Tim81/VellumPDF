@@ -75,6 +75,22 @@ public sealed class PdfCanvasNullArgumentTests
     }
 
     [Fact]
+    public void ANullTagAfterARecordedOneIsRefusedBeforeAByteIsWritten()
+    {
+        var control = CanvasWithFont();
+        var refused = CanvasWithFont();
+        foreach (var canvas in new[] { control.Canvas, refused.Canvas })
+            canvas.BeginMarkedContent("Figure");
+
+        var ex = Assert.Throws<ArgumentNullException>(() => refused.Canvas.BeginMarkedContent(null!));
+
+        Assert.Equal("tag", ex.ParamName);
+        control.Canvas.Finish();
+        refused.Canvas.Finish();
+        Assert.Equal(control.Page.ContentBytes, refused.Page.ContentBytes);
+    }
+
+    [Fact]
     public void ANullNameIsReportedAheadOfANonFiniteSize()
     {
         var ex = Assert.Throws<ArgumentNullException>(() => CanvasWithFont().Canvas.SetFontByName(null!, double.NaN));
