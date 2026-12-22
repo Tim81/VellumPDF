@@ -1315,7 +1315,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   methods wrote a `BBox` of negative width or height for such a rectangle, and the content lay
   outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
   - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
-    swapped. A rectangle given as lower left and upper right saves byte for byte as before.
+    swapped. This fix changes no byte for a rectangle given as lower left and upper right.
 - **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
   size as given, so the text did not show. A size written as 0 now draws at a size taken from the
   rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
