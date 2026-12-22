@@ -619,7 +619,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         }
 
         // The repeatable header is the leading contiguous run of IsHeader rows — see
-        // FindHeaderRowIndices for why a header row elsewhere in the table is not part of it.
+        // TableRowFacts.FindHeaderRowIndices for why a header row elsewhere in the table is not part of it.
         var headerRowIndices = Facts.HeaderRows;
         var headerHeight = headerRowIndices.Sum(i => _rowHeights[i]);
         var lastHeaderRow = headerRowIndices.Count > 0 ? headerRowIndices[^1] + 1 : 0;

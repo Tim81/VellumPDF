@@ -2852,15 +2852,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a page reference or a run anchor are now found once and carried from page to page. The output
   bytes of a save are unchanged.
 
-  The exception is a cell added to the list behind `Row.Cells`, or a row replaced in the list behind
-  `TableElement.Rows`, through a cast and during a save: the later pages of that save need not
-  notice it. Use `Row.AddCell` and `TableElement.Add`.
+  The exception is a change made through a cast to the list behind `Row.Cells` or
+  `TableElement.Rows`, after a renderer has first laid the table out: that renderer need not notice
+  it, in the same save or a later one. `Row.AddCell` is not noticed either on a row that was put in
+  the table through such a cast. `TableElement.Add` adds a row that has a `Background`.
 
-  Three cases still read more than the rows of each page. A renderer of yours that lays a table out
-  under a context built with the `LayoutContext` constructor measures every row on every page. A
-  table whose cells give up line breaks in many `Cell.RowSpan` groups can measure every row once per
-  group. A row that two tables hold has its cell count read on every page of the table that took it
-  second.
+  These still read more than the rows of each page. A renderer of yours that lays a table out under
+  a context built with the `LayoutContext` constructor, or at a width that differs from page to
+  page, measures every row on every page. A table that a renderer changes on every page is read
+  again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
+  measure every row once per group. A row that two tables hold has its cell count read on every page
+  of the table that took it second.
 
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
