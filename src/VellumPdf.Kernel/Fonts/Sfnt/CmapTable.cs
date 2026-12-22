@@ -77,6 +77,9 @@ internal sealed class CmapTable
     /// </summary>
     public bool OnlyFormat12 { get; }
 
+    /// <summary>Every code point the font maps, with its glyph id; glyph 0 may appear.</summary>
+    public IEnumerable<KeyValuePair<int, ushort>> Entries => _map;
+
     public bool TryGetGlyphId(int codePoint, out ushort glyphId) =>
         _map.TryGetValue(codePoint, out glyphId);
 

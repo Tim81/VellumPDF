@@ -85,9 +85,10 @@ with a cmap reader of its own. veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed
 back. veraPDF does not see glyph 0 in an OpenType CFF font (its 6.2.11.8-1 passed a Source Sans 3 file that shows
 glyph 0 once), so the tests assert the codes in the content stream and use the oracle as a second reading.
 
-56 rows: 36 compliant, 14 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
-for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and #752 is closed; the others cite the issue that
-already tracks them. Behaviour that no clause requires is in the second table and is not counted.
+56 rows: 37 compliant, 13 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
+for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and all three are closed; a narrower
+case of #753 is open as #855. The other gaps cite the issue that already tracks them. Behaviour that no clause
+requires is in the second table and is not counted.
 
 Feature key: EMB is an embedded TrueType or OpenType font written as a Type 0 font; LIB is the bundled Liberation
 program (#708); G0 is the glyph 0 and unembedded-font reports (#657, #592); C12 is cmap format 12 (#629); BBOX is
@@ -99,7 +100,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 |---|---|---|---|---|
 | ISO 32000-1 9.6.4; ISO 32000-2 9.9.2 | A subset's BaseFont and FontName are six capital letters, a plus sign and the source's PostScript name | EMB, LIB | compliant | `Iso32000_1_9_6_4_ASubsetNameIsSixCapitalsAPlusAndThePostScriptNameOfTheSource` |
 | ISO 32000-2 9.9.2 | Different subsets of the same font in one file have different tags | EMB, LIB | compliant: two registrations of one program share one handle, so the file holds one subset | `Iso32000_2_9_9_2_TwoSubsetsOfOneFontInOneFileShareAnEmbeddedFontAndSoOneTag` |
-| ISO 32000-1 9.6.4 | "Different subsets in the same PDF file" have different tags, read without the 32000-2 narrowing to one font | EMB, LIB | gap #754: the tag hashes the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" in a PDF/A-2b file share one | `Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags` (skipped), `Iso32000_1_9_6_4_FourFacesDrawingTheSameTextShareOneTagUnderAPdfAClaim` |
+| ISO 32000-1 9.6.4 | "Different subsets in the same PDF file" have different tags, read without the 32000-2 narrowing to one font | EMB, LIB | compliant: in a file written as PDF 1.7 (every claim) a later font whose glyph-set tag an earlier subset holds gets a tag derived from its program's SHA-256, in registration order (#754); a file with no claim is PDF 2.0, where 32000-2 9.9.2 governs, and keeps the glyph-set tag | `Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags`, `FontSubsetTagTests` |
 | ISO 32000-1 9.7.4.1, Table 117; 9.8.1; Table 121 | The CIDFont's BaseFont equals the descriptor's FontName (shall). The Type0 BaseFont matching a Type 2 descendant's is a should (Table 121), and for a CFF descendant Table 121 recommends another form that is not asserted | EMB, LIB, C12 | compliant | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
 | ISO 32000-1 9.7.4.1 | For a CFF CIDFont the BaseFont is the CIDFontName of the program | EMB (CFF) | compliant | `Iso32000_1_9_7_4_1_ACffCidFontIsNamedLikeItsProgram` |
 | ISO 32000-1 9.7.6, 9.7.5.2 | A composite font is a Type0 dictionary with one descendant and an Encoding of Identity-H, which is not used with an unembedded font | EMB, LIB | compliant | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
@@ -110,7 +111,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 | ISO 32000-1 9.8.1, Table 122 | A descriptor has Type, FontName, Flags, FontBBox, ItalicAngle, Ascent, Descent, CapHeight and StemV; Descent is negative; at most one FontFile key; no descriptor on a Type0 font | EMB, LIB | compliant | `Iso32000_1_9_8_TheDescriptorHoldsEveryRequiredKeyAndTheSignsTheTextGives`, `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
 | ISO 32000-1 9.8.1 | FontBBox is a rectangle enclosing the glyphs | BBOX | compliant: the head box scaled to 1000, lower edges down and upper edges up | `Iso32000_1_9_8_FontBBoxIsTheHeadBoxScaledToAThousandAndRoundedOutward`, `Iso32000_1_9_8_FontBBoxOfALiberationProgramIsItsHeadBoxRoundedOutward` |
 | ISO 32000-1 9.8.2, Table 123 | Undefined flag bits are 0, and Symbolic and Nonsymbolic are never both set or both clear | EMB, LIB | compliant | `Iso32000_1_9_8_2_FlagsHoldNoUndefinedBitAndExactlyOneOfSymbolicAndNonsymbolic` |
-| ISO 32000-1 9.8.2, Table 123 | A font with a glyph outside the Adobe standard Latin set is Symbolic and not Nonsymbolic | EMB, C12 | gap #753: every descriptor is Nonsymbolic | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic` (skipped) |
+| ISO 32000-1 9.8.2, Table 123 | A font with a glyph outside the Adobe standard Latin set is Symbolic and not Nonsymbolic | EMB, C12 | compliant: the font is flagged Symbolic and not Nonsymbolic when a judged glyph is one no character of the set (clause D.2 of 32000-1, Table D.2 of 32000-2; the 229 characters, plus U+00A0 and U+00AD by this library's choice) maps to. A glyph is judged when a character of the set, or a character the subset registered, reaches it through the cmap; in a program embedded whole, the glyphs its cmap reaches are judged. A glyph the subset holds only as a composite component, and a glyph a CFF subset blanks, is not judged. Glyphs no cmap entry reaches in a whole program are not judged either, so the flag can miss one when that program's cmap reaches set glyphs alone (gap, #855) (#753) | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic`, `FontDescriptorSymbolicFlagTests` |
 | ISO 32000-1 9.8.2 | FixedPitch and Italic describe the font | EMB, LIB | compliant (from the post table) | `Iso32000_1_9_8_2_FixedPitchAndItalicFollowThePostTableOfTheProgram` |
 | ISO 32000-1 9.8.3.1; 19005-2 6.2.11.4.2; 14289-1 7.21.4.2 | A CIDSet, when present, identifies every CID in the program; a Type 1 CharSet lists every glyph | EMB | not applicable: no CIDSet and no CharSet is written (`git grep -n CIDSet` over `src` on this branch finds only Conformance and Reader code) | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` checks the absence |
 | ISO 32000-1 9.9, Tables 126 and 127; ISO 32000-2 9.9.1, Tables 124 and 125 | A glyf program has head, hhea, hmtx, loca, maxp, glyf and the cvt, fpgm and prep tables the source has, no cmap for a CIDFont, and Length1 | EMB, LIB | compliant; every table checksum and head.checkSumAdjustment also verified | `Iso32000_1_9_9_AGlyfProgramHasTheRequiredTablesAndNoCmapAndACffProgramKeepsIt` |
@@ -121,7 +122,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 | ISO 32000-1 9.7.5.3, 9.10.3 | An Encoding CMap has no bfchar; a ToUnicode CMap may | EMB | compliant (Encoding is the predefined name Identity-H) | `Iso32000_1_9_7_AnEmbeddedFontIsAType0FontWithIdentityHAndOneCidFont` |
 | ISO 32000-1 9.10.2, 9.10.3 | ToUnicode has a codespace consistent with the font's encoding and maps every shown code with bfchar or bfrange to UTF-16BE; TN5014 limits a block to 100 entries | TOU, C12, EMB | compliant | `Iso32000_1_9_10_3_AToUnicodeCMapCoversEveryShownCodeAndMapsItBackToTheText`, `Iso32000_1_9_10_3_AToUnicodeCMapOfMoreThanOneHundredGlyphsIsWrittenInBlocksOfAtMostOneHundred`, `Iso32000_1_9_10_2_TheTextShownIsTheTextDrawnForEveryKind` |
 | ISO 32000-1 9.7.4.2, 9.10.3 | A character outside the BMP is shown by the glyph of the font's own format 12 cmap and mapped back as a surrogate pair | C12 (#629) | compliant, for DejaVu Sans (U+1F600, U+1D538, U+1D7D8) and Source Sans 3 (U+1F4A9) | `Iso32000_1_9_7_4_2_ACharacterOutsideTheBmpIsShownByItsGlyphAndMapsBackAsASurrogatePair`, `Iso32000_1_9_7_4_2_EveryShownCodeIsTheGlyphTheFontsCmapGivesItsCharacter` |
-| ISO 32000-1 Annex D | Standard 14 text is encoded through WinAnsiEncoding, with the codes of Table D.2 | EMB (Standard 14) | compliant | `Iso32000_1_AnnexD_Standard14TextIsEncodedWithWinAnsi` |
+| ISO 32000-1 Annex D | Standard 14 text is encoded through WinAnsiEncoding, with the codes of clause D.2 | EMB (Standard 14) | compliant | `Iso32000_1_AnnexD_Standard14TextIsEncodedWithWinAnsi` |
 | ISO 32000-1 14.8.2.5 (Tagged PDF) | The spaces that separate words in plain text are in the Unicode stream, and a word break at the end of a show string still has its space | TAB | compliant: the text before a tab ends in a space | `Iso32000_1_14_8_2_5_ATabWritesTheSpaceThatSeparatesTheWordsBeforeIt` |
 | ISO 32000-1 14.8.2.5 | The same, for a run boundary inside a word and one at a word break | JOIN (#650, #590) | compliant: no space is added inside a word, the one in the text is written, and a doubled one collapses | `Iso32000_1_14_8_2_5_ARunBoundaryInsideAWordWritesNoSpaceAndOneAtAWordBreakWritesIt`, `Iso19005_2_6_7_3_2_AWordEndingAtAStyleChangeKeepsItsSpaceInTheShowString` |
 | ISO 32000-1 14.8.2.5 | The same, at a soft line end | SOFT | gap #588: the last show string of a wrapped line has no space, so the stream reads "alphabeta" across the break. | `Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndHasASpaceInItsShowString` (skipped), `Iso19005_2_6_7_3_2_TheLastShowStringOfAWrappedLineHasNoSpaceAndTheLinesJoinWithoutOne` |
@@ -152,7 +153,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 | ISO 32000-1 9.8.1, Table 122; ISO 32000-2 Table 120 | ItalicAngle is negative for a font that slopes to the right | EMB, LIB | compliant: the written angle is the post table's, negative for the six Liberation italic and oblique faces | `Iso32000_1_9_8_ItalicAngleIsNegativeForAFaceThatSlopesToTheRight` |
 | ISO 32000-1 9.6.2, Table 111 | For a standard 14 font FirstChar, LastChar, Widths and FontDescriptor are all present or all absent | Standard 14 | compliant: none of the four is written | `Iso19005_2_6_2_11_4_1_EveryStandard14FaceIsWrittenWithoutAFontProgramAndTheKernelDoesNotRefuseIt` |
 | ISO 32000-1 14.8.2.5 | A paragraph's explicit line break has the separator that plain text would have | SOFT | gap #588: "alpha beta" and "gamma delta" are two show strings, so the stream reads "betagamma"; #588's Scope sentence about explicit line breaks conflicts with its comment on Preformatted | `Iso19005_2_6_7_3_2_AParagraphLineBreakHasASpaceInItsShowString` (skipped), `Iso19005_2_6_7_3_2_AParagraphLineBreakHasNoSpaceInItsShowStringAsIssue588Describes` |
-| ISO 14289-1 6.2; ISO 19005-2 5 | The file meets ISO 32000-1 as the part modifies it, including 9.8.2 | EMB | gap #753: the Nonsymbolic flag (see the 9.8.2 row) | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic` (skipped) |
+| ISO 14289-1 6.2; ISO 19005-2 5 | The file meets ISO 32000-1 as the part modifies it, including 9.8.2 | EMB | compliant except for the gap in the 9.8.2 row: the Nonsymbolic flag is written by that row's rule (#753) | `Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic` |
 
 Product rules pinned without a clause (not counted above). The tests keep them from drifting, and each says what was
 measured:
@@ -170,8 +171,8 @@ Notes on the rows above:
 
 - The glyph 0 entry of ToUnicode is U+FFFD, which meets the value rule of 6.2.11.7.2 and 7.21.7 while naming no
   character; #592 settled it that way.
-- The measured subset-tag clash (#754) spans Liberation Sans, Sans Bold, Serif and Mono Bold drawing the same text in
-  a file written under PDF/A-2b, which is the PDF 1.7 edition 32000-1 governs.
+- The subset-tag clash (#754) was measured on Liberation Sans, Sans Bold, Serif and Mono Bold drawing the same text in
+  a file written under PDF/A-2b, which is the PDF 1.7 edition 32000-1 governs; each now has its own tag there.
 
 Not done in this audit:
 
