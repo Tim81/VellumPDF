@@ -827,6 +827,14 @@ public sealed class PdfDocument : IDisposable
                 nameof(name));
     }
 
+    // Split from the reservation so a method can check the rest of its arguments in between: a call
+    // that throws leaves no name reserved, and a taken name is still reported ahead of a bad element.
+    private void ThrowIfFieldNameTaken(string name)
+    {
+        if (_fieldNames.Contains(name))
+            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+    }
+
     /// <summary>
     /// Adds an absolute-positioned text-input AcroForm field to <paramref name="page"/>.
     /// The field is serialised during <see cref="Save"/>.
@@ -855,8 +863,10 @@ public sealed class PdfDocument : IDisposable
     /// character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
+    /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
+    /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
@@ -875,8 +885,9 @@ public sealed class PdfDocument : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(name);
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        ArgumentNullException.ThrowIfNull(value);
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.TextField(page, name, rect, value, options ?? new()));
     }
 
@@ -900,8 +911,8 @@ public sealed class PdfDocument : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(name);
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.CheckBoxField(page, name, rect, checkedState, options ?? new()));
     }
 
@@ -920,8 +931,15 @@ public sealed class PdfDocument : IDisposable
     /// option is written as <c>/V</c> and drawn; with no options <c>/V</c> is not written, which is the
     /// default of no item selected, and a non-null <paramref name="selected"/> is refused because no
     /// option can match it.</para>
+    /// <para><b>A null element of <paramref name="options"/> is refused.</b> The call throws
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>options</c>), because each item of
+    /// <c>/Opt</c> is a text string (ISO 32000-2, 12.7.5.4).</para>
+    /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
+    /// list and reads it again at the save without repeating these checks, so a null added later
+    /// makes the save throw <see cref="NullReferenceException"/> and leaves the document
+    /// unusable.</para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/>, or an element of <paramref name="options"/>, is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, or <paramref name="selected"/> is not one of <paramref name="options"/> (<c>ParamName</c> <c>selected</c>).</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
@@ -947,8 +965,15 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"The selected value '{selected}' is not one of the options. V names the selected item as the Opt array gives it (ISO 32000-2, 12.7.5.4).",
                 nameof(selected));
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        var index = 0;
+        foreach (var option in options)
+        {
+            if (option is null)
+                throw new ArgumentNullException(nameof(options), $"The option at index {index} is null.");
+            index++;
+        }
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.ChoiceField(page, name, rect, options, selected, combo, fieldOptions ?? new()));
     }
 
@@ -973,9 +998,27 @@ public sealed class PdfDocument : IDisposable
     /// no button on is valid only when the flag is clear, because a set flag means exactly one button
     /// shall be selected at all times (ISO 32000-2, Table 229), so a reader may let the user switch the
     /// selected button off again. A group with a selected button sets the flag.</para>
+    /// <para><b>A button with a null member is refused.</b> The call throws
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>options</c>) for a null
+    /// <see cref="RadioOption.Page"/>, <see cref="RadioOption.Rect"/> or
+    /// <see cref="RadioOption.ExportValue"/>, a <see langword="default"/> <see cref="RadioOption"/>
+    /// included. <c>Off</c> and a repeated export value are reported first, and two null export values
+    /// count as repeated (<see cref="ArgumentException"/>).</para>
+    /// <para><b>Do not</b> pass an empty export value. The call accepts it, and if it is still in the
+    /// list at the save, the save throws <see cref="ArgumentException"/> and leaves the document
+    /// unusable: the export value names the button's on state, and <c>PdfName</c>, which writes it,
+    /// takes no empty name.</para>
+    /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
+    /// list and reads it again at the save without repeating these checks: a button added later with
+    /// a null member or an empty export value makes the save throw and leaves the document unusable,
+    /// and one added later with the export value <c>Off</c> is written.</para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when an export value is empty.
+    /// </exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -991,8 +1034,7 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"The selected export value '{selectedExportValue}' is not the export value of any button in the group. V names the appearance state of the button that is on (ISO 32000-2, 12.7.5.2.4).",
                 nameof(selectedExportValue));
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
         var exportValues = new HashSet<string>(StringComparer.Ordinal);
         foreach (var opt in options)
         {
@@ -1005,7 +1047,22 @@ public sealed class PdfDocument : IDisposable
                     $"Duplicate radio button export value '{opt.ExportValue}' within the group.",
                     nameof(options));
         }
-        _formFields.Add(new PdfFormField.RadioGroupField(name, options, selectedExportValue, fieldOptions ?? new()));
+        // A second pass, so that two null export values still report as repeated.
+        var index = 0;
+        foreach (var opt in options)
+        {
+            if (opt.Rect is null)
+                throw new ArgumentNullException(nameof(options), $"The button at index {index} has a null Rect.");
+            if (opt.ExportValue is null)
+                throw new ArgumentNullException(nameof(options), $"The button at index {index} has a null ExportValue.");
+            if (opt.Page is null)
+                throw new ArgumentNullException(nameof(options), $"The button at index {index} has a null Page.");
+            index++;
+        }
+        // Built before the name is reserved: its constructor reads the list and can throw.
+        var field = new PdfFormField.RadioGroupField(name, options, selectedExportValue, fieldOptions ?? new());
+        _fieldNames.Add(name);
+        _formFields.Add(field);
     }
 
     /// <summary>
@@ -1037,8 +1094,8 @@ public sealed class PdfDocument : IDisposable
         ThrowIfPartialNameHasPeriod(name);
         ArgumentNullException.ThrowIfNull(rect);
         ArgumentNullException.ThrowIfNull(caption);
-        if (!_fieldNames.Add(name))
-            throw new ArgumentException($"A field with the name '{name}' has already been added to this document.", nameof(name));
+        ThrowIfFieldNameTaken(name);
+        _fieldNames.Add(name);
         _formFields.Add(new PdfFormField.PushButtonField(page, name, rect, caption, options ?? new()));
     }
 

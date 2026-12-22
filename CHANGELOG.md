@@ -1220,6 +1220,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
   any other with `ArgumentException`, and refuses an element that is not an `L` with
   `InvalidOperationException`, both at the call.
+- **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
+  field name before it checked the export values, so after it refused an `Off` or repeated value, a
+  corrected call with the same name was refused too. The checks now run first. The exceptions are
+  the same ones.
+- **A null form input is refused at the call (#669).** A null `value` of `AddTextField`, a null
+  option of `AddChoiceField`, and a radio button with a null `Page`, `Rect` or `ExportValue` were
+  accepted, and the save then threw and left the document unusable. The call now throws
+  `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
+  **Attention:** an option list that holds a null at the call is refused even if the caller replaced
+  the null before saving, which used to save.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
