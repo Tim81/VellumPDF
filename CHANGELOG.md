@@ -1649,6 +1649,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
 
+- **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
+  `InvalidOperationException` before any layout, naming the character, its index and its line. The
+  private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and the
+  library writes none. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
+  same document saves once `Conformance` is set to `PdfA2u`.
+
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
   save built each page's parent-tree array with a walk over every element, so the time grew with
   pages times elements, and from 500 pages up doubling the pages of a tagged table more than
