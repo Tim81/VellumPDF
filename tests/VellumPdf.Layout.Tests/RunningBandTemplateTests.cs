@@ -144,6 +144,24 @@ public sealed class RunningBandTemplateTests
         Assert.Equal("template", ex.ParamName);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NullTemplate_throwsFromDocumentRendererRender_forHeaderAndFooter(bool header)
+    {
+        using var pdf = new PdfDocument();
+        var renderer = new DocumentRenderer(pdf, new PdfRectangle(0, 0, 200, 300), new EdgeInsets(20));
+        if (header)
+            renderer.Header = new RunningBand(null!);
+        else
+            renderer.Footer = new RunningBand(null!);
+        renderer.Add(new ParagraphRenderer(new Paragraph("body", Ten)));
+
+        var ex = Assert.Throws<ArgumentNullException>(() => renderer.Render(new MemoryStream()));
+
+        Assert.Equal("template", ex.ParamName);
+    }
+
     // ── The cost per page ────────────────────────────────────────────────────
 
     private static readonly TextStyle Ten = new() { Font = Standard14.Helvetica, FontSize = 10 };

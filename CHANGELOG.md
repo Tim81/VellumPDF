@@ -1324,6 +1324,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
 
+- **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
+  out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
+  **Deliberate output change:** in every tagged document, with or without a claim, a table with such
+  a span writes a smaller `/RowSpan` or none. veraPDF's PDF/A-2a profile passed the shapes tested
+  before this change and passes them after it.
+  The painted page is the same: the cell keeps its height, and a reader of the structure is told it
+  covers fewer rows.
+
 - **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
   ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
   the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
@@ -2851,6 +2861,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The XML documentation of `TableElement`, `Cell.RowSpan`, `Cell.Padding`,
     `Document.Add(TableElement)` and `TableRenderer` states the rule for cutting a row.
 
+- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
+  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
+  a page reference or a run anchor are now found once and carried from page to page. The output
+  bytes of a save are unchanged.
+
+  The exception is a change made through a cast to the list behind `Row.Cells` or
+  `TableElement.Rows`, after a renderer has first laid the table out: that renderer need not notice
+  it, in the same save or a later one. `Row.AddCell` is not noticed either on a row that was put in
+  the table through such a cast. `TableElement.Add` adds a row that has a `Background`.
+
+  These still read more than the rows of each page. A renderer of yours that lays a table out under
+  a context built with the `LayoutContext` constructor, or at a width that differs from page to
+  page, measures every row on every page. A table that a renderer changes on every page is read
+  again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
+  measure every row once per group. A row that two tables hold has its cell count read on every page
+  of the table that took it second.
+
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
   form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still
@@ -2956,6 +2983,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   note left out of `toc.yml` while `toc.yml` listed it. Its opening now says what the page is,
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
+
+- **`DocumentRenderer.Header` and `Footer` name the exception a null band template raises, and
+  `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
+  the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
+  after a level -1 heading. No behaviour changes.
 
 ## [2.4.0-preview.1] - 2026-12-06
 

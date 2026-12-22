@@ -112,7 +112,8 @@ public sealed class Heading
     /// pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
     /// under the most recent earlier heading whose level is exactly one less, and puts it at the
-    /// top level when there is none; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
+    /// top level when there is none. A level 0 heading is always at the top level, also after a
+    /// level -1 heading; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
     /// expresses depth only where the heading above it is one shallower: after a level 0 heading,
     /// levels 5 and 500 both land at the top level, beside it rather than under it. Every level
     /// from 5 upward is the same <c>H6</c> tag as well, so assistive technology cannot tell them
