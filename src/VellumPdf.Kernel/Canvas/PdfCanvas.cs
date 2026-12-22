@@ -868,10 +868,11 @@ public sealed class PdfCanvas
     {
         Core.NameRules.RefuseNull(tag, nameof(tag));
         var mcid = _mcidCounter++;
-        if (_longestTag is null || tag.Length > _longestTag.Length)
-            _longestTag = tag;
         // /<tag> <</MCID mcid>> BDC
         WriteEscapedName(tag, nameof(tag));
+        // Recorded after the write, so a tag the write refuses is neither measured here nor kept.
+        if (_longestTag is null || tag.Length > _longestTag.Length)
+            _longestTag = tag;
         _ops.Write(Encoding.ASCII.GetBytes($" <</MCID {mcid}>> BDC\n"));
         return mcid;
     }
