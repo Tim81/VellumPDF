@@ -34,7 +34,7 @@ public sealed class StructureKidRoundOneTests
         return ms.ToArray();
     }
 
-    // ── H1: linearization ────────────────────────────────────────────────────────────────────
+    // ── Linearization ────────────────────────────────────────────────────────────────────────
 
     private static PdfDocument TwoPageDocumentWithAReferencedLinkOnEachPage(PdfConformance claim, bool referenced)
     {
@@ -88,7 +88,7 @@ public sealed class StructureKidRoundOneTests
         }
     }
 
-    // ── M1: a field on a page outside the document ──────────────────────────────────────────
+    // ── A field on a page outside the document ──────────────────────────────────────────────
 
     [Fact]
     public void AFieldOnAPageOfAnotherDocumentIsRefusedBeforeAnythingIsWritten()
@@ -138,7 +138,7 @@ public sealed class StructureKidRoundOneTests
         Assert.NotEmpty(Save(fixedDoc));
     }
 
-    // ── M3: the bound on Contents ───────────────────────────────────────────────────────────
+    // ── The bound on Contents ───────────────────────────────────────────────────────────────
 
     [Fact]
     public void ContentsAcceptsTheBoundAndRefusesOneCharacterPastIt()
@@ -164,7 +164,7 @@ public sealed class StructureKidRoundOneTests
         Assert.DoesNotContain(failed, f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
-    // ── M4: a Form element that holds no widget reference ───────────────────────────────────
+    // ── A Form element that holds no widget reference ───────────────────────────────────────
 
     private static PdfDocument FormWithMarkedContentOnly(PdfConformance claim)
     {
@@ -211,7 +211,7 @@ public sealed class StructureKidRoundOneTests
         Assert.NotEmpty(Save(d));
     }
 
-    // ── L1: an element with content kids under two parents ──────────────────────────────────
+    // ── An element with content kids under two parents ──────────────────────────────────────
 
     [Fact]
     public void AnElementWithContentKidsUnderTwoParentsIsRefusedBeforeAnythingIsWritten()
@@ -236,7 +236,7 @@ public sealed class StructureKidRoundOneTests
         Assert.DoesNotContain("already been written", Assert.Throws<InvalidOperationException>(() => Save(d)).Message, StringComparison.Ordinal);
     }
 
-    // ── L4 ──────────────────────────────────────────────────────────────────────────────────
+    // ── Two field references in one Form element ────────────────────────────────────────────
 
     [Fact]
     public void TwoFieldReferencesInOneFormUnderAClaimAreRefusedWithoutMentioningALabel()

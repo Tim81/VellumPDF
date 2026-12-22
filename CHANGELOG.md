@@ -23,22 +23,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   none of these members keeps its bytes, and so does a widget that no element references: the Kernel
   tags no widget by itself. A linearized file that holds a referenced link keeps that link in its
   page's section, so the hint table matches the file.
-  **A bad kid is refused at the call or at `Save`.** At the call: a null argument
-  (`ArgumentNullException`), a page built with the `PdfPage` constructor, an MCID outside 0 to
-  1,000,000, a kid added twice, a lone surrogate or more than 16,382 characters in `Contents`
-  (`ArgumentException` or `ArgumentOutOfRangeException`, with the parameter named), and a kid added to
-  an element whose `Mcid` is 0 or more or whose `StructType` is not `Link` for `AddLinkReference` or
-  `Form` for `AddFormFieldReference` (`InvalidOperationException`). `Save`, `SaveAsync` and
-  `PrepareForSigning` refuse the rest, before anything is written, with an `InvalidOperationException`
-  that names the element type and the MCID, link or field. Nothing is written, and only a link not registered, a field not added and an `Mcid` set after kids can be fixed on the same document, because no member removes a kid. The refusals are a page
-  of another document, a link not registered once on its page, a field, export value or widget page
-  the document does not hold, an annotation or a (page, MCID) claimed twice, an element with content
-  kids under two parents or in a cycle, an `Mcid` set after kids were added, under a PDF/A or PDF/UA claim a `Form`
-  element that holds a field reference and another kid or that holds marked content or a link
-  reference and no field reference (ISO 32000-1, Table 340), and a link without `Contents` under
-  PDF/UA-1. Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field
-  still fails 7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button
-  also fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
+  **A bad kid is refused at the call or at save.**
+  - At the call: a null argument (`ArgumentNullException`); a page built with the `PdfPage`
+    constructor, an empty field name or export value, an MCID outside 0 to 1,000,000, a kid added
+    twice, and a lone surrogate or more than 16,382 characters in `Contents` (`ArgumentException` or
+    `ArgumentOutOfRangeException`); a kid added to an element whose `Mcid` is 0 or more, a link
+    reference on an element that is not `Link` and a field reference on one that is not `Form`
+    (`InvalidOperationException`).
+  - At `Save`, `SaveAsync` and `PrepareForSigning`, for a tagged document, with an
+    `InvalidOperationException` raised before anything is written: a page of another document; a link
+    not registered once on its page; a field reference that does not name one widget on a page of the
+    document; an annotation or a (page, MCID) claimed by two elements; an element that holds one of
+    the new kids and has two parents or is its own ancestor; an `Mcid` set after kids were added;
+    under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and another kid, or
+    marked content and no field reference (ISO 32000-1, Table 340); and under PDF/UA-1 a referenced
+    link without `Contents`. The message names a structure element type; not every one names a kid.
+  - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
+    be fixed. For the rest the structure is built again, because no member removes a kid.
+
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
+  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
+  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
   `AddSignatureFieldReference` yet.
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**

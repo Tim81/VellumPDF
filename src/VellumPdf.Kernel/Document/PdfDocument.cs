@@ -1282,13 +1282,16 @@ public sealed class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
-    /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure element
-    /// that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>, <see cref="PdfStructElem.AddLinkReference"/> or
-    /// <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call throw, before anything is written, for a page that is
-    /// not one of the document's pages, a link not registered once on its page, a field, export value or widget page the document
-    /// does not hold, an annotation or an MCID claimed twice, an element with kids and two parents, an <see cref="PdfStructElem.Mcid"/> set after
-    /// kids were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names the element's structure type and the
-    /// MCID, link or field. Nothing is written and the document is unchanged. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back to -1 fixes the three refusals that can be fixed on the same document; for the rest the structure is built again, because no member removes a kid.</para>
+    /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
+    /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
+    /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
+    /// throw, before anything is written, for a page that is not one of the document's pages, a link not registered once on its
+    /// page, a form field reference that does not name one widget on a page of the document, an annotation or an MCID claimed by
+    /// two elements, such an element with two parents or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
+    /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type;
+    /// do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
+    /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
+    /// removes a kid.</para>
     /// </exception>
     public void Save(Stream destination)
     {

@@ -15,11 +15,11 @@ public sealed class PdfStructElem
 {
     /// <summary>Structure type, e.g. "P", "H1", "H2", "Table", "TR", "TD", "L", "Figure".</summary>
     /// <remarks>
-    /// <b>The new kid members check it.</b> <see cref="AddLinkReference"/> throws <see cref="InvalidOperationException"/> at the call
-    /// unless the type is <c>Link</c>, and <see cref="AddFormFieldReference(string)"/> unless it is <c>Form</c>. Under a PDF/A or PDF/UA-1
-    /// claim <c>Save</c> refuses a <c>Form</c> element that holds a kid added with a new member and no field reference; <b>do not
-    /// pass</b> a <c>Form</c> element built with the shipped members only to such a document, because a later major refuses it
-    /// (ISO 32000-1, Table 340).
+    /// <b><see cref="AddLinkReference"/> and <see cref="AddFormFieldReference(string)"/> check it.</b> The first throws
+    /// <see cref="InvalidOperationException"/> at the call unless the type is <c>Link</c>, the second unless it is <c>Form</c>.
+    /// Under a PDF/A or PDF/UA-1 claim <c>Save</c> refuses a <c>Form</c> element that holds marked content added with
+    /// <see cref="AddMarkedContent"/> and no field reference. <b>Do not pass</b> a <c>Form</c> element built only with
+    /// <see cref="Mcid"/> or <see cref="AddChild"/> to such a document, because a later major refuses it (ISO 32000-1, Table 340).
     /// </remarks>
     public string StructType { get; }
 
@@ -27,9 +27,10 @@ public sealed class PdfStructElem
     /// <remarks>
     /// The page the element's <c>/Pg</c> names when set; without it, the page of the element's first marked-content kid, then of its
     /// first leaf descendant. A marked-content kid on another page is written as a marked-content reference that names its own
-    /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. A page that
-    /// belongs to no document, or to another one, is refused by <c>Save</c> for a kid added with <see cref="AddMarkedContent"/>,
-    /// <see cref="AddLinkReference"/> and the other new members, and is not refused for the shipped <see cref="Mcid"/> path.
+    /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. For a kid added
+    /// with <see cref="AddMarkedContent"/> or <see cref="AddLinkReference"/>, a page that belongs to no document is refused at
+    /// the call, and <c>Save</c> of a tagged document refuses a page of another document. A page used with <see cref="Mcid"/>
+    /// alone is not refused.
     /// </remarks>
     public PdfPage? Page { get; set; }
 
@@ -38,11 +39,11 @@ public sealed class PdfStructElem
     /// -1 means this is a grouping element (e.g. Table, TR) with no direct MCID.
     /// </summary>
     /// <remarks>
-    /// <b>An element whose Mcid is 0 or more takes no new kid.</b> <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> and
-    /// <see cref="AddFormFieldReference(string)"/> throw <see cref="InvalidOperationException"/> at the call for such an element, because it
-    /// writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after a kid was added is refused by <c>Save</c>,
-    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>, before anything is written; set it back to -1
-    /// and save again. The shipped use, an <c>Mcid</c> with <see cref="Page"/> and no new kid, writes what it always wrote.
+    /// <b>An element whose Mcid is 0 or more takes no kid from <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or
+    /// <see cref="AddFormFieldReference(string)"/>.</b> They throw <see cref="InvalidOperationException"/> at the call for such an
+    /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
+    /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>,
+    /// before anything is written; set it back to -1 and save again.
     /// </remarks>
     public int Mcid { get; set; } = -1;
 
@@ -223,12 +224,16 @@ public sealed class PdfStructElem
     /// which is <see cref="Page"/> when that is set and otherwise the page of the first marked-content kid added; on any other
     /// page it is written as a marked-content reference dictionary (ISO 32000-1, 14.7.4.2, Table 324). A page that holds an MCID
     /// kid is given a <c>/StructParents</c> key in the parent tree, and each MCID of it points back at this element (14.7.4.4).</para>
-    /// <para><b>The save refuses what needs the document</b>, before anything is written, with
-    /// <see cref="InvalidOperationException"/> naming this element's structure type and the MCID, and nothing is written. Only a link that is not registered, a field that is not added and an <see cref="Mcid"/> set after kids can be fixed
-    /// on the same document; no member removes a kid, so for any other refusal the structure is built again. The refusals are: a <paramref name="page"/> that is not one of the saving document's pages, the same page and MCID claimed by two
-    /// elements, and an <see cref="Mcid"/> set on this element after the kid was added. <c>Save</c>,
-    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> make these checks, and only for a document whose
-    /// <see cref="PdfDocument.Tagged"/> is true, which is the only kind that writes a structure tree.</para>
+    /// <para><b>The save refuses three things for an element that holds a kid from any of these members.</b> Those members are
+    /// this one, <see cref="AddLinkReference"/> and both <c>AddFormFieldReference</c> overloads. For a
+    /// <see cref="PdfDocument.Tagged"/> document, <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
+    /// <see cref="InvalidOperationException"/>, before anything is written, when such an element is the child of more than one
+    /// parent, is its own ancestor, or has had its <see cref="Mcid"/> set to 0 or more. Setting <c>Mcid</c> back to -1 fixes the
+    /// third on the same document. No member removes a kid, so for the other two the structure is built again.</para>
+    /// <para><b>The same calls refuse, the same way, what needs the document:</b> a <paramref name="page"/> that is not one of
+    /// the saving document's pages, the same page and MCID claimed by two elements, and, under a PDF/A or PDF/UA-1 claim,
+    /// marked content on a <c>Form</c> element. For these the structure is built again. Each of these messages names a structure
+    /// element type; do not rely on a message to name the kid.</para>
     /// <para><b>The save does not check that the marked-content sequence exists.</b> <see cref="PdfPage.ContentBytes"/> accepts
     /// any bytes, so nothing here can tell whether the page's content stream draws a sequence with this MCID. <b>Do not pass</b>
     /// an MCID the page never draws: the file then holds a structure kid with no content, and a validator reports it. The MCID of
@@ -274,18 +279,20 @@ public sealed class PdfStructElem
     /// annotation (14.7.4.3, Table 325), gives the annotation a <c>/StructParent</c> key and adds the key to the parent tree,
     /// where it maps back to this element (14.7.4.4). An annotation referenced this way is part of the logical structure, which
     /// PDF/UA-1 requires of a link (ISO 14289-1, 7.18.1 and 7.18.5).</para>
-    /// <para><b>The save refuses what needs the document</b>, before anything is written, with
-    /// <see cref="InvalidOperationException"/> naming this element's structure type, and nothing is written. Only a link that is not registered, a field that is not added and an <see cref="Mcid"/> set after kids can be fixed
-    /// on the same document; no member removes a kid, so for any other refusal the structure is built again. The refusals are: a
+    /// <para><b>The save refuses what needs the document</b>, under the conditions and with the exception that
+    /// <see cref="AddMarkedContent"/> gives, its three shared refusals included. This member's own are a
     /// <paramref name="page"/> that is not one of the saving document's pages, a <paramref name="link"/> that
     /// <see cref="PdfDocument.RegisterLinkAnnotation"/> did not register on that page or registered there more than once (two
-    /// annotation objects would answer to one reference), the same annotation referenced from two places in the tree, and, under
+    /// annotation objects would answer to one reference), the same link and page referenced by two elements, and, under
     /// <see cref="PdfConformance.PdfUA1"/>, a link whose <see cref="PdfLinkAnnotation.Contents"/> is null, empty or only white
-    /// space (ISO 14289-1, 7.18.5). <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> make these checks, and only for a
-    /// <see cref="PdfDocument.Tagged"/> document.</para>
-    /// <para><b>Do not pass</b> a link that wraps over several lines, one annotation for each line, to one <c>Link</c> element.
-    /// It is not refused, but ISO 32000-1, 14.8.4.4.2, NOTE 2 deprecates a <c>Link</c> element that encloses several link
-    /// annotations; the Kernel writes no <c>/QuadPoints</c>, so a wrapped link has no single annotation to name.</para>
+    /// space (ISO 14289-1, 7.18.5). Registering a missing link fixes that refusal on the same document; for the others here the
+    /// structure is built again, because no member removes a kid.</para>
+    /// <para><b>Do not pass</b> several annotations, one for each line of a wrapped link, to one <c>Link</c> element. The calls
+    /// and the save accept them, but for a span that wraps to the next line the element shall include a single object reference,
+    /// and the annotation shall use <c>/QuadPoints</c> (ISO 32000-1, 14.8.4.4.2; ISO 32000-2, 14.8.4.7.3).
+    /// <see cref="PdfLinkAnnotation"/> has no member that sets <c>/QuadPoints</c>, so a wrapped link cannot meet that
+    /// requirement with it. NOTE 2 of each clause also deprecates a <c>Link</c> element that encloses "multiple link
+    /// annotations" (ISO 32000-1), or "multiple link annotations on a single page" (ISO 32000-2).</para>
     /// </remarks>
     /// <param name="page">The page the link is registered on.</param>
     /// <param name="link">The link, the instance passed to <see cref="PdfDocument.RegisterLinkAnnotation"/>.</param>
@@ -328,21 +335,21 @@ public sealed class PdfStructElem
     /// <c>/Obj</c> the widget (14.7.4.3), gives the widget a <c>/StructParent</c> key and adds the key to the parent tree. The
     /// document holds the field by name: <c>AddTextField</c>, <c>AddCheckBox</c>, <c>AddChoiceField</c> and
     /// <c>AddPushButton</c> may be called before or after this one.</para>
-    /// <para><b>The save refuses what needs the document</b>, before anything is written, with
-    /// <see cref="InvalidOperationException"/> naming this element's structure type and the field, and nothing is written. Only a link that is not registered, a field that is not added and an <see cref="Mcid"/> set after kids can be fixed
-    /// on the same document; no member removes a kid, so for any other refusal the structure is built again. The refusals are: a name that no field of the document has, the name of a radio group (a group has one widget per button; use
-    /// <see cref="AddFormFieldReference(string, string)"/>), a field whose widget is on a page that is not one of the document's pages, the
-    /// same widget referenced from two places in the tree, and, when the
-    /// document claims any PDF/A level or PDF/UA-1, any other kid beside the reference. A file with such a claim is
-    /// written as PDF 1.7, and ISO 32000-1, Table 340 gives a <c>Form</c> element that omits a <c>Role</c> attribute one child, the
-    /// object reference to the widget; the Kernel writes no <c>Role</c> attribute. A document with no claim is written as PDF 2.0, whose
-    /// Table 368 has no such rule, so a <c>Lbl</c> beside the reference is accepted there. <c>Save</c>,
-    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> make these checks, and only for a <see cref="PdfDocument.Tagged"/> document.</para>
+    /// <para><b>The save refuses what needs the document</b>, under the conditions and with the exception that
+    /// <see cref="AddMarkedContent"/> gives, its three shared refusals included. This member's own are a name that no field of
+    /// the document has, the name of a radio group (a group has one widget per button; use
+    /// <see cref="AddFormFieldReference(string, string)"/>), a field whose widget is on a page that is not one of the document's
+    /// pages, the same widget referenced by two elements, and, when the document claims any PDF/A level or PDF/UA-1, any other
+    /// kid beside the reference. A file with such a claim is written as PDF 1.7, and ISO 32000-1, Table 340 gives a <c>Form</c>
+    /// element that omits a <c>Role</c> attribute one child, the object reference to the widget; the Kernel writes no
+    /// <c>Role</c> attribute. A document with no claim is written as PDF 2.0, whose Table 368 has no such rule, so a <c>Lbl</c>
+    /// beside the reference is accepted there. Adding a missing field fixes that refusal on the same document; for the others
+    /// here the structure is built again, because no member removes a kid.</para>
     /// <para><b>A <c>Form</c> element that holds marked content or a link reference and no field reference is refused under a claim.</b>
     /// <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> for it, for the
     /// reason above: a <c>Form</c> element has one child, the object reference. <b>Do not pass</b> a <c>Form</c> element built only
-    /// with the shipped members (an <see cref="Mcid"/> leaf or <see cref="AddChild"/>) to a document that claims a PDF/A level or
-    /// PDF/UA-1 either: this version writes it as it always did, and a later major refuses it.</para>
+    /// with <see cref="Mcid"/> or <see cref="AddChild"/> to a document that claims a PDF/A level or PDF/UA-1 either:
+    /// <c>Save</c> writes it today, and a later major refuses it.</para>
     /// <para><b>A signature field has no handle yet.</b> The signature widget is written only by <c>PrepareForSigning</c> and
     /// <c>Sign</c>, under a name the library reserves, so no name can be passed for it; do not pass <c>Signature1</c>.</para>
     /// </remarks>
@@ -754,10 +761,11 @@ internal sealed class PdfStructureTree
 
     /// <summary>
     /// Refuses, before anything is written, what the content kids need the document to judge: a page that is not one of its
-    /// pages, a link that is not registered once on its page, a field that names no widget, the same annotation or the same
-    /// page and MCID claimed twice, an Mcid set on an element that was given kids, and the two rules of a claim (a Form element's
-    /// one child, ISO 32000-1 Table 340; a UA-1 link's Contents, ISO 14289-1, 7.18.5). Every refusal is an
-    /// <see cref="InvalidOperationException"/> that names the element's structure type and the MCID, link or field.
+    /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
+    /// MCID claimed by two elements, an element with such kids that has two parents or is its own ancestor, an Mcid set on an
+    /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
+    /// link's Contents, ISO 14289-1, 7.18.5). Every refusal is an <see cref="InvalidOperationException"/> that names a
+    /// structure element type; not every message names a kid.
     /// </summary>
     /// <remarks>
     /// It walks each reachable element once, in the order <see cref="Build(PdfObjectRegistry, Dictionary{PdfPage, PdfIndirectReference}, out Dictionary{PdfPage, int})"/>
