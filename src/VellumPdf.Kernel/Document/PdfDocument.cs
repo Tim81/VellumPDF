@@ -1008,9 +1008,18 @@ public sealed class PdfDocument : IDisposable
     /// character above U+00FF or one of the control codes PDFDocEncoding leaves undefined (U+0000 to
     /// U+0008, U+000B, U+000C and U+000E to U+0017), is written as UTF-16BE with a byte order mark and
     /// reaches the file as passed.</para>
-    /// <para>The appearance of a value, selected option or caption encodes each character as a
-    /// WinAnsiEncoding byte, so U+0080 to U+009F are drawn as the glyph WinAnsiEncoding gives that
-    /// byte (U+0080 as the euro sign), and the drawn text can differ from <c>/V</c>.</para>
+    /// <para>The appearance of a value, selected option or caption draws U+0000 to U+001F, U+007F
+    /// and U+0080 to U+009F as a space each, so a carriage return and line feed are two spaces. The
+    /// field keeps the characters. Any other character WinAnsiEncoding covers is drawn as its
+    /// byte.</para>
+    /// <para><b>A <paramref name="value"/> with a line break makes the field multi-line.</b> A
+    /// field whose Multiline flag (bit 13) is clear holds a single line (ISO 32000-2, Table 231),
+    /// so U+000A, U+000B, U+000C, U+000D or U+0085 in the value sets the flag, and the field is
+    /// then multi-line for editing. <paramref name="options"/> is not changed. The appearance
+    /// draws the value on one line.</para>
+    /// <para><b>Do not</b> pass a value with a line break without
+    /// <see cref="FormFieldOptions.Multiline"/>. It is accepted today; version 3.0 may refuse
+    /// it.</para>
     /// <para><b>Do not</b> pass a lone UTF-16 surrogate or U+001B. A lone surrogate is not a
     /// character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).

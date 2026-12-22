@@ -929,7 +929,7 @@ public sealed class FormTests
     }
 
     [Fact]
-    public void Appearance_draws_U_0080_as_the_WinAnsi_byte()
+    public void Appearance_draws_U_0080_as_a_space()
     {
         using var doc = new PdfDocument();
         var page = doc.AddPage();
@@ -945,7 +945,7 @@ public sealed class FormTests
             byte[] inflated;
             try { inflated = Decompress(pdf[data..end]); }
             catch (InvalidDataException) { inflated = []; }
-            if (FindSequence(inflated, Encoding.Latin1.GetBytes("(a\u0080b) Tj")) >= 0)
+            if (FindSequence(inflated, "(a b) Tj"u8) >= 0)
                 return;
             searchFrom = end;
         }
