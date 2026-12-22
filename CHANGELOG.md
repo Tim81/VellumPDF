@@ -1266,6 +1266,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **A text field whose value has a line break is multi-line (#774).** `AddTextField` wrote U+000A,
+  U+000B, U+000C, U+000D or U+0085 to `/V` of a field with the Multiline flag clear, though ISO
+  32000-2, Table 231 restricts the text of such a field to a single line. The save now sets
+  `/Ff` bit 13 for that field. No input is newly refused, `/V` is unchanged, and the
+  `FormFieldOptions` passed in is not modified.
+  **Attention:** such a field is now multi-line for editing. The appearance still draws one line
+  (#715).
+- **A control character in a value or caption is drawn as a space (#782).** The appearance of a
+  text value, selected option or push button caption copied U+0000 to U+001F, U+007F and U+0080
+  to U+009F as bytes, which WinAnsiEncoding draws as nothing or as another character (U+0080 as
+  the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
+  deliberate change to the appearance stream of a value or caption that holds one; `/V` and
+  `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
