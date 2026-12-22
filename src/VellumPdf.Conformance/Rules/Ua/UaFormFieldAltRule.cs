@@ -24,9 +24,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///
 /// <para><strong>Which <c>/TU</c>:</strong> a widget with a <c>/T</c> is its own field (the merged
 /// form), and one without takes the <c>/TU</c> of its <c>/Parent</c>. Ancestors further up are not
-/// read, as veraPDF 1.30.4 does not read them. A field dictionary's own <c>/TU</c> also ends the
-/// evaluation of that dictionary. veraPDF passes a widget with neither <c>/T</c> nor
-/// <c>/Parent</c>; this rule does not exempt it.</para>
+/// read, as veraPDF 1.30.4 does not read them. Separately, a dictionary in the field tree that has
+/// a <c>/TU</c> is not checked further on that visit; its <c>/Kids</c> are still walked. veraPDF
+/// passes a widget with neither <c>/T</c> nor <c>/Parent</c>; this rule does not exempt it.</para>
 ///
 /// <para><strong>An empty string describes nothing,</strong> a byte order mark alone included, and
 /// neither does a value that is not a string. A string of spaces is accepted, as veraPDF 1.30.4
