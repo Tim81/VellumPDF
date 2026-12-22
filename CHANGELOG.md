@@ -1206,6 +1206,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A null argument to `PdfCanvas` is refused before anything is written (#843).**
+  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
+  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
+  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
+  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
+  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
+  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`

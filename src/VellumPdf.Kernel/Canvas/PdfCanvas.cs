@@ -188,8 +188,11 @@ public sealed class PdfCanvas
     /// Use after registering an ICCBased space via
     /// <see cref="Document.PdfDocument.RegisterIccBasedColorSpace"/>.
     /// </summary>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
         _ops.Write(" cs"u8);
         _ops.WriteByte((byte)'\n');
@@ -200,8 +203,11 @@ public sealed class PdfCanvas
     /// Selects the named colour space as the current stroking colour space.
     /// Emits <c>/resourceName CS</c>.
     /// </summary>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
         _ops.Write(" CS"u8);
         _ops.WriteByte((byte)'\n');
@@ -582,8 +588,11 @@ public sealed class PdfCanvas
 
     /// <summary>Selects the given font resource at the specified size, registering it for inclusion in the page resources. Emits <c>Tf</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <remarks><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
     public PdfCanvas SetFont(PdfFontResource font, double size)
     {
+        ArgumentNullException.ThrowIfNull(font);
         // Format the size before touching any state or writing the name, so a refused size leaves
         // neither a half-written operator nor a changed current font behind.
         var sizeToken = N(size);
@@ -602,8 +611,11 @@ public sealed class PdfCanvas
     /// before the content stream is consumed.
     /// </summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         var sizeToken = N(size);
         _currentFont = null;
         _currentFontResource = resourceName;
@@ -629,11 +641,16 @@ public sealed class PdfCanvas
     /// (<c>Tc</c>), word spacing (<c>Tw</c>), or horizontal scaling (<c>Tz</c>) set on the canvas.
     /// Alignment is exact only when the drawn text uses that base font with none of those applied.</para>
     /// </summary>
+    /// <remarks>
+    /// <b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> when a
+    /// measurable font is set.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown when no measurable font has been set (e.g. only <see cref="SetFontByName"/> was called).
     /// Call <see cref="SetFont"/> first, or use <see cref="ShowGlyphsAligned"/> for embedded fonts.
     /// </exception>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowTextAligned(string text, double x, double y, TextAlignment align = TextAlignment.Left)
     {
         if (_currentFont is null)
@@ -641,6 +658,7 @@ public sealed class PdfCanvas
                 "No measurable font is set. Call SetFont before ShowTextAligned, " +
                 "or use ShowGlyphsAligned (supplying the width from EmbeddedFontHandle.MeasureString) " +
                 "for embedded fonts set via SetFontByName.");
+        ArgumentNullException.ThrowIfNull(text);
 
         var w = _currentFont.MeasureString(text, _currentFontSize);
         var xAdjusted = align switch
@@ -773,15 +791,18 @@ public sealed class PdfCanvas
     /// embedded font (<see cref="SetFontByName"/> + <see cref="ShowGlyphs"/>) to render those.
     /// </summary>
     /// <remarks>
-    /// U+202F NARROW NO-BREAK SPACE and U+2007 FIGURE SPACE are the exception. WinAnsi has
+    /// <b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/>.
+    /// <para>U+202F NARROW NO-BREAK SPACE and U+2007 FIGURE SPACE are the exception. WinAnsi has
     /// neither, but it has U+00A0 NO-BREAK SPACE, so they are written as that (byte 0xA0) and
     /// reported nowhere. The fallback is as wide as
     /// U+00A0, which is wider than a real narrow space; a Standard-14 font cannot draw a narrower
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
-    /// for a string is the width drawn.
+    /// for a string is the width drawn.</para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowText(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
         var bytes = new byte[text.Length];
         for (var i = 0; i < text.Length; i++)
         {
@@ -828,8 +849,11 @@ public sealed class PdfCanvas
     /// Returns the MCID so callers can register a structure element.
     /// When tagging is disabled this can still be called harmlessly.
     /// </summary>
+    /// <remarks><b>A null <paramref name="tag"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="tag"/> is null.</exception>
     public int BeginMarkedContent(string tag)
     {
+        ArgumentNullException.ThrowIfNull(tag);
         var mcid = _mcidCounter++;
         // /<tag> <</MCID mcid>> BDC
         WriteEscapedName(tag);
@@ -849,8 +873,11 @@ public sealed class PdfCanvas
     // ── XObject ─────────────────────────────────────────────────────────────
 
     /// <summary>Paints the named XObject (image or form) from the page resources. Emits <c>Do</c>.</summary>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas DoXObject(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
         _ops.Write(" Do\n"u8);
         return this;
