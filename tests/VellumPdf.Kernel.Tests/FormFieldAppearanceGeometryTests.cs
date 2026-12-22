@@ -240,6 +240,17 @@ public sealed class FormFieldAppearanceGeometryTests
         Assert.Contains("U+4E00", refused.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(Field.Text)]
+    [InlineData(Field.Combo)]
+    [InlineData(Field.Push)]
+    [InlineData(Field.Check)]
+    public void AFieldWithNoArea_keepsANegativeSizeAsGiven(Field kind)
+    {
+        Assert.Equal(-12, DrawnSize(kind, Rect(0, 20), -12));
+        Assert.Equal(-12, DrawnSize(kind, Rect(200, 0), -12));
+    }
+
     // ── The save calls ──────────────────────────────────────────────────────────────────────
 
     /// <summary>A field of each kind on a rectangle with both corner pairs swapped, at size 0.</summary>
