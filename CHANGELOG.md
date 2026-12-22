@@ -1272,7 +1272,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Sans 3 drawing U+03BC with the glyph of U+00B5, or U+2010 with that of U+002D, stays at 32. A
   subset that shows a character whose glyph no character of the set reaches (Greek omega in DejaVu, a
   snowman, an emoji, Latin Extended-B) now writes bit 3 and clears bit 6, so `/Flags` is 4 plus the
-  FixedPitch and Italic bits. A character counts once `GetGlyphId` or a measurement that registers
+  FixedPitch and Italic bits. For example, an unordered list with a second level in
+  DejaVu Sans now writes `/Flags 4`, with or without a claim, because its bullet U+25E6 is outside
+  the set. A character counts once `GetGlyphId` or a measurement that registers
   has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
   components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
   for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
