@@ -56,6 +56,9 @@ public sealed class PdfPage
     /// gone, so <see cref="PdfDocument.NotdefGlyphs"/> does not list a glyph 0 that bytes set here
     /// hold. <b>Do not</b> read an empty <see cref="PdfDocument.NotdefGlyphs"/> as proof that bytes
     /// set here reference no glyph 0.
+    /// <para>Setting it also discards what <see cref="Canvas.PdfCanvas.Finish"/> recorded about marked-content
+    /// tags, property-list strings and artifact boxes, so a PDF/A save does not check their limits for this page,
+    /// even when the bytes set are ones a canvas wrote.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {

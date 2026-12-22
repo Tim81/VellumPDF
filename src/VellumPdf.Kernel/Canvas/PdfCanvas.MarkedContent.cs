@@ -35,13 +35,19 @@ public sealed partial class PdfCanvas
     /// MCID is open (<see cref="InvalidOperationException"/>, ISO 32000-2, 14.6 and 14.7.5.1.1). Under PDF/A-2 the
     /// save refuses a tag over 127 bytes and a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes
     /// (<see cref="ArgumentException"/>, ISO 19005-2, 6.1.13).
-    /// <para><paramref name="lang"/> is checked for syntax only; no subtag is looked up in a registry. An empty
+    /// <para>U+001B is refused because ISO 32000-2, 7.9.2.2 reads it as the start of a language escape.
+    /// <paramref name="lang"/> is checked for syntax only; no subtag is looked up in a registry. An empty
     /// string is written as <c>()</c>. A null <paramref name="lang"/> or <paramref name="actualText"/> writes no
     /// entry, and with both null the bytes are those of <see cref="BeginMarkedContent(string)"/>.
     /// <paramref name="actualText"/> made of U+0020 to U+007E is written as it stands, any other as UTF-16BE.</para>
-    /// <para><b>Do not pass</b> a <paramref name="lang"/> here to state the language of a structure element: set
-    /// <see cref="PdfStructElem.Language"/>, and for a change of language inside its text use
-    /// <see cref="BeginSpanMarkedContent"/>. <b>Do not pass</b> the tag <c>Artifact</c> in a PDF/UA-1 document.
+    /// <para><b>Do not pass</b> <paramref name="lang"/> or <paramref name="actualText"/> with a tag other than
+    /// <c>Span</c> and expect it to be used: ISO 32000-2, 14.9.2 and 14.9.4 define both for a sequence with a
+    /// <c>Span</c> tag, so set <see cref="PdfStructElem.Language"/> on the structure element, or put either in a
+    /// <see cref="BeginSpanMarkedContent"/> sequence.
+    /// <b>Do not</b> open the sequence inside an artifact in a PDF/UA-1 document: real content is tagged and
+    /// artifacts are not (ISO 14289-1, 7.1). <b>Do not pass</b> an empty <paramref name="lang"/> under a PDF/UA-1
+    /// claim: veraPDF fails the file (rule 7.2-29). <b>Do not pass</b> the tag <c>Artifact</c> in a PDF/UA-1
+    /// document.
     /// <b>Do not pass</b> a tag over 127 bytes or a string over 32,767 bytes: without a PDF/A claim both are written.
     /// <b>Do not</b> close the sequence inside a path or across <see cref="EndText"/>, or leave it open at
     /// <see cref="Finish"/>: none of these is refused.</para>
@@ -104,9 +110,10 @@ public sealed partial class PdfCanvas
     /// 19005-2, 6.1.13).
     /// <para>The sequence may be inside one that has an MCID. The values are checked and written as
     /// <see cref="BeginMarkedContent(string, string?, string?)"/> writes them.</para>
-    /// <para><b>Do not pass</b> a string over 32,767 bytes: without a PDF/A claim it is written. <b>Do not</b> close
-    /// the sequence inside a path or across <see cref="EndText"/>, or leave it open at <see cref="Finish"/>: none of
-    /// these is refused.</para>
+    /// <para><b>Do not pass</b> an empty <paramref name="lang"/> under a PDF/UA-1 claim: veraPDF fails the file
+    /// (rule 7.2-29). <b>Do not pass</b> a string over 32,767 bytes: without a PDF/A claim it is written.
+    /// <b>Do not</b> close the sequence inside a path or across <see cref="EndText"/>, or leave it open at
+    /// <see cref="Finish"/>: none of these is refused.</para>
     /// </remarks>
     /// <param name="lang">The language identifier of the sequence, or null.</param>
     /// <param name="actualText">The text the sequence stands for, or null.</param>
@@ -148,14 +155,19 @@ public sealed partial class PdfCanvas
     /// <see cref="PdfArtifactType.Background"/> without <paramref name="bbox"/>, and a box with a number that is
     /// <c>NaN</c> or infinite or whose right is left of its left, or top below its bottom, as written
     /// (<see cref="ArgumentException"/>); a call inside a path, which <see cref="MoveTo"/> or
-    /// <see cref="Rectangle"/> starts (<see cref="InvalidOperationException"/>, ISO 32000-2, 14.6). The arguments
-    /// are checked in the order they are declared. Under PDF/A-2 the save refuses a box number whose magnitude
-    /// exceeds 3.403 × 10^38 (<see cref="ArgumentException"/>, ISO 19005-2, 6.1.13).
+    /// <see cref="Rectangle"/> starts (<see cref="InvalidOperationException"/>, ISO 32000-2, 14.6). Under PDF/A-2
+    /// the save refuses a box number whose magnitude, as written, exceeds 3.403 × 10^38
+    /// (<see cref="ArgumentException"/>, ISO 19005-2, 6.1.13).
+    /// <para>A <c>Subtype</c> should appear only on a pagination artifact. <c>Attached</c> is also allowed on a
+    /// full-page background, which this member does not check for, so it takes edges on pagination only. ISO
+    /// 32000-1, Table 330 requires a background's box, so this member asks for one.</para>
     /// <para>A box number is written to at most five decimal places, and one that rounds to zero as <c>0</c>. The
     /// edges are written in the order Top, Bottom, Left, Right.</para>
     /// <para><b>Do not pass</b> a box outside the page's crop box, edges the box does not touch, or
     /// <see cref="PdfPageEdges"/> for edges other than the crop box's: none is checked. <b>Do not pass</b> a box
-    /// number above 3.403 × 10^38: without a PDF/A claim it is written. <b>Do not</b> close the sequence inside a
+    /// number of magnitude above 3.403 × 10^38: without a PDF/A claim it is written. <b>Do not</b> open the
+    /// sequence inside one with an MCID in a PDF/UA-1 document: what it holds would be inside tagged content, and
+    /// an artifact is not tagged (ISO 14289-1, 7.1). <b>Do not</b> close the sequence inside a
     /// path or across <see cref="EndText"/>, or leave it open at <see cref="Finish"/>: none of these is
     /// refused.</para>
     /// </remarks>

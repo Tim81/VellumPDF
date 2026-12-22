@@ -235,6 +235,50 @@ public sealed class PdfCanvasPropertyListSaveTests
         }
     }
 
+    // The save judges the largest value of each page, whichever sequence held it and whichever page that is.
+    [Theory]
+    [InlineData("text-32768-ascii", "text-32767-ascii", "actualText")]
+    [InlineData("lang-32768", "lang-32767", "lang")]
+    [InlineData("bbox-max", "bbox-at-limit", "bbox")]
+    public void AnOverLimitValueIsNotReplacedByASmallerOneDrawnAfterIt(string over, string within, string parameter)
+    {
+        using var doc = NewDocument(Claim.PdfA2b);
+        var canvas = new PdfCanvas(doc.AddPage(PageSize.A4));
+        Limits[over].Call(canvas);
+        canvas.EndMarkedContent();
+        Limits[within].Call(canvas);
+        canvas.EndMarkedContent();
+        canvas.BeginSpanMarkedContent("en", "a");
+        canvas.EndMarkedContent();
+        Box(canvas, 1, 2);
+        canvas.EndMarkedContent();
+        canvas.Finish();
+
+        Assert.Equal(parameter, Assert.Throws<ArgumentException>(() => Write(doc, "Save")).ParamName);
+    }
+
+    [Theory]
+    [InlineData("text-32768-ascii", "actualText")]
+    [InlineData("lang-32768", "lang")]
+    [InlineData("bbox-max", "bbox")]
+    public void AnOverLimitValueOnALaterPageIsRefused(string over, string parameter)
+    {
+        using var doc = NewDocument(Claim.PdfA2b);
+        for (var i = 0; i < 3; i++)
+        {
+            var canvas = new PdfCanvas(doc.AddPage(PageSize.A4));
+            if (i == 1)
+            {
+                Limits[over].Call(canvas);
+                canvas.EndMarkedContent();
+            }
+
+            canvas.Finish();
+        }
+
+        Assert.Equal(parameter, Assert.Throws<ArgumentException>(() => Write(doc, "Save")).ParamName);
+    }
+
     [Theory]
     [InlineData("tag-128")]
     [InlineData("text-32768-ascii")]

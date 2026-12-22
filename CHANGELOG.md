@@ -835,13 +835,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a well-formed language tag of RFC 5646. The new members refuse a call inside a path, and the
   MCID one refuses a call while another sequence with an MCID is open. Under `PdfA2b`, `PdfA2u`
   and `PdfA2a` the save refuses a tag over 127 bytes, a `Lang` or `ActualText` string over 32,767
-  bytes and a `BBox` number beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13). The existing members write
-  the same bytes and refuse nothing new. Layout does not call the new members.
+  bytes and a `BBox` number that is written beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13). The
+  existing members write the same bytes and refuse nothing new. Layout does not call the new members.
 
   **Attention, source break:** `BeginMarkedContent` and `BeginArtifactMarkedContent` now have two
-  overloads each. A call written for the old ones binds as before, but a method group assigned to
-  `var` no longer compiles (CS8917), `GetMethod` by name alone throws `AmbiguousMatchException`,
-  and an XML `cref` without a parameter list is ambiguous (CS0419).
+  overloads each. A call written for the old ones binds as before, but a method group with no
+  target type, as after `var` or `Delegate d =`, no longer compiles (CS8917), `GetMethod` by name
+  alone throws `AmbiguousMatchException`, and an XML `cref` without a parameter list is ambiguous
+  (CS0419). An extension method of your own under either name is no longer called where the new
+  member accepts its arguments.
 - **`LayoutDiagnosticCode.UnembeddedFont` (#593).** While `Document.Conformance` is not `None`,
   each paragraph, heading, list, table cell or running band that selects a named Standard 14 font
   is reported once per element and font, with the number of font operators it wrote. A list,
