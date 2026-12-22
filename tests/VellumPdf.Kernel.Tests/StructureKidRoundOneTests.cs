@@ -4,7 +4,7 @@
 using VellumPdf.Annotations;
 using VellumPdf.Document;
 using VellumPdf.Forms;
-using VellumPdf.TestSupport;
+using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Kernel.Tests.StructureKidSupport;
 
 namespace VellumPdf.Kernel.Tests;
@@ -54,39 +54,31 @@ public sealed class StructureKidRoundOneTests
         }
 
         d.RegisterStructElem(section);
-        d.Linearize = true;
         return d;
     }
 
     [Theory]
     [InlineData(PdfConformance.None)]
     [InlineData(PdfConformance.PdfUA1)]
-    public void ALinearizedFileWithAReferencedLinkOnEachPageHasNoHintTableWarning(PdfConformance claim)
-    {
-        var bytes = Save(TwoPageDocumentWithAReferencedLinkOnEachPage(claim, referenced: true));
+    public Task ALinearizedFileWithAReferencedLinkOnEachPageHasNoHintTableWarning(PdfConformance claim) =>
+        SaveMatrix.RunKernel(
+            c => TwoPageDocumentWithAReferencedLinkOnEachPage(c, referenced: true),
+            claim,
+            SaveCall.Save,
+            SaveSettings.Linearize,
+            outcome =>
+            {
+                // The artifact holds the change: two OBJR kids, one per page.
+                var p = AuditScanner.Parse(outcome.Bytes);
+                Assert.Equal(2, p.Elements().Sum(e => p.Kids(e).Count(k => k is AuditScanner.PDict d && d.Name("Type") == "OBJR")));
 
-        // The artifact holds the change: two OBJR kids, one per page.
-        var p = AuditScanner.Parse(bytes);
-        Assert.Equal(2, p.Elements().Sum(e => p.Kids(e).Count(k => k is AuditScanner.PDict d && d.Name("Type") == "OBJR")));
-
-        var path = Path.Combine(Path.GetTempPath(), $"vellum_kidlin_{Guid.NewGuid():N}.pdf");
-        File.WriteAllBytes(path, bytes);
-        try
-        {
-            ExternalTool.TryRun("qpdf", ["--check", path], out _, out var stdout, out var stderr, out var timedOut);
-            Assert.False(timedOut, "qpdf --check timed out, or its output could not be fully captured.");
-            var output = stdout + stderr;
-            // Assert on the text: qpdf exits 0 with this warning.
-            Assert.Contains("File is linearized", output);
-            Assert.Contains("No syntax or stream encoding errors found", output);
-            Assert.DoesNotContain("WARNING", output);
-            Assert.DoesNotContain("object count mismatch", output);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
+                var output = outcome.QpdfCheck();
+                // Assert on the text: qpdf exits 0 with this warning.
+                Assert.Contains("File is linearized", output);
+                Assert.Contains("No syntax or stream encoding errors found", output);
+                Assert.DoesNotContain("WARNING", output);
+                Assert.DoesNotContain("object count mismatch", output);
+            });
 
     // ── A field on a page outside the document ──────────────────────────────────────────────
 

@@ -1,0 +1,51 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Reflection;
+using VellumPdf.Document;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.TestSupport.Matrix;
+using static VellumPdf.Layout.Tests.FontReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>Every cell of the save matrix on a plain Layout document.</summary>
+public sealed class SaveMatrixTests
+{
+    private static Document Plain(PdfConformance claim)
+    {
+        var doc = NewDocument(claim);
+        doc.Info.Title = "Save matrix";
+        doc.Language = "en-US";
+        doc.Add(new Paragraph("page", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes) }));
+        return doc;
+    }
+
+    // The counts are written out so that a list that lost an entry, or all of them, fails here.
+    [Fact]
+    public void TheMatrixListsEveryCallAndEveryCell()
+    {
+        Assert.Equal(250, SaveMatrix.LayoutCells().Count);
+        Assert.Equal(
+            Enum.GetValues<SaveCall>().Order(),
+            SaveMatrix.LayoutCalls.Concat(SaveMatrix.LayoutCallsNotAvailable.Keys).Order());
+        Assert.Equal(SaveMatrix.LayoutSettings.Count, SaveMatrix.LayoutSettings.Distinct().Count());
+    }
+
+    // Fails when a member appears that the matrix says is missing, so that it gets cells.
+    [Fact]
+    public void WhatTheMatrixCallsNotAvailableIsNotOnDocument()
+    {
+        const BindingFlags Public = BindingFlags.Public | BindingFlags.Instance;
+
+        Assert.Null(typeof(Document).GetProperty("Linearize", Public));
+        Assert.DoesNotContain(typeof(Document).GetMethods(Public), m => m.Name == "PrepareForSigning");
+    }
+
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task APlainDocument_savesOrIsRefused(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(Plain, claim, call, settings, outcome =>
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()));
+}
