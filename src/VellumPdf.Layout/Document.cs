@@ -1380,7 +1380,8 @@ public sealed class Document : IDisposable
     /// shorter than one line, and, under a <see cref="Conformance"/> other than
     /// <see cref="PdfConformance.None"/>, when the style's font is not embedded or the embedded
     /// font has no glyph for a character of the text. Under PDF/A-2a, PDF/A-2u and PDF/UA-1 a
-    /// U+FEFF or U+FFFE is refused as well. It is also raised when the block needs more than
+    /// U+FEFF or U+FFFE is refused as well, and under PDF/A-2a a private-use character (see
+    /// <see cref="Preformatted"/>). It is also raised when the block needs more than
     /// 50,000 page continuations; see <see cref="Add(IRenderer)"/>.
     /// </exception>
     /// <exception cref="ArgumentException">

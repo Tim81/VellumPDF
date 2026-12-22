@@ -1206,6 +1206,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
+  `InvalidOperationException` before any layout, naming the character, its index and its line. The
+  private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and the
+  library writes none. 2.4.0-preview.1 saved such a block. The document can be saved after the
+  character is removed or `Conformance` is set to `PdfA2u` or `None`.
+
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
