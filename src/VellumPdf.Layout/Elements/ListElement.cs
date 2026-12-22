@@ -9,6 +9,8 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// A value this enumeration does not name is stored. <see cref="ListElement.FormatMarker"/> then
 /// emits the bullet.
+/// <para><b>Do not pass</b> a value this enumeration does not name: it draws a bullet today, and a
+/// later version can give it a meaning, as happened to 4 and 5.</para>
 /// </remarks>
 public enum ListStyle
 {
@@ -32,6 +34,7 @@ public enum ListStyle
 
     /// <summary>Ordered list numbered with lowercase Roman numerals (i., ii., iii.).</summary>
     /// <remarks>
+    /// Above 3999 the m repeats: 4000 is mmmm.
     /// Zero and negative indices are formatted as decimal numbers in the current culture; see
     /// <see cref="ListElement.FormatMarker"/>.
     /// </remarks>
@@ -46,6 +49,7 @@ public enum ListStyle
 
     /// <summary>Ordered list numbered with uppercase Roman numerals (I., II., III.).</summary>
     /// <remarks>
+    /// Above 3999 the M repeats: 4000 is MMMM.
     /// Zero and negative indices are formatted as decimal numbers in the current culture; see
     /// <see cref="ListElement.FormatMarker"/>.
     /// </remarks>

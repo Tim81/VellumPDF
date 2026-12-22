@@ -57,6 +57,7 @@ public sealed partial class ConformanceAuditG3Tests
         PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(UpperLists, claim, call, settings, outcome =>
         {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
             if (outcome.Refusal is not null) return;
             var encrypted = (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0;
             AssertUpperListNumbering(outcome.Bytes, claim, encrypted ? SaveMatrix.OwnerPassword : null);
@@ -68,6 +69,9 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_6_VeraPdfAcceptsTheUppercaseLists(PdfConformance claim, string flavour)
     {
         using var doc = UpperLists(claim);
-        Assert.Empty(VeraPdfFailures(flavour, Save(doc)));
+        var bytes = Save(doc);
+        // veraPDF has no rule for ListNumbering, so the file is read for it first.
+        AssertUpperListNumbering(bytes, claim);
+        Assert.Empty(VeraPdfFailures(flavour, bytes));
     }
 }

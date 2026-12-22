@@ -304,9 +304,12 @@ public sealed class PropertyTests
     }
 
     [Fact]
-    public void FormatMarker_isNeverEmpty_forAnyStyleAtAOneBasedIndex()
+    public void FormatMarker_isNeverEmpty_forTheBulletAndNumberedStyles()
     {
-        Gen.Select(LayoutGen.Bullets, Gen.Int[1, 5000]).Sample(pair =>
+        var styles = Gen.OneOfConst(
+            ListStyle.Unordered, ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman,
+            ListStyle.OrderedUpperAlpha, ListStyle.OrderedUpperRoman);
+        Gen.Select(styles, Gen.Int[1, 5000]).Sample(pair =>
         {
             var (style, index) = pair;
             var marker = new ListElement(style).FormatMarker(index);
@@ -318,7 +321,9 @@ public sealed class PropertyTests
     public void FormatMarker_orderedStyles_areDistinctAcrossConsecutiveIndices()
     {
         Gen.Select(
-            Gen.OneOf(ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman),
+            Gen.OneOfConst(
+                ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman,
+                ListStyle.OrderedUpperAlpha, ListStyle.OrderedUpperRoman),
             Gen.Int[1, 2000]).Sample(pair =>
         {
             var (style, index) = pair;
