@@ -2937,6 +2937,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Messages that cite a wrong clause (for example the `Table 333` wording in the role-map
     messages) are left as they are and are corrected with their rules, tracked in #418 and #428.
 
+- **The image loaders say what `ImageLoadOptions` does (#732).** `BitDepth` is read by the PNG
+  and TIFF loaders, for 16-bit images, and ignored by the CCITT, JBIG2 and JPEG 2000 loaders.
+  `DecodeMode` is ignored by the PNG loader and by TIFF files other than a Group 3 strip. The
+  `ImageBitDepth.Preserve` summary said that a 1-bit source stays 1-bit, and a 1-bit PNG is
+  written at 8 bits. No behaviour changes.
+
 - **Every file in `docs/` is now either in the site navigation or kept off the site on purpose
   (#220).** `docs/toc.yml` already lists nine of the eleven Markdown files. The other two,
   `vellumpdf-inline-fontdict-quirk.md` and `vellumpdf-showtext-winansi-quirk.md`, are Dutch
