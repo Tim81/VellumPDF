@@ -650,7 +650,7 @@ public sealed class PdfCanvas
     /// Call <see cref="SetFont"/> first, or use <see cref="ShowGlyphsAligned"/> for embedded fonts.
     /// </exception>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null and a measurable font is set.</exception>
     public PdfCanvas ShowTextAligned(string text, double x, double y, TextAlignment align = TextAlignment.Left)
     {
         if (_currentFont is null)
