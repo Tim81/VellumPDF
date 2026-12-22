@@ -158,8 +158,9 @@ public sealed class PageLabelRange
     /// <para>A band is drawn on a page of this range as the document's header is: the tokens
     /// <c>{page}</c> and <c>{pages}</c>, and <c>{rangepages}</c> and <c>{chapter}</c> when the band
     /// asks for them, the cut of an overlong text and its report, and the artifact marking of a
-    /// tagged document are the document's band's. A range that sets only a footer keeps the
-    /// document's header.</para>
+    /// tagged document, with its <c>Subtype</c> under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, are the document's band's. A range that
+    /// sets only a footer keeps the document's header.</para>
     /// <para><b>A band set in an embedded font ties the range to the document that owns the
     /// font</b>, as it does any style with that font: a document that did not register the font
     /// refuses the band at the save, as described above. A range with such a band is not for use

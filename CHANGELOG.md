@@ -844,6 +844,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   alone throws `AmbiguousMatchException`, and an XML `cref` without a parameter list is ambiguous
   (CS0419). An extension method of your own under either name is no longer called where the new
   member accepts its arguments.
+- **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
+  Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
+  where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
+  logos, and the bands of a page-label range.
+
+  **Attention, output change:** a tagged PDF/UA-1 file that draws a band has other bytes than before,
+  39 more bytes of content for each of these artifacts. Files under another claim or none, and UA-1 files with no band,
+  keep their content streams. The other artifacts Layout writes (leaders, table borders, note-block
+  boxes and so on) stay bare, and a header that a custom renderer draws is not typed. No public
+  member is added.
 - **`LayoutDiagnosticCode.UnembeddedFont` (#593).** While `Document.Conformance` is not `None`,
   each paragraph, heading, list, table cell or running band that selects a named Standard 14 font
   is reported once per element and font, with the number of font operators it wrote. A list,

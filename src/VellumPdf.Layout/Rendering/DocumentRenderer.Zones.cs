@@ -50,16 +50,31 @@ public sealed partial class DocumentRenderer
     // reserved height holds it. A string band's height is not checked against its rule, which can be
     // wider than the band. The state is saved because a stroke colour and a line width otherwise stay
     // set for what the page draws next.
+    // The artifact that holds a band's own drawing. ISO 14289-1, 7.8 has a running header or footer say which it
+    // is; under every other claim the artifact stays bare, so those files keep their bytes.
+    private static void BeginBandArtifact(DrawContext ctx, PdfCanvas canvas, RunningBandKind kind)
+    {
+        if (ctx.Conformance == PdfConformance.PdfUA1)
+        {
+            canvas.BeginPaginationArtifact(
+                kind == RunningBandKind.Header ? PdfArtifactSubtype.Header : PdfArtifactSubtype.Footer);
+        }
+        else
+        {
+            canvas.BeginArtifactMarkedContent();
+        }
+    }
+
     private void DrawBandRule(
         DrawContext ctx, PdfCanvas canvas, BandRule rule, int pageNumber, double bandY, double bandHeight,
-        bool ownMarkedContent)
+        RunningBandKind? ownArtifact)
     {
         var (leftX, rightX) = BandEdges(pageNumber);
         var y = ctx.ToPdfY(rule.Position == BandRulePosition.Above
             ? bandY + rule.Width / 2
             : bandY + bandHeight - rule.Width / 2);
 
-        if (ownMarkedContent && ctx.Tagged) canvas.BeginArtifactMarkedContent();
+        if (ownArtifact is { } kind && ctx.Tagged) BeginBandArtifact(ctx, canvas, kind);
         canvas
             .SaveState()
             .SetStrokeColorRgb(rule.Color.R, rule.Color.G, rule.Color.B)
@@ -68,7 +83,7 @@ public sealed partial class DocumentRenderer
             .LineTo(rightX, y)
             .Stroke()
             .RestoreState();
-        if (ownMarkedContent && ctx.Tagged) canvas.EndMarkedContent();
+        if (ownArtifact is not null && ctx.Tagged) canvas.EndMarkedContent();
     }
 
     private void DrawZonedBand(
@@ -202,9 +217,9 @@ public sealed partial class DocumentRenderer
         var baseline = ctx.ToPdfY(regionTop + (regionHeight - (ascent + descent)) / 2 + ascent);
 
         // A band is decoration, so a tagged document marks it as an artifact, rule and logo included.
-        if (ctx.Tagged) canvas.BeginArtifactMarkedContent();
+        if (ctx.Tagged) BeginBandArtifact(ctx, canvas, kind);
         if (band.Rule is { } rule)
-            DrawBandRule(ctx, canvas, rule, pageNumber, bandY, bandHeight, ownMarkedContent: false);
+            DrawBandRule(ctx, canvas, rule, pageNumber, bandY, bandHeight, ownArtifact: null);
 
         TextEmitter.SelectedFont? bandFont = null;
         for (var z = 0; z < 3; z++)
