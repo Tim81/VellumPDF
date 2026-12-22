@@ -27,9 +27,9 @@ internal static class AcroFormBuilder
     // /F 4 = Print flag — widget is printable
     private const int AnnotFlagPrint = 4;
 
-    // The characters that end a line. ISO 32000 names none: these are the mandatory breaks of
-    // Unicode UAX #14 (classes BK, CR, LF and NL). U+2028 and U+2029 are left out because the
-    // appearance font refuses them.
+    // The characters that end a line. ISO 32000 does not say which do in a field value: these are
+    // the mandatory breaks of Unicode UAX #14 (classes BK, CR, LF and NL). U+2028 and U+2029 are
+    // left out because the appearance font refuses them.
     private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\n\u000B\u000C\r\u0085");
 
     /// <summary>
