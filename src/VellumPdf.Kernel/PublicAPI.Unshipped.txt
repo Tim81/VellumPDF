@@ -14,6 +14,12 @@ static VellumPdf.Images.GifLoadOptions.operator !=(VellumPdf.Images.GifLoadOptio
 static VellumPdf.Images.GifLoadOptions.operator ==(VellumPdf.Images.GifLoadOptions? left, VellumPdf.Images.GifLoadOptions? right) -> bool
 VellumPdf.Annotations.PdfLinkAnnotation.DestName.get -> string?
 VellumPdf.Annotations.PdfLinkAnnotation.DestName.init -> void
+VellumPdf.Annotations.PdfLinkAnnotation.Contents.get -> string?
+VellumPdf.Annotations.PdfLinkAnnotation.Contents.init -> void
+VellumPdf.Document.PdfStructElem.AddFormFieldReference(string! fieldName) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddFormFieldReference(string! fieldName, string! exportValue) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddLinkReference(VellumPdf.Document.PdfPage! page, VellumPdf.Annotations.PdfLinkAnnotation! link) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddMarkedContent(VellumPdf.Document.PdfPage! page, int mcid) -> VellumPdf.Document.PdfStructElem!
 VellumPdf.Document.PdfDocument.AddNamedDestination(string! name, VellumPdf.Document.PdfPage! page, double left, double top) -> void
 VellumPdf.Document.PdfDocument.AddPageLabelRange(int startPageIndex, VellumPdf.Document.PdfPageLabelStyle style, string? prefix = null, int firstNumber = 1) -> void
 VellumPdf.Document.PdfPageLabelStyle

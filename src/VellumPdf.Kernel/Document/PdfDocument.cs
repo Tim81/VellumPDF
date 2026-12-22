@@ -442,6 +442,79 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Refuses, before anything is written, what the content kids of the structure tree need this document to judge: a page
+    /// that is not one of its pages, a link that is not registered once on its page, a field or radio button that names no widget,
+    /// and the other conditions <see cref="PdfStructureTree.RefuseUnresolvable"/> lists. It runs at save with the checks of
+    /// <see cref="RefuseUnresolvedNavigation"/>, for the same reason: every <c>RegisterLinkAnnotation</c>, <c>AddTextField</c> and
+    /// the like may be called in any order, so only the finished document can answer. A document that is not tagged has no
+    /// tree to check.
+    /// </summary>
+    internal void RefuseUnresolvableStructure()
+    {
+        if (!Tagged)
+            return;
+        // One table of each lookup, built before the walk, so that resolving N references costs N lookups and not N scans.
+        var lookups = new StructureLookups(_pages, _pageAnnotations, _formFields);
+        _structureTree.RefuseUnresolvable(new StructureChecks
+        {
+            Claim = Conformance,
+            IsOwnPage = page => ReferenceEquals(page.Owner, this),
+            PageNumber = lookups.PageNumber,
+            Registrations = lookups.Registrations,
+            FieldProblem = (name, export) => DescribeFieldReferenceProblem(lookups, name, export),
+        });
+        LastStructureCheckSteps = lookups.Steps;
+    }
+
+    /// <summary>The entries inserted and the lookups made by the last structure check; the tests read it to assert linear growth.</summary>
+    internal long LastStructureCheckSteps { get; private set; }
+
+    /// <summary>The elements entered and the child links followed by the last structure check's walks of the tree.</summary>
+    internal long LastStructureWalkSteps => _structureTree.LastCheckWalkSteps;
+
+    // Why a reference to a form field names no widget, or null when it does. A radio group has one widget per button, so
+    // it is referenced by (name, export value); every other kind has one widget and is referenced by name alone.
+    private string? DescribeFieldReferenceProblem(StructureLookups lookups, string name, string? exportValue)
+    {
+        var field = lookups.Field(name);
+        if (field is null)
+            return PdfStructureTree.FieldNotFound;
+        if (field is PdfFormField.RadioGroupField group)
+        {
+            if (exportValue is null)
+                return "is a radio group, which has one widget per button. Pass the export value of the button too.";
+            var at = group.RadioOptions.ToList().FindIndex(o => string.Equals(o.ExportValue, exportValue, StringComparison.Ordinal));
+            if (at < 0)
+                return "has no radio button with that export value.";
+            var option = group.RadioOptions[at];
+            // A field's page is not checked where the field is added, so a page of another document saves today; the
+            // structure tree needs a reference to that page and cannot resolve one.
+            return ReferenceEquals(option.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
+        }
+
+        if (exportValue is not null)
+            return "is not a radio group, so it has no export value to choose a button by.";
+        return ReferenceEquals(field.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
+    }
+
+    // The page of each widget the form fields write, for the object references that name them.
+    private void FillWidgetPages(StructureAnnotationPlan plan)
+    {
+        foreach (var field in _formFields)
+        {
+            if (field is PdfFormField.RadioGroupField group)
+            {
+                foreach (var option in group.RadioOptions)
+                    plan.WidgetPages[(group.Name, option.ExportValue)] = option.Page;
+            }
+            else
+            {
+                plan.WidgetPages[(field.Name, null)] = field.Page;
+            }
+        }
+    }
+
+    /// <summary>
     /// Refuses, before anything is written, a handle from another document whose resource name this
     /// document defines no font under: the page would name a font its resources do not hold.
     /// It runs at save, once every <c>UseTrueTypeFont</c> call has been made, so the order of those
@@ -659,6 +732,9 @@ public sealed class PdfDocument : IDisposable
     /// later, by <see cref="Save(Stream)"/>, <see cref="SaveAsync"/> and
     /// <see cref="PrepareForSigning"/>, not here, because the destination may still be
     /// added.</para>
+    /// <para><b>A link that a structure element references through <see cref="PdfStructElem.AddLinkReference"/> shall be registered
+    /// exactly once on that page.</b> Registering it twice, or not at all, is refused later by the same three calls with
+    /// <see cref="InvalidOperationException"/>, not here, because the link may still be registered.</para>
     /// </remarks>
     /// <param name="page">The page that holds the link.</param>
     /// <param name="annotation">The link.</param>
@@ -1438,6 +1514,16 @@ public sealed class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
+    /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
+    /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
+    /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
+    /// throw, before anything is written, for a page that is not one of the document's pages, a link not registered once on its
+    /// page, a form field reference that does not name one widget on a page of the document, an annotation or an MCID claimed by
+    /// two elements, such an element reached by more than one path or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
+    /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type,
+    /// except the one for a cycle that no element with such a kid is on; do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
+    /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
+    /// removes a kid.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1449,6 +1535,7 @@ public sealed class PdfDocument : IDisposable
         ValidateSaveOptions();
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
+        RefuseUnresolvableStructure();
         RefuseUnwritableNames();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
@@ -1603,6 +1690,10 @@ public sealed class PdfDocument : IDisposable
         for (var i = 0; i < _pages.Count; i++)
             pageRefMap[_pages[i]] = pageDictRefs[i];
 
+        // What the structure tree may reference: the link and widget objects below keep their numbers, and the
+        // tree adds /StructParent to them afterwards. Nothing is kept for a document that is not tagged.
+        var annotationPlan = Tagged ? new StructureAnnotationPlan() : null;
+
         // ── Write link annotations as indirect objects ─────────────────────
         // For each page that has annotations, build each annotation dict as an
         // indirect object and call AddAnnotation so the page dict gets /Annots.
@@ -1618,6 +1709,8 @@ public sealed class PdfDocument : IDisposable
                 var annotRef = registry.Reserve();
                 registry.SetValue(annotRef, annotDict);
                 page.AddAnnotation(annotRef);
+                if (annotationPlan is not null)
+                    annotationPlan.Links[(page, annot)] = (annotRef, annotDict);
             }
         }
 
@@ -1629,7 +1722,9 @@ public sealed class PdfDocument : IDisposable
         PdfIndirectReference? structTreeRootRef = null;
         if (Tagged)
         {
-            structTreeRootRef = _structureTree.Build(registry, pageRefMap, out var pageStructParents);
+            FillWidgetPages(annotationPlan!);
+            structTreeRootRef = _structureTree.Build(registry, pageRefMap, annotationPlan, out var pageStructParents);
+            annotationPlan!.WriteLinkKeys();
             // Stamp /StructParents on each page that has tagged content.
             foreach (var (page, key) in pageStructParents)
                 page.StructParentsKey = key;
@@ -1639,7 +1734,8 @@ public sealed class PdfDocument : IDisposable
         // MUST happen before page dicts are built so that page.AddAnnotation()
         // calls populate _annots before BuildDictionary consumes them.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms);
+        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        annotationPlan?.ResolveWidgetReferences();
 
         // ── Fill page dict values ──────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)
@@ -1812,7 +1908,8 @@ public sealed class PdfDocument : IDisposable
     /// written, for a link on one of the document's pages whose
     /// <see cref="PdfLinkAnnotation.DestName"/> no <see cref="AddNamedDestination"/> call added and
     /// for a <see cref="AddPageLabelRange"/> range that starts at or after the page count, as
-    /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. Serialisation
+    /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
+    /// structure kid the document cannot resolve, with the limit on what can be fixed that <see cref="Save(System.IO.Stream)"/> gives. Serialisation
     /// runs on a thread-pool thread, so the exception is rethrown here when the wrapping task is
     /// awaited.
     /// </exception>
@@ -1954,8 +2051,9 @@ public sealed class PdfDocument : IDisposable
     /// names the value and the field. It is also thrown, before anything is written, for a link
     /// on one of the document's pages whose <see cref="PdfLinkAnnotation.DestName"/> no
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
-    /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes;
-    /// the document stays usable.
+    /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
+    /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
+    /// describes, including which of them can be fixed on the same document.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
@@ -1981,6 +2079,7 @@ public sealed class PdfDocument : IDisposable
 
         RefuseUndefinedForeignFonts();
         RefuseUnresolvedNavigation();
+        RefuseUnresolvableStructure();
         RefuseUnwritableNames();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
@@ -2106,6 +2205,8 @@ public sealed class PdfDocument : IDisposable
         for (var i = 0; i < _pages.Count; i++)
             pageRefMap[_pages[i]] = pageDictRefs[i];
 
+        var annotationPlan = Tagged ? new StructureAnnotationPlan() : null;
+
         // ── Link annotations ───────────────────────────────────────────────────
         foreach (var page in _pages)
         {
@@ -2119,6 +2220,8 @@ public sealed class PdfDocument : IDisposable
                 var annotRef = registry.Reserve();
                 registry.SetValue(annotRef, annotDict);
                 page.AddAnnotation(annotRef);
+                if (annotationPlan is not null)
+                    annotationPlan.Links[(page, annot)] = (annotRef, annotDict);
             }
         }
 
@@ -2129,7 +2232,9 @@ public sealed class PdfDocument : IDisposable
         PdfIndirectReference? structTreeRootRef = null;
         if (Tagged)
         {
-            structTreeRootRef = _structureTree.Build(registry, pageRefMap, out var pageStructParents);
+            FillWidgetPages(annotationPlan!);
+            structTreeRootRef = _structureTree.Build(registry, pageRefMap, annotationPlan, out var pageStructParents);
+            annotationPlan!.WriteLinkKeys();
             foreach (var (page, key) in pageStructParents)
                 page.StructParentsKey = key;
         }
@@ -2153,7 +2258,8 @@ public sealed class PdfDocument : IDisposable
         // /Annots — otherwise a field on a page other than page 1 would be orphaned.
         // Mirrors the ordering in the regular Save path.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms);
+        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        annotationPlan?.ResolveWidgetReferences();
 
         // ── Page dicts ────────────────────────────────────────────────────────
         for (var i = 0; i < _pages.Count; i++)

@@ -8,6 +8,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A structure element can hold marked content, links and form fields together (#604, #569).**
+  `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
+  only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
+  adds a marked-content kid, `AddLinkReference(page, link)` an object reference to a link annotation
+  that was registered on `page`, and `AddFormFieldReference(name)` or `AddFormFieldReference(name,
+  exportValue)` one to the widget of a field, or of one radio button. `/K` is an array in the order the
+  kids were added, so `P > [MCID, Link > [MCID, OBJR], MCID]` is one element tree. A marked-content kid
+  on a page other than the element's `/Pg` is written as a marked-content reference dictionary, an
+  object reference always carries its own page, and each annotation that an element references gets a
+  `/StructParent` key that follows the page keys, so `ParentTreeNextKey` is above every key of the
+  number tree. `PdfLinkAnnotation.Contents` writes the `/Contents` that ISO 14289-1, 7.18.5 asks of a
+  link; it takes at most 16,382 characters, the bound of a page-label prefix. A document that uses
+  none of these members keeps its bytes, and so does a widget that no element references: the Kernel
+  tags no widget by itself. A linearized file that holds a referenced link keeps that link in its
+  page's section, so the hint table matches the file.
+  **A bad kid is refused at the call or at save.**
+  - At the call: a null argument (`ArgumentNullException`); a page built with the `PdfPage`
+    constructor, an empty field name or export value, an MCID outside 0 to 1,000,000, a kid added
+    twice, and a lone surrogate or more than 16,382 characters in `Contents` (`ArgumentException` or
+    `ArgumentOutOfRangeException`); a kid added to an element whose `Mcid` is 0 or more, a link
+    reference on an element that is not `Link` and a field reference on one that is not `Form`
+    (`InvalidOperationException`).
+  - At `Save`, `SaveAsync` and `PrepareForSigning`, for a tagged document, with an
+    `InvalidOperationException` raised before anything is written: a page of another document; a link
+    not registered once on its page; a field reference that does not name one widget on a page of the
+    document; an annotation or a (page, MCID) claimed by two elements; an element that holds one of
+    the new kids and is reached by more than one path or is its own ancestor; an `Mcid` set after kids
+    were added; under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and
+    another kid, or marked content and no field reference (ISO 32000-1, Table 340); and under
+    PDF/UA-1 a referenced link without `Contents`. The message names a structure element type,
+    except the one for a cycle that no element with such a kid is on; not every one names a kid.
+  - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
+    be fixed. For the rest the structure is built again, because no member removes a kid.
+
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
+  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
+  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
+  `AddSignatureFieldReference` yet.
+
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
   init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine

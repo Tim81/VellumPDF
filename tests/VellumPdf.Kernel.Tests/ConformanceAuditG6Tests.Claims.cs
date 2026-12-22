@@ -198,13 +198,19 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.NotEmpty(FormElementsHolding(p, widget));
     }
 
-    [Fact(Skip = "Waits for #569: a widget under PDF/A-2a is in no structure element, because the Kernel cannot tag one yet. Untagged, it is not real content (ISO 32000-1, 14.8.2.2.1), so the row is compliant; once #569 tags widgets, the position of an annotation in the content order comes from the structure (14.8.2.3.2) and a widget is a Form element (14.8.4.5, Table 340).")]
+    [Fact]
     public void Iso32000_1_14_8_2_3_2_AWidgetIsInTheLogicalStructureUnderPdfA2a()
     {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfA2a);
-        if (p is null)
-            return;
+        var p = SaveOrRefusal((d, page) =>
+        {
+            d.AddTextField(page, "t", Box(700), "v");
+            var form = new PdfStructElem("Form");
+            form.AddFormFieldReference("t");
+            d.RegisterStructElem(form);
+        }, PdfConformance.PdfA2a);
 
+        // A refusal would not meet the clause here: the widget has to be tagged, and the call exists to do it.
+        Assert.NotNull(p);
         var widget = p.Widgets().Single();
         Assert.True(widget.Dict!.Has("StructParent"), "the widget has no StructParent");
         Assert.NotEmpty(FormElementsHolding(p, widget));
