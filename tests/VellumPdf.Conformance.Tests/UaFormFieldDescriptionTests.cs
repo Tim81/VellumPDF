@@ -49,7 +49,10 @@ public sealed class UaFormFieldDescriptionTests
     public void AnEmptyAltTextAsTheLibraryWritesIt()
     {
         var bytes = TextField(alt: "");
-        Assert.Contains("/Alt <FEFF>", Encoding.Latin1.GetString(bytes), StringComparison.OrdinalIgnoreCase);
+        // The byte order mark and nothing after it.
+        var alt = new Editor(bytes).Form(0).Get(new PdfName("Alt"));
+        var written = alt is PdfHexString hex ? hex.Bytes : Assert.IsType<PdfLiteralString>(alt).Bytes;
+        Assert.Equal([0xFE, 0xFF], written.ToArray());
         AssertBothAnswer(bytes, described: false);
     }
 
