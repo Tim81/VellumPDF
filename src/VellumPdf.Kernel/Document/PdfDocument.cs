@@ -1305,8 +1305,8 @@ public sealed class PdfDocument : IDisposable
     /// throw, before anything is written, for a page that is not one of the document's pages, a link not registered once on its
     /// page, a form field reference that does not name one widget on a page of the document, an annotation or an MCID claimed by
     /// two elements, such an element reached by more than one path or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
-    /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type;
-    /// do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
+    /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type,
+    /// except the one for a cycle that no element with such a kid is on; do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
     /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
     /// removes a kid.</para>
     /// </exception>

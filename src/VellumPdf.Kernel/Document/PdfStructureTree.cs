@@ -148,10 +148,11 @@ public sealed class PdfStructElem
     /// A child that is this element, or that already holds this element somewhere in its own subtree,
     /// closes a cycle, and a walk over a cycle would never end.
     /// <c>Save</c> therefore throws <see cref="InvalidOperationException"/> for a tagged document whose
-    /// structure tree reaches such an element. This call accepts it, because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the element was registered. An element reachable by
-    /// two routes without a cycle is not refused, unless it, or an element below it, holds a kid added with
-    /// <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or <see cref="AddFormFieldReference(string)"/>: <c>Save</c>
-    /// refuses that, because the kid would be written once per route.
+    /// structure tree reaches such an element. This call accepts it, because the cycle is harmless to a save that never walks it: a document that is not tagged, or that was tagged after the element was registered. An element reached by two
+    /// routes without a cycle is accepted here too, and <c>Save</c> of a tagged document throws
+    /// <see cref="InvalidOperationException"/> for it. When it, or an element below it, holds a kid added with
+    /// <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or <see cref="AddFormFieldReference(string)"/>, the throw
+    /// comes before anything is written; otherwise it comes after writing has begun, and the document cannot be saved again.
     /// <para>A <c>Form</c> element that holds a form field reference takes no other kid under a PDF/A or PDF/UA claim; adding a child
     /// to it is refused by <c>Save</c>, not here (see <see cref="AddFormFieldReference(string)"/>).</para>
     /// <para><b>The depth of the tree is not limited by <c>Save</c>.</b> The walks that number and
@@ -176,7 +177,7 @@ public sealed class PdfStructElem
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c>, not from this call, when the document is tagged and
-    /// the structure tree reaches an element that is its own ancestor, an element with content kids by more than one path, or a
+    /// the structure tree reaches an element that is its own ancestor, an element by more than one path, or a
     /// <c>Form</c> element that holds a form field reference and another kid under a PDF/A or PDF/UA claim.
     /// </exception>
     public PdfStructElem AddChild(PdfStructElem child)
@@ -233,7 +234,8 @@ public sealed class PdfStructElem
     /// <para><b>The same calls refuse, the same way, what needs the document:</b> a <paramref name="page"/> that is not one of
     /// the saving document's pages, the same page and MCID claimed by two elements, and, under a PDF/A or PDF/UA-1 claim,
     /// marked content on a <c>Form</c> element. For these the structure is built again. Each of these messages names a structure
-    /// element type; do not rely on a message to name the kid.</para>
+    /// element type, except the one for a cycle that no element with such a kid is on; do not rely on a message to name the
+    /// kid.</para>
     /// <para><b>The save does not check that the marked-content sequence exists.</b> <see cref="PdfPage.ContentBytes"/> accepts
     /// any bytes, so nothing here can tell whether the page's content stream draws a sequence with this MCID. <b>Do not pass</b>
     /// an MCID the page never draws: the file then holds a structure kid with no content, and a validator reports it. The MCID of
@@ -764,8 +766,8 @@ internal sealed class PdfStructureTree
     /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
     /// MCID claimed by two elements, an element with such kids that is reached by more than one path or is its own ancestor, an Mcid set on an
     /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
-    /// link's Contents, ISO 14289-1, 7.18.5). Every refusal is an <see cref="InvalidOperationException"/> that names a
-    /// structure element type; not every message names a kid.
+    /// link's Contents, ISO 14289-1, 7.18.5). Every refusal is an <see cref="InvalidOperationException"/>. It names a
+    /// structure element type, except for a cycle that no element with content kids is on; not every message names a kid.
     /// </summary>
     /// <remarks>
     /// It walks each reachable element once, in the order <see cref="Build(PdfObjectRegistry, Dictionary{PdfPage, PdfIndirectReference}, out Dictionary{PdfPage, int})"/>
@@ -975,13 +977,24 @@ internal sealed class PdfStructureTree
     private bool RefuseCycleThroughContentKids()
     {
         var hasCycle = false;
-        var onPath = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
         var done = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
         var path = new List<PdfStructElem>();
         var next = new List<int>();
-        path.Add(_documentRoot);
-        next.Add(0);
-        onPath.Add(_documentRoot);
+        // Where each element on the path sits, and for each position the last position at or before it whose element holds
+        // content kids (-1 for none), so a back edge is judged by one lookup however long the cycle is.
+        var onPath = new Dictionary<PdfStructElem, int>(ReferenceEqualityComparer.Instance);
+        var lastWithKids = new List<int>();
+
+        void Enter(PdfStructElem element)
+        {
+            var position = path.Count;
+            onPath.Add(element, position);
+            lastWithKids.Add(element.HasContentKids ? position : position == 0 ? -1 : lastWithKids[position - 1]);
+            path.Add(element);
+            next.Add(0);
+        }
+
+        Enter(_documentRoot);
         while (path.Count > 0)
         {
             var top = path.Count - 1;
@@ -992,31 +1005,29 @@ internal sealed class PdfStructureTree
                 done.Add(node);
                 path.RemoveAt(top);
                 next.RemoveAt(top);
+                lastWithKids.RemoveAt(top);
                 continue;
             }
 
             var child = node.Children[next[top]++];
+            LastCheckWalkSteps++;
             if (child is null || done.Contains(child))
                 continue;
-            if (onPath.Contains(child))
+            if (onPath.TryGetValue(child, out var from))
             {
                 hasCycle = true;
-                var from = path.IndexOf(child);
-                for (var i = from; i < path.Count; i++)
-                {
-                    if (path[i].HasContentKids)
-                        throw new InvalidOperationException(
-                            $"The {path[i].StructType} structure element holds marked content, link or form field references and is its own ancestor, " +
-                            "so the structure tree cannot be walked. Nothing was written, and the document is unchanged. No member removes a kid " +
-                            "from an element, so build the structure again.");
-                }
+                if (lastWithKids[top] < from)
+                    continue;
 
-                continue;
+                // The message names the first element on the cycle that holds content kids. This scan runs once, to throw.
+                var named = path.Skip(from).First(e => e.HasContentKids);
+                throw new InvalidOperationException(
+                    $"The {named.StructType} structure element holds marked content, link or form field references and is its own ancestor, " +
+                    "so the structure tree cannot be walked. Nothing was written, and the document is unchanged. No member removes a kid " +
+                    "from an element, so build the structure again.");
             }
 
-            onPath.Add(child);
-            path.Add(child);
-            next.Add(0);
+            Enter(child);
         }
 
         return hasCycle;

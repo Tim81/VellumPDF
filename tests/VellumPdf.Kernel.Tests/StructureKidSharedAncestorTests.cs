@@ -223,9 +223,51 @@ public sealed class StructureKidSharedAncestorTests
         var d = DoublyLinkedChain(depth);
         d.RefuseUnresolvableStructure();
 
-        // The chain has depth + 1 elements and 2 * depth links; the two walks follow each link once each.
-        Assert.InRange(d.LastStructureWalkSteps, depth, (5L * depth) + 16);
+        // The chain has depth + 1 elements and 2 * depth links; the three walks follow each link once each.
+        Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
     }
+
+    // Each element of the chain holds the top as a child, so every one of them closes a cycle.
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(2000)]
+    [InlineData(4000)]
+    public void TheCycleWalkIsLinearInTheNumberOfBackEdges(int depth)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var top = new PdfStructElem("Sect");
+        var bottom = top;
+        for (var i = 0; i < depth; i++)
+        {
+            bottom = bottom.AddChild(new PdfStructElem("Div"));
+            bottom.AddChild(top);
+        }
+
+        d.RegisterStructElem(top);
+        d.RegisterStructElem(new PdfStructElem("P").AddMarkedContent(page, 0));
+        d.RefuseUnresolvableStructure();
+
+        Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
+    }
+
+    [Fact]
+    public void AContentKidBelowALeafUnderASharedElementIsRefusedBeforeAnythingIsWritten() =>
+        AssertRefusedBeforeWriting(
+            () =>
+            {
+                var d = NewDoc();
+                var page = d.AddPage();
+                var header = new PdfStructElem("TH") { Page = page, Mcid = 3 };
+                header.AddChild(new PdfStructElem("P").AddMarkedContent(page, 0));
+                var shared = new PdfStructElem("Sect");
+                shared.AddChild(header);
+                d.RegisterStructElem(shared);
+                d.RegisterStructElem(shared);
+                return d;
+            },
+            "Sect structure element is in the structure tree more than once",
+            "P structure element below it holds marked content");
 
     [Fact]
     public void ADeepSharedSubtreeIsWalkedWithoutRecursion()
