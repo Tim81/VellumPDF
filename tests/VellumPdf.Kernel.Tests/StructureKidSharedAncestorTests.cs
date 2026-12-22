@@ -1,0 +1,290 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using VellumPdf.Annotations;
+using VellumPdf.Document;
+using static VellumPdf.Kernel.Tests.StructureKidSupport;
+
+namespace VellumPdf.Kernel.Tests;
+
+/// <summary>
+/// An element the tree reaches by more than one path, with a content kid somewhere below it, is refused before anything is
+/// written (#604, #569). The element that holds the kid has one parent here, so only the element above it is shared.
+/// </summary>
+public sealed class StructureKidSharedAncestorTests
+{
+    private static readonly string[] WritePaths = ["Save", "SaveAsync", "PrepareForSigning"];
+
+    private static void WriteBy(string path, PdfDocument d, MemoryStream destination)
+    {
+        if (path == "Save")
+            d.Save(destination);
+        else if (path == "SaveAsync")
+            d.SaveAsync(destination).GetAwaiter().GetResult();
+        else
+            d.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned });
+    }
+
+    private static PdfLinkAnnotation Link() => new() { Rect = Box(700), Uri = "https://example.com/" };
+
+    // The element that will hold the kid, and the action that adds it, so the kid can be added before or after sharing.
+    private static (PdfStructElem Element, Action Add) Holder(PdfDocument d, PdfPage page, string kind)
+    {
+        switch (kind)
+        {
+            case "mcid":
+                var p = new PdfStructElem("P");
+                return (p, () => p.AddMarkedContent(page, 0));
+            case "link":
+                var link = Link();
+                d.RegisterLinkAnnotation(page, link);
+                var l = new PdfStructElem("Link");
+                return (l, () => l.AddLinkReference(page, link));
+            default:
+                d.AddTextField(page, "name", Box(650));
+                var f = new PdfStructElem("Form");
+                return (f, () => f.AddFormFieldReference("name"));
+        }
+    }
+
+    private static PdfDocument Shared(string shape, string kind)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var (holder, add) = Holder(d, page, kind);
+        if (shape != "added after sharing")
+            add();
+
+        var shared = new PdfStructElem("Sect");
+        if (shape == "shared grandparent")
+        {
+            var middle = new PdfStructElem("Div");
+            middle.AddChild(holder);
+            shared.AddChild(middle);
+        }
+        else
+        {
+            shared.AddChild(holder);
+        }
+
+        var a = new PdfStructElem("Part");
+        var b = new PdfStructElem("Art");
+        a.AddChild(shared);
+        if (shape == "same child twice")
+            a.AddChild(shared);
+        else
+            b.AddChild(shared);
+        d.RegisterStructElem(a);
+        d.RegisterStructElem(b);
+        if (shape == "added after sharing")
+            add();
+        return d;
+    }
+
+    private static void AssertRefusedBeforeWriting(Func<PdfDocument> build, params string[] fragments)
+    {
+        foreach (var path in WritePaths)
+        {
+            var d = build();
+            var destination = new MemoryStream();
+            var ex = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, destination));
+            foreach (var fragment in fragments)
+                Assert.Contains(fragment, ex.Message, StringComparison.Ordinal);
+            Assert.Equal(0, destination.Length);
+            var again = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, new MemoryStream()));
+            Assert.Equal(ex.Message, again.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("shared parent", "mcid")]
+    [InlineData("shared parent", "link")]
+    [InlineData("shared parent", "field")]
+    [InlineData("shared grandparent", "mcid")]
+    [InlineData("shared grandparent", "link")]
+    [InlineData("shared grandparent", "field")]
+    [InlineData("added after sharing", "mcid")]
+    [InlineData("added after sharing", "link")]
+    [InlineData("added after sharing", "field")]
+    [InlineData("same child twice", "mcid")]
+    [InlineData("same child twice", "link")]
+    [InlineData("same child twice", "field")]
+    public void ASharedElementAboveAContentKidIsRefusedBeforeAnythingIsWritten(string shape, string kind) =>
+        AssertRefusedBeforeWriting(
+            () => Shared(shape, kind),
+            "Sect structure element is in the structure tree more than once",
+            "below it holds marked content",
+            "build the structure again");
+
+    [Fact]
+    public void AnElementWithAContentKidAddedTwiceToOneParentSaysSo() =>
+        AssertRefusedBeforeWriting(
+            () =>
+            {
+                var d = NewDoc();
+                var holder = new PdfStructElem("P").AddMarkedContent(d.AddPage(), 0);
+                var parent = new PdfStructElem("Sect");
+                parent.AddChild(holder);
+                parent.AddChild(holder);
+                d.RegisterStructElem(parent);
+                return d;
+            },
+            "P structure element", "or was added to one parent twice");
+
+    [Fact]
+    public void ACycleAboveAContentKidKeepsItsOwnMessageAndWritesNothing() =>
+        AssertRefusedBeforeWriting(
+            () =>
+            {
+                var d = NewDoc();
+                var page = d.AddPage();
+                var a = new PdfStructElem("Sect");
+                var b = new PdfStructElem("Div");
+                a.AddChild(b);
+                b.AddChild(a);
+                b.AddChild(new PdfStructElem("P").AddMarkedContent(page, 0));
+                d.RegisterStructElem(a);
+                return d;
+            },
+            "The structure tree contains a cycle: an element is its own ancestor");
+
+    [Fact]
+    public void AFixableRefusalComesFirstAndTheSharedOneStillWritesNothingAfterTheFix()
+    {
+        foreach (var path in WritePaths)
+        {
+            var d = Shared("shared parent", "mcid");
+            var unregistered = Link();
+            var other = d.Pages[0];
+            d.RegisterStructElem(new PdfStructElem("Link").AddLinkReference(other, unregistered));
+
+            var first = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, new MemoryStream()));
+            Assert.Contains("not registered", first.Message, StringComparison.Ordinal);
+            d.RegisterLinkAnnotation(other, unregistered);
+            var destination = new MemoryStream();
+            var second = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, destination));
+            Assert.Contains("in the structure tree more than once", second.Message, StringComparison.Ordinal);
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
+    // A shared subtree with no content kid anywhere below it keeps what a save did before this rule: the failure comes from
+    // the build, after the header. The content kid elsewhere in the tree makes the check look at the shared elements.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASharedSubtreeWithNoContentKidBelowItIsNotTouched(bool withLeaf)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var shared = new PdfStructElem("Sect");
+        shared.AddChild(withLeaf ? new PdfStructElem("P") { Page = page, Mcid = 1 } : new PdfStructElem("Div"));
+        var a = new PdfStructElem("Part");
+        var b = new PdfStructElem("Art");
+        a.AddChild(shared);
+        b.AddChild(shared);
+        d.RegisterStructElem(a);
+        d.RegisterStructElem(b);
+        d.RegisterStructElem(new PdfStructElem("P").AddMarkedContent(page, 0));
+
+        var destination = new MemoryStream();
+        var ex = Assert.Throws<InvalidOperationException>(() => d.Save(destination));
+        Assert.DoesNotContain("more than once", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(withLeaf ? "duplicate MCID" : "reserved", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(0, destination.Length);
+    }
+
+    // Each element of the chain is the child of the one above it twice, so there are 2^n paths to the bottom.
+    private static PdfDocument DoublyLinkedChain(int depth)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var top = new PdfStructElem("Sect");
+        var bottom = top;
+        for (var i = 0; i < depth; i++)
+        {
+            var next = new PdfStructElem("Div");
+            bottom.AddChild(next);
+            bottom.AddChild(next);
+            bottom = next;
+        }
+
+        d.RegisterStructElem(top);
+        d.RegisterStructElem(new PdfStructElem("P").AddMarkedContent(page, 0));
+        return d;
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(14)]
+    [InlineData(18)]
+    public void TheSharedElementWalkIsLinearWhateverTheNumberOfPaths(int depth)
+    {
+        var d = DoublyLinkedChain(depth);
+        d.RefuseUnresolvableStructure();
+
+        // The chain has depth + 1 elements and 2 * depth links; the three walks follow each link once each.
+        Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
+    }
+
+    // Each element of the chain holds the top as a child, so every one of them closes a cycle.
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(2000)]
+    [InlineData(4000)]
+    public void TheCycleWalkIsLinearInTheNumberOfBackEdges(int depth)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var top = new PdfStructElem("Sect");
+        var bottom = top;
+        for (var i = 0; i < depth; i++)
+        {
+            bottom = bottom.AddChild(new PdfStructElem("Div"));
+            bottom.AddChild(top);
+        }
+
+        d.RegisterStructElem(top);
+        d.RegisterStructElem(new PdfStructElem("P").AddMarkedContent(page, 0));
+        d.RefuseUnresolvableStructure();
+
+        Assert.InRange(d.LastStructureWalkSteps, depth, (7L * depth) + 16);
+    }
+
+    [Fact]
+    public void AContentKidBelowALeafUnderASharedElementIsRefusedBeforeAnythingIsWritten() =>
+        AssertRefusedBeforeWriting(
+            () =>
+            {
+                var d = NewDoc();
+                var page = d.AddPage();
+                var header = new PdfStructElem("TH") { Page = page, Mcid = 3 };
+                header.AddChild(new PdfStructElem("P").AddMarkedContent(page, 0));
+                var shared = new PdfStructElem("Sect");
+                shared.AddChild(header);
+                d.RegisterStructElem(shared);
+                d.RegisterStructElem(shared);
+                return d;
+            },
+            "Sect structure element is in the structure tree more than once",
+            "P structure element below it holds marked content");
+
+    [Fact]
+    public void ADeepSharedSubtreeIsWalkedWithoutRecursion()
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        var shared = new PdfStructElem("Sect");
+        var bottom = shared;
+        for (var i = 0; i < 100_000; i++)
+            bottom = bottom.AddChild(new PdfStructElem("Div"));
+        bottom.AddChild(new PdfStructElem("P").AddMarkedContent(page, 0));
+        var a = new PdfStructElem("Part");
+        a.AddChild(shared);
+        a.AddChild(shared);
+        d.RegisterStructElem(a);
+
+        var ex = Assert.Throws<InvalidOperationException>(d.RefuseUnresolvableStructure);
+        Assert.Contains("in the structure tree more than once", ex.Message, StringComparison.Ordinal);
+    }
+}

@@ -57,5 +57,12 @@ public sealed class FormFieldOptions
     public bool Required { get; init; }
 
     /// <summary>When true a text field accepts multi-line input (Ff bit 13).</summary>
+    /// <remarks>
+    /// Only <see cref="PdfDocument.AddTextField"/> reads it. A text field whose value holds U+000A,
+    /// U+000B, U+000C, U+000D or U+0085 has the flag set even when this is <see langword="false"/>,
+    /// so it is multi-line for editing; this object is not changed.
+    /// <para><b>Do not</b> pass such a value while this is <see langword="false"/>. It is accepted
+    /// today; version 3.0 may refuse it.</para>
+    /// </remarks>
     public bool Multiline { get; init; }
 }

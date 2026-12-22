@@ -8,6 +8,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A structure element can hold marked content, links and form fields together (#604, #569).**
+  `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
+  only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
+  adds a marked-content kid, `AddLinkReference(page, link)` an object reference to a link annotation
+  that was registered on `page`, and `AddFormFieldReference(name)` or `AddFormFieldReference(name,
+  exportValue)` one to the widget of a field, or of one radio button. `/K` is an array in the order the
+  kids were added, so `P > [MCID, Link > [MCID, OBJR], MCID]` is one element tree. A marked-content kid
+  on a page other than the element's `/Pg` is written as a marked-content reference dictionary, an
+  object reference always carries its own page, and each annotation that an element references gets a
+  `/StructParent` key that follows the page keys, so `ParentTreeNextKey` is above every key of the
+  number tree. `PdfLinkAnnotation.Contents` writes the `/Contents` that ISO 14289-1, 7.18.5 asks of a
+  link; it takes at most 16,382 characters, the bound of a page-label prefix. A document that uses
+  none of these members keeps its bytes, and so does a widget that no element references: the Kernel
+  tags no widget by itself. A linearized file that holds a referenced link keeps that link in its
+  page's section, so the hint table matches the file.
+  **A bad kid is refused at the call or at save.**
+  - At the call: a null argument (`ArgumentNullException`); a page built with the `PdfPage`
+    constructor, an empty field name or export value, an MCID outside 0 to 1,000,000, a kid added
+    twice, and a lone surrogate or more than 16,382 characters in `Contents` (`ArgumentException` or
+    `ArgumentOutOfRangeException`); a kid added to an element whose `Mcid` is 0 or more, a link
+    reference on an element that is not `Link` and a field reference on one that is not `Form`
+    (`InvalidOperationException`).
+  - At `Save`, `SaveAsync` and `PrepareForSigning`, for a tagged document, with an
+    `InvalidOperationException` raised before anything is written: a page of another document; a link
+    not registered once on its page; a field reference that does not name one widget on a page of the
+    document; an annotation or a (page, MCID) claimed by two elements; an element that holds one of
+    the new kids and is reached by more than one path or is its own ancestor; an `Mcid` set after kids
+    were added; under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and
+    another kid, or marked content and no field reference (ISO 32000-1, Table 340); and under
+    PDF/UA-1 a referenced link without `Contents`. The message names a structure element type,
+    except the one for a cycle that no element with such a kid is on; not every one names a kid.
+  - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
+    be fixed. For the rest the structure is built again, because no member removes a kid.
+
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
+  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
+  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
+  `AddSignatureFieldReference` yet.
+
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
   init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine
@@ -1227,6 +1266,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **A text field whose value has a line break is multi-line (#774).** `AddTextField` wrote U+000A,
+  U+000B, U+000C, U+000D or U+0085 to `/V` of a field with the Multiline flag clear, though ISO
+  32000-2, Table 231 restricts the text of such a field to a single line. The save now sets
+  `/Ff` bit 13 for that field. No input is newly refused, `/V` is unchanged, and the
+  `FormFieldOptions` passed in is not modified.
+  **Attention:** such a field is now multi-line for editing. The appearance still draws one line
+  (#715).
+- **A control character in a value or caption is drawn as a space (#782).** The appearance of a
+  text value, selected option or push button caption copied U+0000 to U+001F, U+007F and U+0080
+  to U+009F as bytes, which WinAnsiEncoding draws as nothing or as another character (U+0080 as
+  the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
+  deliberate change to the appearance stream of a value or caption that holds one; `/V` and
+  `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -1271,6 +1323,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
+  ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
+  the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
+  PDF/A-2 claim shared one. Under any `Conformance` claim, which writes `%PDF-1.7`, the first embedded
+  font keeps its tag and a later font whose tag is already in the file gets one derived from the
+  same glyph ids, the SHA-256 of its font program and a counter, until the tag is new. `Save`,
+  `SaveAsync`, a linearized save and `PrepareForSigning` choose the same tags. A CFF program's own
+  font name takes the same tag as `/BaseFont`; the name after the plus sign is whatever each already
+  had. The tag stays six capitals and is the same on every save. A file with no claim is written
+  as `%PDF-2.0`, where ISO 32000-2, 9.9.2, asks for different tags only for subsets of the same
+  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as
+  before this change, and so does a PDF/A-2b file with one font. A file under any claim (PDF/A-2 or PDF/UA-1)
+  with two or more fonts that shared a tag changes: the later fonts' tags and the bytes that carry
+  them.
+
+- **A font is now marked Symbolic when a character asked for reaches a glyph outside the Adobe
+  standard Latin set (#753).**
+  ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
+  font holds any glyph outside the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2), but
+  `BuildFontDescriptor` wrote `/Flags 32` for every embedded font. The test is on glyphs: a glyph
+  is in the set when a character of the set maps to the same glyph id in the font's cmap, so Source
+  Sans 3 drawing U+03BC with the glyph of U+00B5, or U+2010 with that of U+002D, stays at 32. A
+  subset that shows a character whose glyph no character of the set reaches (Greek omega in DejaVu, a
+  snowman, an emoji, Latin Extended-B) now writes bit 3 and clears bit 6, so `/Flags` is 4 plus the
+  FixedPitch and Italic bits. For example, an unordered list with a second level in
+  DejaVu Sans now writes `/Flags 4`, with or without a claim, because its bullet U+25E6 is outside
+  the set. A character counts once `GetGlyphId` or a measurement that registers
+  has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
+  components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
+  the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
+  characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
+  members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
+  (octal), the duplicate codes of the space and the hyphen, with the no-break space and the soft
+  hyphen. A subset of set glyphs only keeps its bytes:
+  Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
+  narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
+  fixtures under 2b, 2u, 2a and UA-1.
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
@@ -1570,6 +1661,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2a or PDF/UA-1 file that draws such a character; no claim and PDF/A-2b write the same bytes
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
+
+- **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
+  `InvalidOperationException` before any layout, naming the character, its index and its line. The
+  private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and the
+  library writes none. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
+  same document saves once `Conformance` is set to `PdfA2u`.
 
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
   save built each page's parent-tree array with a walk over every element, so the time grew with

@@ -103,6 +103,55 @@ public sealed class PdfLinkAnnotation
     /// </summary>
     public PdfAnnotationFlags Flags { get; init; } = PdfAnnotationFlags.Print;
 
+    private string? _contents;
+
+    /// <summary>
+    /// The alternate description of the link, written as <c>/Contents</c> when non-null (ISO 32000-1, 12.5.2, Table 164). A
+    /// reader that cannot show the link's text reads this instead.
+    /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate, and a value longer than 16,382 characters, are refused.</b> The <see langword="init"/> accessor
+    /// throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>) for a string that holds an unpaired surrogate, because a
+    /// text string is written without one, and for one of more than 16,382 UTF-16 code units, whatever the conformance level: a text
+    /// string written as UTF-16BE with its byte order mark takes 2 bytes plus 2 per code unit, and 16,383 units would exceed the
+    /// 32,767 bytes ISO 19005-2, 6.1.13 allows a string in a PDF/A-2 file. This is the bound and the point of refusal of the
+    /// page-label prefix (<c>AddPageLabelRange</c>). <see langword="null"/> means no description and is accepted, and an empty
+    /// string is a valid text string and is accepted too.
+    /// <para>ISO 14289-1, 7.18.5 requires a link under PDF/UA-1 to have a description in this entry. A link referenced through
+    /// <see cref="PdfStructElem.AddLinkReference"/> with a null, empty or white-space value is refused by <c>Save</c>,
+    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. For a
+    /// link that no structure element references, the entry is written when set, and <c>Save</c> does not refuse a missing one.
+    /// The accessor is <see langword="init"/>-only, so a referenced link that was created without a description cannot be given
+    /// one. Create the link again with <c>Contents</c> set and build the structure again: the element keeps its kid, and no
+    /// member removes one.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value holds an unpaired surrogate, or is longer than 16,382 UTF-16 code
+    /// units.</exception>
+    public string? Contents
+    {
+        get => _contents;
+        init
+        {
+            if (value is not null)
+            {
+                if (value.Length > PageLabelTable.MaxPrefixLength)
+                    throw new ArgumentException(
+                        $"The description is {value.Length} characters long, and a /Contents string is limited to {PageLabelTable.MaxPrefixLength}, " +
+                        "which encode to 32,766 bytes (ISO 19005-2, 6.1.13 limits a string in a PDF/A-2 file to 32,767).",
+                        nameof(value));
+                for (var i = 0; i < value.Length; i++)
+                {
+                    if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                        i++;
+                    else if (char.IsSurrogate(value[i]))
+                        throw new ArgumentException($"The description holds an unpaired surrogate at index {i}.", nameof(value));
+                }
+            }
+
+            _contents = value;
+        }
+    }
+
     /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
     internal PdfDictionary BuildDictionary(PdfIndirectReference? destPageRef)
     {
@@ -118,6 +167,9 @@ public sealed class PdfLinkAnnotation
             // is exempt from the appearance-stream requirement but not the flag requirements
             // (verified against veraPDF). The default keeps writer output PDF/A-conformant.
             .Set(new PdfName("F"), new PdfInteger((int)Flags));
+
+        if (Contents is not null)
+            dict.Set(new PdfName("Contents"), PdfLiteralString.FromTextString(Contents));
 
         if (Uri is not null)
         {
