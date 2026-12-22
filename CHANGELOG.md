@@ -2947,6 +2947,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
 
+- **`DocumentRenderer.Header` and `Footer` name the exception a null band template raises, and
+  `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
+  the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
+  after a level -1 heading. No behaviour changes.
+
 ## [2.4.0-preview.1] - 2026-12-06
 
 A preview of 2.4.0. The public API added in 2.4 can still change before 2.4.0. The full list of changes is in the
