@@ -1254,6 +1254,90 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
+  null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
+  (`RegisterImageXObject`, `RegisterIccBasedColorSpace`, the `PdfCanvas` members that take one, and
+  the `PdfFontResource` constructor), a marked-content tag, a `TableHeaderScope` and the
+  PostScript name of a font handed to `UseTrueTypeFont`. Under `PdfA2b`, `PdfA2u` and `PdfA2a` the
+  save also refuses an image or colour-space resource name, a marked-content tag and a
+  `TableHeaderScope` longer than 127 bytes (ISO 19005-2, 6.1.13), and an embedded font name that is,
+  with the subset tag the file carries, longer than 127 bytes, holds a character above U+00FF, or is
+  written as bytes that are not valid UTF-8 (6.1.8; ISO 32000-1, 9.6.3). A font name whose
+  UTF-8 text holds a character from U+0080 to U+00FF (lead byte C2 or C3) is not refused, though
+  veraPDF 1.30.4 fails 6.1.8-1 on it. A name
+  written as the same bytes as another name in one dictionary is refused at the second use under
+  every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
+  `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
+  closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
+  keeps its bytes; the member documentation says so and names 3.0. A radio export value is not
+  covered and stays open on #740.
+
+- **An outline entry for a page the document does not hold is refused (#737).** An entry whose
+  `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
+  `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
+  indirect reference to a page object. `AddOutlineEntry` now throws `ArgumentException` (`ParamName`
+  `entry`) and adds nothing, so the document saves as if the call had never been made. A null `DestPage`
+  is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
+  on a context built with a page of another document throws the same exception; it used to save the
+  `/Dest [null` entry.
+
+- **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
+  32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
+  PDF 1.7 file of either claim rests on it. A value of `Document.Language`, `Paragraph.Language`,
+  `Heading.Language`, `ListItem.Language` or `Cell.Language` that is not one, such as `not a tag`,
+  `en_US` or `en-`, is listed in `Document.Diagnostics` as the new
+  `LayoutDiagnosticCode.LanguageNotATag` (605), an error that names the value (cut after 40
+  characters), the element and the clause, and `StrictDiagnostics` refuses the save before any
+  layout. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
+  8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits after a hyphen, in either case,
+  with no registry lookup. It runs only under a claim: a save without one is PDF 2.0, where ISO
+  32000-2, 14.9.2.2 names BCP 47, and nothing is checked. A paragraph of an artifact `AnchoredBlock`,
+  and an item below the second list level while `DrawNestedListLevels` is off, write no `/Lang` and
+  are not reported. The report runs before layout, which is where a list falls back to two levels,
+  so with `DrawNestedListLevels` on it reads every level: a value below the second level of a list
+  the layout then draws as two levels is reported, and strict mode refuses it, though no `/Lang`
+  holds it. The value is read after trimming, and a value that
+  trims to nothing writes no `/Lang` and is not reported. Without strict mode the file is
+  byte-identical to what the same document saved before this change for six documents, pinned by
+  SHA-256. Documents with a list item that is its own child, two items that are each other's child,
+  a chain of 100,000 items and 40 levels of shared children, saved under both claims with nested
+  levels off and on, save what they saved before (or throw the same refusal), pinned the same way:
+  the report reads item languages with its own stack and expands each item once. A grid of valid
+  and malformed values runs under both claims. The Kernel's
+  `PdfDocument.Language` says the same and that 3.0 refuses it.
+
+- **A PDF/UA-1 save reports a missing title and a missing language (#748).** A document that claims
+  PDF/UA-1 with `Info.Title` null or empty has no `dc:title` (ISO 14289-1, 7.1), and one with no
+  catalog `/Lang` (`Language` null, empty or white space) leaves text without a declared language,
+  which 7.2 asks for. The save lists each as an error,
+  `LayoutDiagnosticCode.MissingDocumentTitle` (603) and `MissingDocumentLanguage` (604), with the
+  clause in the message, and `StrictDiagnostics` refuses the save before any layout. A title of only
+  white space is written to `dc:title` as given, so it is not reported as missing. Clause 7.2 reads
+  "Natural language shall be declared as discussed in ISO 32000-1:2008, 14.9.2 and/or as described
+  in ISO 32000-1:2008, 7.9.2", so the language is reported when no catalog `/Lang` is written and
+  the save writes text with no language declared on itself or on an enclosing element. That is text
+  by what the save writes: a paragraph, heading, list item or cell with no `Language`, a list marker
+  (a list with an item always writes one), the outline entry of every heading, the text of a running
+  band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
+  title or subject, whose `x-default` entries name no language. A document with a title and no
+  `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its
+  rule 7.2-34 (content), 7.2-2 (bookmarks), 7.2-22 (a Figure's alternate text) or 7.2-33 (title and subject). Without strict mode the
+  file is byte-identical to what the same document saved before this change for seven documents,
+  pinned by SHA-256. The Kernel's `PdfDocument.Conformance` says the same in its new "Do not"
+  paragraph, and that 3.0 refuses it.
+
+- **A PDF/UA-1 save reports a heading level that breaks ISO 14289-1, 7.4.2 (#767).** A first heading
+  whose tag is not H1, or a heading whose tag is more than one level below the previous heading's
+  tag (every level from 5 up, and every negative level, is H6), is listed in `Document.Diagnostics`
+  as the new `LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa` (702), an error that names the
+  heading's text (cut after 40 characters), its level and the tag, and `StrictDiagnostics` refuses
+  the save before any layout. Without strict mode the file is byte-identical to what the same
+  document saved before this change for five level sequences, pinned by SHA-256. Only a `Heading`
+  added with `Document.Add` is read, in the order added: no other element holds one. With
+  `HeadingNumbering` set, the walk that already refused these two defects still throws first, so
+  nothing is reported twice. PDF/A-2a and an unclaimed document report nothing.
+
 - **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
   ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
   signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the
