@@ -47,6 +47,11 @@ internal sealed class PdfObjectParser
     // Set by RecognizeDictionary(topLevel: true); read by TryParseCatalogScan.
     private bool _typeIsCatalog;
 
+    // Set only inside TryRecognize, so that the reconstruction walk, which refuses at every byte of a
+    // hostile run, builds no message it would not read.
+    private bool _explain;
+    private string? _failure;
+
     private PdfObjectParser(PdfLexer lexer, bool scan)
     {
         _lexer = lexer;
@@ -93,6 +98,49 @@ internal sealed class PdfObjectParser
     /// </remarks>
     internal bool NormalizeEndOfLine { get; init; }
 
+    /// <summary>
+    /// Whether an array or a dictionary value is checked by the recognizer before the throwing parser
+    /// builds it (#617). A value the recognizer refuses then costs one exception, thrown from the top,
+    /// and nothing is built. A value it accepts is lexed twice.
+    /// </summary>
+    internal bool CheapRefusal { get; init; }
+
+    /// <summary>How many values <see cref="CheapRefusal"/> has had checked.</summary>
+    internal int Recognitions { get; private set; }
+
+    /// <summary>Whether <see cref="CheapRefusal"/> refused a value without running the throwing parser.</summary>
+    internal bool RefusedCheaply { get; private set; }
+
+    /// <summary>
+    /// Whether <see cref="ParseObject"/> would accept what follows <see cref="Position"/>, which does
+    /// not move. Where it would not, <paramref name="failureMessage"/> is the message of the
+    /// <see cref="InvalidDataException"/> it would throw.
+    /// </summary>
+    internal bool TryRecognize(out string? failureMessage)
+    {
+        var start = _lexer.Position;
+        _explain = true;
+        _failure = null;
+        _depth = 0;
+        var accepted = RecognizeObject();
+        _lexer.Seek(start);
+        _depth = 0;
+        _explain = false;
+        failureMessage = accepted ? null : _failure;
+        return accepted;
+    }
+
+    // Called at the start of a value that is an array or a dictionary, before anything is built.
+    private void RefuseCheaply()
+    {
+        Recognitions++;
+        if (TryRecognize(out var message))
+            return;
+
+        RefusedCheaply = true;
+        throw new InvalidDataException(message);
+    }
+
     // ── Public API consumed by Phase 2 xref resolver ──────────────────────
 
     /// <summary>
@@ -106,7 +154,10 @@ internal sealed class PdfObjectParser
     {
         _lexer.SkipWhitespaceAndComments();
         if (_lexer.AtEnd)
-            throw new InvalidDataException("Unexpected end of input; expected a PDF object.");
+            throw new InvalidDataException(EndOfInputMessage);
+
+        if (CheapRefusal && _depth == 0 && (_lexer.TryPeek() == (byte)'[' || PeekIsDict()))
+            RefuseCheaply();
 
         var token = _lexer.NextToken();
         return token.Kind switch
@@ -119,10 +170,8 @@ internal sealed class PdfObjectParser
             TokenKind.HexString => DecodeHexString(token.Raw),
             TokenKind.ArrayBegin => ParseArray(),
             TokenKind.DictBegin => ParseDictionary(),
-            TokenKind.EndOfInput => throw new InvalidDataException(
-                "Unexpected end of input; expected a PDF object."),
-            _ => throw new InvalidDataException(
-                $"Unexpected token {token.Kind} at offset {_lexer.Position}."),
+            TokenKind.EndOfInput => throw new InvalidDataException(EndOfInputMessage),
+            _ => throw new InvalidDataException(UnexpectedTokenMessage(token.Kind)),
         };
     }
 
@@ -247,12 +296,12 @@ internal sealed class PdfObjectParser
         {
             _lexer.SkipWhitespaceAndComments();
             if (_lexer.AtEnd)
-                return false;
+                return Refuse(EndOfInputMessage);
             token = _lexer.NextToken();
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
-            return false;
+            return Refuse(ex.Message);
         }
 
         switch (token.Kind)
@@ -262,7 +311,7 @@ internal sealed class PdfObjectParser
             case TokenKind.DictBegin:
                 return RecognizeDictionary();
             case TokenKind.EndOfInput:
-                return false;
+                return Refuse(EndOfInputMessage);
         }
 
         try
@@ -271,25 +320,29 @@ internal sealed class PdfObjectParser
             {
                 case TokenKind.Keyword:
                     var raw = token.Raw.Span;
-                    return raw.SequenceEqual("true"u8) || raw.SequenceEqual("false"u8) || raw.SequenceEqual("null"u8);
+                    if (raw.SequenceEqual("true"u8) || raw.SequenceEqual("false"u8) || raw.SequenceEqual("null"u8))
+                        return true;
+                    return _explain && Refuse(KeywordMessage(raw));
                 case TokenKind.Integer:
                     return RecognizeIntegerOrReference(token);
                 case TokenKind.Real:
-                    return double.TryParse(token.Raw.Span, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
-                        && double.IsFinite(d);
+                    if (!double.TryParse(token.Raw.Span, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
+                        return _explain && Refuse(MalformedRealMessage(token.Raw.Span));
+                    return double.IsFinite(d) || (_explain && Refuse(RealOutOfRangeMessage(token.Raw.Span)));
                 case TokenKind.Name:
-                    return token.Raw.Length > 1; // ParseName refuses an empty name after '/'.
+                    return token.Raw.Length > 1 || Refuse(EmptyNameMessage); // ParseName's refusal.
                 case TokenKind.LiteralString:
                     return true; // DecodeLiteralString has no failure path.
                 case TokenKind.HexString:
-                    return IsValidHexString(token.Raw.Span[1..^1]);
+                    var body = token.Raw.Span[1..^1];
+                    return IsValidHexString(body, out var bad) || (_explain && Refuse(HexDigitMessage(bad)));
                 default:
-                    return false;
+                    return _explain && Refuse(UnexpectedTokenMessage(token.Kind));
             }
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
-            return false;
+            return Refuse(ex.Message);
         }
     }
 
@@ -301,7 +354,7 @@ internal sealed class PdfObjectParser
 
         _lexer.SkipWhitespaceAndComments();
         if (_lexer.AtEnd)
-            return IsParsableLong(firstIntToken.Raw);
+            return RecognizeInteger(firstIntToken.Raw);
 
         var peekTok = _lexer.NextToken();
         if (peekTok.Kind == TokenKind.Integer)
@@ -315,38 +368,44 @@ internal sealed class PdfObjectParser
                 {
                     // ParseObjectNumber on the object number; the generation is parsed leniently and
                     // cannot fail.
-                    return TryParseLong(firstIntToken.Raw, out var objNum) && objNum is >= 0 and <= int.MaxValue;
+                    if (!TryParseLong(firstIntToken.Raw, out var objNum))
+                        return RecognizeInteger(firstIntToken.Raw);
+                    return objNum is >= 0 and <= int.MaxValue
+                        || (_explain && Refuse(NumberOutOfRangeMessage("indirect reference object number", objNum)));
                 }
                 _lexer.Seek(savedPos2);
             }
             _lexer.Seek(savedPos);
-            return IsParsableLong(firstIntToken.Raw);
+            return RecognizeInteger(firstIntToken.Raw);
         }
 
         _lexer.Seek(savedPos);
-        return IsParsableLong(firstIntToken.Raw);
+        return RecognizeInteger(firstIntToken.Raw);
     }
+
+    private bool RecognizeInteger(ReadOnlyMemory<byte> raw) =>
+        TryParseLong(raw, out _) || (_explain && Refuse(MalformedIntegerMessage(raw.Span)));
 
     private bool RecognizeArray()
     {
         if (++_depth > MaxNestingDepth)
-            return false;
+            return Refuse(NestingMessage);
         while (true)
         {
             try
             {
                 _lexer.SkipWhitespaceAndComments();
                 if (_lexer.AtEnd)
-                    return false;
+                    return Refuse(UnterminatedArrayMessage);
                 if (_lexer.TryPeek() == (byte)']')
                 {
                     _lexer.NextToken(); // consume ArrayEnd
                     break;
                 }
             }
-            catch (InvalidDataException)
+            catch (InvalidDataException ex)
             {
-                return false;
+                return Refuse(ex.Message);
             }
 
             if (!RecognizeObject())
@@ -363,25 +422,27 @@ internal sealed class PdfObjectParser
     private bool RecognizeDictionary(bool topLevel = false)
     {
         if (++_depth > MaxNestingDepth)
-            return false;
+            return Refuse(NestingMessage);
         while (true)
         {
             try
             {
                 _lexer.SkipWhitespaceAndComments();
                 if (_lexer.AtEnd)
-                    return false;
+                    return Refuse(UnterminatedDictionaryMessage);
                 var tok = _lexer.NextToken();
                 if (tok.Kind == TokenKind.DictEnd)
                     break;
-                if (tok.Kind != TokenKind.Name || tok.Raw.Length <= 1)
-                    return false;
+                if (tok.Kind != TokenKind.Name)
+                    return _explain && Refuse(NameKeyMessage(tok.Kind));
+                if (tok.Raw.Length <= 1)
+                    return Refuse(EmptyNameMessage);
                 if (topLevel && NameTokenEquals(tok.Raw.Span, "Type"u8))
                     _typeIsCatalog = NextTokenIsCatalogName();
             }
-            catch (InvalidDataException)
+            catch (InvalidDataException ex)
             {
-                return false;
+                return Refuse(ex.Message);
             }
 
             if (!RecognizeObject())
@@ -418,17 +479,19 @@ internal sealed class PdfObjectParser
     private static bool TryParseLong(ReadOnlyMemory<byte> raw, out long value) =>
         long.TryParse(raw.Span, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
 
-    private static bool IsParsableLong(ReadOnlyMemory<byte> raw) => TryParseLong(raw, out _);
-
     // DecodeHexString's one failure: a byte that is neither whitespace nor a hex digit.
-    private static bool IsValidHexString(ReadOnlySpan<byte> body)
+    private static bool IsValidHexString(ReadOnlySpan<byte> body, out byte bad)
     {
+        bad = 0;
         foreach (var b in body)
         {
             if (b is 0 or 9 or 10 or 12 or 13 or 32)
                 continue;
             if (HexDigit(b) < 0)
+                {
+                bad = b;
                 return false;
+            }
         }
         return true;
     }
@@ -466,6 +529,8 @@ internal sealed class PdfObjectParser
         // peek: is the value a dictionary that might be followed by 'stream'?
         if (_lexer.TryPeek() == (byte)'<' && PeekIsDict())
         {
+            if (CheapRefusal)
+                RefuseCheaply();
             _lexer.NextToken(); // consumes <<, returns DictBegin
             var dict = ParseDictionary();
 
@@ -583,16 +648,7 @@ internal sealed class PdfObjectParser
         if (raw.SequenceEqual("true"u8)) return PdfBoolean.True;
         if (raw.SequenceEqual("false"u8)) return PdfBoolean.False;
         if (raw.SequenceEqual("null"u8)) return PdfNull.Instance;
-        // Excerpted, not interpolated whole: PdfLexer.ReadKeyword puts no bound on a keyword's own
-        // length (Annex C.1), and PdfPreflight's per-rule catch (bounded at the sink by #403) keeps
-        // a copy of this message, so an oversized keyword would otherwise be rebuilt at full
-        // size on every rule that decodes the object carrying it (#406). `raw` is the still-encoded
-        // span, so its own length is passed rather than relying on the decoded string's — the two
-        // agree here (a bare keyword has no #xx escape to shorten it), but passing the span's own
-        // length is this sweep's convention at every site that still has the span in hand.
-        throw new InvalidDataException(
-            $"Unexpected keyword '{DiagnosticExcerpt.Quote(Encoding.Latin1.GetString(raw), raw.Length)}' "
-            + "where a PDF object was expected.");
+        throw new InvalidDataException(KeywordMessage(token.Raw.Span));
     }
 
     /// <summary>
@@ -654,13 +710,8 @@ internal sealed class PdfObjectParser
 
     private static PdfReal ParseReal(Token token)
     {
-        var s = Encoding.Latin1.GetString(token.Raw.Span);
-        // Excerpted for the same reason as ParseKeywordObject (#406): PdfLexer.ReadNumeric puts no
-        // bound on a numeric token's own digit run (Annex C.1), and this message is one
-        // PdfPreflight's per-rule catch retains.
-        if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
-            throw new InvalidDataException(
-                $"Malformed real number: '{DiagnosticExcerpt.Quote(s, token.Raw.Length)}'.");
+        if (!double.TryParse(token.Raw.Span, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
+            throw new InvalidDataException(MalformedRealMessage(token.Raw.Span));
 
         // ISO 32000-2 §7.3.3 gives real numbers an implementation-limited range (Annex C.2 /
         // Table C.1); a literal with 310 or more integer digits parses to +/-Infinity under
@@ -669,8 +720,7 @@ internal sealed class PdfObjectParser
         // malformed input to surface as InvalidDataException, so this is normalised here instead
         // of leaking a different exception type out of an otherwise-successful parse.
         if (!double.IsFinite(d))
-            throw new InvalidDataException(
-                $"Real number out of range: '{DiagnosticExcerpt.Quote(s, token.Raw.Length)}'.");
+            throw new InvalidDataException(RealOutOfRangeMessage(token.Raw.Span));
 
         return new PdfReal(d);
     }
@@ -725,8 +775,7 @@ internal sealed class PdfObjectParser
         // token.Raw includes the leading '/'
         var raw = token.Raw.Span[1..]; // skip '/'
         if (raw.IsEmpty)
-            throw new InvalidDataException(
-                "Malformed PDF: a name object must have at least one character after '/'.");
+            throw new InvalidDataException(EmptyNameMessage);
 
         var buf = new byte[raw.Length]; // at most as long as raw
         var len = DecodeNameBytes(raw, buf);
@@ -745,8 +794,7 @@ internal sealed class PdfObjectParser
     private PdfArray ParseArray()
     {
         if (++_depth > MaxNestingDepth)
-            throw new InvalidDataException(
-                $"PDF object nesting exceeds {MaxNestingDepth} levels; aborting to prevent stack overflow.");
+            throw new InvalidDataException(NestingMessage);
         try
         {
             var items = new List<PdfObject>();
@@ -754,7 +802,7 @@ internal sealed class PdfObjectParser
             {
                 _lexer.SkipWhitespaceAndComments();
                 if (_lexer.AtEnd)
-                    throw new InvalidDataException("Unterminated array; missing ']'.");
+                    throw new InvalidDataException(UnterminatedArrayMessage);
                 if (_lexer.TryPeek() == (byte)']')
                 {
                     _lexer.NextToken(); // consume ArrayEnd
@@ -770,8 +818,7 @@ internal sealed class PdfObjectParser
     private PdfDictionary ParseDictionary()
     {
         if (++_depth > MaxNestingDepth)
-            throw new InvalidDataException(
-                $"PDF object nesting exceeds {MaxNestingDepth} levels; aborting to prevent stack overflow.");
+            throw new InvalidDataException(NestingMessage);
         try
         {
             var dict = new PdfDictionary();
@@ -779,15 +826,14 @@ internal sealed class PdfObjectParser
             {
                 _lexer.SkipWhitespaceAndComments();
                 if (_lexer.AtEnd)
-                    throw new InvalidDataException("Unterminated dictionary; missing '>>'.");
+                    throw new InvalidDataException(UnterminatedDictionaryMessage);
 
                 var tok = _lexer.NextToken();
                 if (tok.Kind == TokenKind.DictEnd)
                     break;
 
                 if (tok.Kind != TokenKind.Name)
-                    throw new InvalidDataException(
-                        $"Expected a name key in dictionary, got {tok.Kind} at offset {_lexer.Position}.");
+                    throw new InvalidDataException(NameKeyMessage(tok.Kind));
 
                 var key = ParseName(tok);
                 var value = ParseObject();
@@ -1138,8 +1184,7 @@ internal sealed class PdfObjectParser
             if (b is 0 or 9 or 10 or 12 or 13 or 32) continue;
             var d = HexDigit(b);
             if (d < 0)
-                throw new InvalidDataException(
-                    $"Invalid hex digit 0x{b:X2} in hex string.");
+                throw new InvalidDataException(HexDigitMessage(b));
             nibbles[count++] = (byte)d;
         }
 
@@ -1154,6 +1199,51 @@ internal sealed class PdfObjectParser
             result[i] = (byte)((nibbles[i * 2] << 4) | nibbles[i * 2 + 1]);
 
         return new PdfHexString(result);
+    }
+
+    // ── Refusals ───────────────────────────────────────────────────────────
+    // One builder for each reason, used by the throwing parser and by TryRecognize, so that the two
+    // cannot word one refusal differently.
+
+    private const string EndOfInputMessage = "Unexpected end of input; expected a PDF object.";
+    private const string UnterminatedArrayMessage = "Unterminated array; missing ']'.";
+    private const string UnterminatedDictionaryMessage = "Unterminated dictionary; missing '>>'.";
+
+    private const string EmptyNameMessage =
+        "Malformed PDF: a name object must have at least one character after '/'.";
+
+    private static readonly string NestingMessage =
+        $"PDF object nesting exceeds {MaxNestingDepth} levels; aborting to prevent stack overflow.";
+
+    private string UnexpectedTokenMessage(TokenKind kind) => $"Unexpected token {kind} at offset {_lexer.Position}.";
+
+    private string NameKeyMessage(TokenKind kind) =>
+        $"Expected a name key in dictionary, got {kind} at offset {_lexer.Position}.";
+
+    private static string HexDigitMessage(byte digit) => $"Invalid hex digit 0x{digit:X2} in hex string.";
+
+    private static string NumberOutOfRangeMessage(string what, long value) =>
+        $"Malformed PDF: {what} {value} is out of range.";
+
+    // Excerpted: the lexer puts no bound on the length of a keyword or of a number (ISO 32000-2,
+    // Annex C.1), and PdfPreflight keeps a copy of the message for each rule that meets it (#406).
+    private static string Excerpt(ReadOnlySpan<byte> raw) => DiagnosticExcerpt.Quote(
+        Encoding.Latin1.GetString(raw[..Math.Min(raw.Length, DiagnosticExcerpt.MaxChars)]), raw.Length);
+
+    private static string KeywordMessage(ReadOnlySpan<byte> raw) =>
+        $"Unexpected keyword '{Excerpt(raw)}' where a PDF object was expected.";
+
+    private static string MalformedIntegerMessage(ReadOnlySpan<byte> raw) => $"Malformed integer: '{Excerpt(raw)}'.";
+
+    private static string MalformedRealMessage(ReadOnlySpan<byte> raw) => $"Malformed real number: '{Excerpt(raw)}'.";
+
+    private static string RealOutOfRangeMessage(ReadOnlySpan<byte> raw) => $"Real number out of range: '{Excerpt(raw)}'.";
+
+    private bool Refuse(string message)
+    {
+        if (_explain)
+            _failure = message;
+        return false;
     }
 
     // ── Utilities ──────────────────────────────────────────────────────────
@@ -1186,12 +1276,8 @@ internal sealed class PdfObjectParser
 
     private static long ParseLong(ReadOnlyMemory<byte> raw)
     {
-        var s = Encoding.Latin1.GetString(raw.Span);
-        // Excerpted for the same reason as ParseKeywordObject (#406): PdfLexer.ReadNumeric puts no
-        // bound on a numeric token's own digit run (Annex C.1), and this message is one
-        // PdfPreflight's per-rule catch retains.
-        if (!long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
-            throw new InvalidDataException($"Malformed integer: '{DiagnosticExcerpt.Quote(s, raw.Length)}'.");
+        if (!TryParseLong(raw, out var v))
+            throw new InvalidDataException(MalformedIntegerMessage(raw.Span));
         return v;
     }
 
@@ -1203,7 +1289,7 @@ internal sealed class PdfObjectParser
     {
         var v = ParseLong(raw);
         if (v is < 0 or > int.MaxValue)
-            throw new InvalidDataException($"Malformed PDF: {what} {v} is out of range.");
+            throw new InvalidDataException(NumberOutOfRangeMessage(what, v));
         return (int)v;
     }
 

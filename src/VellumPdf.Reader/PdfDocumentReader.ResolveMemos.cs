@@ -171,10 +171,13 @@ public sealed partial class PdfDocumentReader
         }
 
         var mark = Mark();
+        var parser = new PdfObjectParser(Bytes, offset, ResolveLength)
+        {
+            NormalizeEndOfLine = _normalizeEndOfLine,
+            CheapRefusal = true,
+        };
         try
         {
-            Work.PlainParses++;
-            var parser = new PdfObjectParser(Bytes, offset, ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
             var result = parser.ParseIndirectObject();
             headerNumber = result.ObjectNumber;
             // Kept only for an entry that does not match, so a valid document adds nothing here.
@@ -188,6 +191,8 @@ public sealed partial class PdfDocumentReader
         }
         finally
         {
+            Work.Recognitions += parser.Recognitions;
+            Work.PlainParses += parser.RefusedCheaply ? 0 : 1;
             Close(mark);
         }
     }

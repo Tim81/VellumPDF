@@ -1140,10 +1140,17 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         try
         {
-            Work.MemberParses++;
             var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
-            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true };
-            return parser.ParseObject();
+            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true, CheapRefusal = true };
+            try
+            {
+                return parser.ParseObject();
+            }
+            finally
+            {
+                Work.Recognitions += parser.Recognitions;
+                Work.MemberParses += parser.RefusedCheaply ? 0 : 1;
+            }
         }
         catch (InvalidDataException ex) when (RememberMember(cached, absoluteOffset, ex))
         {
@@ -1178,7 +1185,11 @@ public sealed partial class PdfDocumentReader : IDisposable
         int containerObjNum, XrefEntry containerEntry, ref bool keyedByGeneration)
     {
         Work.ContainerLoads++;
-        var parser = new PdfObjectParser(Bytes, CheckedOffset(containerEntry.Offset), ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
+        var parser = new PdfObjectParser(Bytes, CheckedOffset(containerEntry.Offset), ResolveLength)
+        {
+            NormalizeEndOfLine = _normalizeEndOfLine,
+            CheapRefusal = true,
+        };
         var result = parser.ParseIndirectObject();
 
         if (!result.IsStream)
@@ -1672,4 +1683,7 @@ internal sealed class ResolveWork
 
     /// <summary>Bytes read to find the header that an entry leads to.</summary>
     internal long HeaderBytes;
+
+    /// <summary>Values the recognizer checked before the throwing parser ran or a refusal was thrown.</summary>
+    internal int Recognitions;
 }

@@ -113,7 +113,7 @@ public sealed class ObjectStreamBoundsTests
     // ── a member that fails is parsed once ──
 
     [Fact]
-    public void Members_at_one_failing_offset_are_parsed_once()
+    public void Members_at_one_failing_offset_are_recognised_once_and_not_parsed()
     {
         var file = Container(new string('[', 300), new int[100]);
 
@@ -121,7 +121,9 @@ public sealed class ObjectStreamBoundsTests
         var outcomes = AskAll(reader, 10, 100);
 
         Assert.All(outcomes, o => Assert.Equal(Nesting + "|none", o));
-        Assert.Equal(1, reader.Work.MemberParses);
+        // One for the container's own dictionary and one for the value the members share.
+        Assert.Equal(2, reader.Work.Recognitions);
+        Assert.Equal(0, reader.Work.MemberParses);
     }
 
     // ── entries that lead to the same bytes share one load ──
@@ -293,8 +295,12 @@ public sealed class ObjectStreamBoundsTests
         { "S5a", 340_000 },
         { "S6", 2_400 },
         { "S7", 1_000 },
-        // S15, distinct failing objects, must not grow: 74,816 before, 75,143 with the record of each.
-        { "S15", 79_000 },
+        // #617: a value that does not parse is refused before anything is built. S2: members at distinct
+        // offsets of one run that nests too deep. S8: ten entries for one such object. S15: distinct
+        // such objects. About 1.6 times or more the figure measured; before, each cost about 75,000.
+        { "S2", 3_000 },
+        { "S8", 3_000 },
+        { "S15", 3_000 },
     };
 
     private static (byte[] File, int From, int Count) Shape(string shape, int members) => shape switch
@@ -305,6 +311,8 @@ public sealed class ObjectStreamBoundsTests
             header: string.Concat(Enumerable.Range(0, 100).Select(i => $"{10 + i} 0 ")) + "x y ", count: 101), 10, 100),
         "S6" => (AliasedStreamWithoutEnd(members), 3, members),
         "S7" => (PlainAt(members, _ => 0, $"9 0 obj\n<<{_kxx}>>\nendobj\n"), 10, members),
+        "S2" => (Container(new string('[', 1300), [.. Enumerable.Range(0, members)]), 10, members),
+        "S8" => (PlainAt(10, _ => 0, "9 0 obj\n" + new string('[', 300) + "\nendobj\n"), 10, 10),
         "S15" => (DistinctDeep(members), 10, members),
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
@@ -350,19 +358,80 @@ public sealed class ObjectStreamBoundsTests
         Assert.True(perRequest <= ceiling, $"{shape}: {perRequest} B per request, ceiling {ceiling}");
     }
 
-    // S7 has no such pin: each of its requests reports its own header mismatch, so its allocation
-    // follows the number of requests and not the size of a file whose entries compress to a few bytes.
-    [Fact]
-    public void Allocation_per_input_byte_does_not_grow_with_the_member_count()
+    // #617's two files, in bytes allocated per byte of input. 2.3.3 allocated 1,077 to 6,533 for the
+    // shared offset and about 220 for the distinct objects. The shared figure rises with the count,
+    // towards the cost of one replayed refusal per header pair and table row.
+    [Theory]
+    [InlineData("S1", 10, 50)]
+    [InlineData("S1", 100, 160)]
+    [InlineData("S1", 1000, 160)]
+    [InlineData("S15", 10, 10)]
+    [InlineData("S15", 1000, 10)]
+    public void Allocation_per_input_byte_stays_under_its_ceiling(string shape, int members, int ceiling)
     {
-        var (small, from, count) = Shape("S1", 10);
-        var (large, _, manyCount) = Shape("S1", 1000);
+        var (file, from, count) = Shape(shape, members);
 
-        var at10 = (double)Allocated(small, from, count) / small.Length;
-        var at1000 = (double)Allocated(large, from, manyCount) / large.Length;
+        var perByte = (double)Allocated(file, from, count) / file.Length;
 
-        // Without the memos the ratio is 8.
-        Assert.True(at1000 <= 2 * at10, $"{at1000:F0} B per input byte at 1,000 against {at10:F0} at 10");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{shape} at {members}: {perByte:F1} B per input byte");
+        Assert.True(perByte <= ceiling, $"{shape} at {members}: {perByte:F1} B per input byte");
+    }
+
+    // ── a refusal costs no parse, and says what it said ──
+
+    public static TheoryData<string, string> Refusals
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var (value, message) in ScanModeParserTests.RefusalTexts)
+            {
+                if (value.StartsWith('[') || value.StartsWith("<<", StringComparison.Ordinal))
+                    data.Add(value, message);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void A_damaged_member_or_object_is_refused_with_the_parsers_message_and_without_a_parse(
+        string value, string message)
+    {
+        using (var reader = Open(Container(value, [0])))
+        {
+            Assert.Equal(message + "|none", Ask(reader, 10));
+            Assert.Equal(0, reader.Work.MemberParses);
+        }
+
+        // The same value as a plain object, where the message's offsets count from the file's start.
+        var file = new ObjectStreamFiles();
+        var at = file.Position;
+        file.Rows[10] = (1, at, 0);
+        file.Add("10 0 obj\n" + value);
+        var bytes = file.Build();
+        using var plain = Open(bytes);
+        var parses = plain.Work.PlainParses;
+        var reason = Ask(plain, 10);
+
+        // Where the value runs on to the end of the file, the file's own bytes change the reason.
+        var expected = Throwing(bytes, at);
+        Assert.Equal(expected + "|none", reason);
+        Assert.Equal(parses, plain.Work.PlainParses);
+    }
+
+    private static string Throwing(byte[] file, int at)
+    {
+        try
+        {
+            new PdfObjectParser(file, at).ParseIndirectObject();
+            return "parsed";
+        }
+        catch (InvalidDataException e)
+        {
+            return e.Message;
+        }
     }
 
     // ── guards and depth: the answer may not depend on what is remembered ──
