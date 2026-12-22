@@ -173,8 +173,9 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Contains(state, states.Entries.Select(e => e.Key));
         }
 
-        // The two check boxes and the two radio buttons.
-        Assert.Equal(4, withStates);
+        // The two check boxes and the two radio buttons, and under PDF/A the push button (#776).
+        var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        Assert.Equal(pdfA ? 5 : 4, withStates);
     }
 
     // ── ISO 19005-2 6.3.3: the appearance dictionary ────────────────────────────────────────
