@@ -106,7 +106,7 @@ public sealed partial class ConformanceAuditG3Tests
     [Fact]
     public void Iso14289_1_7_6_AListBesideARendererOfTheCallersOwnCarriesTheAttribute()
     {
-        // A renderer this library does not own makes the document lay out its lists through ListRenderer.Unclamped.
+        // With a renderer this library does not own in the document, a twin of each ListRenderer lays it out.
         var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
         {
             var st = new VellumPdf.Layout.Core.TextStyle { FontRef = font, FontSize = 11 };
