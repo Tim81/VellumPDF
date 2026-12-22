@@ -125,7 +125,7 @@ public sealed class EncryptedLiteralStringEndOfLineTests
                 Convert.ToHexString(((PdfLiteralString)want.Catalog.Get(lang)!).Bytes.Span),
                 Convert.ToHexString(((PdfLiteralString)got.Catalog.Get(lang)!).Bytes.Span));
             Assert.Equal(
-                [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("en-US")],
+                "en-US"u8.ToArray(),
                 ((PdfLiteralString)got.Catalog.Get(lang)!).Bytes.ToArray());
         }
 
