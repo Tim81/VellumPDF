@@ -28,9 +28,12 @@ public sealed class Row
     /// An empty row among rows that have cells is not refused. A table in which no row has a cell
     /// is; see <see cref="TableElement.Rows"/>. No cell is null: <see cref="AddCell(Cell)"/> refuses
     /// a null.
-    /// <para><b>Do not</b> change the list behind this property, for example through a cast to
-    /// <c>List&lt;Cell&gt;</c>: a save under way need not see the change on a later page. Use
-    /// <see cref="AddCell(Cell)"/>.</para>
+    /// <para><b>Do not</b> change the list behind this property or <see cref="TableElement.Rows"/>
+    /// through a cast. A change made that way, after a renderer has first laid the table out, need
+    /// not be noticed by that renderer, in the same save or a later one.
+    /// <see cref="AddCell(Cell)"/> is not noticed either on a row that was put in the table through
+    /// such a cast. <see cref="TableElement.Add(Row)"/> adds a row that has a
+    /// <see cref="Background"/>.</para>
     /// </remarks>
     public IReadOnlyList<Cell> Cells => _cells;
 

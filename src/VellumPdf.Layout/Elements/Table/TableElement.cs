@@ -104,6 +104,7 @@ public sealed class TableElement
         if (!row.Follow(_version)) (_sharedRows ??= []).Add(row);
         return row;
     }
+
     private readonly List<double> _colWidths = [];   // 0 = auto
 
     /// <summary>Text style applied to cells that have no explicit style.</summary>
@@ -356,6 +357,11 @@ public sealed class TableElement
     /// A mix of empty rows and rows that have cells is not that case.
     /// <see cref="Document.Save(System.IO.Stream)"/> throws
     /// <see cref="InvalidOperationException"/> when there is nothing to draw.
+    /// <para><b>Do not</b> change the list behind this property or <see cref="Row.Cells"/> through a
+    /// cast. A change made that way, after a renderer has first laid the table out, need not be
+    /// noticed by that renderer, in the same save or a later one. <see cref="Row.AddCell(Cell)"/>
+    /// is not noticed either on a row that was put in the table through such a cast.
+    /// <see cref="Add(Row)"/> adds a row that has a <see cref="Row.Background"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from a save, when this collection is empty or every row has no cells.

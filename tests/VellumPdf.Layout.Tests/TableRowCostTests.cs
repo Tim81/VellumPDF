@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Runtime.ExceptionServices;
 using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
@@ -170,9 +171,7 @@ public sealed class TableRowCostTests
             LayoutResult? result = null;
             if (onNewThread)
             {
-                var thread = new Thread(() => result = inner.Layout(context));
-                thread.Start();
-                thread.Join();
+                OnAThreadOfItsOwn(() => result = inner.Layout(context));
             }
             else
             {
@@ -187,6 +186,20 @@ public sealed class TableRowCostTests
         }
 
         public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
+    // What the thread throws is rethrown here, so that a failure ends the test.
+    private static void OnAThreadOfItsOwn(Action action)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }
+        });
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
     }
 
     private static int PagesOf(IRenderer renderer)
@@ -246,9 +259,7 @@ public sealed class TableRowCostTests
             }
             else
             {
-                var thread = new Thread(() => doc.SaveAsync(ms).GetAwaiter().GetResult());
-                thread.Start();
-                thread.Join();
+                OnAThreadOfItsOwn(() => doc.SaveAsync(ms).GetAwaiter().GetResult());
             }
             pages.Add(PlacementLoopSupport.PageCount(ms.ToArray()));
             SpanFromRowFive(t);
@@ -270,6 +281,59 @@ public sealed class TableRowCostTests
         Assert.Equal(4, PagesOf(new Changing(
             new TableRenderer(t),
             () => ((List<Cell>)t.Rows[5].Cells).Add(new Cell("s") { RowSpan = 2 }))));
+    }
+
+    /// <summary>
+    /// A limit, not a promise: the same cell added between two saves of one renderer is not seen by
+    /// the second save. Reading every row on every page gave five pages there.
+    /// </summary>
+    [Fact]
+    public void Limit_ACellAddedAroundAddCellBetweenTwoSavesIsNotReadByTheSameRenderer()
+    {
+        var t = TwelveRows();
+        var renderer = new TableRenderer(t);
+        Assert.Equal(4, PagesOf(renderer));
+
+        ((List<Cell>)t.Rows[5].Cells).Add(new Cell("s") { RowSpan = 2 });
+
+        Assert.Equal(4, PagesOf(renderer));
+    }
+
+    /// <summary>
+    /// A limit, not a promise: <see cref="Row.AddCell(Cell)"/> on a row that was put in the table
+    /// through a cast of <see cref="TableElement.Rows"/> is not seen by a later page of a save under
+    /// way.
+    /// </summary>
+    [Fact]
+    public void Limit_ACellAddedToARowPutInThroughACastIsNotReadByALaterPage()
+    {
+        var t = new TableElement { DefaultCellStyle = Helvetica() };
+        for (var i = 0; i < 12; i++)
+        {
+            if (i == 5) ((List<Row>)t.Rows).Add(new Row().AddCell("r5"));
+            else t.AddRow().AddCell("r" + i);
+        }
+
+        Assert.Equal(4, PagesOf(new Changing(new TableRenderer(t), () => SpanFromRowFive(t))));
+    }
+
+    /// <summary>
+    /// A span whose last row overflows <see cref="int"/> holds no rows together (see
+    /// <see cref="Cell.RowSpan"/>): the table saves.
+    /// </summary>
+    [Fact]
+    public void ASpanWhoseLastRowOverflowsIntLeavesTheTableSplittable()
+    {
+        var t = new TableElement { DefaultCellStyle = Helvetica() };
+        for (var i = 0; i < 12; i++)
+        {
+            var row = t.AddRow();
+            if (i == 4) row.AddCell(new Cell("s") { RowSpan = int.MaxValue });
+            else if (i < 4) row.AddCell("a" + i);
+            row.AddCell("b" + i);
+        }
+
+        Assert.Equal(4, PagesOf(new TableRenderer(t)));
     }
 
     /// <summary>An empty row added between two pages is a row the facts about the table must cover.</summary>
