@@ -82,10 +82,10 @@ public sealed class EmbeddedFontHandle
     /// <see cref="VellumPdf.Canvas.PdfCanvas.NotdefGlyphs"/>, without the character. <b>Do
     /// not pass</b> a code point this method answers 0 for to <c>ShowGlyphs</c> under either
     /// claim.</para>
-    /// <para>A code point whose glyph is outside the Adobe standard Latin set (clause D.2 of
-    /// ISO 32000-1, Table D.2 of ISO 32000-2), meaning no character of the set maps to that glyph id,
-    /// makes the font descriptor Symbolic and not Nonsymbolic when the
-    /// document is saved, whether or not the glyph is drawn; see
+    /// <para>A code point the font has a glyph for, whose glyph is outside the Adobe standard Latin
+    /// set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2: no character of the set maps to
+    /// that glyph id), makes the font descriptor Symbolic and not Nonsymbolic when the document is
+    /// saved, whether or not the glyph is drawn; see
     /// <see cref="TrueTypeFontEmbedder.BuildFontDescriptor"/>.</para>
     /// <para>A font with a glyph for U+FEFF, U+FFFE or U+0000 gives it a non-zero id like any other
     /// character. Under PDF/A-2u, PDF/A-2a and PDF/UA-1 the save names that glyph U+2060 (for

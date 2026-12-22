@@ -1248,7 +1248,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
 
-
 - **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
   ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
   the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
@@ -1264,7 +1263,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with two or more fonts that shared a tag changes: the later fonts' tags and the bytes that carry
   them.
 
-- **A font that holds a glyph outside the Adobe standard Latin set is now marked Symbolic (#753).**
+- **A font is now marked Symbolic when a character asked for reaches a glyph outside the Adobe
+  standard Latin set (#753).**
   ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
   font holds any glyph outside the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2), but
   `BuildFontDescriptor` wrote `/Flags 32` for every embedded font. The test is on glyphs: a glyph
@@ -1275,10 +1275,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   FixedPitch and Italic bits. A character counts once `GetGlyphId` or a measurement that registers
   has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
   components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
-  for, which it blanks. A program embedded whole (a CID-keyed CFF, or one that does not parse)
-  holds every glyph it has, so every glyph its cmap reaches counts. The set is the 229
-  characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD: both editions treat them as
-  the space and the hyphen under codes 240 and 255. A subset of set glyphs only keeps its bytes:
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
+  the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
+  characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
+  members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
+  (octal), the duplicate codes of the space and the hyphen, with the no-break space and the soft
+  hyphen. A subset of set glyphs only keeps its bytes:
   Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
   narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
   fixtures under 2b, 2u, 2a and UA-1.

@@ -1,9 +1,12 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers.Binary;
+using System.Reflection;
 using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Fonts;
+using VellumPdf.Fonts.Sfnt;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG2Support;
 
@@ -39,8 +42,8 @@ public sealed class FontDescriptorSymbolicFlagTests
         Assert.Equal(229, Iso32000D2LatinSet.Entries.Select(e => e.Name).Distinct().Count());
         Assert.Equal(229, Iso32000D2LatinSet.Entries.Select(e => e.CodePoint).Distinct().Count());
 
-        // The writer's set is those scalars and, by notes 5 and 6 of the table, the soft hyphen and the
-        // no-break space (the duplicate encodings of the hyphen and the space). Every scalar is compared,
+        // The writer's set is those scalars and, by this library's choice, the soft hyphen and the
+        // no-break space (see notes 5 and 6 of the table). Every scalar is compared,
         // so a member missing from or added to the writer's set fails here.
         var expected = Iso32000D2LatinSet.Entries.Select(e => e.CodePoint).Concat([0xA0, 0xAD]).ToHashSet();
         Assert.Equal(231, expected.Count);
@@ -284,5 +287,92 @@ public sealed class FontDescriptorSymbolicFlagTests
         broken.BuildFontFileStream();
         Assert.False(broken.CarriesSubsetTag, "the program was not embedded whole");
         Assert.Equal(Symbolic, Assert.IsType<PdfInteger>(broken.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
+    }
+
+    [Fact]
+    public void AGlyphNoCmapEntryReachesInAWholeProgramIsNotJudged()
+    {
+        // The recorded gap of the 9.8.2 row: an intact Source Sans 3 treated as embedded whole, as a CID-keyed
+        // CFF is, with a cmap that reaches set characters only. The program holds glyphs that no character of
+        // the set maps to, and the flag stays Nonsymbolic.
+        var source = new TrueTypeFontEmbedder(SourceSans, "TT1");
+        var cut = StandardLatinCharacterSet.Scalars.ToDictionary(c => c, c => source.PeekGlyphId(c));
+        var embedder = WholeProgram(WithCmap(SourceSans, cut));
+
+        var reached = cut.Values.ToHashSet();
+        var numGlyphs = MaxpTable.Parse(SfntFont.Parse(SourceSans)).NumGlyphs;
+        Assert.Contains(Enumerable.Range(1, numGlyphs - 1), g => !reached.Contains((ushort)g));
+        Assert.Equal(Nonsymbolic, Assert.IsType<PdfInteger>(
+            embedder.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
+    }
+
+    [Fact]
+    public void BuildingTheLatinGlyphSetAndScanningTheCmapAllocateNothingPerCmapEntry()
+    {
+        // DejaVu's whole cmap against one cut to the set. Every code point outside the set is pointed at the
+        // space glyph, so neither scan ends early. One such entry stays in the cut cmap, so both build the set.
+        const int omega = 0x3A9;
+        var source = new TrueTypeFontEmbedder(DejaVu, "TT1");
+        var space = source.PeekGlyphId(' ');
+        var cut = StandardLatinCharacterSet.Scalars.ToDictionary(c => c, c => source.PeekGlyphId(c));
+        cut[omega] = space;
+        var full = new Dictionary<int, ushort>(cut);
+        foreach (var (codePoint, _) in CmapTable.Parse(SfntFont.Parse(DejaVu)).Entries)
+            full.TryAdd(codePoint, space);
+        Assert.True(full.Count > cut.Count + 5000);
+
+        var cutFont = WithCmap(DejaVu, cut);
+        var fullFont = WithCmap(DejaVu, full);
+        _ = DescriptorAllocation(cutFont);
+        var small = DescriptorAllocation(cutFont);
+        var large = DescriptorAllocation(fullFont);
+
+        Assert.True(large - small < 1024, $"cut cmap: {small} bytes, full cmap: {large} bytes");
+    }
+
+    private static long DescriptorAllocation(byte[] font)
+    {
+        var embedder = WholeProgram(font);
+        var reference = new PdfIndirectReference(1);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var descriptor = embedder.BuildFontDescriptor(reference);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // Nonsymbolic means the scan ran to the last entry.
+        Assert.Equal(Nonsymbolic, Assert.IsType<PdfInteger>(descriptor.Get(N("Flags"))).Value);
+        return allocated;
+    }
+
+    // No CID-keyed font is in the tree, so the state its fallback leaves is set directly.
+    private static TrueTypeFontEmbedder WholeProgram(byte[] font)
+    {
+        var embedder = new TrueTypeFontEmbedder(font, "TT1");
+        var fellBack = typeof(TrueTypeFontEmbedder).GetField(
+            "_cffFellBackToWholeFont", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(fellBack);
+        fellBack.SetValue(embedder, true);
+        return embedder;
+    }
+
+    // The font with its cmap replaced by one format 12 subtable (platform 3, encoding 10), a group per entry.
+    private static byte[] WithCmap(byte[] font, IReadOnlyDictionary<int, ushort> map)
+    {
+        var entries = map.Where(e => e.Value != 0).OrderBy(e => e.Key).ToList();
+        var table = new byte[12 + 16 + entries.Count * 12];
+        void U16(int at, int v) => BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(at), (ushort)v);
+        void U32(int at, int v) => BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(at), (uint)v);
+        U16(2, 1); // numTables
+        U16(4, 3);
+        U16(6, 10);
+        U32(8, 12); // subtable offset
+        U16(12, 12); // format
+        U32(16, 16 + entries.Count * 12);
+        U32(24, entries.Count);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            U32(28 + i * 12, entries[i].Key);
+            U32(32 + i * 12, entries[i].Key);
+            U32(36 + i * 12, entries[i].Value);
+        }
+        return EmbeddedFontFixtures.WithTables(font, add: new Dictionary<string, byte[]> { ["cmap"] = table });
     }
 }
