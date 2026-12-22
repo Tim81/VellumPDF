@@ -497,6 +497,26 @@ public sealed class ObjectStreamBoundsTests
     }
 
     [Fact]
+    public void A_container_loaded_before_authentication_is_not_shared_through_another_number_after_it()
+    {
+        // Object 4 is read in clear while /Encrypt is resolved. Container number 5 leads to the same
+        // bytes and holds /Root: it is loaded again with the key, which does not fit clear text.
+        var file = new ObjectStreamFiles(pages: false);
+        file.Stream(4, "/Type/ObjStm/N 2/First 10", Latin("20 0 30 4 128 <</Type/Catalog>>"));
+        file.Rows[5] = file.Rows[4];
+        file.Rows[20] = (2, 4, 0);
+        file.Rows[30] = (2, 5, 1);
+        file.Encrypt(
+            HandBuiltEncryptedDocuments.Rc4EncryptDict.Replace("/Length 128", "/Length 20 0 R", StringComparison.Ordinal),
+            $"[<{Convert.ToHexString(HandBuiltEncryptedDocuments.Id0)}><{Convert.ToHexString(HandBuiltEncryptedDocuments.Id0)}>]");
+        var bytes = file.Build();
+
+        var rootIsMember30 = Encoding.Latin1.GetString(bytes).Replace("/Root 1 0 R", "/Root 30 0 R", StringComparison.Ordinal);
+
+        Assert.Throws<InvalidDataException>(() => Open(Latin(rootIsMember30), "u").Dispose());
+    }
+
+    [Fact]
     public void A_container_loaded_before_the_catalog_is_known_is_not_shared_after_it()
     {
         // /EncryptMetadata false, and container 3 is also the catalog's /Metadata stream: before the
