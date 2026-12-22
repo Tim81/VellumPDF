@@ -1365,8 +1365,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
   `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
   closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
-  keeps its bytes; the member documentation says so and names 3.0. A radio export value is not
-  covered and stays open on #740.
+  keeps its bytes; the member documentation says so and names 3.0. Radio export values have their
+  own entry below.
+
+- **A radio export value that cannot be a name is kept in `/Opt` (#740).** `AddRadioButtonGroup`
+  wrote each export value as the name of a button's on state. A character above U+00FF became
+  another byte or `?`, so two buttons could share one name; U+0000 gave a file `qpdf --check`
+  rejects; and under a PDF/A claim a value over 127 bytes failed ISO 19005-2, 6.1.13. A group that holds U+0000 or a
+  character above U+00FF, or under PDF/A-2b, 2u or 2a a value over 127 bytes, now lists its export
+  values in the field's `/Opt` array and names each on state by the button's position from 0
+  (ISO 32000-2, Table 230). Other groups keep their bytes. **Attention:** the whole group is
+  renumbered, `/V` included. With `"A"` and `"\u6F22"` and `A` selected, `/V /A` becomes `/V /0`.
+  A program that reads `/V` without `/Opt`, a form submission included, now gets the position. If
+  the selected value has left the list by the save, such a group is written with no button on.
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
