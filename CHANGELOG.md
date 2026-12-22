@@ -34,10 +34,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `InvalidOperationException` raised before anything is written: a page of another document; a link
     not registered once on its page; a field reference that does not name one widget on a page of the
     document; an annotation or a (page, MCID) claimed by two elements; an element that holds one of
-    the new kids and has two parents or is its own ancestor; an `Mcid` set after kids were added;
-    under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and another kid, or
-    marked content and no field reference (ISO 32000-1, Table 340); and under PDF/UA-1 a referenced
-    link without `Contents`. The message names a structure element type; not every one names a kid.
+    the new kids and is reached by more than one path or is its own ancestor; an `Mcid` set after kids
+    were added; under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and
+    another kid, or marked content and no field reference (ISO 32000-1, Table 340); and under
+    PDF/UA-1 a referenced link without `Contents`. The message names a structure element type; not
+    every one names a kid.
   - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
     be fixed. For the rest the structure is built again, because no member removes a kid.
 

@@ -438,6 +438,9 @@ public sealed class PdfDocument : IDisposable
     /// <summary>The entries inserted and the lookups made by the last structure check; the tests read it to assert linear growth.</summary>
     internal long LastStructureCheckSteps { get; private set; }
 
+    /// <summary>The elements entered and the child links followed by the last structure check's walks of the tree.</summary>
+    internal long LastStructureWalkSteps => _structureTree.LastCheckWalkSteps;
+
     // Why a reference to a form field names no widget, or null when it does. A radio group has one widget per button, so
     // it is referenced by (name, export value); every other kind has one widget and is referenced by name alone.
     private string? DescribeFieldReferenceProblem(StructureLookups lookups, string name, string? exportValue)
@@ -1287,7 +1290,7 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
     /// throw, before anything is written, for a page that is not one of the document's pages, a link not registered once on its
     /// page, a form field reference that does not name one widget on a page of the document, an annotation or an MCID claimed by
-    /// two elements, such an element with two parents or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
+    /// two elements, such an element reached by more than one path or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
     /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type;
     /// do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
     /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
