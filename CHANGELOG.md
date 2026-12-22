@@ -1399,7 +1399,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   values in the field's `/Opt` array and names each on state by the button's position from 0
   (ISO 32000-2, Table 230). Other groups keep their bytes. **Attention:** the whole group is
   renumbered, `/V` included. With `"A"` and `"\u6F22"` and `A` selected, `/V /A` becomes `/V /0`.
-  A program that reads `/V` without `/Opt`, a form submission included, now gets the position. If
+  A program that reads `/V` without `/Opt` now gets the position, and `/Opt` holds the export
+  values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
