@@ -300,6 +300,10 @@ public static class JpxImageLoader
     /// and throws <see cref="NotSupportedException"/>.
     /// </param>
     /// <returns>A <see cref="PdfImageXObject"/> with <c>/Filter /JPXDecode</c>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="jpx"/> or <paramref name="options"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="jpx"/> is empty.</exception>
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
     /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> requires a Part 2
@@ -321,6 +325,10 @@ public static class JpxImageLoader
     /// A codestream whose <c>Rsiz</c> requires a Part 2 capability outside the JPX baseline set, or
     /// has bit 14 set, is refused, as for <see cref="Load(byte[])"/>, which also says what is and
     /// is not checked.
+    /// <para><see cref="ImageLoadOptions.BitDepth"/> is ignored: the codestream is not decoded.</para>
+    /// <para><b>Do not rely on</b> the written <c>/BitsPerComponent</c>. It comes from the file's
+    /// headers, not from the samples, and ISO 32000-2, 8.9.5, Table 87 has a reader ignore it for
+    /// <c>/JPXDecode</c> data.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] jpx, ImageLoadOptions options)
     {

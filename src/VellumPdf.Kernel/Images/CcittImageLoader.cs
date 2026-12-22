@@ -51,6 +51,8 @@ public static class CcittImageLoader
     /// <see cref="NotSupportedException"/> immediately. K greater than zero (Group 3 mixed)
     /// decodes each row's 1-D tag bit and its run lengths, and throws the same way only when a
     /// row's tag bit selects a 2-D (Modified READ) row.
+    /// <para><see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component
+    /// in both modes.</para>
     /// <para>Attention: <paramref name="columns"/> and <paramref name="rows"/> are yours to get
     /// right. The default mode decodes <b>nothing</b>, so neither value is read back from the
     /// data and nothing cross-checks the pair against it. A wrong value is not refused; it

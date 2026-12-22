@@ -130,6 +130,10 @@ public static class Jbig2ImageLoader
     /// </list>
     /// </param>
     /// <returns>A <see cref="PdfImageXObject"/> with the appropriate filter.</returns>
+    /// <remarks>
+    /// <see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component in both
+    /// modes.
+    /// </remarks>
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="options"/> is <see langword="null"/>, because the decode mode is read from it

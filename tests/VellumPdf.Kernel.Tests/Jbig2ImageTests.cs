@@ -207,7 +207,7 @@ public sealed class Jbig2ImageTests
     /// Builds a JBIG2 file with a single MMR-coded immediate generic region (type 38) carrying
     /// <paramref name="mmr"/> as its compressed data, plus the page-info and EOF segments.
     /// </summary>
-    private static byte[] BuildJbig2WithMmrRegion(int width, int height, byte[] mmr)
+    internal static byte[] BuildJbig2WithMmrRegion(int width, int height, byte[] mmr)
     {
         var regionData = new byte[18 + mmr.Length];
         WriteInt32(regionData, 0, width);   // regionWidth
