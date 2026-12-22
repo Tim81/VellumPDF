@@ -55,7 +55,28 @@ public sealed class PdfStructElem
     /// <c>"Row"</c>). Emitted as <c>/A &lt;&lt; /O /Table /Scope /&lt;value&gt; &gt;&gt;</c>;
     /// required by PDF/UA-1 (ISO 14289-1 clause 7.5) so data cells can resolve their headers.
     /// </summary>
-    public string? TableHeaderScope { get; set; }
+    /// <remarks>
+    /// <b>A value that holds the null character is refused</b> by the setter with
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed, because
+    /// a name holds no null character (ISO 32000-2, 7.3.5). <b>Under a PDF/A conformance claim a value
+    /// that is longer than 127 bytes once trimmed is refused by the save</b> (ISO 19005-2, 6.1.13) when the
+    /// element is reachable from the structure tree of a tagged document; see
+    /// <see cref="PdfDocument.Save(System.IO.Stream)"/>. The value is written as a name with one Latin-1 byte
+    /// per character, and a character above U+00FF as the closest byte or <c>?</c>.
+    /// <para><b>Do not pass</b> a character above U+00FF. It is written as the closest Latin-1 byte or <c>?</c> today, and version 3.0
+    /// will refuse it.</para>
+    /// </remarks>
+    public string? TableHeaderScope
+    {
+        get => _tableHeaderScope;
+        set
+        {
+            Core.NameRules.RefuseNull(value, nameof(value));
+            _tableHeaderScope = value;
+        }
+    }
+
+    private string? _tableHeaderScope;
 
     /// <summary>
     /// For table cell (<c>TH</c>/<c>TD</c>) elements — the number of rows the cell spans.
@@ -157,6 +178,32 @@ internal sealed class PdfStructureTree
     ];
 
     public void AddStructElem(PdfStructElem elem) => _documentRoot.AddChild(elem);
+
+    /// <summary>
+    /// The longest <see cref="PdfStructElem.TableHeaderScope"/>, trimmed as the save trims it, of an element
+    /// reachable from the document root; null when none is set. It visits each element once and refuses
+    /// nothing, so a cycle or a null child is left for <see cref="Build"/> to refuse.
+    /// </summary>
+    internal string? LongestTableHeaderScope()
+    {
+        string? longest = null;
+        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        stack.Push(_documentRoot);
+        while (stack.Count > 0)
+        {
+            var elem = stack.Pop();
+            if (elem is null || !seen.Add(elem))
+                continue;
+            var scope = elem.TableHeaderScope?.Trim();
+            if (scope is not null && (longest is null || scope.Length > longest.Length))
+                longest = scope;
+            foreach (var child in elem.Children)
+                stack.Push(child);
+        }
+
+        return longest;
+    }
 
     // IsEmpty was removed with #120: its only two callers were the Save-time gates that decided
     // whether to emit a structure tree at all, and both now emit one whenever the document is

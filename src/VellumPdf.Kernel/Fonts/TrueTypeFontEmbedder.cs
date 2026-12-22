@@ -366,6 +366,17 @@ public sealed class TrueTypeFontEmbedder
     internal string PostScriptName =>
         _name.PostScriptName ?? _name.FamilyName ?? "Unknown";
 
+    // Whether the save writes the six-letter subset tag: every glyf font, and a CFF font the subsetter reduces.
+    // A CID-keyed CFF font, or one that does not parse, is written whole and untagged. The answer comes from
+    // the subsetting itself, run now on the glyphs used so far; the save runs it again on the same glyphs.
+    internal bool WritesSubsetTag()
+    {
+        if (!_sfnt.IsCff)
+            return true;
+        BuildSubsetCffFont();
+        return !_cffFellBackToWholeFont;
+    }
+
     // A subsetted font's name must carry a six-uppercase-letter tag + '+' prefix
     // (ISO 32000-1 §9.6.4 / §9.7.4.2). Both CFF/OTTO and glyf-outline fonts are
     // now subsetted, so both carry the tag.
