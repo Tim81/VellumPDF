@@ -1272,6 +1272,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
 
+- **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
+  out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
+  **Deliberate output change:** in every tagged document, with or without a claim, a table with such
+  a span writes a smaller `/RowSpan` or none. veraPDF's PDF/A-2a profile passed the shapes tested
+  before this change and passes them after it.
+  The painted page is the same: the cell keeps its height, and a reader of the structure is told it
+  covers fewer rows.
+
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
   (`RegisterImageXObject`, `RegisterIccBasedColorSpace`, the `PdfCanvas` members that take one, and
