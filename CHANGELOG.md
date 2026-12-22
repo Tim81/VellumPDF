@@ -1272,6 +1272,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
+  the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
+  cells. The findings are the same.
 - **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
   field name before it checked the export values, so after it refused an `Off` or repeated value, a
   corrected call with the same name was refused too. The checks now run first. The exceptions are
