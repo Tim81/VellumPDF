@@ -1359,6 +1359,8 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="name"/> and <paramref name="caption"/> are written to <c>/T</c> and
     /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass, and the refusal of a period, are those of
     /// <see cref="AddTextField"/>.
+    /// <para>Under PDF/A-2b, 2u and 2a, <c>/AP /N</c> is a subdictionary whose one state, <c>Off</c>, is the appearance,
+    /// and <c>/AS</c> names it (ISO 19005-2, 6.3.3). Otherwise <c>/N</c> is the appearance stream itself.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="caption"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>

@@ -111,7 +111,7 @@ public sealed class FormFieldByteIdentityTests
             d.AddPushButton(p, "b", box(500), "Go", options);
     }
 
-    // The push button is left out under PDF/A, where its appearance changes with #776.
+    // The push button is left out under PDF/A, where #776 changed its appearance dictionary.
     private static void Claimed(PdfDocument d, PdfPage p, PdfConformance claim)
     {
         d.Conformance = claim;

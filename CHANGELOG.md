@@ -1322,6 +1322,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   size as given. A radio button already chose a size for a size at or below zero and still does.
   - **Deliberate output change:** the appearance of a field with a non-zero area and a size written
     as 0 or below, except a radio button's at a size of 0 or below on an ordered rectangle.
+- **A push button under a PDF/A claim has an appearance subdictionary (#776).** ISO 19005-2, 6.3.3
+  requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
+  `Off` of `/N`, and `/AS` names it.
+  - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
+    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a

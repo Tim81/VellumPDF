@@ -45,9 +45,14 @@ public sealed class FormFieldAppearanceGeometryTests
         swap is Swap.X or Swap.Both ? r.LlX : r.UrX,
         swap is Swap.Y or Swap.Both ? r.LlY : r.UrY);
 
-    private static byte[] FileWith(Field kind, PdfRectangle rect, double size, string value = "WWWWWWWW")
+    private static byte[] FileWith(
+        Field kind,
+        PdfRectangle rect,
+        double size,
+        string value = "WWWWWWWW",
+        PdfConformance claim = PdfConformance.None)
     {
-        var doc = NewDocument(PdfConformance.None);
+        var doc = NewDocument(claim);
         var page = doc.AddPage();
         var options = new FormFieldOptions { FontSize = size, Multiline = kind == Field.Multiline };
         switch (kind)
@@ -284,12 +289,24 @@ public sealed class FormFieldAppearanceGeometryTests
                 return;
 
             var p = Scan.Parse(outcome.Bytes);
-            var streams = p.Widgets()
-                .Where(w => w.Dict!.Has("AP"))
-                .SelectMany(w => NormalAppearances(p, w.Dict!))
-                .Where(a => a.Key != "Off")
-                .Select(a => a.Value)
-                .ToList();
+            var streams = new List<Scan.Obj>();
+            var subdictionaries = 0;
+            foreach (var w in p.Widgets().Where(w => w.Dict!.Has("AP")))
+            {
+                var states = NormalAppearances(p, w.Dict!);
+                if (!states.ContainsKey(""))
+                    subdictionaries++;
+
+                // A check box and a radio button have an Off state beside the drawn one. A push
+                // button has one stream, under PDF/A as the state Off.
+                if (states.Count > 1)
+                    states.Remove("Off");
+                streams.AddRange(states.Values);
+            }
+
+            // The check box and the radio button, and under PDF/A the push button (#776).
+            var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+            Assert.Equal(pdfA ? 3 : 2, subdictionaries);
 
             Assert.Equal(5, streams.Count);
             Assert.All(streams, s => Assert.Equal([0, 0, 200, 20], p.Nums(s.Dict!["BBox"])));
@@ -348,5 +365,19 @@ public sealed class FormFieldAppearanceGeometryTests
 
         foreach (var size in new[] { 0.0, -12.0, 0.0004 })
             Assert.Equal(reference, DarkPixelsInside(FileWith(kind, rect, size)));
+    }
+
+    // A viewer draws the state that /AS selects, so the subdictionary of #776 shows the same button.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.PdfA2u)]
+    [InlineData(PdfConformance.PdfA2a)]
+    public void UnderPdfA_ThePushButtonDrawsTheSamePixels(PdfConformance claim)
+    {
+        var rect = Rect(200, 20);
+        var unclaimed = DarkPixelsInside(FileWith(Field.Push, rect, 12));
+        Assert.True(unclaimed > 100, $"the unclaimed button shows only {unclaimed} dark pixels");
+
+        Assert.Equal(unclaimed, DarkPixelsInside(FileWith(Field.Push, rect, 12, claim: claim)));
     }
 }
