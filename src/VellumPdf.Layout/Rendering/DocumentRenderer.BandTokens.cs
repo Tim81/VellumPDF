@@ -18,7 +18,7 @@ public sealed partial class DocumentRenderer
     /// holds a token no placeholder replaces, so the refusal costs no layout and the document stays
     /// saveable.
     /// </summary>
-    internal bool StopOnUnknownBandToken { get; init; }
+    internal bool StopOnPreLayoutError { get; init; }
 
     // One item per band and token, in the order the bands are read: the document's header and
     // footer, then the bands of the page-label ranges. Returns whether anything was reported.

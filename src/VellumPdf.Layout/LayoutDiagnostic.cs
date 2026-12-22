@@ -13,8 +13,7 @@ namespace VellumPdf.Layout;
 /// <remarks>
 /// A save reports each <see cref="Code"/> at most once per subject and counts the repeats in
 /// <see cref="Count"/>, so a document that substitutes the same character a million times yields
-/// one item. Nothing here retains caller text: <see cref="Message"/> names a code point or a band,
-/// not the string that held it.
+/// one item. <see cref="Message"/> names a code point or a band, not the string that held it, with three exceptions: the message of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> quotes the token, cut after 64 characters; that of <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> quotes the heading's text, and that of <see cref="LayoutDiagnosticCode.LanguageNotATag"/> the value, each cut after 40.
 /// <para>Instances are created by the library. Do not parse <see cref="Message"/> or
 /// <see cref="ToString"/>; branch on <see cref="Code"/>.</para>
 /// </remarks>

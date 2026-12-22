@@ -610,7 +610,9 @@ public sealed partial class DocumentRenderer
         // What the templates alone decide is reported before any layout, after the pre-layout
         // refusals made above. In strict mode the save stops, so the refusal costs no layout and the
         // document stays saveable.
-        if (ReportUnknownBandTokens() && StopOnUnknownBandToken) return;
+        var tokens = ReportUnknownBandTokens();
+        var gaps = ReportClaimGaps();
+        if ((tokens || gaps) && StopOnPreLayoutError) return;
 
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
         HasStartedLayout = true;

@@ -20,6 +20,9 @@ public sealed class PdfDocumentInfo
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
+    /// <para>A null or empty title leaves <c>dc:title</c> out of the XMP packet, which ISO 14289-1,
+    /// 7.1 requires under <see cref="PdfConformance.PdfUA1"/>. A title of only white space is
+    /// written there as given. See <see cref="PdfDocument.Conformance"/>.</para>
     /// </remarks>
     public string? Title { get; set; }
 
@@ -50,6 +53,11 @@ public sealed class PdfDocumentInfo
     /// <para><b>Do not pass</b> a lone surrogate, U+FFFE, U+FFFF or such a control code. The first is
     /// substituted and the others are left out of the XMP packet only; version 3.0 will refuse
     /// them.</para>
+    /// <para>A subject that is not null or empty is written to the XMP packet as <c>dc:description</c>
+    /// with <c>xml:lang="x-default"</c>, which names no language, so under
+    /// <see cref="PdfConformance.PdfUA1"/> a file with a subject and no catalog <c>/Lang</c> fails
+    /// veraPDF's rule 7.2-33. The Layout package's <c>Document</c> reports that case. See
+    /// <see cref="PdfDocument.Language"/>.</para>
     /// </remarks>
     public string? Subject { get; set; }
 
