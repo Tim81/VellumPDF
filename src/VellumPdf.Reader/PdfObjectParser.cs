@@ -488,7 +488,7 @@ internal sealed class PdfObjectParser
             if (b is 0 or 9 or 10 or 12 or 13 or 32)
                 continue;
             if (HexDigit(b) < 0)
-                {
+            {
                 bad = b;
                 return false;
             }
