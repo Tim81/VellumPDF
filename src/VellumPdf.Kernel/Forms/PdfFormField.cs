@@ -9,6 +9,10 @@ namespace VellumPdf.Forms;
 /// Describes one option in a radio button group: the page it lives on, the
 /// widget rectangle, and the export value that identifies the option.
 /// </summary>
+/// <remarks>
+/// <b>A null member is refused</b> by <see cref="PdfDocument.AddRadioButtonGroup"/>, not by this
+/// type, and an empty export value makes the save throw; see that method.
+/// </remarks>
 public readonly record struct RadioOption(PdfPage Page, PdfRectangle Rect, string ExportValue);
 
 /// <summary>
