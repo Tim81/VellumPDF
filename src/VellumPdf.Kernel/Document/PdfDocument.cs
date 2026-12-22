@@ -183,7 +183,7 @@ public sealed class PdfDocument : IDisposable
     /// <list type="bullet">
     ///   <item>Cannot be combined with <see cref="Encrypt"/> — throws
     ///         <see cref="NotSupportedException"/>.</item>
-    ///   <item>Cannot be combined with <see cref="PrepareForSigning"/> — the signing path
+    ///   <item>Ignored by <see cref="PrepareForSigning"/> — the signing path
     ///         always uses the classic xref for byte-range compatibility.</item>
     /// </list>
     /// </para>
