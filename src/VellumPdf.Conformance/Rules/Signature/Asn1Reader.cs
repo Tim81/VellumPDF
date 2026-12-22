@@ -224,7 +224,8 @@ internal static class Asn1Reader
     }
 
     // SignerInfo (RFC 2315 §9.2, RFC 5652 §5.3): version, signer identifier, digestAlgorithm,
-    // [0] signed attributes OPTIONAL, signatureAlgorithm, signature, [1] unsigned attributes OPTIONAL.
+    // [0] signed attributes OPTIONAL, signatureAlgorithm, signature, [1] unsigned
+    // attributes OPTIONAL.
     private static bool HoldsUnsignedRevocationInfo(ReadOnlySpan<byte> signerInfo)
     {
         var pos = 0;
@@ -259,7 +260,9 @@ internal static class Asn1Reader
 
     // ── Low-level DER primitives ──────────────────────────────────────────────
 
-    /// <summary>Reads one TLV, returning its tag and value bytes, and advances <paramref name="pos"/>.</summary>
+    /// <summary>
+    /// Reads one TLV, returning its tag and value bytes, and advances <paramref name="pos"/>.
+    /// </summary>
     private static bool ReadElement(
         ReadOnlySpan<byte> buf, ref int pos, out byte tag, out ReadOnlySpan<byte> value)
     {

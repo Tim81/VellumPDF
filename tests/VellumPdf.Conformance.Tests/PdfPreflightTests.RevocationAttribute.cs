@@ -15,7 +15,7 @@ using VellumPdf.Signing;
 
 namespace VellumPdf.Conformance.Tests;
 
-/// <summary>ISO 19005-2, Annex B.1: revocation information in the CMS is a signed attribute (#796).</summary>
+/// <summary>ISO 19005-2, Annex B.1: a CMS holds revocation data signed (#796).</summary>
 public sealed partial class PdfPreflightTests
 {
     private const string RevocationRuleId = "ISO19005-2:B.1-revocation";
@@ -154,7 +154,8 @@ public sealed partial class PdfPreflightTests
         return WrapSequence([.. writer.Encode(), .. Tlv(0x31, value)]);
     }
 
-    // version, issuer and serial, digest algorithm, signature algorithm, signature, unsigned attributes.
+    // version, issuer and serial, digest algorithm, signature algorithm,
+    // signature, unsigned attributes.
     private static byte[] Signer(params byte[][] unsigned) => WrapSequence(
     [
         0x02, 0x01, 0x01,
