@@ -50,16 +50,11 @@ public sealed class FormFieldArgumentCheckTests
         ["radio-page-null-first"] = Radio(typeof(ArgumentNullException), _ => [Button(null!, "A")]),
         ["radio-page-null-later"] = Radio(typeof(ArgumentNullException), p => [Button(p, "A"), Button(null!, "B")]),
         ["radio-export-null"] = Radio(typeof(ArgumentNullException), p => [Button(p, "A"), Button(p, null!)]),
-        ["radio-export-empty"] = Radio(typeof(ArgumentException), p => [Button(p, "")]),
         ["radio-export-off"] = Radio(typeof(ArgumentException), p => [Button(p, "A"), Button(p, "Off")]),
         ["radio-export-repeated"] = Radio(typeof(ArgumentException), p => [Button(p, "A"), Button(p, "A")]),
         ["radio-export-null-twice"] = Radio(typeof(ArgumentException), p => [Button(p, null!), Button(p, null!)]),
-        // Two faults: the first button in order decides, and within a button the rectangle, then
-        // the export value, then the page.
-        ["radio-empty-then-null-rect"] = Radio(typeof(ArgumentException),
-            p => [Button(p, ""), new RadioOption(p, null!, "B")]),
-        ["radio-null-rect-and-empty"] = Radio(typeof(ArgumentNullException), p => [new RadioOption(p, null!, "")]),
-        ["radio-empty-and-null-page"] = Radio(typeof(ArgumentException), _ => [Button(null!, "")]),
+        // A null is reported at the call, also where the save would have met the empty value first.
+        ["radio-empty-and-null-page"] = Radio(typeof(ArgumentNullException), _ => [Button(null!, "")]),
     };
 
     private static void AddValid(PdfDocument doc, PdfPage page, Kind kind)
@@ -154,6 +149,63 @@ public sealed class FormFieldArgumentCheckTests
         var ex = Assert.Throws<ArgumentException>(
             () => doc.AddRadioButtonGroup("F", [Button(page, null!), Button(page, null!)]));
         Assert.Contains("Duplicate", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_empty_export_value_replaced_before_the_save_is_saved()
+    {
+        using var doc = NewDocument();
+        var page = doc.AddPage();
+        var options = new List<RadioOption> { Button(page, "A"), Button(page, "") };
+        doc.AddRadioButtonGroup("F", options);
+        options[1] = Button(page, "B");
+
+        using var direct = NewDocument();
+        var other = direct.AddPage();
+        direct.AddRadioButtonGroup("F", [Button(other, "A"), Button(other, "B")]);
+
+        Assert.Equal(Save(direct), Save(doc));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void An_empty_export_value_still_there_at_the_save_makes_it_throw(string? selected)
+    {
+        using var doc = NewDocument();
+        var page = doc.AddPage();
+        doc.AddRadioButtonGroup("F", [Button(page, "")], selected);
+
+        var ex = Assert.Throws<ArgumentException>(() => Save(doc));
+        Assert.Equal("value", ex.ParamName);
+        Assert.Throws<InvalidOperationException>(() => Save(doc));
+    }
+
+    // A list whose indexer throws, which the field's constructor reads.
+    private sealed class NoIndexer(RadioOption only) : IReadOnlyList<RadioOption>
+    {
+        public RadioOption this[int index] => throw new NotSupportedException();
+
+        public int Count => 1;
+
+        public IEnumerator<RadioOption> GetEnumerator()
+        {
+            yield return only;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void A_list_whose_indexer_throws_leaves_the_name_free()
+    {
+        using var doc = NewDocument();
+        var page = doc.AddPage();
+        Assert.Throws<NotSupportedException>(() => doc.AddRadioButtonGroup("F", new NoIndexer(Button(page, "A"))));
+
+        AddValid(doc, page, Kind.Radio);
+
+        Assert.NotEmpty(Save(doc));
     }
 
     // What the two "Do not change options after the call" paragraphs state.

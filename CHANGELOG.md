@@ -1213,8 +1213,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A null form input is refused at the call (#669).** A null `value` of `AddTextField`, a null
   option of `AddChoiceField`, and a radio button with a null `Page`, `Rect` or `ExportValue` were
   accepted, and the save then threw and left the document unusable. The call now throws
-  `ArgumentNullException` (`ParamName` `value` or `options`). An empty export value, which the save
-  also threw for, is refused at the call with `ArgumentException`. The document stays usable.
+  `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
   **Attention:** an option list that holds a null at the call is refused even if the caller replaced
   the null before saving, which used to save.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
