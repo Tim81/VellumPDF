@@ -89,9 +89,9 @@ public sealed class PdfLiteralString : PdfObject
     }
 
     /// <summary>
-    /// The plain bytes when every character is U+0020 to U+007E, otherwise UTF-16BE with a byte order mark: the form
-    /// of the strings in a marked-content property list, and of the catalog's and a structure element's
-    /// <c>/Lang</c>.
+    /// The plain bytes when every character is U+0020 to U+007E, otherwise UTF-16BE with a byte
+    /// order mark: the form of the strings in a marked-content property list, and of the catalog's
+    /// and a structure element's <c>/Lang</c>.
     /// </summary>
     internal static PdfLiteralString FromAsciiOrUnicode(string value) =>
         value.AsSpan().ContainsAnyExceptInRange(' ', '~')

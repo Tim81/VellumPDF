@@ -66,10 +66,10 @@ public sealed class PdfStructElem
     /// Overrides the document-level <c>/Lang</c> for this element and its children.
     /// </summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a text string: a value made
-    /// only of U+0020 to U+007E is written as it stands, and any other as UTF-16BE with a byte order
-    /// mark (ISO 32000-2, 7.9.2.2.1). UTF-16BE cannot hold an unpaired surrogate, so <c>Save</c>
-    /// writes U+FFFD in its place.
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a text string: a value
+    /// made only of U+0020 to U+007E is written as it stands, and any other as UTF-16BE with a byte
+    /// order mark (ISO 32000-2, 7.9.2.2.1). UTF-16BE cannot hold an unpaired surrogate, so
+    /// <c>Save</c> writes U+FFFD in its place.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
     /// refuse it.</para>
     /// </remarks>

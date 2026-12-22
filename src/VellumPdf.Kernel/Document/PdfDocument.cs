@@ -239,12 +239,12 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <b>A lone UTF-16 surrogate is written as U+FFFD, and this member refuses nothing.</b> The
-    /// catalog <c>/Lang</c> is a text string: a value made only of U+0020 to U+007E is written as it
-    /// stands, and any other as UTF-16BE with a byte order mark (ISO 32000-2, 7.9.2.2.1). UTF-16BE
-    /// cannot hold an unpaired surrogate, so <c>Save</c> writes U+FFFD in its place. The XMP
-    /// <c>dc:language</c> element leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does not
-    /// allow (U+0000 to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2), and shows
-    /// U+FFFD for a lone surrogate. The catalog entry keeps those characters.
+    /// catalog <c>/Lang</c> is a text string: a value made only of U+0020 to U+007E is written as
+    /// it stands, and any other as UTF-16BE with a byte order mark (ISO 32000-2, 7.9.2.2.1).
+    /// UTF-16BE cannot hold an unpaired surrogate, so <c>Save</c> writes U+FFFD in its place. The
+    /// XMP <c>dc:language</c> element leaves out U+FFFE, U+FFFF and the control codes XML 1.0 does
+    /// not allow (U+0000 to U+0008, U+000B, U+000C, U+000E to U+001F; fifth edition, 2.2), and
+    /// shows U+FFFD for a lone surrogate. The catalog entry keeps those characters.
     /// <para><b>A value that is not a language tag is written as given.</b> A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII letters or digits (0 to 9), each after a hyphen (RFC 3066, section 2.1); no registry is read. ISO 19005-2, 6.7.4 (level A) and
     /// ISO 14289-1, 7.2 require one, so a file that claims either and holds <c>not a tag</c> breaks
     /// its claim. A Kernel caller gets no report. <b>Do not pass</b> such a value under those claims;
