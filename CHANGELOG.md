@@ -1206,6 +1206,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The reader parses a broken object stream or object once, however many entries lead to it (#633).**
+  Each request for a member of an object stream that failed to load decoded the container again:
+  1,000 members behind a bad header pair in a 4 MiB Flate body allocated 21 GB from a 12.8 KB file.
+  Cross-reference entries under other numbers that pointed at one object, valid or not, parsed it
+  once each. The reader now keeps the failure of a container, of an object-stream member and of an
+  object, and the object number an object's header names. Container numbers that lead to the same
+  object stream share one decoded body. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged.
+
+  Some repeats remain, as in 2.3.3:
+  - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
+    `/Length` that names a second cross-reference entry for its own object is one such case, and
+    with it 100 members behind a bad header still decode a 4 MiB body 100 times.
+  - In a document encrypted with RC4 or AES-128, a container is loaded once for each generation its
+    cross-reference entries give it, because the generation is part of the key.
+  - Members that share or overlap one value that parses are parsed once per member.
+
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`

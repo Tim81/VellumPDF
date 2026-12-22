@@ -34,18 +34,21 @@ public sealed partial class PdfDocumentReader : IDisposable
     private readonly Dictionary<int, (PdfObject Value, int Generation)> _cache = new();
     private readonly Dictionary<int, (ParsedStream Stream, int Generation)> _streamCache = new();
     // ObjStm cache: container obj number → (decoded body, First offset, N count, header offset map)
-    private readonly Dictionary<int, (byte[] Body, int First, int N, Dictionary<int, int> OffsetMap)> _objStmCache = new();
+    private readonly Dictionary<int, ObjStmEntry> _objStmCache = new();
     // Containers currently being loaded — guards against a container whose /Filter (or /Length)
     // indirectly references an object inside itself, which would recurse into LoadObjectStream
     // forever (uncatchable StackOverflow) since the cache is only populated once loading completes.
     private readonly HashSet<int> _loadingObjStm = new();
+
+    /// <summary>How many times each kind of parse has run; read by tests.</summary>
+    internal ResolveWork Work { get; } = new();
     // Bounds the NESTING DEPTH of indirect-reference resolution. The cycle guards above reject a
     // reference chain that revisits an in-progress object, but not an *acyclic* chain of distinct
     // objects whose /Filter or /Length each points into the next — that would recurse one stack
     // frame per link (Resolve → … → Resolve) until StackOverflow (uncatchable). Legitimate nesting
     // is 1–2 deep, so a generous cap costs nothing and stays far under the thread stack limit.
     private int _resolveDepth;
-    private const int MaxResolveDepth = 100;
+    private int MaxResolveDepth => _limits.MaxResolveDepth;
     private IReadOnlyList<PdfSignature>? _signatures;
 
     // Caps AcroForm field-tree recursion.
@@ -275,7 +278,13 @@ public sealed partial class PdfDocumentReader : IDisposable
             // document since PR3 (#184): Phase A can now carry a recovered or synthesized /Encrypt
             // through to here instead of refusing outright.
             if (WasReconstructed)
+            {
+                // Phase B adds cross-reference entries that a failed /Filter or /Length may need, so
+                // nothing is remembered until it has run.
+                _inPhaseB = true;
                 ReconstructionPhaseB(parseResult.ObjectStreamContainers, parseResult.CandidateRoots);
+                _inPhaseB = false;
+            }
 
             if (!trailer.TryGet(PdfName.Root, out var rootObj) || rootObj is null)
                 throw new InvalidDataException("Malformed PDF: trailer is missing /Root.");
@@ -285,6 +294,10 @@ public sealed partial class PdfDocumentReader : IDisposable
                 throw new InvalidDataException("Malformed PDF: /Root does not resolve to a dictionary.");
 
             Catalog = catalog;
+
+            // The catalog names the metadata stream, which /EncryptMetadata false leaves in clear
+            // text: an object stream loaded before now may load differently from here on.
+            ForgetObjectStreams();
         }
         catch
         {
@@ -332,6 +345,7 @@ public sealed partial class PdfDocumentReader : IDisposable
         // readable by anything (decoding the container needs the file key that entry is part of
         // deriving), so this closes the asymmetry rather than a reachable defect.
         _objStmCache.Clear();
+        ForgetResolves();
     }
 
     // Aggregate budget for Phase B's B1, across every container reconstruction found. This bounds
@@ -488,8 +502,7 @@ public sealed partial class PdfDocumentReader : IDisposable
     /// what it cannot reach.
     /// </summary>
     private static PdfObject? TryParseObjectStreamMemberDirect(
-        (byte[] Body, int First, int N, Dictionary<int, int> OffsetMap) cached, int objNum,
-        Dictionary<int, PdfObject?> parsedAt)
+        ObjStmEntry cached, int objNum, Dictionary<int, PdfObject?> parsedAt)
     {
         var (body, first, _, offsetMap) = cached;
         if (!offsetMap.TryGetValue(objNum, out var relOffset))
@@ -542,7 +555,10 @@ public sealed partial class PdfDocumentReader : IDisposable
     private long? ResolveLength(PdfIndirectReference reference)
     {
         if (!_resolvingLength.Add(reference.ObjectNumber))
+        {
+            _guardTrips++;
             return null;
+        }
         try
         {
             return Resolve(reference) is PdfInteger length ? length.Value : null;
@@ -614,26 +630,31 @@ public sealed partial class PdfDocumentReader : IDisposable
         }
 
         if (_resolveDepth >= MaxResolveDepth)
+        {
+            _guardTrips++;
             throw new InvalidDataException(
                 $"Malformed PDF: indirect-object resolution nested deeper than {MaxResolveDepth} " +
                 "(cyclic or pathologically chained /Filter or /Length references).");
+        }
 
+        var suppressedBefore = _diagnostics.SuppressedCount;
+        var excludedBefore = _excludedSuppressed;
         _resolveDepth++;
+        _deepest = Math.Max(_deepest, _resolveDepth);
         try
         {
             PdfObject value;
             int actualGeneration;
             if (entry.Kind == XrefEntryKind.Uncompressed)
             {
-                var parser = new PdfObjectParser(Bytes, CheckedOffset(entry.Offset), ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
-                var result = parser.ParseIndirectObject();
+                var result = ParseAt(objectNumber, entry, out var headerNumber);
 
-                if (result.ObjectNumber != objectNumber)
+                if (result is null || headerNumber != objectNumber)
                 {
                     _diagnostics.Report(
                         PdfReaderDiagnosticCode.ObjectHeaderMismatch,
                         $"The cross-reference table points object {objectNumber} at an offset whose "
-                        + $"own \"N G obj\" header names object {result.ObjectNumber} instead.",
+                        + $"own \"N G obj\" header names object {headerNumber} instead.",
                         objectNumber, generation);
                     return null;
                 }
@@ -677,6 +698,7 @@ public sealed partial class PdfDocumentReader : IDisposable
             }
 
             _cache[objectNumber] = (value, actualGeneration);
+            _excludedSuppressed = excludedBefore + (_diagnostics.SuppressedCount - suppressedBefore);
             return value;
         }
         finally
@@ -737,16 +759,15 @@ public sealed partial class PdfDocumentReader : IDisposable
             return null;
         }
 
-        var parser = new PdfObjectParser(Bytes, CheckedOffset(entry.Offset), ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
-        var result = parser.ParseIndirectObject();
+        var result = ParseAt(objectNumber, entry, out var headerNumber);
 
-        if (result.ObjectNumber != objectNumber)
+        if (result is null || headerNumber != objectNumber)
         {
             // Mirrors Resolve(int, int?)'s own report for the identical condition.
             _diagnostics.Report(
                 PdfReaderDiagnosticCode.ObjectHeaderMismatch,
                 $"The cross-reference table points object {objectNumber} at an offset whose "
-                + $"own \"N G obj\" header names object {result.ObjectNumber} instead.",
+                + $"own \"N G obj\" header names object {headerNumber} instead.",
                 objectNumber, generation);
             return null;
         }
@@ -1089,7 +1110,7 @@ public sealed partial class PdfDocumentReader : IDisposable
         if (!_objStmCache.TryGetValue(containerObjNum, out var cached))
             cached = LoadObjectStream(containerObjNum, containerEntry);
 
-        var (body, first, n, offsetMap) = cached;
+        var (body, first, _, offsetMap) = cached;
 
         if (!offsetMap.TryGetValue(objNum, out var relOffset))
             throw new InvalidDataException(
@@ -1104,23 +1125,39 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         var absoluteOffset = first + relOffset;
 
-        var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
-        var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true };
-        return parser.ParseObject();
+        // A member parse takes no resolver, so what it does depends on the body and the offset alone.
+        if (cached.MemberFailures is { } failures && failures.TryGetValue(absoluteOffset, out var failed))
+            throw new InvalidDataException(failed.Message, failed.Inner);
+
+        try
+        {
+            Work.MemberParses++;
+            var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
+            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true };
+            return parser.ParseObject();
+        }
+        catch (InvalidDataException ex) when (RememberMember(cached, absoluteOffset, ex))
+        {
+            throw;
+        }
     }
 
-    private (byte[] Body, int First, int N, Dictionary<int, int> OffsetMap) LoadObjectStream(
+    private ObjStmEntry LoadObjectStream(
         int containerObjNum, XrefEntry containerEntry)
     {
         // Re-entry on the same container means a cyclic reference (e.g. the container's /Filter is an
         // indirect reference to an object stored inside the container). The cache is not populated
         // until this method returns, so without this guard the recursion is unbounded.
         if (!_loadingObjStm.Add(containerObjNum))
+        {
+            _guardTrips++;
             throw new InvalidDataException(
                 $"Malformed PDF: object stream {containerObjNum} is defined in terms of itself.");
+        }
+
         try
         {
-            return LoadObjectStreamCore(containerObjNum, containerEntry);
+            return SharedObjectStream(containerObjNum, containerEntry);
         }
         finally
         {
@@ -1128,15 +1165,15 @@ public sealed partial class PdfDocumentReader : IDisposable
         }
     }
 
-    private (byte[] Body, int First, int N, Dictionary<int, int> OffsetMap) LoadObjectStreamCore(
-        int containerObjNum, XrefEntry containerEntry)
+    private ObjStmEntry LoadObjectStreamCore(
+        int containerObjNum, XrefEntry containerEntry, ref bool keyedByGeneration)
     {
+        Work.ContainerLoads++;
         var parser = new PdfObjectParser(Bytes, CheckedOffset(containerEntry.Offset), ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
         var result = parser.ParseIndirectObject();
 
         if (!result.IsStream)
-            throw new InvalidDataException(
-                $"Object stream {containerObjNum} at offset {containerEntry.Offset} is not a stream object.");
+            throw ContainerError(containerObjNum, containerEntry, "Object stream \0n at offset \0o is not a stream object.");
 
         // Restamped for the same reason ResolveStream is: the container's body is decrypted under
         // the identity the ParsedStream carries, and where the object's header disagrees with the
@@ -1148,17 +1185,17 @@ public sealed partial class PdfDocumentReader : IDisposable
                 ? result.Stream!.Generation
                 : containerEntry.Generation);
         var dict = streamObj.Dictionary;
+        keyedByGeneration = KeyedByGeneration(dict);
 
         if (dict.Get(new PdfName("N")) is not PdfInteger nObj)
-            throw new InvalidDataException($"Object stream {containerObjNum} missing /N.");
+            throw ContainerError(containerObjNum, containerEntry, "Object stream \0n missing /N.");
         var n = (int)nObj.Value;
 
         if (n < 0 || n > 1_000_000)
-            throw new InvalidDataException(
-                $"Object stream {containerObjNum} /N={n} is out of range.");
+            throw ContainerError(containerObjNum, containerEntry, $"Object stream \0n /N={n} is out of range.");
 
         if (dict.Get(new PdfName("First")) is not PdfInteger firstObj)
-            throw new InvalidDataException($"Object stream {containerObjNum} missing /First.");
+            throw ContainerError(containerObjNum, containerEntry, "Object stream \0n missing /First.");
         var first = (int)firstObj.Value;
 
         // Decode the stream body. Routed through GetDecodedStreamData, not PdfFilters.Decode
@@ -1168,12 +1205,12 @@ public sealed partial class PdfDocumentReader : IDisposable
         // parses each member straight out of this already-plaintext body and never calls
         // DecryptObjectGraph on it, which is what keeps that half of the rule true.
         var body = GetDecodedStreamData(streamObj)
-            ?? throw new InvalidDataException(
-                $"Object stream {containerObjNum} uses an image filter that cannot be decoded.");
+            ?? throw ContainerError(containerObjNum, containerEntry, "Object stream \0n uses an image filter that cannot be decoded.");
 
         if (first < 0 || first > body.Length)
-            throw new InvalidDataException(
-                $"Object stream {containerObjNum} /First={first} is out of range for body length {body.Length}.");
+            throw ContainerError(
+                containerObjNum, containerEntry,
+                $"Object stream \0n /First={first} is out of range for body length {body.Length}.");
 
         // Parse the header: N pairs of (objNum, offset). Do NOT pre-size the dictionary to /N:
         // a malicious stream can declare /N up to 1,000,000 with a tiny body, and a capacity hint
@@ -1189,8 +1226,7 @@ public sealed partial class PdfDocumentReader : IDisposable
             var offObj = headerParser.ParseObject();
 
             if (numObj is not PdfInteger numInt || offObj is not PdfInteger offInt)
-                throw new InvalidDataException(
-                    $"Object stream {containerObjNum} header entry {i} is not a pair of integers.");
+                throw ContainerError(containerObjNum, containerEntry, $"Object stream \0n header entry {i} is not a pair of integers.");
 
             // Range-checked before narrowing, and rejected on a duplicate. This offset map is the
             // ONLY authority for where a compressed object begins — unlike the uncompressed path
@@ -1204,19 +1240,18 @@ public sealed partial class PdfDocumentReader : IDisposable
             // through, because the wrapped key is written first and the honest one is then the
             // duplicate.
             if (numInt.Value is < 0 or > int.MaxValue || offInt.Value is < 0 or > int.MaxValue)
-                throw new InvalidDataException(
-                    $"Malformed PDF: object stream {containerObjNum} header entry {i} "
+                throw ContainerError(
+                    containerObjNum, containerEntry,
+                    $"Malformed PDF: object stream \0n header entry {i} "
                     + $"({numInt.Value} {offInt.Value}) is outside the representable range.");
 
             if (!offsetMap.TryAdd((int)numInt.Value, (int)offInt.Value))
-                throw new InvalidDataException(
-                    $"Malformed PDF: object stream {containerObjNum} header declares object "
-                    + $"{numInt.Value} more than once.");
+                throw ContainerError(
+                    containerObjNum, containerEntry,
+                    $"Malformed PDF: object stream \0n header declares object {numInt.Value} more than once.");
         }
 
-        var entry = (body, first, n, offsetMap);
-        _objStmCache[containerObjNum] = entry;
-        return entry;
+        return new ObjStmEntry(body, first, n, offsetMap);
     }
 
     // ── Incremental update / append ──────────────────────────────────────────
@@ -1602,4 +1637,17 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         return new PdfSignature(subFilter, byteRange, contents, signingTime);
     }
+}
+
+/// <summary>Counts of the parses a <see cref="PdfDocumentReader"/> has run (#633).</summary>
+internal sealed class ResolveWork
+{
+    /// <summary>Object-stream containers parsed and decoded.</summary>
+    internal int ContainerLoads;
+
+    /// <summary>Object-stream members parsed.</summary>
+    internal int MemberParses;
+
+    /// <summary>Indirect objects parsed at their own file offset.</summary>
+    internal int PlainParses;
 }
