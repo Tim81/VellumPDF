@@ -1206,13 +1206,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
-  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
-  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
-  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
-  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
-  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
-  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
+- **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
+  field name before it checked the export values, so after it refused an `Off` or repeated value, a
+  corrected call with the same name was refused too. The checks now run first. The exceptions are
+  the same ones.
+- **A null form input is refused at the call (#669).** A null `value` of `AddTextField`, a null
+  option of `AddChoiceField`, and a radio button with a null `Page`, `Rect` or `ExportValue` were
+  accepted, and the save then threw and left the document unusable. The call now throws
+  `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
+  **Attention:** an option list that holds a null at the call is refused even if the caller replaced
+  the null before saving, which used to save.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -2145,6 +2148,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   non-finite centre only when it draws an arc: with a zero radius, a `NaN` or positive-infinite
   radius, or a zero or non-finite sweep, it returns without drawing and without throwing. A negative
   radius, negative infinity included, throws `ArgumentOutOfRangeException` (`radius`).
+
+- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
+  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
+  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
+  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
+  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
+  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
+  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
 
 - **A non-finite number is mostly not checked before the layout.** An inset, indent, colour channel
   or band height of `NaN` or infinity is accepted by the member that holds it, and the layout runs
