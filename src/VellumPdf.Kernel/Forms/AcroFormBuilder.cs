@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using VellumPdf.Document;
@@ -25,6 +26,11 @@ internal static class AcroFormBuilder
 
     // /F 4 = Print flag — widget is printable
     private const int AnnotFlagPrint = 4;
+
+    // The characters that end a line. ISO 32000 does not say which do in a field value: these are
+    // the mandatory breaks of Unicode UAX #14 (classes BK, CR, LF and NL). U+2028 and U+2029 are
+    // left out because the appearance font refuses them.
+    private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\n\u000B\u000C\r\u0085");
 
     /// <summary>
     /// Builds all field objects in <paramref name="registry"/>, wires each widget
@@ -139,7 +145,10 @@ internal static class AcroFormBuilder
         var ff = 0;
         if (opts.ReadOnly) ff |= FfReadOnly;
         if (opts.Required) ff |= FfRequired;
-        if (opts.Multiline) ff |= FfMultiline;
+        // A field with Multiline clear holds a single line (ISO 32000-2, Table 231), so a value
+        // with a break sets the flag. The caller's options object may serve other fields and stays
+        // as it is.
+        if (opts.Multiline || field.Value.AsSpan().ContainsAny(LineBreaks)) ff |= FfMultiline;
 
         var da = BuildDa(sz);
 
@@ -660,7 +669,10 @@ internal static class AcroFormBuilder
     /// <summary>
     /// Escapes a string value for inclusion between ( ) in a PDF content stream
     /// (appearance-stream caption). Supports every character WinAnsiEncoding covers
-    /// (ASCII, Latin-1, and the 0x80–0x9F punctuation block); anything outside that range
+    /// (ASCII, Latin-1, and the 0x80–0x9F punctuation block), and draws U+0000 to U+001F,
+    /// U+007F and U+0080 to U+009F as a space: Annex D.2 gives their codes no glyph or
+    /// another character's, and the appearance has to agree with the value (ISO 32000-2,
+    /// 12.7.1). Anything else outside that range
     /// indicates a mismatch between the field caption and the Helvetica/Standard-14
     /// appearance font, which cannot render it.
     /// </summary>
@@ -677,8 +689,7 @@ internal static class AcroFormBuilder
                 case '(': sb.Append(@"\("); break;
                 case ')': sb.Append(@"\)"); break;
                 case '\\': sb.Append(@"\\"); break;
-                case '\n': sb.Append(@"\n"); break;
-                case '\r': sb.Append(@"\r"); break;
+                case < ' ' or (>= '\u007F' and <= '\u009F'): sb.Append(' '); break;
                 default:
                     if (c < 0x80)
                         sb.Append(c);

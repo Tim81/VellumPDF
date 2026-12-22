@@ -484,18 +484,6 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_12_7_4_3_PinsTodayALineBreakInTheValueOfASingleLineFieldIsWritten()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a\nb"));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single().Dict!;
-        // Multiline (bit 13) is clear and the value holds a line feed.
-        Assert.Equal(0, long.Parse(Assert.IsType<Scan.PNum>(w["Ff"]).Raw) & (1 << 12));
-        Assert.Equal("a\nb", Decode(Assert.IsType<Scan.PStr>(w["V"])));
-    }
-
-    [Fact(Skip = "Gap #774: a text field whose Multiline flag is clear is written with a line break in its value (ISO 32000-1, Table 228: if Multiline is clear the text shall be restricted to a single line, and 12.7.4.3: a conforming file shall obey the usage guidelines in Table 228). The test names LF, VT, FF, CR, NEL, LS and PS.")]
     public void Iso32000_1_12_7_4_3_ASingleLineFieldHoldsNoLineBreak()
     {
         var failures = new List<string>();
