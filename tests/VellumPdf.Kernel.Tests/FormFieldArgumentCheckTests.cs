@@ -140,6 +140,23 @@ public sealed class FormFieldArgumentCheckTests
         }
     }
 
+    [Theory]
+    [InlineData("Text")]
+    [InlineData("CheckBox")]
+    [InlineData("Choice")]
+    [InlineData("Radio")]
+    [InlineData("Push")]
+    public void A_name_already_added_is_refused(string kind)
+    {
+        var member = Enum.Parse<Kind>(kind);
+        using var doc = NewDocument();
+        var page = doc.AddPage();
+        AddValid(doc, page, member);
+
+        var ex = Assert.Throws<ArgumentException>(() => AddValid(doc, page, member));
+        Assert.Equal("name", ex.ParamName);
+    }
+
     [Fact]
     public void Two_null_export_values_are_still_reported_as_repeated()
     {
