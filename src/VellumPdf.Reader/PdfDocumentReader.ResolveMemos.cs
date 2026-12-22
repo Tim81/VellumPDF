@@ -14,8 +14,8 @@ namespace VellumPdf.Reader;
 //
 // A run depends on the path to it through three guards: the depth cap, the /Length cycle guard and
 // the object-stream re-entry guard. A run in which one of them fired is not remembered, and neither
-// is one that answered null to a generation only the object's header records: the same request is
-// reported once that object is cached. The depth a run reached is stored with it, and it is not used where running it again would pass the cap. Its
+// is one that answered null to a reference whose generation differs from the one only the object's
+// header records: the same request is reported once that object is cached. The depth a run reached is stored with it, and it is not used where running it again would pass the cap. Its
 // suppressed diagnostics are stored too and counted again. A run that had any is not used while a
 // /Length is being resolved, since it can then take another path.
 //

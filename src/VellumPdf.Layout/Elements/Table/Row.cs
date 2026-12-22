@@ -28,6 +28,12 @@ public sealed class Row
     /// An empty row among rows that have cells is not refused. A table in which no row has a cell
     /// is; see <see cref="TableElement.Rows"/>. No cell is null: <see cref="AddCell(Cell)"/> refuses
     /// a null.
+    /// <para><b>Do not</b> change the list behind this property or <see cref="TableElement.Rows"/>
+    /// through a cast. A change made that way, after a renderer has first laid the table out, need
+    /// not be noticed by that renderer, in the same save or a later one.
+    /// <see cref="AddCell(Cell)"/> is not noticed either on a row that was put in the table through
+    /// such a cast. <see cref="TableElement.Add(Row)"/> adds a row that has a
+    /// <see cref="Background"/>.</para>
     /// </remarks>
     public IReadOnlyList<Cell> Cells => _cells;
 
@@ -76,12 +82,24 @@ public sealed class Row
     /// </exception>
     public ColorRgb? Background { get; init; }
 
+    // The version of the first table that took this row, which AddCell counts up.
+    private TableVersion? _version;
+
+    /// <summary>
+    /// Gives the row the version of a table that takes it. False when another table had the row
+    /// first: its version is not the one this table reads.
+    /// </summary>
+    internal bool Follow(TableVersion version) =>
+        Interlocked.CompareExchange(ref _version, version, null) is not { } first || first == version;
+
     /// <summary>Adds a cell to the row. Returns this row.</summary>
     /// <remarks>
     /// A null <paramref name="cell"/> is refused here. A cell added after the row is in a table is
     /// drawn by that table's next save. In a row that a cell
     /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
     /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
+    /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="cell"/> is <see langword="null"/>.
@@ -90,6 +108,7 @@ public sealed class Row
     {
         ArgumentNullException.ThrowIfNull(cell);
         _cells.Add(cell);
+        if (_version is { } version) version.Value++;
         return this;
     }
 
@@ -101,6 +120,8 @@ public sealed class Row
     /// empty cell. In a row that a cell
     /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
     /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
+    /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
     /// </remarks>
     /// <inheritdoc cref="Paragraph.Add(string, TextStyle)" path="/exception[@cref='T:System.ArgumentException']"/>
     public Row AddCell(string text) => AddCell(new Cell(text));

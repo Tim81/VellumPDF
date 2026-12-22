@@ -986,6 +986,30 @@ public sealed class PdfValidatorOracleTests : IDisposable
         AssertVeraPdfCompliant(pdfPath, "ua1");
     }
 
+    public static TheoryData<string, string> RowSpanShapes()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var shape in TableRowSpanTrCountTests.Shapes)
+        {
+            data.Add(shape, "PdfA2a");
+            data.Add(shape, "PdfUA1");
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The shapes of <see cref="TableRowSpanTrCountTests"/>. ISO 14289-1:2014 clause 7.5 sends table
+    /// headers to ISO 32000-1:2008 Table 349, and veraPDF checks each row's column count (#489).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RowSpanShapes))]
+    public void TaggedTable_rowSpanShapes_veraPdf_reportsCompliant(string shape, string claim)
+    {
+        var pdfPath = Path.Combine(_tempDir, $"rowspan_{Array.IndexOf(TableRowSpanTrCountTests.Shapes, shape)}_{claim}.pdf");
+        File.WriteAllBytes(pdfPath, TableRowSpanTrCountTests.Build(shape, claim));
+        AssertVeraPdfCompliant(pdfPath, claim == "PdfA2a" ? "2a" : "ua1");
+    }
+
     /// <summary>
     /// The case that took the attribute commit out of #486: a header row carrying
     /// <c>RowSpan = 2</c> on a table that paginates, so <c>Draw</c> repeats the header run at the

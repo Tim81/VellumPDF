@@ -30,14 +30,21 @@ public sealed class PageReferenceCostTests
 
         // Warm up, so the first call's one-off allocations are not measured.
         NavigationPlan.Build(renderers);
-        NavigationPlan.StylesRead = 0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        NavigationPlan.Build(renderers);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        // Each of the two runs of each paragraph is read once.
-        Assert.Equal(paragraphs * 2, NavigationPlan.StylesRead);
-        return allocated;
+        // The least of five walks: a GC that another test causes during one adds to this thread's figure.
+        var least = long.MaxValue;
+        for (var i = 0; i < 5; i++)
+        {
+            NavigationPlan.StylesRead = 0;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            NavigationPlan.Build(renderers);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+
+            // Each of the two runs of each paragraph is read once.
+            Assert.Equal(paragraphs * 2, NavigationPlan.StylesRead);
+        }
+
+        return least;
     }
 
     [Fact]

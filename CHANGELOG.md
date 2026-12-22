@@ -509,8 +509,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/DCTDecode`. CCITT data and JBIG2 in its embedded form have no signature and still go through
   `CcittImageLoader` and `Jbig2ImageLoader`. Each factory also takes `ImageLoadOptions` or
   `GifLoadOptions`, which go to the loader as an explicit call would pass them; what a loader does
-  with each member is that loader's behaviour (#732 tracks the loaders that do not document it
-  yet). Options for a loader that takes none (any
+  with each member is that loader's behaviour. Options for a loader that takes none (any
   `ImageLoadOptions` other than the default for JPEG, BMP and GIF, and any `GifLoadOptions` other
   than the default for every other format) are refused with `ArgumentException`, and a member
   that is not a defined enumeration value is refused with `ArgumentOutOfRangeException`. Empty
@@ -622,6 +621,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because cells
+  spanning down from earlier rows leave its row no column (#487).** The item is listed for a cell
+  that holds text or has a background of its own, and names the row and the cell. It has error
+  severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the cell out.
+  Without strict mode the file's bytes are unchanged. A row that no page draws for another reason
+  is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -822,6 +827,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reported with the character unknown. The clause is ISO 19005-2:2011, 6.2.11.8 under a PDF/A
   claim and ISO 14289-1:2014, 7.21.8 under PDF/UA-1; it is null with no claim. The save still
   succeeds. `StrictDiagnostics` refuses it.
+- **`PdfCanvas` writes marked content with a property list (#605).** Three members, each closed with
+  `EndMarkedContent`:
+  - `BeginMarkedContent(tag, lang, actualText)` opens a sequence with an MCID and returns it.
+  - `BeginSpanMarkedContent(lang, actualText)` opens a `Span` sequence with no MCID, for a change
+    of language or replacement text inside other content.
+  - `BeginArtifactMarkedContent(type, subtype, bbox, attached)` writes an artifact's `Type`,
+    `Subtype`, `BBox` and `Attached`, with the new `PdfArtifactType`, `PdfArtifactSubtype` and
+    `PdfPageEdges`. With nothing to say it writes `/Artifact BMC`.
+
+  Printable ASCII is written as it stands, and other `ActualText` as UTF-16BE. `lang` has to be
+  a well-formed language tag of RFC 5646. The new members refuse a call inside a path, and the
+  MCID one refuses a call while another sequence with an MCID is open. Under `PdfA2b`, `PdfA2u`
+  and `PdfA2a` the save refuses a tag over 127 bytes, a `Lang` or `ActualText` string over 32,767
+  bytes and a `BBox` number that is written beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13). The
+  existing members write the same bytes and refuse nothing new. Layout does not call the new members.
+
+  **Attention, source break:** `BeginMarkedContent` and `BeginArtifactMarkedContent` now have two
+  overloads each. A call written for the old ones binds as before, but a method group with no
+  target type, as after `var` or `Delegate d =`, no longer compiles (CS8917), `GetMethod` by name
+  alone throws `AmbiguousMatchException`, and an XML `cref` without a parameter list is ambiguous
+  (CS0419). An extension method of your own under either name is no longer called where the new
+  member accepts its arguments.
 - **`LayoutDiagnosticCode.UnembeddedFont` (#593).** While `Document.Conformance` is not `None`,
   each paragraph, heading, list, table cell or running band that selects a named Standard 14 font
   is reported once per element and font, with the number of font operators it wrote. A list,
@@ -1323,6 +1350,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
+  out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
+  **Deliberate output change:** in every tagged document, with or without a claim, a table with such
+  a span writes a smaller `/RowSpan` or none. veraPDF's PDF/A-2a profile passed the shapes tested
+  before this change and passes them after it.
+  The painted page is the same: the cell keeps its height, and a reader of the structure is told it
+  covers fewer rows.
 
 - **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
   ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
@@ -2267,7 +2304,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
   They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
   `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
-  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
+  and now throw `ArgumentNullException`. For `ShowTextAligned` that is when a measurable font is
+  set; without one it still throws `InvalidOperationException`. A call without a null argument
+  writes the same bytes.
 
 - **A non-finite number is mostly not checked before the layout.** An inset, indent, colour channel
   or band height of `NaN` or infinity is accepted by the member that holds it, and the layout runs
@@ -2494,6 +2533,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
+  - A `/Length` that names another generation than its object's header, where the cross-reference
+    table gives none, is resolved on every request, and the body behind it is decoded each time.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
@@ -2773,6 +2814,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (8-bit, palette, Group 4, JPEG) still does. The exception type on the refused paths is the only
   change. The XML documentation says 3.0 will refuse a null for every file.
 
+- **A null `options` to `PngImageLoader.Load(byte[], ImageLoadOptions)` raises
+  `ArgumentNullException` on a 16-bit image (#867).** It raised `NullReferenceException`. Any other
+  PNG loads with a null as before.
+
 - **The JPEG-strip size boundary is documented, not changed (#505).** `JpegImageLoader` and
   `TiffImageLoader` pass a JPEG through without checking its frame-header size against the
   100,000,000-pixel limit, and `TiffImageLoader` does not compare it with `ImageWidth` and
@@ -2875,6 +2920,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The XML documentation of `TableElement`, `Cell.RowSpan`, `Cell.Padding`,
     `Document.Add(TableElement)` and `TableRenderer` states the rule for cutting a row.
 
+- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
+  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
+  a page reference or a run anchor are now found once and carried from page to page. The output
+  bytes of a save are unchanged.
+
+  The exception is a change made through a cast to the list behind `Row.Cells` or
+  `TableElement.Rows`, after a renderer has first laid the table out: that renderer need not notice
+  it, in the same save or a later one. `Row.AddCell` is not noticed either on a row that was put in
+  the table through such a cast. `TableElement.Add` adds a row that has a `Background`.
+
+  These still read more than the rows of each page. A renderer of yours that lays a table out under
+  a context built with the `LayoutContext` constructor, or at a width that differs from page to
+  page, measures every row on every page. A table that a renderer changes on every page is read
+  again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
+  measure every row once per group. A row that two tables hold has its cell count read on every page
+  of the table that took it second.
+
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
   form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still
@@ -2965,6 +3027,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Messages that cite a wrong clause (for example the `Table 333` wording in the role-map
     messages) are left as they are and are corrected with their rules, tracked in #418 and #428.
 
+- **The image loaders say what `ImageLoadOptions` does (#732).** `BitDepth` is read by the PNG
+  and TIFF loaders, for 16-bit images, and ignored by the CCITT, JBIG2 and JPEG 2000 loaders.
+  `DecodeMode` is ignored by the PNG loader and by TIFF files other than a Group 3 strip. The
+  `ImageBitDepth.Preserve` summary said that a 1-bit source stays 1-bit, and a 1-bit PNG is
+  written at 8 bits. No behaviour changes.
+
 - **Every file in `docs/` is now either in the site navigation or kept off the site on purpose
   (#220).** `docs/toc.yml` already lists nine of the eleven Markdown files. The other two,
   `vellumpdf-inline-fontdict-quirk.md` and `vellumpdf-showtext-winansi-quirk.md`, are Dutch
@@ -2974,6 +3042,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   note left out of `toc.yml` while `toc.yml` listed it. Its opening now says what the page is,
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
+
+- **`DocumentRenderer.Header` and `Footer` name the exception a null band template raises, and
+  `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
+  the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
+  after a level -1 heading. No behaviour changes.
 
 ## [2.4.0-preview.1] - 2026-12-06
 

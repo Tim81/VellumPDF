@@ -126,6 +126,44 @@ public sealed class ObjectStreamKeyTests
         Assert.Equal(1, loads);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_cross_reference_stream_that_is_a_container_is_read_as_it_stands(bool ownRowLeadsToIt)
+    {
+        // An older cross-reference stream, reached by /Prev, that is an object stream as well. With
+        // /W [0 1 0] each byte of it is a row's type, and the bytes are the header and the members.
+        // It is exempt from encryption where the row of the number in its header, 9, leads to it.
+        var (encrypt, id, _) = EncryptionOf("enc-aes-128.pdf");
+        var file = new ObjectStreamFiles(pages: false);
+        file.Obj(1, "<</Type/Catalog>>");
+        file.Encrypt(encrypt, id);
+        var at = file.Position;
+        var body = Latin(Head + Members);
+        file.RawStream(
+            "9 0 obj",
+            $"/Type/XRef/Size 6000/Root 1 0 R/W[0 1 0]/Index[5000 {body.Length}]/N 2/First {Head.Length}/Length {body.Length}",
+            body);
+        file.Rows[3] = (1, at, 0);
+        file.Rows[4] = (1, at, 1);
+        file.Rows[9] = (1, ownRowLeadsToIt ? at : 0, 0);
+        file.Rows[20] = (2, 3, 0);
+        file.Rows[21] = (2, 4, 1);
+        file.TrailerExtra += $"/Prev {at}";
+        var bytes = file.Build();
+
+        foreach (var order in new int[][] { [20, 21, 20], [21, 20, 21] })
+        {
+            var actual = Answers(bytes, order, memos: true, out var loads);
+
+            Assert.Equal(Answers(bytes, order, memos: false, out _), actual);
+            Assert.Equal(ownRowLeadsToIt, actual[Array.IndexOf(order, 20)] == "int 11");
+            Assert.Equal(ownRowLeadsToIt, actual[Array.IndexOf(order, 21)] == "int 22");
+            if (ownRowLeadsToIt)
+                Assert.Equal(1, loads);
+        }
+    }
+
     // ── what a hit reads ──
 
     [Theory]

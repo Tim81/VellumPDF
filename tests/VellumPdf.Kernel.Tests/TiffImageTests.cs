@@ -1213,7 +1213,7 @@ public sealed class TiffImageTests
     /// <summary>
     /// Builds a TIFF with Compression=7 (new-style JPEG) wrapping the given JPEG bytes as a single strip.
     /// </summary>
-    private static byte[] BuildTiffWithJpeg7(byte[] jpegBytes)
+    internal static byte[] BuildTiffWithJpeg7(byte[] jpegBytes)
     {
         using var ms = new MemoryStream();
         ms.WriteByte(0x49); ms.WriteByte(0x49);
@@ -1463,7 +1463,7 @@ public sealed class TiffImageTests
     /// Contains proper SOI, APP0, SOF0, DHT, SOS, and EOI markers.
     /// This is the smallest possible valid JPEG that JpegImageLoader.Load can parse.
     /// </summary>
-    private static byte[] BuildMinimalJpeg(int w, int h)
+    internal static byte[] BuildMinimalJpeg(int w, int h)
     {
         // We build a minimal greyscale 1-component JPEG.
         // Use a hardcoded minimal JPEG structure. The actual image data is
@@ -1909,7 +1909,7 @@ public sealed class TiffImageTests
     /// Builds a minimal single-strip TIFF with Compression=4 (CCITT Group 4).
     /// BitsPerSample defaults to 1 (bilevel). SamplesPerPixel=1.
     /// </summary>
-    private static byte[] BuildTiffG4(int w, int h, int photometric, byte[] stripData)
+    internal static byte[] BuildTiffG4(int w, int h, int photometric, byte[] stripData)
         => BuildTiffG4WithFillOrder(w, h, photometric, stripData, fillOrder: 1);
 
     private static byte[] BuildTiffG4WithFillOrder(

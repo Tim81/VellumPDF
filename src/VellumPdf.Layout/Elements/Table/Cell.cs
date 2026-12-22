@@ -179,13 +179,26 @@ public sealed class Cell
     /// columns, so their cells move into those columns. The other is a span whose last row, the
     /// zero-based row index plus RowSpan minus one, overflows <see cref="int"/>, as
     /// <see cref="int.MaxValue"/> does from the third row on.
+    /// <para><b>A cell that the spans above leave no column is not drawn.</b> A covered row's cells
+    /// fill the free columns in the order added. A cell left over that holds text or has a
+    /// background of its own is listed as <see cref="LayoutDiagnosticCode.SurplusCell"/>, which
+    /// <see cref="Document.StrictDiagnostics"/> refuses; otherwise the file is saved without the
+    /// cell. <b>Do not pass</b> a covered row more cells than it has free columns: a later major
+    /// version refuses them.</para>
+    /// <para><b>Attention</b>: a covered row is measured as if no span above it took a column. Each
+    /// cell's lines are wrapped to the width of the column its position in the row gives, and the
+    /// cell is drawn in a later one. Where those widths differ, the row can come out taller than
+    /// its text, or too short, so that the text runs over the rows below. <b>Do not pass</b>
+    /// unequal widths to <see cref="TableElement.SetColumnWidths"/> and rely on the height of a
+    /// covered row.</para>
     /// <para><b>Attention</b>: zero and negative are <b>not</b> refused, and both behave as 1. That
     /// is an accident of how the draw loop tests the span, not a guarantee, so do not write code
     /// that depends on it. A later major version will reject both.</para>
     /// <para>A span reaching past the rows this page draws is reduced to the rows actually
-    /// drawn. The <c>/RowSpan</c> attribute written into the tagged structure follows the reduced
-    /// figure, not the one you set, so a reader is never told about rows that are not on the
-    /// page.</para>
+    /// drawn. In a tagged document the <c>/RowSpan</c> attribute is the number of those rows that
+    /// have a <c>TR</c> element, and is left out when that is one. A row that draws no cell, such
+    /// as one whose columns are all covered from above, has no <c>TR</c>, so the attribute can be
+    /// less than the number of rows the cell is painted across.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from a save rather than from this property, when a spanning group that starts in a

@@ -21,4 +21,10 @@
     <PackageReference Include="xunit.v3.assert" />
   </ItemGroup>
 
+  <!-- SaveMatrix needs Kernel, Layout and Signing, which this library must not reference. The test
+       projects that have those references compile the files as links. -->
+  <ItemGroup>
+    <Compile Remove="SaveMatrix\**\*.cs" />
+  </ItemGroup>
+
 </Project>

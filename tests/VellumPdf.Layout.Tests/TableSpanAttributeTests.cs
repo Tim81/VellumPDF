@@ -317,7 +317,8 @@ public sealed class TableSpanAttributeTests
 
         var pdf = SaveAndFlatten(doc);
 
-        Assert.Equal(1, Occurrences(pdf, "/RowSpan 2 "));
+        // The cell is painted two rows tall and covers one TR, so it carries no /RowSpan (#489).
+        Assert.Equal(0, Occurrences(pdf, "/RowSpan"));
         Assert.Equal(1, Occurrences(pdf, "/S /TR"));
     }
 }

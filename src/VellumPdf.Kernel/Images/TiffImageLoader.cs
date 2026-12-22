@@ -204,8 +204,11 @@ public static class TiffImageLoader
     /// A Group 4 strip is CCITT too and does <b>not</b> read it: asking that one for a raster is
     /// ignored rather than refused, and you get the passthrough, where
     /// <see cref="CcittImageLoader.Load"/> given the same request raises
-    /// <see cref="NotSupportedException"/>. On every other path the only member read is
-    /// <see cref="ImageLoadOptions.BitDepth"/>.</para>
+    /// <see cref="NotSupportedException"/>.</para>
+    /// <para><see cref="ImageLoadOptions.BitDepth"/> is read for 16-bit greyscale, RGB and RGBA
+    /// images only, which <see cref="ImageBitDepth.ReduceToEight"/> writes at 8 bits. An 8-bit or
+    /// palette image is written at 8 bits, a CCITT strip at 1, and a JPEG strip is passed
+    /// through.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] tiff, ImageLoadOptions options)
     {
