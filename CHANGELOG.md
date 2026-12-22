@@ -415,7 +415,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
   **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
-  these markers.
+  these markers. Such a list can then take a different number of pages, and one near the limit of
+  50,000 page continuations can be refused.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
