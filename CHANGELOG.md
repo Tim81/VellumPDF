@@ -1206,17 +1206,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
-  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
-  a page reference or a run anchor are now found once and carried from page to page. Output is
-  unchanged, except in the last case below. Three cases still read more than that. A renderer of yours that lays a table
-  out under a context built with the `LayoutContext` constructor measures every row on every page.
-  A table whose cells give up line breaks in many `Cell.RowSpan` groups can measure every row once
-  per group. A row that two tables hold has its cell count read on every page of the table that
-  took it second. The last case: a cell added to the list behind `Row.Cells`, or a row replaced in
-  the list behind `TableElement.Rows`, through a cast and during a save, need not be noticed by the
-  later pages of that save. Use `Row.AddCell` and `TableElement.Add`.
-
+- **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
+  field name before it checked the export values, so after it refused an `Off` or repeated value, a
+  corrected call with the same name was refused too. The checks now run first. The exceptions are
+  the same ones.
+- **A null form input is refused at the call (#669).** A null `value` of `AddTextField`, a null
+  option of `AddChoiceField`, and a radio button with a null `Page`, `Rect` or `ExportValue` were
+  accepted, and the save then threw and left the document unusable. The call now throws
+  `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
+  **Attention:** an option list that holds a null at the call is refused even if the caller replaced
+  the null before saving, which used to save.
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -1228,6 +1227,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
   options and no selection writes no `/V`. A `selected` that is an option, or null with options,
   writes the same bytes.
+- **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
+  requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
+  `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
+  `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
+  `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
+  on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
+  effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
+  save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
+  PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
+  PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as
+  unordered. Writing it in every tagged save is left to 3.0 (#836).
+  New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
+  any other with `ArgumentException`, and refuses an element that is not an `L` with
+  `InvalidOperationException`, both at the call.
 - **A radio group's selected value names a button (#783).** `AddRadioButtonGroup` wrote a
   `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
   32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
@@ -1258,6 +1271,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
   `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
   or item the anchor names.
+
+- **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
+  null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
+  (`RegisterImageXObject`, `RegisterIccBasedColorSpace`, the `PdfCanvas` members that take one, and
+  the `PdfFontResource` constructor), a marked-content tag, a `TableHeaderScope` and the
+  PostScript name of a font handed to `UseTrueTypeFont`. Under `PdfA2b`, `PdfA2u` and `PdfA2a` the
+  save also refuses an image or colour-space resource name, a marked-content tag and a
+  `TableHeaderScope` longer than 127 bytes (ISO 19005-2, 6.1.13), and an embedded font name that is,
+  with the subset tag the file carries, longer than 127 bytes, holds a character above U+00FF, or is
+  written as bytes that are not valid UTF-8 (6.1.8; ISO 32000-1, 9.6.3). A font name whose
+  UTF-8 text holds a character from U+0080 to U+00FF (lead byte C2 or C3) is not refused, though
+  veraPDF 1.30.4 fails 6.1.8-1 on it. A name
+  written as the same bytes as another name in one dictionary is refused at the second use under
+  every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
+  `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
+  closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
+  keeps its bytes; the member documentation says so and names 3.0. A radio export value is not
+  covered and stays open on #740.
+
+- **An outline entry for a page the document does not hold is refused (#737).** An entry whose
+  `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
+  `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
+  indirect reference to a page object. `AddOutlineEntry` now throws `ArgumentException` (`ParamName`
+  `entry`) and adds nothing, so the document saves as if the call had never been made. A null `DestPage`
+  is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
+  on a context built with a page of another document throws the same exception; it used to save the
+  `/Dest [null` entry.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
@@ -2123,6 +2163,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   radius, or a zero or non-finite sweep, it returns without drawing and without throwing. A negative
   radius, negative infinity included, throws `ArgumentOutOfRangeException` (`radius`).
 
+- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
+  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
+  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
+  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
+  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
+  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
+  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
+
 - **A non-finite number is mostly not checked before the layout.** An inset, indent, colour channel
   or band height of `NaN` or infinity is accepted by the member that holds it, and the layout runs
   as it did on 2.3.3. The save throws only where the value is written: `PdfCanvas`, and `PdfReal`
@@ -2700,6 +2748,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     not cut.
   - The XML documentation of `TableElement`, `Cell.RowSpan`, `Cell.Padding`,
     `Document.Add(TableElement)` and `TableRenderer` states the rule for cutting a row.
+
+- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
+  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
+  a page reference or a run anchor are now found once and carried from page to page. The output
+  bytes of a save are unchanged.
+
+  The exception is a cell added to the list behind `Row.Cells`, or a row replaced in the list behind
+  `TableElement.Rows`, through a cast and during a save: the later pages of that save need not
+  notice it. Use `Row.AddCell` and `TableElement.Add`.
+
+  Three cases still read more than the rows of each page. A renderer of yours that lays a table out
+  under a context built with the `LayoutContext` constructor measures every row on every page. A
+  table whose cells give up line breaks in many `Cell.RowSpan` groups can measure every row once per
+  group. A row that two tables hold has its cell count read on every page of the table that took it
+  second.
 
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the

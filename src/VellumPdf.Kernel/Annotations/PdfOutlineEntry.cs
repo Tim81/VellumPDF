@@ -34,6 +34,16 @@ public sealed class PdfOutlineEntry
     /// The target page. Resolved to a page indirect-reference during Save.
     /// Must not be null when actually writing the PDF.
     /// </summary>
+    /// <remarks>
+    /// <b>A page this document did not return from <c>AddPage</c> is refused when the entry is added.</b>
+    /// <see cref="VellumPdf.Document.PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/> throws
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>entry</c>) and adds nothing, because a
+    /// destination's first element is an indirect reference to a page object of the document
+    /// (ISO 32000-2, 12.3.2.2).
+    /// <para><b>A null page is not refused there.</b> The call stores the entry and the save throws
+    /// <see cref="ArgumentNullException"/>. <b>Do not pass</b> a null page: nothing here
+    /// stops it, and the save fails.</para>
+    /// </remarks>
     public required PdfPage DestPage { get; init; }
 
     /// <summary>X coordinate of the destination viewport origin (PDF user-space).</summary>

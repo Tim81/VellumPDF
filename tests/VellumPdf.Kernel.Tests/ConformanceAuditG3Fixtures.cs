@@ -60,7 +60,7 @@ internal static class G3Fixtures
     internal static readonly string[] Names =
     [
         "main", "main-nolinks", "split-note", "split-heading", "split-list", "table-header-data",
-        "table-all-header", "artifact-page", "empties", "empty-more", "languages", "preformatted-wrap",
+        "table-all-header", "artifact-page", "empties", "empty-more", "languages", "preformatted-wrap", "ordered-lists",
     ];
 
     private static LayoutDocument Named(string name, PdfConformance claim) => name switch
@@ -85,6 +85,7 @@ internal static class G3Fixtures
             list.Add(new ListItem([new TextRun(Words(90), st)]));
             doc.Add(list);
         }),
+        "ordered-lists" => Probe(claim, OrderedLists),
         "table-header-data" => Probe(claim, (doc, font) =>
         {
             var table = new TableElement { DefaultCellStyle = new TextStyle { FontRef = font, FontSize = 11 } }
@@ -214,6 +215,33 @@ internal static class G3Fixtures
     }
 
     // ── Probe documents ───────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// One list of each style, a captioned ordered list, an empty ordered list, an ordered list with a nested level,
+    /// and an ordered list the page end splits, for the ListNumbering tests (#515).
+    /// </summary>
+    internal static void OrderedLists(LayoutDocument doc, FontReference font)
+    {
+        var st = new TextStyle { FontRef = font, FontSize = 11 };
+        doc.DrawNestedListLevels = true;
+        foreach (var style in new[] { ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman, ListStyle.Unordered })
+        {
+            var list = new ListElement(style) { DefaultStyle = st };
+            list.Add("first", st).Add("second", st);
+            doc.Add(list);
+        }
+        doc.Add(new ListElement(ListStyle.OrderedRoman) { DefaultStyle = st, Caption = new Caption("captioned", st) }.Add("one", st));
+        doc.Add(new ListElement(ListStyle.OrderedAlpha) { DefaultStyle = st });
+        var nested = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = st };
+        var parent = new ListItem("parent", st);
+        parent.AddChild("child", st);
+        nested.Add(parent);
+        doc.Add(nested);
+        doc.Add(new Paragraph(Words(120), st));
+        var split = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = st };
+        split.Add(new ListItem([new TextRun(Words(90), st)]));
+        doc.Add(split);
+    }
 
     internal static LayoutDocument Probe(PdfConformance claim, Action<LayoutDocument, FontReference> fill, bool? tagged = null)
     {
