@@ -340,6 +340,12 @@ public sealed partial class ConformanceAuditG3Tests
             "Table", "Figure", "Formula", "Artifact",
         ],
         ["L"] = ["NonStruct", "Private", "L", "LI", "Caption", "Artifact"],
+        ["Caption"] =
+        [
+            "Part", "Art", "Div", "Sect", "Aside", "BlockQuote", "NonStruct", "Private", "P", "Note", "Code", "Hn",
+            "H", "Sub", "Lbl", "Em", "Strong", "Span", "Quote", "Link", "Reference", "Annot", "Form", "Ruby",
+            "Warichu", "FENote", "Index", "L", "BibEntry", "Table", "Figure", "Formula", "Artifact",
+        ],
         ["LI"] = ["Div", "NonStruct", "Private", "Lbl", "LBody", "Artifact"],
         ["Lbl"] =
         [
@@ -405,7 +411,7 @@ public sealed partial class ConformanceAuditG3Tests
             }
 
             // Content items stand directly only in an element that lists them.
-            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure"))
+            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure" or "Caption"))
                 bad.Add($"{e.Type}>content item");
         }
 

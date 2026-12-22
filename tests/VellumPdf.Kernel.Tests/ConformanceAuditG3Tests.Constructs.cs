@@ -388,7 +388,7 @@ public sealed partial class ConformanceAuditG3Tests
 
         // 14289-1 7.6 wants ListNumbering on the L of an ordered list, and ISO 32000-1 14.8.5.5 Table 347
         // calls it optional, so only the PDF/UA-1 claim writes it (#515). veraPDF has no rule for it
-        // (Matterhorn 16-002 is human-only for the tool), so the dictionary is read here.
+        // (Matterhorn 16-001 is human-only for the tool), so the dictionary is read here.
         if (claim == PdfConformance.PdfUA1)
         {
             Assert.All(lists, l =>

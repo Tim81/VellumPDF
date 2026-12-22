@@ -77,7 +77,7 @@ public sealed class PdfStructElem
     public int? TableColSpan { get; set; }
 
     // The nine names of ISO 32000-1 Table 347, which ISO 32000-2 Table 382 keeps. Ordinal and
-    // case-sensitive: a reader treats any other name as None.
+    // case-sensitive.
     private static readonly HashSet<string> ListNumberingNames = new(StringComparer.Ordinal)
     {
         "None", "Disc", "Circle", "Square", "Decimal", "UpperRoman", "LowerRoman", "UpperAlpha", "LowerAlpha",
@@ -95,15 +95,17 @@ public sealed class PdfStructElem
     /// <see cref="ArgumentException"/> for any value other than <c>None</c>, <c>Disc</c>,
     /// <c>Circle</c>, <c>Square</c>, <c>Decimal</c>, <c>UpperRoman</c>, <c>LowerRoman</c>,
     /// <c>UpperAlpha</c> or <c>LowerAlpha</c>, compared exactly: case, white space and the empty
-    /// string all count. A reader treats a name the table does not list as <c>None</c>, so the list
-    /// would read as unnumbered. <b>The setter throws <see cref="InvalidOperationException"/> on an
+    /// string all count. <b>The setter throws <see cref="InvalidOperationException"/> on an
     /// element whose <see cref="StructType"/> is not <c>L</c></b>, because 14.8.5.5 allows the
     /// attribute on an <c>L</c> only; the type cannot change after construction. Null, the
     /// default, writes nothing and is always accepted.
     /// <para>The save writes the value as given and does not check that the list is ordered or that
     /// its labels match: that is the caller's to keep true.
     /// <b>Do not pass</b> the <c>Ordered</c>, <c>Unordered</c> or <c>Description</c> values of
-    /// ISO 32000-2: they are refused, because a file that claims a conformance level is PDF 1.7.
+    /// ISO 32000-2: they are refused, because the setter does not know the claim and takes only the
+    /// names both editions list.
+    /// <b>Do not</b> leave a nested unordered <c>L</c> null under an ordered one: the attribute is
+    /// inherited (14.8.5.5), so set <c>None</c> or a bullet name on it.
     /// The alphabet that <c>UpperAlpha</c> and <c>LowerAlpha</c> stand for comes from the
     /// <c>/Lang</c> in effect for the element (14.8.5.5), not from this property.</para>
     /// </remarks>
@@ -435,7 +437,7 @@ internal sealed class PdfStructureTree
     // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349) and
     // the List owner's (14.8.5.5 Table 347), or null when the element has neither. One dictionary is
     // written directly and two as an array, Table first (14.7.5.1: /A holds an attribute object or an
-    // array of them; no revision numbers are written, so each defaults to 0).
+    // array of them). No revision numbers are written, so each is 0 (14.7.5.3).
     //
     // Table: ISO 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
     // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans are

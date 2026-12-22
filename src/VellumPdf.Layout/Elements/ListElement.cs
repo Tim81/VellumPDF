@@ -124,12 +124,18 @@ public enum ListStyle
 /// <see cref="Style"/>: <c>Decimal</c> for <see cref="ListStyle.OrderedDecimal"/>, <c>LowerAlpha</c> for
 /// <see cref="ListStyle.OrderedAlpha"/> and <c>LowerRoman</c> for <see cref="ListStyle.OrderedRoman"/>.
 /// Each page piece of a split list is an <c>L</c> of its own and carries it. An
-/// <see cref="ListStyle.Unordered"/> list, a style the enumeration does not name, a save under any other
-/// claim or none, and an untagged save write no attribute, because ISO 32000-1, 14.8.5.5 makes it optional.
+/// <see cref="ListStyle.Unordered"/> list and a style the enumeration does not name write no attribute, and
+/// neither does any list under another claim or none. ISO 32000-1, 14.8.5.5 makes it optional in the PDF 1.7
+/// files of PDF/A-2a, 2b and 2u. A file with no claim is PDF 2.0, where ISO 32000-2, 14.8.5.5 reads a list
+/// without the attribute as unordered, so a tagged save presents an ordered list as unordered.
+/// The claim in force when the list is drawn decides: <see cref="Document.Save(Stream)"/> draws the list, and a
+/// caller that draws with <see cref="Rendering.ListRenderer"/> on a
+/// <see cref="VellumPdf.Document.PdfDocument"/> sets its <c>Conformance</c> first.
+/// <b>Do not change</b> the claim after drawing.
 /// ISO 32000-1 takes the alphabet of <c>LowerAlpha</c> from the <c>Lang</c> in effect, while the labels of
 /// <see cref="ListStyle.OrderedAlpha"/> are always a to z.
 /// <b>Do not rely</b> on that attribute to describe the labels of a list in a language whose alphabet is
-/// not the Latin one.</para>
+/// not a to z.</para>
 /// <para><b>Attention</b>: an item whose text holds only white space is laid out at the leading of
 /// <see cref="TextStyle.Default"/>, as on <see cref="Paragraph"/>, while its marker is laid out in
 /// the item's own style, so the marker's line can be the one that does not fit where the item

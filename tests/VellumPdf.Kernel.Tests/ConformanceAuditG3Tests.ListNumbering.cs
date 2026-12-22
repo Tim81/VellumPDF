@@ -1,10 +1,17 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using VellumPdf.Canvas;
 using VellumPdf.Core;
 using VellumPdf.Document;
+using VellumPdf.Encryption;
+using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
+using VellumPdf.Signing;
+using VellumPdf.TestSupport;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG3Support;
 
@@ -56,7 +63,7 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_6_NoOtherClaimWritesAListNumberingAttribute(PdfConformance claim)
     {
         // Tagged, so the L elements exist; the claim alone decides.
-        var bytes = Save(G3Fixtures.Probe(claim, (d, f) => G3Fixtures.OrderedLists(d, f, caption: false), tagged: true));
+        var bytes = Save(G3Fixtures.Probe(claim, G3Fixtures.OrderedLists, tagged: true));
         using var pdf = new Pdf(bytes);
         var (_, structure) = Read(pdf);
 
@@ -68,8 +75,7 @@ public sealed partial class ConformanceAuditG3Tests
     [Fact]
     public void Iso14289_1_7_6_AnOrderedListWithACaptionCarriesTheAttributeOnItsL()
     {
-        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, f) => G3Fixtures.OrderedLists(d, f, caption: true));
-        using var pdf = new Pdf(Save(doc));
+        using var pdf = new Pdf(G3Fixtures.File("ordered-lists", PdfConformance.PdfUA1));
         var (_, structure) = Read(pdf);
         var captioned = Assert.Single(structure.OfType("L"), l => l.Children.Any(c => c.Type == "Caption"));
         Assert.Equal("LowerRoman", ListNumberingOf(pdf, captioned));
@@ -78,7 +84,7 @@ public sealed partial class ConformanceAuditG3Tests
     [Fact]
     public void Iso14289_1_7_6_AnUntaggedDocumentWritesNoLAndNoAttribute()
     {
-        var bytes = Save(G3Fixtures.Probe(PdfConformance.None, (d, f) => G3Fixtures.OrderedLists(d, f, caption: false), tagged: false));
+        var bytes = Save(G3Fixtures.Probe(PdfConformance.None, G3Fixtures.OrderedLists, tagged: false));
         Assert.DoesNotContain("ListNumbering", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
         Assert.DoesNotContain("/StructTreeRoot", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
     }
@@ -96,6 +102,175 @@ public sealed partial class ConformanceAuditG3Tests
         var list = Assert.Single(structure.OfType("L"));
         Assert.Null(list.Dict.Get(N("A")));
     }
+
+    [Fact]
+    public void Iso14289_1_7_6_AListBesideARendererOfTheCallersOwnCarriesTheAttribute()
+    {
+        // A renderer this library does not own makes the document lay out its lists through ListRenderer.Unclamped.
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var st = new VellumPdf.Layout.Core.TextStyle { FontRef = font, FontSize = 11 };
+            d.Add(new CallersRenderer(new ListRenderer(new ListElement(ListStyle.OrderedRoman) { DefaultStyle = st }.Add("a", st))));
+            d.Add(new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = st }.Add("b", st));
+            d.Add(new ListElement(ListStyle.OrderedAlpha) { DefaultStyle = st }.Add("c", st));
+        });
+        using var pdf = new Pdf(Save(doc));
+        var (_, structure) = Read(pdf);
+        Assert.Equal(["LowerRoman", "Decimal", "LowerAlpha"], structure.OfType("L").Select(l => ListNumberingOf(pdf, l)));
+    }
+
+    private sealed class CallersRenderer(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
+
+        public void Draw(DrawContext context) => inner.Draw(context);
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1, PdfConformance.None, "Decimal")]
+    [InlineData(PdfConformance.None, PdfConformance.PdfUA1, null)]
+    public void Iso14289_1_7_6_AListDrawnByTheCallerKeepsWhatTheClaimAtDrawDecided(
+        PdfConformance atDraw, PdfConformance atSave, string? expected)
+    {
+        using var doc = KernelDocument(atDraw);
+        DrawList(doc, doc.UseTrueTypeFont(EmbeddedFontFixtures.Load("DejaVuSans.ttf")), ListStyle.OrderedDecimal);
+        doc.Conformance = atSave;
+
+        using var pdf = new Pdf(Save(doc));
+        Assert.Equal(expected, ListNumberingOf(pdf, Assert.Single(ReadStructure(pdf).OfType("L"))));
+    }
+
+    // ── The save paths ───────────────────────────────────────────────────────────────────────────
+
+    public enum ListSavePath
+    {
+        Save,
+        SaveAsync,
+        ObjectStreams,
+        Encrypted,
+        Sign,
+        SignAsync,
+        Linearize,
+        PrepareForSigning,
+    }
+
+    public static TheoryData<ListSavePath, PdfConformance> ListSavePathCells()
+    {
+        var cells = new TheoryData<ListSavePath, PdfConformance>();
+        foreach (var path in Enum.GetValues<ListSavePath>())
+        {
+            foreach (var claim in new[] { PdfConformance.PdfUA1, PdfConformance.PdfA2b, PdfConformance.None })
+            {
+                if (path != ListSavePath.Encrypted || claim != PdfConformance.PdfA2b)
+                    cells.Add(path, claim);
+            }
+        }
+
+        return cells;
+    }
+
+    /// <summary>
+    /// Every save path under PDF/UA-1, PDF/A-2b and no claim. <c>Linearize</c> and <c>PrepareForSigning</c> have no
+    /// member on the layout document, so those two cells draw the lists on a Kernel document with
+    /// <c>ListRenderer</c>. Cells that do not apply: <c>Encrypted</c> under PDF/A-2b, which the save refuses
+    /// (ISO 19005-2 allows no encryption); and incremental append and <c>SaveDecrypted</c>, which rewrite a file
+    /// that exists and neither draw a list nor build a structure tree.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ListSavePathCells))]
+    public async Task Iso14289_1_7_6_EverySavePathWritesListNumberingUnderUaOneOnly(ListSavePath path, PdfConformance claim)
+    {
+        var onKernel = path is ListSavePath.Linearize or ListSavePath.PrepareForSigning;
+        var bytes = onKernel ? SaveListsOnAKernelDocument(path, claim) : await SaveListsOnALayoutDocument(path, claim);
+        var ordered = onKernel ? ["Decimal", "LowerAlpha", "LowerRoman", null] : ListNumberingOfOrderedListsFixture;
+
+        using var pdf = new Pdf(bytes, path == ListSavePath.Encrypted ? "u" : null);
+        var lists = ReadStructure(pdf).OfType("L").ToList();
+        var expected = claim == PdfConformance.PdfUA1 ? ordered : new string?[ordered.Length];
+        Assert.Equal(expected, lists.Select(l => ListNumberingOf(pdf, l)));
+    }
+
+    private static async Task<byte[]> SaveListsOnALayoutDocument(ListSavePath path, PdfConformance claim)
+    {
+        var doc = G3Fixtures.Probe(claim, G3Fixtures.OrderedLists, tagged: true);
+        using var ms = new MemoryStream();
+        var token = TestContext.Current.CancellationToken;
+        switch (path)
+        {
+            case ListSavePath.Save:
+                doc.Save(ms);
+                break;
+            case ListSavePath.SaveAsync:
+                await doc.SaveAsync(ms, token);
+                break;
+            case ListSavePath.ObjectStreams:
+                doc.UseObjectStreams = true;
+                doc.Save(ms);
+                break;
+            case ListSavePath.Encrypted:
+                doc.Encrypt(new PdfEncryptionSettings { UserPassword = "u", OwnerPassword = "o" });
+                doc.Save(ms);
+                break;
+            case ListSavePath.Sign:
+                doc.Sign(ms, ListSignature());
+                break;
+            case ListSavePath.SignAsync:
+                await doc.SignAsync(ms, ListSignature(), token);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(path));
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] SaveListsOnAKernelDocument(ListSavePath path, PdfConformance claim)
+    {
+        using var doc = KernelDocument(claim);
+        var font = doc.UseTrueTypeFont(EmbeddedFontFixtures.Load("DejaVuSans.ttf"));
+        foreach (var style in new[] { ListStyle.OrderedDecimal, ListStyle.OrderedAlpha, ListStyle.OrderedRoman, ListStyle.Unordered })
+            DrawList(doc, font, style);
+
+        if (path == ListSavePath.PrepareForSigning)
+            return doc.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned });
+
+        doc.Linearize = true;
+        return Save(doc);
+    }
+
+    private static PdfDocument KernelDocument(PdfConformance claim)
+    {
+        var doc = new PdfDocument
+        {
+            Conformance = claim,
+            Tagged = true,
+            Timestamp = Pinned,
+            DocumentId = new byte[16],
+            Language = "en-US",
+        };
+        doc.Info.Title = "Lists";
+        return doc;
+    }
+
+    private static void DrawList(PdfDocument doc, VellumPdf.Layout.Core.FontReference font, ListStyle style)
+    {
+        var st = new VellumPdf.Layout.Core.TextStyle { FontRef = font, FontSize = 11 };
+        var renderer = new ListRenderer(new ListElement(style) { DefaultStyle = st }.Add("item", st));
+        var page = doc.AddPage(new PdfRectangle(0, 0, 400, 500));
+        var canvas = new PdfCanvas(page);
+        renderer.Layout(new LayoutContext(new LayoutBox(40, 40, 320, 420)));
+        renderer.Draw(new DrawContext(canvas, new LayoutBox(0, 0, 400, 500), new RendererContext(page, doc), doc, page));
+        canvas.Finish();
+    }
+
+    private static readonly Lazy<X509Certificate2> ListCertificate = new(() =>
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=VellumPdf lists", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return request.CreateSelfSigned(Pinned.AddDays(-1), Pinned.AddYears(1));
+    });
+
+    private static PdfSignatureSettings ListSignature() => new() { Certificate = ListCertificate.Value, SigningTime = Pinned };
 
     // ── The Kernel member ────────────────────────────────────────────────────────────────────────
 
@@ -127,10 +302,10 @@ public sealed partial class ConformanceAuditG3Tests
     [InlineData("")]
     public void PdfStructElem_ListNumbering_RefusesAnyOtherNameAtTheCall(string name)
     {
-        var l = new PdfStructElem("L");
+        var l = new PdfStructElem("L") { ListNumbering = "Square" };
         var e = Assert.Throws<ArgumentException>(() => l.ListNumbering = name);
         Assert.Equal("value", e.ParamName);
-        Assert.Null(l.ListNumbering);
+        Assert.Equal("Square", l.ListNumbering);
     }
 
     [Theory]

@@ -1213,8 +1213,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
   on every page piece of a list that splits. `LowerAlpha` stands for the alphabet of the `/Lang` in
   effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to z. An unordered list, and a
-  save under any other claim or none, writes the same bytes as before: ISO 32000-1 makes the
-  attribute optional, and writing it in every tagged save is left to 3.0.
+  save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
+  PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
+  PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as
+  unordered. Writing it in every tagged save is left to 3.0 (#836).
   New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
   any other with `ArgumentException`, and refuses an element that is not an `L` with
   `InvalidOperationException`, both at the call.
