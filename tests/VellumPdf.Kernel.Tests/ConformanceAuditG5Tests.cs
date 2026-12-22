@@ -37,7 +37,7 @@ namespace VellumPdf.Kernel.Tests;
 /// standard, and the test names use them as written there. The other standards are the
 /// copies in <c>docs/iso</c>.
 /// </remarks>
-public sealed class ConformanceAuditG5Tests
+public sealed partial class ConformanceAuditG5Tests
 {
     public enum FixturePath
     {
@@ -961,7 +961,7 @@ public sealed class ConformanceAuditG5Tests
         Assert.Empty(failures);
     }
 
-    [Fact(Skip = "Gap #740: a font name or resource name over 127 bytes, with a byte above 127 (invalid UTF-8), with a character above U+00FF (written as '?') or with the null character (written /..#00..) is written; veraPDF 6.1.13-4 and 6.1.8-1 see the first two.")]
+    [Fact]
     public void Iso19005_2_6_1_8_And_6_1_13_NamesAreUtf8AndAtMost127BytesUnderAPdfAClaim()
     {
         var failures = new List<string>();
@@ -983,9 +983,10 @@ public sealed class ConformanceAuditG5Tests
                 if (psName.Any(c => c > 0xFF) && baseFont.Text.Contains('?'))
                     failures.Add($"{label}: /BaseFont has '?' where the name had a character above U+00FF");
             }
-            catch (ArgumentException)
+            catch (ArgumentException refusal)
             {
-                // A refusal meets the clause too.
+                // A refusal meets the clause too; the save judges the name the font table gives.
+                Assert.Equal("handle", refusal.ParamName);
             }
         }
 
@@ -994,39 +995,43 @@ public sealed class ConformanceAuditG5Tests
         {
             using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2b, Timestamp = Pinned, DocumentId = PinnedId };
             var page = doc.AddPage();
-            doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), resource);
-            new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(resource).RestoreState().Finish();
             try
             {
+                // The refusal may come from the registration, the canvas call or the save.
+                doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), resource);
+                new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject(resource).RestoreState().Finish();
                 var p = Scan.Parse(Save(doc));
                 if (p.Tokens.Any(t => t.Kind == 'N' && t.Length > 127))
                     failures.Add($"{label}: a name over 127 bytes");
                 if (p.Tokens.Any(t => t.Kind == 'N' && t.Raw.Contains("#00", StringComparison.Ordinal)))
                     failures.Add($"{label}: a name holds the null character");
             }
-            catch (ArgumentException)
+            catch (ArgumentException refusal)
             {
-                // A refusal meets the clause too.
+                // A refusal meets the clause too, from the registration or the save.
+                Assert.Equal("resourceName", refusal.ParamName);
             }
         }
         Assert.Empty(failures);
     }
 
-    [Fact(Skip = "Gap #740: PdfName accepts the null character, which ISO 32000-1, 7.3.5 excludes from a name, and writes it as #00; qpdf 12.4.2 warns 'null character not allowed in name token' and damages the resource dictionary; under no claim too.")]
+    [Fact]
     public void Iso32000_1_7_3_5_ANameHoldsNoNullCharacter()
     {
         using var doc = new PdfDocument();
         var page = doc.AddPage();
-        doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "Im\0x");
-        new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject("Im\0x").RestoreState().Finish();
         try
         {
+            // The refusal may come from the registration, the canvas call or the save.
+            doc.RegisterImageXObject(page, Images.PngImageLoader.Load(TinyPng()), "Im\0x");
+            new PdfCanvas(page).SaveState().Concat(10, 0, 0, 10, 0, 0).DoXObject("Im\0x").RestoreState().Finish();
             var p = Scan.Parse(Save(doc));
             Assert.DoesNotContain(p.Tokens, t => t.Kind == 'N' && t.Raw.Contains("#00", StringComparison.Ordinal));
         }
-        catch (ArgumentException)
+        catch (ArgumentException refusal)
         {
-            // A refusal meets the clause too.
+            // A refusal meets the clause too, here from the registration.
+            Assert.Equal("resourceName", refusal.ParamName);
         }
     }
 

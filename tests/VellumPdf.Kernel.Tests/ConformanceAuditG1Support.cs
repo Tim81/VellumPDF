@@ -34,10 +34,12 @@ internal static class ConformanceAuditG1Support
 
     internal sealed class Pdf : IDisposable
     {
-        internal Pdf(byte[] bytes)
+        internal Pdf(byte[] bytes, string? password = null)
         {
             Bytes = bytes;
-            Reader = PdfReader.Open(bytes);
+            Reader = password is null
+                ? PdfReader.Open(bytes)
+                : PdfReader.Open(bytes, new PdfReaderOptions { Password = password });
         }
 
         internal byte[] Bytes { get; }

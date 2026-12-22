@@ -22,8 +22,17 @@ public sealed class PdfFontResource
     public string ResourceName { get; }
 
     /// <summary>Creates a font resource for the given Standard-14 font and resource name.</summary>
+    /// <remarks>
+    /// <b>A name that holds the null character is refused</b> with <see cref="ArgumentException"/>
+    /// (<c>ParamName</c> <c>resourceName</c>), because a name holds no null character (ISO 32000-2, 7.3.5).
+    /// <para><b>Do not pass</b> a character above U+00FF. The canvas writes it as one Latin-1 byte, so two names
+    /// that differ only there are one key, and <see cref="VellumPdf.Canvas.PdfCanvas.SetFont"/> refuses the
+    /// second; version 3.0 will refuse the character here.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="resourceName"/> holds the null character.</exception>
     public PdfFontResource(Standard14 font, string resourceName)
     {
+        NameRules.RefuseNull(resourceName, nameof(resourceName));
         Font = font;
         ResourceName = resourceName;
     }

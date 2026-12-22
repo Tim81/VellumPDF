@@ -207,7 +207,7 @@ public sealed partial class ConformanceAuditG2Tests
         // The 32000-1 sentence says "different subsets in the same PDF file"; 32000-2 narrows it to
         // subsets of the same font. A file with no claim is written as PDF 2.0, so 32000-2 governs it:
         // the regular and bold faces of one family share a tag and differ after the plus sign, which
-        // that wording allows. The 32000-1 reading is the skipped test under #754.
+        // that wording allows. The 32000-1 reading is Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags.
         var names = FaceNames(PdfConformance.None, Standard14.Helvetica, Standard14.HelveticaBold);
         Assert.Equal(2, names.Count);
         Assert.Equal(names[0][..6], names[1][..6]);
@@ -288,9 +288,7 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.NotEqual((flags & 4) != 0, (flags & 32) != 0);
     }
 
-    [Fact(Skip = "Gap #753: the Nonsymbolic flag is written for every font, so a subset that shows characters " +
-        "outside the Adobe standard Latin set (here Greek, a snowman and an emoji) is not marked " +
-        "Symbolic, which 9.8.2 requires whenever the font holds such glyphs.")]
+    [Fact]
     public void Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic()
     {
         using var pdf = new Pdf(KernelFixture(Kind.DejaVuBmp, PdfConformance.None));
@@ -1371,21 +1369,6 @@ public sealed partial class ConformanceAuditG2Tests
         [Standard14.Helvetica, Standard14.HelveticaBold, Standard14.TimesRoman, Standard14.CourierBold];
 
     [Fact]
-    public void Iso32000_1_9_6_4_FourFacesDrawingTheSameTextShareOneTagUnderAPdfAClaim()
-    {
-        // The state #754 describes, measured in a file written as PDF 1.7, which 32000-1 governs:
-        // Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" share one tag and differ
-        // after the plus sign.
-        var names = FaceNames(PdfConformance.PdfA2b, FourFaces);
-
-        Assert.Equal(4, names.Count);
-        Assert.Single(names.Select(n => n[..6]).Distinct());
-        Assert.Equal(4, names.Distinct().Count());
-    }
-
-    [Fact(Skip = "Gap #754: the subset tag hashes the glyph ids alone, so two different fonts that show the " +
-        "same glyph ids share a tag. ISO 32000-1 9.6.4 says different subsets in one file have " +
-        "different tags; ISO 32000-2 9.9.2 narrows that to subsets of the same font.")]
     public void Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags()
     {
         // Saved under a PDF/A-2 claim, a PDF 1.7 file, which is the edition whose sentence is read.

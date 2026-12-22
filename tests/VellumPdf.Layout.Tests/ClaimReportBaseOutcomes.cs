@@ -9,31 +9,34 @@ namespace VellumPdf.Layout.Tests;
 /// What the save of a list graph, a table, a note, an anchored block or an image does, pinned as the
 /// SHA-256 of the file or as the exception, for documents that trigger a claim report (#748, #749)
 /// or whose list graph a pre-layout walk could fail on (a loop, a chain of 100,000 items, a
-/// subtree shared by 40 levels). Each outcome was recorded on a detached checkout of 7c873852,
+/// subtree shared by 40 levels). The outcomes were recorded on a detached checkout of 7c873852,
 /// before the reports existed, with <see cref="ClaimReportBaseCases"/> and
-/// <see cref="ClaimReportSupport"/> copied in unchanged, and checked on this branch afterwards. The
-/// save reads the diagnostics for none of them: strict mode is off.
+/// <see cref="ClaimReportSupport"/> copied in unchanged, except these 12: the saved files of the
+/// item that is its own child and of the two items that are each other's child (nested off), and of
+/// the chain and the 40 levels (nested off and on), under both claims. They were recorded again for
+/// #753, because the second-level bullet U+25E6 is outside the Latin set and the DejaVu descriptor
+/// is now Symbolic. The save reads the diagnostics for none of them: strict mode is off.
 /// </summary>
 public sealed class ClaimReportBaseOutcomes
 {
     public static TheoryData<string, PdfConformance, bool, string> Outcomes => new()
     {
-        { "item that is its own child", PdfConformance.PdfUA1, false, "saved 5B48A0886E4B461143F1517A809B89542DC83D79CA25F27E2F761D9EBE67693A" },
+        { "item that is its own child", PdfConformance.PdfUA1, false, "saved CE7A9DDCBB0B675C10C8EA7AE313FE01FB72A44C9B9A7B4C00F94362E74BFA16" },
         { "item that is its own child", PdfConformance.PdfUA1, true, "InvalidOperationException: The list item \"a\" at level 3 is its own ancestor, so the list has no last level, so a list cannot be" },
-        { "item that is its own child", PdfConformance.PdfA2a, false, "saved B742CBE8463448EA67EF95F7E6196E4CB139F3CD0EE3D7CC22DAAE753308AA34" },
+        { "item that is its own child", PdfConformance.PdfA2a, false, "saved 98AE7B2575F0910FBD64644A8F90568E2580FE44FB034D706C944F5599C7BE83" },
         { "item that is its own child", PdfConformance.PdfA2a, true, "InvalidOperationException: The list item \"a\" at level 3 is its own ancestor, so the list has no last level, so a list cannot be" },
-        { "two items that are each other's child", PdfConformance.PdfUA1, false, "saved 53B3BBCE5EBC8BE8744D704D80A42E73C23DB4D6FD18129EE4C8EF9166C35560" },
+        { "two items that are each other's child", PdfConformance.PdfUA1, false, "saved D31A981B4AC5B80A8854C4EC815FE8DEAEB8D3418B1369EF4274E405A7952F8C" },
         { "two items that are each other's child", PdfConformance.PdfUA1, true, "InvalidOperationException: The list item \"a\" at level 3 is its own ancestor, so the list has no last level, so a list cannot be" },
-        { "two items that are each other's child", PdfConformance.PdfA2a, false, "saved 144E108F64F83579E4C3C13902FEA4507B3B18C8DB807529D1F10C18FCD017FC" },
+        { "two items that are each other's child", PdfConformance.PdfA2a, false, "saved A603ED1FB952ED1C45F966C2B7B59F0952A3FC9C3D997E45A0F23DA660A83A1A" },
         { "two items that are each other's child", PdfConformance.PdfA2a, true, "InvalidOperationException: The list item \"a\" at level 3 is its own ancestor, so the list has no last level, so a list cannot be" },
-        { "chain of 100000 items", PdfConformance.PdfUA1, false, "saved 0E2C264396FE6D3A0AFC2C4323998298707A839D17172827829580A79C104587" },
-        { "chain of 100000 items", PdfConformance.PdfUA1, true, "saved BD444AD189DB4205C8D19A0059483CE5F03CD81F4010DEAB374D5926D619BA3B" },
-        { "chain of 100000 items", PdfConformance.PdfA2a, false, "saved CB4E9E308D4249B23697C9A5A8AFC46F2CB614E55E7E2741FA9A4CD830E66E0C" },
-        { "chain of 100000 items", PdfConformance.PdfA2a, true, "saved 6CA9FFB80A238773DEA85894CF8EB83CE45AAB5F65FE9D9D91840D5D625F0B28" },
-        { "40 levels of two items sharing both children", PdfConformance.PdfUA1, false, "saved C07BF5035ACC65D87FE2CEF69443A87FFF0B47547686CA54F1B84ADC474E2FAF" },
-        { "40 levels of two items sharing both children", PdfConformance.PdfUA1, true, "saved 93B44B52BA8CF7F42AF941C7A889B450A016C12A845C93A7F7097D4E947E0632" },
-        { "40 levels of two items sharing both children", PdfConformance.PdfA2a, false, "saved A986BC20D9FBE9B503973D9CB39FA4545EDFBBA69F2C0615819910CA43A090F9" },
-        { "40 levels of two items sharing both children", PdfConformance.PdfA2a, true, "saved EC6B507A9E7BA3A89F7D65F53A389792292012E9774C8C42D2BE622E4CB57706" },
+        { "chain of 100000 items", PdfConformance.PdfUA1, false, "saved 9BECAB64EF4B6CA6665A010370F8819358DC62415DC4F5A00B9CEE4AFE57DEA7" },
+        { "chain of 100000 items", PdfConformance.PdfUA1, true, "saved 7C876038B9E5CC521E679E8F39EF6A5DDF557C4658F271DC37EBE54BB9F4B986" },
+        { "chain of 100000 items", PdfConformance.PdfA2a, false, "saved 08F482FF502023534E9489F05CE9E570E6D5B76FD1845AD8221F6DE0A44FDA44" },
+        { "chain of 100000 items", PdfConformance.PdfA2a, true, "saved 0B07B351ABC4EA45995AAFD393EE116AF59068CA6384FE68C5F1D1ED790F4B89" },
+        { "40 levels of two items sharing both children", PdfConformance.PdfUA1, false, "saved 6088D430ECE73B208223CA6742D604850E0E90B258A510E71EB091D9C5F33721" },
+        { "40 levels of two items sharing both children", PdfConformance.PdfUA1, true, "saved 315650E3C519BDE5F7342BA22B3E98593C41E954398249921098C17DCA061B1C" },
+        { "40 levels of two items sharing both children", PdfConformance.PdfA2a, false, "saved C5F866828E0CF81AD8DFAC7588804D16BA27DD1216FEC19F5EC6365C4F4B8FC2" },
+        { "40 levels of two items sharing both children", PdfConformance.PdfA2a, true, "saved 230B75F3D2D0E01FA171A8E68EA0BD3A05EA1E248CD5F498D3C08FB286D854F4" },
         { "list item with a language that is not a tag", PdfConformance.PdfUA1, false, "saved 664B22229201040223039E481BCF1EAC99E0409E72EF506F596BCA8CD279F7A1" },
         { "list item with a language that is not a tag", PdfConformance.PdfUA1, true, "saved 664B22229201040223039E481BCF1EAC99E0409E72EF506F596BCA8CD279F7A1" },
         { "list item with a language that is not a tag", PdfConformance.PdfA2a, false, "saved 1F3192EA2F26F762840E0853B5988312D2D2A876C7C6D7FF661781B384050B98" },
