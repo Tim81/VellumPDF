@@ -621,6 +621,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because cells
+  spanning down from earlier rows leave its row no column (#487).** The item is listed for a cell
+  that holds text or has a background of its own, and names the row and the cell. It has error
+  severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the cell out.
+  Without strict mode the file's bytes are unchanged. A row that no page draws for another reason
+  is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
