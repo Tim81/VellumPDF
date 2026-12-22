@@ -7,6 +7,7 @@ using VellumPdf.Document;
 using VellumPdf.IO;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using TextRun = VellumPdf.Layout.Elements.TextRun;
 
@@ -386,57 +387,78 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso32000_1_12_3_2_2_ARefusedNestedOutlineEntryLeavesTheValidOnesAndEverySavePath()
+    public async Task Iso32000_1_12_3_2_2_ARefusedNestedOutlineEntryLeavesTheValidOnesAndEverySavePath()
     {
-        static PdfDocument Build(out PdfPage first, out PdfPage second)
+        static PdfDocument Valid(out PdfPage first, out PdfPage second)
         {
             var d = new PdfDocument { Timestamp = Pinned };
             first = d.AddPage();
             second = d.AddPage();
+            d.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a", DestPage = first });
+            d.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a1", DestPage = second, Level = 1 });
             return d;
         }
 
         using var other = new PdfDocument();
         var foreign = other.AddPage();
-        using var doc = Build(out var p1, out var p2);
-        using var fresh = Build(out var f1, out var f2);
-        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a", DestPage = p1 });
-        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a1", DestPage = p2, Level = 1 });
-        fresh.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a", DestPage = f1 });
-        fresh.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a1", DestPage = f2, Level = 1 });
 
-        // A child of a child, and a sibling after valid entries.
-        foreach (var level in new[] { 2, 1, 0 })
+        PdfDocument AfterRefusals()
         {
-            var refusal = Assert.Throws<ArgumentException>(() => doc.AddOutlineEntry(
-                new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad" + level, DestPage = foreign, Level = level }));
-            Assert.Equal("entry", refusal.ParamName);
+            var d = Valid(out _, out _);
+
+            // A child of a child, and a sibling after valid entries.
+            foreach (var level in new[] { 2, 1, 0 })
+            {
+                var refusal = Assert.Throws<ArgumentException>(() => d.AddOutlineEntry(
+                    new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad" + level, DestPage = foreign, Level = level }));
+                Assert.Equal("entry", refusal.ParamName);
+            }
+
+            return d;
         }
 
-        var options = new SignaturePlaceholderOptions { SigningTime = Pinned };
-        Assert.Equal(fresh.PrepareForSigning(options), doc.PrepareForSigning(options));
+        byte[] fresh = [];
+        await SaveMatrix.RunKernel(
+            c => Valid(out _, out _), PdfConformance.None, SaveCall.PrepareForSigning, SaveSettings.None,
+            outcome => fresh = outcome.Bytes);
+        await SaveMatrix.RunKernel(
+            c => AfterRefusals(), PdfConformance.None, SaveCall.PrepareForSigning, SaveSettings.None,
+            outcome => Assert.Equal(fresh, outcome.Bytes));
     }
 
-    [Fact]
-    public async Task Iso32000_1_12_3_2_2_ARefusedOutlineEntryLeavesSaveAndSaveAsyncAndLinearizedUnchanged()
+    [Theory]
+    [InlineData(SaveCall.Save, SaveSettings.None)]
+    [InlineData(SaveCall.Save, SaveSettings.Linearize)]
+    [InlineData(SaveCall.SaveAsync, SaveSettings.None)]
+    [InlineData(SaveCall.SaveAsync, SaveSettings.Linearize)]
+    public async Task Iso32000_1_12_3_2_2_ARefusedOutlineEntryLeavesSaveAndSaveAsyncAndLinearizedUnchanged(
+        SaveCall call, SaveSettings settings)
     {
+        static PdfDocument Valid()
+        {
+            var d = new PdfDocument { Timestamp = Pinned };
+            var page = d.AddPage();
+            d.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "ok", DestPage = page });
+            return d;
+        }
+
         using var other = new PdfDocument();
         var foreign = other.AddPage();
-        foreach (var linearize in new[] { false, true })
-        {
-            using var doc = new PdfDocument { Timestamp = Pinned, Linearize = linearize };
-            using var fresh = new PdfDocument { Timestamp = Pinned, Linearize = linearize };
-            var page = doc.AddPage();
-            var freshPage = fresh.AddPage();
-            doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "ok", DestPage = page });
-            fresh.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "ok", DestPage = freshPage });
-            Assert.Throws<ArgumentException>(() => doc.AddOutlineEntry(
-                new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad", DestPage = foreign, Level = 1 }));
 
-            using var asyncStream = new MemoryStream();
-            await doc.SaveAsync(asyncStream, TestContext.Current.CancellationToken);
-            Assert.Equal(Save(fresh), asyncStream.ToArray());
+        PdfDocument AfterRefusal()
+        {
+            var d = Valid();
+            Assert.Throws<ArgumentException>(() => d.AddOutlineEntry(
+                new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad", DestPage = foreign, Level = 1 }));
+            return d;
         }
+
+        // Both calls are compared with the synchronous save of a document that saw no refused call.
+        byte[] fresh = [];
+        await SaveMatrix.RunKernel(
+            c => Valid(), PdfConformance.None, SaveCall.Save, settings, outcome => fresh = outcome.Bytes);
+        await SaveMatrix.RunKernel(
+            c => AfterRefusal(), PdfConformance.None, call, settings, outcome => Assert.Equal(fresh, outcome.Bytes));
     }
 
     [Fact]

@@ -56,6 +56,9 @@ public sealed class PdfPage
     /// gone, so <see cref="PdfDocument.NotdefGlyphs"/> does not list a glyph 0 that bytes set here
     /// hold. <b>Do not</b> read an empty <see cref="PdfDocument.NotdefGlyphs"/> as proof that bytes
     /// set here reference no glyph 0.
+    /// <para>Setting it also discards what <see cref="Canvas.PdfCanvas.Finish"/> recorded about marked-content
+    /// tags, property-list strings and artifact boxes, so a PDF/A save does not check their limits for this page,
+    /// even when the bytes set are ones a canvas wrote.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {
@@ -65,6 +68,7 @@ public sealed class PdfPage
             _contentBytes = value;
             NotdefTally = null;
             LongestMarkedContentTag = null;
+            PropertyListExtremes = default;
         }
     }
 
@@ -75,17 +79,25 @@ public sealed class PdfPage
     internal string? LongestMarkedContentTag { get; private set; }
 
     /// <summary>
+    /// The largest property-list values of the canvas which last finished this page. A PDF/A save judges them.
+    /// Cleared when <see cref="ContentBytes"/> is set directly.
+    /// </summary>
+    internal Canvas.PropertyListExtremes PropertyListExtremes { get; private set; }
+
+    /// <summary>
     /// What the canvas that last finished this page wrote as glyph 0, as it stood at that
     /// <c>Finish</c>. Cleared when <see cref="ContentBytes"/> is set directly.
     /// </summary>
     internal Canvas.NotdefGlyphTally? NotdefTally { get; private set; }
 
     // Called by PdfCanvas.Finish(): the bytes and the glyph-0 snapshot belong together.
-    internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef, string? longestMarkedContentTag)
+    internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef, string? longestMarkedContentTag,
+        Canvas.PropertyListExtremes propertyListExtremes)
     {
         _contentBytes = bytes;
         NotdefTally = notdef;
         LongestMarkedContentTag = longestMarkedContentTag;
+        PropertyListExtremes = propertyListExtremes;
     }
 
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared

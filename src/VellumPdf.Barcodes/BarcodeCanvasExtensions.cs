@@ -33,8 +33,8 @@ public static class BarcodeCanvasExtensions
     /// </exception>
     /// <remarks>
     /// This method draws unmarked content. In a tagged document, bracket the call with
-    /// <see cref="PdfCanvas.BeginArtifactMarkedContent"/>/<see cref="PdfCanvas.EndMarkedContent"/>
-    /// for a decorative barcode, or with <see cref="PdfCanvas.BeginMarkedContent"/> (tag
+    /// <see cref="PdfCanvas.BeginArtifactMarkedContent()"/>/<see cref="PdfCanvas.EndMarkedContent"/>
+    /// for a decorative barcode, or with <see cref="PdfCanvas.BeginMarkedContent(string)"/> (tag
     /// <c>"Figure"</c>) plus a registered structure element carrying alternate text otherwise —
     /// <see cref="DocumentBarcodeExtensions"/> does this automatically for the flow-layout API.
     /// </remarks>

@@ -222,6 +222,44 @@ public sealed class FontSubsetTagTests
         Assert.Equal(saved, signable);
     }
 
+    // A CFF that does not parse is embedded whole, so its name carries no tag.
+    private static byte[] WholeSourceSans => EmbeddedFontFixtures.WithTables(
+        SourceSans, add: new Dictionary<string, byte[]> { ["CFF "] = [1, 2, 3] });
+
+    private static byte[] Written(PdfDocument document, bool signable) => signable
+        ? document.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned })
+        : Save(document);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFontEmbeddedWholeIsNamedAndFlaggedAfterItsProgramIsBuilt(bool signable)
+    {
+        // The fallback to the whole program is found while the file stream is built. A descriptor built
+        // before it carries a tag /BaseFont does not, and the subset's flags.
+        using var pdf = new Pdf(Written(KernelDocument(PdfConformance.None, (WholeSourceSans, "Hello")), signable));
+        var font = Assert.Single(EmbeddedFonts(pdf));
+        var baseFont = BaseFont(font.CidFont);
+
+        Assert.DoesNotContain("+", baseFont, StringComparison.Ordinal);
+        Assert.Equal(baseFont, Assert.IsType<PdfName>(font.Descriptor.Get(N("FontName"))).Value);
+        Assert.Equal(4, Assert.IsType<PdfInteger>(font.Descriptor.Get(N("Flags"))).Value); // Symbolic
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFontEmbeddedWholeTakesNoTagFromALaterSubsetWithTheSameGlyphIds(bool signable)
+    {
+        var alone = BaseFonts(Written(KernelDocument(PdfConformance.PdfA2b, (SourceSans, "Hello")), signable));
+        var after = BaseFonts(Written(
+            KernelDocument(PdfConformance.PdfA2b, (WholeSourceSans, "Hello"), (SourceSans, "Hello")), signable));
+
+        Assert.Equal(2, after.Count);
+        Assert.DoesNotContain("+", after[0], StringComparison.Ordinal);
+        Assert.Equal(Assert.Single(alone), after[1]);
+    }
+
     [Fact]
     public void TheTagLoopEndsInAnExceptionNamingTheFontOnceItsFirstThousandDerivedTagsAreTaken()
     {
