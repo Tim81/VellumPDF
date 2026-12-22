@@ -1546,6 +1546,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         ListStyle.OrderedDecimal => "Decimal",
         ListStyle.OrderedAlpha => "LowerAlpha",
         ListStyle.OrderedRoman => "LowerRoman",
+        ListStyle.OrderedUpperAlpha => "UpperAlpha",
+        ListStyle.OrderedUpperRoman => "UpperRoman",
         _ => null,
     };
 
@@ -1731,7 +1733,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     var childStyle = child.Style ?? itemStyle;
                     var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
                     // Nested unordered items use an open-bullet "◦"; nested ordered items
-                    // route through ListElement.FormatMarker so OrderedAlpha/OrderedRoman
+                    // route through ListElement.FormatMarker so the letter and Roman styles
                     // are honoured (the default was decimal regardless of the scheme).
                     var childMarker = _list.Style == ListStyle.Unordered
                         ? UnorderedMarker(2, childStyle)
@@ -1862,7 +1864,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
 
         // Nested unordered items use a marker per level; nested ordered items route through
-        // ListElement.FormatMarker so OrderedAlpha/OrderedRoman are honoured, and restart at 1
+        // ListElement.FormatMarker so the letter and Roman styles are honoured, and restart at 1
         // under each parent.
         var childMarker = _list.Style == ListStyle.Unordered
             ? UnorderedMarker(level, childStyle)
