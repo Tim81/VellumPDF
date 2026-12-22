@@ -164,4 +164,36 @@ public sealed class IncrementalCrossReferenceBuilderTests
         var text = Encoding.ASCII.GetString(ms.ToArray());
         Assert.Contains("/Prev 999", text);
     }
+
+    [Fact]
+    public void WriteIncrementalXrefAndTrailer_CarriesThePreviousTrailerExceptPrevAndTheStreamKeys()
+    {
+        using var ms = new MemoryStream();
+        var writer = new PdfWriter(ms);
+        var previous = new PdfDictionary()
+            .Set(PdfName.Size, 3)
+            .Set(PdfName.Root, new PdfIndirectReference(1, 0))
+            .Set(PdfName.Info, new PdfIndirectReference(2, 0))
+            .Set(new PdfName("Extra"), 7)
+            .Set(PdfName.Prev, 11)
+            .Set(new PdfName("XRefStm"), 22)
+            .Set(new PdfName("Type"), "XRef")
+            .Set(new PdfName("Length"), 33);
+
+        IncrementalCrossReferenceBuilder.WriteIncrementalXrefAndTrailer(
+            writer, [(5, 0, 123)], baseSize: 3, catalogRef: new PdfIndirectReference(1, 0),
+            prevXrefOffset: 999, documentId: null, previousTrailer: previous);
+        writer.Flush();
+
+        var text = Encoding.ASCII.GetString(ms.ToArray());
+        var trailer = text[text.IndexOf("trailer", StringComparison.Ordinal)..text.IndexOf("startxref", StringComparison.Ordinal)];
+        Assert.Contains("/Info 2 0 R", trailer);
+        Assert.Contains("/Extra 7", trailer);
+        Assert.Contains("/Prev 999", trailer);
+        Assert.Contains("/Size 6", trailer);
+        Assert.DoesNotContain("/Prev 11", trailer);
+        Assert.DoesNotContain("XRefStm", trailer);
+        Assert.DoesNotContain("/Type", trailer);
+        Assert.DoesNotContain("/Length", trailer);
+    }
 }
