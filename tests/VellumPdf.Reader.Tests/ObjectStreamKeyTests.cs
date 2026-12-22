@@ -62,19 +62,20 @@ public sealed class ObjectStreamKeyTests
     [InlineData("enc-aes-256-r6.pdf", 1)]
     public void A_failure_before_any_method_was_picked_is_keyed_by_the_widest_answer(string fixture, int expectedLoads)
     {
-        // /F leads to a member of a container that the table does not hold, so the load fails while
-        // the method is being picked. It is shared between generations only where no filter of the
+        // /F leads to an object that does not parse, so the load fails while the method is being
+        // picked. It is shared between generations only where no filter of the
         // document derives a key from them.
         var (encrypt, id, _) = EncryptionOf(fixture);
         var file = new ObjectStreamFiles(pages: false);
         file.Obj(1, "<</Type/Catalog>>");
         file.Encrypt(encrypt, id);
-        file.Rows[32] = (2, 99, 0);
+        file.Obj(32, "foo");
         var bytes = Finish(file, "/Type/ObjStm/F 32 0 R", Latin(Head + Members));
 
         var actual = Answers(bytes, [20, 21], memos: true, out var loads);
 
         Assert.Equal(Answers(bytes, [20, 21], memos: false, out _), actual);
+        Assert.Contains("'foo'", actual[0]);
         Assert.Equal(expectedLoads, loads);
     }
 
