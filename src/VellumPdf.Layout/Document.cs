@@ -151,6 +151,8 @@ public sealed class Document : IDisposable
     /// marker; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.CellWhiteSpaceDropped"/> (a table cell's tab, line break or
     /// other control white space left out of what is drawn; also a warning),
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/> (a table cell not drawn because cells spanning
+    /// down from earlier rows leave its row no column),
     /// <see cref="LayoutDiagnosticCode.KeepWithNextRelaxed"/>,
     /// <see cref="LayoutDiagnosticCode.KeepTogetherRelaxed"/> and
     /// <see cref="LayoutDiagnosticCode.MinLinesRelaxed"/> (a request to keep elements together or
