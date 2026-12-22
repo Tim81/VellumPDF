@@ -402,32 +402,38 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_6_AnOrderedListHasNoListNumberingAttribute(PdfConformance claim)
+    public void Iso14289_1_7_6_AnOrderedListCarriesListNumberingDecimalUnderUaOneAndNothingUnderPdfA2a(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-list", claim));
         var (_, structure) = Read(pdf);
 
-        // The construct: an ordered list with the label "1.".
-        var list = structure.OfType("L").First();
-        Assert.NotEmpty(list.Children);
+        // The construct: an ordered list with the label "1.", split over two pages into two L elements.
+        var lists = structure.OfType("L").ToList();
+        Assert.Equal(2, lists.Count);
+        Assert.NotEmpty(lists[0].Children);
 
-        // The pin behind #515: no /A on the L element, and nowhere in the tree is an attribute
-        // dictionary but the Table owner's. 14289-1 7.6 wants ListNumbering on an ordered list;
-        // veraPDF has no rule for it (Matterhorn 16-001 is human-only for the tool).
-        Assert.Null(list.Dict.Get(N("A")));
+        // 14289-1 7.6 wants ListNumbering on the L of an ordered list, and ISO 32000-1 14.8.5.5 Table 347
+        // calls it optional, so only the PDF/UA-1 claim writes it (#515). veraPDF has no rule for it
+        // (Matterhorn 16-001 is human-only for the tool), so the dictionary is read here.
+        if (claim == PdfConformance.PdfUA1)
+        {
+            Assert.All(lists, l =>
+            {
+                var attrs = pdf.Dict(l.Dict.Get(N("A")));
+                Assert.Equal(["ListNumbering", "O"], attrs.Entries.Select(e => e.Key.Value).Order(StringComparer.Ordinal));
+                Assert.Equal("List", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
+                Assert.Equal("Decimal", Assert.IsType<PdfName>(attrs.Get(N("ListNumbering"))).Value);
+            });
+        }
+        else
+        {
+            Assert.All(lists, l => Assert.Null(l.Dict.Get(N("A"))));
+        }
+
+        // Nowhere in the tree is another attribute dictionary but the Table owner's and, under UA-1, the List's.
+        var allowed = claim == PdfConformance.PdfUA1 ? new[] { "Table", "List" } : ["Table"];
         Assert.All(structure.All.Where(e => e.Dict.Get(N("A")) is not null), e =>
-            Assert.Equal("Table", Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value));
-    }
-
-    [Fact(Skip = "Gap #515: an ordered list has no ListNumbering attribute; ISO 14289-1 7.6 and ISO 32000-1 " +
-        "14.8.5.5 want it (Decimal here).")]
-    public void Iso14289_1_7_6_AnOrderedListCarriesListNumberingDecimal()
-    {
-        using var pdf = new Pdf(G3Fixtures.File("split-list", PdfConformance.PdfUA1));
-        var (_, structure) = Read(pdf);
-        var attrs = pdf.Dict(structure.OfType("L").First().Dict.Get(N("A")));
-        Assert.Equal("List", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
-        Assert.Equal("Decimal", Assert.IsType<PdfName>(attrs.Get(N("ListNumbering"))).Value);
+            Assert.Contains(Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value, allowed));
     }
 
     // ── Tables: all header rows (#649) and cells from runs (#698) ──────────────────────────────

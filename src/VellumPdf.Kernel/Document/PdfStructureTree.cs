@@ -97,6 +97,59 @@ public sealed class PdfStructElem
     /// </summary>
     public int? TableColSpan { get; set; }
 
+    // The nine names of ISO 32000-1 Table 347, which ISO 32000-2 Table 382 keeps. Ordinal and
+    // case-sensitive.
+    private static readonly HashSet<string> ListNumberingNames = new(StringComparer.Ordinal)
+    {
+        "None", "Disc", "Circle", "Square", "Decimal", "UpperRoman", "LowerRoman", "UpperAlpha", "LowerAlpha",
+    };
+
+    private string? _listNumbering;
+
+    /// <summary>
+    /// For list (<c>L</c>) elements, the <c>/ListNumbering</c> value. Written as
+    /// <c>/A &lt;&lt; /O /List /ListNumbering /&lt;value&gt; &gt;&gt;</c>; ISO 14289-1 clause 7.6 requires it on
+    /// the <c>L</c> of an ordered list (ISO 32000-1, 14.8.5.5, Table 347).
+    /// </summary>
+    /// <remarks>
+    /// <b>A name outside Table 347 is refused at the call.</b> The setter throws
+    /// <see cref="ArgumentException"/> for any value other than <c>None</c>, <c>Disc</c>,
+    /// <c>Circle</c>, <c>Square</c>, <c>Decimal</c>, <c>UpperRoman</c>, <c>LowerRoman</c>,
+    /// <c>UpperAlpha</c> or <c>LowerAlpha</c>, compared exactly: case, white space and the empty
+    /// string all count. <b>The setter throws <see cref="InvalidOperationException"/> on an
+    /// element whose <see cref="StructType"/> is not <c>L</c></b>, because 14.8.5.5 allows the
+    /// attribute on an <c>L</c> only; the type cannot change after construction. Null, the
+    /// default, writes nothing and is always accepted.
+    /// <para>The save writes the value as given and does not check that the list is ordered or that
+    /// its labels match: that is the caller's to keep true.
+    /// <b>Do not pass</b> the <c>Ordered</c>, <c>Unordered</c> or <c>Description</c> values of
+    /// ISO 32000-2: they are refused, because the setter does not know the claim and takes only the
+    /// names both editions list.
+    /// <b>Do not</b> leave a nested unordered <c>L</c> null under an ordered one: the attribute is
+    /// inherited (14.8.5.5), so set <c>None</c> or a bullet name on it.
+    /// The alphabet that <c>UpperAlpha</c> and <c>LowerAlpha</c> stand for comes from the
+    /// <c>/Lang</c> in effect for the element (14.8.5.5), not from this property.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is not null and not one of the nine names.</exception>
+    /// <exception cref="InvalidOperationException">This element's <see cref="StructType"/> is not <c>L</c>.</exception>
+    public string? ListNumbering
+    {
+        get => _listNumbering;
+        set
+        {
+            if (value is not null)
+            {
+                if (!ListNumberingNames.Contains(value))
+                    throw new ArgumentException(
+                        $"'{value}' is not a ListNumbering value of ISO 32000-1 Table 347.", nameof(value));
+                if (!string.Equals(StructType, "L", StringComparison.Ordinal))
+                    throw new InvalidOperationException(
+                        $"ListNumbering belongs on an L element, not on '{StructType}' (ISO 32000-1, 14.8.5.5).");
+            }
+            _listNumbering = value;
+        }
+    }
+
     private readonly List<PdfStructElem> _children = [];
 
     /// <summary>Child structure elements (for grouping elements such as Table, TR, L, LI).</summary>
@@ -379,25 +432,8 @@ internal sealed class PdfStructureTree
             if (!string.IsNullOrEmpty(elemLang))
                 d.Set(new PdfName("Lang"), PdfLiteralString.FromUnicode(elemLang));
 
-            // /A — the table attribute dictionary (ISO 32000-1 14.8.5.7 Table 349). ISO
-            // 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
-            // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans
-            // are written only when greater than 1, since Table 349 defaults an absent value to 1
-            // and a validator checks each row's column count against exactly that default.
-            var scope = elem.TableHeaderScope?.Trim();
-            var rowSpan = elem.TableRowSpan;
-            var colSpan = elem.TableColSpan;
-            if (!string.IsNullOrEmpty(scope) || rowSpan > 1 || colSpan > 1)
-            {
-                var attrs = new PdfDictionary().Set(new PdfName("O"), new PdfName("Table"));
-                if (!string.IsNullOrEmpty(scope))
-                    attrs.Set(new PdfName("Scope"), new PdfName(scope));
-                if (rowSpan > 1)
-                    attrs.Set(new PdfName("RowSpan"), new PdfInteger(rowSpan.Value));
-                if (colSpan > 1)
-                    attrs.Set(new PdfName("ColSpan"), new PdfInteger(colSpan.Value));
-                d.Set(new PdfName("A"), attrs);
-            }
+            if (BuildAttributes(elem) is { } attributes)
+                d.Set(new PdfName("A"), attributes);
 
             // /StructParents is NOT set on individual struct elems; it belongs on the page.
             registry.SetValue(ref_, d);
@@ -444,6 +480,46 @@ internal sealed class PdfStructureTree
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349) and
+    // the List owner's (14.8.5.5 Table 347), or null when the element has neither. One dictionary is
+    // written directly and two as an array, Table first (14.7.5.1: /A holds an attribute object or an
+    // array of them). No revision numbers are written, so each is 0 (14.7.5.3).
+    //
+    // Table: ISO 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
+    // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans are
+    // written only when greater than 1, since Table 349 defaults an absent value to 1 and a
+    // validator checks each row's column count against exactly that default.
+    private static PdfObject? BuildAttributes(PdfStructElem elem)
+    {
+        PdfDictionary? table = null;
+        var scope = elem.TableHeaderScope?.Trim();
+        var rowSpan = elem.TableRowSpan;
+        var colSpan = elem.TableColSpan;
+        if (!string.IsNullOrEmpty(scope) || rowSpan > 1 || colSpan > 1)
+        {
+            table = new PdfDictionary().Set(new PdfName("O"), new PdfName("Table"));
+            if (!string.IsNullOrEmpty(scope))
+                table.Set(new PdfName("Scope"), new PdfName(scope));
+            if (rowSpan > 1)
+                table.Set(new PdfName("RowSpan"), new PdfInteger(rowSpan.Value));
+            if (colSpan > 1)
+                table.Set(new PdfName("ColSpan"), new PdfInteger(colSpan.Value));
+        }
+
+        PdfDictionary? list = null;
+        if (elem.ListNumbering is { } numbering)
+        {
+            list = new PdfDictionary()
+                .Set(new PdfName("O"), new PdfName("List"))
+                .Set(new PdfName("ListNumbering"), new PdfName(numbering));
+        }
+
+        if (table is not null && list is not null)
+            return new PdfArray([table, list]);
+        return table ?? list;
+    }
+
 
     // The walks below visit every element with an explicit stack, so the depth of a tree is not
     // limited by the stack of the thread that saves it. Where each element has one parent, each

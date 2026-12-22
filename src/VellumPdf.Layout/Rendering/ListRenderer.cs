@@ -1140,7 +1140,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // struct elems nest correctly instead of registering at the document root.
         PdfStructElem? listElem = null;
         if (ctx.Tagged)
+        {
             listElem = new PdfStructElem("L");
+
+            // ISO 14289-1, 7.6 requires ListNumbering on the L of an ordered list, and only a
+            // PDF/UA-1 claim makes the omission a breach, so every other save keeps its bytes (#515;
+            // writing it in every tagged save is a 3.0 change). Each page piece is an L of its own
+            // and carries it, because the attribute is not inherited by a sibling L (14.8.5.3).
+            if (ctx.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
+                listElem.ListNumbering = ListNumberingOf(_list.Style);
+        }
 
         // The caption comes first, in the content stream and as the first child of L.
         _caption?.Draw(ctx, listElem);
@@ -1527,6 +1536,18 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </summary>
     [ThreadStatic]
     internal static int BuildCalls;
+
+    // The Table 347 value of a list style whose labels are numbers or letters, and null for a style
+    // whose labels are bullets: one L holds every level, and the bullet differs by level while
+    // Table 347's default None is true of all of them. A value ListStyle does not name draws the
+    // bullet, so it is null too.
+    internal static string? ListNumberingOf(ListStyle style) => style switch
+    {
+        ListStyle.OrderedDecimal => "Decimal",
+        ListStyle.OrderedAlpha => "LowerAlpha",
+        ListStyle.OrderedRoman => "LowerRoman",
+        _ => null,
+    };
 
     // The most items below the second level one list draws; see ListItemWalk.
     internal const int MaxItemsBelowSecondLevel = ListItemWalk.MaxItemsBelowSecondLevel;
