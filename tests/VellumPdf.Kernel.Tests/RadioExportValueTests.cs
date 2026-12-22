@@ -222,6 +222,52 @@ public sealed class RadioExportValueTests
         Assert.Equal(2, list.Reads);
     }
 
+    /// <summary>A list that breaks the ICollection contract: its Count and CopyTo are not its items.</summary>
+    private sealed class MiscountingList(RadioOption[] items, int shortBy) : IReadOnlyList<RadioOption>, ICollection<RadioOption>
+    {
+        public int Count => items.Length - shortBy;
+
+        public bool IsReadOnly => true;
+
+        public RadioOption this[int index] => items[index];
+
+        public IEnumerator<RadioOption> GetEnumerator() => ((IEnumerable<RadioOption>)items).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
+
+        public void CopyTo(RadioOption[] array, int arrayIndex)
+        {
+            // Throws when the count is right, so that each case breaks in one way only.
+            if (shortBy == 0)
+                throw new NotSupportedException();
+            Array.Copy(items, 0, array, arrayIndex, Count);
+        }
+
+        public bool Contains(RadioOption item) => items.Contains(item);
+
+        public void Add(RadioOption item) => throw new NotSupportedException();
+
+        public void Clear() => throw new NotSupportedException();
+
+        public bool Remove(RadioOption item) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.None, 0)]
+    [InlineData(PdfConformance.None, 1)]
+    [InlineData(PdfConformance.PdfUA1, 0)]
+    [InlineData(PdfConformance.PdfUA1, 1)]
+    public void The_list_is_read_by_enumeration_alone(PdfConformance claim, int shortBy)
+    {
+        string[] values = ["A", "B", "D"];
+        var doc = NewDocument(claim);
+        var page = doc.AddPage();
+        RadioOption[] items = [.. values.Select((v, i) => Option(page, i, v))];
+        doc.AddRadioButtonGroup("r", new MiscountingList(items, shortBy), "D");
+
+        Assert.Equal(Save(Group(claim, values, 2)), Save(doc));
+    }
+
     // ── The save paths ──────────────────────────────────────────────────────────────────────
 
     public static TheoryData<PdfConformance, string> SavePaths()

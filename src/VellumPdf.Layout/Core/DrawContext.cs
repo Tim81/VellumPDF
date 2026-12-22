@@ -52,7 +52,7 @@ public sealed class DrawContext
 
     /// <summary>
     /// Whether tagged PDF output is enabled. When true, Draw implementations should
-    /// wrap their content in <see cref="PdfCanvas.BeginMarkedContent"/> /
+    /// wrap their content in <see cref="PdfCanvas.BeginMarkedContent(string)"/> /
     /// <see cref="PdfCanvas.EndMarkedContent"/> and call <see cref="RegisterStructElem"/>.
     /// </summary>
     /// <remarks>

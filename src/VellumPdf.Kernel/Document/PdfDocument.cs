@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using System.Text;
 using VellumPdf.Annotations;
 using VellumPdf.Canvas;
@@ -182,7 +183,7 @@ public sealed class PdfDocument : IDisposable
     /// <list type="bullet">
     ///   <item>Cannot be combined with <see cref="Encrypt"/> — throws
     ///         <see cref="NotSupportedException"/>.</item>
-    ///   <item>Cannot be combined with <see cref="PrepareForSigning"/> — the signing path
+    ///   <item>Ignored by <see cref="PrepareForSigning"/> — the signing path
     ///         always uses the classic xref for byte-range compatibility.</item>
     /// </list>
     /// </para>
@@ -540,7 +541,8 @@ public sealed class PdfDocument : IDisposable
     /// Refuses, before anything is written, the names a PDF/A claim cannot hold: an embedded font whose
     /// name, with the subset tag that is written, is longer than 127 bytes, holds a character above U+00FF
     /// or is written as bytes that are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13), and an image,
-    /// colour-space or marked-content name longer than 127 bytes (6.1.13). Under no claim there is nothing
+    /// colour-space or marked-content name longer than 127 bytes, a property-list string over 32,767 bytes or
+    /// a BBox number beyond the real range (6.1.13). Under no claim there is nothing
     /// to refuse here: the null character is refused where the name enters, not at save.
     /// </summary>
     private void RefuseUnwritableNames()
@@ -590,6 +592,23 @@ public sealed class PdfDocument : IDisposable
             {
                 throw new ArgumentException(
                     $"The marked-content tag '{NameRules.Quote(tag)}' {tagWhy}. Use a shorter tag, or clear Conformance.", "tag");
+            }
+
+            var values = page.PropertyListExtremes;
+            if (values.StringBytes > Canvas.PropertyListExtremes.MaxPdfAStringBytes)
+            {
+                var preview = values.StringPreview is null ? "" : $" '{values.StringPreview}'";
+                throw new ArgumentException(
+                    $"The {values.StringParameter} string{preview} of a marked-content property list is {values.StringBytes} bytes, " +
+                    $"and ISO 19005-2, 6.1.13 allows no string longer than {Canvas.PropertyListExtremes.MaxPdfAStringBytes}. " +
+                    "Use a shorter value, or clear Conformance.", values.StringParameter);
+            }
+
+            if (values.BBoxMagnitude > Canvas.PropertyListExtremes.MaxPdfAReal)
+            {
+                throw new ArgumentException(
+                    string.Create(CultureInfo.InvariantCulture, $"An artifact's BBox holds a number of magnitude {values.BBoxMagnitude}, ") +
+                    "outside the range of a real in ISO 19005-2, 6.1.13. Use a smaller box, or clear Conformance.", "bbox");
             }
         }
     }
@@ -1237,19 +1256,18 @@ public sealed class PdfDocument : IDisposable
     /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>.
     /// <para><b>An export value is written as the name of its button's on state, except where a value
     /// in the group cannot be that name.</b> That is a value holding U+0000 or a character above
-    /// U+00FF, or, under PDF/A-2b, 2u or 2a, a value longer than 127 bytes (ISO 19005-2, 6.1.13). The
-    /// whole group then lists its export values in the field's <c>/Opt</c> array as text strings, in
+    /// U+00FF, or, under PDF/A-2b, 2u or 2a, a value longer than 127 bytes, one byte per character
+    /// (ISO 19005-2, 6.1.13). The whole group then lists its export values in the field's <c>/Opt</c> array as text strings, in
     /// button order, and names each on state by the button's position counting from 0
     /// (ISO 32000-2, Table 230).</para>
     /// <para><b>In such a group <c>/V</c> and <c>/AS</c> hold the position, not the export value.</b>
     /// A program that reads <c>/V</c> without <c>/Opt</c> sees that number, and it can equal another
     /// button's export value: with <c>"1"</c> and <c>"\u6F22"</c> and the second selected,
-    /// <c>/V</c> is <c>/1</c>. A form submission takes the field's value from <c>/V</c>
-    /// (ISO 32000-2, 12.7.6.2).</para>
+    /// <c>/V</c> is <c>/1</c>. <c>/Opt</c> holds the export values (ISO 32000-2, 12.7.5.2.3).</para>
     /// <para><b>Do not</b> pass a lone UTF-16 surrogate or U+001B, or, under PDF/A, a value over
     /// 32,767 bytes as a text string (ISO 19005-2, 6.1.13). All are accepted today. A lone surrogate
     /// is written in <c>/Opt</c> as U+FFFD, and U+001B in a UTF-16BE string starts a language escape
-    /// sequence (7.9.2.2.2).</para>
+    /// sequence (ISO 32000-2, 7.9.2.2.2).</para>
     /// <para><b>A <paramref name="selectedExportValue"/> that is not the export value of a button in
     /// the group is refused,</b> <c>Off</c> included. The call throws <see cref="ArgumentException"/>
     /// (<c>ParamName</c> <c>selectedExportValue</c>), because the parent's <c>/V</c> names the
@@ -1275,7 +1293,9 @@ public sealed class PdfDocument : IDisposable
     /// list and reads it again at the save without repeating these checks: a button added later with
     /// a null member or an empty export value makes the save throw and leaves the document unusable,
     /// one added later with the export value <c>Off</c> is written, and a repeat of the selected
-    /// value turns both buttons on in a group without <c>/Opt</c>.</para>
+    /// value turns both buttons on in a group without <c>/Opt</c>. With the selected button removed,
+    /// a group with <c>/Opt</c> is written with no button on, and a group without it keeps a
+    /// <c>/V</c> that names no button.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
@@ -1527,7 +1547,10 @@ public sealed class PdfDocument : IDisposable
     /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
     /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
     /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
-    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also thrown when a form field's drawn value,
+    /// <c>value</c>), for a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes (<c>ParamName</c> <c>lang</c> or
+    /// <c>actualText</c>) or an artifact <c>BBox</c> number beyond 3.403 × 10^38 (<c>bbox</c>) that a <see cref="PdfCanvas"/>
+    /// wrote in a property list (ISO 19005-2, 6.1.13). The document stays usable: clear <see cref="Conformance"/>
+    /// and save again. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>
@@ -1928,7 +1951,10 @@ public sealed class PdfDocument : IDisposable
     /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
     /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
     /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
-    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also raised from the serialisation, with
+    /// <c>value</c>), for a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes (<c>ParamName</c> <c>lang</c> or
+    /// <c>actualText</c>) or an artifact <c>BBox</c> number beyond 3.403 × 10^38 (<c>bbox</c>) that a <see cref="PdfCanvas"/>
+    /// wrote in a property list (ISO 19005-2, 6.1.13). The document stays usable: clear <see cref="Conformance"/>
+    /// and save again. It is also raised from the serialisation, with
     /// <c>ParamName</c> <c>value</c>, when a form field's drawn value, selected option or caption
     /// holds a character outside WinAnsiEncoding; see <see cref="AddTextField"/>.
     /// </exception>
@@ -2080,7 +2106,10 @@ public sealed class PdfDocument : IDisposable
     /// are not valid UTF-8 (ISO 19005-2, 6.1.8 and 6.1.13; <c>ParamName</c> <c>handle</c>), for an image or colour-space
     /// resource name or a marked-content tag longer than 127 bytes (<c>ParamName</c> <c>resourceName</c> or <c>tag</c>),
     /// and for a <see cref="PdfStructElem.TableHeaderScope"/> longer than 127 bytes in a tagged document (<c>ParamName</c>
-    /// <c>value</c>). The document stays usable: clear <see cref="Conformance"/> and save again. It is also thrown when a form field's drawn value,
+    /// <c>value</c>), for a <c>Lang</c> or <c>ActualText</c> string over 32,767 bytes (<c>ParamName</c> <c>lang</c> or
+    /// <c>actualText</c>) or an artifact <c>BBox</c> number beyond 3.403 × 10^38 (<c>bbox</c>) that a <see cref="PdfCanvas"/>
+    /// wrote in a property list (ISO 19005-2, 6.1.13). The document stays usable: clear <see cref="Conformance"/>
+    /// and save again. It is also thrown when a form field's drawn value,
     /// selected option or caption holds a character outside WinAnsiEncoding (<c>ParamName</c>
     /// <c>value</c>); see <see cref="AddTextField"/>.
     /// </exception>

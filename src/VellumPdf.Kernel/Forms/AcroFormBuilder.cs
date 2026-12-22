@@ -72,8 +72,13 @@ internal static class AcroFormBuilder
                     {
                         // Radio group: one field ref (no widget annotation on its own page),
                         // kid widget refs go onto their respective pages.
-                        // The list is the caller's and can change, so it is read once.
-                        RadioOption[] options = [.. rg.RadioOptions];
+                        // The list is the caller's and can change, so it is read once. It is read by
+                        // enumerating it: a collection expression would use the Count and CopyTo of a
+                        // list that implements ICollection, which need not agree with its items.
+                        var read = new List<RadioOption>();
+                        foreach (var option in rg.RadioOptions)
+                            read.Add(option);
+                        RadioOption[] options = [.. read];
                         var fieldRef = BuildRadioGroupField(rg, options, claim, registry, zadbFontRef, pageRefMap);
                         fieldRefs.Add(fieldRef);
                         // Note: kid widgets are added to their pages inside BuildRadioGroupField.
