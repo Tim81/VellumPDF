@@ -509,8 +509,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/DCTDecode`. CCITT data and JBIG2 in its embedded form have no signature and still go through
   `CcittImageLoader` and `Jbig2ImageLoader`. Each factory also takes `ImageLoadOptions` or
   `GifLoadOptions`, which go to the loader as an explicit call would pass them; what a loader does
-  with each member is that loader's behaviour (#732 tracks the loaders that do not document it
-  yet). Options for a loader that takes none (any
+  with each member is that loader's behaviour. Options for a loader that takes none (any
   `ImageLoadOptions` other than the default for JPEG, BMP and GIF, and any `GifLoadOptions` other
   than the default for every other format) are refused with `ArgumentException`, and a member
   that is not a defined enumeration value is refused with `ArgumentOutOfRangeException`. Empty
