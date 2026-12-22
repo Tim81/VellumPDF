@@ -2610,6 +2610,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
+- **Refusing a damaged object costs about 1 KB, down from about 75 KB (#617).** An array or
+  dictionary that did not parse was built up to the point of failure and then abandoned by an
+  exception that passed through every nesting level, on every request that was not answered from a
+  kept result. Objects at different offsets of one long run of `[`, in an object stream or outside
+  one, each paid that. The reader now checks such a value before building it, and throws once. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,431;
+  for 1,000 object-stream members at different offsets of one run, 75,031 and now 1,303. Values,
+  `null` answers, exception types, messages and diagnostics are unchanged.
+
+  A value that does parse is read twice. A refusal is still one exception for each failing value,
+  and the time to reach it still grows with how far into the value the fault lies.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
