@@ -628,6 +628,31 @@ public sealed class StructureKidRefusalTests
         Assert.Equal(CatalogGoldenTests.NormalisedSha256(Build(false)), CatalogGoldenTests.NormalisedSha256(Build(true)));
     }
 
+    // ── A structure fault and a name fault together ──────────────────────────────────────────
+
+    [Fact]
+    public void AStructureRefusalComesBeforeARefusalOfAName()
+    {
+        foreach (var path in WritePaths)
+        {
+            var d = NewDoc(PdfConformance.PdfA2b);
+            var page = d.AddPage();
+            var link = Link(700);
+            d.RegisterStructElem(new PdfStructElem("Link").AddLinkReference(page, link));
+            // A table header scope is written as a name, and a claim allows 127 bytes of it (ISO 19005-2, 6.1.13).
+            d.RegisterStructElem(new PdfStructElem("TH") { Page = page, Mcid = 0, TableHeaderScope = new string('a', 128) });
+
+            var destination = new MemoryStream();
+            var ex = Assert.Throws<InvalidOperationException>(() => WriteBy(path, d, destination));
+            Assert.Contains("not registered", ex.Message, StringComparison.Ordinal);
+            Assert.Equal(0, destination.Length);
+
+            d.RegisterLinkAnnotation(page, link);
+            Assert.Contains("table header scope", Assert.Throws<ArgumentException>(() => WriteBy(path, d, destination)).Message, StringComparison.Ordinal);
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
     // ── A cycle through content kids (ISO 32000-1, 14.7.2: the structure hierarchy is a tree) ──────
 
     [Fact]
