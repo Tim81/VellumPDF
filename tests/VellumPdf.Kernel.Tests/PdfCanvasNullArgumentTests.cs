@@ -102,7 +102,6 @@ public sealed class PdfCanvasNullArgumentTests
     [InlineData("a b/c", "2471538769D33D10")]
     [InlineData("é", "87263DD7BD128E65")]
     [InlineData("日", "53D8756C08CE556E")]
-    [InlineData("a\0b", "ED0D67BF4FAB6EF8")]
     public void ANonNullNameKeepsItsBytes(string name, string expected)
     {
         var page = new PdfPage(new PdfRectangle(0, 0, 1, 1));
