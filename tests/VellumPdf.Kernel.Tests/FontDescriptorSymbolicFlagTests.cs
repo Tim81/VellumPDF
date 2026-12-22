@@ -342,7 +342,7 @@ public sealed class FontDescriptorSymbolicFlagTests
         return allocated;
     }
 
-    // No CID-keyed font is in the tree, so the state its fallback leaves is set directly.
+    // Sets directly the state the CID-keyed fallback leaves.
     private static TrueTypeFontEmbedder WholeProgram(byte[] font)
     {
         var embedder = new TrueTypeFontEmbedder(font, "TT1");

@@ -9,8 +9,8 @@ namespace VellumPdf.Fonts;
 /// of Table D.2 of ISO 32000-2 ("Latin character set and encodings"), plus U+00A0 and U+00AD. A
 /// font whose glyphs are not all in the set is symbolic (9.8.2 of both editions);
 /// <see cref="TrueTypeFontEmbedder.BuildFontDescriptor"/> reads this set for that flag.
-/// Counting U+00A0 and U+00AD as members, so that a font that shows them stays Nonsymbolic, is this
-/// library's choice. ISO 32000-1, D.2, note 6, says the duplicate code for SPACE (240 octal in
+/// Counting U+00A0 and U+00AD as members, so that showing them does not make a font Symbolic, is
+/// this library's choice. ISO 32000-1, D.2, note 6, says the duplicate code for SPACE (240 octal in
 /// WinAnsiEncoding) "shall signify a nonbreaking space"; note 5 says of the hyphen's duplicate code
 /// 255 that its meaning "shall be" soft hyphen. ISO 32000-2, D.2, notes 6 and 5, say of codes 240
 /// and 255 (octal) that "Windows Code Page 1252 associates this character code with" the
