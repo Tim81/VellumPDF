@@ -65,6 +65,7 @@ public sealed class PdfPage
             _contentBytes = value;
             NotdefTally = null;
             LongestMarkedContentTag = null;
+            PropertyListExtremes = default;
         }
     }
 
@@ -75,17 +76,25 @@ public sealed class PdfPage
     internal string? LongestMarkedContentTag { get; private set; }
 
     /// <summary>
+    /// The largest property-list values of the canvas which last finished this page. A PDF/A save judges them.
+    /// Cleared when <see cref="ContentBytes"/> is set directly.
+    /// </summary>
+    internal Canvas.PropertyListExtremes PropertyListExtremes { get; private set; }
+
+    /// <summary>
     /// What the canvas that last finished this page wrote as glyph 0, as it stood at that
     /// <c>Finish</c>. Cleared when <see cref="ContentBytes"/> is set directly.
     /// </summary>
     internal Canvas.NotdefGlyphTally? NotdefTally { get; private set; }
 
     // Called by PdfCanvas.Finish(): the bytes and the glyph-0 snapshot belong together.
-    internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef, string? longestMarkedContentTag)
+    internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef, string? longestMarkedContentTag,
+        Canvas.PropertyListExtremes propertyListExtremes)
     {
         _contentBytes = bytes;
         NotdefTally = notdef;
         LongestMarkedContentTag = longestMarkedContentTag;
+        PropertyListExtremes = propertyListExtremes;
     }
 
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared

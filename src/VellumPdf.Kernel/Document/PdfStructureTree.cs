@@ -313,7 +313,7 @@ public sealed class PdfStructElem
     /// <para><b>The save does not check that the marked-content sequence exists.</b> <see cref="PdfPage.ContentBytes"/> accepts
     /// any bytes, so nothing here can tell whether the page's content stream draws a sequence with this MCID. <b>Do not pass</b>
     /// an MCID the page never draws: the file then holds a structure kid with no content, and a validator reports it. The MCID of
-    /// <see cref="Canvas.PdfCanvas.BeginMarkedContent"/> is the one to pass.</para>
+    /// <see cref="Canvas.PdfCanvas.BeginMarkedContent(string)"/> is the one to pass.</para>
     /// </remarks>
     /// <param name="page">The page whose content stream holds the sequence.</param>
     /// <param name="mcid">The marked-content identifier, unique within that page's content stream.</param>

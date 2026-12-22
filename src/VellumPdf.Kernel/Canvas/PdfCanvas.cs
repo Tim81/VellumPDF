@@ -38,7 +38,7 @@ namespace VellumPdf.Canvas;
 /// written, but it lies outside the real range of ISO 19005-2 6.1.13, so a PDF/A file that holds it
 /// fails validation.</para>
 /// </remarks>
-public sealed class PdfCanvas
+public sealed partial class PdfCanvas
 {
     private readonly MemoryStream _ops = new();
     private readonly PdfPage _page;
@@ -196,7 +196,7 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
-    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
@@ -215,7 +215,7 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
-    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
@@ -381,7 +381,8 @@ public sealed class PdfCanvas
 
     /// <summary>Begins a new subpath at (<paramref name="x"/>, <paramref name="y"/>). Emits <c>m</c>.</summary>
     /// <exception cref="ArgumentException">A number this method would write is <c>NaN</c> or infinite; see the type remarks.</exception>
-    public PdfCanvas MoveTo(double x, double y) { WriteOpAscii($"{N(x)} {N(y)} m"); return this; }
+    public PdfCanvas MoveTo(double x, double y)
+    { WriteOpAscii($"{N(x)} {N(y)} m"); _pathBegun = true; return this; }
     /// <summary>Appends a straight line segment to (<paramref name="x"/>, <paramref name="y"/>). Emits <c>l</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas LineTo(double x, double y) { WriteOpAscii($"{N(x)} {N(y)} l"); return this; }
@@ -457,22 +458,22 @@ public sealed class PdfCanvas
     /// <summary>Appends a rectangle with lower-left corner (<paramref name="x"/>, <paramref name="y"/>), width <paramref name="w"/> and height <paramref name="h"/> as a complete subpath. Emits <c>re</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas Rectangle(double x, double y, double w, double h)
-    { WriteOpAscii($"{N(x)} {N(y)} {N(w)} {N(h)} re"); return this; }
+    { WriteOpAscii($"{N(x)} {N(y)} {N(w)} {N(h)} re"); _pathBegun = true; return this; }
 
     /// <summary>Closes the current subpath with a line back to its start point. Emits <c>h</c>.</summary>
     public PdfCanvas ClosePath() { WriteOp("h"u8); return this; }
     /// <summary>Strokes the current path. Emits <c>S</c>.</summary>
-    public PdfCanvas Stroke() { WriteOp("S"u8); return this; }
+    public PdfCanvas Stroke() { WriteOp("S"u8); _pathBegun = false; return this; }
     /// <summary>Fills the current path using the non-zero winding rule. Emits <c>f</c>.</summary>
-    public PdfCanvas Fill() { WriteOp("f"u8); return this; }
+    public PdfCanvas Fill() { WriteOp("f"u8); _pathBegun = false; return this; }
     /// <summary>Fills the current path using the even-odd rule. Emits <c>f*</c>.</summary>
-    public PdfCanvas FillEvenOdd() { WriteOp("f*"u8); return this; }
+    public PdfCanvas FillEvenOdd() { WriteOp("f*"u8); _pathBegun = false; return this; }
     /// <summary>Fills (non-zero winding) then strokes the current path. Emits <c>B</c>.</summary>
-    public PdfCanvas FillAndStroke() { WriteOp("B"u8); return this; }
+    public PdfCanvas FillAndStroke() { WriteOp("B"u8); _pathBegun = false; return this; }
     /// <summary>Closes then strokes the current subpath. Emits <c>s</c>.</summary>
-    public PdfCanvas CloseAndStroke() { WriteOp("s"u8); return this; }
+    public PdfCanvas CloseAndStroke() { WriteOp("s"u8); _pathBegun = false; return this; }
     /// <summary>Ends the current path without filling or stroking (no-op painting). Emits <c>n</c>.</summary>
-    public PdfCanvas EndPath() { WriteOp("n"u8); return this; }
+    public PdfCanvas EndPath() { WriteOp("n"u8); _pathBegun = false; return this; }
 
     // ── Feature 5: Axial and radial shadings ────────────────────────────────
 
@@ -605,7 +606,7 @@ public sealed class PdfCanvas
     /// <c>font</c>), and nothing changes. A character above U+00FF is written as one Latin-1 byte, the closest one or <c>?</c>, so two names
     /// that differ only there would be one key of the page's font dictionary, and ISO 32000-2, 7.3.7
     /// allows a key once. Only the font resources this canvas was given are compared.
-    /// <para><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/>.</para>
+    /// <para><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no font to write).</para>
     /// </remarks>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     /// <exception cref="ArgumentException">
@@ -639,7 +640,7 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
-    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
@@ -671,7 +672,7 @@ public sealed class PdfCanvas
     /// Alignment is exact only when the drawn text uses that base font with none of those applied.</para>
     /// </summary>
     /// <remarks>
-    /// <b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> when a
+    /// <b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write) when a
     /// measurable font is set.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -826,7 +827,7 @@ public sealed class PdfCanvas
     /// U+00A0, which is wider than a real narrow space; a Standard-14 font cannot draw a narrower
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
     /// for a string is the width drawn.
-    /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/>.</para>
+    /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write).</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowText(string text)
@@ -883,7 +884,9 @@ public sealed class PdfCanvas
     /// written. <b>Under a PDF/A claim a tag longer than 127 bytes is refused by the save</b> (ISO 19005-2, 6.1.13),
     /// not by this call: <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> throws before it writes anything.
     /// <para><b>Do not pass</b> a character above U+00FF. It is written as a Latin-1 byte, the closest one or <c>?</c>, today, and version 3.0 will refuse it.</para>
-    /// <para><b>A null <paramref name="tag"/> is refused</b> with <see cref="ArgumentNullException"/>.</para>
+    /// <para><b>A null <paramref name="tag"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</para>
+    /// <para><b>Do not</b> call this while a sequence with an MCID is open: it is written today, against ISO 32000-2,
+    /// 14.7.5.1.1, and version 3.0 will refuse it. <b>Do not</b> call it inside a path either.</para>
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (<c>ParamName</c> <c>tag</c>).</exception>
     /// <exception cref="ArgumentNullException"><paramref name="tag"/> is null.</exception>
@@ -891,6 +894,7 @@ public sealed class PdfCanvas
     {
         ArgumentNullException.ThrowIfNull(tag);
         Core.NameRules.RefuseNull(tag, nameof(tag));
+        _sequences.Reserve();
         var mcid = _mcidCounter++;
         // /<tag> <</MCID mcid>> BDC
         WriteEscapedName(tag, nameof(tag));
@@ -898,17 +902,29 @@ public sealed class PdfCanvas
         if (_longestTag is null || tag.Length > _longestTag.Length)
             _longestTag = tag;
         _ops.Write(Encoding.ASCII.GetBytes($" <</MCID {mcid}>> BDC\n"));
+        _sequences.Push(contentItem: true);
         return mcid;
     }
 
     /// <summary>Closes the current marked-content sequence. Emits <c>EMC</c>.</summary>
-    public PdfCanvas EndMarkedContent() { WriteOp("EMC"u8); return this; }
+    public PdfCanvas EndMarkedContent()
+    {
+        WriteOp("EMC"u8);
+        _sequences.Pop();
+        return this;
+    }
 
     /// <summary>Opens an /Artifact marked-content sequence (no MCID; not part of the
     /// logical structure). Close it with <see cref="EndMarkedContent"/>. Use for purely
     /// decorative content (rules, table borders/fills) so tagged/PDF-UA output has no
     /// untagged "real" content.</summary>
-    public PdfCanvas BeginArtifactMarkedContent() { WriteOp("/Artifact BMC"u8); return this; }
+    public PdfCanvas BeginArtifactMarkedContent()
+    {
+        _sequences.Reserve();
+        WriteOp("/Artifact BMC"u8);
+        _sequences.Push(contentItem: false);
+        return this;
+    }
 
     // ── XObject ─────────────────────────────────────────────────────────────
 
@@ -917,7 +933,7 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
-    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas DoXObject(string resourceName)
     {
@@ -946,7 +962,7 @@ public sealed class PdfCanvas
     {
         foreach (var (name, font) in _usedFonts)
             _page.RegisterStandard14FontUsage(name, font);
-        _page.SetContent(_ops.ToArray(), _notdef?.Snapshot(), _longestTag);
+        _page.SetContent(_ops.ToArray(), _notdef?.Snapshot(), _longestTag, _extremes);
     }
 
     // ── Private helpers ─────────────────────────────────────────────────────
@@ -983,18 +999,23 @@ public sealed class PdfCanvas
         // ISO 32000-2, 7.3.5: no name holds the null character. Refused here, before a byte is
         // written, so a refused call leaves the content stream as it was.
         Core.NameRules.RefuseNull(name, paramName);
-        _ops.WriteByte((byte)'/');
+        WriteEscapedName(_ops, name);
+    }
+
+    private static void WriteEscapedName(MemoryStream target, string name)
+    {
+        target.WriteByte((byte)'/');
         foreach (var b in Encoding.Latin1.GetBytes(name))
         {
             if (b == '#' || b < 0x21 || b > 0x7E || _nameDelimiters.Contains(b))
             {
-                _ops.WriteByte((byte)'#');
-                _ops.WriteByte(HexNibble(b >> 4));
-                _ops.WriteByte(HexNibble(b & 0xF));
+                target.WriteByte((byte)'#');
+                target.WriteByte(HexNibble(b >> 4));
+                target.WriteByte(HexNibble(b & 0xF));
             }
             else
             {
-                _ops.WriteByte(b);
+                target.WriteByte(b);
             }
         }
     }
@@ -1011,21 +1032,23 @@ public sealed class PdfCanvas
         _ops.WriteByte((byte)'\n');
     }
 
-    private void WritePdfString(byte[] bytes)
+    private void WritePdfString(byte[] bytes) => WritePdfString(_ops, bytes);
+
+    private static void WritePdfString(MemoryStream target, byte[] bytes)
     {
-        _ops.WriteByte((byte)'(');
+        target.WriteByte((byte)'(');
         foreach (var b in bytes)
         {
             switch (b)
             {
-                case (byte)'(': _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'('); break;
-                case (byte)')': _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)')'); break;
-                case (byte)'\\': _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'\\'); break;
-                case 0x0A: _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'n'); break;
-                case 0x0D: _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'r'); break;
-                default: _ops.WriteByte(b); break;
+                case (byte)'(': target.WriteByte((byte)'\\'); target.WriteByte((byte)'('); break;
+                case (byte)')': target.WriteByte((byte)'\\'); target.WriteByte((byte)')'); break;
+                case (byte)'\\': target.WriteByte((byte)'\\'); target.WriteByte((byte)'\\'); break;
+                case 0x0A: target.WriteByte((byte)'\\'); target.WriteByte((byte)'n'); break;
+                case 0x0D: target.WriteByte((byte)'\\'); target.WriteByte((byte)'r'); break;
+                default: target.WriteByte(b); break;
             }
         }
-        _ops.WriteByte((byte)')');
+        target.WriteByte((byte)')');
     }
 }
