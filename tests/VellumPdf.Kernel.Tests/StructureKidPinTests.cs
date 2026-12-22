@@ -10,7 +10,8 @@ namespace VellumPdf.Kernel.Tests;
 /// <summary>
 /// Pins the bytes of tagged documents that use none of the content-kid members of
 /// <see cref="PdfStructElem"/> (#604, #569). The hashes were recorded on the commit before those
-/// members existed, so a difference means a document that does not use them came out differently.
+/// members existed, so a difference means a document that does not use them came out differently. The signed file's hash
+/// was recorded again after #829 changed the form of the signature date.
 /// Each is the SHA-256 of the file after <see cref="CatalogGoldenTests.NormalisedSha256"/>, which
 /// drops what depends on the runtime's compressor and on byte offsets and keeps every object
 /// number, every dictionary key and every ParentTree entry.
@@ -182,7 +183,7 @@ public sealed class StructureKidPinTests
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),
         ["group-page-no-leaf"] = (GroupWithPageAndNoLeaf, false, "76F7C272FDF48EAF48913F10EDF50F2CBEF06F51A5AA78B99B2B177B14576D33"),
         ["mcid-ignores-children"] = (McidIgnoresChildren, false, "B5E938E5E1588152BDFFBB222D9B1AACF2D4C3F5D356C28C38CFF15E197E3B66"),
-        ["signed-ua1"] = (Signed, true, "8BB4151315B32CA92833E772790C9B30CE04D1F0210F255F2ECED331B8A094AF"),
+        ["signed-ua1"] = (Signed, true, "831198B8E93E8BCB2A6B4A5122ABA29822135123C6D980AB899011A72614D557"),
     };
 
     public static TheoryData<string> Names => [.. Pins.Keys];
