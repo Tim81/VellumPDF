@@ -1421,7 +1421,15 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         PdfArray? documentId = null;
         if (Trailer.TryGet(PdfName.ID, out var idRaw) && idRaw is PdfArray idArr)
-            documentId = idArr;
+        {
+            // ISO 32000-1, 14.4: the first string stays, the second changes with each update and is
+            // based on the file as last updated. It is the SHA-256 of the previous second string and
+            // the object bytes this revision appended; the xref section and trailer written after
+            // this point are not hashed, and a caller that patches the bytes afterwards (a document
+            // time-stamp) is hashed as it stood here. An update with other objects gets another string.
+            writer.Flush();
+            documentId = WithUpdatedSecondId(idArr, ms, Bytes.Length);
+        }
 
         IncrementalCrossReferenceBuilder.WriteIncrementalXrefAndTrailer(
             writer,
@@ -1429,10 +1437,32 @@ public sealed partial class PdfDocumentReader : IDisposable
             Size,
             catalogRef,
             StartXrefOffset,
-            documentId);
+            documentId,
+            Trailer);
 
         writer.Flush();
         return ms.ToArray();
+    }
+
+    private static PdfArray WithUpdatedSecondId(PdfArray id, MemoryStream appended, int baseLength)
+    {
+        if (id.Count == 0)
+            return id;
+
+        static ReadOnlyMemory<byte> StringBytes(PdfObject? o) => o switch
+        {
+            PdfHexString h => h.Bytes,
+            PdfLiteralString l => l.Bytes,
+            _ => default,
+        };
+
+        var previousSecond = StringBytes(id.Count > 1 ? id[1] : id[0]);
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.SHA256);
+        hash.AppendData(previousSecond.Span);
+        hash.AppendData(appended.GetBuffer(), baseLength, checked((int)appended.Length) - baseLength);
+        var second = new PdfHexString(hash.GetHashAndReset().AsMemory(0, 16));
+        return new PdfArray([id[0], second]);
     }
 
     // ── Signature navigation ─────────────────────────────────────────────────

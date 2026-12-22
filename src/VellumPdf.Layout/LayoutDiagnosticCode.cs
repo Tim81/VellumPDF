@@ -247,19 +247,19 @@ public enum LayoutDiagnosticCode
     /// they left such an entry, and one reports it although the new layout would have placed its
     /// entries as the twin did.</para>
     /// <list type="bullet">
-    /// <item>A list a renderer of yours holds is laid out as before and does not report this code
-    /// or <see cref="ListEntryPartDropped"/>, because the document did not place it.</item>
-    /// <item>A <see cref="Rendering.ListRenderer"/> built to start at a later entry does not report
+    /// <item><description>A list a renderer of yours holds is laid out as before and does not report this code
+    /// or <see cref="ListEntryPartDropped"/>, because the document did not place it.</description></item>
+    /// <item><description>A <see cref="Rendering.ListRenderer"/> built to start at a later entry does not report
     /// this code, although it can report <see cref="ListEntryPartDropped"/>, so such a list can
-    /// save under strict mode although it differs from the new layout.</item>
-    /// <item>A list that holds an entry no page holds is placed where each entry falls by the new
+    /// save under strict mode although it differs from the new layout.</description></item>
+    /// <item><description>A list that holds an entry no page holds is placed where each entry falls by the new
     /// layout too. On its own it reports <see cref="ListEntryPartDropped"/> and not this code.
     /// When the continuation limit or a document-wide cause also lays it out as its twin, it
     /// reports this code, because the twin does not look for such an entry and counts that list's
     /// entries as it counts any other's. It reports <see cref="ListEntryPartDropped"/> only for a
     /// part it placed and could not draw. An entry whose text the clamp would have narrowed is
     /// counted here instead, so the same entries can report 208 alone, and 207 alone once a
-    /// renderer of yours is added to the document.</item>
+    /// renderer of yours is added to the document.</description></item>
     /// </list>
     /// <para>A moved entry is counted by the piece of the list that starts it, in the layout the
     /// list was given, so the count of a list that runs over several pages adds up its pieces and
@@ -450,6 +450,102 @@ public enum LayoutDiagnosticCode
     ToUnicodeValueSubstituted = 602,
 
     /// <summary>
+    /// The document claims PDF/UA-1 and has no title, so the file has no <c>dc:title</c> in its
+    /// metadata stream, which ISO 14289-1:2014, 7.1 requires. A document-wide item; its clause is
+    /// <c>ISO 14289-1:2014, 7.1</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> The title is missing exactly when
+    /// <see cref="VellumPdf.Document.PdfDocumentInfo.Title"/> of <see cref="Document.Info"/> is
+    /// <see langword="null"/> or empty, which is when the writer leaves out <c>dc:title</c>. A title
+    /// of only white space is written as given, so it is not reported, although it identifies
+    /// nothing. The save writes the file unchanged, and veraPDF refuses it under its rule 7.1-9.
+    /// Only <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> is read: PDF/A does not require
+    /// <c>dc:title</c>. It is reported before any layout, so a document refused for it saves once
+    /// the title is set. <b>Do not claim PDF/UA-1 without setting <see cref="Document.Info"/>
+    /// <c>.Title</c></b>; a later major version refuses it.
+    /// </remarks>
+    MissingDocumentTitle = 603,
+
+    /// <summary>
+    /// The document claims PDF/UA-1, sets no <see cref="Document.Language"/>, and writes text with no
+    /// language declared on itself or on an enclosing element, so ISO 14289-1:2014, 7.2 is not met:
+    /// the natural language of that text cannot be determined. The item's element is the first one
+    /// that writes such text, the running band when it is a band's, or the document when only the
+    /// title or subject is; its clause is <c>ISO 14289-1:2014, 7.2</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> Clause 7.2 reads "Natural language shall be declared as
+    /// discussed in ISO 32000-1:2008, 14.9.2 and/or as described in ISO 32000-1:2008, 7.9.2". The
+    /// catalog <c>/Lang</c> is the default of 14.9.2.3 for every text string and every piece of
+    /// content, and the save writes none when <see cref="Document.Language"/> is
+    /// <see langword="null"/>, empty or only white space. Without one, text meets the clause only if
+    /// it carries a language of its own, so this is reported when no <c>/Lang</c> is written
+    /// <b>and</b> the save writes text that does not. The rule is by what the save writes, not by
+    /// element type:
+    /// <list type="bullet">
+    /// <item><description>Content text with no <c>/Lang</c> on its structure element or an ancestor: a
+    /// <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/>
+    /// or <see cref="Elements.Table.Cell"/> whose <c>Language</c> is <see langword="null"/>, empty or
+    /// only white space, a <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/>
+    /// through its paragraphs, a <see cref="Elements.Preformatted"/> block and a
+    /// <see cref="Elements.Caption"/> (none of which has a <c>Language</c>), and the alternate text of a
+    /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/>, which is written whether or
+    /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
+    /// content only, so its marker, a <c>Lbl</c>, never carries it: a list with an item always
+    /// writes undeclared text. The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
+    /// an artifact with no structure element, and veraPDF reads it as text all the same.</description></item>
+    /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
+    /// undeclared whatever its <c>Language</c>.</description></item>
+    /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>
+    /// <item><description>A written <c>dc:title</c> or <c>dc:description</c>, from <c>Info.Title</c> or
+    /// <c>Info.Subject</c> that is not null or empty: both are written as <c>rdf:Alt</c> with
+    /// <c>xml:lang="x-default"</c>, which names no language.</description></item>
+    /// </list>
+    /// Text of only white space, and the output of a renderer you wrote, are not read. The save writes
+    /// the file unchanged. veraPDF refuses it under its rule 7.2-34 for content text, 7.2-2 for
+    /// an outline entry, 7.2-22 for the alternate text of a Figure and 7.2-33 for a written title or subject; this is ISO 14289-1, 7.2 and not a
+    /// reading of those rules. It is reported before any layout. <b>Do not claim PDF/UA-1 without
+    /// setting <see cref="Document.Language"/></b>; a later major version refuses it.
+    /// </remarks>
+    MissingDocumentLanguage = 604,
+
+    /// <summary>
+    /// A <c>Language</c> value of the document or of an element that is not a language identifier,
+    /// under a claim of PDF/A-2a or PDF/UA-1, so the save writes a <c>/Lang</c> that the claim's
+    /// standard forbids. The message names the value, cut after 40 characters, and the element; the
+    /// clause is <c>ISO 19005-2:2011, 6.7.4</c> under PDF/A-2a and <c>ISO 14289-1:2014, 7.2</c>
+    /// under PDF/UA-1. Each element and value is one item.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> ISO 32000-1:2008, 14.9.2.2 reads "A language identifier shall
+    /// either be the empty text string, to indicate that the language is unknown, or a Language-Tag
+    /// as defined in RFC 3066", and both standards are built on it. The check is the grammar of RFC
+    /// 3066, section 2.1, and nothing more: a first subtag of 1 to 8 ASCII letters, then any number
+    /// of subtags of 1 to 8 ASCII letters or digits, each after one hyphen, in either case. No
+    /// registry is read, so <c>xx</c> is well-formed, and so is <c>en-1</c>; a later BCP 47
+    /// grammar, which ISO 32000-2 names for the PDF 2.0 file a save without a claim writes, is not
+    /// applied: the check runs only under a claim, where the file is PDF 1.7 and ISO 32000-1, 14.9.2
+    /// governs. The value is read as the save writes it, after trimming white space at both ends, and
+    /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. The members read are <see cref="Document.Language"/> and the
+    /// <c>Language</c> of <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>,
+    /// <see cref="Elements.ListItem"/> and <see cref="Elements.Table.Cell"/>; those of a
+    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'. A
+    /// paragraph of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block writes no structure
+    /// element, and an item below the second list level writes nothing unless
+    /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. <b>With
+    /// that setting on, every level is read</b>, because the report runs before layout and cannot know
+    /// which lists the layout draws as two levels: a value below the second level of such a list is
+    /// reported, and <see cref="Document.StrictDiagnostics"/> refuses the save, though no
+    /// <c>/Lang</c> holds it. A renderer
+    /// you wrote is not read. The save writes the value as given, and veraPDF refuses the file under
+    /// its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
+    /// <b>Do not pass a value that is not a Language-Tag</b>, such as <c>not a tag</c>,
+    /// <c>en_US</c> or <c>en-</c>; a later major version refuses it.
+    /// </remarks>
+    LanguageNotATag = 605,
+
+    /// <summary>
     /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of
     /// <see cref="Elements.Table.TableElement.DefaultCellStyle"/> or of a running band was not
     /// written, because the document's conformance is PDF/UA-1, where an untagged link breaks ISO
@@ -465,6 +561,32 @@ public enum LayoutDiagnosticCode
     /// later major version refuses it where the style is set.
     /// </remarks>
     LinkNotWritten = 701,
+
+    /// <summary>
+    /// A <see cref="Elements.Heading"/> whose tag would be the first heading of a PDF/UA-1 document
+    /// without being H1, or would descend more than one level below the heading before it. The
+    /// message names the heading's text, cut after 40 characters, its level and the tag, and the
+    /// clause is <c>ISO 14289-1:2014, 7.4.2</c>. The item's element is the heading, and
+    /// <see cref="LayoutDiagnostic.Count"/> is 1.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> The save writes the file as the levels say, and veraPDF
+    /// refuses that file under its UA-1 rule 7.4.2-1. Only a document whose
+    /// <see cref="Document.Conformance"/> is <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>
+    /// is read. PDF/A-2a has no such rule, so it reports nothing. The headings read are the ones
+    /// added with <see cref="Document.Add(Elements.Heading)"/>, in the order added; a heading
+    /// holds no other element and no element holds one, so a list, a table, a running band, an
+    /// anchored block, a note block and a generated table of contents contribute none. The tag is
+    /// the one <see cref="Elements.Heading.Level"/> gives: levels 0 to 4 are <c>H1</c> to
+    /// <c>H5</c>, and every other level, negative ones included, is <c>H6</c>. Each heading is
+    /// compared with the tag of the one before it, whether or not that one was reported, so
+    /// <c>H3, H1, H3</c> reports the first and the last. Moving to a shallower level, or repeating
+    /// one, is allowed. A document whose <see cref="Document.HeadingNumbering"/> is set is refused
+    /// by the save before any layout for the same two defects, with
+    /// <see cref="InvalidOperationException"/>, so this item is not reached for it.
+    /// <b>Do not give a PDF/UA-1 document a first heading below level 0, or a tag more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6)</b>; a later major version refuses it.
+    /// </remarks>
+    HeadingLevelNotAllowedByPdfUa = 702,
 
     /// <summary>
     /// A run of elements that asked to stay with the element after it, by

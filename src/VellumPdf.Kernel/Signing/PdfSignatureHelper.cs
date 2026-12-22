@@ -59,11 +59,13 @@ internal static class PdfSignatureHelper
     internal const int MaxPdfA2ContentsBytes = 32767;
 
     /// <summary>
-    /// Builds the PDF date string in the format D:YYYYMMDDHHmmSS+00'00'.
+    /// Builds the PDF date string in the format D:YYYYMMDDHHmmSS+00'00. The string ends at the
+    /// minutes of the offset: ISO 32000-1, 7.9.4 and ISO 32000-2, 7.9.4 give the grammar without the
+    /// terminating apostrophe, and ISO 32000-2 NOTE 2 recommends that PDF processors still accept it.
     /// </summary>
     internal static string FormatPdfDate(DateTimeOffset dt)
     {
         var u = dt.ToUniversalTime();
-        return $"D:{u.Year:D4}{u.Month:D2}{u.Day:D2}{u.Hour:D2}{u.Minute:D2}{u.Second:D2}+00'00'";
+        return $"D:{u.Year:D4}{u.Month:D2}{u.Day:D2}{u.Hour:D2}{u.Minute:D2}{u.Second:D2}+00'00";
     }
 }

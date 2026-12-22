@@ -278,16 +278,18 @@ public sealed partial class ConformanceAuditG3Tests
         var (_, structure) = Read(pdf);
 
         // The construct: H3 is the first heading. 14289-1 7.4.2 wants H1 first; the writer writes what the
-        // caller's levels say, and a PDF/UA-1 claim makes no check of them (#474, #767), so the file is refused
+        // caller's levels say, and the save reports the first heading (#767), so the file is refused
         // by veraPDF's 7.4.2-1 and by the clause.
         Assert.Equal(["H3", "H1"], structure.All.Where(e => e.Type.StartsWith('H')).Select(e => e.Type));
+        var report = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.Equal(0, report.ElementIndex);
         Assert.Equal(["7.4.2-1"], VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
-    [Theory(Skip = "Gap #767: a first heading below level 1 or a skipped level (ISO 14289-1 7.4.2) is written under " +
-        "PDF/UA-1 without a report; #767 asks for a report through the diagnostics, which strict mode refuses.")]
+    [Theory]
     [InlineData(2, -1)]
     [InlineData(0, 2)]
+    [InlineData(2, 0)]
     public void Iso14289_1_7_4_2_AFirstHeadingBelowLevelOneOrASkippedLevelIsReportedUnderThePdfUa1Claim(
         int first, int second)
     {
@@ -300,11 +302,35 @@ public sealed partial class ConformanceAuditG3Tests
             d.StrictDiagnostics = strict;
         });
 
-        // A default save still saves, and lists the case as a diagnostic; strict mode refuses it.
+        // A default save still saves, and lists the case as a diagnostic that names the clause; strict
+        // mode refuses it. The first heading is the one reported for (2, -1) and (2, 0), the second for (0, 2).
         var doc = Build(strict: false);
-        Save(doc);
-        Assert.NotEmpty(doc.Diagnostics);
-        Assert.ThrowsAny<Exception>(() => Save(Build(strict: true)));
+        var bytes = Save(doc);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.Equal("ISO 14289-1:2014, 7.4.2", item.Clause);
+        Assert.Equal(first == 2 ? 0 : 1, item.ElementIndex);
+        Assert.Contains("7.4.2-1", VeraPdfFailures("ua1", bytes));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
+    }
+
+    [Fact]
+    public void Iso14289_1_7_4_2_ADescentThatSkipsNoLevelSavesUnderPdfUa1AndVeraPdfPassesIt()
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            foreach (var level in new[] { 0, 1, 2, 2, 1 })
+                d.Add(new Heading("h" + level, style) { Level = level });
+            d.StrictDiagnostics = true;
+        });
+        var bytes = Save(doc);
+        using var pdf = new Pdf(bytes);
+        var (_, structure) = Read(pdf);
+
+        // The construct: H1 H2 H3 H3 H2, the clause's own note 1 shape.
+        Assert.Equal(["H1", "H2", "H3", "H3", "H2"], structure.All.Where(e => e.Type.StartsWith('H')).Select(e => e.Type));
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
     [Theory]
