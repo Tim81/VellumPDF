@@ -96,25 +96,36 @@ public sealed class ImageLoadOptionsMatrixTests
         {
             "jbig2 mmr" or "jpx codestream 8" or "jpx codestream 16" or "jpx jp2 16"
                 or "jpx jp2 ihdr 255, 16-bit codestream" => typeof(ArgumentNullException),
-            "png gray 16" or "png rgb 16" or "png gray alpha 16" or "png rgba 16" => typeof(NullReferenceException),
-            "tiff gray 16" or "tiff rgb 16" or "tiff rgba 16" or "tiff group 3" => typeof(ArgumentNullException),
+            "png gray 16" or "png rgb 16" or "png gray alpha 16" or "png rgba 16"
+                or "tiff gray 16" or "tiff rgb 16" or "tiff rgba 16" or "tiff group 3" => typeof(ArgumentNullException),
             _ => null,
         };
 
         if (thrown is null)
-            Assert.Equal(Outcome(input, ImageLoadOptions.Default), Outcome(input, null!));
-        else
-            Assert.Throws(thrown, () => Load(input, null!));
+        {
+            Assert.Equal(Written(Load(input, ImageLoadOptions.Default)), Written(Load(input, null!)));
+            return;
+        }
+
+        var refusal = Assert.Throws(thrown, () => Load(input, null!));
+
+        // The PNG and TIFF loaders name the parameter the caller passed.
+        if (input.StartsWith("png", StringComparison.Ordinal) || input.StartsWith("tiff", StringComparison.Ordinal))
+            Assert.Equal("options", ((ArgumentNullException)refusal).ParamName);
+    }
+
+    private static string Written(PdfImageXObject image)
+    {
+        using var ms = new MemoryStream();
+        image.BuildStream().WriteTo(new PdfWriter(ms));
+        return Encoding.Latin1.GetString(ms.ToArray());
     }
 
     private static string Outcome(string input, ImageLoadOptions options)
     {
         try
         {
-            var image = Load(input, options);
-            using var ms = new MemoryStream();
-            image.BuildStream().WriteTo(new PdfWriter(ms));
-            var text = Encoding.Latin1.GetString(ms.ToArray());
+            var text = Written(Load(input, options));
             var filter = Regex.Match(text, @"/Filter\s+\[?\s*/(\w+)").Groups[1].Value;
             var bits = Regex.Match(text, @"/BitsPerComponent\s+(\d+)").Groups[1].Value;
             return filter + " " + bits;

@@ -2784,6 +2784,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (8-bit, palette, Group 4, JPEG) still does. The exception type on the refused paths is the only
   change. The XML documentation says 3.0 will refuse a null for every file.
 
+- **A null `options` to `PngImageLoader.Load(byte[], ImageLoadOptions)` raises
+  `ArgumentNullException` on a 16-bit image (#867).** It raised `NullReferenceException`. Any other
+  PNG loads with a null as before.
+
 - **The JPEG-strip size boundary is documented, not changed (#505).** `JpegImageLoader` and
   `TiffImageLoader` pass a JPEG through without checking its frame-header size against the
   100,000,000-pixel limit, and `TiffImageLoader` does not compare it with `ImageWidth` and
