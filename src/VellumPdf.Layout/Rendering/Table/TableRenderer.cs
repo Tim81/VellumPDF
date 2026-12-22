@@ -1980,6 +1980,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             if (_tailSlice?.Row == r) break;
         }
 
+        // The TR elements added to the table, each with the index of its row.
+        var trRows = tableElem is not null ? new List<(PdfStructElem Tr, int Row)>() : null;
+
         // Draw the leading contiguous run of header rows; every later row, header-flagged or not,
         // is drawn by the data loop below. The TR is added to the tree only once DrawRow has
         // populated it: a row entirely covered by a span from an earlier row draws no cell of its
@@ -1988,7 +1991,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
             DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, drawnRows, report);
-            if (trElem is not null && trElem.Children.Count > 0) tableElem!.AddChild(trElem);
+            if (trElem is not null && trElem.Children.Count > 0)
+            {
+                tableElem!.AddChild(trElem);
+                trRows!.Add((trElem, hi));
+            }
             rowY += _rowHeights[hi];
         }
 
@@ -1999,7 +2006,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             if (rowY >= _occupied.Bottom - 0.001) break;
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
             DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report);
-            if (trElem is not null && trElem.Children.Count > 0) tableElem!.AddChild(trElem);
+            if (trElem is not null && trElem.Children.Count > 0)
+            {
+                tableElem!.AddChild(trElem);
+                trRows!.Add((trElem, r));
+            }
             rowY += HeightOf(r);
             if (_tailSlice?.Row == r) break;
         }
@@ -2007,9 +2018,35 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (ctx is not null && !captionBefore)
             _caption?.Draw(ctx, tableElem);
 
+        if (trRows is not null)
+            CountRowSpansInTrs(trRows);
+
         // Register the complete Table struct elem tree with the document.
         if (tableElem is not null)
             ctx!.RegisterStructElemTree(tableElem);
+    }
+
+    /// <summary>
+    /// Sets each cell's <see cref="PdfStructElem.TableRowSpan"/> to the number of TR elements among
+    /// the rows it was drawn across. A row with no cell of its own has none, and ISO 32000-1 and
+    /// ISO 32000-2, 14.8.5.7 count the rows of the table.
+    /// </summary>
+    private static void CountRowSpansInTrs(List<(PdfStructElem Tr, int Row)> trRows)
+    {
+        var withTr = new HashSet<int>();
+        foreach (var (_, row) in trRows)
+            withTr.Add(row);
+        foreach (var (tr, row) in trRows)
+        {
+            foreach (var cell in tr.Children)
+            {
+                if (cell.TableRowSpan is not { } drawn) continue;
+                var count = 0;
+                for (var r = row; r < row + drawn; r++)
+                    if (withTr.Contains(r)) count++;
+                cell.TableRowSpan = count;
+            }
+        }
     }
 
     /// <summary>
