@@ -9,10 +9,10 @@ using VellumPdf.Fonts;
 
 namespace VellumPdf.Kernel.Tests;
 
-/// <summary>A null argument to a <see cref="PdfCanvas"/> member is refused before the canvas writes a byte or changes state.</summary>
+/// <summary>A null name, font or text passed to <see cref="PdfCanvas"/> is refused before the canvas writes a byte or changes state.</summary>
 public sealed class PdfCanvasNullArgumentTests
 {
-    // qpdf --check accepts the stray "/" these calls used to leave, so the tests compare the content bytes.
+    // qpdf --check accepts a stray "/" in a content stream, so the tests compare the content bytes.
     public static TheoryData<string, string> Members => new()
     {
         { "BeginMarkedContent", "tag" },

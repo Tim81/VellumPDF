@@ -1206,7 +1206,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **A null argument to `PdfCanvas` is refused before anything is written (#843).**
+- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
   `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
   threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
   drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
