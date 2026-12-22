@@ -196,8 +196,11 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
         _ops.Write(" cs"u8);
         _ops.WriteByte((byte)'\n');
@@ -212,8 +215,11 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
         _ops.Write(" CS"u8);
         _ops.WriteByte((byte)'\n');
@@ -599,14 +605,17 @@ public sealed class PdfCanvas
     /// <c>font</c>), and nothing changes. A character above U+00FF is written as one Latin-1 byte, the closest one or <c>?</c>, so two names
     /// that differ only there would be one key of the page's font dictionary, and ISO 32000-2, 7.3.7
     /// allows a key once. Only the font resources this canvas was given are compared.
+    /// <para><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/>.</para>
     /// </remarks>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     /// <exception cref="ArgumentException">
     /// The collision above. A name that holds the null character is refused earlier, when the
     /// <see cref="PdfFontResource"/> is constructed.
     /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
     public PdfCanvas SetFont(PdfFontResource font, double size)
     {
+        ArgumentNullException.ThrowIfNull(font);
         // Format the size and judge the name before touching any state or writing it, so a refused
         // call leaves neither a half-written operator nor a changed current font behind.
         var sizeToken = N(size);
@@ -630,8 +639,11 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         var sizeToken = N(size);
         Core.NameRules.RefuseNull(resourceName, nameof(resourceName));
         _currentFont = null;
@@ -658,11 +670,16 @@ public sealed class PdfCanvas
     /// (<c>Tc</c>), word spacing (<c>Tw</c>), or horizontal scaling (<c>Tz</c>) set on the canvas.
     /// Alignment is exact only when the drawn text uses that base font with none of those applied.</para>
     /// </summary>
+    /// <remarks>
+    /// <b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> when a
+    /// measurable font is set.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown when no measurable font has been set (e.g. only <see cref="SetFontByName"/> was called).
     /// Call <see cref="SetFont"/> first, or use <see cref="ShowGlyphsAligned"/> for embedded fonts.
     /// </exception>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null and a measurable font is set.</exception>
     public PdfCanvas ShowTextAligned(string text, double x, double y, TextAlignment align = TextAlignment.Left)
     {
         if (_currentFont is null)
@@ -670,6 +687,7 @@ public sealed class PdfCanvas
                 "No measurable font is set. Call SetFont before ShowTextAligned, " +
                 "or use ShowGlyphsAligned (supplying the width from EmbeddedFontHandle.MeasureString) " +
                 "for embedded fonts set via SetFontByName.");
+        ArgumentNullException.ThrowIfNull(text);
 
         var w = _currentFont.MeasureString(text, _currentFontSize);
         var xAdjusted = align switch
@@ -808,9 +826,12 @@ public sealed class PdfCanvas
     /// U+00A0, which is wider than a real narrow space; a Standard-14 font cannot draw a narrower
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
     /// for a string is the width drawn.
+    /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/>.</para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowText(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
         var bytes = new byte[text.Length];
         for (var i = 0; i < text.Length; i++)
         {
@@ -862,10 +883,13 @@ public sealed class PdfCanvas
     /// written. <b>Under a PDF/A claim a tag longer than 127 bytes is refused by the save</b> (ISO 19005-2, 6.1.13),
     /// not by this call: <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> throws before it writes anything.
     /// <para><b>Do not pass</b> a character above U+00FF. It is written as a Latin-1 byte, the closest one or <c>?</c>, today, and version 3.0 will refuse it.</para>
+    /// <para><b>A null <paramref name="tag"/> is refused</b> with <see cref="ArgumentNullException"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (<c>ParamName</c> <c>tag</c>).</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="tag"/> is null.</exception>
     public int BeginMarkedContent(string tag)
     {
+        ArgumentNullException.ThrowIfNull(tag);
         Core.NameRules.RefuseNull(tag, nameof(tag));
         var mcid = _mcidCounter++;
         // /<tag> <</MCID mcid>> BDC
@@ -893,8 +917,11 @@ public sealed class PdfCanvas
     /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
     /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
     /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with <see cref="ArgumentNullException"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
     public PdfCanvas DoXObject(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
         _ops.Write(" Do\n"u8);
         return this;

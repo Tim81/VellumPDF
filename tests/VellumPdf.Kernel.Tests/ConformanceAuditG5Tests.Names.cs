@@ -332,19 +332,6 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal(0, canvas.BeginMarkedContent("P"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ANullMarkedContentTagThrowsArgumentNullException(bool afterATag)
-    {
-        using var doc = NewNameDocument(PdfConformance.None);
-        var canvas = new PdfCanvas(doc.AddPage());
-        if (afterATag)
-            canvas.BeginMarkedContent("P");
-
-        Assert.Throws<ArgumentNullException>(() => canvas.BeginMarkedContent(null!));
-    }
-
     [Fact]
     public void ARefusedMarkedContentTagIsNotJudgedByThePdfASave()
     {

@@ -2163,6 +2163,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   radius, or a zero or non-finite sweep, it returns without drawing and without throwing. A negative
   radius, negative infinity included, throws `ArgumentOutOfRangeException` (`radius`).
 
+- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
+  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
+  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
+  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
+  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
+  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
+  and now throw `ArgumentNullException`. A call without a null argument writes the same bytes.
+
 - **A non-finite number is mostly not checked before the layout.** An inset, indent, colour channel
   or band height of `NaN` or infinity is accepted by the member that holds it, and the layout runs
   as it did on 2.3.3. The save throws only where the value is written: `PdfCanvas`, and `PdfReal`
