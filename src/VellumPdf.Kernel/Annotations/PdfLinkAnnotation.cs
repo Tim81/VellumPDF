@@ -153,6 +153,13 @@ public sealed class PdfLinkAnnotation
     }
 
     /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
+    /// <summary>
+    /// The quadrilaterals that are clickable, eight numbers each, written as <c>/QuadPoints</c>;
+    /// null writes none. Internal: Layout sets it for a tagged link that covers more than one
+    /// (ISO 32000-1, 12.5.6.5).
+    /// </summary>
+    internal double[]? QuadPoints { get; init; }
+
     internal PdfDictionary BuildDictionary(PdfIndirectReference? destPageRef)
     {
         var border = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]);
@@ -167,6 +174,9 @@ public sealed class PdfLinkAnnotation
             // is exempt from the appearance-stream requirement but not the flag requirements
             // (verified against veraPDF). The default keeps writer output PDF/A-conformant.
             .Set(new PdfName("F"), new PdfInteger((int)Flags));
+
+        if (QuadPoints is { } quads)
+            dict.Set(new PdfName("QuadPoints"), new PdfArray([.. quads.Select(v => (PdfObject)new PdfReal(v))]));
 
         if (Contents is not null)
             dict.Set(new PdfName("Contents"), PdfLiteralString.FromTextString(Contents));

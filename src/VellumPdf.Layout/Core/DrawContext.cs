@@ -291,6 +291,46 @@ public sealed class DrawContext
         return true;
     }
 
+    /// <summary>The page drawn to; null in a context built without one.</summary>
+    internal PdfPage? Page => _page;
+
+    /// <summary>
+    /// Writes one tagged link on this page: an annotation over <paramref name="boxes"/>, described
+    /// by <paramref name="contents"/>, and the object reference that puts it in
+    /// <paramref name="link"/> (ISO 32000-1, 14.8.4.4.2). The rectangle is the bounds of the
+    /// quadrilaterals, from the same numbers, so none lies outside it.
+    /// </summary>
+    internal void AddTaggedLinkAnnotation(
+        PdfStructElem link, IReadOnlyList<LayoutBox> boxes, string? uri, string? anchor, string contents)
+    {
+        if (uri is null)
+            GuardAnchorLink(anchor!, LinkOwner.Run);
+
+        var quads = new double[boxes.Count * 8];
+        double left = double.MaxValue, bottom = double.MaxValue, right = double.MinValue, top = double.MinValue;
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            var (x, y, w, h) = ToPdfRect(boxes[i]);
+
+            // Bottom left, bottom right, top right, top left: counterclockwise, as ISO 32000-1,
+            // 12.5.6.5 orders them.
+            ((ReadOnlySpan<double>)[x, y, x + w, y, x + w, y + h, x, y + h]).CopyTo(quads.AsSpan(i * 8));
+            (left, bottom) = (Math.Min(left, x), Math.Min(bottom, y));
+            (right, top) = (Math.Max(right, x + w), Math.Max(top, y + h));
+        }
+
+        var annotation = new PdfLinkAnnotation
+        {
+            Rect = new VellumPdf.Document.PdfRectangle(left, bottom, right, top),
+            Uri = uri,
+            DestName = uri is null ? anchor : null,
+            Contents = contents,
+            QuadPoints = boxes.Count > 1 ? quads : null,
+        };
+        _document.RegisterLinkAnnotation(_page!, annotation);
+        link.AddLinkReference(_page!, annotation);
+    }
+
     private static string Describe(LinkOwner owner) => owner switch
     {
         LinkOwner.Cell => "a table cell",
