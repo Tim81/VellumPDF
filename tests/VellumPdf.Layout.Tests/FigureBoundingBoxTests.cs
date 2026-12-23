@@ -98,7 +98,7 @@ public sealed class FigureBoundingBoxTests
     public void AnImageFigureAndAPieFigureCarryTheirBoxesUnderEveryClaim(PdfConformance claim)
     {
         using var doc = Figures(claim);
-        Assert.Equal(["40 300 100 360", "46 194 146 294"], Boxes(Save(doc)));
+        Assert.Equal(["40 300 100 360", "45.98635 193.98635 146.01365 294.01365"], Boxes(Save(doc)));
     }
 
     private static Document Figures(PdfConformance claim)
@@ -176,18 +176,56 @@ public sealed class FigureBoundingBoxTests
         Assert.Equal([FormattableString.Invariant($"{x} {y} {x + 60} {y + 60}")], Boxes(pdf));
     }
 
+    // Diameter 100 about (96, 304). Unstroked, the curve reaches 50 x 1.000273 = 50.01365. With a
+    // stroke of 4 the corner where a radius meets the arc is hypot(52, 2) = 52.03845 out.
     [Theory]
-    [InlineData(null, 4.0, HorizontalAlignment.Left, "46 254 146 354")]
-    [InlineData("black", 4.0, HorizontalAlignment.Left, "44 252 148 356")]
-    [InlineData("black", 0.0, HorizontalAlignment.Left, "46 254 146 354")]
-    [InlineData("black", 4.0, HorizontalAlignment.Center, "98 252 202 356")]
-    [InlineData("black", 4.0, HorizontalAlignment.Right, "152 252 256 356")]
-    public void APieFigureCarriesTheCircleAndHalfTheStroke(
+    [InlineData(null, 4.0, HorizontalAlignment.Left, "45.98635 253.98635 146.01365 354.01365")]
+    [InlineData("black", 4.0, HorizontalAlignment.Left, "43.96155 251.96155 148.03845 356.03845")]
+    [InlineData("black", 0.0, HorizontalAlignment.Left, "45.98635 253.98635 146.01365 354.01365")]
+    [InlineData("black", 4.0, HorizontalAlignment.Center, "97.96155 251.96155 202.03845 356.03845")]
+    [InlineData("black", 4.0, HorizontalAlignment.Right, "151.96155 251.96155 256.03845 356.03845")]
+    public void APieFigureCarriesTheCircleAndTheStroke(
         string? stroke, double width, HorizontalAlignment align, string expected)
     {
         using var doc = Doc();
         doc.Add(Pie(stroke is null ? null : ColorRgb.Black, width, align));
         Assert.Equal([expected], Boxes(Save(doc)));
+    }
+
+    // Stroke 12 on two wedges. The miter at the centre reaches 6 / sin(angle / 2) while 1 / sin(angle / 2)
+    // is 10 or less, that is from 11.47834 degrees: 59.37285 at 11.6 and 59.93932 at 11.49. At 11.47 the
+    // join is a bevel and the rim decides, hypot(56, 6) = 56.32051. The wide wedge is 360 less the
+    // narrow one, and its miter is as long.
+    [Theory]
+    [InlineData(11.6, "36.62715 244.62715 155.37285 363.37285")]
+    [InlineData(11.49, "36.06068 244.06068 155.93932 363.93932")]
+    [InlineData(11.47, "39.67949 247.67949 152.32051 360.32051")]
+    public void TheBoxOfAStrokedPieHoldsTheMiterOfANarrowWedge(double degrees, string expected)
+    {
+        using var doc = Doc();
+        doc.Add(new PieChart
+        {
+            Slices = [new PieSlice(degrees, new ColorRgb(1, 0, 0)), new PieSlice(360 - degrees, new ColorRgb(0, 0, 1))],
+            Diameter = 100,
+            StrokeColor = ColorRgb.Black,
+            StrokeWidth = 12,
+        });
+        Assert.Equal([expected], Boxes(Save(doc)));
+    }
+
+    // One drawable slice is a circle with no radius, so there is no corner at the centre or the rim.
+    [Fact]
+    public void TheBoxOfAOneSlicePieIsTheCircleAndTheStroke()
+    {
+        using var doc = Doc();
+        doc.Add(new PieChart
+        {
+            Slices = [new PieSlice(1, new ColorRgb(1, 0, 0))],
+            Diameter = 100,
+            StrokeColor = ColorRgb.Black,
+            StrokeWidth = 12,
+        });
+        Assert.Equal(["39.98635 247.98635 152.01365 360.01365"], Boxes(Save(doc)));
     }
 
     [Fact]
@@ -262,11 +300,11 @@ public sealed class FigureBoundingBoxTests
         using var doc = Doc();
         var draw = new DrawContext(
             new PdfCanvas(page), new LayoutBox(0, 0, 300, 400), new RendererContext(page, pdf), pdf, page);
-        Assert.Null(draw.FigureBox(0, 0, double.PositiveInfinity, 1));
-        Assert.Null(draw.FigureBox(double.NaN, 0, 1, 1));
-        Assert.Null(draw.FigureBox(0, double.NegativeInfinity, 1, 1));
-        Assert.Null(draw.FigureBox(0, 0, 1, double.NaN));
-        Assert.NotNull(draw.FigureBox(0, 0, 1, 1));
+        Assert.Null(draw.ElementBox(0, 0, double.PositiveInfinity, 1));
+        Assert.Null(draw.ElementBox(double.NaN, 0, 1, 1));
+        Assert.Null(draw.ElementBox(0, double.NegativeInfinity, 1, 1));
+        Assert.Null(draw.ElementBox(0, 0, 1, double.NaN));
+        Assert.NotNull(draw.ElementBox(0, 0, 1, 1));
     }
 
     // Pins recorded on main (7bd6177e), before the box was written.

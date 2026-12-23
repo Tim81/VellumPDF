@@ -1279,8 +1279,11 @@ internal sealed class PdfStructureTree
                 .Set(new PdfName("BBox"), box.ToArray());
         }
 
-        PdfObject[] owners = [.. new PdfObject?[] { table, list, layout }.OfType<PdfObject>()];
-        return owners.Length switch { 0 => null, 1 => owners[0], _ => new PdfArray(owners) };
+        // One owner or none needs no array.
+        var owners = (table is null ? 0 : 1) + (list is null ? 0 : 1) + (layout is null ? 0 : 1);
+        if (owners < 2)
+            return table ?? list ?? layout;
+        return new PdfArray([.. new PdfObject?[] { table, list, layout }.OfType<PdfObject>()]);
     }
 
 

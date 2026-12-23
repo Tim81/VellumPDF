@@ -52,8 +52,10 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
     /// <remarks>
     /// In a tagged document the Figure's <see cref="PdfStructElem.BoundingBox"/> is the symbol's
     /// footprint without its margins, made wider where the printed text is wider and lower where the
-    /// font's bounding box reaches below the footprint. It is not set while a transform from
-    /// <c>PdfCanvas.Concat</c> applies to the canvas.
+    /// font's bounding box reaches below the footprint. The text's width is the sum of its advance
+    /// widths, so ink that leans past them can pass the box. So can text in Symbol or ZapfDingbats,
+    /// which measure 0 (#470). The box is not set while a transform from <c>PdfCanvas.Concat</c>
+    /// applies to the canvas.
     /// </remarks>
     public void Draw(DrawContext ctx)
     {
@@ -101,7 +103,7 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
                     AltText = string.IsNullOrWhiteSpace(_barcode.AltText)
                         ? DefaultAltText(_barcode)
                         : _barcode.AltText,
-                    BoundingBox = ctx.FigureBox(left, bottom, right, y + (size.Height - _barcode.Margins.Vertical)),
+                    BoundingBox = ctx.ElementBox(left, bottom, right, y + (size.Height - _barcode.Margins.Vertical)),
                 });
         }
     }
