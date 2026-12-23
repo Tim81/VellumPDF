@@ -32,8 +32,11 @@ public sealed class PdfStructElem
     /// the call, and <c>Save</c> of a tagged document refuses a page of another document.
     /// <para><b>An element with an <see cref="Mcid"/> of 0 or more on a page that is not one of the document's pages is
     /// refused.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a tagged document throw
-    /// <see cref="InvalidOperationException"/> before anything is written; set this property to one of the document's pages and
-    /// save again.</para>
+    /// <see cref="InvalidOperationException"/> before anything is written. An <see cref="Mcid"/> numbers marked content on a page,
+    /// and the file names that page in the element's <c>/Pg</c> entry (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2); a page the
+    /// document does not hold is not in its file, so the element could not name it and the file would not comply. Set this
+    /// property to one of the document's pages, or <see cref="Mcid"/> to -1 if the element has no marked content, and save
+    /// again.</para>
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor, with an
     /// <see cref="Mcid"/> of -1: the save accepts it, the element's <c>/Pg</c> does not name it, and a later major refuses it.</para>
     /// </remarks>
@@ -911,9 +914,7 @@ internal sealed class PdfStructureTree
                 if (node.Page is { } leafPage && node.Mcid >= 0)
                 {
                     if (!checks.IsOwnPage(leafPage))
-                        throw new InvalidOperationException(
-                            $"The {node.StructType} structure element has Mcid {node.Mcid} on a page that is not one of this document's pages. " +
-                            "Set its Page to a page that this document's AddPage returned." + FixableTail);
+                        throw new InvalidOperationException(ForeignLeaf(node, leafPage) + FixableTail);
                     ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
                 }
             }
@@ -1067,6 +1068,18 @@ internal sealed class PdfStructureTree
 
     private const string UnfixableTail =
         " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
+
+    // An element has no name but its type; its AltText, where set, tells two of them apart.
+    private static string ForeignLeaf(PdfStructElem node, PdfPage page)
+    {
+        var alt = string.IsNullOrEmpty(node.AltText) ? "" : $" (AltText '{NameRules.Quote(node.AltText)}')";
+        var owner = page.Owner is null ? "no document" : "another document";
+        return $"The {node.StructType} structure element with Mcid {node.Mcid}{alt} has a Page that belongs to {owner}. " +
+            "An Mcid numbers marked content on a page, and the file names that page in the element's /Pg entry " +
+            "(ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2). The page is not in this document's file, so the element could not " +
+            "name it and the file would not comply. Set its Page to a page that this document's AddPage returned, or set its Mcid " +
+            "to -1 if it has no marked content.";
+    }
 
     // Refuses a cycle that runs through an element with content kids, before anything is written, and returns whether the walk
     // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it after the header.

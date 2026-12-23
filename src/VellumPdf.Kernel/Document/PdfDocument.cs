@@ -1598,8 +1598,10 @@ public sealed class PdfDocument : IDisposable
     /// again.
     /// <para><b>A marked-content identifier on a page the document does not hold is refused the same way.</b> For a tagged
     /// document, a structure element with an <see cref="PdfStructElem.Mcid"/> of 0 or more whose
-    /// <see cref="PdfStructElem.Page"/> is not one of the document's pages makes this call throw before anything is written.
-    /// Set the property to one of the document's pages and save again.</para>
+    /// <see cref="PdfStructElem.Page"/> is not one of the document's pages makes this call throw before anything is written,
+    /// because the element's <c>/Pg</c> names the page its identifier is on (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2)
+    /// and that page is not in the file, so the file would not comply. Set the property to one of the document's pages, or
+    /// <see cref="PdfStructElem.Mcid"/> to -1 if the element has no marked content, and save again.</para>
     /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
     /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
     /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
@@ -2146,7 +2148,7 @@ public sealed class PdfDocument : IDisposable
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
     /// describes, including which of them can be fixed on the same document, and for a structure element with an
-    /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes too.
+    /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {

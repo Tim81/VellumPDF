@@ -228,7 +228,7 @@ public sealed class ForeignPageTests
             var destination = new MemoryStream();
             var ex = Assert.Throws<InvalidOperationException>(() => Docs.Write(d, path, destination));
 
-            Assert.Contains("not one of this document's pages", ex.Message, StringComparison.Ordinal);
+            Assert.Equal(LeafMessage("P", "", where), ex.Message);
             Assert.Equal(0, destination.Length);
             Assert.Equal(Untouched(claim, tagged: true), Docs.Write(lender));
 
@@ -236,6 +236,43 @@ public sealed class ForeignPageTests
             leaf.Page = own;
             Assert.NotEmpty(Docs.Write(d, path));
         }
+    }
+
+    private static string LeafMessage(string type, string alt, string where) =>
+        $"The {type} structure element with Mcid 0{alt} has a Page that belongs to " +
+        (where == "foreign" ? "another document" : "no document") +
+        ". An Mcid numbers marked content on a page, and the file names that page in the element's /Pg entry " +
+        "(ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2). The page is not in this document's file, so the element could not " +
+        "name it and the file would not comply. Set its Page to a page that this document's AddPage returned, or set its Mcid " +
+        "to -1 if it has no marked content. Nothing was written, and the document is unchanged: fix it and save again.";
+
+    [Theory]
+    [InlineData("foreign", "A chart", "A chart")]
+    [InlineData("detached", "0123456789012345678901234567890123456789 and more", "0123456789012345678901234567890123456789...")]
+    public void TheRefusalNamesTheElementByItsAltTextCutAfterFortyCharacters(string where, string alt, string shown)
+    {
+        var d = Docs.New(PdfConformance.None, tagged: true);
+        d.AddPage();
+        var (lender, _) = Docs.Lender(PdfConformance.None, tagged: true);
+        d.RegisterStructElem(new PdfStructElem("Figure") { Page = Elsewhere(where, lender), Mcid = 0, AltText = alt });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => d.Save(new MemoryStream()));
+
+        Assert.Equal(LeafMessage("Figure", $" (AltText '{shown}')", where), ex.Message);
+    }
+
+    [Fact]
+    public void AnElementWithNoMarkedContentOnAnotherDocumentsPageIsSaved()
+    {
+        var d = Docs.New(PdfConformance.None, tagged: true);
+        d.AddPage();
+        var (lender, _) = Docs.Lender(PdfConformance.None, tagged: true);
+        d.RegisterStructElem(new PdfStructElem("P") { Page = Elsewhere("foreign", lender), Mcid = -1 });
+
+        using var destination = new MemoryStream();
+        d.Save(destination);
+
+        Assert.NotEqual(0, destination.Length);
     }
 
     public static TheoryData<string, PdfConformance> GroupCells()

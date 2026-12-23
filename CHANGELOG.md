@@ -1471,8 +1471,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the other's page. The field is still accepted and is on no page of its own document. A structure
   element with an `Mcid` of 0 or more on a page the document does not hold was written without
   `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
-  `InvalidOperationException` before writing. For such a page on an element without an `Mcid`, the
-  parent tree no longer has a key for it.
+  `InvalidOperationException` before writing. The message names the element, says whether its page
+  belongs to another document or to none, why that is refused and what to change. An element without
+  an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
