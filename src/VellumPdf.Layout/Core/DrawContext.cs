@@ -251,9 +251,9 @@ public sealed class DrawContext
     /// the direct form.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The document claims PDF/UA-1, which a link to an anchor breaks without a Link structure
-    /// element, or the layout in progress is for this document and no element of it holds
-    /// the anchor.
+    /// The document claims PDF/UA-1 and the owner is not a run of text, because an untagged link
+    /// breaks ISO 14289-1, 7.18.5; or the layout in progress is for this document and no element of
+    /// it holds the anchor.
     /// </exception>
     internal void AddAnchorLinkAnnotation(LayoutBox box, string name, LinkOwner owner = LinkOwner.Run)
     {
@@ -300,6 +300,52 @@ public sealed class DrawContext
         return true;
     }
 
+    /// <summary>The page drawn to; null in a context built without one.</summary>
+    internal PdfPage? Page => _page;
+
+    /// <summary>
+    /// Whether the page drawn to is one of the document's. Another page takes none of the
+    /// document's marked content, and nothing drawn on it is saved with the document.
+    /// </summary>
+    internal bool DrawsOnOwnPage => _page is not null && ReferenceEquals(_page.Owner, _document);
+
+    /// <summary>
+    /// Writes one tagged link on this page: an annotation over <paramref name="boxes"/>, described
+    /// by <paramref name="contents"/>, and the object reference that puts it in
+    /// <paramref name="link"/> (ISO 32000-1, 14.8.4.4.2). The rectangle is the bounds of the
+    /// quadrilaterals, from the same numbers, so none lies outside it.
+    /// </summary>
+    internal void AddTaggedLinkAnnotation(
+        PdfStructElem link, IReadOnlyList<LayoutBox> boxes, string? uri, string? anchor, string contents)
+    {
+        if (uri is null)
+            GuardAnchorLink(anchor!, LinkOwner.Run);
+
+        var quads = new double[boxes.Count * 8];
+        double left = double.MaxValue, bottom = double.MaxValue, right = double.MinValue, top = double.MinValue;
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            var (x, y, w, h) = ToPdfRect(boxes[i]);
+
+            // Bottom left, bottom right, top right, top left: counterclockwise, as ISO 32000-1,
+            // 12.5.6.5 orders them.
+            ((ReadOnlySpan<double>)[x, y, x + w, y, x + w, y + h, x, y + h]).CopyTo(quads.AsSpan(i * 8));
+            (left, bottom) = (Math.Min(left, x), Math.Min(bottom, y));
+            (right, top) = (Math.Max(right, x + w), Math.Max(top, y + h));
+        }
+
+        var annotation = new PdfLinkAnnotation
+        {
+            Rect = new VellumPdf.Document.PdfRectangle(left, bottom, right, top),
+            Uri = uri,
+            DestName = uri is null ? anchor : null,
+            Contents = contents,
+            QuadPoints = boxes.Count > 1 ? quads : null,
+        };
+        _document.RegisterLinkAnnotation(_page!, annotation);
+        link.AddLinkReference(_page!, annotation);
+    }
+
     private static string Describe(LinkOwner owner) => owner switch
     {
         LinkOwner.Cell => "a table cell",
@@ -307,13 +353,14 @@ public sealed class DrawContext
         _ => "a run of text",
     };
 
-    // A link to an anchor is refused under PDF/UA-1, whose links need a Link structure element this
-    // library does not write yet, and when the layout of this document knows the names its elements
-    // hold and this is not one of them. With no layout in progress for this document the name is
-    // left to the kernel document's save check.
+    // A link to an anchor from a table cell or a band is refused under PDF/UA-1, whose links need a
+    // Link structure element this library does not write there yet (#550). Any link to an anchor is
+    // refused when the layout of this document knows the names its elements hold and this is not
+    // one of them. With no layout in progress for this document the name is left to the kernel
+    // document's save check.
     private void GuardAnchorLink(string name, LinkOwner owner)
     {
-        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
+        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && owner != LinkOwner.Run)
             throw new InvalidOperationException(
                 $"A link in {Describe(owner)} to the anchor \"{name}\" is refused under a PDF/UA-1 claim, because it would be an " +
                 "untagged link, which ISO 14289-1, 7.18.5 does not allow. Remove the link, or the claim.");
@@ -520,7 +567,7 @@ public sealed class DrawContext
 /// </summary>
 internal enum LinkOwner
 {
-    /// <summary>A run of text, in a paragraph, heading, list item or cell.</summary>
+    /// <summary>A run of text in a paragraph, heading or list item.</summary>
     Run,
 
     /// <summary>A table cell's own style, over a line of a string cell.</summary>

@@ -54,7 +54,8 @@ internal static class NoteBlockSupport
                 continue;
             var type = Regex.Match(dict, @"/S /(\w+)").Groups[1].Value;
             var kids = new List<int>();
-            var k = Regex.Match(dict, @"/K (\[[^\]]*\]|\d+ 0 R|\d+)(?![\w])");
+            // An object reference names an annotation, not a child element.
+            var k = Regex.Match(Regex.Replace(dict, @"<<[^<>]*/OBJR[^<>]*>>", ""), @"/K (\[[^\]]*\]|\d+ 0 R|\d+)(?![\w])");
             if (k.Success)
                 foreach (Match r in Regex.Matches(k.Groups[1].Value, @"(\d+) 0 R"))
                     kids.Add(int.Parse(r.Groups[1].Value, CultureInfo.InvariantCulture));
