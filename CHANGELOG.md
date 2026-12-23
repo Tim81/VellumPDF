@@ -2606,8 +2606,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
-  - A `/Length` that names another generation than its object's header, where the cross-reference
-    table gives none, is resolved on every request, and the body behind it is decoded each time.
 - **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
   third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
   in a file with more than 65,536 objects in its object stream the index of each later object
