@@ -101,7 +101,7 @@ public sealed class FontEmbeddingReportTests
         }
     }
 
-    // R7: what, the value, why with the claim and clause, and what to do.
+    // What, the value, why with the claim and clause, and what to do.
     [Theory]
     [InlineData(PdfConformance.PdfA2b, "PDF/A-2b", "ISO 19005-2:2011, 6.2.11.4.1")]
     [InlineData(PdfConformance.PdfA2u, "PDF/A-2u", "ISO 19005-2:2011, 6.2.11.4.1")]
