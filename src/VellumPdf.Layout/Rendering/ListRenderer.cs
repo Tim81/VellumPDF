@@ -274,6 +274,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // short of the height Layout tracked, which drops the item's last line. Null until Layout has
     // run on this renderer or the one it was split from.
     private List<double>? _offered;
+    // The value Layout read, which Draw's re-layout of the entries reads again.
+    private bool _fitExact;
 
     // The y each visited item starts at, indexed like _offered. It is where an item's anchor lands.
     private List<double>? _tops;
@@ -503,6 +505,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </exception>
     public LayoutResult Layout(LayoutContext context)
     {
+        _fitExact = context.FitExactHeights;
         // Removed in 3.0 (#688), which lays a list out one way under every context. A context the
         // document did not address to this instance gets the twin, which is what the list was
         // before the fixes, and so does every list once the document's scan found a cause
@@ -849,6 +852,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _occupied = _occupied,
                     _caption = _caption,
                     _offered = offered,
+                    _fitExact = _fitExact,
                     _tops = tops,
                     _runAnchors = runAnchors,
                 };
@@ -914,6 +918,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _occupied = _occupied,
                     _caption = _caption,
                     _offered = offered,
+                    _fitExact = _fitExact,
                     _tops = tops,
                     _runAnchors = runAnchors,
                 };
@@ -1205,9 +1210,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // enough to drop a line (#556); the fallback is for a renderer Layout never ran on.
             var offeredHeight = _offered is { } o ? o[i - _startItem] : area.Bottom - y;
             var itemArea = new LayoutBox(area.X, y, area.Width, offeredHeight);
-            var markerResult = isContinuation ? null : marker.Layout(LayoutContext.Addressed(itemArea, marker, childMode, marker.AtPlaces));
+            var markerResult = isContinuation ? null : marker.Layout(LayoutContext.Addressed(itemArea, marker, childMode, marker.AtPlaces, _fitExact));
             var markerH = markerResult?.OccupiedArea?.Height ?? 0;
-            var contentResult = content.Layout(LayoutContext.Addressed(itemArea, content, childMode, content.AtPlaces));
+            var contentResult = content.Layout(LayoutContext.Addressed(itemArea, content, childMode, content.AtPlaces, _fitExact));
 
             // A paragraph that answers Nothing keeps where its last layout that placed lines put
             // them, and Draw reads that. The lines of a layout that did not place anything for

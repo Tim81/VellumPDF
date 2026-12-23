@@ -33,12 +33,12 @@ public sealed partial class ConformanceAuditG6Tests
     /// <summary>The fixture of <see cref="FormDocument"/>, with each widget referenced once from a Form element of its own.</summary>
     private static PdfDocument TaggedFormDocument(PdfConformance claim, params Kind[] kinds)
     {
-        var doc = FormDocument(claim, kinds);
+        var doc = UntaggedFormDocument(claim, kinds);
         foreach (var kind in kinds)
         {
             foreach (var (name, export) in WidgetsOf(kind))
             {
-                var form = new PdfStructElem("Form");
+                var form = new PdfStructElem("Form") { AltText = claim == PdfConformance.PdfUA1 ? name : null };
                 if (export is null)
                     form.AddFormFieldReference(name);
                 else
@@ -146,20 +146,19 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(WidgetsOf(kind).Count(), CountDirectObjr(p));
         Assert.All(p.Widgets(), w => Assert.True(w.Dict!.Has("StructParent")));
 
-        // The untagged file fails today's set; tagged, the set is the same, except that 7.18.4-1 (the widget is not
-        // in a Form element) is gone under PDF/UA-1. The font rules (6.2.11.4.1-1, 7.21.4.1-1) and the missing TU
-        // (7.18.1-3) stay, and no structure rule of 6.7 fails under 2a.
-        var expected = ExpectedFailures(claim, kind).Where(f => f != "7.18.4-1").ToArray();
+        // Tagged, the file fails what it failed untagged: the font rule for a field that shows text, nothing for
+        // a button mark. No structure rule of 6.7 fails under 2a.
+        var expected = ExpectedFailures(claim, kind);
         var actual = Failed(claim, bytes);
         Assert.Equal(expected, actual);
         Assert.DoesNotContain(actual, f => f.StartsWith("6.7", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Iso14289_1_7_18_4_ThePdfUA1FileNoLongerFails7_18_4_1AndWasFailingIt()
+    public void Iso14289_1_7_18_4_ATaggedFormDoesNotFail7_18_4_1AndAnUntaggedOneIsRefused()
     {
-        // The discriminating pair: the same fixture without the Form elements fails 7.18.4-1, and with them it does not.
-        Assert.Contains("7.18.4-1", Failed(PdfConformance.PdfUA1, FileBytes(PdfConformance.PdfUA1, Kind.Text)));
+        // Without the Form elements the fixture is refused (#777), and with them it does not fail 7.18.4-1.
+        Assert.Throws<InvalidOperationException>(() => Save(UntaggedFormDocument(PdfConformance.PdfUA1, Kind.Text)));
         Assert.DoesNotContain("7.18.4-1", Failed(PdfConformance.PdfUA1, TaggedFormFile(PdfConformance.PdfUA1, Kind.Text)));
     }
 

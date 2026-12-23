@@ -67,6 +67,7 @@ public sealed partial class ConformanceAuditG6Tests
         doc.AddTextField(first, "onFirst", Box(700), "one");
         doc.AddRadioButtonGroup("spread", [new RadioOption(first, Box(640), "A"), new RadioOption(second, Box(640), "B")], "A");
         doc.AddPushButton(second, "onSecond", Box(700), "Two");
+        FormTagging.ForUa1(doc, ("onFirst", null), ("spread", "A"), ("spread", "B"), ("onSecond", null));
         return Scan.Parse(Save(doc));
     }
 
@@ -322,6 +323,7 @@ public sealed partial class ConformanceAuditG6Tests
             doc.AddTextField(page, "text", Box(700), "Hello", options);
             doc.AddChoiceField(page, "combo", Box(630), ["x", "y"], "y", true, options);
             doc.AddChoiceField(page, "list", Box(560), ["x", "y"], "x", false, options);
+            FormTagging.ForUa1(doc, ("text", null), ("combo", null), ("list", null));
             var sized = Scan.Parse(Save(doc));
 
             foreach (var name in new[] { "text", "combo", "list" })
@@ -338,21 +340,29 @@ public sealed partial class ConformanceAuditG6Tests
 
     [Theory]
     [MemberData(nameof(ClaimData))]
-    public void Iso32000_1_12_7_4_2_3_ButtonAppearancesDrawZapfDingbatsMarksOnlyInTheOnState(PdfConformance claim)
+    public void Iso32000_1_12_7_4_2_3_ButtonAppearancesDrawTheirMarksOnlyInTheOnState(PdfConformance claim)
     {
         var p = Parsed(claim, AllKinds);
 
-        // A check box: the Yes state shows the ZapfDingbats character 4 (a check mark) and the Off state draws nothing.
+        // A check box and a radio button: the on state draws a mark and the Off state nothing. Without a
+        // claim the mark is a ZapfDingbats character, 4 or l; under one it is a path (#671).
         var check = NormalAppearances(p, p.FieldNamed("checkOn").Dict!);
-        Assert.Equal(["q", "BT", "Tf", "g", "Td", "Tj", "ET", "Q"], Operators(check["Yes"]));
-        Assert.Equal("ZaDb", Assert.Single(FontsSelected(check["Yes"])).Font);
-        Assert.Equal("4", Encoding.Latin1.GetString(Assert.Single(ShownStrings(check["Yes"]))));
-        Assert.Empty(Operators(check["Off"]));
-
-        // A radio button: the on state shows the character l (a filled circle), the Off state nothing.
         var kid = p.Get(((Scan.PRef)p.Arr(p.FieldNamed("radio").Dict!["Kids"])[0]!).Number).Dict!;
         var radio = NormalAppearances(p, kid);
-        Assert.Equal("l", Encoding.Latin1.GetString(Assert.Single(ShownStrings(radio["A"]))));
+        if (claim == PdfConformance.None)
+        {
+            Assert.Equal(["q", "BT", "Tf", "g", "Td", "Tj", "ET", "Q"], Operators(check["Yes"]));
+            Assert.Equal("ZaDb", Assert.Single(FontsSelected(check["Yes"])).Font);
+            Assert.Equal("4", Encoding.Latin1.GetString(Assert.Single(ShownStrings(check["Yes"]))));
+            Assert.Equal("l", Encoding.Latin1.GetString(Assert.Single(ShownStrings(radio["A"]))));
+        }
+        else
+        {
+            Assert.Equal(["q", "g", "m", "l", "l", "l", "l", "l", "h", "f", "Q"], Operators(check["Yes"]));
+            Assert.Equal(["q", "g", "m", "c", "c", "c", "c", "f", "Q"], Operators(radio["A"]));
+        }
+
+        Assert.Empty(Operators(check["Off"]));
         Assert.Empty(Operators(radio["Off"]));
 
         // A push button: background, border, then the caption in the default font.
