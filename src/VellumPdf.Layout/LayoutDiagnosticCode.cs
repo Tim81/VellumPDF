@@ -517,7 +517,10 @@ public enum LayoutDiagnosticCode
     /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
     /// content only, so a marker written as characters, in a <c>Lbl</c>, never carries it: a list
     /// with such a marker writes undeclared text. A marker drawn as a path, and the missing marker of
-    /// <see cref="Elements.ListStyle.UnorderedNone"/>, are no text. The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
+    /// <see cref="Elements.ListStyle.UnorderedNone"/>, are no text. With
+    /// <see cref="Document.DrawNestedListLevels"/> on, the items below the second level are read in
+    /// every list, so a list that falls back to two levels can be named for an item it does not draw.
+    /// The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
     /// an artifact with no structure element, and veraPDF reads it as text all the same.</description></item>
     /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
     /// undeclared whatever its <c>Language</c>.</description></item>
@@ -526,7 +529,8 @@ public enum LayoutDiagnosticCode
     /// <c>Info.Subject</c> that is not null or empty: both are written as <c>rdf:Alt</c> with
     /// <c>xml:lang="x-default"</c>, which names no language.</description></item>
     /// </list>
-    /// Text of only white space, and the output of a renderer you wrote, are not read. The save writes
+    /// Text of only white space, U+00A0 included, and the output of a renderer you wrote are not read.
+    /// The save writes
     /// the file unchanged. veraPDF refuses it under its rule 7.2-34 for content text, 7.2-2 for
     /// an outline entry, 7.2-22 for the alternate text of a Figure and 7.2-33 for a written title or subject; this is ISO 14289-1, 7.2 and not a
     /// reading of those rules. It is reported before any layout. <b>Do not claim PDF/UA-1 without

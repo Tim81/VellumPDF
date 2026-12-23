@@ -228,7 +228,7 @@ public sealed partial class DocumentRenderer
             var style = item.Style ?? inherited;
             // The question the renderer asks, so the two agree on what is a character.
             if (ListRenderer.MarkerShape(list.Style, style, marker) is null) return true;
-            if (!Declares(item.Language) && HoldsText(item)) return true;
+            if (!Declares(item.Language) && Has(item.Text)) return true;
             if ((level == 0 || DrawNestedListLevels) && item.Children is { } children && expanded.Add(item))
             {
                 foreach (var child in children)
@@ -238,10 +238,6 @@ public sealed partial class DocumentRenderer
 
         return false;
     }
-
-    // A reference prints a label, so a run that holds one writes text although its Text is empty.
-    private static bool HoldsText(ListItem item) =>
-        item.OwnRuns is { } runs ? runs.Any(r => Has(r.Text) || r.IsReference) : Has(item.Text);
 
     private static bool TableHoldsUndeclaredText(TableElement table)
     {
