@@ -43,9 +43,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
-  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
-  `AddSignatureFieldReference` yet.
+  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
+  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+
+- **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
+  writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
+  group has one, on the field that holds the buttons; a push button's caption is not copied into it.
+  A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
+  white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
+  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
+  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
@@ -282,8 +290,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; the fonts' embedding permissions are not
-    read.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; whether a font permits embedding is not
+    checked.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -409,12 +417,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
-- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+- **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
+  square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
-  **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
-  these markers. Such a list can then take a different number of pages, and one near the limit of
-  50,000 page continuations can be refused.
+  `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
+  the character where a font of the item has it and as a path where none does, and `UnorderedNone`
+  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`. In a tagged
+  file a path marker is an artifact, and its item has no `Lbl`. A path marker takes no link from
+  `LinkUri` or `LinkAnchor`, while the item's text keeps it.
+  **Deliberate output change:** the values 4 to 9 cast to `ListStyle` drew bullets and now name
+  these six styles. Such a list can then take a different number of pages, and one near the limit
+  of 50,000 page continuations can be refused.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
@@ -1095,7 +1109,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same bytes as before.
   - `TextStyle.LinkAnchor` makes the text in that style a link to the anchor of that name. The link
     is a `/Dest (name)` on the annotation, not a GoTo action. It works in a paragraph, a heading, a
-    list item (the marker too, as `LinkUri` does), a string cell, a run of a cell built from runs
+    list item (the marker too, as `LinkUri` does; #302 gives the exceptions), a string cell, a run of a cell built from runs
     and a running band. A name no element holds, a style that sets both links, and a `Preformatted`
     with the property are refused: the first two from the save before any layout (in a renderer of
     yours, where the link registers, after the layout started), the last from the constructor with
@@ -1155,15 +1169,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
   per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
-  nothing with a width gets no annotation. A link whose text and `LinkUri` are both blank is refused
-  with `InvalidOperationException`: before layout where the document surely draws it (a paragraph,
-  heading, caption, note block, anchored block, or list item of the first two levels), and while it is
-  drawn elsewhere (below the second list level, in a renderer of yours, at a tab past every tab
-  stop), after which the document cannot be saved again. That includes such a link wholly outside
-  the page, although it breaks nothing in 7.18.5 and saved before, because its position is not known
-  before layout: give it text or a `LinkUri` that is not blank, or remove it.
+  nothing with a width gets no annotation. Under PDF/UA-1 only, a link whose text and `LinkUri` are
+  both blank is refused with `InvalidOperationException` while it is drawn, and the document cannot
+  be saved again. That includes such a link wholly outside the page, although it breaks nothing in
+  7.18.5 and saved before: give it text or a `LinkUri` that is not blank, or remove it.
+  A `Link` takes the `Language` of its element, which veraPDF 7.2-24 asks for when the document
+  sets no `Language`. The report of a missing language (604) counts a text that is only a page,
+  heading or caption reference.
   Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
+- **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
+  runner, builds the whole solution, tests its own framework and applies the oracle invocation
+  floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and
+  the package steps run in the `net10.0` leg. The floors and thresholds are unchanged. The coverage
+  gate no longer merges the two frameworks' reports, so its 29,000-line minimum applies to each
+  leg. Each leg's time limit is 45 minutes, in place of the 90 of #801 below. Two runs measured
+  16m48s and 20m47s for `net10.0`, and 14m50s and 22m53s for `net11.0`.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
@@ -1449,7 +1470,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the set. A character counts once `GetGlyphId` or a measurement that registers
   has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
   components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
-  for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, one that does not parse, or a font that forbids subsetting)
   the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
   characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
   members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
@@ -1458,6 +1479,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
   narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
   fixtures under 2b, 2u, 2a and UA-1.
+- **A font that forbids subsetting is embedded whole (#267).** When bit 0x0100 of a font's OS/2
+  `fsType` is set, in a table of version 2 or later, the file now holds every glyph and the font's
+  name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
+  the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
+  reaches, as for any font embedded whole (#753).
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
@@ -1548,7 +1574,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in ISO 32000-1:2008, 7.9.2", so the language is reported when no catalog `/Lang` is written and
   the save writes text with no language declared on itself or on an enclosing element. That is text
   by what the save writes: a paragraph, heading, list item or cell with no `Language`, a list marker
-  (a list with an item always writes one), the outline entry of every heading, the text of a running
+  written as characters (a path marker of the shape styles, and `UnorderedNone`, write none, #302),
+  the outline entry of every heading, the text of a running
   band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
   title or subject, whose `x-default` entries name no language. A document with a title and no
   `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its
@@ -2748,6 +2775,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
+- **After a first parse failure, the reader refuses an array or dictionary that does not parse
+  without building it (#617).** Such a value was built up to the point of failure and then
+  abandoned by an exception that passed through every nesting level, on every request that was not
+  answered from a kept result. A value nested past 256 levels cost about 75 KB that way. Members at
+  different offsets of one long run of `[`, and separate objects that each hold such a run, each
+  paid that. Once a parse in a document has failed, the reader checks an array or a dictionary
+  before building it wherever it resolves a plain object, an object-stream member, or an object
+  stream's dictionary and header, and throws once. The first failing value costs what it did. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,504
+  on average, the first included; for 1,000 object-stream members at different offsets of one run,
+  75,031 and now 1,376. A damaged object-stream header of 300 `[` costs about 3 KB, and about
+  70 KB in a Flate stream, most of it the decoder's 64 KiB read buffer. The body of an object
+  stream, the header pairs read before the fault, and a value whose fault comes after its array or
+  dictionary still cost what they hold. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
+
+  A document in which nothing fails to parse is read once, as before. After a failure, a value that
+  does parse is read twice. A refusal is still one exception for each failing value, and the time to
+  reach it still grows with how far into the value the fault lies.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
