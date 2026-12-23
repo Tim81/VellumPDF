@@ -11,7 +11,8 @@ namespace VellumPdf.Kernel.Tests;
 /// Pins the bytes of tagged documents that use none of the content-kid members of
 /// <see cref="PdfStructElem"/> (#604, #569). The hashes were recorded on the commit before those
 /// members existed, so a difference means a document that does not use them came out differently. The signed file's hash
-/// was recorded again after #829 changed the form of the signature date.
+/// was recorded again after #829 changed the form of the signature date, and that of
+/// <c>form-pdfa2a</c> after #776 changed the appearance dictionary of its push button.
 /// Each is the SHA-256 of the file after <see cref="CatalogGoldenTests.NormalisedSha256"/>, which
 /// drops what depends on the runtime's compressor and on byte offsets and keeps every object
 /// number, every dictionary key and every ParentTree entry.
@@ -179,7 +180,8 @@ public sealed class StructureKidPinTests
         ["figure-pdfa2a"] = (Figure, false, "ECDDBBF1F1D589B9BE0AF93BBC9E85DFD2EA71A7EE1E32E8CB2F468594C225F7"),
         ["heading"] = (Heading, false, "744A878739B5C64F15FA683DA4231AF6B31E9AFD47D94AE6186326AC954F3B70"),
         ["link-ua1"] = (TaggedPageWithLink, false, "8755FDAADFC010FBB19B530C86717A39818BB744940DBE704F728F69C01D3811"),
-        ["form-pdfa2a"] = (PdfA2aForm, false, "579DBE656FCA43B73C69B945571B5A84E9EFA0F4B76DD1F41A3AC1E187BC3B9A"),
+        // Recorded again after #776: the push button's /AP /N is a subdictionary with the state /Off, and the widget has /AS /Off.
+        ["form-pdfa2a"] = (PdfA2aForm, false, "7F404AA139F7BFEE82747FD07119792CDC497A0AECD7ECD23B2F8BC40B6BB0E1"),
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),
         ["group-page-no-leaf"] = (GroupWithPageAndNoLeaf, false, "76F7C272FDF48EAF48913F10EDF50F2CBEF06F51A5AA78B99B2B177B14576D33"),
         ["mcid-ignores-children"] = (McidIgnoresChildren, false, "B5E938E5E1588152BDFFBB222D9B1AACF2D4C3F5D356C28C38CFF15E197E3B66"),

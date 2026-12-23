@@ -174,15 +174,16 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Contains(state, states.Entries.Select(e => e.Key));
         }
 
-        // The two check boxes and the two radio buttons.
-        Assert.Equal(4, withStates);
+        // The two check boxes and the two radio buttons, and under PDF/A the push button (#776).
+        var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        Assert.Equal(pdfA ? 5 : 4, withStates);
     }
 
     // ── ISO 19005-2 6.3.3: the appearance dictionary ────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(ClaimData))]
-    public void Iso19005_2_6_3_3_AnAppearanceDictionaryHoldsOnlyNAndNIsAStreamExceptForCheckBoxesAndRadioButtons(PdfConformance claim)
+    public void Iso19005_2_6_3_3_AnAppearanceDictionaryHoldsOnlyNAndOnlyAButtonHasASubdictionaryAsN(PdfConformance claim)
     {
         var p = Parsed(claim, AllKinds);
 
@@ -196,7 +197,7 @@ public sealed partial class ConformanceAuditG6Tests
         }
 
         // The N entry's type per field kind: a stream for text and choice fields, a subdictionary of streams for
-        // check boxes and radio buttons.
+        // check boxes and radio buttons, and for a push button under PDF/A.
         foreach (var name in new[] { "text", "combo", "list" })
             Assert.NotNull(p.Get(Assert.IsType<Scan.PRef>(p.Dict(p.FieldNamed(name).Dict!["AP"])["N"]).Number).StreamData);
 
@@ -205,30 +206,59 @@ public sealed partial class ConformanceAuditG6Tests
             var states = p.Dict(p.Dict(p.FieldNamed(name).Dict!["AP"])["N"]);
             Assert.All(states.Entries, e => Assert.NotNull(p.Get(((Scan.PRef)e.Value!).Number).StreamData));
         }
+
+        var push = p.Dict(p.FieldNamed("push").Dict!["AP"])["N"];
+        var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        Assert.Equal(pdfA, !IsStream(p, push));
     }
 
-    [Fact]
-    public void Iso19005_2_6_3_3_PinsTodayThePushButtonAppearanceIsOneStream()
+    // The same stream as without a claim, held as the one state of a subdictionary.
+    [Theory]
+    [MemberData(nameof(PdfAClaimData))]
+    public void Iso19005_2_6_3_3_TheNormalAppearanceOfAButtonWidgetIsASubdictionary(PdfConformance claim)
     {
-        var p = Parsed(PdfConformance.PdfA2b, Kind.Push);
+        var p = Parsed(claim, Kind.Push);
         var w = p.Widgets().Single().Dict!;
-
-        // The construct: a Btn widget whose normal appearance is a reference to a stream, not a subdictionary.
         Assert.Equal("Btn", w.Name("FT"));
-        var n = Assert.IsType<Scan.PRef>(p.Dict(w["AP"])["N"]);
-        Assert.True(IsStream(p, n));
+
+        var n = p.Dict(w["AP"])["N"];
+        Assert.False(IsStream(p, n));
+        Assert.Equal(["Off"], p.Dict(n).Entries.Select(e => e.Key).ToArray());
+        Assert.Equal("Off", w.Name("AS"));
+
+        var unclaimed = Parsed(PdfConformance.None, Kind.Push);
+        Assert.Equal(
+            StreamBytes(NormalAppearances(unclaimed, unclaimed.Widgets().Single().Dict!)[""]),
+            StreamBytes(NormalAppearances(p, w)["Off"]));
     }
 
-    [Fact(Skip = "Gap #776: the normal appearance of a push button is one stream, and ISO 19005-2, 6.3.3 requires an appearance subdictionary for a widget whose FT is Btn (veraPDF 6.3.3-3).")]
-    public void Iso19005_2_6_3_3_TheNormalAppearanceOfAButtonWidgetIsASubdictionary()
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void WithoutAPdfAClaim_ThePushButtonAppearanceStaysOneStream(PdfConformance claim)
     {
-        var p = SaveOrRefusal((d, page) => d.AddPushButton(page, "pb", Box(700), "Go"), PdfConformance.PdfA2b);
-        if (p is null)
-            return;
-
+        var p = Parsed(claim, Kind.Push);
         var w = p.Widgets().Single().Dict!;
-        Assert.Equal("Btn", w.Name("FT"));
-        Assert.False(IsStream(p, p.Dict(w["AP"])["N"]));
+
+        Assert.True(IsStream(p, p.Dict(w["AP"])["N"]));
+        Assert.False(w.Has("AS"));
+    }
+
+    [Theory]
+    [InlineData(72, 600, 72, 620)]
+    [InlineData(72, 600, 272, 600)]
+    public void UnderPdfA_APushButtonWithNoAreaHasTheSubdictionaryToo(double llx, double lly, double urx, double ury)
+    {
+        using var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddPushButton(doc.AddPage(), "push", new PdfRectangle(llx, lly, urx, ury), "Go");
+
+        var p = Scan.Parse(Save(doc));
+        var w = p.Widgets().Single().Dict!;
+
+        var n = p.Dict(w["AP"])["N"];
+        Assert.False(IsStream(p, n));
+        Assert.True(IsStream(p, p.Dict(n)["Off"]));
+        Assert.Equal("Off", w.Name("AS"));
     }
 
     // ── ISO 32000-1 12.5.5, 12.7.3.3: the appearance streams ────────────────────────────────
