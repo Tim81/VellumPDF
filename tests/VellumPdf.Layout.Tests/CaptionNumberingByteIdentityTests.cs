@@ -175,13 +175,15 @@ public sealed class CaptionNumberingByteIdentityTests
         ["caption-page-reference|PdfA2b"] = "901068F1E5852D36FC4E139E3E15B8A0554C8DF05627CF92A041A44FEA2127FF",
         ["caption-page-reference|PdfA2u"] = "048DEF03830C3F068F29C152F8BCE38A770493B165C149796E5D7B19C28413EB",
         ["caption-page-reference|PdfA2a"] = "9CF7AC72613627C4CA0F6F56B47EDC9DEF30D42E9988AD4F84114B31F40916DE",
-        ["caption-page-reference|PdfUA1"] = "C2C464C02CE267119E5A589DDBF0007778CED2C632099B79B3CFCCE30B90F71B",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["caption-page-reference|PdfUA1"] = "7A762952901AFE91C9510280EDADAA2AF46692191930736F1A93AF70F3A63157",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["caption-heading-reference|None"] = "4A9709108A8AE913603E5709994186766C120E5C02CC4E41F5309ABE81350ED9",
         ["caption-heading-reference|PdfA2b"] = "03FEB9BFBBCEC8BE655B4649C354F27B1AAC8105EC8470B5E47F9A8047BCDED5",
         ["caption-heading-reference|PdfA2u"] = "6B88EB4AE6D5F64D691A7C945609C03A1023CCBF5E105F55B7B724518A3C938A",
         ["caption-heading-reference|PdfA2a"] = "F01E5CEAC041EFD9B7924A9FA1FBD8B965C81286691B7A98FD810478F3CF16CA",
-        ["caption-heading-reference|PdfUA1"] = "33FC087057E311CECF2C9C8831BE8AE43D6430DC08DE1399E142738005DC1E0A",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["caption-heading-reference|PdfUA1"] = "4034AA3CF6C5A9256AAFF69786FDF83612DB4160BF4F7A9B95ABEBF45586C3BC",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["tbl-before-wrapper|None"] = "00204093C515E25F35B0410FED2A0419B55F0C8F84E31962686B886851AC3751",
         ["tbl-before-wrapper|PdfA2b"] = "8B0EA9FFFE055B5C71A555AB3F6775B187E65E688704F7174202C923D5F2A1BE",
@@ -197,13 +199,15 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-heading-paragraph|PdfA2b"] = "B5916BD3CAAA55CF634CC812FD11365B99D9E41CCE9D251EE3E1D2899BBCAAB3",
         ["ref-heading-paragraph|PdfA2u"] = "2AE3336539B5CB5873752FB1A91E80F2EE7BC6AA87BDAB3C339981DED8F0DB1A",
         ["ref-heading-paragraph|PdfA2a"] = "DA08A6B52E222D06FC313CF98A94353B7DBBE6F03E0992B8794C31C7B0D0BD3C",
-        ["ref-heading-paragraph|PdfUA1"] = "A8D497C19ECD89870B55D2B6DDD66B3F4A952817C375D3195A84D2D2A03EDAE5",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-paragraph|PdfUA1"] = "6F2A9D9973F731962600473DDCD4934CC7FC77E595AAFD8EA5D0EDF77CAF5B77",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-title|None"] = "415FDDB1F5588832CD2E14AB3D524334A256797AA1EFAB7C3FA8269D4FF5656F",
         ["ref-heading-title|PdfA2b"] = "04748DFABEA6A5E7F432F2C8123A2B9468E91900565DD70C59FEFA22AB88ADA4",
         ["ref-heading-title|PdfA2u"] = "36226BAC3A61C6B5041BBCB9CAA4CD5D61F34F1AF58685B963064D7D878F87B8",
         ["ref-heading-title|PdfA2a"] = "483BED1E5018DD01FD7D6967490F02D84F46DA9FECBE92300D296D5C99BD8BD9",
-        ["ref-heading-title|PdfUA1"] = "A8D497C19ECD89870B55D2B6DDD66B3F4A952817C375D3195A84D2D2A03EDAE5",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-title|PdfUA1"] = "F56A6FC2121125B8A7B281731C9A93ACED21B5B3AE58A562C8B8FE6101383502",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-table-cell|None"] = "608D7A7C0978C6820D6501FD0797C45F924891B33E8382F0268ED8342F19B2E1",
         ["ref-heading-table-cell|PdfA2b"] = "8604EADC68161D0C5A035DECFBCBDA979B47EF9B365D3FFA940F3E9FE201C55A",
@@ -215,67 +219,79 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-heading-list-item|PdfA2b"] = "C64234A9C4406341FDF73B4CB69318250B95EF2FD402EC50C9F9D9D679D90129",
         ["ref-heading-list-item|PdfA2u"] = "07A62A6FFFDBE3BE4108192570B61BBC46A12A674E20A31A3ABCA18B24BFE602",
         ["ref-heading-list-item|PdfA2a"] = "C840B1A1253A3820D4E8CE592437A168556774DAA41AB251A108F9B7551D1B08",
-        ["ref-heading-list-item|PdfUA1"] = "D211DB1FA09F59BF9614A319167463E28A6A5E33915BF07AC16C0F40ABC1B0C4",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-list-item|PdfUA1"] = "8CB791C8FFEC536D9EF1C8A9CAA8871954AFB4F86104621AE62E859605E2E27E",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-in-block|None"] = "F1AB66B9505CE6249E35387B8766DDB7130CDE98575DDD390DACB35B6BEBB22F",
         ["ref-heading-in-block|PdfA2b"] = "3007C17BEE0D27625329EE7F579BECCB5590CE27004F140D438BE904EA9B67DF",
         ["ref-heading-in-block|PdfA2u"] = "A7A6B54619A67F8C0F20ADDA02524A6EE653821F9DEAC81D170D6EE14E25EDBE",
         ["ref-heading-in-block|PdfA2a"] = "317957628B2714BBE64D02D48C155774FD59B7F27A58EA9379462C7100A03631",
-        ["ref-heading-in-block|PdfUA1"] = "049631ADD86DDA214E6D047351FC84BD805BD91B2B5A18D8D62E4041DF3837E3",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-in-block|PdfUA1"] = "F3D7FFD0E9DC753B2556654AA6672FCDC54C65451CDCEBE109AF76A9F163DDC4",
         ["ref-heading-in-heading|None"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
         ["ref-heading-in-heading|PdfA2b"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
         ["ref-heading-in-heading|PdfA2u"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
         ["ref-heading-in-heading|PdfA2a"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
-        ["ref-heading-in-heading|PdfUA1"] = "1C94B328313A9D723C4D3DD2B8FA172CCF93E57736DF5A9C9ACAAB7ECEE8693D",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-in-heading|PdfUA1"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
         ["ref-heading-unnumbered|None"] = "977457C936F12EF37232F356A006305FC82F085C40755C2344EC7E8AAFE6F4D2",
         ["ref-heading-unnumbered|PdfA2b"] = "977457C936F12EF37232F356A006305FC82F085C40755C2344EC7E8AAFE6F4D2",
         ["ref-heading-unnumbered|PdfA2u"] = "977457C936F12EF37232F356A006305FC82F085C40755C2344EC7E8AAFE6F4D2",
         ["ref-heading-unnumbered|PdfA2a"] = "977457C936F12EF37232F356A006305FC82F085C40755C2344EC7E8AAFE6F4D2",
-        ["ref-heading-unnumbered|PdfUA1"] = "A8D497C19ECD89870B55D2B6DDD66B3F4A952817C375D3195A84D2D2A03EDAE5",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-unnumbered|PdfUA1"] = "977457C936F12EF37232F356A006305FC82F085C40755C2344EC7E8AAFE6F4D2",
         ["ref-heading-unknown|None"] = "4CB99612593DCFDB714B2DFBDACC353627219810121D321837D79B2EE2B11322",
         ["ref-heading-unknown|PdfA2b"] = "4CB99612593DCFDB714B2DFBDACC353627219810121D321837D79B2EE2B11322",
         ["ref-heading-unknown|PdfA2u"] = "4CB99612593DCFDB714B2DFBDACC353627219810121D321837D79B2EE2B11322",
         ["ref-heading-unknown|PdfA2a"] = "4CB99612593DCFDB714B2DFBDACC353627219810121D321837D79B2EE2B11322",
-        ["ref-heading-unknown|PdfUA1"] = "BCC3C148274DF5FFFAB44415C34639811E0889A81E546EF9E43BF7042ECD4E74",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-unknown|PdfUA1"] = "4CB99612593DCFDB714B2DFBDACC353627219810121D321837D79B2EE2B11322",
         ["ref-heading-on-paragraph|None"] = "40F4AC86B87E43D7F7555B9389DD7A549B526C79A8CBFA2D8A7E843A990D1C28",
         ["ref-heading-on-paragraph|PdfA2b"] = "40F4AC86B87E43D7F7555B9389DD7A549B526C79A8CBFA2D8A7E843A990D1C28",
         ["ref-heading-on-paragraph|PdfA2u"] = "40F4AC86B87E43D7F7555B9389DD7A549B526C79A8CBFA2D8A7E843A990D1C28",
         ["ref-heading-on-paragraph|PdfA2a"] = "40F4AC86B87E43D7F7555B9389DD7A549B526C79A8CBFA2D8A7E843A990D1C28",
-        ["ref-heading-on-paragraph|PdfUA1"] = "D3B691135BD742862667AE4A798FBA782289A9524DF5FD871A127BA05D8FAD4B",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-on-paragraph|PdfUA1"] = "40F4AC86B87E43D7F7555B9389DD7A549B526C79A8CBFA2D8A7E843A990D1C28",
         ["ref-heading-on-captioned-table|None"] = "ED145DB5317860414190E1149A6A7B319C3B10507786AFE766BDE5BAFC82A09C",
         ["ref-heading-on-captioned-table|PdfA2b"] = "ED145DB5317860414190E1149A6A7B319C3B10507786AFE766BDE5BAFC82A09C",
         ["ref-heading-on-captioned-table|PdfA2u"] = "ED145DB5317860414190E1149A6A7B319C3B10507786AFE766BDE5BAFC82A09C",
         ["ref-heading-on-captioned-table|PdfA2a"] = "ED145DB5317860414190E1149A6A7B319C3B10507786AFE766BDE5BAFC82A09C",
-        ["ref-heading-on-captioned-table|PdfUA1"] = "2531ECE0D943900E57967B6CC26132E2BC515E7CD65A41402A5D8C22D3AB63A1",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-on-captioned-table|PdfUA1"] = "ED145DB5317860414190E1149A6A7B319C3B10507786AFE766BDE5BAFC82A09C",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-paragraph|None"] = "F82B83A96A259531C669C24EC80D69F23DF091D35CC3541CC4893378AB194123",
         ["ref-page-paragraph|PdfA2b"] = "0BFAB7BB2381F2975BD07D5E926C2AD73E4BB025D476A7E749E9F49F8940C655",
         ["ref-page-paragraph|PdfA2u"] = "F3478F6EDBD8B6C26A17666C196222D89FA7E1CF686CDC4BFCBFCDA620698B49",
         ["ref-page-paragraph|PdfA2a"] = "903A4BF34A532F87AEA05B2BE70DA753111D06F1633A37C7BBA248F4A2F90120",
-        ["ref-page-paragraph|PdfUA1"] = "D3B691135BD742862667AE4A798FBA782289A9524DF5FD871A127BA05D8FAD4B",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-page-paragraph|PdfUA1"] = "84907AA79BEEC3CFAC527074AEB27CB127C12973883EFDFBD83FAD88EA7BD5A6",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-table|None"] = "3A872E75498EC7443903EEBA6F1D8E8846BF3DA1132C3FF585047F0A29AEF93A",
         ["ref-page-captioned-table|PdfA2b"] = "620CB57FCFC17364DA02A64A55427E65C55C72DB562FCC4C6CCB581919263037",
         ["ref-page-captioned-table|PdfA2u"] = "E9E4DDC44E310457F3253033EF351269AD0AD29B178B68793A434F30F35C6179",
         ["ref-page-captioned-table|PdfA2a"] = "D5ED5AD4E58C9EF09B45BF149FFB799D73F091281F79EC609707EDECF52E4112",
-        ["ref-page-captioned-table|PdfUA1"] = "2531ECE0D943900E57967B6CC26132E2BC515E7CD65A41402A5D8C22D3AB63A1",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-page-captioned-table|PdfUA1"] = "FB76F5E203195C7A42D1ED10CE3DD550CE489C1C98AB33C0D3876A9EA0F25427",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-image|None"] = "3724CF5953B393BD51F450CA8DC5221A48CB4E3E36F867E0E1D84B40E3BBAFE8",
         ["ref-page-captioned-image|PdfA2b"] = "6A43B648099F4733E588AA1507EC47F1CE913DBE86461FC223F46D6C0FD00325",
         ["ref-page-captioned-image|PdfA2u"] = "2E94B85E710375833B0DDF4EDAF337665FFEE48B690DE02E538D22B8D27D8BD6",
         ["ref-page-captioned-image|PdfA2a"] = "6D5C1EED8507170E8D698481E8C62517F79D50EFE65F1051D191E88391054D4A",
-        ["ref-page-captioned-image|PdfUA1"] = "42C79E9CC109109BA31925E689B099365B0D5084DAD18716E1781761D38289EF",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-page-captioned-image|PdfUA1"] = "93643E6C1776AE2E530C0BA82555DC0D916C7F5ECE5569305567934780516D76",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-list|None"] = "0DCD9A2CBD7E5CFDD7E2B712EEAE4E1D661DA75407DA8CCD672AD4FA70848D71",
         ["ref-page-captioned-list|PdfA2b"] = "B111D34F3661173CCA6FF3CCABB77FDF3AB7A2C917E02964C60F277E9BEA72D5",
         ["ref-page-captioned-list|PdfA2u"] = "DDABC0E9EE7D46ACBCC673F061C0A0CA90AE75C5F3A2FEADA8A5FF1473D9720A",
         ["ref-page-captioned-list|PdfA2a"] = "7182A0A40E5DBD275CF1C26BBA82935043CF648CCA6D182B65ABB59A2CD9B805",
-        ["ref-page-captioned-list|PdfUA1"] = "104FBD8464B1A69B99D62AC40142E151B598B97D940C115C728B6812534010F0",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-page-captioned-list|PdfUA1"] = "9D86AE4E58C6334C491536044E0DA1E589BA59A4C8C1878A431A2E5328D68ADC",
         ["ref-page-unknown|None"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
         ["ref-page-unknown|PdfA2b"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
         ["ref-page-unknown|PdfA2u"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
         ["ref-page-unknown|PdfA2a"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
-        ["ref-page-unknown|PdfUA1"] = "BCC3C148274DF5FFFAB44415C34639811E0889A81E546EF9E43BF7042ECD4E74",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-page-unknown|PdfUA1"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
     };
 
     public static TheoryData<string> Cells() => [.. CaptionR1Population.Keys()];
@@ -381,7 +397,8 @@ public sealed class CaptionNumberingByteIdentityTests
     // (the population's own variants with and without heading numbering). Taken from main c99ee72c in a
     // detached worktree, before the caption reference existed, with the population's reference documents.
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-    private const string NumberedWithoutChapterLevelRecorded = "7C0ED7C1EAEB5231A35C049F80CDA4BA1E6AAD57CD50932FCBE3E680F8035A35";
+    // #550: re-recorded; the references of the PDF/UA-1 cells now save as tagged links.
+    private const string NumberedWithoutChapterLevelRecorded = "E31778E28103B89CAB617108D25934A33AD79BAF5064045DA31E43FA0945DA86";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for

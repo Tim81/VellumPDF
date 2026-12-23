@@ -290,7 +290,10 @@ public sealed class HeadingNumberingRefusalTableTests
         // A renderer of yours is not read before the layout. Pins today's behaviour; not a contract.
         if (s.Host is "custom" or "customtbl") return ForCustomRenderer(id, p, s);
 
-        if (s.Claim == PdfConformance.PdfUA1) return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
+        // A link in a table cell is still refused under PDF/UA-1; the other hosts tag it (#550).
+        if (s.Claim == PdfConformance.PdfUA1 && s.Host is "cell" or "cellhdr")
+            return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
+        var claimed = s.Claim != PdfConformance.None;
         switch (p.Anchor)
         {
             case "reserved": return new(Kind.Before, typeof(InvalidOperationException), "starts with \"_vellum-\"");
@@ -301,13 +304,13 @@ public sealed class HeadingNumberingRefusalTableTests
 
         var read = s.Host is not ("list101" or "list3off");
         var late = p.Anchor == "late";
-        if (s.Font == "StdChain" && s.PdfA && read && !(late && s.Host == "list3"))
+        if (s.Font == "StdChain" && claimed && read && !(late && s.Host == "list3"))
             return new(Kind.Before, typeof(InvalidOperationException), "gives a style a fallback chain and sets its FontRef");
         if (late)
             return new(Kind.Before, typeof(InvalidOperationException),
                 "not on a heading's own Anchor", "Numbered set to false", "no element holds an anchor of that name");
         if (p.ForeignChain && read) return new(Kind.Before, typeof(ArgumentException), "that another document embedded");
-        if (p.Snow && s.Font == "ChainLacks" && s.PdfA && read)
+        if (p.Snow && s.Font == "ChainLacks" && claimed && read)
             return new(Kind.Before, typeof(InvalidOperationException), "the label of the heading reference");
         if (p.ForeignFont && LikeParagraph.Contains(s.Host))
             return new(Kind.After, typeof(ArgumentException), "belongs to a different document");
@@ -326,9 +329,9 @@ public sealed class HeadingNumberingRefusalTableTests
     // for, and the same for the Helvetica heading of the title rows.
     private static bool ReportsDiagnostic(string id, Props p, Setting s) =>
         s.Host is "list101" or "list3off"
-        || (s.PdfA && s.Font == "Std14")
+        || (s.Claim != PdfConformance.None && s.Font == "Std14")
         || (p.Snow && s.Font is "Std14" or "Emb" or "ChainLacks")
-        || (p.HelveticaHeading && (s.PdfA || s.Claim == PdfConformance.None))
+        || p.HelveticaHeading
         || (id == "L-title-emsp" && s is { Host: "cell" or "cellhdr", Font: "Std14", Claim: PdfConformance.None });
 
     // What a reference in a renderer of yours does today. Pins today's behaviour; not a contract.
@@ -337,10 +340,12 @@ public sealed class HeadingNumberingRefusalTableTests
         if (s.Font == "StdChain" && s.Claim != PdfConformance.None)
             return new(Kind.After, typeof(InvalidOperationException), "gives a style a fallback chain and sets its FontRef");
         if (p.ForeignChain) return new(Kind.After, typeof(ArgumentException), "gives its style a fallback font");
-        if (s.Claim == PdfConformance.PdfUA1)
-            return new(Kind.After, typeof(InvalidOperationException), "A link in a run of text to the anchor");
+        if (s.Claim == PdfConformance.PdfUA1 && s.Host == "customtbl")
+            return new(Kind.After, typeof(InvalidOperationException), "A link in a table cell to the anchor");
         if (id is "A-unknown" or "A-reserved" or "A-reserved-nonum")
-            return new(Kind.After, typeof(InvalidOperationException), "A link in a run of text names the anchor");
+            return new(
+                Kind.After, typeof(InvalidOperationException),
+                s.Host == "customtbl" ? "A link in a table cell names the anchor" : "A link in a run of text names the anchor");
         return new(Kind.After, typeof(InvalidOperationException), "was laid out by a renderer the document did not find it in");
     }
 
@@ -399,7 +404,7 @@ public sealed class HeadingNumberingRefusalTableTests
         rows["L-title-emsp-synthetic"] = new Row(
             "L-title-emsp-synthetic", ["Synthetic"], [.. LikeParagraph, "list3"],
             (s, n) => Label(s, n, Num(), false, "A B", true),
-            s => s.Claim == PdfConformance.PdfUA1
+            s => s.Claim == PdfConformance.PdfUA1 && s.Host is "cell" or "cellhdr"
                 ? new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses")
                 : s is { Host: "cell" or "cellhdr" } && s.PdfA
                     ? new(Kind.Before, typeof(InvalidOperationException), "the label of the heading reference")
@@ -745,7 +750,7 @@ public sealed class HeadingNumberingRefusalTableTests
             "inheading" => [3],
             "linkuri" or "linkanchor" => [4],
             "ua1" => [0],
-            "ua1+inheading" => [0, 3],
+            "ua1+inheading" => [3],
             "ua1+nonum" => [0, 2],
             _ => [8],
         };
@@ -762,7 +767,9 @@ public sealed class HeadingNumberingRefusalTableTests
             var claim = context.StartsWith("ua1", StringComparison.Ordinal) ? PdfConformance.PdfUA1
                 : context == "chainlabel" ? PdfConformance.PdfA2b : PdfConformance.None;
             var font = context == "chainlabel" ? "ChainLacks" : claim == PdfConformance.None ? "Std14" : "Emb";
-            var host = context.EndsWith("inheading", StringComparison.Ordinal) ? "heading" : "para";
+            // Under PDF/UA-1 a table cell is where a reference is still refused for the claim.
+            var host = context.EndsWith("inheading", StringComparison.Ordinal) ? "heading"
+                : context.StartsWith("ua1", StringComparison.Ordinal) ? "cell" : "para";
             var setting = new Setting(font, claim, false, host);
             using var doc = NewDoc(setting, context.EndsWith("nonum", StringComparison.Ordinal) ? null
                 : context == "chainlabel" ? Num(separator: "" + Snow) : Num());
