@@ -20,17 +20,13 @@ internal sealed class CellLinks
     private double _boxedLine = double.NaN;
 
     private CellLinks(
-        DrawContext ctx, LinkSpan?[]? runs, LinkSpan? whole, double cellX, double cellY, double colW, double h)
+        DrawContext ctx, string? language, LinkSpan?[]? runs, LinkSpan? whole, double cellX, double cellY, double colW, double h)
     {
-        _writer = new TaggedLinks(ctx, "P", null, LinkOwner.Cell);
+        _writer = new TaggedLinks(ctx, "P", language, LinkOwner.Cell);
         (_runs, _whole) = (runs, whole);
         (_cellX, _cellY, _cellRight, _cellBottom) = (cellX, cellY, cellX + colW, cellY + h);
     }
 
-    /// <summary>
-    /// Null when the cell is drawn without tagged links: no PDF/UA-1 claim, an untagged context, no
-    /// page of the document, or no linked text in the cell.
-    /// </summary>
     /// <summary>
     /// Whether links drawn on this context are tagged ones: under a PDF/UA-1 claim, in a tagged
     /// context that draws on a page of the document. No untagged link is written there.
@@ -38,6 +34,10 @@ internal sealed class CellLinks
     internal static bool Tags(DrawContext ctx) =>
         ctx.Tagged && ctx.DrawsOnOwnPage && ctx.Conformance == PdfConformance.PdfUA1;
 
+    /// <summary>
+    /// Null when the cell is drawn without tagged links: no PDF/UA-1 claim, an untagged context, no
+    /// page of the document, or no linked text in the cell.
+    /// </summary>
     internal static CellLinks? For(
         DrawContext ctx, Cell cell, TextStyle cellStyle, bool honourBreaks,
         double cellX, double cellY, double colW, double h)
@@ -48,7 +48,7 @@ internal sealed class CellLinks
         if (cell.RunText is { } runText)
         {
             return runText.Links(honourBreaks) is { } runs
-                ? new CellLinks(ctx, runs, null, cellX, cellY, colW, h)
+                ? new CellLinks(ctx, cell.Language, runs, null, cellX, cellY, colW, h)
                 : null;
         }
 
@@ -60,52 +60,7 @@ internal sealed class CellLinks
 
         var whole = new LinkSpan(cellStyle.LinkUri, cellStyle.LinkAnchor);
         whole.Contents = LinkDescription.Of(text, whole.Target);
-        return new CellLinks(ctx, null, whole, cellX, cellY, colW, h);
-    }
-
-    /// <summary>
-    /// For each row, how many of its cells get a column, and so are drawn: the placement
-    /// <c>TableRenderer.DrawRow</c> makes when the whole table stands on one page. A span from an
-    /// earlier row can push the last cells of a row past the last column.
-    /// </summary>
-    internal static int[] DrawnCells(IReadOnlyList<Row> rows)
-    {
-        long columns = 0;
-        foreach (var row in rows)
-        {
-            long sum = 0;
-            foreach (var cell in row.Cells) sum += cell?.ColSpan ?? 1;
-            columns = Math.Max(columns, sum);
-        }
-
-        var drawn = new int[rows.Count];
-        var held = new Dictionary<(int Row, long Column), int>();
-        for (var r = 0; r < rows.Count; r++)
-        {
-            var cells = rows[r].Cells;
-            long col = 0;
-            var next = 0;
-            while (col < columns)
-            {
-                if (held.TryGetValue((r, col), out var span))
-                {
-                    col += span;
-                    continue;
-                }
-
-                if (next >= cells.Count) break;
-                var cell = cells[next++];
-                var width = cell?.ColSpan ?? 1;
-                for (var under = r + 1; under < rows.Count && under - r < (cell?.RowSpan ?? 1); under++)
-                    for (var c = col; c < Math.Min(columns, col + width); c++)
-                        held[(under, c)] = width;
-                col += width;
-            }
-
-            drawn[r] = next;
-        }
-
-        return drawn;
+        return new CellLinks(ctx, cell.Language, null, whole, cellX, cellY, colW, h);
     }
 
     /// <summary>The cell's paragraph, which holds its marked content and its Link elements.</summary>

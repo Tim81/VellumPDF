@@ -13,19 +13,12 @@ using static VellumPdf.Layout.Tests.FontReportSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// What a PDF/UA-1 claim refuses of a link with no text and a blank LinkUri, and when; and what it
-/// leaves alone.
+/// What a PDF/UA-1 claim refuses of a link with no text and a blank LinkUri, which is decided while it
+/// is drawn, and what it leaves alone.
 /// </summary>
 public sealed class TaggedLinkRefusalTests
 {
-    private const string BeforeLayout = "Nothing has been laid out";
-
-    private const string WholeBeforeLayout =
-        "Paragraph 0 has a link with no text to describe it and a blank LinkUri, and under a PDF/UA-1 claim every " +
-        "link carries a description (ISO 14289-1, 7.18.5). Nothing has been laid out, so the document can be " +
-        "saved once the link has text or a LinkUri, or the claim is removed.";
-
-    private static string WholeAtDraw(string uri) =>
+    private static string Whole(string uri) =>
         $"The link to the URI \"{uri}\" has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim " +
         "every link carries a description (ISO 14289-1, 7.18.5). This document cannot be saved again; build a new one " +
         "that gives the link text or a LinkUri, or that has no claim.";
@@ -78,25 +71,24 @@ public sealed class TaggedLinkRefusalTests
     }
 
     [Fact]
-    public void TheRefusalBeforeLayout_saysWhereWhyAndWhatToDo()
+    public void TheRefusal_saysWhichUriWhyAndWhatToDo_andSpendsTheDocument()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.Add(new Paragraph([new TextRun("\u00A0", Linked(doc, " "))]));
 
-        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        doc.Conformance = PdfConformance.None;
+        Assert.ThrowsAny<InvalidOperationException>(() => Save(doc));
     }
 
-    // Whether a tab is past every stop is known only in layout, so such a linked tab, drawn as a
-    // space, is refused while it is drawn.
+    // A linked tab past every stop is drawn as a space, with nothing to describe.
     [Fact]
     public void ALinkedTabPastEveryStopWithABlankUri_isRefusedAtDrawAndSpendsTheDocument()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.Add(new Paragraph([new TextRun("\t\t\t", Linked(doc, ""))]) { TabStops = [new TabStop(1)] });
 
-        Assert.Equal(WholeAtDraw(""), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
-        doc.Conformance = PdfConformance.None;
-        Assert.ThrowsAny<InvalidOperationException>(() => Save(doc));
+        Assert.Equal(Whole(""), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
     // Plain spaces that are linked draw nothing to describe, and save as they did.
@@ -112,13 +104,13 @@ public sealed class TaggedLinkRefusalTests
 
     // Text between two links of one URI ends the first, so the second's words do not describe it.
     [Fact]
-    public void ABlankLinkBeforeADescribedOneOfTheSameUri_isRefusedBeforeLayout()
+    public void ABlankLinkBeforeADescribedOneOfTheSameUri_isRefused()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         var blank = Linked(doc, " ");
         doc.Add(new Paragraph([new("\u00A0", blank), new(" mid ", Linked(doc, null)), new("word", blank)]));
 
-        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
     private static ListItem ThirdLevel(ListItem third) =>
@@ -156,7 +148,7 @@ public sealed class TaggedLinkRefusalTests
             return;
         }
 
-        Assert.Equal(WholeAtDraw(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
     [Theory]
@@ -173,7 +165,7 @@ public sealed class TaggedLinkRefusalTests
     [InlineData("image caption", " ")]
     [InlineData("note", " ")]
     [InlineData("anchored", " ")]
-    public void ABlankLinkWithABlankUri_isRefusedBeforeLayoutAndTheDocumentStaysUsable(string where, string uri)
+    public void ABlankLinkWithABlankUri_isRefused(string where, string uri)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         var blank = Linked(doc, uri);
@@ -214,9 +206,7 @@ public sealed class TaggedLinkRefusalTests
             case "anchored": doc.Add(new AnchoredBlock(150).Add(new Paragraph(Runs()))); break;
         }
 
-        Assert.Contains(BeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
-        doc.Conformance = PdfConformance.None;
-        Save(doc);
+        Assert.Equal(Whole(uri), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
     // A renderer built to start partway draws nothing before its start.
@@ -286,7 +276,7 @@ public sealed class TaggedLinkRefusalTests
             PlacementLoopSupport.NormalisedSha256(Make(null)), PlacementLoopSupport.NormalisedSha256(Make(" ")));
     }
 
-    // A link is ended before layout only where the drawing ends it too.
+    // A piece that does not end a link leaves the text on both sides in one description.
     [Theory]
     [InlineData("\u200B", null, "abc\u200B")] // a piece without a link stays inside it
     [InlineData("", "https://example.com/a", "abc")]
@@ -302,23 +292,143 @@ public sealed class TaggedLinkRefusalTests
     }
 
     [Fact]
-    public void AControlCharacterWithAGlyphEndsALink_beforeLayoutAsInTheDrawing()
+    public void AControlCharacterWithAGlyphEndsALink_andLeavesTheTwoPartsBlank()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         var blank = Linked(doc, "");
         doc.Add(new Paragraph([new("abc", blank), new("\u0001", Linked(doc, null)), new("\u00A0", blank)]));
 
-        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        Assert.Equal(Whole(""), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
-    // Where a link lands is not known before the layout.
     [Fact]
-    public void ABlankLinkOutsideThePage_isRefusedBeforeLayout()
+    public void ABlankLinkWhollyOutsideThePage_isRefusedAsOneOnItIs()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.Add(new Paragraph([new("\u00A0", Linked(doc, " "))]) { Margins = new EdgeInsets(0, 0, 0, -2000) });
 
-        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    // A surrogate pair cut over two runs of one style is measured by the wrap as one character, so
+    // no run may be measured on its own.
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\n")]
+    public void ACutSurrogatePairAfterABlankLink_savesAsWithoutTheLink(string linked)
+    {
+        byte[] Make(string? uri)
+        {
+            using var doc = NewDocument(PdfConformance.PdfUA1);
+            var plain = Linked(doc, null);
+            doc.Add(new Paragraph([new("a", plain), new(linked, Linked(doc, uri)), new("\uD835", plain), new("\uDD38", plain)]));
+            return Save(doc);
+        }
+
+        Assert.Equal(
+            PlacementLoopSupport.NormalisedSha256(Make(null)), PlacementLoopSupport.NormalisedSha256(Make("")));
+    }
+
+    [Fact]
+    public void ACutSurrogatePairInABlankLink_saves()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, "");
+        doc.Add(new Paragraph([new("\uD835", blank), new("\uDD38", blank)]));
+
+        Assert.Single(new TaggedLinkSupport(Save(doc)).Annotations());
+    }
+
+    // The link adds no character to the font's subset: the line feed is drawn by neither file.
+    [Fact]
+    public void ALineFeedInABlankUriLink_addsNothingToTheFont()
+    {
+        byte[] Make(string? uri)
+        {
+            using var doc = NewDocument(PdfConformance.PdfUA1);
+            doc.Add(new Paragraph([new TextRun("one\ntwo", Linked(doc, uri))]));
+            return Save(doc);
+        }
+
+        static string FontProgram(byte[] pdf)
+        {
+            var text = System.Text.Encoding.Latin1.GetString(pdf);
+            var at = text.IndexOf("/Length1 ", StringComparison.Ordinal);
+            var from = text.IndexOf("stream\n", at, StringComparison.Ordinal) + "stream\n".Length;
+            return text[from..text.IndexOf("endstream", from, StringComparison.Ordinal)];
+        }
+
+        Assert.Equal(FontProgram(Make(null)), FontProgram(Make("")));
+    }
+
+    // A list on a page too narrow for its child item, beside a renderer of yours: the item is not
+    // drawn, so its blank link refuses nothing.
+    [Fact]
+    public void ABlankLinkOfAnItemTooNarrowToBeDrawn_isNotRefused()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.PageSize = new PdfRectangle(0, 0, 70, 400);
+        doc.Margins = new EdgeInsets(20);
+        var plain = Linked(doc, null);
+        doc.Add(new ListElement { DefaultStyle = plain }
+            .Add(new ListItem("x").AddChild(new ListItem([new TextRun("\u00A0", Linked(doc, " "))]))));
+        doc.Add(new Hider(new ParagraphRenderer(new Paragraph("custom", plain))));
+
+        Assert.Empty(new TaggedLinkSupport(Save(doc)).Annotations());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void ABlankMarkerWithNoSize_isNotRefused(double size)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = size, LinkUri = " " };
+        doc.Add(new ListElement().Add(new ListItem("", style)));
+
+        Assert.Empty(new TaggedLinkSupport(Save(doc)).Annotations());
+    }
+
+    // A list with no marker (#302) has no marker link: an item that draws nothing has no link at
+    // all, and a linked item has the one of its text.
+    [Theory]
+    [InlineData("", " ", 0)]
+    [InlineData("", "", 0)]
+    [InlineData("", "https://example.com/a", 0)]
+    [InlineData("item", "https://example.com/a", 1)]
+    public void AListWithNoMarkerLinksOnlyTheTextOfAnItem(string item, string uri, int links)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var link = Linked(doc, uri);
+        doc.Add(new ListElement(ListStyle.UnorderedNone) { DefaultStyle = Linked(doc, null) }.Add(new ListItem(item, link)));
+
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Equal(links, read.Annotations().Count);
+        Assert.Equal(links, read.LinkElements().Count);
+    }
+
+    [Fact]
+    public void ABlankLinkOnTheTextOfAnItemWithNoMarker_isRefused()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, " ");
+        doc.Add(new ListElement(ListStyle.UnorderedNone).Add(new ListItem("\u00A0", blank)));
+
+        Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    // A piece of no link that holds a no-break space is a space in a marker's description.
+    [Fact]
+    public void AWordWithNoBreakSpacesBetweenTwoPartsOfAMarkersDescription_isASpaceInIt()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var link = Linked(doc, "https://example.com/a");
+        doc.Add(new ListElement().Add(new ListItem(
+            [new("Figure", link), new("\u00A0no.\u00A0", Linked(doc, null)), new("3", link)])
+        { Style = link }));
+
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Contains("Figure 3", read.Annotations().Select(a => read.Contents(a)));
     }
 
     private sealed class Hider(IRenderer inner) : IRenderer

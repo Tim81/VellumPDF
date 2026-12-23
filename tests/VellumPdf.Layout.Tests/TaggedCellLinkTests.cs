@@ -40,8 +40,10 @@ public sealed class TaggedCellLinkTests
         return (ms.ToArray(), new TaggedLinkSupport(ms.ToArray()));
     }
 
-    private static void Refused(Action<Document, Styles> build) =>
-        Assert.Contains("Nothing has been laid out", Assert.Throws<InvalidOperationException>(() => Save(build)).Message);
+    private static void RefusedAtDraw(Action<Document, Styles> build) =>
+        Assert.Contains(
+            "This document cannot be saved again",
+            Assert.Throws<InvalidOperationException>(() => Save(build)).Message);
 
     private static string[] Contents(TaggedLinkSupport read) =>
         [.. read.Annotations().Select(a => read.Contents(a)!)];
@@ -184,7 +186,7 @@ public sealed class TaggedCellLinkTests
             d.Add(table);
         });
 
-        Assert.Equal([U + "1", U + "2"], Contents(read).Order());
+        Assert.Equal(["a wide cell that runs over", "span"], Contents(read).Order(StringComparer.Ordinal));
         Assert.Equal(2, read.LinkElements().Count);
         EveryAnnotationHasItsLink(read);
     }
@@ -314,8 +316,8 @@ public sealed class TaggedCellLinkTests
     [InlineData("runs")]
     [InlineData("string")]
     [InlineData("default style")]
-    public void ABlankLinkWithABlankUriInACellIsRefusedBeforeLayout(string kind) =>
-        Refused((d, s) =>
+    public void ABlankLinkWithABlankUriInACellIsRefusedWhenItIsDrawn(string kind) =>
+        RefusedAtDraw((d, s) =>
         {
             var table = kind == "default style" ? new TableElement { DefaultCellStyle = s.Uri(" ") } : Table(100);
             table.AddRow().AddCell(kind switch

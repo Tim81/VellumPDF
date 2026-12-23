@@ -321,7 +321,8 @@ public sealed class TextStyle
     /// <para>The style of a cell built from runs does not style those runs, so this property on a
     /// cell's style links a string cell only; a cell built from runs is linked by the runs' own
     /// styles, as <see cref="VellumPdf.Layout.Elements.Table.Cell"/> says. In a list item the
-    /// marker is linked as well as the text.</para>
+    /// marker is linked as well as the text, except a marker drawn as a path, and
+    /// <see cref="VellumPdf.Layout.Elements.ListStyle.UnorderedNone"/> has no marker to link.</para>
     /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, table cell, caption, note block
     /// or anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
@@ -356,17 +357,13 @@ public sealed class TextStyle
     /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
     /// a tagged link that has no description (ISO 14289-1, 7.18.5): its drawn text is blank, or for a
     /// list marker the item's text is, and the URI is empty or only white space and control
-    /// characters. It is refused before any layout runs, wherever on or off the page it would land,
-    /// in a paragraph, heading, list item of the first two levels, table cell, caption, note block or
-    /// anchored block that the document surely draws, and the document can then be saved again. Elsewhere,
-    /// such as below the second list level, in a renderer of yours, or for a linked tab with no tab
-    /// stop to its right, it is refused while it is drawn, and the document cannot be saved again.
-    /// Give it text or a URI that is not blank, or remove it.
+    /// characters. It is refused while it is drawn, wherever on or off the page it would land, and
+    /// the document cannot be saved again. Give it text or a URI that is not blank, or remove it.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, when linked text of a paragraph, heading, list item or cell run is
-    /// placed at a non-finite position, for example through a bottom of negative infinity in a
+    /// from this property, when linked text of a paragraph, heading, list item or cell run, or under
+    /// a PDF/UA-1 claim of a string cell, is placed at a non-finite position, for example through a bottom of negative infinity in a
     /// renderer's result (see <see cref="LayoutResult.Full"/>). The link's rectangle is written
     /// outside the content stream, and the save refuses a non-finite coordinate there. Without a
     /// link, the same paragraph or list-item text saves. A heading placed at a non-finite height
@@ -404,7 +401,7 @@ public sealed class TextStyle
     /// from its constructor, with <see cref="ArgumentException"/>.</para>
     /// <para>The link is written as a named destination, <c>/Dest (name)</c>, and not as a GoTo
     /// action, because ISO 32000-1, 12.6.4.2 prefers the direct form. It covers the text the way a
-    /// <see cref="LinkUri"/> does, in a paragraph, a heading, a list item (the marker included), a
+    /// <see cref="LinkUri"/> does, in a paragraph, a heading, a list item (the marker included, with the exceptions <see cref="LinkUri"/> names), a
     /// string cell, a run of a cell built from runs, and a running band.</para>
     /// <para>The name is held as written; see the <c>Anchor</c> property of the element for what a
     /// name may contain. A name is not checked here.</para>

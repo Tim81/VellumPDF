@@ -314,8 +314,9 @@ public sealed class Document : IDisposable
     /// block or anchored block is tagged. A link to an anchor in a running band is refused (see
     /// <see cref="TextStyle.LinkAnchor"/>), and a <see cref="TextStyle.LinkUri"/> in the style of a
     /// running band is left out and reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/>
-    /// (see <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by the
-    /// save, because it has no description (ISO 14289-1, 7.18.5).</para>
+    /// (see <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by
+    /// the save while it is drawn, after which the document cannot be saved again, because it has no
+    /// description (ISO 14289-1, 7.18.5).</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
     /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
@@ -416,7 +417,7 @@ public sealed class Document : IDisposable
     /// omitted from <c>/Lang</c> and XMP. A non-empty value that is not a language tag, such as
     /// <c>not a tag</c>, is written as given. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII letters or digits (0 to 9), each after a hyphen; no registry is read. PDF/A-2a and PDF/UA-1 both require one, and <b>under either the save reports a value that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which <see cref="StrictDiagnostics"/> refuses. The check runs only under a claim: a save without one is PDF 2.0, which names BCP 47, and nothing is checked.
     /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
-    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text the save writes has no language declared on itself or on an enclosing element, and <see cref="StrictDiagnostics"/> refuses the save. That text includes list markers, the outline entry of a heading, running band text and a written title or subject; see that code. A null, empty or
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text the save writes has no language declared on itself or on an enclosing element, and <see cref="StrictDiagnostics"/> refuses the save. That text includes list markers written as characters, the outline entry of a heading, running band text and a written title or subject; see that code. A null, empty or
     /// white-space value writes no <c>/Lang</c>, so it counts as not set.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
@@ -1040,10 +1041,12 @@ public sealed class Document : IDisposable
     /// <see cref="ArgumentException"/> for a value that makes a font metric non-finite, such as a
     /// <c>unitsPerEm</c> of 0. An OpenType font with CFF outlines is accepted.</para>
     /// <para>A variable font (one with an <c>fvar</c> table) is accepted. When its outlines are
-    /// glyf, or CFF that this library can subset, it is drawn as its default instance: the embedded
+    /// glyf, or CFF that this library subsets, it is drawn as its default instance: the embedded
     /// program leaves out its variation tables, so no other instance can be drawn. A CFF font that
-    /// cannot be subset (CID-keyed, or with a <c>CFF </c> table that does not parse) is embedded
-    /// whole and keeps its variation tables. A variable font whose outlines are in a <c>CFF2</c>
+    /// is not subset (CID-keyed, with a <c>CFF </c> table that does not parse, or one that forbids
+    /// subsetting) is embedded whole and keeps its variation tables. A font whose OS/2
+    /// <c>fsType</c> forbids subsetting is embedded whole whatever its outlines. A variable font
+    /// whose outlines are in a <c>CFF2</c>
     /// table has no <c>CFF </c> table: this call accepts it, and
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
@@ -2200,7 +2203,8 @@ public sealed class Document : IDisposable
     /// band cannot be drawn in this document (a zoned band whose logos do not fit, a Standard 14
     /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
     /// any layout, so the document stays saveable; for a tagged link with no description under
-    /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>); and when an anchor's element or line was never
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>), while it is drawn, so the
+    /// document cannot be saved again; and when an anchor's element or line was never
     /// drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one

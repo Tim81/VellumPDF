@@ -321,7 +321,8 @@ canvas.Finish();
 
 `doc.UseTrueTypeFont` accepts both TrueType (`.ttf`) and OpenType-CFF (`.otf`)
 fonts.  The library subsets the font automatically and embeds only the glyphs
-that were actually drawn.
+that were actually drawn. A font whose OS/2 `fsType` forbids subsetting
+(bit 0x0100, version 2 or later) is embedded whole instead.
 
 ### Measuring embedded-font text
 

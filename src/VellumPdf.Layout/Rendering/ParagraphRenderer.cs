@@ -357,6 +357,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_lines), nameof(_lineEnds))]
     private void EnsureWrapped(double width)
     {
+        // A list marker drawn as a shape is one line with no text to wrap.
+        if (Shape is not null)
+        {
+            if (_lines is null || _lineEnds is null) (_lines, _lineEnds) = ([[]], [LineEnd.Hard]);
+            return;
+        }
+
         if (_lines is not null && _lineEnds is not null)
         {
             if (_reads is null || _reads.IsCurrent()) return;
@@ -401,6 +408,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     private void TakeLineHeight()
     {
         _lineHeight = 0;
+        if (Shape is not null)
+        {
+            var style = _para.Runs[0].Style;
+            LayoutValidation.ValidateStyle(style, RunOwner);
+            _lineHeight = style.EffectiveLeading;
+        }
+
         foreach (var line in _lines!)
             foreach (var frag in line)
             {
@@ -457,7 +471,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <exception cref="InvalidOperationException">
     /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the layout in progress for the
     /// document holds no element or run with that anchor; or, under PDF/UA-1, the drawn text of a
-    /// link is blank and its <see cref="TextStyle.LinkUri"/> is empty or only white space, so the
+    /// link is blank and its <see cref="TextStyle.LinkUri"/> is empty or only white space and control
+    /// characters, so the
     /// link has no description. <b>A link to an anchor is
     /// checked where it is registered</b>, so a renderer of yours that the walk over the added
     /// elements cannot see is refused here, after the layout started. A style with
@@ -500,6 +515,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 "A tab stop lies beyond the width the paragraph was laid out at, so it was treated as absent.",
                 _tabStopsBeyond,
                 perElement: true);
+        }
+
+        if (Shape is { } shape)
+        {
+            DrawShape(ctx, shape);
+            return;
         }
 
         var area = _occupied;
