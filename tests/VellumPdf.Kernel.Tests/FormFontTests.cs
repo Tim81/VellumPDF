@@ -118,16 +118,20 @@ public sealed class FormFontTests
         var widths = p.Nums(font["Widths"]);
         Assert.Equal(224, widths.Length);
         double Width(int code) => widths[code - 32];
-        // Liberation Sans has Helvetica's widths. 0x80 is the euro, and 0x7F, 0x81 and 0x95 the bullet.
-        Assert.Equal(278, Width(0x20));
-        Assert.Equal(667, Width('A'));
-        Assert.Equal(944, Width('W'));
-        Assert.Equal(350, Width(0x7F));
-        Assert.Equal(556, Width(0x80));
-        Assert.Equal(350, Width(0x81));
-        Assert.Equal(350, Width(0x95));
-        Assert.Equal(278, Width(0xA0));
-        Assert.Equal(333, Width(0xAD));
+        // The widths the file's own cmap and hmtx give. 0x80 is the euro, 0x7F, 0x81 and 0x95 are the bullet,
+        // and the no-break space and the soft hyphen take the space and the hyphen.
+        var file = new FontFile(Liberation);
+        foreach (var (code, character) in new (int, int)[]
+        {
+            (0x20, ' '), ('A', 'A'), ('W', 'W'), (0x7F, 0x2022), (0x80, 0x20AC), (0x81, 0x2022), (0x95, 0x2022),
+            (0xA0, ' '), (0xAD, '-'), (0xE9, 0xE9),
+        })
+        {
+            Assert.Equal(file.Width(character), Width(code));
+        }
+
+        // Two widths that differ, so that the table is not one value repeated.
+        Assert.NotEqual(Width(' '), Width('W'));
 
         var descriptor = p.Dict(font["FontDescriptor"]);
         Assert.Equal(32, descriptor.Int("Flags"));
@@ -196,8 +200,68 @@ public sealed class FormFontTests
             return double.Parse(before[(before.LastIndexOf(' ') + 1)..], CultureInfo.InvariantCulture);
         }
 
-        // W is 944 units in 1000 in Liberation Sans and 989 in DejaVu Sans.
-        Assert.Equal(944.0 / 989.0, Size(DejaVu) / Size(Liberation), 2);
+        // The size that fits a line of W goes down as W gets wider.
+        var expected = (double)new FontFile(Liberation).Width('W') / new FontFile(DejaVu).Width('W');
+        Assert.NotEqual(1.0, expected, 2);
+        Assert.Equal(expected, Size(DejaVu) / Size(Liberation), 2);
+    }
+
+    // Reads widths from a font file with code of its own: the table directory, head, hhea, hmtx and the (3,1)
+    // format 4 cmap subtable (OpenType specification).
+    private sealed class FontFile(byte[] data)
+    {
+        private int U16(int at) => (data[at] << 8) | data[at + 1];
+
+        private int U32(int at) => (U16(at) << 16) | U16(at + 2);
+
+        private int Table(string tag)
+        {
+            for (var i = 0; i < U16(4); i++)
+            {
+                var record = 12 + i * 16;
+                if (Encoding.ASCII.GetString(data, record, 4) == tag)
+                    return U32(record + 8);
+            }
+
+            throw new InvalidOperationException("No table " + tag);
+        }
+
+        private int Glyph(int character)
+        {
+            var cmap = Table("cmap");
+            for (var i = 0; i < U16(cmap + 2); i++)
+            {
+                var record = cmap + 4 + i * 8;
+                if (U16(record) != 3 || U16(record + 2) != 1)
+                    continue;
+                var sub = cmap + U32(record + 4);
+                var segments = U16(sub + 6);
+                var ends = sub + 14;
+                var starts = ends + segments + 2;
+                var deltas = starts + segments;
+                var offsets = deltas + segments;
+                for (var s = 0; s < segments; s += 2)
+                {
+                    if (character > U16(ends + s))
+                        continue;
+                    var start = U16(starts + s);
+                    Assert.True(character >= start, "The font has no glyph for the character.");
+                    var offset = U16(offsets + s);
+                    var glyph = offset == 0 ? character : U16(offsets + s + offset + 2 * (character - start));
+                    return (glyph + U16(deltas + s)) & 0xFFFF;
+                }
+            }
+
+            throw new InvalidOperationException("No glyph.");
+        }
+
+        /// <summary>The advance of a character's glyph in thousandths of the em.</summary>
+        internal int Width(int character)
+        {
+            var glyph = Math.Min(Glyph(character), U16(Table("hhea") + 34) - 1);
+            var advance = U16(Table("hmtx") + glyph * 4);
+            return (int)Math.Round(advance * 1000.0 / U16(Table("head") + 18));
+        }
     }
 
     // ── The call ────────────────────────────────────────────────────────────────────────────
@@ -318,6 +382,28 @@ public sealed class FormFontTests
 
         doc.Conformance = PdfConformance.None;
 
+        Assert.NotEmpty(Save(doc));
+    }
+
+    [Fact]
+    public void AnUntaggedFieldWithoutAFormFontIsToldOfBothRefusals()
+    {
+        var doc = Bare(PdfConformance.PdfUA1);
+        doc.AddTextField(doc.AddPage(), "f", Box(700), "Hello", new FormFieldOptions { Description = "Name" });
+
+        var untagged = Refused<InvalidOperationException>(doc);
+        Assert.EndsWith(
+            ", or set Conformance to None. Nothing was written. With the claim kept, the next save also refuses the " +
+            "text of the form until PdfDocument.SetFormFont gives it a usable font.",
+            untagged,
+            StringComparison.Ordinal);
+
+        var form = new PdfStructElem("Form");
+        form.AddFormFieldReference("f");
+        doc.RegisterStructElem(form);
+        Assert.Contains("shows text", Refused<InvalidOperationException>(doc), StringComparison.Ordinal);
+
+        doc.SetFormFont(Liberation);
         Assert.NotEmpty(Save(doc));
     }
 
