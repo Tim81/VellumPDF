@@ -87,8 +87,10 @@ public sealed partial class ConformanceAuditG3Tests
             Assert.True(b.IsBdc);
             Assert.Contains("/Type /Pagination", b.Properties);
         });
-        Assert.Equal(["/Footer", "/Footer", "/Header", "/Header"],
-            bands.Select(b => b.Properties.Trim('<', '>').Split(' ').SkipWhile(t => t != "/Subtype").Skip(1).First()).Order());
+        // Each artifact is paired with its own text, so a header typed Footer and a footer typed Header fail.
+        Assert.All(bands, b => Assert.Equal(
+            TextOf(pdf, b).StartsWith("Zoned header", StringComparison.Ordinal) ? "/Header" : "/Footer",
+            b.Properties.Trim('<', '>').Split(' ').SkipWhile(t => t != "/Subtype").Skip(1).First()));
     }
 
     [Theory]

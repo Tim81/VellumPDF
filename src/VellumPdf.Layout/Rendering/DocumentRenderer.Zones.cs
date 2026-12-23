@@ -47,7 +47,7 @@ public sealed partial class DocumentRenderer
     }
 
     // The artifact that holds a band's own drawing. ISO 14289-1, 7.8 has a running header or footer say which it
-    // is; under every other claim the artifact stays bare, so those files keep their bytes.
+    // is; under any other claim, or none, the artifact stays bare, so those files keep their bytes.
     private static void BeginBandArtifact(DrawContext ctx, PdfCanvas canvas, RunningBandKind kind)
     {
         if (ctx.Conformance == PdfConformance.PdfUA1)

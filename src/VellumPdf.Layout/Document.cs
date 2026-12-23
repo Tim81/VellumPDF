@@ -812,7 +812,7 @@ public sealed class Document : IDisposable
     /// <para><b>In a tagged <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> document each artifact of
     /// the band says which band it is</b> (ISO 14289-1, 7.8): its property list holds
     /// <c>/Type /Pagination</c> and <c>/Subtype /Header</c>, or <c>/Subtype /Footer</c> for a footer. Under
-    /// every other claim a tagged document marks the band <c>/Artifact</c> with no property list. A header
+    /// any other claim, or none, a tagged document marks the band <c>/Artifact</c> with no property list. A header
     /// or footer that a custom <see cref="IRenderer"/> draws gets neither from this library: mark it with
     /// <see cref="VellumPdf.Canvas.PdfCanvas.BeginArtifactMarkedContent(VellumPdf.Canvas.PdfArtifactType?, VellumPdf.Canvas.PdfArtifactSubtype?, VellumPdf.Document.PdfRectangle?, VellumPdf.Canvas.PdfPageEdges)"/>.</para>
     /// </remarks>
