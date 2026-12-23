@@ -54,7 +54,7 @@ public sealed class FormMarkPathTests
 
     [Theory]
     [MemberData(nameof(Claimed))]
-    public void UnderAClaim_TheMarksAreTheseP​athsAndNameNoFont(PdfConformance claim)
+    public void UnderAClaim_TheMarksAreThesePathsAndNameNoFont(PdfConformance claim)
     {
         var p = Scan.Parse(Save(Buttons(claim)));
 
