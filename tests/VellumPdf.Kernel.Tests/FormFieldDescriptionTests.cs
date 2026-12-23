@@ -329,7 +329,7 @@ public sealed class FormFieldDescriptionTests
     [Theory]
     [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
     public Task EverySaveCallWritesTheDescriptions(PdfConformance claim, SaveCall call, SaveSettings settings) =>
-        SaveMatrix.RunKernel(c => Document(c, Described(), AllKinds), claim, call, settings, outcome =>
+        SaveMatrix.RunKernel(c => AllKinds.Aggregate(Document(c, Described(), AllKinds), Tagged), claim, call, settings, outcome =>
         {
             Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
             if (outcome.Refusal is not null
