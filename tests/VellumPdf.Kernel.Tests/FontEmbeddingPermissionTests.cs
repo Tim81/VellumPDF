@@ -354,6 +354,86 @@ public sealed class FontEmbeddingPermissionTests
         Assert.Empty(ConformanceAuditG1Support.VeraPdfFailures(ConformanceAuditG2Support.Flavour(PdfConformance.PdfA2u), pdf));
     }
 
+    // ── A font with an empty PostScript name ────────────────────────────────────────────────
+
+    private static byte[] WithEmptyName(byte[] font, int fsType) => WithOs2(
+        EmbeddedFontFixtures.WithTables(font, new Dictionary<string, byte[]>
+        {
+            ["name"] = ConformanceAuditG5Tests.PostScriptNameTable(string.Empty),
+        }),
+        3,
+        fsType);
+
+    // The subset tag is all a subset of such a font has for a name. A whole program takes no tag,
+    // and is named as a font with no name record is.
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfA2b)]
+    public void AnEmptyNameSavesWithAndWithoutTheBit(PdfConformance claim)
+    {
+        // The tags are those of the glyphs of the text, recorded from the embedder before this change.
+        foreach (var (source, tagged) in ((byte[], string)[])[(DejaVu, "KPGVIU+"), (SourceSans, "GPMFHN+")])
+        {
+            var (whole, wholeNames) = Read(
+                Save(Build(claim, [WithEmptyName(source, 0x0100)])), SaveSettings.None);
+            Assert.Equal("Unknown", Assert.Single(whole).FontName);
+            Assert.Equal(["Unknown", "Unknown"], wholeNames);
+
+            var (subset, subsetNames) = Read(
+                Save(Build(claim, [WithEmptyName(source, 0x0000)])), SaveSettings.None);
+            Assert.Equal(tagged, Assert.Single(subset).FontName);
+            Assert.Equal([tagged, tagged], subsetNames);
+        }
+    }
+
+    [Fact]
+    public void Iso19005_2_TwoWholeFontsWithEmptyNamesStayTwoFonts()
+    {
+        byte[][] sources = [WithEmptyName(DejaVu, 0x0100), WithEmptyName(SourceSans, 0x0100)];
+
+        var pdf = Save(Build(PdfConformance.PdfA2b, sources));
+
+        AssertEveryProgramIsWhole(pdf, SaveSettings.None, sources);
+        Assert.All(Read(pdf, SaveSettings.None).Programs, p => Assert.Equal("Unknown", p.FontName));
+        ConformanceAuditG1Support.QpdfChecks(pdf);
+        Assert.Empty(ConformanceAuditG1Support.VeraPdfFailures(ConformanceAuditG2Support.Flavour(PdfConformance.PdfA2b), pdf));
+        Assert.Equal(sources.Length, ConformanceAuditG1Support.PopplerText(pdf).Split(Text).Length - 1);
+    }
+
+    // A CFF table that is not subset for its own reason took no tag before, so it was refused
+    // before, and still is.
+    [Theory]
+    [InlineData(0x0000)]
+    [InlineData(0x0100)]
+    public void AnEmptyNameOnACffThatDoesNotParseIsStillRefused(int fsType)
+    {
+        var font = WithEmptyName(
+            EmbeddedFontFixtures.WithTables(SourceSans, new Dictionary<string, byte[]> { ["CFF "] = [1, 2, 3] }),
+            fsType);
+        using var doc = new PdfDocument();
+        var page = doc.AddPage();
+        doc.RegisterEmbeddedFontUsage(page, doc.UseTrueTypeFont(font));
+
+        Assert.Throws<ArgumentException>(() => doc.Save(new MemoryStream()));
+    }
+
+    // indexToLocFormat is 0 or 1. Any other value is read as 1 and written as 1.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(256)]
+    public void AWholeGlyfProgramWritesALocaFormatThatExists(int format)
+    {
+        var source = WithOs2(
+            EmbeddedFontFixtures.WithHead(DejaVu, head => EmbeddedFontFixtures.PutI16(head, 50, format)), 3, 0x0100);
+
+        var program = Assert.Single(
+            Read(Save(Build(PdfConformance.None, [source])), SaveSettings.None).Programs).Program;
+
+        var head = EmbeddedFontFixtures.Table(program, "head");
+        Assert.Equal([0, 1], head[50..52]);
+        Assert.Equal(EmbeddedFontFixtures.Table(source, "loca"), EmbeddedFontFixtures.Table(program, "loca"));
+    }
+
     // ── What the subsetter refuses is still refused ─────────────────────────────────────────
 
     private static int GlyphOf(byte[] font, char c) => new TrueTypeFontEmbedder(font, "F1").GetGlyphId(c);

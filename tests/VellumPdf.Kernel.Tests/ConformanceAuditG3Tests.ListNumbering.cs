@@ -101,6 +101,7 @@ public sealed partial class ConformanceAuditG3Tests
         var (_, structure) = Read(pdf);
         var list = Assert.Single(structure.OfType("L"));
         Assert.Null(list.Dict.Get(N("A")));
+        Assert.Equal("•", new ListElement((ListStyle)99).FormatMarker(1));
     }
 
     [Fact]

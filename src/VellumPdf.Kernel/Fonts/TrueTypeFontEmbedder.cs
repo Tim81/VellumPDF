@@ -373,7 +373,9 @@ public sealed class TrueTypeFontEmbedder
 
     // The name without the subset tag, as a glyph-0 report names the font.
     internal string PostScriptName =>
-        _name.PostScriptName ?? _name.FamilyName ?? "Unknown";
+        _name.PostScriptName ?? _name.FamilyName ?? NoName;
+
+    private const string NoName = "Unknown";
 
     // Whether the save writes the six-letter subset tag: not for a program written whole, which is a font
     // that forbids subsetting, a CID-keyed CFF font or a CFF that does not parse. For CFF the answer comes
@@ -388,9 +390,13 @@ public sealed class TrueTypeFontEmbedder
     // A subsetted font's name must carry a six-uppercase-letter tag + '+' prefix
     // (ISO 32000-1 §9.6.4 / §9.7.4.2). Both CFF/OTTO and glyf-outline fonts are
     // now subsetted, so both carry the tag.
-    // A program written whole takes no tag: it is not a subset.
+    // A program written whole takes no tag: it is not a subset. The tag was all an empty name had beside
+    // it, so a font written whole for its fsType is then named as a font with no name record is. A CFF
+    // table that fell back to the whole program keeps the empty name, which the save refuses.
     private string SubsetPostScriptName =>
-        EmbeddedWhole ? PostScriptName : $"{SubsetTag()}+{PostScriptName}";
+        !EmbeddedWhole ? $"{SubsetTag()}+{PostScriptName}"
+        : PostScriptName.Length == 0 && !_cffFellBackToWholeFont ? NoName
+        : PostScriptName;
 
     // Six uppercase letters derived deterministically from the embedded glyph set,
     // so the same subset always gets the same tag and output stays reproducible. A document that
@@ -617,7 +623,8 @@ public sealed class TrueTypeFontEmbedder
     /// (bit 0x0100, in a table of version 2 or later), and its name takes no subset tag. A CFF
     /// program is then the source file. A glyf program keeps the source's <c>glyf</c> and <c>loca</c>
     /// and leaves out the same tables as a subset does. A glyph that subsetting refuses is refused
-    /// here too.</para>
+    /// here too. Such a font whose PostScript name is empty is named <c>Unknown</c>, unless its
+    /// <c>CFF </c> table is CID-keyed or does not parse.</para>
     /// <para><b>Do not pair</b> this program with a simple <c>/TrueType</c> font dictionary. It is
     /// written for the CIDFontType2 descendant that <see cref="BuildCidFontDictionary"/> returns:
     /// a glyf program has no <c>cmap</c> table, which a simple font needs (ISO 32000-2,
@@ -663,10 +670,11 @@ public sealed class TrueTypeFontEmbedder
         var glyf = BuildSubsetFont();
         // As above. The source's glyf and loca are copied, not rebuilt from every glyph, which would
         // read glyphs that subsetting does not read. loca keeps its format, so head does too.
+        // head.indexToLocFormat is 0 or 1; any other value is read as four-byte offsets, and written as 1.
         if (_os2.ForbidsSubsetting)
             glyf = AssembleFont(
                 _sfnt.GetTableBytes(new Tag("glyf")).ToArray(), _sfnt.GetTableBytes(new Tag("loca")).ToArray(),
-                longLoca: false);
+                longLoca: _head.IndexToLocFormat != 0);
         var glyfStream = new Core.PdfStream(glyf);
         // ISO 32000-2, Table 125: /Length1 is required for a TrueType program and is "the entire
         // TrueType font program" after decoding, which is the byte count before the stream filter.
@@ -969,7 +977,7 @@ public sealed class TrueTypeFontEmbedder
     internal static bool ShouldCopyTable(Tag tag, bool sourceHasFvar, bool glyfPath) =>
         !(sourceHasFvar && VariationTables.Contains(tag)) && !(glyfPath && tag == CmapTag);
 
-    // longLoca says that newLoca has four-byte offsets whatever the source's head says.
+    // longLoca says that newLoca has four-byte offsets, which head is then made to say.
     private byte[] AssembleFont(byte[] newGlyf, byte[] newLoca, bool longLoca = true)
     {
         // Collect tables from the original, replacing glyf, loca; patching head.

@@ -10,8 +10,7 @@ namespace VellumPdf.IO;
 /// <summary>
 /// Builds and writes the cross-reference stream (ISO 32000-2 §7.5.8).
 ///
-/// Each entry is a fixed-width binary row with three fields:
-///   W = [1 4 2]  (type=1 byte, field2=4 bytes, field3=2 bytes)
+/// Each entry of one stream is a binary row of the same size, with three fields whose widths /W names.
 ///
 /// Entry types:
 ///   0  free object:         f2 = next-free obj num,  f3 = generation (65535 for head)
@@ -19,13 +18,15 @@ namespace VellumPdf.IO;
 ///   2  in object stream:    f2 = ObjStm obj number,  f3 = index in ObjStm
 ///
 /// The entry for object 0 is always type-0 (free-list head): 0 0 65535.
-/// W = [1 4 2]: type=1 byte, field2=4 bytes (max ~4 GB offset), field3=2 bytes.
+///
+/// Widths: field 1 is 1 byte. Field 2 is 4 bytes, or 5 when a value needs it. Field 3 is 2 bytes,
+/// or 3 or 4 when a value needs it: object 0 holds 65535, and an index in an object stream is one
+/// less than the number of objects in it at most, a count held in an int.
 /// </summary>
 internal sealed class CrossReferenceStreamBuilder
 {
-    // W widths: W1 and W3 are fixed; W2 is computed dynamically from the max offset.
+    // W1 is fixed; W2 and W3 are computed from the largest value of their field.
     private const int W1 = 1;
-    private const int W3 = 2;
 
     private readonly struct XrefRow
     {
@@ -88,11 +89,11 @@ internal sealed class CrossReferenceStreamBuilder
         // Record the XRef stream's own type-1 entry so /Size covers it.
         SetUncompressed(xrefObjNumber, xrefOffset);
 
-        // Compute dynamic W2 from the maximum byte offset in the table.
         var w2 = ComputeW2(_rows);
+        var w3 = ComputeW3(_rows);
 
         // Encode the rows into binary
-        var decoded = EncodeRows(w2);
+        var decoded = EncodeRows(w2, w3);
 
         // FlateDecode compress (ZLib, RFC 1950)
         var compMs = new MemoryStream();
@@ -107,7 +108,7 @@ internal sealed class CrossReferenceStreamBuilder
             .Set(new PdfName("W"), new PdfArray([
                 new PdfInteger(W1),
                 new PdfInteger(w2),
-                new PdfInteger(W3)
+                new PdfInteger(w3)
             ]))
             .Set(PdfName.Root, catalogRef)
             .Set(PdfName.Filter, PdfName.FlateDecode)
@@ -151,9 +152,20 @@ internal sealed class CrossReferenceStreamBuilder
             "files larger than ~1 TB are not supported.");
     }
 
-    private byte[] EncodeRows(int w2)
+    // Two bytes at least, so a table whose values fit them is written as [1 w2 2]. Field3 is an int,
+    // so four bytes hold every value.
+    private static int ComputeW3(IReadOnlyList<XrefRow> rows)
     {
-        var rowSize = W1 + w2 + W3;
+        var maxField3 = 0;
+        foreach (var row in rows)
+            if (row.Field3 > maxField3) maxField3 = row.Field3;
+        if (maxField3 <= 0xFFFF) return 2;
+        return maxField3 <= 0xFFFFFF ? 3 : 4;
+    }
+
+    private byte[] EncodeRows(int w2, int w3)
+    {
+        var rowSize = W1 + w2 + w3;
         var buf = new byte[_rows.Count * rowSize];
         var pos = 0;
         foreach (var row in _rows)
@@ -167,11 +179,10 @@ internal sealed class CrossReferenceStreamBuilder
             for (var shift = (w2 - 1) * 8; shift >= 0; shift -= 8)
                 buf[pos++] = (byte)((f2 >> shift) & 0xFF);
 
-            // Field 3: 2 bytes big-endian
+            // Field 3: w3 bytes big-endian
             var f3 = row.Field3;
-            buf[pos] = (byte)((f3 >> 8) & 0xFF);
-            buf[pos + 1] = (byte)(f3 & 0xFF);
-            pos += W3;
+            for (var shift = (w3 - 1) * 8; shift >= 0; shift -= 8)
+                buf[pos++] = (byte)((f3 >> shift) & 0xFF);
         }
         return buf;
     }
