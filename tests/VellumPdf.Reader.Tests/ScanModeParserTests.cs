@@ -93,6 +93,103 @@ public sealed class ScanModeParserTests
         }
     }
 
+    // Every reason ParseObject refuses a value, with its text. A lexer's own reasons come last.
+    internal static readonly (string Value, string Message)[] RefusalTexts =
+    [
+        ("", "Unexpected end of input; expected a PDF object."),
+        ("[", "Unterminated array; missing ']'."),
+        ("<<", "Unterminated dictionary; missing '>>'."),
+        (new string('[', 300), "PDF object nesting exceeds 256 levels; aborting to prevent stack overflow."),
+        (string.Concat(Enumerable.Repeat("<</A", 300)), "PDF object nesting exceeds 256 levels; aborting to prevent stack overflow."),
+        ("[>>]", "Unexpected token DictEnd at offset 3."),
+        ("<</A ]>>", "Unexpected token ArrayEnd at offset 6."),
+        ("[foo]", "Unexpected keyword 'foo' where a PDF object was expected."),
+        ("[" + new string('a', 40) + "]", "Unexpected keyword '" + new string('a', 32) + "... (40 bytes)' where a PDF object was expected."),
+        ("[/]", "Malformed PDF: a name object must have at least one character after '/'."),
+        ("<</ 1>>", "Malformed PDF: a name object must have at least one character after '/'."),
+        ("<<1 2>>", "Expected a name key in dictionary, got Integer at offset 3."),
+        ("[4294967297 0 R]", "Malformed PDF: indirect reference object number 4294967297 is out of range."),
+        ("[-5 0 R]", "Malformed PDF: indirect reference object number -5 is out of range."),
+        ("[99999999999999999999 0 R]", "Malformed integer: '99999999999999999999'."),
+        ("[99999999999999999999]", "Malformed integer: '99999999999999999999'."),
+        ("[" + new string('9', 40) + "]", "Malformed integer: '" + new string('9', 32) + "... (40 bytes)'."),
+        ("[.]", "Malformed real number: '.'."),
+        ("[" + new string('9', 400) + ".0]", "Real number out of range: '" + new string('9', 32) + "... (402 bytes)'."),
+        ("[<GG>]", "Invalid hex digit 0x47 in hex string."),
+        ("[(a", "Unterminated literal string starting at offset 1."),
+        ("[<41", "Unterminated hex string starting at offset 1."),
+    ];
+
+    [Fact]
+    public void Recognition_GivesEveryRefusalItsText()
+    {
+        foreach (var (value, message) in RefusalTexts)
+        {
+            var data = Encoding.Latin1.GetBytes(value);
+            var thrown = Assert.Throws<InvalidDataException>(() => new PdfObjectParser(data).ParseObject());
+            Assert.Equal(message, thrown.Message);
+
+            Assert.False(new PdfObjectParser(data).TryRecognize(out var recognised), value);
+            Assert.Equal(message, recognised);
+        }
+    }
+
+    [Fact]
+    public void Recognition_AgreesWithTheThrowingParse_OnSeededRandomInputs()
+    {
+        var rng = new Random(617);
+        var refused = 0;
+        for (var i = 0; i < 60_000; i++)
+        {
+            var text = Build(rng);
+            var data = Encoding.Latin1.GetBytes(text);
+            string? thrown = null;
+            try
+            {
+                new PdfObjectParser(data).ParseObject();
+            }
+            catch (InvalidDataException e)
+            {
+                thrown = e.Message;
+                refused++;
+            }
+
+            var recognised = new PdfObjectParser(data);
+            var ok = recognised.TryRecognize(out var message);
+            Assert.True(ok == (thrown is null) && message == thrown, $"{text}: parser '{thrown}', recognizer '{message}'");
+            Assert.Equal(0, recognised.Position);
+        }
+
+        Assert.InRange(refused, 1_000, 59_000);
+    }
+
+    [Fact]
+    public void CheapRefusal_ChangesNothingAboutAnIndirectObject_OnSeededRandomInputs()
+    {
+        var rng = new Random(61700);
+        string[] endings = [" endobj", "", " junk", "\nstream\nabc\nendstream\nendobj", "\nstream\nabc"];
+        for (var i = 0; i < 20_000; i++)
+        {
+            var data = Encoding.Latin1.GetBytes("7 0 obj " + Build(rng) + endings[rng.Next(endings.Length)]);
+            Assert.Equal(Indirect(data, cheap: false), Indirect(data, cheap: true));
+        }
+
+        static string Indirect(byte[] data, bool cheap)
+        {
+            var parser = new PdfObjectParser(data) { CheapRefusal = cheap };
+            try
+            {
+                var result = parser.ParseIndirectObject();
+                var value = result.IsStream ? result.Stream!.Dictionary : result.Value!;
+                return $"ok {result.IsStream} {Convert.ToHexString(XrefReconstructionTests.WriteToBytes(value))}";
+            }
+            catch (Exception e)
+            {
+                return e.GetType().Name + " " + e.Message;
+            }
+        }
+    }
+
     [Fact]
     public void ScanParse_AgreesWithThrowingParse_OnSeededRandomInputs()
     {
