@@ -21,7 +21,7 @@ namespace VellumPdf.Document;
 /// </summary>
 public sealed partial class PdfDocument : IDisposable
 {
-    private readonly PageList _pages = new();
+    private readonly List<PdfPage> _pages = [];
     private readonly Dictionary<Standard14, Fonts.PdfFontResource> _fontCache = new();
 
     // Per-page image registrations: page → list of (image, resourceName)

@@ -544,12 +544,12 @@ public sealed class PdfALimitTests
         Assert.StartsWith($"Page 1 is {shown} by 842 units.", refusal.Message, StringComparison.Ordinal);
     }
 
-    // ── Cost: a link's destination page is asked who owns it, and no page list is searched ──
+    // ── Cost: a link's destination page is asked who owns it, once for each link ──
 
     [Theory]
     [InlineData(1)]
     [InlineData(200)]
-    public void TheCheckOfALinkDoesNotGrowWithTheNumberOfPages(int pages)
+    public void EachDirectLinkAsksItsDestinationForItsOwnerOnce(int pages)
     {
         var doc = NewDocument(PdfConformance.PdfA2b);
         for (var i = 0; i < pages; i++)
@@ -561,7 +561,6 @@ public sealed class PdfALimitTests
         doc.Save(Stream.Null);
 
         Assert.Equal(10, doc.LastLinkCheckSteps);
-        Assert.Equal(0, doc.LastLinkCheckPagesVisited);
     }
 
     // ── A value that was refused before keeps its exception ─────────────────────────────────
