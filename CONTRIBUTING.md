@@ -192,10 +192,10 @@ run wrote, so reproducing its percentage locally needs the same invocation. `cov
 reads its instrumentation scope from `coverlet.testconfig.json` (copied to every test host's
 own output directory as `testconfig.json` by `tests/Directory.Build.props`) rather than a
 `--settings` runsettings file; on the command line, `--coverlet` after `--` is only the activation
-switch:
+switch. CI selects one framework per leg with `--framework`; use `net11.0` for the other leg:
 
 ```bash
-dotnet test VellumPdf.slnx -c Release --results-directory-layout per-module \
+dotnet test VellumPdf.slnx -c Release --framework net10.0 --results-directory-layout per-module \
     --results-directory <dir> -- --coverlet --coverlet-single-hit
 ```
 

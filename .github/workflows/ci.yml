@@ -26,15 +26,17 @@ jobs:
     strategy:
       # A failing leg does not cancel the other, so one run reports both frameworks.
       fail-fast: false
+      # The steps that run on one leg only are tied to net10.0 by their `if`, so removing net10.0
+      # from this list needs another leg for them.
       matrix:
         tfm: [net10.0, net11.0]
     # A hung test (a real one, or a DoesNotHang-named guard whose own assertion turned out not to
     # bound it) would otherwise run to GitHub's 360-minute default and burn the runner quietly
-    # instead of failing loudly. The limit applies to each leg. On the pull request that split the
-    # job (#915), build (net10.0) took 16m48s with 13m34s in the Test step, and build (net11.0)
-    # 14m50s with 11m37s. That is one run. Run times vary: the undivided job took 40.7 to 60.3
-    # minutes over the 23 runs measured in #801, so 45 is set at well over twice the slower leg.
-    # Set it again from new measurements when a leg comes near it.
+    # instead of failing loudly. The limit applies to each leg. Two runs of the pull request that
+    # split the job (#915) measured build (net10.0) at 16m48s and 20m47s, and build (net11.0) at
+    # 14m50s and 22m53s. Run times vary: the undivided job took 40.7 to 60.3 minutes over the 23
+    # runs measured in #801. 45 is about twice the slowest leg so far. Set it again from new
+    # measurements when a leg comes near it.
     timeout-minutes: 45
     env:
       TEST_TFM: ${{ matrix.tfm }}
