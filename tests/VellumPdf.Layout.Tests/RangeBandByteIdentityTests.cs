@@ -30,6 +30,12 @@ public sealed class RangeBandByteIdentityTests
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
     // #303: re-recorded; the corpus's PDF/UA-1 band artifacts now have a property list. With that switched
     // off, this build gave the digest it replaces.
+    // A strict refusal made once the layout had started now ends with one more sentence
+    // (LayoutDiagnosticsTests.Spent). It is taken off before the line is hashed, so the digest keeps
+    // its value and shows that nothing else moved. The sentence itself is pinned by
+    // LayoutDiagnosticsTests.Strict_aRefusalAfterTheLayoutStartedSaysTheDocumentCannotBeSavedAgain.
+    // A refusal can also name an error the channel dropped, which reads differently as a whole; the
+    // test fails by name if a document of this corpus ever gives one.
     private const string CorpusDigest = "D3F5E8E4D55CA1D00B79F6BDCD066E1CCAC4F6000687100ABF42F44EE3638684";
 
     [Fact]
@@ -42,6 +48,8 @@ public sealed class RangeBandByteIdentityTests
         {
             var line = RangeBandCorpus.Outcome(i, DejaVuPath, png, b => PlacementLoopSupport.NormalisedSha256(b, foldToUnicodeLineEnds: true));
             if (line.Contains(" EX ", StringComparison.Ordinal)) refused++;
+            Assert.DoesNotContain("This report was dropped past the channel's limit", line, StringComparison.Ordinal);
+            line = line.Replace(LayoutDiagnosticsTests.Spent, string.Empty, StringComparison.Ordinal);
             lines.Append(line).Append('\n');
         }
 
