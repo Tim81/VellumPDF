@@ -12,10 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   font that draws text field values, choice field options and push button captions. The program is
   written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
   typed later; with Liberation Sans that adds about 200 KB. The method refuses a font with CFF
-  outlines or without a Windows Unicode `cmap` subtable. The save refuses a shown character the
-  font has no glyph for, and under a claim a font whose `fsType` forbids embedding. With a form
-  font the button marks are drawn as paths, with or without a claim. A document that does not call
-  it and claims nothing keeps its bytes.
+  outlines, without a Windows Unicode `cmap` subtable or with a damaged `glyf` or `loca` table. The
+  save refuses a shown character the font has no glyph for, under a claim a font whose `fsType`
+  forbids embedding, and under PDF/A a font whose PostScript name cannot be written. With a form
+  font a character outside WinAnsiEncoding is refused before anything is written, and the message
+  for such a character no longer advises an embedded font, which does not lift the refusal. With a
+  form font the button marks are drawn as paths, with or without a claim. A document that does not
+  call it and claims nothing keeps its bytes.
 
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
@@ -1343,7 +1346,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `PrepareForSigning` and `Sign` now throw `InvalidOperationException` before anything is written,
   and the message says what to do: call `PdfDocument.SetFormFont`, or remove the claim. A space is
   shown text. A check box, a radio group, an empty text field, a choice field with no options or
-  whose shown option is the empty string and a push button with an empty caption save as before.
+  whose shown option is the empty string and a push button with an empty caption save as before,
+  as does a field on a page of another document.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of

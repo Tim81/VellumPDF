@@ -212,7 +212,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Contains(tokens, t => t.Raw == "3000000000.0");
         Assert.DoesNotContain(p.Tokens, t => t.Kind == 'I' && Math.Abs(long.Parse(t.Raw, CultureInfo.InvariantCulture)) > 2147483647L);
 
-        // veraPDF 2b reports no 6.1.13 rule for the file (it does report the font: the #671 row).
+        // veraPDF 2b reports no 6.1.13 rule for the file.
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(NewBig())), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 

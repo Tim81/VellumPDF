@@ -115,7 +115,7 @@ public sealed class RealTokenVeraPdfTests
     }
 
     [Fact]
-    public void PdfA2u_form_with_U_00A0_name_and_value_fails_the_same_rules_as_an_ASCII_one()
+    public void PdfA2u_form_with_U_00A0_name_and_value_fails_no_rule_as_an_ASCII_one_does()
     {
         byte[] Build(string name, string value)
         {
@@ -137,7 +137,8 @@ public sealed class RealTokenVeraPdfTests
         Assert.True(IndexOf(nbsp, [.. "/V ("u8.ToArray(), .. value, (byte)')']) >= 0, "/V is not the UTF-16BE string.");
 
         var ascii = Build("a b", "v w");
-        Assert.Equal(FailedRules(ascii), FailedRules(nbsp));
+        Assert.Empty(FailedRules(ascii));
+        Assert.Empty(FailedRules(nbsp));
     }
 
     private static int IndexOf(byte[] haystack, byte[] needle)

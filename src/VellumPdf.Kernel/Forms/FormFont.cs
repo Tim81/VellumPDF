@@ -50,6 +50,10 @@ internal sealed class FormFont
                 nameof(fontData));
         }
 
+        // A glyph the program does not hold whole would be shown as nothing under a claim that says it is defined
+        // (ISO 14289-1, 7.21.4.1).
+        _embedder.RequireSoundOutlines();
+
         if (!_embedder.HasWindowsUnicodeCmap)
         {
             throw new ArgumentException(
@@ -68,7 +72,7 @@ internal sealed class FormFont
 
     // The character whose glyph a reader takes for the WinAnsiEncoding code of a drawn character.
     // Annex D.2 gives the codes of the no-break space and the soft hyphen the space and the hyphen.
-    private static char GlyphCharacter(char drawn) => drawn switch
+    internal static char GlyphCharacter(char drawn) => drawn switch
     {
         '\u00A0' => ' ',
         '\u00AD' => '-',
@@ -86,7 +90,12 @@ internal sealed class FormFont
         _embedder.TryGetWindowsGlyph(GlyphCharacter(drawn), out var gid) ? gid : (ushort)0;
 
     /// <summary>Whether the font has a glyph for a character as an appearance draws it.</summary>
-    internal bool Has(char drawn) => Glyph(drawn) != 0;
+    internal bool Has(char drawn)
+    {
+        // An id at or past maxp.numGlyphs names no glyph of the program.
+        var gid = Glyph(drawn);
+        return gid != 0 && gid < _embedder.NumGlyphs;
+    }
 
     /// <summary>The width of a drawn string at a size of one point.</summary>
     internal double Measure(string drawn)

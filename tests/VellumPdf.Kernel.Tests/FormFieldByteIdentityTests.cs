@@ -218,7 +218,10 @@ public sealed class FormFieldByteIdentityTests
         Cells[cell](doc, p, q);
         using var ms = new MemoryStream();
         doc.Save(ms);
-        return Convert.ToHexString(SHA256.HashData(ms.ToArray()));
+        // A claimed cell holds the form font, compressed, and the compressed bytes depend on the runtime's compressor.
+        return doc.Conformance == PdfConformance.None
+            ? Convert.ToHexString(SHA256.HashData(ms.ToArray()))
+            : CatalogGoldenTests.NormalisedSha256(ms.ToArray());
     }
 
     public static TheoryData<string> CellNames()

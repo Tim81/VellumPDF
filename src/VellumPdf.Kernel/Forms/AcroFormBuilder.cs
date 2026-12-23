@@ -826,21 +826,25 @@ internal static class AcroFormBuilder
     };
 
     /// <summary>
-    /// The first character of <paramref name="text"/>, as an appearance draws it, that
-    /// <paramref name="font"/> has no glyph for. A character outside WinAnsiEncoding is left to the
-    /// refusal of <see cref="EscapePdfString"/>.
+    /// The first character of <paramref name="text"/> whose glyph <paramref name="font"/> does not have, and
+    /// the character that glyph was looked up for. A character outside WinAnsiEncoding is left to the refusal of
+    /// <see cref="EscapePdfString"/>.
     /// </summary>
-    internal static char? MissingGlyph(string text, FormFont font)
+    internal static (char Written, char LookedUp)? MissingGlyph(string text, FormFont font)
     {
         foreach (var c in text)
         {
             var drawn = IsDrawnAsSpace(c) ? ' ' : c;
             if (WinAnsiEncoding.TryGetByte(drawn, out _) && !font.Has(drawn))
-                return drawn;
+                return (c, FormFont.GlyphCharacter(drawn));
         }
 
         return null;
     }
+
+    /// <summary>Whether <see cref="EscapePdfString"/> would refuse a character of <paramref name="text"/>.</summary>
+    internal static bool IsOutsideWinAnsi(string text) =>
+        text.Any(c => !IsDrawnAsSpace(c) && !WinAnsiEncoding.TryGetByte(c, out _));
 
     // The written token decides: 0.0004 is written as 0, which marks nothing (ISO 32000-2, 9.3.1).
     private static bool IsWrittenAsZero(double size) => Num(size) is "0" or "-0";

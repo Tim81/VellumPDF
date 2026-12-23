@@ -273,6 +273,12 @@ public sealed class TrueTypeFontEmbedder
 
     internal bool ForbidsEmbedding => _os2.IsRestrictedLicense || _os2.AllowsBitmapsOnly;
 
+    internal int NumGlyphs => _maxp.NumGlyphs;
+
+    // For a program that is embedded whole and drawn from: every loca range runs forwards inside glyf, and each
+    // composite names glyphs that exist, without a cycle. Forward ranges do not overlap, so the walk is linear.
+    internal void RequireSoundOutlines() => ValidateOutlines(_sfnt);
+
     /// <summary>Advance width in PDF units (1/1000 pt) at 1-pt font size.</summary>
     public int GetAdvanceWidth(ushort gid)
     {
