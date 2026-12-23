@@ -102,8 +102,9 @@ internal sealed class LayoutDiagnosticSink
 
     /// <summary>
     /// The first error report the cap dropped, or null. It is not in <see cref="Snapshot"/>: the
-    /// strict refusal names it when no stored item is an error. A glyph 0 that the canvas could not
-    /// store (<see cref="AddDropped"/>) has no message and is never held here.
+    /// strict refusal names it when no stored item is an error. What <see cref="AddDropped"/> counts,
+    /// past the canvas's limit of glyph 0 entries or the limit of the band token scan, has no
+    /// message and is never held here.
     /// </summary>
     internal LayoutDiagnostic? FirstDroppedError { get; private set; }
 
