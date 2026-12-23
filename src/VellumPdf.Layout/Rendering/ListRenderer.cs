@@ -18,6 +18,10 @@ namespace VellumPdf.Layout.Rendering;
 /// A list draws two levels, and every level when <see cref="Document.DrawNestedListLevels"/> is
 /// on and the document lays the list out with the new layout; see
 /// <see cref="LayoutContext.DrawNestedListLevels"/> and <see cref="ListItem.Children"/>.
+/// <para><b>In a tagged document the pieces of a split list are one <c>L</c></b>, and an item that a
+/// page end cuts is one <c>LI</c> with one <c>LBody</c>. A piece joins them, and a tagged save
+/// refuses what was drawn, by the rules <see cref="ParagraphRenderer"/> states for the pieces of a
+/// paragraph.</para>
 /// </remarks>
 public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, IDeferredRefusal, ISpaceAfterSource
 {

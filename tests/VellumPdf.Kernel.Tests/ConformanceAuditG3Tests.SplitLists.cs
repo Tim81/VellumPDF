@@ -135,7 +135,7 @@ public sealed partial class ConformanceAuditG3Tests
         var bytes = Small(claim, (doc, font) =>
         {
             var style = Line(font);
-            var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style, Caption = new Caption("cap") };
+            var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style, Caption = new Caption("cap", style) };
             list.Add(Lines(8), style);
             doc.Add(list);
         });
@@ -259,6 +259,7 @@ public sealed partial class ConformanceAuditG3Tests
     [InlineData("split overflow", 1, 1)]
     [InlineData("overflow split", 2, 2)]
     [InlineData("split split overflow", 2, 2)]
+    [InlineData("split overflow overflow", 2, 2)]
     public void AListPieceJoinsOnlyWhenItFollowsTheOneBefore(string order, int lists, int bodies)
     {
         var box = new LayoutBox(10, 10, 180, 40);
@@ -312,5 +313,127 @@ public sealed partial class ConformanceAuditG3Tests
 
         var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
         Assert.Contains("MCID 0", refusal.Message, StringComparison.Ordinal);
+    }
+
+    // Without a page the piece takes none of the document's marked content, so it keeps an L of its own.
+    [Fact]
+    public void AListPieceDrawnWithoutAPage_doesNotJoin()
+    {
+        var (split, overflow, box) = TwoListPieces();
+        using var document = TaggedKernel();
+
+        DrawList(document, split, box);
+        DrawList(document, overflow, box, withoutPage: true);
+
+        using var pdf = new Pdf(Save(document));
+        Assert.Equal(2, ReadStructure(pdf).OfType("L").Count());
+    }
+
+    // A page of another document takes none of this one's marked content either, and the save
+    // refuses it, as for a list that was not split.
+    [Fact]
+    public void AListPieceDrawnOnAnotherDocumentsPage_isRefusedAtTheSave()
+    {
+        var (split, overflow, box) = TwoListPieces();
+        using var document = TaggedKernel();
+        using var other = TaggedKernel();
+        DrawList(document, split, box);
+        var page = other.AddPage(new PdfRectangle(0, 0, 200, 100));
+        var canvas = new PdfCanvas(page);
+
+        overflow.Draw(new DrawContext(canvas, box, new RendererContext(page, document), document, page));
+        canvas.Finish();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
+        Assert.Contains("has a Page that belongs to another document.", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void ListPiecesDrawnOnTwoDocuments_holdNothingOfEachOther(bool interleaved, int lists)
+    {
+        var (split, overflow, box) = TwoListPieces();
+        using var first = TaggedKernel();
+        using var second = TaggedKernel();
+
+        DrawList(first, split, box);
+        if (interleaved) DrawList(second, split, box);
+        DrawList(first, overflow, box);
+        if (!interleaved) DrawList(second, split, box);
+        DrawList(second, overflow, box);
+
+        foreach (var document in new[] { first, second })
+        {
+            using var pdf = new Pdf(Save(document));
+            var (scan, structure) = Read(pdf);
+            Assert.Equal(lists, structure.OfType("L").Count());
+            MatchContentToStructure(pdf, scan, structure);
+        }
+    }
+
+    // The /Lang of an item that splits is on its one P, once.
+    [Theory]
+    [MemberData(nameof(TaggedClaimData))]
+    public void AnItemWithALanguageThatSplits_carriesItOnceOnItsP(PdfConformance claim)
+    {
+        var bytes = Small(claim, (doc, font) =>
+        {
+            var style = Line(font);
+            var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style };
+            list.Add(new ListItem(Lines(8), style) { Language = "nl-NL" });
+            doc.Add(list);
+        });
+        using var pdf = new Pdf(bytes);
+        var (scan, structure) = Read(pdf);
+
+        Assert.True(pdf.Reader.PageCount > 1);
+        var p = Assert.Single(structure.All, e => LangOf(e) == "nl-NL");
+        Assert.Equal("P", p.Type);
+        Assert.Equal(pdf.Reader.PageCount, SequencesOf(scan, p).Count);
+        Passes(claim, bytes);
+    }
+
+    // Tagged without a claim, the pieces are one L too.
+    [Fact]
+    public void ATaggedListWithoutAClaimThatSplits_isOneL()
+    {
+        var bytes = Save(G3Fixtures.Probe(PdfConformance.None, (doc, font) =>
+        {
+            doc.PageSize = new PdfRectangle(0, 0, 220, 100);
+            doc.Margins = new EdgeInsets(10);
+            var style = Line(font);
+            var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style };
+            list.Add(Lines(8), style);
+            doc.Add(list);
+        }, tagged: true));
+        using var pdf = new Pdf(bytes);
+        var (scan, structure) = Read(pdf);
+
+        Assert.True(pdf.Reader.PageCount > 1);
+        var list = Assert.Single(structure.Document.Children);
+        Assert.Equal("L", list.Type);
+        Assert.Single(structure.OfType("LI"));
+        MatchContentToStructure(pdf, scan, structure);
+    }
+
+    // Six lines, three to a box: the piece of the list that fits and the overflow.
+    private static (IRenderer Split, IRenderer Overflow, LayoutBox Box) TwoListPieces()
+    {
+        var box = new LayoutBox(10, 10, 180, 40);
+        var style = new TextStyle { Font = Standard14.Helvetica, FontSize = 10 };
+        var result = new ListRenderer(Numbered(style, Lines(6))).Layout(new LayoutContext(box));
+        Assert.Equal(LayoutResult.Outcome.Partial, result.Status);
+        var overflow = result.OverflowRenderer!;
+        Assert.Equal(LayoutResult.Outcome.Full, overflow.Layout(new LayoutContext(box)).Status);
+        return (result.SplitRenderer!, overflow, box);
+    }
+
+    private static void DrawList(PdfDocument document, IRenderer piece, LayoutBox box, bool withoutPage = false)
+    {
+        var page = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+        var canvas = new PdfCanvas(page);
+        piece.Draw(new DrawContext(canvas, box, new RendererContext(page, document), document, withoutPage ? null! : page));
+        canvas.Finish();
     }
 }

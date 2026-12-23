@@ -42,12 +42,13 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_6_EveryLOfAnOrderedListCarriesTheListNumberingOfItsStyleAndAnUnorderedOneCarriesNone()
     {
         using var pdf = new Pdf(G3Fixtures.File("ordered-lists", PdfConformance.PdfUA1));
-        var (_, structure) = Read(pdf);
+        var (scan, structure) = Read(pdf);
 
         // The construct: eight L elements, the last a list the page end splits.
         var lists = structure.OfType("L").ToList();
         Assert.Equal(ListNumberingOfOrderedListsFixture.Length, lists.Count);
-        Assert.Single(lists[^1].Children);
+        var body = Assert.Single(Assert.Single(lists[^1].Children).Children, c => c.Type == "LBody");
+        Assert.Equal(2, SequencesOf(scan, Assert.Single(body.Children)).Select(s => s.Page).Distinct().Count());
 
         Assert.Equal(ListNumberingOfOrderedListsFixture, lists.Select(l => ListNumberingOf(pdf, l)));
 
