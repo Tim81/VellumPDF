@@ -318,9 +318,11 @@ public sealed class PrivateUseReportTests
         Assert.Equal(1, Assert.Single(Reports(s => new Paragraph("\uF000 \uF000", s))).Count);
 
     [Fact]
-    public void AJustifiedLine_isReported() =>
-        Assert.Single(Reports(s => new Paragraph(
-            "\uF000 " + string.Join(' ', Enumerable.Repeat("word", 40)), s) { Alignment = HorizontalAlignment.Justify }));
+    public void AJustifiedLine_isReported()
+    {
+        var text = "\uF000 " + string.Join(' ', Enumerable.Repeat("word", 40));
+        Assert.Single(Reports(s => new Paragraph(text, s) { Alignment = HorizontalAlignment.Justify }));
+    }
 
     [Fact]
     public void AStandard14Font_isReportedAsNotEmbeddedOnly()
