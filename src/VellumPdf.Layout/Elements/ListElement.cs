@@ -9,6 +9,9 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// A value this enumeration does not name is stored. <see cref="ListElement.FormatMarker"/> then
 /// emits the bullet.
+/// <para><see cref="UnorderedDisc"/>, <see cref="UnorderedCircle"/> and <see cref="UnorderedSquare"/> mark
+/// every nesting level with their own shape. <see cref="Unordered"/> cycles through three characters down
+/// the levels; see <see cref="ListElement"/>.</para>
 /// </remarks>
 public enum ListStyle
 {
@@ -50,6 +53,39 @@ public enum ListStyle
     /// <see cref="ListElement.FormatMarker"/>.
     /// </remarks>
     OrderedUpperRoman,
+
+    /// <summary>Unordered list marked with a solid circle at every level.</summary>
+    /// <remarks>
+    /// The marker is U+2022 where the item's font, or a font of its
+    /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled circle drawn as a path,
+    /// which Symbol and ZapfDingbats get. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// </remarks>
+    UnorderedDisc,
+
+    /// <summary>Unordered list marked with an open circle at every level.</summary>
+    /// <remarks>
+    /// The marker is U+25E6 where the item's font, or a font of its
+    /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a stroked circle drawn as a path.
+    /// None of the Standard 14 fonts draws U+25E6, so with one of them and no fallback font that holds
+    /// it the marker is a path. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// </remarks>
+    UnorderedCircle,
+
+    /// <summary>Unordered list marked with a solid square at every level.</summary>
+    /// <remarks>
+    /// The marker is U+25AA where the item's font, or a font of its
+    /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled square drawn as a path.
+    /// None of the Standard 14 fonts draws U+25AA, so with one of them and no fallback font that holds
+    /// it the marker is a path. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// </remarks>
+    UnorderedSquare,
+
+    /// <summary>List with no marker.</summary>
+    /// <remarks>
+    /// The item text starts where it does in a list with a narrow marker, and each item keeps a line of
+    /// its own style's leading. A tagged save writes no <c>Lbl</c> for the item.
+    /// </remarks>
+    UnorderedNone,
 }
 
 /// <summary>
@@ -138,7 +174,10 @@ public enum ListStyle
 /// <see cref="Style"/>: <c>Decimal</c> for <see cref="ListStyle.OrderedDecimal"/>, <c>LowerAlpha</c> for
 /// <see cref="ListStyle.OrderedAlpha"/>, <c>LowerRoman</c> for <see cref="ListStyle.OrderedRoman"/>,
 /// <c>UpperAlpha</c> for <see cref="ListStyle.OrderedUpperAlpha"/> and <c>UpperRoman</c> for
-/// <see cref="ListStyle.OrderedUpperRoman"/>.
+/// <see cref="ListStyle.OrderedUpperRoman"/>. ISO 14289-1 asks for the attribute on ordered lists only;
+/// <see cref="ListStyle.UnorderedDisc"/>, <see cref="ListStyle.UnorderedCircle"/>,
+/// <see cref="ListStyle.UnorderedSquare"/> and <see cref="ListStyle.UnorderedNone"/> write <c>Disc</c>,
+/// <c>Circle</c>, <c>Square</c> and <c>None</c>.
 /// Each page piece of a split list is an <c>L</c> of its own and carries it. An
 /// <see cref="ListStyle.Unordered"/> list and a style the enumeration does not name write no attribute, and
 /// neither does any list under another claim or none. ISO 32000-1, 14.8.5.5 makes it optional in the PDF 1.7
@@ -541,6 +580,9 @@ public sealed class ListElement
     /// the current culture followed by a full stop, so <c>-1</c> gives <c>-1.</c> under <c>en-US</c>
     /// and a U+2212 minus sign under <c>sv-SE</c>, and both Alpha styles give the full stop alone. Unordered,
     /// and a style <see cref="ListStyle"/> does not name, give the bullet for every index.
+    /// <see cref="ListStyle.UnorderedDisc"/>, <see cref="ListStyle.UnorderedCircle"/> and
+    /// <see cref="ListStyle.UnorderedSquare"/> give U+2022, U+25E6 and U+25AA, also where the list draws the
+    /// shape as a path, and <see cref="ListStyle.UnorderedNone"/> gives the empty string.
     /// <para>Do not pass an index below 1. A later major version will refuse one.</para>
     /// </remarks>
     public string FormatMarker(int index) => Style switch
@@ -551,6 +593,10 @@ public sealed class ListElement
         ListStyle.OrderedRoman => $"{ToRoman(index)}.",
         ListStyle.OrderedUpperAlpha => $"{ToBijectiveAlpha(index).ToUpperInvariant()}.",
         ListStyle.OrderedUpperRoman => $"{ToRoman(index).ToUpperInvariant()}.",
+        ListStyle.UnorderedDisc => "\u2022",
+        ListStyle.UnorderedCircle => "\u25E6",
+        ListStyle.UnorderedSquare => "\u25AA",
+        ListStyle.UnorderedNone => "",
         _ => "•",
     };
 

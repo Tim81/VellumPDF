@@ -415,6 +415,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`. The values
   4 and 5 cast to `ListStyle` drew a bullet before and now name these two styles.
+  `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
+  the character where a font of the item has it and as a path where none does, and `UnorderedNone`
+  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`. The values 6
+  to 9 drew a bullet before.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
