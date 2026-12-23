@@ -785,7 +785,7 @@ public sealed partial class PdfDocument : IDisposable
 
         return $"{what}, is not referenced by a Link element in the structure tree.{Claim}{Tag}, so the saved file " +
             "would not comply. Register a PdfStructElem of type Link with RegisterStructElem, call AddLinkReference with " +
-            "the page and the link on it, and save again. Or set Conformance to None. Nothing was written, so the document can be saved after the change.";
+            "the page and the link on it, and save again. Or set Conformance to None. Nothing was written, so the document can be changed and saved again.";
     }
 
     // A rectangle with the five decimals it is written with, which IsOffPage compares.

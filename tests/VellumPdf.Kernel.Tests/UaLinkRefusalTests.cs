@@ -76,7 +76,7 @@ public sealed class UaLinkRefusalTests
         Assert.Equal(
             $"{What}, is not referenced by a Link element in the structure tree.{Claim}, so the saved file would not comply. Register a PdfStructElem " +
             "of type Link with RegisterStructElem, call AddLinkReference with the page and the link on it, and save again. " +
-            "Or set Conformance to None. Nothing was written, so the document can be saved after the change.",
+            "Or set Conformance to None. Nothing was written, so the document can be changed and saved again.",
             Refusal(path, d));
 
         Reference(d, link);
