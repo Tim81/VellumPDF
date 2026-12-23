@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
@@ -333,34 +334,37 @@ public sealed partial class WordSpaceTests
     }
 
     // Under PDF/A-2a a word has its space in its own string (ISO 19005-2, 6.7.3.2). Without that
-    // claim the space after a fallback word starts the next string, as it did.
+    // claim the space after a fallback word starts the next string, as it did. The words are two
+    // glyphs of Liberation Mono and one of DejaVu Sans, so the glyph counts tell the strings apart.
     [Theory]
-    [InlineData(PdfConformance.PdfA2a, new[] { "20", "\u2103 ", "30", "\u2103 " })]
-    [InlineData(PdfConformance.PdfUA1, new[] { "20", "\u2103", " 30", "\u2103 " })]
-    [InlineData(PdfConformance.None, new[] { "20", "\u2103", " 30", "\u2103 " })]
-    public void TheSpaceAfterAFallbackWordInsideALine(PdfConformance claim, string[] expected)
+    [InlineData(PdfConformance.PdfA2a, new[] { 2, 2, 2, 2 })]
+    [InlineData(PdfConformance.PdfUA1, new[] { 2, 1, 3, 2 })]
+    [InlineData(PdfConformance.None, new[] { 2, 1, 3, 2 })]
+    public void TheSpaceAfterAFallbackWordInsideALine(PdfConformance claim, int[] glyphs)
     {
         var bytes = Render(claim, true, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
-            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
 
-        Assert.Equal(expected, Strings(bytes));
+        Assert.Equal(glyphs, GlyphCounts(bytes));
     }
 
     [Theory]
-    [InlineData(PdfConformance.PdfA2a, false, new[] { "20", "\u2103 ", "30 " })]
-    [InlineData(PdfConformance.PdfA2a, true, new[] { "20", "\u2103 ", "30 " })]
-    [InlineData(PdfConformance.None, false, new[] { "20", "\u2103", " 30 " })]
-    [InlineData(PdfConformance.None, true, new[] { "20", "\u2103", " 30 " })]
-    public void TheSpaceAfterAFallbackWordInsideACellLine(PdfConformance claim, bool runs, string[] expected)
+    [InlineData(PdfConformance.PdfA2a, false, new[] { 2, 2, 3 })]
+    [InlineData(PdfConformance.PdfA2a, true, new[] { 2, 2, 3 })]
+    [InlineData(PdfConformance.None, false, new[] { 2, 1, 4 })]
+    [InlineData(PdfConformance.None, true, new[] { 2, 1, 4 })]
+    public void TheSpaceAfterAFallbackWordInsideACellLine(PdfConformance claim, bool runs, int[] glyphs)
     {
         var bytes = Render(claim, true, 400, (d, s) =>
         {
-            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
+            var style = new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
             d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103 30", style)]) : new Cell("20\u2103 30", style)));
         });
 
-        Assert.Equal(expected, Strings(bytes));
+        Assert.Equal(glyphs, GlyphCounts(bytes));
     }
+
+    private static IEnumerable<int> GlyphCounts(byte[] pdf) => ShowLines(pdf).Select(l => (l.Length - 5) / 4);
 
     // The runs of a cell keep a space in the run that holds it. Only the first of several moves, and
     // a run that was one space shows no string. No string here reads back with a doubled space that
