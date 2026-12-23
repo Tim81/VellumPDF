@@ -74,6 +74,7 @@ internal sealed class LayoutDiagnosticSink
     private int _notdefDropped;
     private int _notdefTotal;
     private Dictionary<string, int>? _fontOrdinals;
+    private Dictionary<object, int>? _tableOrdinals;
 
     /// <summary>
     /// The claim of the document being drawn. Assigned where the document's draw context is made,
@@ -232,6 +233,15 @@ internal sealed class LayoutDiagnosticSink
             _notdefDropped = tally.Dropped;
             AddDropped(dropped);
         }
+    }
+
+    /// <summary>A number for each table that is reported, so that two in one element keep their own item.</summary>
+    internal int TableOrdinal(object table)
+    {
+        _tableOrdinals ??= new(ReferenceEqualityComparer.Instance);
+        if (!_tableOrdinals.TryGetValue(table, out var ordinal))
+            _tableOrdinals[table] = ordinal = _tableOrdinals.Count;
+        return ordinal;
     }
 
     private int FontOrdinal(string? resource)

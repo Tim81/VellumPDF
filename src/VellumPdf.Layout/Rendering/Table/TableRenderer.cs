@@ -2021,11 +2021,30 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             _caption?.Draw(ctx, tableElem);
 
         if (trRows is not null)
+        {
             CountRowSpansInTrs(trRows);
+            if (ctx!.Diagnostics is { Conformance: VellumPdf.Document.PdfConformance.PdfUA1 } sink)
+                TableGridCheck.Report(
+                    sink, _table, trRows, _colWidths.Length, row => CutHeaderOver(row, dataStartRow));
+        }
 
         // Register the complete Table struct elem tree with the document.
         if (tableElem is not null)
             ctx!.RegisterStructElemTree(tableElem);
+    }
+
+    // The first repeated header row holding a RowSpan that covers the given data row of a later
+    // page, or -1. The row is laid out without it here. A row that a span covers is never split, so
+    // a later page under such a header starts below the first data row.
+    private int CutHeaderOver(int row, int dataStartRow)
+    {
+        if (!_continuation || row < dataStartRow) return -1;
+
+        foreach (var header in Facts.HeaderRows)
+            foreach (var cell in _table.Rows[header].Cells)
+                if (cell.RowSpan > 1 && (long)header + cell.RowSpan > row)
+                    return header;
+        return -1;
     }
 
     /// <summary>
