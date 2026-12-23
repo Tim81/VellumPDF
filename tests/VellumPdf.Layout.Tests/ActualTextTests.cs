@@ -144,14 +144,15 @@ public sealed partial class WordSpaceTests
         Assert.Equal([Span(value)], Replacements(bytes));
     }
 
-    // Text follows the run with no space, at a cut or on the same line: the value gets none.
+    // Seven "a" fill a line, so 21 of them end at a cut and "b" opens the next one: the value
+    // gets no space.
     [Theory]
     [InlineData(PdfConformance.PdfA2a)]
     [InlineData(PdfConformance.PdfUA1)]
     public void AReplacedRunOfACell_thatTextFollowsWithoutASpace_endsItsValueInNone(PdfConformance claim)
     {
         var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 60,
-            new Cell([Replaced("aaaaaaaaaaaaaaaaaaaa", s, "Lilith"), new TextRun("bbbbbbbbbbbbbbbbbbbb", s)]))));
+            new Cell([Replaced(new string('a', 21), s, "Lilith"), new TextRun("bbbbbbbbbbbbbbbbbbbb", s)]))));
 
         Assert.Equal(Span("Lilith"), Replacements(bytes)[0]);
         Assert.All(Replacements(bytes).Skip(1), r => Assert.Equal(Span(string.Empty), r));

@@ -13,8 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Span` with the whole word as `/ActualText` (ISO 32000-1, 14.9.4). Only the `Span` operators are
   added; every glyph, show string and position is as before. Text written without spaces, such as
   Chinese, Japanese or Thai, is one word to the wrap and becomes one `Span`. No `Span` is written
-  for a word that goes on to another page, that holds a private-use or control character, U+FEFF,
-  U+FFFE or an unpaired surrogate, that is longer than 16,381 UTF-16 code units with the space after
+  for a word that goes on to another page, that holds a private-use or control character, U+FEFF
+  or U+FFFE, that is longer than 16,381 UTF-16 code units with the space after
   it, that changes link, or that holds a run with `ActualText`; for a linked word under PDF/UA-1
   with a piece of no width; or in a table cell that holds control characters and is laid out
   unbroken.

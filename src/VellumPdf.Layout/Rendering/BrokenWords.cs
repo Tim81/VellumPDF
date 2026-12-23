@@ -63,9 +63,6 @@ internal sealed class BrokenWords
     // One word over the lines from start to last.
     private void Add(int start, int last, Func<int, IReadOnlyList<LinePiece>> pieces)
     {
-        // A line that shows nothing has no string to open or close the sequence at.
-        if (!Shows(pieces(start)) || !Shows(pieces(last))) return;
-
         var word = new System.Text.StringBuilder();
         TextStyle? style = null;
         for (var line = start; line <= last; line++)
@@ -90,16 +87,6 @@ internal sealed class BrokenWords
 
         _opens[start] = word.ToString();
         _closes.Add(last);
-    }
-
-    private static bool Shows(IReadOnlyList<LinePiece> line)
-    {
-        foreach (var piece in line)
-        {
-            if (piece.Text.Length > 0) return true;
-        }
-
-        return false;
     }
 
     // Whether the word can be written as a replacement: the characters TextRun.ActualText refuses

@@ -260,7 +260,8 @@ public sealed partial class WordSpaceTests
 
         var bytes = Save(doc);
 
-        Assert.NotEmpty(Replacements(bytes));
+        // Four lines a word and six a page: words 1, 3, 4 and 6 lie on one page.
+        Assert.Equal(4, Replacements(bytes).Count);
         Assert.All(Replacements(bytes), r => Assert.Equal(Span(Long + " "), r));
         AssertBalanced(bytes);
     }
@@ -366,6 +367,94 @@ public sealed partial class WordSpaceTests
 
         string[] expected = replaced ? [Span("Q ")] : [];
         Assert.Equal(expected, Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
+    // Under PDF/UA-1 a link has a sequence and a text object of its own, and the word's Span lies
+    // inside it.
+    [Fact]
+    public void ALinkedCutWordUnderPdfUA1_isASpanInsideItsLink()
+    {
+        var bytes = Render(PdfConformance.PdfUA1, false, 100, (d, s) => d.Add(new Paragraph(
+            [new TextRun(Long, Linked(s)), new TextRun(" b", s)])));
+
+        Assert.Equal("/Link{/Span{[supercalifra][gilisticexpia][lidocious ]}}/P{[b ]}", Marked(bytes));
+        AssertBalanced(bytes);
+    }
+
+    [Fact]
+    public void ACutWordThatChangesLink_getsNoSpan()
+    {
+        var bytes = Render(PdfConformance.None, true, 100, (d, s) => d.Add(new Paragraph(
+            [new TextRun(Long, Linked(s)), new TextRun(Long, new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/b" })])));
+
+        Assert.Empty(Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
+    // The canvas refuses U+001B in ActualText, so without the check a file that saved before would
+    // not save.
+    [Theory]
+    [InlineData(0xFEFF)]
+    [InlineData(0xFFFE)]
+    [InlineData(0x0001)]
+    [InlineData(0x001B)]
+    public void ACutWordWithACharacterNoReplacementMayHold_getsNoSpan(int character)
+    {
+        var bytes = Render(PdfConformance.None, true, 100, (d, s) => d.Add(new Paragraph(Long + (char)character, s)));
+
+        Assert.Empty(Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
+    // The line break stands inside the text, so no line of the word is empty.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnbrokenCellWithABreakBetweenTwoWords_writesNoSpanOverBoth(bool runs)
+    {
+        const string Text = "supercalifragil\nisticexpialidocious";
+        var bytes = Render(PdfConformance.None, true, 400, (d, s) =>
+        {
+            var table = new TableElement().SetColumnWidths(96);
+            table.AddRow().AddCell(runs ? new Cell([new TextRun(Text, s)]) : new Cell(Text) { Style = s });
+            d.Add(new Caller(new TableRenderer(table)));
+        });
+
+        Assert.Empty(Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
+    [Fact]
+    public void AHeading_hasTheSpanToo()
+    {
+        var bytes = Render(PdfConformance.None, true, 100, (d, s) => d.Add(new Heading(Long, s)));
+
+        Assert.Equal([Span(Long + " ")], Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
+    [Fact]
+    public void AListItem_hasTheSpanToo()
+    {
+        var bytes = Render(PdfConformance.None, true, 100, (d, s) =>
+            d.Add(new ListElement { DefaultStyle = s }.Add(new ListItem(Long, s))));
+
+        Assert.Equal([Span(Long + " ")], Replacements(bytes));
+        AssertBalanced(bytes);
+    }
+
+    [Fact]
+    public void ACaption_hasTheSpanToo()
+    {
+        var bytes = Render(PdfConformance.None, true, 100, (d, s) =>
+        {
+            var table = new TableElement { DefaultCellStyle = s, Caption = new Caption(Long, s) }.SetColumnWidths(60);
+            table.AddRow().AddCell("a");
+            d.Add(table);
+        });
+
+        Assert.Equal([Span(Long + " ")], Replacements(bytes));
         AssertBalanced(bytes);
     }
 

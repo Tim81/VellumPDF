@@ -48,8 +48,8 @@ namespace VellumPdf.Layout.Elements;
 /// word to the wrap and becomes one such sequence.</para>
 /// <para><b>Do not</b> expect a cut word to read back as one token anywhere else. An untagged
 /// document writes no sequence, and neither does a word that goes on to another page, holds a run
-/// with <c>ActualText</c> or a change of link, holds a private-use or control character, U+FEFF,
-/// U+FFFE or an unpaired surrogate, or is longer than 16,381 UTF-16 code units with the space after
+/// with <c>ActualText</c> or a change of link, holds a private-use or control character, U+FEFF
+/// or U+FFFE, or is longer than 16,381 UTF-16 code units with the space after
 /// it; nor does a linked word under PDF/UA-1 with a piece of no width.</para>
 /// <para>The pieces of one word that share one <see cref="TextStyle"/> instance are measured and
 /// drawn as one piece, so a word split between runs of one instance is drawn as the same word in a

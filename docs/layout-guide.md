@@ -112,7 +112,8 @@ place to set it: a table cell given as a string and a `Preformatted` block canno
 member's remarks for the values it refuses.
 
 In a tagged document Layout writes such an entry itself for a word too wide for its line, cut over
-lines of one page, so that the word extracts whole.
+lines of one page. A reader that honours it extracts the word whole; the remarks of `Paragraph` say
+which words get none.
 
 ---
 
