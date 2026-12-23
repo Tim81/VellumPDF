@@ -457,7 +457,8 @@ public sealed class PdfDocument : IDisposable
         _widgetElements = null;
         if (!Tagged)
             return;
-        // One table of each lookup, built before the walk, so that resolving N references costs N lookups and not N scans.
+        // Tables for the lookups, so that resolving N references costs N lookups and not N scans. The table of a radio
+        // group's buttons is built at the first question about that group, the others before the walk.
         var lookups = new StructureLookups(_pages, _pageAnnotations, _formFields);
         _widgetElements = _structureTree.RefuseUnresolvable(new StructureChecks
         {
@@ -593,17 +594,7 @@ public sealed class PdfDocument : IDisposable
         {
             if (exportValue is null)
                 return "is a radio group, which has one widget per button. Pass the export value of the button too.";
-            // By enumeration, as the field builder reads the list: under PDF/UA-1 every group now comes through here.
-            RadioOption? option = null;
-            foreach (var candidate in group.RadioOptions)
-            {
-                if (string.Equals(candidate.ExportValue, exportValue, StringComparison.Ordinal))
-                {
-                    option = candidate;
-                    break;
-                }
-            }
-
+            var option = lookups.Button(group, exportValue);
             if (option is null)
                 return "has no radio button with that export value.";
             // A field's page is not checked where the field is added, so a page of another document saves today; the
@@ -1242,8 +1233,8 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="AddPushButton"/>. <c>/Rect</c> is written as given, and the appearance takes the
     /// absolute width and height. A rectangle with no area shows nothing.</para>
     /// <para><b>A NaN or infinite coordinate, or a width or height that is not finite, is refused</b>
-    /// on any of the five. The call accepts it; the save throws <see cref="ArgumentException"/>, and
-    /// the document cannot be saved again.</para>
+    /// on any of the five. The call accepts it; the save throws <see cref="ArgumentException"/>. Then
+    /// build a new document with the rectangle corrected.</para>
     /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
     /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
@@ -1337,8 +1328,8 @@ public sealed class PdfDocument : IDisposable
     /// <c>/Opt</c> is a text string (ISO 32000-2, 12.7.5.4).</para>
     /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
     /// list and reads it again at the save without repeating these checks, so a null added later
-    /// makes the save throw <see cref="NullReferenceException"/> and leaves the document
-    /// unusable.</para>
+    /// makes the save throw <see cref="NullReferenceException"/>. After that refusal, correct the list and save
+    /// again, or build a new document if the save reports that this one has already been written.</para>
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
     /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
     /// references the field. A later major refuses such a page.</para>
@@ -1429,13 +1420,12 @@ public sealed class PdfDocument : IDisposable
     /// included. <c>Off</c> and a repeated export value are reported first, and two null export values
     /// count as repeated (<see cref="ArgumentException"/>).</para>
     /// <para><b>Do not</b> pass an empty export value. The call accepts it, and if it is still in the
-    /// list at the save, the save throws <see cref="ArgumentException"/> and leaves the document
-    /// unusable. A group with <c>/Opt</c> refuses it too, so a value is not accepted or refused
+    /// list at the save, the save throws <see cref="ArgumentException"/>. A group with <c>/Opt</c> refuses it too, so a value is not accepted or refused
     /// according to the other values in its group.</para>
     /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
     /// list and reads it again at the save without repeating these checks: a button added later with
-    /// a null member or an empty export value makes the save throw and leaves the document unusable,
-    /// one added later with the export value <c>Off</c> is written, and a repeat of the selected
+    /// a null member or an empty export value makes the save throw (then correct the list and save again, or build a
+    /// new document if the save reports that this one has already been written), one added later with the export value <c>Off</c> is written, and a repeat of the selected
     /// value turns both buttons on in a group without <c>/Opt</c>. With the selected button removed,
     /// a group with <c>/Opt</c> is written with no button on, and a group without it keeps a
     /// <c>/V</c> that names no button.</para>
@@ -2494,7 +2484,7 @@ public sealed class PdfDocument : IDisposable
                 $"SignaturePage {sigPageIndex} is out of range; the document has {_pages.Count} page(s) (0-based index).");
 
         // ── Add signature widget annotation to the chosen page ────────────────
-        // The invisible widget (Rect [0 0 0 0]) is added to the selected page's /Annots.
+        // The invisible widget (no height and no width, see SignatureWidgetRect) is added to the selected page's /Annots.
         _pages[sigPageIndex].AddAnnotation(sigFieldRef);
 
         // ── AcroForm fields (must precede page dicts) ──────────────────────────
@@ -2572,7 +2562,7 @@ public sealed class PdfDocument : IDisposable
 
         // ── Signature field / widget annotation ────────────────────────────────
         // This is both the AcroForm field (/FT /Sig) and the invisible widget annotation
-        // (/Subtype /Widget /Rect [0 0 0 0]). Per ISO 32000-2, a signature field may
+        // (/Subtype /Widget, with the /Rect of SignatureWidgetRect). Per ISO 32000-2, a signature field may
         // merge the field and its widget annotation into one dictionary.
         // /P points to the page chosen via options.SignaturePage (validated above).
         var sigPageRef = (PdfObject)pageDictRefs[sigPageIndex];
