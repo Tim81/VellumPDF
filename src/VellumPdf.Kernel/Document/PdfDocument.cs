@@ -2398,9 +2398,9 @@ public sealed class PdfDocument : IDisposable
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
     /// describes, including which of them can be fixed on the same document, and for a structure element with an
     /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes. The same holds
-    /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The signature widget
-    /// needs neither.
-    /// for a link that no <c>Link</c> element references under <see cref="PdfConformance.PdfUA1"/>.
+    /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The same holds
+    /// for a link that no <c>Link</c> element references under <see cref="PdfConformance.PdfUA1"/>. The signature widget
+    /// needs neither a tag nor a description.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {

@@ -182,13 +182,14 @@ public sealed class StructureKidPinTests
         ["list"] = (List, false, "768B1C1AD0CC1E1293C12207516176B27B7442FA97F3BE29A355EF5BFE1677B5"),
         ["figure-pdfa2a"] = (Figure, false, "ECDDBBF1F1D589B9BE0AF93BBC9E85DFD2EA71A7EE1E32E8CB2F468594C225F7"),
         ["heading"] = (Heading, false, "744A878739B5C64F15FA683DA4231AF6B31E9AFD47D94AE6186326AC954F3B70"),
-        ["link-ua1"] = (TaggedPageWithLink, false, "RECORD-ON-BASE"),
+        // link-ua1 and signed-ua1 hold a link that 7.18.1 exempts, and are recorded on main ece575ec.
+        ["link-ua1"] = (TaggedPageWithLink, false, "828398A65D525EF0EAF0612FCD9A70D5D58D4A107FA414A09ED74864517D5C00"),
         // Recorded again after #776: the push button's /AP /N is a subdictionary with the state /Off, and the widget has /AS /Off.
         ["form-pdfa2a"] = (PdfA2aForm, false, "7F404AA139F7BFEE82747FD07119792CDC497A0AECD7ECD23B2F8BC40B6BB0E1"),
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),
         ["group-page-no-leaf"] = (GroupWithPageAndNoLeaf, false, "76F7C272FDF48EAF48913F10EDF50F2CBEF06F51A5AA78B99B2B177B14576D33"),
         ["mcid-ignores-children"] = (McidIgnoresChildren, false, "B5E938E5E1588152BDFFBB222D9B1AACF2D4C3F5D356C28C38CFF15E197E3B66"),
-        ["signed-ua1"] = (Signed, true, "RECORD-ON-BASE"),
+        ["signed-ua1"] = (Signed, true, "F79D82DD3A59E6D37AAFC48C0ACD70CF569B2484F03BA632451EBEB12818D274"),
     };
 
     public static TheoryData<string> Names => [.. Pins.Keys];
