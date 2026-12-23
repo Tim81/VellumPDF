@@ -93,7 +93,7 @@ public sealed class BandZonesOracleTests : IDisposable
         return ms.ToArray();
     }
 
-    private static void AssertTheFileHoldsTheBand(string path, bool tagged)
+    private static void AssertTheFileHoldsTheBand(string path, bool tagged, bool typed = false)
     {
         var pages = PageContents(File.ReadAllBytes(path));
         Assert.Equal(3, pages.Count);
@@ -116,7 +116,10 @@ public sealed class BandZonesOracleTests : IDisposable
             Assert.Single(header.Distinct());
             Assert.Single(baselines, y => y < 30);
             if (tagged)
-                Assert.Contains("/Artifact BMC", page, StringComparison.Ordinal);
+            {
+                var open = typed ? "/Artifact <</Type /Pagination /Subtype /Header>> BDC" : "/Artifact BMC";
+                Assert.Contains(open, page, StringComparison.Ordinal);
+            }
         }
 
         if (tagged)
@@ -165,7 +168,7 @@ public sealed class BandZonesOracleTests : IDisposable
         using var doc = Build(PdfConformance.PdfUA1, tagged: true);
         var path = Write(doc, "ua1.pdf");
 
-        AssertTheFileHoldsTheBand(path, tagged: true);
+        AssertTheFileHoldsTheBand(path, tagged: true, typed: true);
         AssertVeraPdfPasses(path, "ua1");
         AssertQpdfClean(path);
     }
