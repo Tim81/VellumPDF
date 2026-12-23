@@ -106,6 +106,11 @@ public sealed class Row
     /// <exception cref="ArgumentNullException">
     /// <paramref name="cell"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this method, when a renderer of yours adds a cell to a row
+    /// that was cut between its lines after laying it out and before that page is drawn.
+    /// <b>Do not</b> change a row from a renderer between its layout and its drawing.
+    /// </exception>
     public Row AddCell(Cell cell)
     {
         ArgumentNullException.ThrowIfNull(cell);

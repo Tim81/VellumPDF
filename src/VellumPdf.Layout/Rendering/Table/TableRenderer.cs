@@ -149,12 +149,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // heights it was made with, when it lays out at the same width and heights; Layout says what
     // that leaves out. The boxes' x is left out of the key: the decision never reads it, and
     // mirrored margins move it on every other page. A table that holds a page reference adds the
-    // epoch of the labels, so the grid resolved for one label is not reused for the next.
-    private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels)? _decidedFor;
-
-    // Whether a cell of the table is a run cell that holds a page reference, found once: the rows
-    // are not changed once the table is laid out.
-    private bool? _holdsReferences;
+    // epoch of the labels, so the grid resolved for one label is not reused for the next. The
+    // table's stamp is in the key because the table can change while a caller keeps the renderer,
+    // between two saves or between two pages of one (#894).
+    private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels,
+        (int, int, long) Table)? _decidedFor;
 
     // What all the rows answer, handed to the pieces this renderer splits into, so that a page does
     // not read the whole table again (#517).
@@ -162,19 +161,18 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     private TableRowFacts Facts => _facts is { IsCurrent: true } facts ? facts : _facts = new TableRowFacts(_table);
 
-    // The epoch of the page-reference labels while this table holds a reference, else 0, so a table
-    // without one has the key it always had.
-    private long LabelsEpoch()
-    {
-        _holdsReferences ??= Facts.HoldsReferences;
-        return _holdsReferences.Value && ListLayoutRun.Current?.References is { } table ? table.Epoch : 0;
-    }
+    // The epoch of the page-reference labels while this table holds a reference, else 0.
+    private long LabelsEpoch() =>
+        Facts.HoldsReferences && ListLayoutRun.Current?.References is { } table ? table.Epoch : 0;
 
     /// <summary>The lines each cell of one row wraps into, at one table width.</summary>
-    private sealed class RowLines(int row, double width, List<string>?[] cells)
+    private sealed class RowLines(int row, double width, (int, int, long) table, List<string>?[] cells)
     {
         public int Row { get; } = row;
         public double Width { get; } = width;
+
+        /// <summary>The table's <see cref="TableElement.RowStamp"/> when the row was wrapped.</summary>
+        public (int, int, long) Table { get; } = table;
 
         /// <summary>One entry per cell of the row; null for a cell past the last column.</summary>
         public List<string>?[] Cells { get; } = cells;
@@ -299,8 +297,6 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         return new LayoutBox(body.X, caption.Y, body.Width, body.Bottom - caption.Y);
     }
 
-    private bool? _holdsRunAnchors;
-
     private void ReportRunAnchors(PlacementSink sink)
     {
         if (_laidOutBy is { } twin)
@@ -309,8 +305,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             return;
         }
 
-        _holdsRunAnchors ??= Facts.HoldsRunAnchors;
-        if (_holdsRunAnchors.Value)
+        if (Facts.HoldsRunAnchors)
             DrawRows(null, sink);
     }
 
@@ -347,9 +342,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// not fit is not cut. The table splits before that row as it does for any row that does not
     /// fit, keeping a <see cref="Cell.RowSpan"/> group whole; when it is the first row in the
     /// area the call returns <see cref="LayoutResult.Outcome.Nothing"/>. A row that was already
-    /// cut keeps cutting under such a context only at the width it was cut at. At another width
-    /// the saved lines are dropped and the row is laid out again from its first line, which
-    /// under a context without the box is not cut.</para>
+    /// cut keeps cutting under such a context only at the width it was cut at. At another width,
+    /// or after a row or a cell is added or the column widths are set, the saved lines are dropped
+    /// and the row is laid out again from its first line, which under a context without the box
+    /// is not cut.</para>
     /// <para>With <see cref="TableElement.Caption"/> set, this renderer lays the caption out at the
     /// width the columns resolve to and draws it, so a renderer of yours that forwards to this one
     /// draws it too. A caption placed before the rows is reserved at the top of the part that
@@ -444,12 +440,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var style = _table.DefaultCellStyle ?? TextStyle.Default;
 
         // A cut row resumed at the width it was cut at keeps the grid and heights the cut was made
-        // with, and the lines it wrapped into. At another width they no longer describe the area,
-        // so the row is laid out from its first line, like any other. Equals, not ==, because a
+        // with, and the lines it wrapped into. At another width, or after the table has changed,
+        // they no longer describe it, so the row is laid out from its first line, like any other. Equals, not ==, because a
         // width that is NaN is the same width on the next page, and == would restart the row on
         // every page until the continuation limit.
         var resumed = _resumeLines is { } carried
             && carried.Width.Equals(area.Width)
+            && carried.Table == _table.RowStamp
             && _resumeFrom is not null
             && _colWidths.Length > 0
             && _rowHeights.Length == rows.Count;
@@ -467,8 +464,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // A decision made for this width and these boxes by the renderer that handed the table
             // over stands: the cells it read unbroken are the cells this layout reads unbroken.
             var key = fresh is { Length: 2 }
-                ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch())
-                : ((double, double, double, double, double, long)?)null;
+                ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp)
+                : ((double, double, double, double, double, long, (int, int, long))?)null;
             var decided = key is not null && _decidedFor is { } was && was.Equals(key.Value);
             if (!decided)
             {
@@ -1687,6 +1684,21 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         return null;
     }
 
+    // The lines a cell of a cut row was wrapped into. A cell added after the row was wrapped has
+    // none, and drawing the page without it would drop it, so the save is refused.
+    private static List<string> SliceLines(RowSlice slice, int row, int cell)
+    {
+        var wrapped = slice.Source.Cells.Length;
+        if (cell < wrapped) return slice.Source.Cells[cell] ?? [];
+
+        throw new InvalidOperationException(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"Table row {row} had {wrapped} cell(s) when it was cut between its lines, and cell {cell} " +
+            $"was added to it before that page was drawn. The page has no lines for the added cell, so " +
+            $"it would be left out of the file. Add every cell before the row is laid out, then save a " +
+            $"new Document."));
+    }
+
     /// <summary>
     /// Wraps every cell of a row once, at the widths the grid gave it. The lines are what a cut row
     /// is drawn from, on every page it spans.
@@ -1704,7 +1716,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             cells[c] = WrapCell(cell, cs, Math.Max(1, innerW), HonoursBreaks(rowIndex, c), _atPlaces);
             col += cell.ColSpan;
         }
-        return new RowLines(rowIndex, width, cells);
+        return new RowLines(rowIndex, width, _table.RowStamp, cells);
     }
 
     /// <summary>
@@ -2290,7 +2302,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         int lineCount;
         if (slice is not null)
         {
-            wrappedLines = slice.Source.Cells[cellIndex] ?? [];
+            wrappedLines = SliceLines(slice, rowIndex, cellIndex);
             firstLine = slice.First[cellIndex];
             lineCount = slice.Count[cellIndex];
         }
@@ -2482,7 +2494,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var honour = HonoursBreaks(rowIndex, cellIndex);
         if (slice is not null)
         {
-            wrapped = slice.Source.Cells[cellIndex] ?? [];
+            wrapped = SliceLines(slice, rowIndex, cellIndex);
             firstLine = slice.First[cellIndex];
             lineCount = slice.Count[cellIndex];
         }
