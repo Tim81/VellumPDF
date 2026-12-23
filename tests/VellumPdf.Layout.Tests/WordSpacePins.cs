@@ -160,6 +160,7 @@ public sealed partial class WordSpacePins
 
     private static readonly Dictionary<string, string> Pins = new(StringComparer.Ordinal)
     {
+        ["preformatted"] = "RECORD",
         ["wrapped"] = "none 00F6B86E0159BB00;2b 67443A8BDA8BE23F;2u 9B69E07F7D76148D;tagged E9EBCD0D065D71B1;2a E9EBCD0D065D71B1;ua1 E9EBCD0D065D71B1;",
         ["justified"] = "none EBF3E17EC943958C;2b 65D3413B60AABBF5;2u 3EBD0B43AE98261E;tagged 6BD530C5632FE564;2a 6BD530C5632FE564;ua1 6BD530C5632FE564;",
         ["justified-standard14"] = "none E36B8EBF935A1056;2b 4633022CE6668E7F;2u 2BA271DDE3B33BAF;tagged 5E7BD2A34910BA6C;2a 5E7BD2A34910BA6C;ua1 5E7BD2A34910BA6C;",
@@ -172,7 +173,6 @@ public sealed partial class WordSpacePins
         ["tabs"] = "none 551B07A4DA511E3F;2b 24FE239D184688C6;2u D3FDAC130DABBA00;tagged 9EC930CC869FE2A7;2a 9EC930CC869FE2A7;ua1 9EC930CC869FE2A7;",
         ["cell"] = "RECORD",
         ["cell-runs"] = "RECORD",
-        ["preformatted"] = "RECORD",
         ["pages"] = "none 9D83D999F9268458;2b C6B0B65FBE37E489;2u FC5C6DFC7C6694C6;tagged C699EC1B5FAA12D2;2a C699EC1B5FAA12D2;ua1 C699EC1B5FAA12D2;",
     };
 }
