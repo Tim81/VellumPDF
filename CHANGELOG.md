@@ -3006,10 +3006,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
   14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
   space in its own string. This covers paragraphs, headings, list items and their text markers,
-  captions, note blocks, contents and index entries. **Deliberate output change:** the content
-  streams of tagged files. Lines, pages and positions are unchanged, and so is an untagged file.
-  Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space. A
-  word cut over two lines gets no space at the cut. Table cells and `Preformatted` lines are not
+  captions, note blocks, contents and index entries. **Deliberate output change:** tagged files that
+  hold such text, that is files with `Tagged = true` or a PDF/A-2a or PDF/UA-1 claim. A file whose
+  text is all in table cells, `Preformatted` lines or artifacts does not change. A stored hash or a
+  byte comparison of a file that changes has to be recorded again. The content streams change, and
+  where an added space is drawn in a fallback font, that font's subset, widths and ToUnicode map can
+  change too. `ExtractText` of `VellumPdf.Reader` returns the added space for text in a Standard 14
+  font, also at the end of a line. Lines, pages and positions are unchanged, and so is an untagged
+  file. Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space.
+  A word cut over two lines gets no space at the cut. Table cells and `Preformatted` lines are not
   changed yet. An added space stands in the word's own string when the font of the word's last
   character has a space glyph. Otherwise it is a string of the first font of the style that has one,
   and where none has one it is not written. Under PDF/A-2a, a word whose space starts the next
