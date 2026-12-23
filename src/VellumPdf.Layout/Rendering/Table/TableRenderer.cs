@@ -2354,6 +2354,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var currentColor = openStyle.Color;
 
         var runLines = wrappedLines as CellRunLines;
+        var stringLines = wrappedLines as CellStringLines;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
         for (var lineIdx = 0; lineIdx < lineCount; lineIdx++)
@@ -2367,6 +2368,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // cell that holds no control white space is not touched, so a table without any keeps
             // its bytes, an empty cell and one of spaces alone included.
             if (line.Length == 0 && holdsControlSpace) continue;
+
+            // In a tagged file the show string that ends a word ends in a space (ISO 32000-1,
+            // 14.8.2.5; ISO 19005-2, 6.7.3.2). A line that a word was cut at gets none. The space
+            // is added to the shown string only, so no width or link box holds it.
+            var at = firstLine + lineIdx;
+            var endsWord = ctx.Tagged && line.Length > 0
+                && !(runLines?.CutAfter(at) ?? stringLines?.CutAfter(at) ?? false);
 
             var fragments = runLines is null ? null : runLines.Fragments[firstLine + lineIdx];
             var lineW = 0.0;
@@ -2403,7 +2411,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             if (fragments is null || fragments.Length == 0)
             {
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
-                TextEmitter.Show(ctx, canvas, openStyle, line, ref cellFont);
+                var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
+                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont);
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2418,9 +2427,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // line and cut to the cell.
             var x = innerBox.X + txOffset;
             var lineTop = innerBox.Y + lineIdx * lineHeight;
-            foreach (var fragment in fragments)
+            for (var i = 0; i < fragments.Length; i++)
             {
-                TextEmitter.SelectFont(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
+                var fragment = fragments[i];
+                var shown = endsWord && i == fragments.Length - 1
+                    ? ParagraphRenderer.WithWordSpace(fragment.Text, fragment.Style)
+                    : fragment.Text;
+                TextEmitter.SelectFont(ctx, canvas, fragment.Style, shown, ref cellFont);
                 if (!SameColor(currentColor, fragment.Style.Color))
                 {
                     canvas.SetFillColorRgb(fragment.Style.Color.R, fragment.Style.Color.G, fragment.Style.Color.B);
@@ -2428,7 +2441,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
 
                 canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
-                TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
+                TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont);
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
                 if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)
@@ -2609,9 +2622,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// it in the source. <c>ParagraphRenderer</c> already guards on <c>lineFrags.Count == 0</c> for
     /// the same reason, which is why it never had this.
     /// </summary>
-    private static List<string> WrapLine(string text, TextStyle style, double maxWidth, bool atPlaces)
+    private static CellStringLines WrapLine(string text, TextStyle style, double maxWidth, bool atPlaces)
     {
-        var result = new List<string>();
+        var result = new CellStringLines();
         if (string.IsNullOrEmpty(text)) { result.Add(string.Empty); return result; }
 
         var words = text.Split(' ');
@@ -2626,7 +2639,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 if (ww > maxWidth)
                 {
-                    HardBreakWord(word, style, maxWidth, result, atPlaces);
+                    result.AddCutWord(word, style, maxWidth, atPlaces);
                     continue;
                 }
                 lineBuilder.Append(word);
@@ -2646,7 +2659,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
                 if (ww > maxWidth)
                 {
-                    HardBreakWord(word, style, maxWidth, result, atPlaces);
+                    result.AddCutWord(word, style, maxWidth, atPlaces);
                     continue;
                 }
                 lineBuilder.Append(word);
@@ -2686,9 +2699,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         if (hardLines.Length == 1) return WrapLine(hardLines[0], style, maxWidth, atPlaces);
 
-        var result = new List<string>();
+        var result = new CellStringLines();
         foreach (var line in hardLines)
-            result.AddRange(WrapLine(line, style, maxWidth, atPlaces));
+            result.Append(WrapLine(line, style, maxWidth, atPlaces));
         return result;
     }
 
@@ -2711,7 +2724,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// Hard-breaks a word wider than <paramref name="maxWidth"/> at character granularity, or after
     /// a place when the document set <see cref="VellumPdf.Layout.Document.BreakLongWordsAtPlaces"/>.
     /// </summary>
-    private static void HardBreakWord(string word, TextStyle style, double maxWidth, List<string> lines, bool atPlaces)
+    internal static void HardBreakWord(string word, TextStyle style, double maxWidth, List<string> lines, bool atPlaces)
     {
         if (atPlaces)
         {

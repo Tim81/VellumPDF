@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport;
 using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Layout.Tests.FontReportSupport;
@@ -58,6 +59,7 @@ public sealed partial class WordSpaceTests
         doc.Margins = new EdgeInsets(20);
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
         doc.Add(new Paragraph(MatrixText, style) { Alignment = HorizontalAlignment.Justify });
+        doc.Add(Table(style, 70, new Cell("one two")));
         return doc;
     }
 
@@ -65,7 +67,7 @@ public sealed partial class WordSpaceTests
     // The content of an encrypted file is not read here: it is built before it is encrypted.
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
-    public Task AWrappedParagraph_endsItsWordsWithSpacesInATaggedFileOnly(
+    public Task AWrappedParagraphAndACell_endTheirWordsWithSpacesInATaggedFileOnly(
         PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(Wrapped, claim, call, settings, outcome =>
         {
@@ -79,11 +81,11 @@ public sealed partial class WordSpaceTests
             var text = string.Concat(Strings(outcome.Bytes));
             if (claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
             {
-                Assert.Equal(MatrixText + " ", text);
+                Assert.Equal(MatrixText + " one two ", text);
             }
             else
             {
-                Assert.Equal(MatrixText.Replace(" ", ""), text.Replace(" ", ""));
+                Assert.Equal((MatrixText + "onetwo").Replace(" ", ""), text.Replace(" ", ""));
                 Assert.True(text.Length < MatrixText.Length, text);
             }
         });
@@ -160,7 +162,29 @@ public sealed partial class WordSpaceTests
             (d, s) => { var l = new ListElement { Caption = new Caption([new TextRun("fruit of the day", s)]) }; l.Add(new ListItem("apple", s)); d.Add(l); },
             ["fruit of the day", "•", "apple"],
             ["fruit of the day ", "• ", "apple "]),
+        ["cell, string"] = (400,
+            (d, s) => d.Add(Table(s, 150, new Cell("alpha beta\ngamma"), new Cell("delta"))),
+            ["alpha beta", "gamma", "delta"],
+            ["alpha beta ", "gamma ", "delta "]),
+        ["cell, runs"] = (400,
+            (d, s) => d.Add(Table(s, 300, new Cell([new TextRun("alpha be", s), new TextRun("ta gamma", Bigger(s))]))),
+            ["alpha be", "ta gamma"],
+            ["alpha be", "ta gamma "]),
+        ["cell ending in a space"] = (400,
+            (d, s) => d.Add(Table(s, 150, new Cell("alpha "))),
+            ["alpha "],
+            ["alpha "]),
     };
+
+    // One row of the given cells, each column as wide as given.
+    private static TableElement Table(TextStyle style, double width, params Cell[] cells)
+    {
+        var table = new TableElement { DefaultCellStyle = style }
+            .SetColumnWidths([.. Enumerable.Repeat(width, cells.Length)]);
+        var row = table.AddRow();
+        foreach (var cell in cells) row.AddCell(cell);
+        return table;
+    }
 
     public static TheoryData<string> Grid => [.. Rows.Keys];
 
@@ -183,6 +207,31 @@ public sealed partial class WordSpaceTests
         var bytes = Render(PdfConformance.PdfA2a, false, 110, (d, s) => d.Add(new Paragraph(string.Join(' ', Enumerable.Repeat("alpha beta", 40)), s)));
 
         Assert.Equal(Enumerable.Repeat("alpha beta ", 40), Strings(bytes));
+    }
+
+    // A word cut over several lines of a narrow cell gets no space at a cut, and one after its
+    // last piece.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutInACellGetsItsSpaceAfterTheLastPieceOnly(bool runs)
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(Table(s, 60, runs
+            ? new Cell([new TextRun("supercalifragil", s), new TextRun("isticexpialidocious next", Bigger(s))])
+            : new Cell("supercalifragilisticexpialidocious next"))));
+
+        var strings = Strings(bytes);
+        Assert.True(strings.Count > 3, string.Join('|', strings));
+        Assert.Equal("supercalifragilisticexpialidocious next ", string.Concat(strings));
+    }
+
+    [Fact]
+    public void EveryLineOfACellThatSplitsOverPagesEndsInASpace()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("alpha beta", 40));
+        var bytes = Render(PdfConformance.PdfA2a, false, 150, (d, s) => d.Add(Table(s, 80, new Cell(words))));
+
+        Assert.Equal(words + " ", string.Concat(Strings(bytes)));
     }
 
     [Fact]

@@ -897,7 +897,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The string shown for the text that ends a word. None is added to a string that ends in a
     // space, nor where no font of the style has a space glyph: glyph 0 would be drawn instead
     // (ISO 19005-2, 6.2.11.8).
-    private static string WithWordSpace(string text, TextStyle style) =>
+    internal static string WithWordSpace(string text, TextStyle style) =>
         text.EndsWith(' ') || FontPieces.IsUncovered(style, ' ') ? text : text + " ";
 
     // ── Font / colour switching helpers ──────────────────────────────────────

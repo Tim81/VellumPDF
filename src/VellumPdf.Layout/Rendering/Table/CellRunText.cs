@@ -24,6 +24,10 @@ internal sealed class CellRunLines : List<string>
     /// <summary>The range of the cell's wrapped text each line holds, parallel to the list.</summary>
     internal List<(int Start, int End)>? Ranges { get; set; }
 
+    /// <summary>True when the line ends inside a word, which goes on in the next line.</summary>
+    internal bool CutAfter(int line) =>
+        Ranges is { } ranges && line + 1 < ranges.Count && ranges[line].End == ranges[line + 1].Start;
+
     internal void AddLine(CellFragment[] fragments)
     {
         Add(fragments.Length switch
@@ -150,7 +154,7 @@ internal sealed class CellRunText
         var lines = new CellRunLines();
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
-        if (_anchored is not null) lines.Ranges = ranges;
+        lines.Ranges = ranges;
         return lines;
     }
 
