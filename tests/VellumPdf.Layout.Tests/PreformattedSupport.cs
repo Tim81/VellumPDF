@@ -74,7 +74,7 @@ internal static class PreformattedSupport
             pages.Add(Inflate(pdf, int.Parse(contents.Groups[1].Value, CultureInfo.InvariantCulture)));
         }
 
-        return pages;
+        return [.. pages.Select(PdfTestUtil.WithoutLineEndSpaces)];
     }
 
     /// <summary>The operators of a page's text object, from <c>BT</c> to <c>ET</c>, one per line.</summary>
@@ -88,7 +88,7 @@ internal static class PreformattedSupport
 
     /// <summary>The literal strings shown with <c>Tj</c> in a Standard-14 page, as Latin-1 text.</summary>
     internal static string[] Literals(string content) =>
-        [.. Regex.Matches(content, @"^\((?<t>(?:\\.|[^\\)])*)\) Tj$", RegexOptions.Multiline).Select(m => m.Groups["t"].Value)];
+        [.. Regex.Matches(PdfTestUtil.WithoutLineEndSpaces(content), @"^\((?<t>(?:\\.|[^\\)])*)\) Tj$", RegexOptions.Multiline).Select(m => m.Groups["t"].Value)];
 
     /// <summary>The hex strings shown with <c>Tj</c> in an embedded-font page.</summary>
     internal static string[] HexStrings(string content) =>

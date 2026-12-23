@@ -71,22 +71,23 @@ public sealed class ListNestingByteIdentityTests
 
     [Theory]
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-    [InlineData(ListStyle.Unordered, 20.0, 120.0, "flat3", true, "C17479AA88D4110846B9BC7BBDCAC1D03AB1938955C1D6E23BCA24E5E2ACF201")]
+    // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+    [InlineData(ListStyle.Unordered, 20.0, 120.0, "flat3", true, "EA906AEA179282AF92AAABC869B1982E8157EF426ED6EB57CF001BFB803B41C4")]
     [InlineData(ListStyle.Unordered, 5.0, 300.0, "flat40", false, "366328BA02439AF28701C85BB4C1582117130407E9A6C954E949479DA453713F")]
     [InlineData(ListStyle.OrderedDecimal, 20.0, 300.0, "nested30", false, "46A064F3CF99D322C60B9B0E93AAC7086278F338579DFC203B68839B6CDFF597")]
-    [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "flat3", true, "B414C09C36667057C38F8856463EBBC79F75C2654B18AF7E352407A7E660DCB6")]
+    [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "flat3", true, "BD5FA8520CD7A5792AC5595466D4F29A3B3091B5E23EE7E88F293F9D69521919")]
     [InlineData(ListStyle.OrderedDecimal, 20.0, 120.0, "nestedRuns", false, "C236EF0880B06B0360551BAE5FB914A3B406D184041A2E6260A206C7A988AA53")]
-    [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "nested1x3", true, "95428335B601F7E7655A03D58F0CB71467CE0B4F32620D0EB8E2C34B70FF1187")]
+    [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "nested1x3", true, "E104E0F87B4FB8F406C69448F5BEFA6E51F47FE430048EAE7D6A1B62AFCD39D1")]
     [InlineData(ListStyle.OrderedDecimal, 5.0, 300.0, "flat40", false, "15D97EB86D519D4C6BE2B627EE6AFA3A1A5B6BEB425842F0461DB3B2EB45A262")]
     [InlineData(ListStyle.OrderedAlpha, 20.0, 300.0, "nested30", false, "A65879F409948991439AE62417760BDEB1CDAF70CF5AE3E507A1D3DC06A8ADCD")]
-    [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "flat3", true, "9D65DEFA489A7607462BDE0099062069E0723FA0EAE6E7DDE66BE9862B59A263")]
+    [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "flat3", true, "9150BAA64451EDC082BE54915D28D5393E4F8DB563BCB3BCD7F020F24C629149")]
     [InlineData(ListStyle.OrderedAlpha, 20.0, 120.0, "nestedRuns", false, "05640791060E9F10C0099E3524794941596F540840403DCE013E8BB37B428F68")]
-    [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "nested1x3", true, "D1B1D45F6D289ADB461A9FBEAA3114E7CAD5EC72EA0B345A1766AD7F1649F800")]
+    [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "nested1x3", true, "0D05261227E13520035FC0C05957658D930630758DF3EB08606F7EEE00A86A74")]
     [InlineData(ListStyle.OrderedAlpha, 5.0, 300.0, "flat40", false, "82D1B165EA220E9AAC1A3D950E680127D27FDD96088CD14FD6FED7F09EA70C0D")]
     [InlineData(ListStyle.OrderedRoman, 20.0, 300.0, "nested30", false, "4615BCFCC43E5D669B1ADD48F4B645A4DE29DD5DE6346949F22D3DBAB19E27A3")]
-    [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "flat3", true, "B0B33BB4F5D57F8EEA51C87A1330B001343B556CBBDEA295F8C542AD7E89AF55")]
+    [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "flat3", true, "F2934E7C224BC5ADBDA69A772FB28016F429C4E86119AE1D3CAE0BEB8BB1744C")]
     [InlineData(ListStyle.OrderedRoman, 20.0, 120.0, "nestedRuns", false, "8CB338F0BE2509384BEBB51CD12EF26EF8485C0BB9F22E1FBA6CBAC26BCE24AE")]
-    [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "nested1x3", true, "590C56E258CDA9A07536245A64A607FFF7259B9F9818EC000D00EC535D05ABAA")]
+    [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "nested1x3", true, "A724FBFD92861594C59FF2FEB68A326E1FB4CC33E9233DB0699586F97BCDCC74")]
     [InlineData(ListStyle.OrderedRoman, 5.0, 300.0, "flat40", false, "C46EC42EAD58A23656553BCAB9603594995685CBCCBCA633DFD564C982924479")]
     public void ADocumentOfAtMostTwoLevels_keepsItsBytes(ListStyle style, double indent, double width, string shape, bool tagged, string expected) =>
         Assert.True(expected == Hash(Build(style, indent, width, shape, tagged)), $"computed {Hash(Build(style, indent, width, shape, tagged))}");

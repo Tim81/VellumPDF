@@ -430,6 +430,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **`Document.FitExactHeights` keeps content that fills its room exactly on the page (#847).**
+  Heights are doubles, so seven lines with a leading of a seventh of the content height can compute
+  as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a height up
+  to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks, list items
+  (also where the marker is drawn as a path), note blocks, anchored blocks, tables of contents,
+  indexes, pie charts, line separators, images and barcodes. The space after an element is tested
+  the same way, so a line separator with no thickness or an anchored block stays on a page that the
+  space fills. Inside an anchored block, a line separator with no thickness is placed after elements
+  that fill the page. Off by default, and a document that leaves it off is laid out as before.
+  Turning it on can change page breaks and page counts. Tables allow 0.001 pt with either value. The
+  setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of
+  yours that builds its own context has to pass it on. 3.0 is planned to fit such content always.
+
 - **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
   square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
@@ -1297,7 +1310,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot that no longer matches the live milestones, weekly and on demand, never on a pull
   request. The table follows the 2026-11-19 renumbering: v2.4 is hardening and navigable
   documents, v2.5 is accessible documents, extraction and Reader graduation, and the former v2.5
-  to v2.13 are v2.6 to v2.14.
+  to v2.13 are v2.6 to v2.14. The separate Layout track is gone: the open work of the Layout A to G
+  milestones moved to the version milestones, so the table is one 2.x line, now through v2.15
+  (Layout composition), followed by the editing milestones.
 - **The package READMEs link to the docs by absolute URL.** The roadmap block's links to
   `docs/pdf20-conformance.md`, the Reader guide and the Layout guide were `../../docs/...`, which
   rendered with an empty href on the nuget.org page for Reader 2.3.3 (observed in review); they now
@@ -1310,10 +1325,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   milestone, a release or neither. Changed: `docs/architecture.md`, `docs/layout-guide.md`,
   `docs/reader-guide.md`, the Layout and Reader READMEs (capability tables: PDF/A-1 and PDF/A-4
   are v2.6, the ISO/TS extensions v2.7, Reader graduation v2.5, signature verification v2.14,
-  tables of contents, indexes and widow and orphan control v2.4, table header semantics v2.5),
+  widow and orphan control v2.4, table header semantics v2.5),
   and comments in `PdfReadPage.cs`, `PdfReaderDiagnostic.cs` and `PdfImageColorSpace.cs`. The
   Reader README and `docs/architecture.md` now say that image extraction and text extraction from
-  simple fonts shipped in 2.3.2, and `docs/architecture.md` says the Layout track runs A to G.
+  simple fonts shipped in 2.3.2.
   Released CHANGELOG sections are unchanged.
 
 - **Layout places every element through one loop, and a renderer can report where it landed
@@ -1334,6 +1349,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
+  warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
+  saying only how many error reports were dropped. The message now gives the first of them as it
+  gives a stored item: code, clause where there is one, element, page and text. `Diagnostics` still
+  stores at most 1,000 items and does not list it.
+
+- **A strict refusal says when the document cannot be saved again.** For an error found once the
+  layout had started, the message now ends by saying so and telling the caller to correct the cause
+  in a new `Document`, or to leave the switch off, which accepts the defect. A refusal made before the
+  layout (an unknown band token or, under a claim, a missing title, a missing language, a `Language`
+  that is not a language tag, or a heading level out of order) leaves the document saveable, and its
+  message is unchanged.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
@@ -3040,6 +3068,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Open Instellingen . Daarna astro logie en ( vet ).`. **Attention:** a caller that split one word
   across runs and relied on the inserted space now gets the words joined. To keep a space, put it in
   the text of one of the runs.
+- **In a tagged document, the last word of a line has a space after it in the text (#588).** The
+  space at a line end, a line break or the end of an element was missing from the show string, so a
+  reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
+  14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
+  space in its own string. This covers paragraphs, headings, list items and their text markers,
+  captions, note blocks, contents and index entries. **Deliberate output change:** tagged files that
+  hold such text, that is files with `Tagged = true` or a PDF/A-2a or PDF/UA-1 claim. A file whose
+  text is all in table cells, `Preformatted` lines or artifacts does not change. A stored hash or a
+  byte comparison of a file that changes has to be recorded again. The content streams change, and
+  where an added space is drawn in a fallback font, that font's subset, widths and ToUnicode map can
+  change too. `ExtractText` of `VellumPdf.Reader` returns the added space for text in a Standard 14
+  font, also at the end of a line. Lines, pages and positions are unchanged, and so is an untagged
+  file. Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space.
+  A word cut over two lines gets no space at the cut. Table cells and `Preformatted` lines are not
+  changed yet. An added space stands in the word's own string when the font of the word's last
+  character has a space glyph. Otherwise it is a string of the first font of the style that has one,
+  and where none has one it is not written. Under PDF/A-2a, a word whose space starts the next
+  string is still open (#588): in a table cell built from runs, where a run starts with the space,
+  inside a line after a word in a fallback font, or after a word in a font without a space glyph.
+  The space is in the character stream there, as ISO 32000-1, 14.8.2.5 asks, but not at the end of
+  the word's string, as ISO 19005-2, 6.7.3.2 asks. A no-break space that starts the next string
+  stays there too.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
@@ -3125,6 +3175,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
+  kept from one save to the next could keep the grid and the row heights of the earlier one. After
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. The exception is a table of header rows alone that gets a data row: the
+  row becomes part of the repeated header, so the table is laid out again, as before. 2.3.3 laid the
+  table out in every call. A cell added to the continued row itself is refused with
+  `InvalidOperationException` when the row has a free column for it, where it threw
+  `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
+  listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
+  room, and the save then says why it refuses the table. A cell added to a repeated header
+  row after the first page that gets no column is now listed as `SurplusCell`. A
+  `SetColumnWidths(null)` is refused as before and now leaves the widths in place.
 
 - **A list over many pages no longer visits all its entries again on every page (#890).** Each
   page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
