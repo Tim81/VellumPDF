@@ -313,9 +313,9 @@ public sealed class TextStyle
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten"/>, which
     /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. Under that claim the link of a
     /// string cell whose text and URI are both blank (empty, or only white space and control characters)
-    /// is left out, and each line the cell draws counts in that report. A cell whose text is empty, or
+    /// is left out, and each line the cell draws inside itself, with a width, counts in that report. A cell whose text is empty, or
     /// only ordinary spaces, tabs and line breaks, draws no line and reports nothing. With a URI that is not blank, a cell of only spaces, wide ones such as U+2003
-    /// included, gets no link and nothing reports it. A context with no page, and
+    /// included and no-break spaces (U+00A0) aside, gets no link and nothing reports it. A context with no page, and
     /// a rectangle that would be written with a value that is not finite, write no string cell or band
     /// link without that claim and report nothing. A link in a paragraph, heading or list item is
     /// written whatever the conformance, and a context with no page makes it throw
@@ -368,7 +368,7 @@ public sealed class TextStyle
     /// is not refused (ISO 14289-1, 7.18.1), nor is one that only touches the edge, which the library counts
     /// as outside. Nor is the link of
     /// a string cell whose text and URI are both blank: that link is left out, and reported for each line
-    /// the cell draws.
+    /// the cell draws inside itself with a width.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

@@ -324,8 +324,8 @@ public sealed class Document : IDisposable
     /// the save while it is drawn, after which the document cannot be saved again, because it has no
     /// description (ISO 14289-1, 7.18.5); one that lies wholly outside the page is exempt
     /// (7.18.1) and is not refused, and the library counts one that only touches the edge as outside. Nor is the link of a string table cell
-    /// whose text and URI are both blank: that link is left out, and each line the cell draws counts in
-    /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/>.</para>
+    /// whose text and URI are both blank: that link is left out, and each line the cell draws inside itself,
+    /// with a width, counts in <see cref="LayoutDiagnosticCode.LinkNotWritten"/>.</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
     /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
