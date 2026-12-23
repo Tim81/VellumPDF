@@ -466,7 +466,7 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(G3Fixtures.File("languages", claim));
         var (scan, structure) = Read(pdf);
         var byText = structure.All.Where(e => e.Mcids.Any()).ToDictionary(
-            e => Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single())),
+            e => Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single())).TrimEnd(' '),
             e => e);
 
         // The construct: a paragraph, a heading, a note-block paragraph, a list item and two cells, each

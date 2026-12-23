@@ -554,7 +554,8 @@ public sealed partial class DocumentRenderer
         // started cannot be retried, one refused before it can. The preformatted elements are
         // checked here for the same reason; the walk below, over the added elements, finds the
         // plan-dependent ones.
-        PreformattedChecks.Run(_renderers, _pdf.Conformance, contentArea);
+        PreformattedChecks.Run(
+            _renderers, _pdf.Conformance, contentArea, new LayoutContext(contentArea) { FitExactHeights = FitExactHeights }.FitSlack);
 
         // Tab stops are checked here, with the content width every top-level paragraph is laid out
         // in, so the refusal leaves the document saveable once the page or margins are changed.
@@ -1021,6 +1022,9 @@ public sealed partial class DocumentRenderer
     /// <see cref="Document.DrawNestedListLevels"/>; a renderer built directly draws two levels.
     /// </summary>
     internal bool DrawNestedListLevels { get; set; }
+
+    // See Document.FitExactHeights.
+    internal bool FitExactHeights { get; set; }
 
     /// <summary>The numbering of the document's headings; null numbers none.</summary>
     internal HeadingNumbering? HeadingNumbering { get; set; }
@@ -1525,6 +1529,7 @@ public sealed partial class DocumentRenderer
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             Session = session,
         });
     }
@@ -1650,11 +1655,17 @@ public sealed partial class DocumentRenderer
     // it from the expression ContentArea evaluates for Y.
     private LayoutBox OfferedArea(LayoutBox contentArea) => OfferedArea(contentArea, Cursor);
 
-    private static LayoutBox OfferedArea(LayoutBox contentArea, double cursor)
+    private LayoutBox OfferedArea(LayoutBox contentArea, double cursor)
     {
         var height = contentArea.Bottom - cursor;
         if (cursor == contentArea.Y && contentArea.Height > height)
             height = contentArea.Height;
+
+        // With the switch on (#847) what came before can end a rounding step below the content
+        // area, and that is offered as zero. Anything further below stays negative, so that what
+        // takes no height moves on, as with the switch off, where the slack is zero.
+        if (height < 0 && height >= -LayoutContext.SlackFor(FitExactHeights))
+            height = 0;
         return new LayoutBox(contentArea.X, cursor, contentArea.Width, height);
     }
 
@@ -2021,7 +2032,8 @@ public sealed partial class DocumentRenderer
         {
             var area = PlaceArea;
             block.SetPage(new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height), area);
-            block.Layout(new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces });
+            block.Layout(
+                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights });
         }
 
         _placedOnPage = true;
@@ -2040,7 +2052,7 @@ public sealed partial class DocumentRenderer
         if (space <= 0) return;
 
         if (!_measuring) EnsurePage();
-        if (space <= PlaceArea.Bottom - Cursor) Cursor += space;
+        if (space <= PlaceArea.Bottom - Cursor + LayoutContext.SlackFor(FitExactHeights)) Cursor += space;
         else AdvancePage(totalPages);
     }
 

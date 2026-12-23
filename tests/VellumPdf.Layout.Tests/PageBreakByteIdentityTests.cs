@@ -99,6 +99,7 @@ public sealed class PageBreakByteIdentityTests
         var bytes = ms.ToArray();
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("7744C7AFA0DDB830ECD806AF4D4E387057E832279760B6BB92B4FA4DFB0CB8C1 pages=3", $"{NormalisedSha256(bytes)} pages={PageCount(bytes)}");
+        // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+        Pin("9F9EC8F32274AB0ABBC04F75B0EB45E559B139759DDC518A0B0633791A5F80EC pages=3", $"{NormalisedSha256(bytes)} pages={PageCount(bytes)}");
     }
 }

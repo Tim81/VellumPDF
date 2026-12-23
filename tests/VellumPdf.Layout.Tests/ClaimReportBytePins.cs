@@ -15,11 +15,12 @@ public sealed class ClaimReportBytePins
 {
     public static TheoryData<string, int[], string> HeadingFiles => new()
     {
-        { "H3 then H1", [2, 0], "574E9E625AE8B347663C360D5607224F1755F95596659583927F4BAC6070A811" },
-        { "H1 then H3", [0, 2], "8AE56810DBC354C1EFF15DE266CBA229FA08463E6EFE8F34D89F86DDE5D1AABF" },
-        { "H1 then H2", [0, 1], "1A0D07B32D85B5CBC21DF3CDD6BBA7A88B455BAF3A1A4C5CCE1A3FFCC4C3EFAD" },
-        { "H1 H2 H3 H3 H2", [0, 1, 2, 2, 1], "ADD851881D7077A3A0ED21AD95F9CF4DD394C484E3E10ED294E78A5950CD891D" },
-        { "H1 H3 H5, level 9 and a negative level", [0, 2, 4, 9, -3], "C9D99FDB067D1D64EFFA1ED10B0BC3D653C94BAEB88C51B462CA4FDDE9A18D40" },
+        // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+        { "H3 then H1", [2, 0], "6A844348046C5063D1EEBE4B86CE5B6A68F6CB29E61E409534555A5E360C2894" },
+        { "H1 then H3", [0, 2], "0B2B208EFA32060E23B9CACF8A9DB15A56CEF812579DFE4CD7A65999C2D451A1" },
+        { "H1 then H2", [0, 1], "DC7455B029A631509012EF3985D8B6FA564AD83B9DED891BA520A57B3F333844" },
+        { "H1 H2 H3 H3 H2", [0, 1, 2, 2, 1], "291487AA4522B4FECCEDB7F344846301A2DBFA212ECC9F6AA473F884A851AB2D" },
+        { "H1 H3 H5, level 9 and a negative level", [0, 2, 4, 9, -3], "547F7A8EBB20B1DE8030DE2029B66C4DFD025E8EF0A8D196F9A9EEA658F09E11" },
     };
 
     [Theory]
@@ -32,13 +33,13 @@ public sealed class ClaimReportBytePins
 
     public static TheoryData<string, string?, string?, string?, string> TitleAndLanguageFiles => new()
     {
-        { "no title", null, "en-US", null, "0EA470D71115BF84772023BEEB81487CB401D5AEFBEBE73582B0458361153342" },
-        { "empty title", "", "en-US", null, "A923DE9D51C435A9FCD04ADB91B45C7CC7EBD99B633AB20F29B49CB099D93DB4" },
-        { "white-space title", "   ", "en-US", null, "1CE72DA312FBF56DF77373CF3464979150144B6F441A7A4930D39C35E40C3817" },
-        { "no language, undeclared paragraph", "Title", null, null, "197E6004E0AA9711175ECFA87962BA08AE7A3834F64FEC4280D0002DD645F60E" },
-        { "white-space language, undeclared paragraph", "Title", "  ", null, "197E6004E0AA9711175ECFA87962BA08AE7A3834F64FEC4280D0002DD645F60E" },
-        { "no language, declared paragraph", "Title", null, "nl-NL", "691A6161F0FFF74345241128A34A6C75E8E59ED648F019EE01A398025A1843A2" },
-        { "neither title nor language", null, null, null, "88A416D84CBE592A999C906BDFC5CCC1096F4D1F409A6DBB0864311CA26985C5" },
+        { "no title", null, "en-US", null, "CEEA6419503744ACC82D719A0CBF49B09744341A6F24E228E1F1A5568C8E0DDD" },
+        { "empty title", "", "en-US", null, "BC8739C57A99C54A138BADA080E8CB4411C442A239275243B75936C30A05294E" },
+        { "white-space title", "   ", "en-US", null, "51502231FC1F3D4865B83F3C0B8AB91C08EC56B334FB2E500FB5FEAF8E18256D" },
+        { "no language, undeclared paragraph", "Title", null, null, "EE1846B7B330955BE1B9385795C8D7719309D8F0A85FBC379B9B6FD5B7CC60CF" },
+        { "white-space language, undeclared paragraph", "Title", "  ", null, "EE1846B7B330955BE1B9385795C8D7719309D8F0A85FBC379B9B6FD5B7CC60CF" },
+        { "no language, declared paragraph", "Title", null, "nl-NL", "A43739611ED82053266ACA500098F61182B287104BB6B048FABC2FA5055A935A" },
+        { "neither title nor language", null, null, null, "44821CB5996E590C0958E14D46D47F1B44EB02FA110E905901B63D74CC36F5BB" },
     };
 
     [Theory]
@@ -54,12 +55,12 @@ public sealed class ClaimReportBytePins
 
     public static TheoryData<string, PdfConformance, string?, string?, string> LanguageFiles => new()
     {
-        { "UA-1, document language not a tag", PdfConformance.PdfUA1, "not a tag", "en", "9717CB6ED8D8C1A311FE44C30F08EC12E880EED6E786FAF794F97DA6AEAF7FAA" },
-        { "UA-1, paragraph language not a tag", PdfConformance.PdfUA1, "en", "en_US", "1A0CBEAE7EA476B85885E8FCC3F586B6BC61D45A56E15BC49BAD312670A0112C" },
-        { "UA-1, both well-formed", PdfConformance.PdfUA1, "en-US", "nl", "289B003C07ACDB8BB932D2DA27EFEDAF3FC14080BEBD02AC6A02DCA064DC7336" },
-        { "PDF/A-2a, document language not a tag", PdfConformance.PdfA2a, "en-", "en", "685C5D3AAB155032747E50659710EAB6844D05D1A14199D6D81128F7718A7114" },
-        { "PDF/A-2a, paragraph language not a tag", PdfConformance.PdfA2a, "en", "abcdefghi", "BE604CBDFAC4A2B7ED39580AB71B5F2A169770D8FF633ACD4790886FE1E195BD" },
-        { "PDF/A-2a, both well-formed", PdfConformance.PdfA2a, "x-private", "i-klingon", "972483046D18F59B0E209E72A9D5D26240212B428E2EF3C56B1AA8528F5C201D" },
+        { "UA-1, document language not a tag", PdfConformance.PdfUA1, "not a tag", "en", "0A256FECF02BAEF3E58E919F2EE723F8400DD238621BF08482CFD61DE62B404A" },
+        { "UA-1, paragraph language not a tag", PdfConformance.PdfUA1, "en", "en_US", "8F801E591AF3254AE703EBB32530AABFD864A4F39DD018B1FA29E2DB3005786A" },
+        { "UA-1, both well-formed", PdfConformance.PdfUA1, "en-US", "nl", "E60AE5E19EA29D3741D35C40566B6B03067A070E944011AE7D4E40FDCF8EB700" },
+        { "PDF/A-2a, document language not a tag", PdfConformance.PdfA2a, "en-", "en", "B022A7F066053FC54BD9B69C4357F75031F85FC24674B7B56A639EF39F3A2A48" },
+        { "PDF/A-2a, paragraph language not a tag", PdfConformance.PdfA2a, "en", "abcdefghi", "CC6EDB8738338AA5134EEC631792DFD8D7133F22CAC3BDC2C8AC4AFEDB0D7A4A" },
+        { "PDF/A-2a, both well-formed", PdfConformance.PdfA2a, "x-private", "i-klingon", "28AD8E7059A957658554FD16BB857253DDEF747189FDF398D46E35B9D375CD76" },
     };
 
     [Theory]
