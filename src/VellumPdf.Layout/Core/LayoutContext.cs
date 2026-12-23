@@ -140,12 +140,16 @@ public sealed class LayoutContext
     /// </remarks>
     public bool FitExactHeights { get; init; }
 
-    // Far above what the sums and quotients of page-sized doubles lose (about 1e-12), and far
-    // below the last decimal a PDF coordinate is written with (1e-5).
+    // Covers the rounding of a sum or a quotient of page-sized doubles, and is far below the last
+    // decimal a PDF coordinate is written with (1e-5). It does not cover every long sum: a list and
+    // a note block take their line heights off the room one by one, which can lose more than this
+    // over thousands of lines. On a page 14,400 pt tall, 2,583 lines that fill it take two pages.
     private const double ExactFitTolerance = 1e-9;
 
     // What a height test adds to the room. Zero leaves every comparison as it was.
-    internal double FitSlack => FitExactHeights ? ExactFitTolerance : 0;
+    internal static double SlackFor(bool fitExactHeights) => fitExactHeights ? ExactFitTolerance : 0;
+
+    internal double FitSlack => SlackFor(FitExactHeights);
 
     /// <summary>
     /// The content area of the page a <see cref="LayoutResult.Outcome.Nothing"/> answer is retried

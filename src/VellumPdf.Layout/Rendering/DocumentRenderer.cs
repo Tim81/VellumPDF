@@ -2043,7 +2043,7 @@ public sealed partial class DocumentRenderer
         if (space <= 0) return;
 
         if (!_measuring) EnsurePage();
-        if (space <= PlaceArea.Bottom - Cursor) Cursor += space;
+        if (space <= PlaceArea.Bottom - Cursor + LayoutContext.SlackFor(FitExactHeights)) Cursor += space;
         else AdvancePage(totalPages);
     }
 

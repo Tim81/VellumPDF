@@ -424,7 +424,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   compute as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a
   height up to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks,
   list items, note blocks, anchored blocks, tables of contents, indexes, pie charts, line
-  separators, images and barcodes. Off by default, and a document that leaves it off is laid out
+  separators, images and barcodes. The space after an element is tested the same way, so a line
+  separator with no thickness or an anchored block stays on a page that the space fills. Off by default, and a document that leaves it off is laid out
   as before. Turning it on can change page breaks and page counts. Tables allow 0.001 pt with
   either value. The setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea`
   copies; a renderer of yours that builds its own context has to pass it on. 3.0 is planned to fit

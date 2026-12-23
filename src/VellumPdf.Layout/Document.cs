@@ -730,7 +730,9 @@ public sealed class Document : IDisposable
     /// <remarks>
     /// <b>Setting this can change page breaks, and so page counts.</b> A line that stays on its
     /// page moves what follows it. The setting adds no refusal of its own. A table allows 0.001 pt
-    /// with either value. 3.0 is planned to fit such content always.
+    /// with either value. <b>Do not rely on it for thousands of lines on a very tall page</b>: a list
+    /// or a note block adds up its line heights, and on a page 14,400 pt tall, 2,583 lines that fill
+    /// it can still take two pages. 3.0 is planned to fit such content always.
     /// <para>The value is put on every <see cref="LayoutContext"/> the document hands to a
     /// renderer. <b>Do not rely on a renderer of yours to have it</b> unless it passes the value on:
     /// a context made with <c>new LayoutContext(area)</c> has it false, so a built-in renderer laid

@@ -119,6 +119,53 @@ public sealed class FitExactTests
         Assert.True(split > 0);
     }
 
+    public static TheoryData<string, int> AfterTheGap => new()
+    {
+        { "anchored block", 1 },
+        { "hairline", 1 },
+        { "nothing", 1 },
+        { "paragraph", 2 },
+    };
+
+    // Three lines and the gap after them are the content height: whatever takes no height follows
+    // on the same page. Some of these geometries round the gap over the room left.
+    [Theory]
+    [MemberData(nameof(AfterTheGap))]
+    public void WithTheSwitch_aGapThatFillsThePageKeepsWhatTakesNoHeightOnIt(string next, int pages)
+    {
+        var moved = 0;
+        foreach (var top in new[] { 36, 60.5, 72, 120.99, 472.71 })
+        {
+            foreach (var share in new[] { 0.1, 0.2, 0.25, 0.3, 0.45 })
+            {
+                var height = ContentHeight(top);
+                foreach (var fit in new[] { true, false })
+                {
+                    using var doc = NewDocument(top);
+                    doc.FitExactHeights = fit;
+                    doc.Add(new Paragraph(Lines(3), Style(height * (1 - share) / 3))
+                    {
+                        Margins = EdgeInsets.Zero,
+                        SpaceAfter = height * share,
+                    });
+                    if (next == "anchored block")
+                        doc.Add(new AnchoredBlock(100) { OffsetY = 10 }.Add(new Paragraph("y", Style(12))));
+                    else if (next == "hairline")
+                        doc.Add(new LineSeparator { LineWidth = 0, Margins = EdgeInsets.Zero });
+                    else if (next == "paragraph")
+                        doc.Add(new Paragraph("y", Style(12)) { Margins = EdgeInsets.Zero });
+
+                    var count = PageCount(Save(doc));
+                    if (fit) Assert.Equal(pages, count);
+                    else if (count != pages) moved++;
+                }
+            }
+        }
+
+        // The grid holds cases the switch changes.
+        Assert.Equal(next is "anchored block" or "hairline", moved > 0);
+    }
+
     // The last block fills what k blocks left; an excess does not add up over them.
     [Theory]
     [InlineData(1, "1")]
