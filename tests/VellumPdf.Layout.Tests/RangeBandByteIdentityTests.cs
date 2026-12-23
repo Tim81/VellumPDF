@@ -35,7 +35,8 @@ public sealed class RangeBandByteIdentityTests
     // #587: a pie chart's box also moved, by the bulge of its curve. Compared with main file by file:
     // only the Figure /BBox attributes differ.
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-    private const string CorpusDigest = "D54A4A4CD6C69DD1A2B2B6F6947919293308D9635E9A011322399CB020BD51D2";
+    // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+    private const string CorpusDigest = "E0D2C3DA1C8BFE3B3C7A3FD0C3C5499597BB69289BCE1369CE4FF9DFD09F5EAE";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()

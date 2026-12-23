@@ -63,15 +63,15 @@ public sealed class SplitElementPins
     }
 
     [Theory]
-    [InlineData(PdfConformance.None, false, "splits", "RECORD")]
-    [InlineData(PdfConformance.PdfA2b, false, "splits", "RECORD")]
-    [InlineData(PdfConformance.None, true, "no split", "RECORD")]
-    [InlineData(PdfConformance.PdfA2a, true, "no split", "RECORD")]
-    [InlineData(PdfConformance.PdfUA1, true, "no split", "RECORD")]
-    [InlineData(PdfConformance.PdfUA1, true, "linked", "RECORD")]
-    [InlineData(PdfConformance.None, true, "list", "RECORD")]
-    [InlineData(PdfConformance.PdfA2a, true, "list", "RECORD")]
-    [InlineData(PdfConformance.PdfUA1, true, "list", "RECORD")]
+    [InlineData(PdfConformance.None, false, "splits", "61356D86883EDEC5")]
+    [InlineData(PdfConformance.PdfA2b, false, "splits", "962328AE0ACD18F1")]
+    [InlineData(PdfConformance.None, true, "no split", "477E77B5F099266D")]
+    [InlineData(PdfConformance.PdfA2a, true, "no split", "5DDAEC6803BA0BB0")]
+    [InlineData(PdfConformance.PdfUA1, true, "no split", "087FC93E6CE5A313")]
+    [InlineData(PdfConformance.PdfUA1, true, "linked", "E72BBC55031C12FE")]
+    [InlineData(PdfConformance.None, true, "list", "54CB54629C35110F")]
+    [InlineData(PdfConformance.PdfA2a, true, "list", "48BF4EABC865D2CA")]
+    [InlineData(PdfConformance.PdfUA1, true, "list", "71A0F0ADB262CB93")]
     public void TheFileIsAsItWas(PdfConformance claim, bool tagged, string content, string digest)
     {
         var actual = Digest(claim, tagged, content);
