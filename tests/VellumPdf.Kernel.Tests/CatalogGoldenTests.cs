@@ -97,8 +97,8 @@ public sealed class CatalogGoldenTests
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 6 0 R\n/Lang (\u00FE\u00FF\0e\0n)\n>>\nendobj"),
         ["everything"] = new(
             // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "0AA80155427BBAC0EBCABF906D23B9255BF8E0AACA23A22E66065364A12E416C",
-            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 13 0 R\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 7 0 R\n/AcroForm <<\n/Fields [12 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 9 0 R\n/ZaDb 10 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [15 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
+            "02B6CFC6FE0456FF2DF5506E7D73EA69031B2A940FC2545D4FEA1C88D263C503",
+            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 14 0 R\n/Outlines 18 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 8 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 10 0 R\n/ZaDb 11 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [16 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["outline-pdfa2u"] = new(
             // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
             "EBAA38FC658CF2AA23378CDFDFE4EE6DB5A144F9C6F6B8269EF975A67551C4B9",
@@ -149,8 +149,8 @@ public sealed class CatalogGoldenTests
             "02799833A392736A8BA0D3EE64CF4371D11F2DE334CA90B681755A28152106B4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Lang (\u00FE\u00FF\0e\0n)\n>>\nendobj"),
         ["everything"] = new(
-            "FDE99FCE48F4064566E3BEB53589B909655B60F9B15A2C2F5F40EAC59F9022C2",
-            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [14 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 11 0 R\n/ZaDb 12 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [19 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
+            "75BD7B443498D3FC98CE2A57AEDB6A843125CDC8A01EBBAFD709B3834FD8D230",
+            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 16 0 R\n/AcroForm <<\n/Fields [15 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 12 0 R\n/ZaDb 13 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 18 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 10 0 R\n/OutputIntents [20 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form-pdfa2u"] = new(
             "3AA0BE92EE902F27A463997E0AA5762D181A7D0CAAEF34F964D4937DF1B358BA",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [14 0 R]\n>>\nendobj"),
@@ -208,6 +208,7 @@ public sealed class CatalogGoldenTests
                 document.Conformance = PdfConformance.PdfUA1;
                 document.Tagged = true;
                 document.Language = "en";
+                FormTagging.ForUa1(document, ("f1", null));
                 break;
             case "outline-pdfa2u":
                 // The one configuration in which the two paths number the output-intent object

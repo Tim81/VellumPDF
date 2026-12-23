@@ -172,7 +172,7 @@ public sealed class StructureKidPinTests
         d.RegisterStructElem(sect);
         d.RegisterLinkAnnotation(p1, new PdfLinkAnnotation { Rect = OffPage, Uri = "https://example.com/" });
         d.AddTextField(p1, "text", new PdfRectangle(72, 600, 272, 620), "Hello");
-        return d;
+        return FormTagging.ForUa1(d, ("text", null));
     }
 
     private static readonly Dictionary<string, (Func<PdfDocument> Build, bool Sign, string Sha)> Pins = new()

@@ -660,6 +660,8 @@ public sealed partial class DocumentRenderer
         // A reference a renderer of the caller's held was never resolved against the pagination.
         listRun.References?.RefuseUnresolved();
         ReportBandTruncations();
+        // After the drawing pass, which is what registers the fonts the pages use.
+        ReportRestrictedFonts();
 
         if (_deferredCanvasRefusal is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(_deferredCanvasRefusal).Throw();
