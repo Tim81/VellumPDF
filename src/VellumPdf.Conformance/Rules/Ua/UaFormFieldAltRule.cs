@@ -23,7 +23,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// page's effective crop box.</para>
 ///
 /// <para><strong>Which <c>/TU</c>:</strong> a widget with a <c>/T</c> is its own field (the merged
-/// form), and one without takes the <c>/TU</c> of its <c>/Parent</c>. Ancestors further up are not
+/// form), and one without takes the <c>/TU</c> of its <c>/Parent</c>. A null <c>/T</c>, direct or
+/// through a reference, is no <c>/T</c> (ISO 32000-1, 7.3.9); veraPDF 1.30.4 reads a reference
+/// to null as a name. Ancestors further up are not
 /// read, as veraPDF 1.30.4 does not read them. Separately, a dictionary in the field tree that has
 /// a <c>/TU</c> is not checked further on that visit; its <c>/Kids</c> are still walked. veraPDF
 /// passes a widget with neither <c>/T</c> nor <c>/Parent</c>; this rule does not exempt it.</para>
@@ -252,9 +254,9 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
     // One step to /Parent, never a walk, so a /Parent chain that loops cannot hang the rule.
     private static bool HasFieldTu(PreflightContext context, PdfDictionary widget)
     {
-        var field = widget.Get(_t) is not null
-            ? widget
-            : context.Resolve(widget.Get(PdfName.Parent)) as PdfDictionary;
+        var field = context.Resolve(widget.Get(_t)) is null or PdfNull
+            ? context.Resolve(widget.Get(PdfName.Parent)) as PdfDictionary
+            : widget;
         return field is not null && TextEntry.HasText(context, field, _tu);
     }
 

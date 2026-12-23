@@ -1682,7 +1682,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Preflight reads the description of a form field as veraPDF does (#881).** Rule
   `ISO14289-1:7.18.1-3` reported the widgets of a radio group whose `/TU` is on the field. It also
   accepted an `/Alt` or `/TU` that is empty (a byte order mark alone included) or is not a string,
-  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`.
+  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`. A widget with neither is still
+  asked for a description, which veraPDF does not do.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's

@@ -24,6 +24,7 @@ public sealed class UaFormFieldDescriptionTests
     [InlineData("text", true)]
     [InlineData("space", true)]
     [InlineData("indirect text", true)]
+    [InlineData("hex", true)]
     [InlineData("empty", false)]
     [InlineData("byte order mark", false)]
     [InlineData("UTF-8 byte order mark", false)]
@@ -37,6 +38,7 @@ public sealed class UaFormFieldDescriptionTests
     [InlineData("space", true)]
     [InlineData("byte order mark and space", true)]
     [InlineData("indirect text", true)]
+    [InlineData("hex", true)]
     [InlineData("empty", false)]
     [InlineData("byte order mark", false)]
     [InlineData("empty hex", false)]
@@ -72,13 +74,17 @@ public sealed class UaFormFieldDescriptionTests
             described);
 
     [Fact]
-    public void ARadioGroupWithNoDescription() => AssertBothAnswer(RadioGroup(), described: false);
+    public void ARadioGroupWithNoDescription() => AssertBothAnswer(RadioGroup(), described: false, findings: 3);
 
     [Theory]
     [InlineData("text", true)]
     [InlineData("byte order mark", false)]
     public void TuOnTheFieldOfARadioGroup(string value, bool described) =>
-        Check(RadioGroup(), e => e.Field().Set(new PdfName("TU"), e.Value(value)), "/TU", described);
+        Check(RadioGroup(), e => e.Field().Set(new PdfName("TU"), e.Value(value)), "/TU", described, findings: 3);
+
+    [Fact]
+    public void AltOnOneOfTwoWidgets() =>
+        Check(RadioGroup(), e => e.Form(0).Set(new PdfName("Alt"), e.Value("text")), "/Alt", described: false, findings: 2);
 
     [Fact]
     public void TuOnTheWidgetsOfARadioGroupAlone() =>
@@ -125,11 +131,12 @@ public sealed class UaFormFieldDescriptionTests
                     e.Field().Set(new PdfName("TU"), e.Value("text"));
             },
             "/T",
-            described);
+            described,
+            findings: 2);
 
     [Fact]
     public void TuAboveTheFieldOfARadioGroup() =>
-        Check(RadioGroup(), e => e.PutUnderNamedParent(e.Value("text")), "/TU", described: false);
+        Check(RadioGroup(), e => e.PutUnderNamedParent(e.Value("text")), "/TU", described: false, findings: 3);
 
     [Theory]
     [InlineData(null)]
@@ -146,27 +153,69 @@ public sealed class UaFormFieldDescriptionTests
             "/TU",
             described: false);
 
+    // A null entry is no entry (ISO 32000-1, 7.3.9), so a widget with a null T takes the TU of its
+    // parent. veraPDF 1.30.4 agrees for a direct null and reads a reference to null as a name.
+    [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, true, false, true)]
+    public void AWidgetWithANullPartialName(bool onParent, bool indirect, bool described, bool veraDescribed)
+    {
+        var editor = new Editor(RadioGroup());
+        for (var i = 0; i < 2; i++)
+        {
+            var widget = editor.Widget(i);
+            widget.Set(new PdfName("T"), editor.Value(indirect ? "indirect null" : "null"));
+            if (!onParent)
+                widget.Set(new PdfName("TU"), editor.Value("text"));
+        }
+
+        if (onParent)
+            editor.Field().Set(new PdfName("TU"), editor.Value("text"));
+
+        AssertBothAnswer(editor.Append(), described, veraDescribed);
+    }
+
+    // veraPDF does not take such a widget for a field widget (docs/conformance-divergences.md, D8).
+    [Fact]
+    public void AWidgetWithNeitherAPartialNameNorAParent()
+    {
+        var editor = new Editor(TextField(alt: null));
+        editor.Widget(0).Set(new PdfName("T"), PdfNull.Instance);
+
+        AssertBothAnswer(editor.Append(), described: false, veraDescribed: true);
+    }
+
     [Fact]
     public void AFieldThatIsItsOwnParent() =>
         Check(
             RadioGroup(),
             e => e.Field().Set(PdfName.Parent, new PdfIndirectReference(e.FieldNumber)),
             "/Parent",
-            described: false);
+            described: false,
+            findings: 3);
 
-    private static void Check(byte[] written, Action<Editor> edit, string key, bool described)
+    private static void Check(byte[] written, Action<Editor> edit, string key, bool described, int findings = 1)
     {
         var editor = new Editor(written);
         edit(editor);
         var bytes = editor.Append();
         Assert.Contains(key, Encoding.Latin1.GetString(bytes.AsSpan(written.Length)), StringComparison.Ordinal);
-        AssertBothAnswer(bytes, described);
+        AssertBothAnswer(bytes, described, findings: findings);
     }
 
-    private static void AssertBothAnswer(byte[] bytes, bool described)
+    // findings is what preflight reports when the case is not described.
+    private static void AssertBothAnswer(byte[] bytes, bool described, bool? veraDescribed = null, int findings = 1)
     {
         var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
-        Assert.Equal(!described, result.Assertions.Any(a => a.RuleId == RuleId));
+        var found = result.Assertions.Where(a => a.RuleId == RuleId).ToList();
+        Assert.Equal(described ? 0 : findings, found.Count);
+        Assert.All(found, a =>
+        {
+            Assert.Equal(PreflightSeverity.Error, a.Severity);
+            Assert.Equal("ISO 14289-1:2014, 7.18.1", a.Clause);
+        });
 
         VeraPdf.EnsureAvailable();
         // veraPDF's CLI shim on CI mounts /tmp into its container, so the file must be there.
@@ -178,7 +227,7 @@ public sealed class UaFormFieldDescriptionTests
             var report = VeraPdf.Report(path, "ua1");
             Assert.Contains("profileName=\"PDF/UA-1 validation profile\"", report, StringComparison.Ordinal);
             Assert.Equal(
-                !described,
+                !(veraDescribed ?? described),
                 report.Contains("clause=\"7.18.1\" testNumber=\"3\" status=\"failed\"", StringComparison.Ordinal));
         }
         finally
@@ -269,6 +318,9 @@ public sealed class UaFormFieldDescriptionTests
                 "integer" => new PdfInteger(5),
                 "indirect text" => Add(Literal("Description"u8.ToArray())),
                 "indirect empty" => Add(Literal()),
+                "hex" => new PdfHexString("Description"u8.ToArray()),
+                "null" => PdfNull.Instance,
+                "indirect null" => Add(PdfNull.Instance),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
             };
         }
