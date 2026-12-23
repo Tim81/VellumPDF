@@ -1183,13 +1183,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
   per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
-  nothing with a width gets no annotation. A link whose text and `LinkUri` are both blank is refused
-  with `InvalidOperationException`: before layout where the document surely draws it (a paragraph,
-  heading, caption, note block, anchored block, or list item of the first two levels), and while it is
-  drawn elsewhere (below the second list level, in a renderer of yours, at a tab past every tab
-  stop), after which the document cannot be saved again. That includes such a link wholly outside
-  the page, although it breaks nothing in 7.18.5 and saved before, because its position is not known
-  before layout: give it text or a `LinkUri` that is not blank, or remove it.
+  nothing with a width gets no annotation. Under PDF/UA-1 only, a link whose text and `LinkUri` are
+  both blank is refused with `InvalidOperationException` while it is drawn, and the document cannot
+  be saved again. That includes such a link wholly outside the page, although it breaks nothing in
+  7.18.5 and saved before: give it text or a `LinkUri` that is not blank, or remove it.
+  A `Link` takes the `Language` of its element, which veraPDF 7.2-24 asks for when the document
+  sets no `Language`. The report of a missing language (604) counts a text that is only a page,
+  heading or caption reference.
   Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own

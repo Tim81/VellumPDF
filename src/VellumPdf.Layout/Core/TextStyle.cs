@@ -357,12 +357,8 @@ public sealed class TextStyle
     /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
     /// a tagged link that has no description (ISO 14289-1, 7.18.5): its drawn text is blank, or for a
     /// list marker the item's text is, and the URI is empty or only white space and control
-    /// characters. It is refused before any layout runs, wherever on or off the page it would land,
-    /// in a paragraph, heading, list item of the first two levels, caption, note block or anchored
-    /// block that the document surely draws, and the document can then be saved again. Elsewhere,
-    /// such as below the second list level, in a renderer of yours, or for a linked tab with no tab
-    /// stop to its right, it is refused while it is drawn, and the document cannot be saved again.
-    /// Give it text or a URI that is not blank, or remove it.
+    /// characters. It is refused while it is drawn, wherever on or off the page it would land, and
+    /// the document cannot be saved again. Give it text or a URI that is not blank, or remove it.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
