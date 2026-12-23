@@ -56,12 +56,17 @@ public sealed partial class ConformanceAuditG3Tests
 
     // A path marker under a claim needs an embedded font without the character, so the fixtures cut
     // the cmap of DejaVu to ASCII.
-    private static byte[] PathLists(PdfConformance claim, bool cut)
+    private static byte[] PathLists(PdfConformance claim, bool cut, bool chain = false)
     {
         using var doc = G3Fixtures.Probe(claim, (d, _) =>
         {
             var file = EmbeddedFontFixtures.Load("DejaVuSans.ttf");
-            var st = new TextStyle { FontRef = d.UseTrueTypeFont(cut ? AsciiOnlyFont.Cut(file) : file), FontSize = 11 };
+            var st = new TextStyle
+            {
+                FontRef = d.UseTrueTypeFont(cut ? AsciiOnlyFont.Cut(file) : file),
+                FontSize = 11,
+                FallbackFonts = chain ? [d.UseTrueTypeFont(AsciiOnlyFont.Cut(file))] : [],
+            };
             foreach (var (style, _) in MarkerShapes)
                 d.Add(new ListElement(style) { DefaultStyle = st }.Add("item", st));
         }, tagged: true);
@@ -76,6 +81,15 @@ public sealed partial class ConformanceAuditG3Tests
     public void Iso14289_1_7_6_VeraPdfAcceptsTheShapeListsAsCharactersAndAsPaths(
         PdfConformance claim, string flavour, bool path) =>
         Assert.Empty(VeraPdfFailures(flavour, PathLists(claim, path)));
+
+    // The check of a chain's characters reads no character for a marker drawn as a path: no font of
+    // this chain has one, and a claim refuses a character that no font covers.
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    public void Iso19005_2_6_2_11_8_AFallbackChainWithoutTheCharacterSavesThePathMarkers(
+        PdfConformance claim, string flavour) =>
+        Assert.Empty(VeraPdfFailures(flavour, PathLists(claim, cut: true, chain: true)));
 
     [Fact]
     public void Iso32000_1_14_9_4_APathMarkerIsInItsLblWithTheCharacterAsActualText()
