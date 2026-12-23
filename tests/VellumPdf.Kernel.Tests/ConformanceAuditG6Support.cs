@@ -105,7 +105,23 @@ internal static class ConformanceAuditG6Support
         }
     }
 
-    internal static PdfDocument FormDocument(PdfConformance claim, params Kind[] kinds)
+    /// <summary>A document with the given kinds, tagged as far as PDF/UA-1 asks before a save (#777).</summary>
+    internal static PdfDocument FormDocument(PdfConformance claim, params Kind[] kinds) =>
+        FormTagging.ForUa1(UntaggedFormDocument(claim, kinds), [.. kinds.SelectMany(WidgetNames)]);
+
+    private static IEnumerable<(string Name, string? Export)> WidgetNames(Kind kind) => kind switch
+    {
+        Kind.Text => [("text", null)],
+        Kind.CheckOn => [("checkOn", null)],
+        Kind.CheckOff => [("checkOff", null)],
+        Kind.Radio => [("radio", "A"), ("radio", "B")],
+        Kind.Combo => [("combo", null)],
+        Kind.List => [("list", null)],
+        Kind.Push => [("push", null)],
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    internal static PdfDocument UntaggedFormDocument(PdfConformance claim, params Kind[] kinds)
     {
         var doc = NewDocument(claim);
         var page = doc.AddPage();
@@ -153,7 +169,7 @@ internal static class ConformanceAuditG6Support
         return ms.ToArray();
     }
 
-    private sealed class CannedRevocation : IRevocationClient
+    internal sealed class CannedRevocation : IRevocationClient
     {
         public RevocationData GetRevocationData(X509Certificate2 certificate, X509Certificate2 issuer)
             => new()

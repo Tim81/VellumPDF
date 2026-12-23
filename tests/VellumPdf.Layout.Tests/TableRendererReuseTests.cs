@@ -254,17 +254,18 @@ public sealed class TableRendererReuseTests
     }
 
     // Runs the change before each later page is laid out.
-    private sealed class ChangedOnEveryPage(IRenderer inner, Action change, int[] calls, bool first) : IRenderer
+    private sealed class ChangedOnEveryPage(
+        IRenderer inner, Action change, int[] calls, bool first, int most = 20) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context)
         {
-            Assert.InRange(++calls[0], 1, 20);
+            Assert.InRange(++calls[0], 1, most);
             if (!first) change();
             var result = inner.Layout(context);
             return result.Status != LayoutResult.Outcome.Partial
                 ? result
                 : LayoutResult.Partial(result.OccupiedArea!.Value, result.SplitRenderer!,
-                    new ChangedOnEveryPage(result.OverflowRenderer!, change, calls, first: false));
+                    new ChangedOnEveryPage(result.OverflowRenderer!, change, calls, first: false, most));
         }
 
         public void Draw(DrawContext context) => inner.Draw(context);
@@ -292,14 +293,63 @@ public sealed class TableRendererReuseTests
         Assert.Equal(Run(changing: false), Run(changing: true));
     }
 
+    // Widths that equal the ones the table has are no change: a continued row is followed by the
+    // next rows on the page it ends, as without the call. The word counts move that page's end.
+    [Fact]
+    public void EqualColumnWidthsSetOnEveryPage_changeNothing()
+    {
+        for (var count = 55; count <= 80; count += 5)
+        {
+            string Run(bool setting)
+            {
+                var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100);
+                table.AddRow().AddCell(Words(count));
+                for (var i = 0; i < 3; i++) table.AddRow().AddCell($"short{i}");
+                Action change = setting ? () => table.SetColumnWidths(100) : () => { };
+                return Save(new ChangedOnEveryPage(new TableRenderer(table), change, new int[1], first: true));
+            }
+
+            var without = Run(setting: false);
+            Assert.DoesNotContain(' ', without);   // a hash, not a refusal
+            Assert.Equal(without, Run(setting: true));
+        }
+    }
+
+    [Fact]
+    public void OnlyOtherColumnWidths_countAsAChange()
+    {
+        double[] widths = [100, double.NaN];
+        var table = new TableElement().SetColumnWidths(widths);
+        var stamp = table.RowStamp;
+
+        table.SetColumnWidths(100, double.NaN);
+        Assert.Equal(stamp, table.RowStamp);
+
+        // The table holds a copy, as before: a change of the caller's array reaches it only when the
+        // array is passed again, and then counts.
+        widths[0] = 101;
+        Assert.Equal(100, table.ColWidths[0]);
+        Assert.Equal(stamp, table.RowStamp);
+        table.SetColumnWidths(widths);
+        Assert.NotEqual(stamp, table.RowStamp);
+
+        stamp = table.RowStamp;
+        table.SetColumnWidths(101);
+        Assert.NotEqual(stamp, table.RowStamp);
+
+        stamp = table.RowStamp;
+        table.SetColumnWidths();
+        Assert.NotEqual(stamp, table.RowStamp);
+    }
+
     // Runs the change before each later page is laid out, up to a number of times.
     private static Document CutRowDocument(
-        TableElement table, Action change, int times, double pageHeight = 120)
+        TableElement table, Action change, int times, double pageHeight = 120, int most = 20)
     {
         var done = 0;
         var document = NewDocument(pageHeight);
         document.Add((IRenderer)new ChangedOnEveryPage(
-            new TableRenderer(table), () => { if (done++ < times) change(); }, new int[1], first: true));
+            new TableRenderer(table), () => { if (done++ < times) change(); }, new int[1], first: true, most));
         return document;
     }
 
@@ -411,6 +461,274 @@ public sealed class TableRendererReuseTests
 
         var item = Assert.Single(document.Diagnostics, d => d.Code == LayoutDiagnosticCode.SurplusCell);
         Assert.Contains("Table row 0, cell 1 ", item.Message, StringComparison.Ordinal);
+    }
+
+    private static string Words(int count) =>
+        string.Join(' ', Enumerable.Range(0, count).Select(i => $"word{i}"));
+
+    // A table whose first cut row is the one named, and that row. A row with no "side" cell has a
+    // free column.
+    private static (TableElement Table, Row Cut, Row? Header) CutTable(string cut, bool side)
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        Row? header = null;
+        if (cut == "under header")
+        {
+            header = table.AddHeaderRow().AddCell("h");
+        }
+        else if (cut == "under spanned header")
+        {
+            header = table.AddHeaderRow().AddCell(new Cell("h") { RowSpan = 2 });
+            table.AddHeaderRow().AddCell("i");
+        }
+        else if (cut == "after a row")
+        {
+            header = null;
+            table.AddRow().AddCell("first");
+        }
+
+        var row = cut == "only header row" ? table.AddHeaderRow() : table.AddRow();
+        row.AddCell(Words(70));
+        if (side) row.AddCell("side");
+        // The grid has as many columns as the widest row's own cells, so without a side cell another
+        // row has to make the second column that the cut row then leaves free.
+        var after = cut != "only header row" ? table.AddRow() : side ? null : table.AddHeaderRow();
+        after?.AddCell("later");
+        if (!side) after!.AddCell("x");
+        return (table, row, header);
+    }
+
+    // What is cut, times what is changed before the next page. A null refusal is a file in which
+    // every word of the cut row is drawn once.
+    public static TheoryData<string, string, string?> ContinuedRowGrid()
+    {
+        var data = new TheoryData<string, string, string?>();
+        foreach (var cut in new[] { "body", "after a row", "under header", "under spanned header", "only header row" })
+        {
+            var only = cut == "only header row";
+            var cutRow = cut switch { "after a row" or "under header" => 1, "under spanned header" => 2, _ => 0 };
+            data.Add(cut, "none", null);
+            data.Add(cut, "data row", only ? "The repeated header (table row 0) is " : null);
+            data.Add(cut, "header row", null);
+            data.Add(cut, "header row and data row", only ? "The repeated header (table rows 0 to 1) is " : null);
+            data.Add(cut, "cell to the cut row", null);
+            data.Add(cut, "cell to the cut row, free column", $"Table row {cutRow} had 1 cell(s) when it was cut");
+            data.Add(cut, "span on the cut row", null);
+            data.Add(cut, "column widths", null);
+            if (cut == "after a row") data.Add(cut, "span on the row before", null);
+            if (!cut.EndsWith("header", StringComparison.Ordinal)) continue;
+            data.Add(cut, "cell to a header row", null);
+            data.Add(cut, "tall header", cut == "under header"
+                ? "The repeated header (table row 0) is "
+                : "The repeated header (table rows 0 to 1) is ");
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ContinuedRowGrid))]
+    public void AChangeToATableWhileARowIsContinued(string cut, string what, string? refusal)
+    {
+        var (table, row, header) = CutTable(cut, side: what != "cell to the cut row, free column");
+        void Change()
+        {
+            switch (what)
+            {
+                case "none":
+                    break;
+                case "data row":
+                    table.AddRow().AddCell("added");
+                    break;
+                case "header row":
+                    table.AddHeaderRow().AddCell("added");
+                    break;
+                case "header row and data row":
+                    table.AddHeaderRow().AddCell("added");
+                    table.AddRow().AddCell("added");
+                    break;
+                case "cell to the cut row" or "cell to the cut row, free column":
+                    row.AddCell("added");
+                    break;
+                case "span on the cut row":
+                    row.AddCell(new Cell("added") { RowSpan = 3 });
+                    break;
+                case "span on the row before":
+                    table.Rows[0].AddCell(new Cell("added") { RowSpan = 3 });
+                    break;
+                case "column widths":
+                    table.SetColumnWidths(101, 100);
+                    break;
+                case "cell to a header row":
+                    header!.AddCell("added");
+                    break;
+                default:
+                    header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", 200)));
+                    break;
+            }
+        }
+        var document = CutRowDocument(table, Change, times: 1);
+
+        if (refusal is not null)
+        {
+            using (document)
+            {
+                using var ms = new MemoryStream();
+                var e = Assert.Throws<InvalidOperationException>(() => document.Save(ms));
+                Assert.Contains(refusal, e.Message, StringComparison.Ordinal);
+            }
+            return;
+        }
+
+        var drawn = Placements(document).SelectMany(p => p).ToList();
+        var words = drawn.SelectMany(p => p.Text.Split(' ')).ToList();
+        Assert.Equal(70, words.Count(w => w.StartsWith("word", StringComparison.Ordinal)));
+        Assert.Equal(70, words.Where(w => w.StartsWith("word", StringComparison.Ordinal)).Distinct().Count());
+        Assert.All(drawn, p => Assert.InRange(p.Y, 10, 110));
+    }
+
+    // A header that grows while the row is continued leaves it less and less room, down to none.
+    // The save then says which of the two does not fit.
+    [Fact]
+    public void AHeaderCellAddedWhileARowIsContinued_isDrawnOrTheRefusalSaysWhy()
+    {
+        var refused = 0;
+        for (var count = 1; count <= 60; count++)
+        {
+            var (table, _, header) = CutTable("under header", side: true);
+            var document = CutRowDocument(
+                table, () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", count))), times: 1,
+                // A header that leaves room for one line makes a page of every line of the row, and
+                // the row has at most one line a word.
+                most: 80);
+            try
+            {
+                var words = Placements(document).SelectMany(p => p).SelectMany(p => p.Text.Split(' '));
+                Assert.Equal(70, words.Count(w => w.StartsWith("word", StringComparison.Ordinal)));
+            }
+            catch (InvalidOperationException e)
+            {
+                refused++;
+                Assert.True(
+                    e.Message.Contains("The repeated header (table row 0) is ", StringComparison.Ordinal)
+                        || e.Message.Contains("so the row cannot be split between pages", StringComparison.Ordinal),
+                    e.Message);
+            }
+        }
+
+        Assert.InRange(refused, 1, 59);
+    }
+
+    [Fact]
+    public void AHeaderCellAddedWithoutAColumnForIt_isListedOnce()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        var header = table.AddHeaderRow().AddCell("h").AddCell("i");
+        table.AddRow().AddCell(Words(70)).AddCell("side");
+        using var document = CutRowDocument(table, () => header.AddCell("added"), times: 1);
+        using var ms = new MemoryStream();
+        document.Save(ms);
+
+        var item = Assert.Single(document.Diagnostics, d => d.Code == LayoutDiagnosticCode.SurplusCell);
+        Assert.Contains("Table row 0, cell 2 ", item.Message, StringComparison.Ordinal);
+        Assert.Equal(1, item.Count);
+    }
+
+    // A header cell, a RowSpan on the cut row and a new row, all added while the row is continued.
+    // The reason is the header's, taken without the span groups: the heights are older than them.
+    [Fact]
+    public void AHeaderThatFillsThePageWhileRowsAreAdded_isRefusedWithTheHeaderAsTheReason()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        var header = table.AddHeaderRow().AddCell("h");
+        var cut = table.AddRow().AddCell(Words(70)).AddCell("side");
+        table.AddRow().AddCell("later");
+        using var document = CutRowDocument(
+            table,
+            () =>
+            {
+                header.AddCell(string.Join(' ', Enumerable.Repeat("tall", 33)));
+                cut.AddCell(new Cell("span") { RowSpan = 3 });
+                table.AddRow().AddCell("added");
+            },
+            times: 1);
+        using var ms = new MemoryStream();
+
+        var e = Assert.Throws<InvalidOperationException>(() => document.Save(ms));
+
+        Assert.Contains(
+            "Table row 1, cell 0 needs 20.0pt for its vertical padding and one line, but a page leaves " +
+            "8.0pt under the 92.0pt of repeated header rows",
+            e.Message, StringComparison.Ordinal);
+    }
+
+    // Lays the table out in two columns of one page, changes it between the two, and draws both after.
+    private sealed class TwoColumns(IRenderer inner, Action change) : IRenderer
+    {
+        private readonly List<IRenderer> _pieces = [];
+
+        public LayoutResult Layout(LayoutContext context)
+        {
+            _pieces.Clear();
+            var area = context.Area;
+            var left = inner.Layout(context.WithArea(new LayoutBox(area.X, area.Y, 210, area.Height)));
+            _pieces.Add(left.SplitRenderer ?? inner);
+            if (left.OverflowRenderer is { } rest)
+            {
+                change();
+                var right = rest.Layout(context.WithArea(new LayoutBox(area.X + 240, area.Y, 210, area.Height)));
+                _pieces.Add(right.SplitRenderer ?? rest);
+            }
+            return LayoutResult.Full(area);
+        }
+
+        public void Draw(DrawContext context)
+        {
+            foreach (var piece in _pieces) piece.Draw(context);
+        }
+    }
+
+    // The heights the first column was laid out with are not those the second column measures again.
+    [Fact]
+    public void AHeaderCellAddedBetweenTwoColumns_leavesTheFirstColumnWhereItWas()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        var header = table.AddHeaderRow().AddCell("h");
+        table.AddRow().AddCell(Words(120)).AddCell("side");
+        table.AddRow().AddCell("later");
+        var document = NewDocument();
+        document.PageSize = new PdfRectangle(0, 0, 500, 120);
+        document.Add((IRenderer)new TwoColumns(
+            new TableRenderer(table),
+            () => header.AddCell(string.Join(' ', Enumerable.Repeat("tall", 12)))));
+
+        var words = Placements(document).SelectMany(p => p)
+            .Where(p => p.Text.StartsWith("word", StringComparison.Ordinal)).ToList();
+        var first = words.Where(p => p.X == words.Min(w => w.X)).ToList();
+
+        Assert.Equal(6, first.Count);
+        Assert.Equal(76, first.Max(p => p.Y), 0.01);
+        Assert.Equal(16, first.Min(p => p.Y), 0.01);
+    }
+
+    [Fact]
+    public void ARefusedSetColumnWidths_leavesTheTableAsItWas()
+    {
+        string Run(bool refused)
+        {
+            var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(120, 60);
+            table.AddRow().AddCell("a").AddCell("b");
+            var stamp = table.RowStamp;
+            if (refused)
+            {
+                var e = Assert.Throws<ArgumentNullException>(() => table.SetColumnWidths(null!));
+                Assert.Equal("collection", e.ParamName);
+                Assert.Equal([120.0, 60.0], table.ColWidths);
+                Assert.Equal(stamp, table.RowStamp);
+            }
+            return Save(new TableRenderer(table));
+        }
+
+        Assert.Equal(Run(refused: false), Run(refused: true));
     }
 
     // Runs the change after the first page is laid out and before it is drawn.

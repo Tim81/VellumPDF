@@ -54,7 +54,7 @@ public sealed class LineSeparatorRenderer : IRenderer, ISpaceAfterSource
         LayoutValidation.ValidateColor(_sep.Color, "A line separator", "colour");
 
         var totalHeight = _sep.Margins.Top + _sep.LineWidth + _sep.Margins.Bottom;
-        if (ctx.Area.Height < totalHeight) return LayoutResult.Nothing();
+        if (ctx.Area.Height + ctx.FitSlack < totalHeight) return LayoutResult.Nothing();
         _occupied = ctx.Area.WithHeight(totalHeight);
         return LayoutResult.Full(_occupied);
     }
