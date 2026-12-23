@@ -656,20 +656,30 @@ public sealed class TrueTypeFontEmbedder
             // to whole-font embedding so those fonts still work.
             var subsetBytes = BuildSubsetCffFont();
             // Subsetting runs first all the same: a glyph it refuses is refused here as well.
-            if (_os2.ForbidsSubsetting) subsetBytes = _fontData.ToArray();
+            // A table that fell back has already returned the source file.
+            if (_os2.ForbidsSubsetting && !_cffFellBackToWholeFont) subsetBytes = _fontData.ToArray();
             var stream = new Core.PdfStream(subsetBytes);
             stream.Dictionary.Set(new Core.PdfName("Subtype"), new Core.PdfName("OpenType"));
             return stream;
         }
 
-        var glyf = BuildSubsetFont();
-        // As above. The source's glyf and loca are copied, not rebuilt from every glyph, which would
-        // read glyphs that subsetting does not read. loca keeps its format, so head does too.
-        // head.indexToLocFormat is 0 or 1; any other value is read as four-byte offsets, and written as 1.
+        byte[] glyf;
         if (_os2.ForbidsSubsetting)
+        {
+            // As above, for the glyphs; no program is assembled from them. The source's glyf and loca
+            // are copied, not rebuilt from every glyph, which would read glyphs that subsetting does not
+            // read. loca keeps its format, so head does too: head.indexToLocFormat is 0 or 1, and any
+            // other value is read as four-byte offsets and written as 1.
+            SubsetGlyphTables();
             glyf = AssembleFont(
                 _sfnt.GetTableBytes(new Tag("glyf")).ToArray(), _sfnt.GetTableBytes(new Tag("loca")).ToArray(),
                 longLoca: _head.IndexToLocFormat != 0);
+        }
+        else
+        {
+            glyf = BuildSubsetFont();
+        }
+
         var glyfStream = new Core.PdfStream(glyf);
         // ISO 32000-2, Table 125: /Length1 is required for a TrueType program and is "the entire
         // TrueType font program" after decoding, which is the byte count before the stream filter.
@@ -800,13 +810,18 @@ public sealed class TrueTypeFontEmbedder
         return arr;
     }
 
-    private byte[] BuildSubsetFont()
+    // Expands composites, then builds the subset's glyf and loca.
+    private (byte[] Glyf, byte[] Loca) SubsetGlyphTables()
     {
-        // Expand composites, then build subset glyf+loca
         var subsetter = new GlyfSubsetter(_sfnt);
         var keepSet = new HashSet<int>(_usedGids);
         subsetter.ExpandComposites(keepSet);
-        var (glyfBytes, locaBytes) = subsetter.BuildSubset(keepSet);
+        return subsetter.BuildSubset(keepSet);
+    }
+
+    private byte[] BuildSubsetFont()
+    {
+        var (glyfBytes, locaBytes) = SubsetGlyphTables();
 
         // Reassemble the font: copy all original tables except glyf, loca, head;
         // replace those with subset versions. head.indexToLocFormat forced to 1 (long).
@@ -1007,7 +1022,6 @@ public sealed class TrueTypeFontEmbedder
         layout.Add((loca, newLoca));
         layout.Sort((a, b) => string.Compare(a.tag.ToString(), b.tag.ToString(), StringComparison.Ordinal));
 
-        var ms = new MemoryStream();
         var offset = headerSize;
 
         // Compute offsets
@@ -1019,6 +1033,8 @@ public sealed class TrueTypeFontEmbedder
             var rem = offset % 4;
             if (rem != 0) offset += 4 - rem;
         }
+
+        var ms = new MemoryStream(offset);
 
         // Write offset table
         WriteU32(ms, 0x00010000); // sfVersion TrueType

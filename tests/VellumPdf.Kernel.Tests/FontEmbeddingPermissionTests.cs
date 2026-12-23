@@ -434,6 +434,23 @@ public sealed class FontEmbeddingPermissionTests
         Assert.Equal(EmbeddedFontFixtures.Table(source, "loca"), EmbeddedFontFixtures.Table(program, "loca"));
     }
 
+    // The program is the source file less its cmap, and building it makes a few copies of it. The
+    // factor leaves room for those; assembling the subset program too, and letting the output
+    // stream grow by doubling, measured about 6.7 times the file.
+    [Fact]
+    public void AWholeGlyfProgramAllocatesAFewTimesTheFontAtMost()
+    {
+        var source = WithOs2(DejaVu, 3, 0x0100);
+        var embedder = new TrueTypeFontEmbedder(source, "F1");
+        embedder.GetGlyphId('p');
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        embedder.BuildFontFileStream();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, source.Length, 5L * source.Length);
+    }
+
     // ── What the subsetter refuses is still refused ─────────────────────────────────────────
 
     private static int GlyphOf(byte[] font, char c) => new TrueTypeFontEmbedder(font, "F1").GetGlyphId(c);
