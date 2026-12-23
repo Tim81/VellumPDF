@@ -419,12 +419,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
-- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+- **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
+  square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
-  **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
-  these markers. Such a list can then take a different number of pages, and one near the limit of
-  50,000 page continuations can be refused.
+  `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
+  the character where a font of the item has it and as a path where none does, and `UnorderedNone`
+  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`. In a tagged
+  file a path marker is an artifact, and its item has no `Lbl`. A path marker takes no link from
+  `LinkUri` or `LinkAnchor`, while the item's text keeps it.
+  **Deliberate output change:** the values 4 to 9 cast to `ListStyle` drew bullets and now name
+  these six styles. Such a list can then take a different number of pages, and one near the limit
+  of 50,000 page continuations can be refused.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
@@ -1105,7 +1111,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same bytes as before.
   - `TextStyle.LinkAnchor` makes the text in that style a link to the anchor of that name. The link
     is a `/Dest (name)` on the annotation, not a GoTo action. It works in a paragraph, a heading, a
-    list item (the marker too, as `LinkUri` does), a string cell, a run of a cell built from runs
+    list item (the marker too, as `LinkUri` does; #302 gives the exceptions), a string cell, a run of a cell built from runs
     and a running band. A name no element holds, a style that sets both links, and a `Preformatted`
     with the property are refused: the first two from the save before any layout (in a renderer of
     yours, where the link registers, after the layout started), the last from the constructor with
@@ -1155,6 +1161,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
   `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
   title is still refused; its message no longer says the line would print nothing.
+- **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
+  runner, builds the whole solution, tests its own framework and applies the oracle invocation
+  floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and
+  the package steps run in the `net10.0` leg. The floors and thresholds are unchanged. The coverage
+  gate no longer merges the two frameworks' reports, so its 29,000-line minimum applies to each
+  leg. Each leg's time limit is 45 minutes, in place of the 90 of #801 below. Two runs measured
+  16m48s and 20m47s for `net10.0`, and 14m50s and 22m53s for `net11.0`.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
@@ -1544,7 +1557,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in ISO 32000-1:2008, 7.9.2", so the language is reported when no catalog `/Lang` is written and
   the save writes text with no language declared on itself or on an enclosing element. That is text
   by what the save writes: a paragraph, heading, list item or cell with no `Language`, a list marker
-  (a list with an item always writes one), the outline entry of every heading, the text of a running
+  written as characters (a path marker of the shape styles, and `UnorderedNone`, write none, #302),
+  the outline entry of every heading, the text of a running
   band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
   title or subject, whose `x-default` entries name no language. A document with a title and no
   `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its
