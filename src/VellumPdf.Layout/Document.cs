@@ -358,6 +358,10 @@ public sealed class Document : IDisposable
     /// warning that <see cref="StrictDiagnostics"/> saves; text extraction returns the value
     /// written. <b>Do not pass</b> U+FEFF, which is also a byte order mark, to such a
     /// document.</para>
+    /// <para>Under PDF/A-2a a private-use character that Layout draws with no
+    /// <see cref="Elements.TextRun.ActualText"/> is listed as
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>, an error that
+    /// <see cref="StrictDiagnostics"/> refuses.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
     /// under a claim the save throws for a Standard 14 primary font, a character no font of the
     /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
@@ -381,6 +385,9 @@ public sealed class Document : IDisposable
     /// that breaks ISO 14289-1, 7.4.2 (<see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>)
     /// and a <c>Language</c> that is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>,
     /// also under <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/>).
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
@@ -935,6 +942,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetDefaultFont(TextStyle style) { _defaultStyle = style; return this; }
 
@@ -970,6 +980,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetHeader(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -1009,6 +1022,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetFooter(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -1624,6 +1640,9 @@ public sealed class Document : IDisposable
     /// Helvetica or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document Add(string text, TextStyle? style = null)
         => Add(new Paragraph(text, style ?? _defaultStyle));

@@ -170,7 +170,9 @@ internal static class TextEmitter
 
     // ISO 19005-2:2011, 6.2.11.7.3: under level A a character of the Private Use Area needs an
     // ActualText entry. A chain refuses one before it is written (FallbackChecks), so this reads
-    // only a style without a chain. A style with a replacement writes the entry.
+    // only a style without a chain. A style with a replacement writes the entry. Every string
+    // drawn comes through here, so nothing is allocated before a private-use character is found:
+    // the lambda is in a method of its own.
     private static void ReportPrivateUse(DrawContext ctx, TextStyle style, string text)
     {
         if (ctx.Conformance != PdfConformance.PdfA2a || style.Replacement is not null
@@ -189,18 +191,28 @@ internal static class TextEmitter
             var scalar = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])
                 ? char.ConvertToUtf32(text[i], text[++i])
                 : text[i];
-            if (!FallbackChecks.IsPrivateUse(scalar) || !(seen ??= []).Add(scalar)) continue;
 
-            sink.Report(
-                LayoutDiagnosticCode.PrivateUseWithoutActualText,
-                scalar,
-                code => string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"U+{code:X4}, a character of the Private Use Area, is drawn with no ActualText in the text \"{Quoted(text)}\". The document claims PDF/A-2a, and ISO 19005-2:2011, 6.2.11.7.3 asks for an ActualText entry for such a character, so the file does not comply. An index term, a list marker and a running band given as a string hold no run: remove the character there, or give the band a zone of runs. Elsewhere, put it in a TextRun with ActualText set, remove it, or claim PdfA2u or None. Version 3.0 will refuse this save."),
-                perElement: true,
-                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.PrivateUseWithoutActualText, sink.Conformance));
+            // A character the font lacks is drawn as glyph 0, whose ToUnicode value is U+FFFD,
+            // so the clause does not reach it; NotdefGlyph reports it.
+            if (!FallbackChecks.IsPrivateUse(scalar) || style.FontRef.Embedded.PeekGlyphId(scalar) == 0
+                || !(seen ??= []).Add(scalar))
+            {
+                continue;
+            }
+
+            ReportPrivateUseCharacter(sink, scalar, text);
         }
     }
+
+    private static void ReportPrivateUseCharacter(LayoutDiagnosticSink sink, int scalar, string text) =>
+        sink.Report(
+            LayoutDiagnosticCode.PrivateUseWithoutActualText,
+            scalar,
+            code => string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"U+{code:X4}, a character of the Private Use Area, is drawn with no ActualText in the text \"{Quoted(text)}\". The document claims PDF/A-2a, and ISO 19005-2:2011, 6.2.11.7.3 asks for an ActualText entry for such a character, so the file does not comply. Put it in a TextRun with ActualText set where the element takes runs (a run cell for a string cell, a zone for a running band). A plain string that no runs can replace, such as an index term, a bookmark title, a page label prefix or the text of a number label, takes none: leave the character out. Or claim PdfA2u or None. Version 3.0 will refuse this save."),
+            perElement: true,
+            clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.PrivateUseWithoutActualText, sink.Conformance));
 
     // The text as a message quotes it: cut after 40 code units, never inside a surrogate pair.
     // Without the space a tagged line's last string ends in, which the caller did not write.

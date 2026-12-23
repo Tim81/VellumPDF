@@ -589,8 +589,11 @@ public enum LayoutDiagnosticCode
     /// <para>Two places refuse such text before this report: a <see cref="Elements.Preformatted"/>
     /// block, and a style with <see cref="Core.TextStyle.FallbackFonts"/> drawing it without a
     /// replacement. A character in a Standard 14 font is not reported here: the font is not
-    /// embedded, which <see cref="UnembeddedFont"/> says. A renderer of yours that draws on the
-    /// canvas is not read.</para>
+    /// embedded, which <see cref="UnembeddedFont"/> says. A character the font has no glyph for is
+    /// not reported here either: it is drawn as glyph 0, whose ToUnicode value is U+FFFD, and
+    /// <see cref="NotdefGlyph"/> reports it. Text your renderer draws on the canvas itself is not
+    /// read. An <c>ActualText</c> your renderer opens on the canvas round a built-in renderer is
+    /// not read either, so the text is still reported.</para>
     /// <para><b>Do not pass</b> such a character under PDF/A-2a without a replacement; version 3.0
     /// will refuse it.</para>
     /// </remarks>
