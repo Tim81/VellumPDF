@@ -20,7 +20,7 @@ internal static class PreformattedChecks
     /// order, and throws <see cref="InvalidOperationException"/> for the first failure. A document
     /// that holds none costs one pass over the list.
     /// </summary>
-    internal static void Run(IReadOnlyList<IRenderer> renderers, PdfConformance claim, LayoutBox contentArea)
+    internal static void Run(IReadOnlyList<IRenderer> renderers, PdfConformance claim, LayoutBox contentArea, double slack)
     {
         for (var i = 0; i < renderers.Count; i++)
         {
@@ -28,7 +28,7 @@ internal static class PreformattedChecks
                 continue;
 
             var element = renderer.Element;
-            CheckGeometry(i, element, contentArea);
+            CheckGeometry(i, element, contentArea, slack);
             if (claim == PdfConformance.None)
                 continue;
 
@@ -37,11 +37,11 @@ internal static class PreformattedChecks
         }
     }
 
-    private static void CheckGeometry(int index, Preformatted element, LayoutBox contentArea)
+    private static void CheckGeometry(int index, Preformatted element, LayoutBox contentArea, double slack)
     {
         var box = contentArea.Deflate(element.Margins);
         var leading = element.Style.EffectiveLeading;
-        if (box.Width > 0 && box.Height >= leading)
+        if (box.Width > 0 && box.Height + slack >= leading)
             return;
 
         throw new InvalidOperationException(

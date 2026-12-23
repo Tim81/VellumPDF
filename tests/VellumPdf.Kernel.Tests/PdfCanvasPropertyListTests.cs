@@ -112,6 +112,8 @@ public sealed class PdfCanvasPropertyListTests
     [InlineData("de-CH-1901")]
     [InlineData("zh-min-nan")]
     [InlineData("x-foo")]
+    [InlineData("X-foo")]
+    [InlineData("en-X-foo")]
     [InlineData("en-US-x-twain")]
     [InlineData("en-a-bb-a-cc")]
     [InlineData("zh-aaa-bbb-ccc")]
@@ -405,6 +407,17 @@ public sealed class PdfCanvasPropertyListTests
             {
                 Open(c, outer);
                 Assert.Equal(1, c.BeginMarkedContent("P"));
+            }),
+            StringComparison.Ordinal);
+
+    [Fact]
+    public void AnMcidSequenceInsideATypedArtifactIsAllowed() =>
+        Assert.EndsWith(
+            "/P <</MCID 0 /Lang (en)>> BDC\n",
+            Draw(c =>
+            {
+                c.BeginArtifactMarkedContent(PdfArtifactType.Layout);
+                Assert.Equal(0, c.BeginMarkedContent("P", "en"));
             }),
             StringComparison.Ordinal);
 
