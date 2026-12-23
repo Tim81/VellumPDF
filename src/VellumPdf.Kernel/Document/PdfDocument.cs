@@ -1227,8 +1227,11 @@ public sealed class PdfDocument : IDisposable
     /// appearance uses Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO 14289-1,
     /// 7.21.4.1), and the save does not report it. An appearance with no character to show is
     /// written without a font operator, so an empty field conforms to that rule. The same holds for
-    /// a choice field with no options and a push button with an empty caption. A space is a
-    /// character.</para>
+    /// a choice field with no options or whose shown option is empty, and a push button with an
+    /// empty caption. A space is a character.</para>
+    /// <para><b>Do not</b> count on that for a blank field that another program fills in. Its
+    /// <c>/DA</c> names Helvetica, and text drawn in that font leaves the file outside the same
+    /// rule.</para>
     /// <para><b>Do not</b> pass a value with a line break without
     /// <see cref="FormFieldOptions.Multiline"/>. It is accepted today; version 3.0 may refuse
     /// it.</para>
@@ -1325,7 +1328,8 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="name"/>, each of <paramref name="options"/> and <paramref name="selected"/>
     /// are written to <c>/T</c>, <c>/Opt</c> and <c>/V</c> as text strings; the encoding rule and what
     /// not to pass, the refusal of a period, and the rule for the rectangle are those of
-    /// <see cref="AddTextField"/>.
+    /// <see cref="AddTextField"/>, and so is what a PDF/A or PDF/UA-1 claim means for an option that
+    /// is shown.
     /// <para><b>A <paramref name="selected"/> value that is not one of <paramref name="options"/> is refused.</b>
     /// The call throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>selected</c>), because
     /// <c>/V</c> is the text string naming the selected item as the <c>/Opt</c> array gives it
@@ -1445,7 +1449,7 @@ public sealed class PdfDocument : IDisposable
     /// document is tagged and a structure element references the button. A later major refuses such a page.</para>
     /// <para>The dot of a selected button is a ZapfDingbats character. Under a PDF/A or PDF/UA-1
     /// claim it is drawn as a path instead, as the mark of <see cref="AddCheckBox"/> is, and the
-    /// group's <c>/DA</c> names no font.</para>
+    /// group has no <c>/DA</c>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
@@ -1512,7 +1516,8 @@ public sealed class PdfDocument : IDisposable
     /// <remarks>
     /// <paramref name="name"/> and <paramref name="caption"/> are written to <c>/T</c> and
     /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass, the refusal of a period, and the rule for the
-    /// rectangle are those of <see cref="AddTextField"/>.
+    /// rectangle are those of <see cref="AddTextField"/>, and so is what a PDF/A or PDF/UA-1 claim
+    /// means for a caption.
     /// <para>Under PDF/A-2b, 2u and 2a, <c>/AP /N</c> is a subdictionary whose one state, <c>Off</c>, is the appearance,
     /// and <c>/AS</c> names it (ISO 19005-2, 6.3.3). Otherwise <c>/N</c> is the appearance stream itself.</para>
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is

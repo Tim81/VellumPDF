@@ -387,8 +387,9 @@ public sealed class FormFieldAppearanceGeometryTests
         return dark;
     }
 
-    // A check box and a radio button are not here: they draw ZapfDingbats, which is not embedded,
-    // so what a renderer shows depends on the fonts of the machine.
+    // A check box and a radio button are not here: without a claim they draw ZapfDingbats, which is
+    // not embedded, so what a renderer shows depends on the fonts of the machine. FormMarkPathTests
+    // has the marks under a claim.
     [Theory]
     [MemberData(nameof(TextKinds))]
     public void SwappedCornersAndSizesAtOrBelowZero_showTheValue(Field kind)

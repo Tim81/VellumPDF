@@ -53,7 +53,7 @@ public sealed partial class ConformanceAuditG6Tests
 
     [Theory]
     [MemberData(nameof(PdfAClaimData))]
-    public void Iso19005_2_6_2_11_4_1_PinsTodayEveryFormFieldFailsTheEmbeddedFontRule(PdfConformance claim)
+    public void Iso19005_2_6_2_11_4_1_PinsTodayAFieldThatShowsTextFailsTheEmbeddedFontRule(PdfConformance claim)
     {
         // The #671 measurement, widened: under 2b and 2a as well as 2u, whatever the characters of the field.
         foreach (var kind in new[] { Kind.Text, Kind.Combo })
@@ -88,7 +88,7 @@ public sealed partial class ConformanceAuditG6Tests
     [InlineData(PdfConformance.PdfUA1)]
     public void Iso19005_2_6_2_11_7_2_AFormFileHasAToUnicodeMapForTheFontsItDrawsWith(PdfConformance claim)
     {
-        var failed = Failed(claim, FileBytes(claim, Kind.CheckOn, Kind.CheckOff, Kind.Radio));
+        var failed = Failed(claim, FileBytes(claim, AllKinds));
 
         Assert.DoesNotContain(failed, f => f is "6.2.11.7.2-1" or "7.21.7-1");
     }
@@ -345,11 +345,14 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: the appearances set DeviceGray and DeviceRGB colours, and use only these operators of ISO 32000-1.
         var used = p.Widgets().SelectMany(w => NormalAppearances(p, w.Dict!).Values).SelectMany(Operators).ToHashSet();
-        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "f", "S", "w", "BMC", "EMC"];
+        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "m", "l", "c", "h", "f", "S", "w", "BMC", "EMC"];
         Assert.Empty(used.Except(allowed));
         Assert.Contains("rg", used);
         Assert.Contains("RG", used);
         Assert.Contains("g", used);
+        // The button marks are paths under these claims (#671).
+        Assert.Contains("m", used);
+        Assert.Contains("c", used);
 
         // 6.2.4.3: the file has an output intent with an ICC profile, and veraPDF reports no 6.2.2, 6.2.4 or 6.2.9 rule.
         var intent = p.Dict(p.Arr(p.Catalog["OutputIntents"])[0]);
