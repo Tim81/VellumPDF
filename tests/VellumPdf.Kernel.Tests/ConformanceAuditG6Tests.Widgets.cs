@@ -243,6 +243,23 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.False(w.Has("AS"));
     }
 
+    [Theory]
+    [InlineData(72, 600, 72, 620)]
+    [InlineData(72, 600, 272, 600)]
+    public void UnderPdfA_APushButtonWithNoAreaHasTheSubdictionaryToo(double llx, double lly, double urx, double ury)
+    {
+        using var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddPushButton(doc.AddPage(), "push", new PdfRectangle(llx, lly, urx, ury), "Go");
+
+        var p = Scan.Parse(Save(doc));
+        var w = p.Widgets().Single().Dict!;
+
+        var n = p.Dict(w["AP"])["N"];
+        Assert.False(IsStream(p, n));
+        Assert.True(IsStream(p, p.Dict(n)["Off"]));
+        Assert.Equal("Off", w.Name("AS"));
+    }
+
     // ── ISO 32000-1 12.5.5, 12.7.3.3: the appearance streams ────────────────────────────────
 
     [Theory]
