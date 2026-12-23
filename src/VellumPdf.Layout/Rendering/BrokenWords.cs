@@ -11,9 +11,9 @@ namespace VellumPdf.Layout.Rendering;
 internal readonly record struct LinePiece(string Text, TextStyle Style, bool Placed);
 
 /// <summary>
-/// The words of one element's lines that were cut over two or more of them. Each is shown inside one
-/// <c>Span</c> sequence with the whole word as <c>ActualText</c> (ISO 32000-1, 14.9.4), so that a
-/// reader does not take the cut for the end of a word. A word that goes on to another page gets
+/// The words of one element's lines that were cut over two or more of them. Each is shown inside
+/// one <c>Span</c> sequence with the whole word as <c>ActualText</c> (ISO 32000-1, 14.9.4), so that
+/// a reader does not take the cut for the end of a word. A word that goes on to another page gets
 /// none, because a sequence cannot cross a page; its glyphs still map to their characters.
 /// </summary>
 internal sealed class BrokenWords
@@ -32,9 +32,9 @@ internal sealed class BrokenWords
 
     /// <summary>
     /// Finds the cut words that lie wholly in the lines <paramref name="first"/> up to
-    /// <paramref name="end"/>; null when there is none. <paramref name="cutAfter"/> says that a line
-    /// ends inside a word, <paramref name="pieces"/> gives a line, and <paramref name="spaceAdded"/>
-    /// says that the line is shown with a space after its last piece.
+    /// <paramref name="end"/>; null when there is none. <paramref name="cutAfter"/> says that a
+    /// line ends inside a word, <paramref name="pieces"/> gives a line, and
+    /// <paramref name="spaceAdded"/> says that the line is shown with a space after its last piece.
     /// </summary>
     internal static BrokenWords? Find(
         int first, int end, Func<int, bool> cutAfter, Func<int, IReadOnlyList<LinePiece>> pieces,
@@ -63,7 +63,8 @@ internal sealed class BrokenWords
         var word = new System.Text.StringBuilder();
         TextStyle? style = null;
 
-        // The word starts after the last space of its first line, or at the last piece placed apart.
+        // The word starts after the last space of its first line, or at the last piece placed
+        // apart.
         var opens = 0;
         var length = 0;
         foreach (var piece in pieces(start))
