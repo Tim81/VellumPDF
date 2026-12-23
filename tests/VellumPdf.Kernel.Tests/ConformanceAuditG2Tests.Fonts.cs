@@ -1266,8 +1266,7 @@ public sealed partial class ConformanceAuditG2Tests
     [Fact]
     public void Iso14289_1_7_21_4_1_AFontWhoseFsTypeRestrictsEmbeddingIsEmbeddedAnywayToday()
     {
-        // The state #267 describes: the permission is parsed (Os2Table.FsType) and not enforced, as
-        // the package READMEs say ("currently parses and ignores", #267).
+        // Nothing refuses the font on a save through the Kernel, which has no diagnostics (#267).
         var font = RestrictedDejaVu();
         Assert.Equal(2, FsType(font) & 0xF);
         var bytes = Save(KernelDocument(PdfConformance.PdfUA1, (font, "Hello")));
@@ -1275,15 +1274,28 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.Single(EmbeddedFonts(pdf));
     }
 
-    [Fact(Skip = "Gap #267: the OS/2 fsType permission is parsed and not enforced (package READMEs: 'enforcing" +
-        " the fsType embedding permission the library currently parses and ignores')." +
-        " A font whose fsType forbids embedding is embedded under PDF/UA-1, which 7.21.4.1 allows " +
-        "only for fonts embeddable without restriction. The test expects InvalidOperationException, " +
-        "as the other save-time refusals use.")]
-    public void Iso14289_1_7_21_4_1_AFontWhoseFsTypeRestrictsEmbeddingIsRefusedUnderAClaim()
+    [Fact]
+    public void Iso14289_1_7_21_4_1_AFontWhoseFsTypeRestrictsEmbeddingIsReportedUnderAClaim()
     {
-        Assert.Throws<InvalidOperationException>(() => Save(KernelDocument(PdfConformance.PdfUA1,
-            (RestrictedDejaVu(), "Hello"))));
+        // The library embeds it and says so: the property on the handle, and a Layout error that
+        // StrictDiagnostics turns into a refusal. A refusal without that switch is for 3.0.
+        using var doc = new VellumPdf.Layout.Document
+        {
+            Conformance = PdfConformance.PdfUA1,
+            Language = "en-US",
+            StrictDiagnostics = true,
+        };
+        doc.Info.Title = "fsType";
+        var font = doc.UseTrueTypeFont(RestrictedDejaVu());
+        Assert.Equal(VellumPdf.Fonts.FontEmbeddingRestrictions.RestrictedLicense, font.EmbeddingRestrictions);
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph(
+            "Hello", new VellumPdf.Layout.Core.TextStyle { FontRef = font, FontSize = 11 }));
+
+        Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+        Assert.Equal(
+            "ISO 14289-1:2014, 7.21.4.1",
+            Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.FontEmbeddingRestricted)
+                .Clause);
     }
 
     // ── The oracles for the Kernel text fixtures ────────────────────────────────────────────
