@@ -98,7 +98,8 @@ run the text to extract or speak instead:
 
 ```csharp
 var symbols = doc.UseTrueTypeFont(File.ReadAllBytes("DejaVuSans.ttf"));
-var glyph = new TextRun("\uF000", new TextStyle { FontRef = symbols }) { ActualText = "Lilith" };
+var style = new TextStyle { FontRef = symbols };
+var glyph = new TextRun("\uF000", style) { ActualText = "Lilith" };
 doc.Add(new Paragraph([glyph, new TextRun(" rises tonight.", style)]));
 ```
 
