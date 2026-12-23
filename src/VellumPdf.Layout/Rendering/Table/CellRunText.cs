@@ -76,7 +76,7 @@ internal sealed class CellRunText
             if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
             var style = run.Style;
-            if (run.ActualText is { } replacement && style is not null)
+            if (run.ActualText is { } replacement && run.Style is not null)
             {
                 style = style.WithReplacement(replacement);
                 Replaces = true;
