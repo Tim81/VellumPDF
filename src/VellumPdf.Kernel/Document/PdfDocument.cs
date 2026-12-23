@@ -2772,9 +2772,9 @@ public sealed partial class PdfDocument : IDisposable
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
     /// describes, including which of them can be fixed on the same document, and for a structure element with an
     /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes. The same holds
-    /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The signature widget
-    /// needs neither.
-    /// The same holds for a link that no <c>Link</c> element references under <see cref="PdfConformance.PdfUA1"/>.
+    /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The same holds
+    /// for a link that no <c>Link</c> element references under <see cref="PdfConformance.PdfUA1"/>. The signature widget
+    /// needs neither a tag nor a description.
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
