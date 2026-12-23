@@ -6,7 +6,6 @@ using VellumPdf.Core;
 using VellumPdf.Document;
 using VellumPdf.Forms;
 using VellumPdf.Reader;
-using KernelConformance = VellumPdf.Document.PdfConformance;
 
 namespace VellumPdf.Conformance.Tests;
 
@@ -238,9 +237,11 @@ public sealed class UaFormFieldDescriptionTests
 
     private static PdfRectangle Box(double y) => new(100, y, 300, y + 20);
 
+    // Tagged and with no claim: a PDF/UA-1 save refuses a widget with no description (#777), and these cases need one.
+    // The rule under test is asked for by name below, so it does not depend on what the file claims.
     private static byte[] Saved(Action<PdfDocument, PdfPage> build)
     {
-        using var d = new PdfDocument { Conformance = KernelConformance.PdfUA1, Language = "en-US" };
+        using var d = new PdfDocument { Tagged = true, Language = "en-US" };
         d.Info.Title = "Form descriptions";
         build(d, d.AddPage());
         using var ms = new MemoryStream();

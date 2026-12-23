@@ -67,6 +67,7 @@ public sealed partial class ConformanceAuditG6Tests
         doc.AddTextField(first, "onFirst", Box(700), "one");
         doc.AddRadioButtonGroup("spread", [new RadioOption(first, Box(640), "A"), new RadioOption(second, Box(640), "B")], "A");
         doc.AddPushButton(second, "onSecond", Box(700), "Two");
+        FormTagging.ForUa1(doc, ("onFirst", null), ("spread", "A"), ("spread", "B"), ("onSecond", null));
         return Scan.Parse(Save(doc));
     }
 
@@ -322,6 +323,7 @@ public sealed partial class ConformanceAuditG6Tests
             doc.AddTextField(page, "text", Box(700), "Hello", options);
             doc.AddChoiceField(page, "combo", Box(630), ["x", "y"], "y", true, options);
             doc.AddChoiceField(page, "list", Box(560), ["x", "y"], "x", false, options);
+            FormTagging.ForUa1(doc, ("text", null), ("combo", null), ("list", null));
             var sized = Scan.Parse(Save(doc));
 
             foreach (var name in new[] { "text", "combo", "list" })
