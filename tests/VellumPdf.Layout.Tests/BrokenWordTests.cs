@@ -110,7 +110,9 @@ public sealed partial class WordSpaceTests
         {
             var style = new TextStyle
             {
-                FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded],
+                FontRef = d.UseTrueTypeFont(LiberationMonoBytes),
+                FontSize = 10,
+                FallbackFonts = [s.FontRef.Embedded],
             };
             x = 20 + style.MeasureString("ious\u2103 ");
             d.Add(new Paragraph(Long + "\u2103 x", style));
