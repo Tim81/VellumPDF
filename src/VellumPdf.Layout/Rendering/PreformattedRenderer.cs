@@ -179,7 +179,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             var text = _lines[k].Text;
             var x = area.X;
             // The line before shows this line's first space, also when it is on the page before.
-            if (keepSpaceWithWord && k > 0 && CutBeforeSpace(k - 1, style))
+            if (keepSpaceWithWord && k > 0 && CutBeforeSpace(k - 1))
             {
                 text = text[1..];
                 x += style.MeasureString(" ");
@@ -202,7 +202,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             // character stream holds the line end (ISO 32000-1, 14.8.2.5). A line the wrap cut
             // gets none, unless the cut is just before a space under PDF/A-2a. The marker is placed
             // from the line's own text.
-            var endsWord = !_lines[k].Continued || (keepSpaceWithWord && CutBeforeSpace(k, style));
+            var endsWord = !_lines[k].Continued || (keepSpaceWithWord && CutBeforeSpace(k));
             var shown = ctx.Tagged && endsWord ? ParagraphRenderer.WithWordSpace(text, style) : text;
             Show(canvas, style, shown, keepSpaceWithWord);
         }
@@ -226,10 +226,10 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         ctx.ToPdfY(area.Y) - size - (line - _startLine) * _lineHeight;
 
     // Whether the wrap cut line k between a word and a space, which the line's string can then take
-    // from the next line. A font without a space glyph gets none: it would be glyph 0.
-    private bool CutBeforeSpace(int k, TextStyle style) =>
+    // from the next line.
+    private bool CutBeforeSpace(int k) =>
         _lines![k].Continued && k + 1 < _lines.Count && !_lines[k].Text.EndsWith(' ')
-        && _lines[k + 1].Text.StartsWith(' ') && !FontPieces.IsUncovered(style, ' ');
+        && _lines[k + 1].Text.StartsWith(' ');
 
     // The runs follow one another on the text line by the advance of the glyphs shown, so no Tm
     // sits between them.

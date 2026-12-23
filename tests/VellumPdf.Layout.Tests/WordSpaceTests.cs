@@ -634,6 +634,7 @@ public sealed partial class WordSpaceTests
     [InlineData(PdfConformance.PdfA2a, false, "abcdefghij  klm", new[] { "abcdefghij ", " klm " })]
     [InlineData(PdfConformance.PdfUA1, false, "abcdefghij  klm", new[] { "abcdefghij", "  klm " })]
     [InlineData(PdfConformance.PdfA2a, false, "abcdefghij  ", new[] { "abcdefghij ", " " })]
+    [InlineData(PdfConformance.PdfA2a, false, "abcdefghi  klm", new[] { "abcdefghi ", " klm " })]
     public void APreformattedLineCutBeforeASpaceKeepsItInTheWordsString(PdfConformance claim, bool tagged, string text, string[] expected)
     {
         var bytes = Render(claim, tagged, 110, (d, _) => d.Add(new Preformatted(text, Mono(d))));
@@ -668,8 +669,8 @@ public sealed partial class WordSpaceTests
         Assert.Equal(26, Matrices(bytes)[^1].X, 3);
     }
 
-    // A string is at most 4,096 scalars (ISO 32000-1, Annex C). Under PDF/A-2a a space that would
-    // start the next one goes with the word.
+    // The library splits a line into strings of 4,096 scalars, well under the limit of 32,767 bytes
+    // (ISO 32000-1, Annex C). Under PDF/A-2a a space that would start the next one goes with the word.
     [Theory]
     [InlineData(PdfConformance.PdfA2a, " b", new[] { 4097, 2 })]
     [InlineData(PdfConformance.PdfUA1, " b", new[] { 4096, 3 })]
@@ -681,6 +682,16 @@ public sealed partial class WordSpaceTests
             new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 0.01 })));
 
         Assert.Equal(glyphs, GlyphCounts(bytes));
+    }
+
+    // The string of 4,096 scalars that ends in a space takes no second one.
+    [Fact]
+    public void ASplitBetweenTwoSpacesMovesNone()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, true, 400, (d, _) => d.Add(new Preformatted(new string('a', 4095) + "  b",
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 0.01 })));
+
+        Assert.Equal([4096, 3], GlyphCounts(bytes));
     }
 
     private static TextStyle Mono(Document d) => new() { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10 };

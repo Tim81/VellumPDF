@@ -289,11 +289,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
   follow each other on the line without a repositioning (except after a moved space in a PDF/A-2a
-  file, see #588), a word that mixes fonts is one word for the line breaks, and every width is the
-  sum of the pieces' widths, so alignment, justification, column widths and link rectangles follow
-  it. It works in paragraphs, headings, list items and markers, table cells, running bands and page
-  references. Each font writes its own ToUnicode map, so text extraction returns the characters. A
-  style with no list measures and draws as before and saves to the same bytes.
+  file outside running bands, see #588), a word that mixes fonts is one word for the line breaks,
+  and every width is the sum of the pieces' widths, so alignment, justification, column widths and
+  link rectangles follow it. It works in paragraphs, headings, list items and markers, table cells,
+  running bands and page references. Each font writes its own ToUnicode map, so text extraction
+  returns the characters. A style with no list measures and draws as before and saves to the same
+  bytes.
   - **The accessor refuses a null list (`ArgumentNullException`), a null entry and more than 64
     entries (`ArgumentException`)**, with `ParamName` `value`, and keeps a copy.
   - **The save refuses, before any layout, what the elements alone decide**, so the document can be

@@ -18,6 +18,9 @@ public sealed partial class WordSpaceTests
 {
     private const string Long = "supercalifragilisticexpialidocious";
 
+    private static TextStyle Linked(TextStyle s) =>
+        new() { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/" };
+
     [Theory]
     [InlineData(HorizontalAlignment.Left)]
     [InlineData(HorizontalAlignment.Justify)]
@@ -55,7 +58,7 @@ public sealed partial class WordSpaceTests
     public void ALinkedCutWord_closesBeforeTheUnlinkedSpace()
     {
         var bytes = Render(PdfConformance.None, true, 100, (d, s) => d.Add(new Paragraph(
-            [new TextRun(Long, s.WithLinkUri("https://example.com/")), new TextRun(" b", s)])));
+            [new TextRun(Long, Linked(s)), new TextRun(" b", s)])));
 
         Assert.Equal([Span(Long)], Replacements(bytes));
     }
@@ -95,7 +98,7 @@ public sealed partial class WordSpaceTests
     public void ALinkedCutWordOfACell_holdsTheSpaceItTakes(PdfConformance claim, string taken)
     {
         var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 120,
-            new Cell([new TextRun(Long, s.WithLinkUri("https://example.com/")), new TextRun(" b", s)]))));
+            new Cell([new TextRun(Long, Linked(s)), new TextRun(" b", s)]))));
 
         Assert.Equal([Span(Long + taken)], Replacements(bytes));
     }
@@ -132,7 +135,8 @@ public sealed partial class WordSpaceTests
                 ? new TextRun(Long, s) { ActualText = "Q" }
                 : new TextRun(Long + "\uF000", s)])));
 
-        Assert.Equal(replaced ? [Span("Q ")] : [], Replacements(bytes));
+        string[] expected = replaced ? [Span("Q ")] : [];
+        Assert.Equal(expected, Replacements(bytes));
     }
 
     [Theory]
