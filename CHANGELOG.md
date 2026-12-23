@@ -1156,9 +1156,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
   nothing with a width gets no annotation. A link whose text and `LinkUri` are both blank is refused
-  with `InvalidOperationException`. That includes such a link wholly outside the page, although it
-  breaks nothing in 7.18.5 and saved before, because its position is not known before layout: give it
-  text or a `LinkUri` that is not blank, or remove it.
+  with `InvalidOperationException`: before layout where the document surely draws it (a paragraph,
+  heading, caption, note block, anchored block, or list item of the first two levels), and while it is
+  drawn elsewhere (below the second list level, in a renderer of yours, at a tab past every tab
+  stop), after which the document cannot be saved again. That includes such a link wholly outside
+  the page, although it breaks nothing in 7.18.5 and saved before, because its position is not known
+  before layout: give it text or a `LinkUri` that is not blank, or remove it.
   Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between

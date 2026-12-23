@@ -7,6 +7,7 @@ using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
 using VellumPdf.Layout.Rendering;
+using VellumPdf.Layout.Rendering.Table;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -128,12 +129,23 @@ public sealed class TaggedLinkRefusalTests
     [InlineData(false, "runs")]
     [InlineData(true, "text")]
     [InlineData(true, "runs")]
-    public void ABlankLinkBelowTheSecondLevel_isRefusedOnlyWhereItIsDrawn(bool drawn, string kind)
+    public void ABlankLinkBelowTheSecondLevel_isRefusedOnlyWhereItIsDrawn(bool drawn, string kind) =>
+        BlankThirdLevel(drawn, kind);
+
+    [Fact]
+    public void ABlankMarkerBelowTheSecondLevel_isRefusedAsItIsDrawn() => BlankThirdLevel(true, "empty");
+
+    private static void BlankThirdLevel(bool drawn, string kind)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.DrawNestedListLevels = drawn;
         var blank = Linked(doc, " ");
-        var third = kind == "text" ? new ListItem("\u00A0", blank) : new ListItem([new TextRun("\u00A0", blank)]);
+        var third = kind switch
+        {
+            "text" => new ListItem("\u00A0", blank),
+            "empty" => new ListItem("", blank),
+            _ => new ListItem([new TextRun("\u00A0", blank)]),
+        };
         doc.Add(new ListElement { DefaultStyle = Linked(doc, null) }.Add(ThirdLevel(third)));
 
         if (!drawn)
@@ -142,7 +154,7 @@ public sealed class TaggedLinkRefusalTests
             return;
         }
 
-        Assert.Contains(BeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        Assert.Equal(WholeAtDraw(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
     }
 
     [Theory]
@@ -152,7 +164,6 @@ public sealed class TaggedLinkRefusalTests
     [InlineData("empty runs under a linked item style", "")]
     [InlineData("an empty item under the list's linked style", " ")]
     [InlineData("an empty nested item", " ")]
-    [InlineData("an empty third-level item", " ")]
     [InlineData("paragraph", " ")]
     [InlineData("heading", " ")]
     [InlineData("caption", " ")]
@@ -180,10 +191,6 @@ public sealed class TaggedLinkRefusalTests
                 break;
             case "an empty nested item":
                 doc.Add(new ListElement().Add(new ListItem("first").AddChild(new ListItem("", blank))));
-                break;
-            case "an empty third-level item":
-                doc.DrawNestedListLevels = true;
-                doc.Add(new ListElement().Add(ThirdLevel(new ListItem("", blank))));
                 break;
             case "paragraph": doc.Add(new Paragraph(Runs())); break;
             case "heading": doc.Add(new Heading(Runs()) { Level = 0 }); break;
@@ -222,6 +229,99 @@ public sealed class TaggedLinkRefusalTests
             : new ParagraphRenderer(new Paragraph([new("\u00A0", blank), new("\nx", plain)]), 1));
 
         Save(doc);
+    }
+
+    // What a document does not draw is refused nowhere: the file is the one without the link.
+    [Theory]
+    [InlineData("list caption before the start")]
+    [InlineData("table caption before the start")]
+    [InlineData("third level, two levels drawn for a renderer of yours, empty item")]
+    [InlineData("third level, two levels drawn for a renderer of yours, runs")]
+    [InlineData("third level of an entry before the start")]
+    public void ABlankLinkThatIsNotDrawn_leavesTheFileAsWithoutIt(string where)
+    {
+        byte[] Make(string? uri)
+        {
+            using var doc = NewDocument(PdfConformance.PdfUA1);
+            doc.Info.Title = "t";
+            doc.DrawNestedListLevels = true;
+            var plain = Linked(doc, null);
+            var link = Linked(doc, uri);
+            TextRun[] Caption() => [new("\u00A0", link), new(" cap", plain)];
+            ListElement List(ListItem third) =>
+                new ListElement { DefaultStyle = plain }.Add(ThirdLevel(third)).Add(new ListItem("drawn"))
+                    .Add(new ListItem("drawn")).Add(new ListItem("drawn"));
+            switch (where)
+            {
+                case "list caption before the start":
+                    doc.Add(new ListRenderer(
+                        new ListElement { DefaultStyle = plain, Caption = new Caption(Caption()) }.Add("a").Add("b"), 1));
+                    break;
+                case "table caption before the start":
+                    var table = new TableElement { Caption = new Caption(Caption()) };
+                    for (var i = 0; i < 3; i++) table.AddRow().AddCell(new Cell([new TextRun("cell", plain)]));
+                    doc.Add(new TableRenderer(table, 1));
+                    break;
+                case "third level, two levels drawn for a renderer of yours, empty item":
+                    doc.Add(new Hider(new ParagraphRenderer(new Paragraph("custom", plain))));
+                    doc.Add(List(new ListItem("", link)));
+                    break;
+                case "third level, two levels drawn for a renderer of yours, runs":
+                    doc.Add(new Hider(new ParagraphRenderer(new Paragraph("custom", plain))));
+                    doc.Add(List(new ListItem([new TextRun("\u00A0", link)])));
+                    break;
+                default:
+                    doc.Add(new ListRenderer(List(new ListItem("", link)), 3));
+                    break;
+            }
+
+            return Save(doc);
+        }
+
+        Assert.Equal(
+            PlacementLoopSupport.NormalisedSha256(Make(null)), PlacementLoopSupport.NormalisedSha256(Make(" ")));
+    }
+
+    // A link is ended before layout only where the drawing ends it too.
+    [Theory]
+    [InlineData("\u200B", null)]
+    [InlineData("", "https://example.com/a")]
+    [InlineData(" ", "https://example.com/a")]
+    public void APieceThatDoesNotEndABlankUriLink_letsItsTextDescribeTheRest(string middle, string? uri)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, "");
+        doc.Add(new Paragraph([new("abc", blank), new(middle, Linked(doc, uri)), new("\u00A0", blank)]));
+
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Equal("abc", read.Contents(Assert.Single(read.Annotations())));
+    }
+
+    [Fact]
+    public void AControlCharacterWithAGlyphEndsALink_beforeLayoutAsInTheDrawing()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, "");
+        doc.Add(new Paragraph([new("abc", blank), new("\u0001", Linked(doc, null)), new("\u00A0", blank)]));
+
+        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    // Where a link lands is not known before the layout.
+    [Fact]
+    public void ABlankLinkOutsideThePage_isRefusedBeforeLayout()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Add(new Paragraph([new("\u00A0", Linked(doc, " "))]) { Margins = new EdgeInsets(0, 0, 0, -2000) });
+
+        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    private sealed class Hider(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
     }
 
     // A run with no style has its own refusal, which stays the one raised.

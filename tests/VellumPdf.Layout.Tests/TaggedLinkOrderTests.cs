@@ -174,6 +174,17 @@ public sealed class TaggedLinkOrderTests
         Assert.Equal("unable z", read.Contents(read.Annotations()[0]));
     }
 
+    // A no-break space without a link stands for a space in the marker's description, as in the text's.
+    [Fact]
+    public void TheDescriptionOfAMarkerKeepsANoBreakSpaceItSkips()
+    {
+        var read = Save((d, s) => d.Add(new ListElement().Add(new ListItem(
+            [new("Figure", s(U)), new("\u00A0", s(null)), new("3", s(U))]) { Style = s(U) })));
+
+        Assert.Equal(2, read.Annotations().Count);
+        Assert.All(read.Annotations(), a => Assert.Equal("Figure 3", read.Contents(a)));
+    }
+
     // A wrapper keeps the paragraph from the walk before layout, so the refusal is the draw's.
     [Fact]
     public void ARefusalAfterLayoutNamesTheLinkAndSaysThatTheDocumentIsSpent()
