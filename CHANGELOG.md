@@ -64,7 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Attention:** every form field saved under this claim before needs a `Form` element now. Those
     files failed 7.18. Other claims, and no claim, are unchanged.
   - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
-    signature widget sits on the box's lower-left corner, where it was at 0 0 and failed 7.18.
+    signature widget and the document time-stamp widget of PAdES B-LTA sit on the box's lower-left
+    corner. They were at 0 0 and failed 7.18.
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
