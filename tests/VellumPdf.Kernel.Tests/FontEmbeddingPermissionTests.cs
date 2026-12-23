@@ -293,6 +293,11 @@ public sealed class FontEmbeddingPermissionTests
 
         var tagged = Assert.Single(beside, p => p.FontName.Contains('+'));
         Assert.NotEqual(Assert.Single(alone).FontName, tagged.FontName);
+
+        // PrepareForSigning chooses the tags in a loop of its own.
+        using var signing = Build(PdfConformance.PdfA2u, [WithOs2(DejaVu, 3, 0x0100), subset]);
+        var prepared = Read(signing.PrepareForSigning(new SignaturePlaceholderOptions()), SaveSettings.None).Programs;
+        Assert.Equal(tagged.FontName, Assert.Single(prepared, p => p.FontName.Contains('+')).FontName);
     }
 
     // The 127-byte limit of ISO 19005-2, 6.1.13, is judged on the name as written, without a tag.
@@ -434,9 +439,30 @@ public sealed class FontEmbeddingPermissionTests
         Assert.Equal(EmbeddedFontFixtures.Table(source, "loca"), EmbeddedFontFixtures.Table(program, "loca"));
     }
 
+    // As a subset does, a whole program of a variable font holds the default instance alone.
+    [Fact]
+    public void AWholeGlyfProgramLeavesOutTheVariationTables()
+    {
+        var source = WithOs2(
+            EmbeddedFontFixtures.WithTables(DejaVu, new Dictionary<string, byte[]>
+            {
+                ["fvar"] = new byte[64],
+                ["gvar"] = new byte[96],
+            }),
+            3,
+            0x0100);
+
+        var program = Assert.Single(
+            Read(Save(Build(PdfConformance.None, [source])), SaveSettings.None).Programs).Program;
+
+        Assert.Equal(
+            EmbeddedFontFixtures.Tags(source).Where(t => t is not ("cmap" or "fvar" or "gvar")),
+            EmbeddedFontFixtures.Tags(program));
+    }
+
     // The program is the source file less its cmap, and building it makes a few copies of it. The
-    // factor leaves room for those; assembling the subset program too, and letting the output
-    // stream grow by doubling, measured about 6.7 times the file.
+    // factor leaves room for those. Assembling the subset program too measured about 4.6 times the
+    // file, an output stream that grows by doubling about 5.4, and both about 6.7.
     [Fact]
     public void AWholeGlyfProgramAllocatesAFewTimesTheFontAtMost()
     {
@@ -448,7 +474,7 @@ public sealed class FontEmbeddingPermissionTests
         embedder.BuildFontFileStream();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.InRange(allocated, source.Length, 5L * source.Length);
+        Assert.InRange(allocated, source.Length, (long)(4.3 * source.Length));
     }
 
     // ── What the subsetter refuses is still refused ─────────────────────────────────────────
@@ -462,6 +488,15 @@ public sealed class FontEmbeddingPermissionTests
         var size = EmbeddedFontFixtures.Table(font, "head")[51] == 0 ? 2 : 4;
         loca.AsSpan(gid * size, size).Fill(0xFF);
         return EmbeddedFontFixtures.WithTables(font, new Dictionary<string, byte[]> { ["loca"] = loca });
+    }
+
+    // The glyph index of the first component of a composite glyph, in a font with a four-byte loca.
+    private static int FirstComponent(byte[] font, int gid)
+    {
+        var glyf = EmbeddedFontFixtures.Table(font, "glyf");
+        var start = (int)BinaryPrimitives.ReadUInt32BigEndian(EmbeddedFontFixtures.Table(font, "loca").AsSpan(gid * 4));
+        Assert.True(BinaryPrimitives.ReadInt16BigEndian(glyf.AsSpan(start)) < 0, "The glyph is not composite.");
+        return BinaryPrimitives.ReadUInt16BigEndian(glyf.AsSpan(start + 12));
     }
 
     // Offset gid of the CharStrings INDEX past the next one, so the charstring has a negative length.
@@ -484,6 +519,13 @@ public sealed class FontEmbeddingPermissionTests
 
         Assert.Throws<InvalidDataException>(() => Save(Build(PdfConformance.None, [glyf])));
         Assert.Throws<InvalidDataException>(() => Save(Build(PdfConformance.None, [cff])));
+
+        // A component of a used composite glyph, which no character of the text asks for.
+        var component = FirstComponent(DejaVu, GlyphOf(DejaVu, 'é'));
+        var composite = new TrueTypeFontEmbedder(WithOs2(WithBrokenGlyph(DejaVu, component), 3, fsType), "F1");
+        composite.GetGlyphId('é');
+
+        Assert.Throws<InvalidDataException>(() => composite.BuildFontFileStream());
     }
 
     [Theory]

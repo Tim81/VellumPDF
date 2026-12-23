@@ -631,7 +631,7 @@ public sealed class TrueTypeFontEmbedder
     /// program, as Table 125 requires for a TrueType program; the CFF stream carries none. A source
     /// font with no <c>cmap</c> table is refused when the embedder is created, not here.</para>
     /// <para><b>A variable font is embedded as its default instance when its outlines are glyf, or
-    /// CFF that this library can subset.</b> When the source font has an <c>fvar</c> table, the
+    /// CFF that this library subsets.</b> When the source font has an <c>fvar</c> table, the
     /// program omits the eight tables avar, cvar, fvar, gvar, HVAR, MVAR, VVAR and STAT, so it
     /// holds the default instance alone; every other table is kept. A font without <c>fvar</c>
     /// keeps all its tables, a stray <c>gvar</c> or STAT included. The outlines, advance widths and
