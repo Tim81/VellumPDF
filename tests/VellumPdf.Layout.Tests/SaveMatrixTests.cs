@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Reflection;
+using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -48,4 +49,33 @@ public sealed class SaveMatrixTests
     public Task APlainDocument_savesOrIsRefused(PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(Plain, claim, call, settings, outcome =>
             Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()));
+
+    private static Document Banded(PdfConformance claim)
+    {
+        var doc = Plain(claim);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 9 };
+        doc.Header = new RunningBand("head", style) { Rule = new BandRule(BandRulePosition.Below) };
+        doc.Footer = new RunningBand("foot", style);
+        return doc;
+    }
+
+    // A UA-1 file types its band artifacts whichever call writes it (ISO 14289-1, 7.8); no other claim does.
+    // The content of an encrypted file is not read here: it is built before it is encrypted.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task ABandedDocument_typesItsBandsUnderPdfUa1Only(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(Banded, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            var content = PdfTestUtil.DecompressAllFlatStreams(outcome.Bytes);
+            var ua = claim == PdfConformance.PdfUA1;
+            Assert.Equal(ua ? 2 : 0, Regex.Count(content, "/Artifact <</Type /Pagination /Subtype /Header>> BDC\n"));
+            Assert.Equal(ua ? 1 : 0, Regex.Count(content, "/Artifact <</Type /Pagination /Subtype /Footer>> BDC\n"));
+        });
 }
