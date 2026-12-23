@@ -46,6 +46,10 @@ public sealed class SplitElementPins
                 doc.Add(new PageBreak());
                 doc.Add(new NoteBlock().Add(Lines(2), style));
                 break;
+            case "linked":
+                var link = new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.org/" };
+                doc.Add(new Paragraph([new TextRun("before ", style), new TextRun("linked", link)]));
+                break;
             default:
                 var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style };
                 list.Add(Lines(20), style);
@@ -64,6 +68,7 @@ public sealed class SplitElementPins
     [InlineData(PdfConformance.None, true, "no split", "RECORD")]
     [InlineData(PdfConformance.PdfA2a, true, "no split", "RECORD")]
     [InlineData(PdfConformance.PdfUA1, true, "no split", "RECORD")]
+    [InlineData(PdfConformance.PdfUA1, true, "linked", "RECORD")]
     [InlineData(PdfConformance.None, true, "list", "RECORD")]
     [InlineData(PdfConformance.PdfA2a, true, "list", "RECORD")]
     [InlineData(PdfConformance.PdfUA1, true, "list", "RECORD")]
