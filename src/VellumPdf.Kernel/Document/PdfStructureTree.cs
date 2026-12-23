@@ -952,7 +952,7 @@ internal sealed class PdfStructureTree
                         "An element with an Mcid of 0 or more writes only that integer and drops every other kid. Set Mcid back to -1." +
                         FixableTail);
 
-                (string Name, string? Export)? formField = null;
+                WidgetName? formField = null;
                 for (var ki = 0; ki < node.KidCount; ki++)
                 {
                     var kid = node.KidAt(ki);
@@ -990,22 +990,18 @@ internal sealed class PdfStructureTree
 
                         case StructKidKind.FormField:
                             {
-                                string Describe() => PdfStructElem.DescribeWidget(kid.FieldName!, kid.ExportValue);
+                                var describe = new WidgetName(kid.FieldName!, kid.ExportValue);
                                 var problem = checks.FieldProblem(kid.FieldName!, kid.ExportValue);
                                 if (problem is not null)
-                                {
-                                    var (why, there) = FieldAdvice(problem);
                                     throw new InvalidOperationException(
-                                        $"The {node.StructType} structure element references {Describe()}, which {problem}" + why +
-                                        (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail) +
-                                        there);
-                                }
-
+                                        $"The {node.StructType} structure element references {describe}, which {problem}" +
+                                        FieldAdvice(problem) +
+                                        (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
                                 if (!fields.Add((kid.FieldName!, kid.ExportValue)))
                                     throw new InvalidOperationException(
-                                        $"The widget of {Describe()} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
+                                        $"The widget of {describe} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
                                         "but a widget has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
-                                formField ??= (kid.FieldName!, kid.ExportValue);
+                                formField ??= describe;
                                 break;
                             }
                     }
@@ -1015,7 +1011,7 @@ internal sealed class PdfStructureTree
                 // The Kernel writes no Role, and a claim makes the file PDF 1.7. Without a claim the file is PDF 2.0, whose Table 368 has no such rule.
                 if (formField is not null && checks.Claim != PdfConformance.None && node.KidCount > 1)
                     throw new InvalidOperationException(
-                        $"The {node.StructType} structure element references {PdfStructElem.DescribeWidget(formField.Value.Name, formField.Value.Export)} and holds {node.KidCount - 1} other kid(s). " +
+                        $"The {node.StructType} structure element references {formField} and holds {node.KidCount - 1} other kid(s). " +
                         $"A document that claims {checks.Claim} is written as PDF 1.7, and ISO 32000-1, Table 340 gives a Form element without a Role attribute " +
                         "one child, the object reference to the widget. Give each kid its own element." + UnfixableTail);
 
@@ -1090,29 +1086,33 @@ internal sealed class PdfStructureTree
 
     internal const string FieldNotFound = "names no field of this document.";
 
-    // Why PdfDocument.DescribeFieldReferenceProblem's answer is refused, and what to pass instead in the
-    // new document. The cases are its texts; an answer without a case here gets no sentence.
-    private static (string Why, string There) FieldAdvice(string problem) => problem switch
+    // A widget a kid names. The message text is built only when a refusal formats it.
+    private readonly record struct WidgetName(string Field, string? Export)
     {
-        FieldNotFound => (
+        public override string ToString() => PdfStructElem.DescribeWidget(Field, Export);
+    }
+
+    // Why PdfDocument.DescribeFieldReferenceProblem's answer is refused, and what to pass instead. The
+    // cases are its texts; an answer without a case here gets no sentence.
+    private static string FieldAdvice(string problem) => problem switch
+    {
+        FieldNotFound =>
             " An object reference points at an object in the file (ISO 32000-2, Table 358), and this document has no " +
             "widget under that name.",
-            string.Empty),
-        "is a radio group, which has one widget per button. Pass the export value of the button too." => (
-            " An object reference points at one object (ISO 32000-2, Table 358).",
-            " There, use AddFormFieldReference(fieldName, exportValue) on one Form element for each button."),
-        "has no radio button with that export value." => (
+        "is a radio group, which has one widget per button. Pass the export value of the button too." =>
+            " An object reference points at one object (ISO 32000-2, Table 358). In a new document, use " +
+            "AddFormFieldReference(fieldName, exportValue) on one Form element for each button.",
+        "has no radio button with that export value." =>
             " An object reference points at an object in the file (ISO 32000-2, Table 358), and the group writes no " +
-            "widget for that value.",
-            " There, pass the ExportValue of one of the group's RadioOption entries."),
-        "is not a radio group, so it has no export value to choose a button by." => (
-            " Only a radio group has a widget for each export value.",
-            " There, use AddFormFieldReference(fieldName) without one."),
-        "is on a page that is not one of this document's pages." => (
+            "widget for that value. In a new document, pass the ExportValue of one of the group's RadioOption entries.",
+        "is not a radio group, so it has no export value to choose a button by." =>
+            " Only a radio group has a widget for each export value. In a new document, use " +
+            "AddFormFieldReference(fieldName) without one.",
+        "is on a page that is not one of this document's pages." =>
             " The object reference names the widget's page by an indirect reference (ISO 32000-2, Table 358), and that " +
-            "page is not in this file. A field cannot be moved.",
-            " There, add the field to a page that its AddPage returned."),
-        _ => (string.Empty, string.Empty),
+            "page is not in this file. A field cannot be moved: in a new document, add it to a page that its AddPage " +
+            "returned.",
+        _ => string.Empty,
     };
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.

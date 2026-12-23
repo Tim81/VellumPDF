@@ -206,20 +206,21 @@ public sealed class RefusalMessageTests
         "method for its kind." + Fixable)]
     [InlineData("g", null,
         "the form field 'g', which is a radio group, which has one widget per button. Pass the export value of the " +
-        "button too. An object reference points at one object (ISO 32000-2, Table 358)." + Unfixable +
-        " There, use AddFormFieldReference(fieldName, exportValue) on one Form element for each button.")]
+        "button too. An object reference points at one object (ISO 32000-2, Table 358). In a new document, use " +
+        "AddFormFieldReference(fieldName, exportValue) on one Form element for each button." + Unfixable)]
     [InlineData("g", "no",
         "the radio button with export value 'no' of the form field 'g', which has no radio button with that export " +
         "value. An object reference points at an object in the file (ISO 32000-2, Table 358), and the group writes no " +
-        "widget for that value." + Unfixable + " There, pass the ExportValue of one of the group's RadioOption entries.")]
+        "widget for that value. In a new document, pass the ExportValue of one of the group's RadioOption entries." +
+        Unfixable)]
     [InlineData("t", "a",
         "the radio button with export value 'a' of the form field 't', which is not a radio group, so it has no export " +
-        "value to choose a button by. Only a radio group has a widget for each export value." + Unfixable +
-        " There, use AddFormFieldReference(fieldName) without one.")]
+        "value to choose a button by. Only a radio group has a widget for each export value. In a new document, use " +
+        "AddFormFieldReference(fieldName) without one." + Unfixable)]
     [InlineData("f", null,
         "the form field 'f', which is on a page that is not one of this document's pages. The object reference names " +
         "the widget's page by an indirect reference (ISO 32000-2, Table 358), and that page is not in this file. A " +
-        "field cannot be moved." + Unfixable + " There, add the field to a page that its AddPage returned.")]
+        "field cannot be moved: in a new document, add it to a page that its AddPage returned." + Unfixable)]
     public void AFieldReferenceThatNamesNoWidget(string field, string? export, string expected)
     {
         using var other = new PdfDocument();
