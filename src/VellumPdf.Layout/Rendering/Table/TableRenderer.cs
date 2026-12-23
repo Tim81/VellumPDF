@@ -444,12 +444,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // every page until the continuation limit. The table's stamp is not compared here: a
         // renderer that changes the table on every page would restart the row on every page too.
         // Rows added since the cut leave the heights short, which is why only the cut row is asked
-        // for.
+        // for. A table of header rows alone that gets a data row makes the cut row part of the
+        // repeated header, which is never split, so the table is laid out again from there.
         var resumed = _resumeLines is { } carried
             && carried.Width.Equals(area.Width)
             && _resumeFrom is not null
             && _colWidths.Length > 0
-            && _rowHeights.Length > carried.Row;
+            && _rowHeights.Length > carried.Row
+            && carried.Row >= Facts.HeaderRows.Count;
 
         // After a change to the table, a page that resumes the cut row takes no later row: their
         // heights are from before the change, and the next page resolves them again. A row is cut
@@ -659,9 +661,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             // The cut row goes first, with as much of it as this area holds.
             var slice = CutRow(rows[_startRow], _resumeLines!, _resumeFrom!, y + runHeight, BottomFor(_startRow), style);
-            // With a changed table the reason would be worked out from rows that have no height yet.
             if (slice.TotalLines == 0)
-                return stale ? LayoutResult.Nothing() : NothingFor(dataStartRow, refusal, style);
+                return NothingFor(dataStartRow, refusal, style, spanGroups: !stale);
 
             runHeight += slice.Height;
             lastFit = dataStartRow;
@@ -1786,9 +1787,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <see cref="LayoutResult.Nothing()"/>, with the reason when the content starting at
     /// <paramref name="row"/> could not be placed on a fresh page either.
     /// </summary>
-    private LayoutResult NothingFor(int row, RefusalContext ctx, TextStyle style)
+    private LayoutResult NothingFor(int row, RefusalContext ctx, TextStyle style, bool spanGroups = true)
     {
-        var reason = RefusalReason(row, ctx, style);
+        var reason = RefusalReason(row, ctx, style, spanGroups);
         if (_captionReserve > 0)
         {
             // The caption took part of the page the rows needed, which the reason above, worked out
@@ -1805,7 +1806,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// Why the content starting at data row <paramref name="r"/> cannot be placed on a page of its
     /// own, or null when a fresh page holds it, or the caller did not supply the fresh boxes.
     /// </summary>
-    private string? RefusalReason(int r, RefusalContext ctx, TextStyle style)
+    private string? RefusalReason(int r, RefusalContext ctx, TextStyle style, bool spanGroups)
     {
         if (ctx.Fresh is not { } fresh || r >= _table.Rows.Count) return null;
         var smallest = fresh[0].Bottom <= fresh[1].Bottom ? fresh[0] : fresh[1];
@@ -1819,7 +1820,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         var below = ctx.HeaderRows.Count > 0 ? $" under the {Pt(ctx.HeaderHeight)} of repeated header rows" : "";
 
-        if (InSpanGroup(r))
+        if (spanGroups && InSpanGroup(r))
         {
             var (first, last) = SpanGroupOf(r, ctx.LastHeaderRow);
             var groupHeight = 0.0;
@@ -1923,6 +1924,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <see cref="IRenderer.Draw"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
+    /// A cell was added to a row that is being drawn from its slice after the row was wrapped, and
+    /// the row has a free column for it; see <see cref="Row.AddCell(Cell)"/>.
     /// <b>A cell's text colour with a non-finite channel, and a negative table border width, are
     /// refused here and not in <see cref="Layout"/>,</b> because each is checked where it is
     /// written; a table that is laid out and not drawn is not refused for either. See

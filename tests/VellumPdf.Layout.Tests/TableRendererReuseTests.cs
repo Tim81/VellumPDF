@@ -413,6 +413,135 @@ public sealed class TableRendererReuseTests
         Assert.Contains("Table row 0, cell 1 ", item.Message, StringComparison.Ordinal);
     }
 
+    private static string Words(int count) =>
+        string.Join(' ', Enumerable.Range(0, count).Select(i => $"word{i}"));
+
+    // A table whose first cut row is the one named, and that row. A row with no "side" cell has a
+    // free column.
+    private static (TableElement Table, Row Cut, Row? Header) CutTable(string cut, bool side)
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        Row? header = null;
+        if (cut == "under header")
+        {
+            header = table.AddHeaderRow().AddCell("h");
+        }
+        else if (cut == "under spanned header")
+        {
+            header = table.AddHeaderRow().AddCell(new Cell("h") { RowSpan = 2 });
+            table.AddHeaderRow().AddCell("i");
+        }
+        else if (cut == "after a row")
+        {
+            header = null;
+            table.AddRow().AddCell("first");
+        }
+
+        var row = cut == "only header row" ? table.AddHeaderRow() : table.AddRow();
+        row.AddCell(Words(70));
+        if (side) row.AddCell("side");
+        if (cut != "only header row") table.AddRow().AddCell("later");
+        return (table, row, header);
+    }
+
+    // What is cut, times what is changed before the next page. A null refusal is a file in which
+    // every word of the cut row is drawn once.
+    public static TheoryData<string, string, string?> ContinuedRowGrid()
+    {
+        var data = new TheoryData<string, string, string?>();
+        foreach (var cut in new[] { "body", "after a row", "under header", "under spanned header", "only header row" })
+        {
+            var only = cut == "only header row";
+            var cutRow = cut switch { "after a row" or "under header" => 1, "under spanned header" => 2, _ => 0 };
+            data.Add(cut, "none", null);
+            data.Add(cut, "data row", only ? "The repeated header (table row 0) is " : null);
+            data.Add(cut, "header row", null);
+            data.Add(cut, "header row and data row", only ? "The repeated header (table rows 0 to 1) is " : null);
+            data.Add(cut, "cell to the cut row", null);
+            data.Add(cut, "cell to the cut row, free column", $"Table row {cutRow} had 1 cell(s) when it was cut");
+            data.Add(cut, "span on the cut row", null);
+            data.Add(cut, "column widths", null);
+            if (cut == "after a row") data.Add(cut, "span on the row before", null);
+            if (!cut.EndsWith("header", StringComparison.Ordinal)) continue;
+            data.Add(cut, "cell to a header row", null);
+            data.Add(cut, "tall header", cut == "under header"
+                ? "The repeated header (table row 0) is "
+                : "The repeated header (table rows 0 to 1) is ");
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ContinuedRowGrid))]
+    public void AChangeToATableWhileARowIsContinued(string cut, string what, string? refusal)
+    {
+        var (table, row, header) = CutTable(cut, side: what != "cell to the cut row, free column");
+        Action change = what switch
+        {
+            "none" => () => { },
+            "data row" => () => table.AddRow().AddCell("added"),
+            "header row" => () => table.AddHeaderRow().AddCell("added"),
+            "header row and data row" => () =>
+            {
+                table.AddHeaderRow().AddCell("added");
+                table.AddRow().AddCell("added");
+            },
+            "cell to the cut row" or "cell to the cut row, free column" => () => row.AddCell("added"),
+            "span on the cut row" => () => row.AddCell(new Cell("added") { RowSpan = 3 }),
+            "span on the row before" => () => table.Rows[0].AddCell(new Cell("added") { RowSpan = 3 }),
+            "column widths" => () => table.SetColumnWidths(101, 100),
+            "cell to a header row" => () => header!.AddCell("added"),
+            _ => () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", 200))),
+        };
+        var document = CutRowDocument(table, change, times: 1);
+
+        if (refusal is not null)
+        {
+            using (document)
+            {
+                using var ms = new MemoryStream();
+                var e = Assert.Throws<InvalidOperationException>(() => document.Save(ms));
+                Assert.Contains(refusal, e.Message, StringComparison.Ordinal);
+            }
+            return;
+        }
+
+        var drawn = Placements(document).SelectMany(p => p).ToList();
+        var words = drawn.SelectMany(p => p.Text.Split(' ')).ToList();
+        Assert.Equal(70, words.Count(w => w.StartsWith("word", StringComparison.Ordinal)));
+        Assert.Equal(70, words.Where(w => w.StartsWith("word", StringComparison.Ordinal)).Distinct().Count());
+        Assert.All(drawn, p => Assert.InRange(p.Y, 10, 110));
+    }
+
+    // A header that grows while the row is continued leaves it less and less room, down to none.
+    // The save then says which of the two does not fit.
+    [Fact]
+    public void AHeaderCellAddedWhileARowIsContinued_isDrawnOrTheRefusalSaysWhy()
+    {
+        var refused = 0;
+        for (var count = 1; count <= 60; count++)
+        {
+            var (table, _, header) = CutTable("under header", side: true);
+            var document = CutRowDocument(
+                table, () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", count))), times: 1);
+            try
+            {
+                var words = Placements(document).SelectMany(p => p).SelectMany(p => p.Text.Split(' '));
+                Assert.Equal(70, words.Count(w => w.StartsWith("word", StringComparison.Ordinal)));
+            }
+            catch (InvalidOperationException e)
+            {
+                refused++;
+                Assert.True(
+                    e.Message.Contains("The repeated header (table row 0) is ", StringComparison.Ordinal)
+                        || e.Message.Contains("so the row cannot be split between pages", StringComparison.Ordinal),
+                    e.Message);
+            }
+        }
+
+        Assert.InRange(refused, 1, 59);
+    }
+
     // Runs the change after the first page is laid out and before it is drawn.
     private sealed class ChangedBeforeDraw(IRenderer inner, Action change) : IRenderer
     {

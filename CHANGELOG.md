@@ -3068,9 +3068,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   table that a new renderer saves. The renderer now decides the layout again. A change that a
   renderer of yours makes between two pages is read from the next page. A row being continued over
   pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
-  which can cost one page. 2.3.3 laid the table out in every call. A cell added to the continued row
-  itself is refused with `InvalidOperationException` when the row has a free column for it, where it
-  threw `IndexOutOfRangeException`, and is otherwise not drawn and listed as `SurplusCell`.
+  which can cost one page. The exception is a table of header rows alone that gets a data row: the
+  row becomes part of the repeated header, so the table is laid out again, as before. 2.3.3 laid the
+  table out in every call. A cell added to the continued row itself is refused with
+  `InvalidOperationException` when the row has a free column for it, where it threw
+  `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
+  listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
+  room, and the save then says why it refuses the table.
 
 - **A list over many pages no longer visits all its entries again on every page (#890).** Each
   page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of

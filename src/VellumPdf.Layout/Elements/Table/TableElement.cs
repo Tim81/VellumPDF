@@ -401,6 +401,8 @@ public sealed class TableElement
     /// entries follow the rules on <see cref="ColWidths"/>; none is refused here, and a set whose
     /// sum overflows to infinity is accepted, with every explicit column written at width 0; see
     /// <see cref="ColWidths"/>.
+    /// <para>Widths set while a row is being continued over pages are used after that row; see
+    /// <see cref="AddRow(bool)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="widths"/> is <see langword="null"/>. <c>ParamName</c> is <c>collection</c>,
@@ -423,6 +425,9 @@ public sealed class TableElement
     /// <remarks>
     /// A table whose rows are all headers has no repeatable header: each row draws once, in order,
     /// and the table splits between rows like any other.
+    /// <para>A change that a renderer of yours makes between two pages is read from the next page.
+    /// While a row is being continued over pages it is read after that row, which can take a page
+    /// more.</para>
     /// </remarks>
     public Row AddRow(bool isHeader = false)
     {
@@ -447,6 +452,7 @@ public sealed class TableElement
     /// <see cref="AddRow(bool)"/> accepts one. <see cref="Row.IsHeader"/> is honoured as it is for
     /// <see cref="AddRow(bool)"/>. A cell's own <see cref="Cell.Background"/> is drawn in place of
     /// the row's; see <see cref="Row.Background"/> for which cells get the row's fill.</para>
+    /// <para>See <see cref="AddRow(bool)"/> for a row added while the table is being laid out.</para>
     /// </remarks>
     /// <param name="row">The row to append.</param>
     /// <exception cref="ArgumentNullException">
