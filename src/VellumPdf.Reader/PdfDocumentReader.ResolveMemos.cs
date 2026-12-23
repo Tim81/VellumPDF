@@ -14,8 +14,8 @@ namespace VellumPdf.Reader;
 //
 // A run depends on the path to it through three guards: the depth cap, the /Length cycle guard and
 // the object-stream re-entry guard. A run in which one of them fired is not remembered, and neither
-// is one that answered null to a generation only the object's header records: the same request is
-// reported once that object is cached. The depth a run reached is stored with it, and it is not used where running it again would pass the cap. Its
+// is one that answered null to a reference whose generation differs from the one only the object's
+// header records: the same request is reported once that object is cached. The depth a run reached is stored with it, and it is not used where running it again would pass the cap. Its
 // suppressed diagnostics are stored too and counted again. A run that had any is not used while a
 // /Length is being resolved, since it can then take another path.
 //
@@ -153,6 +153,17 @@ public sealed partial class PdfDocumentReader
             && value >= 0;
     }
 
+    // Set once a plain object, a member or a container of this document has failed to parse, and
+    // never cleared. From then on the four parsers that resolve objects (plain object, member, and
+    // an object stream's dictionary and header) check an array or a dictionary before building it
+    // (#617); until then a file that parses is read once. Content-stream operands and the
+    // cross-reference parsers are never set to check. Each Remember method sets the flag from its
+    // exception filter, which runs before any caller's catch. A parser already under way when it is
+    // set was made without the check; what it does after a nested failure is past its array or
+    // dictionary. So after the first failure none of the four builds an array or a dictionary and
+    // then abandons it at its own fault; a value whose fault comes after it is still built first.
+    private bool _parseHasFailed;
+
     // Parses the object at an uncompressed entry. Null where an earlier run has shown that the header
     // there names another object, which is then headerNumber.
     private IndirectObjectResult? ParseAt(int objectNumber, XrefEntry entry, out int headerNumber)
@@ -171,10 +182,13 @@ public sealed partial class PdfDocumentReader
         }
 
         var mark = Mark();
+        var parser = new PdfObjectParser(Bytes, offset, ResolveLength)
+        {
+            NormalizeEndOfLine = _normalizeEndOfLine,
+            CheapRefusal = _parseHasFailed,
+        };
         try
         {
-            Work.PlainParses++;
-            var parser = new PdfObjectParser(Bytes, offset, ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
             var result = parser.ParseIndirectObject();
             headerNumber = result.ObjectNumber;
             // Kept only for an entry that does not match, so a valid document adds nothing here.
@@ -188,6 +202,8 @@ public sealed partial class PdfDocumentReader
         }
         finally
         {
+            Work.Recognitions += parser.Recognitions;
+            Work.PlainParses += parser.RefusedCheaply ? 0 : 1;
             Close(mark);
         }
     }
@@ -196,6 +212,7 @@ public sealed partial class PdfDocumentReader
     // so it reaches the caller with the stack trace it was thrown with.
     private bool RememberPlain(int offset, InvalidDataException ex, RunMark mark)
     {
+        _parseHasFailed = true;
         if (CanRecord(mark))
             _plainOutcomes[KeyOf(offset)] = new PlainOutcome(ex.Message, ex.InnerException, -1, CostSince(mark));
         Close(mark);
@@ -260,6 +277,7 @@ public sealed partial class PdfDocumentReader
     private bool RememberContainer(
         int offset, int containerObjNum, int generation, InvalidDataException ex, RunMark mark)
     {
+        _parseHasFailed = true;
         if (CanRecord(mark))
         {
             var template = _containerFault is { } fault
@@ -299,6 +317,7 @@ public sealed partial class PdfDocumentReader
 
     private bool RememberMember(ObjStmEntry entry, int absoluteOffset, InvalidDataException ex)
     {
+        _parseHasFailed = true;
         if (Remembering)
             (entry.MemberFailures ??= new())[absoluteOffset] = new MemberFailure(ex.Message, ex.InnerException);
         return false;
