@@ -39,7 +39,7 @@ internal static class NameRules
             throw new ArgumentException(
                 $"The name '{Quote(name)}' is written as the same bytes as '{Quote(forms[form])}' for this {place}, " +
                 "because a character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per key " +
-                "(ISO 32000-2, 7.3.7). Give them names that differ in a character up to U+00FF.",
+                "(ISO 32000-2, 7.3.7). Use only characters up to U+00FF in both names.",
                 paramName);
         }
     }

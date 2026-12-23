@@ -835,7 +835,11 @@ public sealed class PdfDocument : IDisposable
         ArgumentNullException.ThrowIfNull(page);
         // _pages changes only in AddPage, so a page that is not this document's now never will be.
         if (!ReferenceEquals(page.Owner, this))
-            throw new ArgumentException("The page was not returned by this document's AddPage.", nameof(page));
+            throw new ArgumentException(
+                "The page was not returned by this document's AddPage. A destination names its page by an indirect reference " +
+                "to a page object (ISO 32000-2, 12.3.2.2), and this document's file holds no object for that page. Pass a page " +
+                "that this document's AddPage returned.",
+                nameof(page));
         (_destinations ??= new NamedDestinationTable()).Add(name, page, left, top);
     }
 
@@ -933,7 +937,7 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"The destination page of the outline entry '{NameRules.Quote(entry.Title ?? "")}' was not returned by this document's AddPage. " +
                 "A destination names its page by an indirect reference to a page object (ISO 32000-2, 12.3.2.2), and this document's " +
-                "file holds no object for that page. Set DestPage to a page that this document's AddPage returned, and add the entry again.",
+                "file holds no object for that page. Create the entry with a DestPage that this document's AddPage returned, and add that one.",
                 nameof(entry));
         }
 

@@ -15,7 +15,7 @@ public sealed class RefusalMessageTests
     private static readonly PdfRectangle Box = new(10, 10, 110, 30);
 
     private const string Unfixable =
-        " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
+        " Nothing was written, and the document is unchanged. No member removes a kid from an element or an element from the document, so build a new document.";
 
     private const string Fixable =
         " Nothing was written, and the document is unchanged: fix it and save again; a Layout Document has to be built again.";
@@ -40,9 +40,27 @@ public sealed class RefusalMessageTests
             Argument(
                 $"The destination page of the outline entry '{Cut}' was not returned by this document's AddPage. " +
                 "A destination names its page by an indirect reference to a page object (ISO 32000-2, 12.3.2.2), and this " +
-                "document's file holds no object for that page. Set DestPage to a page that this document's AddPage " +
-                "returned, and add the entry again.",
+                "document's file holds no object for that page. Create the entry with a DestPage that this document's " +
+                "AddPage returned, and add that one.",
                 "entry"),
+            ex.Message);
+    }
+
+    [Fact]
+    public void ANamedDestinationForAPageOfAnotherDocument()
+    {
+        using var other = new PdfDocument();
+        var foreign = other.AddPage();
+        using var doc = new PdfDocument();
+
+        var ex = Assert.Throws<ArgumentException>(() => doc.AddNamedDestination("a", foreign, 0, 0));
+
+        Assert.Equal(
+            Argument(
+                "The page was not returned by this document's AddPage. A destination names its page by an indirect " +
+                "reference to a page object (ISO 32000-2, 12.3.2.2), and this document's file holds no object for that " +
+                "page. Pass a page that this document's AddPage returned.",
+                "page"),
             ex.Message);
     }
 
@@ -188,22 +206,20 @@ public sealed class RefusalMessageTests
         "method for its kind." + Fixable)]
     [InlineData("g", null,
         "the form field 'g', which is a radio group, which has one widget per button. Pass the export value of the " +
-        "button too. An object reference points at one object (ISO 32000-2, Table 358). In the new structure, use " +
-        "AddFormFieldReference(fieldName, exportValue) on one Form element for each button." + Unfixable)]
+        "button too. An object reference points at one object (ISO 32000-2, Table 358)." + Unfixable +
+        " There, use AddFormFieldReference(fieldName, exportValue) on one Form element for each button.")]
     [InlineData("g", "no",
         "the radio button with export value 'no' of the form field 'g', which has no radio button with that export " +
         "value. An object reference points at an object in the file (ISO 32000-2, Table 358), and the group writes no " +
-        "widget for that value. In the new structure, pass the ExportValue of one of the group's RadioOption entries." +
-        Unfixable)]
+        "widget for that value." + Unfixable + " There, pass the ExportValue of one of the group's RadioOption entries.")]
     [InlineData("t", "a",
         "the radio button with export value 'a' of the form field 't', which is not a radio group, so it has no export " +
-        "value to choose a button by. Only a radio group has a widget for each export value. In the new structure, use " +
-        "AddFormFieldReference(fieldName) without one." + Unfixable)]
+        "value to choose a button by. Only a radio group has a widget for each export value." + Unfixable +
+        " There, use AddFormFieldReference(fieldName) without one.")]
     [InlineData("f", null,
         "the form field 'f', which is on a page that is not one of this document's pages. The object reference names " +
         "the widget's page by an indirect reference (ISO 32000-2, Table 358), and that page is not in this file. A " +
-        "field cannot be moved, so build a new document and add the field to a page that its AddPage returned." +
-        Unfixable)]
+        "field cannot be moved." + Unfixable + " There, add the field to a page that its AddPage returned.")]
     public void AFieldReferenceThatNamesNoWidget(string field, string? export, string expected)
     {
         using var other = new PdfDocument();
@@ -235,7 +251,7 @@ public sealed class RefusalMessageTests
             Argument(
                 "The name 'F\u4E01' is written as the same bytes as 'F\u4E00' for this font resource on this canvas, " +
                 "because a character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per " +
-                "key (ISO 32000-2, 7.3.7). Give them names that differ in a character up to U+00FF.",
+                "key (ISO 32000-2, 7.3.7). Use only characters up to U+00FF in both names.",
                 "font"),
             ex.Message);
     }

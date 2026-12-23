@@ -114,7 +114,7 @@ public sealed class StructureKidSharedAncestorTests
             () => Shared(shape, kind),
             "Sect structure element is in the structure tree more than once",
             "below it holds marked content",
-            "build the structure again");
+            "build a new document");
 
     [Fact]
     public void AnElementWithAContentKidAddedTwiceToOneParentSaysSo() =>

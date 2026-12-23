@@ -319,10 +319,10 @@ public sealed class PdfStructElem
     /// <see cref="PdfDocument.Tagged"/> document, <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
     /// <see cref="InvalidOperationException"/>, before anything is written, when the structure tree reaches such an element by
     /// more than one path, when the element is its own ancestor, or when its <see cref="Mcid"/> was set to 0 or more. Setting
-    /// <c>Mcid</c> back to -1 fixes the third on the same document. No member removes a kid, so for the other two the structure is built again.</para>
+    /// <c>Mcid</c> back to -1 fixes the third on the same document. No member removes a kid, so for the other two the structure is built in a new document.</para>
     /// <para><b>The same calls refuse, the same way, what needs the document:</b> a <paramref name="page"/> that is not one of
     /// the saving document's pages, the same page and MCID claimed by two elements, and, under a PDF/A or PDF/UA-1 claim,
-    /// marked content on a <c>Form</c> element. For these the structure is built again. Each of these messages names a structure
+    /// marked content on a <c>Form</c> element. For these the structure is built in a new document. Each of these messages names a structure
     /// element type, except the one for a cycle that no element with such a kid is on; do not rely on a message to name the
     /// kid.</para>
     /// <para><b>The save does not check that the marked-content sequence exists.</b> <see cref="PdfPage.ContentBytes"/> accepts
@@ -370,8 +370,8 @@ public sealed class PdfStructElem
     /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>page</c>). The same page and link already added to this element throws
     /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>link</c>). An element whose <see cref="StructType"/> is not
     /// <c>Link</c>, or whose <see cref="Mcid"/> is 0 or more, throws <see cref="InvalidOperationException"/>. The type rule is
-    /// this API's own: ISO 32000-2, Table 368 says only that <c>Annot</c> shall not be used for a link annotation. No kid is added
-    /// by a call that throws.
+    /// this API's own: ISO 32000-2, Table 368 gives <c>Link</c> for this and says that <c>Annot</c> shall not be used. No kid
+    /// is added by a call that throws.
     /// <para>The save writes an object reference dictionary, <c>/Type /OBJR</c>, <c>/Pg</c> the page and <c>/Obj</c> the
     /// annotation (14.7.4.3, Table 325), gives the annotation a <c>/StructParent</c> key and adds the key to the parent tree,
     /// where it maps back to this element (14.7.4.4). An annotation referenced this way is part of the logical structure, which
@@ -952,7 +952,7 @@ internal sealed class PdfStructureTree
                         "An element with an Mcid of 0 or more writes only that integer and drops every other kid. Set Mcid back to -1." +
                         FixableTail);
 
-                var formField = (string?)null;
+                (string Name, string? Export)? formField = null;
                 for (var ki = 0; ki < node.KidCount; ki++)
                 {
                     var kid = node.KidAt(ki);
@@ -990,18 +990,22 @@ internal sealed class PdfStructureTree
 
                         case StructKidKind.FormField:
                             {
-                                var describe = PdfStructElem.DescribeWidget(kid.FieldName!, kid.ExportValue);
+                                string Describe() => PdfStructElem.DescribeWidget(kid.FieldName!, kid.ExportValue);
                                 var problem = checks.FieldProblem(kid.FieldName!, kid.ExportValue);
                                 if (problem is not null)
+                                {
+                                    var (why, there) = FieldAdvice(problem);
                                     throw new InvalidOperationException(
-                                        $"The {node.StructType} structure element references {describe}, which {problem}" +
-                                        FieldAdvice(problem) +
-                                        (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
+                                        $"The {node.StructType} structure element references {Describe()}, which {problem}" + why +
+                                        (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail) +
+                                        there);
+                                }
+
                                 if (!fields.Add((kid.FieldName!, kid.ExportValue)))
                                     throw new InvalidOperationException(
-                                        $"The widget of {describe} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
+                                        $"The widget of {Describe()} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
                                         "but a widget has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
-                                formField ??= describe;
+                                formField ??= (kid.FieldName!, kid.ExportValue);
                                 break;
                             }
                     }
@@ -1011,7 +1015,7 @@ internal sealed class PdfStructureTree
                 // The Kernel writes no Role, and a claim makes the file PDF 1.7. Without a claim the file is PDF 2.0, whose Table 368 has no such rule.
                 if (formField is not null && checks.Claim != PdfConformance.None && node.KidCount > 1)
                     throw new InvalidOperationException(
-                        $"The {node.StructType} structure element references {formField} and holds {node.KidCount - 1} other kid(s). " +
+                        $"The {node.StructType} structure element references {PdfStructElem.DescribeWidget(formField.Value.Name, formField.Value.Export)} and holds {node.KidCount - 1} other kid(s). " +
                         $"A document that claims {checks.Claim} is written as PDF 1.7, and ISO 32000-1, Table 340 gives a Form element without a Role attribute " +
                         "one child, the object reference to the widget. Give each kid its own element." + UnfixableTail);
 
@@ -1086,27 +1090,29 @@ internal sealed class PdfStructureTree
 
     internal const string FieldNotFound = "names no field of this document.";
 
-    // Why PdfDocument.DescribeFieldReferenceProblem's answer is refused, and what to pass instead. The
-    // cases are its texts; an answer without a case here gets no sentence.
-    private static string FieldAdvice(string problem) => problem switch
+    // Why PdfDocument.DescribeFieldReferenceProblem's answer is refused, and what to pass instead in the
+    // new document. The cases are its texts; an answer without a case here gets no sentence.
+    private static (string Why, string There) FieldAdvice(string problem) => problem switch
     {
-        FieldNotFound =>
+        FieldNotFound => (
             " An object reference points at an object in the file (ISO 32000-2, Table 358), and this document has no " +
             "widget under that name.",
-        "is a radio group, which has one widget per button. Pass the export value of the button too." =>
-            " An object reference points at one object (ISO 32000-2, Table 358). In the new structure, use " +
-            "AddFormFieldReference(fieldName, exportValue) on one Form element for each button.",
-        "has no radio button with that export value." =>
+            string.Empty),
+        "is a radio group, which has one widget per button. Pass the export value of the button too." => (
+            " An object reference points at one object (ISO 32000-2, Table 358).",
+            " There, use AddFormFieldReference(fieldName, exportValue) on one Form element for each button."),
+        "has no radio button with that export value." => (
             " An object reference points at an object in the file (ISO 32000-2, Table 358), and the group writes no " +
-            "widget for that value. In the new structure, pass the ExportValue of one of the group's RadioOption entries.",
-        "is not a radio group, so it has no export value to choose a button by." =>
-            " Only a radio group has a widget for each export value. In the new structure, use " +
-            "AddFormFieldReference(fieldName) without one.",
-        "is on a page that is not one of this document's pages." =>
+            "widget for that value.",
+            " There, pass the ExportValue of one of the group's RadioOption entries."),
+        "is not a radio group, so it has no export value to choose a button by." => (
+            " Only a radio group has a widget for each export value.",
+            " There, use AddFormFieldReference(fieldName) without one."),
+        "is on a page that is not one of this document's pages." => (
             " The object reference names the widget's page by an indirect reference (ISO 32000-2, Table 358), and that " +
-            "page is not in this file. A field cannot be moved, so build a new document and add the field to a page that " +
-            "its AddPage returned.",
-        _ => string.Empty,
+            "page is not in this file. A field cannot be moved.",
+            " There, add the field to a page that its AddPage returned."),
+        _ => (string.Empty, string.Empty),
     };
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
@@ -1116,7 +1122,7 @@ internal sealed class PdfStructureTree
     private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again; a Layout Document has to be built again.";
 
     private const string UnfixableTail =
-        " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
+        " Nothing was written, and the document is unchanged. No member removes a kid from an element or an element from the document, so build a new document.";
 
     // An element has no name but its type; its AltText, where set, tells two of them apart.
     private static string ForeignLeaf(PdfStructElem node, PdfPage page)
@@ -1182,7 +1188,7 @@ internal sealed class PdfStructureTree
                 throw new InvalidOperationException(
                     $"The {named.StructType} structure element holds marked content, link or form field references and is its own ancestor, " +
                     "so the structure tree cannot be walked. Nothing was written, and the document is unchanged. No member removes a kid " +
-                    "from an element, so build the structure again.");
+                    "from an element or an element from the document, so build a new document.");
             }
 
             Enter(child);
