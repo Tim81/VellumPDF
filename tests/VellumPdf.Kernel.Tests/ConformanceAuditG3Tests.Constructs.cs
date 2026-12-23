@@ -177,14 +177,18 @@ public sealed partial class ConformanceAuditG3Tests
         var h1 = Assert.Single(structure.OfType("H1"));
         var h2 = Assert.Single(structure.OfType("H2"));
         Assert.Equal("Chapter one", TextOfElem(pdf, scan, h1));
-        Assert.Equal("A heading with bold and a link", TextOfElem(pdf, scan, h2));
+        var tagged = claim == PdfConformance.PdfUA1;
+        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link", TextOfElem(pdf, scan, h2));
 
         // 14289-1 7.4: heading tags for headings. One Hn holding one MCID, whatever the number of runs; the
-        // three runs are three show strings (three fonts' worth of operators) in one sequence.
-        Assert.Single(h2.Kids);
+        // runs are show strings (three fonts' worth of operators) in one sequence. Under PDF/UA-1 the
+        // run that links stands in a Link inside the Hn (#550).
+        Assert.Equal(tagged ? 2 : 1, h2.Kids.Count);
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == h2.Page && s.Mcid == h2.Mcids.Single());
         Assert.Equal("H2", seq.Tag);
-        Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
+        Assert.Equal(tagged ? 2 : 3, seq.Ops.Count(o => o == "Tj"));
+        if (tagged)
+            Assert.Equal("and a link", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
         Assert.Equal(["Document", "Document"], [h1.Parent!.Type, h2.Parent!.Type]);
         // The first heading is H1 and the next is H2, so numbered headings descend without skipping (7.4.2;
         // veraPDF 7.4.2-1 passes). A weakly structured document: no H is written (7.4.4).
@@ -193,7 +197,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_4_ARunThatLinksInAHeadingOrAListItemOrACellIsAnAnnotationAndNotATaggedLink(
+    public void Iso14289_1_7_4_ARunThatLinksIsATaggedLinkUnderUa1InAHeadingAndAListItemButNotInACell(
         PdfConformance claim)
     {
         var bytes = G3Fixtures.MainFile(claim);
@@ -206,21 +210,18 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(links, l => Assert.Equal(G3Fixtures.Link, System.Text.Encoding.ASCII.GetString(
             Assert.IsType<PdfLiteralString>(pdf.Dict(l.Dict.Get(N("A"))).Get(N("URI"))).Bytes.ToArray())));
 
-        // Pin of what #550 describes: no Link element, no OBJR, no StructParent on the annotation, no
-        // Contents. 14289-1 7.18.5 asks for all of them under PDF/UA-1, which veraPDF refuses with exactly
-        // the rules 7.18.5-1, 7.18.5-2 and 7.18.1-2; under PDF/A-2a it passes (19005-2 6.7.6 only says
-        // Contents should be present).
-        Assert.DoesNotContain(structure.All, e => e.Type == "Link");
-        Assert.All(links, l =>
-        {
-            Assert.Null(l.Dict.Get(N("StructParent")));
-            Assert.Null(l.Dict.Get(N("Contents")));
-        });
+        // Under PDF/UA-1 the heading's and the list item's links are tagged, each with StructParent and
+        // Contents (14289-1 7.18.5). The cell's is not (#550), so veraPDF still reports 7.18.5-1, 7.18.5-2
+        // and 7.18.1-2. Under PDF/A-2a none is tagged (19005-2 6.7.6 says Contents should be present).
+        var expected = claim == PdfConformance.PdfUA1 ? 2 : 0;
+        Assert.Equal(expected, structure.OfType("Link").Count());
+        Assert.Equal(expected, links.Count(l => l.Dict.Get(N("StructParent")) is not null));
+        Assert.Equal(expected, links.Count(l => l.Dict.Get(N("Contents")) is not null));
         Assert.Equal(ExpectedVeraPdfFailures("main", claim), VeraPdfFailures(Flavour(claim), bytes).Distinct().Order());
     }
 
-    [Fact(Skip = "Gap #550: a run that links is an untagged Link annotation with no Contents; ISO 14289-1 7.18.5 " +
-        "wants a Link element holding an OBJR to it, and Contents.")]
+    [Fact(Skip = "Gap #550: a run that links in a table cell is an untagged Link annotation with no Contents; " +
+        "ISO 14289-1 7.18.5 wants a Link element holding an OBJR to it, and Contents.")]
     public void Iso14289_1_7_18_5_ARunThatLinksIsATaggedLinkWithContents()
     {
         var bytes = G3Fixtures.MainFile(PdfConformance.PdfUA1);

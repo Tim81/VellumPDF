@@ -443,34 +443,26 @@ public sealed class CaptionBoundaryTests
     private static Caption LinkCaption() => new([new TextRun("see ", Courier10), new TextRun("it", LinkTo)]);
 
     /// <summary>
-    /// A link in a list caption and in an image caption is refused before any layout under PDF/UA-1,
-    /// naming the element and its caption, and the retry without the claim saves with the link.
+    /// A link in a list caption and in an image caption saves under PDF/UA-1, tagged as a Link
+    /// inside the caption's P (#550).
     /// </summary>
     [Fact]
-    public void ALinkInAListCaptionAndInAnImageCaptionIsRefusedBeforeTheLayout()
+    public void ALinkInAListCaptionAndInAnImageCaptionIsTaggedUnderPdfUa1()
     {
         using var list = Doc();
         list.Conformance = PdfConformance.PdfUA1;
         list.Add(List(1, LinkCaption()));
         list.Add(new Paragraph("here", Courier10) { Anchor = "target" });
-        var listMessage = Refusal(list);
-        Assert.Contains("List 0 (caption)", listMessage, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", listMessage, StringComparison.Ordinal);
-        list.Conformance = PdfConformance.None;
         var listPdf = Save(list);
-        Assert.Equal("Document(L(Caption(P),LI(Lbl(P),LBody(P))),P)", Tree(listPdf));
+        Assert.Equal("Document(L(Caption(P(Link)),LI(Lbl(P),LBody(P))),P)", Tree(listPdf));
         Assert.Contains("/Subtype /Link", System.Text.Encoding.Latin1.GetString(listPdf), StringComparison.Ordinal);
 
         using var image = Doc();
         image.Conformance = PdfConformance.PdfUA1;
         image.Add(Image(10, 10, LinkCaption(), width: 40));
         image.Add(new Paragraph("here", Courier10) { Anchor = "target" });
-        var imageMessage = Refusal(image);
-        Assert.Contains("Image 0 (caption)", imageMessage, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", imageMessage, StringComparison.Ordinal);
-        image.Conformance = PdfConformance.None;
         var imagePdf = Save(image);
-        Assert.Equal("Document(Div(Figure,Caption(P)),P)", Tree(imagePdf));
+        Assert.Equal("Document(Div(Figure,Caption(P(Link))),P)", Tree(imagePdf));
         Assert.Contains("/Subtype /Link", System.Text.Encoding.Latin1.GetString(imagePdf), StringComparison.Ordinal);
     }
 
