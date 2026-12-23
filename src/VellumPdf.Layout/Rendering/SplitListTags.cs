@@ -1,8 +1,6 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using VellumPdf.Layout.Core;
-
 namespace VellumPdf.Layout.Rendering;
 
 // What the pieces of one split list share (#285): the L and, for the item that the last page end
