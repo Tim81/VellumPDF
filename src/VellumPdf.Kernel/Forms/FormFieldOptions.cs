@@ -31,8 +31,8 @@ public sealed class FormFieldOptions
     /// and there a zero means auto size (ISO 32000-2, 12.7.4.3).</para>
     /// <para><b>Do not pass</b> a negative size. It is accepted today; a later major version will
     /// reject it.</para>
-    /// <para>After a save refuses the size, build a new <see cref="PdfDocument"/> with the value corrected: a field
-    /// cannot be changed once it is added, and the old document refuses again or reports that it has already been
+    /// <para>After a save refuses the size, build a new <see cref="PdfDocument"/> with the value corrected: no member
+    /// changes the size of a field already added, so the old document refuses again or reports that it has already been
     /// written.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
