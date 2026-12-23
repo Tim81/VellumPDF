@@ -1293,7 +1293,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   accepted, and the save then threw and left the document unusable. The call now throws
   `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
   **Attention:** an option list that holds a null at the call is refused even if the caller replaced
-  the null before saving, which used to save.
+  the null before saving, which used to save. The same holds for the options of a radio group, a
+  `default` `RadioOption` included. `Off` and a repeated export value are reported first, and two
+  null export values count as repeated (`ArgumentException`).
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -2591,6 +2593,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
   now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
   its object stream keeps the 2-byte field.
+  **Deliberate output change:** the cross-reference stream of a file with more than 65,536 objects
+  in its object stream.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
