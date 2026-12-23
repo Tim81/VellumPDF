@@ -31,7 +31,9 @@ namespace VellumPdf.Conformance.Rules.Signature;
 /// ISO 32000-1, 12.8.3.3.2), in the unsigned attributes of each SignerInfo. <b>Revocation data in
 /// another attribute, or in the CMS crls set, is not checked.</b> B.1 is read here as binding the
 /// data inside the CMS; a DSS dictionary is taken as the other storage B.2 lets a reader use, and
-/// is not read. Timestamp tokens and countersignatures are not entered. A CMS with indefinite
+/// is not read. A timestamp token or countersignature held in a SignerInfo attribute is not
+/// entered. A /Contents that is itself a timestamp token, as in a document timestamp
+/// (/Type /DocTimeStamp), is read like any other CMS. A CMS with indefinite
 /// lengths, or one that does not parse, gives no finding. The id is not one of veraPDF's: the
 /// PDF/A-2B profile of veraPDF 1.30.4 has no such check, so the two verdicts differ on such a file.
 ///

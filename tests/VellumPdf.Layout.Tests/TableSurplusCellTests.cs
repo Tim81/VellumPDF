@@ -11,7 +11,7 @@ using VellumPdf.Layout.Rendering.Table;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// A cell that cells spanning down from earlier rows leave no column is listed as
+/// A cell that gets no column beside cells spanning down from earlier rows is listed as
 /// <see cref="LayoutDiagnosticCode.SurplusCell"/> (#487). The cases read which cell texts the
 /// saved file shows and compare that with what was listed.
 /// </summary>
@@ -129,9 +129,99 @@ public sealed class TableSurplusCellTests
         Assert.Equal(1, item.PageNumber);
         Assert.Equal(1, item.Count);
         Assert.Equal(
-            "Table row 1, cell 1 is not drawn: cells spanning down from earlier rows leave it no column. " +
-            "Give the row only as many cells as it has free columns.",
+            NoColumn(1, 1),
             item.Message);
+    }
+
+    private static string NoColumn(int row, int cell) =>
+        $"Table row {row}, cell {cell} is not drawn: it got no column. Give a row cells whose ColSpan values " +
+        "add up to no more than the columns that spans from above leave free, and let no ColSpan cell of this " +
+        "row or an earlier one run into such a span.";
+
+    // A run anchor makes the save draw the rows a second time, to place the destination.
+    [Fact]
+    public void ASurplusCellBesideARunAnchorIsListedOnce()
+    {
+        using var doc = NewDocument();
+        var table = Table("2*1 1*1", "1*1 1*1");
+        table.AddRow().AddCell(new Cell([new TextRun("end", TextStyle.Default) { Anchor = "here" }]));
+        doc.Add(table);
+
+        var shown = Shown(Save(doc));
+
+        Assert.Contains("end", shown);
+        Assert.Equal(NoColumn(1, 1), Assert.Single(doc.Diagnostics).Message);
+    }
+
+    // Row 1 has two free columns and no ColSpan cell runs into the span. The ColSpan values of its
+    // cells add up to three in the first two cases, and to the two free columns in the others.
+    [Theory]
+    [InlineData("1*2 1*1", "1.1", false)]
+    [InlineData("1*2 1*1", "1.1", true)]
+    [InlineData("1*2", "", false)]
+    [InlineData("1*2", "", true)]
+    public void ARowLosesACellWhenItsColSpanValuesExceedItsFreeColumns(string second, string expected, bool strict)
+    {
+        using var doc = NewDocument();
+        doc.StrictDiagnostics = strict;
+        var table = Table("2*1 1*1 1*1", second);
+        doc.Add(table);
+        var lost = expected.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var messages = lost.Select(id => NoColumn(id[0] - '0', id[2] - '0')).ToList();
+
+        if (strict && lost.Length > 0)
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+            Assert.Contains(messages[0], ex.Message);
+        }
+        else
+        {
+            Assert.Equal(lost, Lost(table, Shown(Save(doc))));
+        }
+
+        Assert.Equal(messages, doc.Diagnostics.Select(d => d.Message));
+    }
+
+    // The first cell of row 1 runs into the span of row 0. Row 2 then has two cells and two free
+    // columns, and its second cell is still not drawn (#876).
+    [Theory]
+    [InlineData("1*2", "2.1", false)]
+    [InlineData("1*2", "2.1", true)]
+    [InlineData("1*2 1*1", "1.1 2.1", false)]
+    [InlineData("1*2 1*1", "1.1 2.1", true)]
+    public void AColSpanThatRunsIntoASpanLosesACellOfALaterRow(string second, string expected, bool strict)
+    {
+        using var doc = NewDocument();
+        doc.StrictDiagnostics = strict;
+        var table = Table("1*1 3*2 1*1", second, "1*1 1*1", "1*1 1*1 1*1 1*1");
+        doc.Add(table);
+        var lost = expected.Split(' ');
+        var messages = lost.Select(id => NoColumn(id[0] - '0', id[2] - '0')).ToList();
+
+        if (strict)
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+            Assert.Contains(messages[0], ex.Message);
+        }
+        else
+        {
+            Assert.Equal(lost, Lost(table, Shown(Save(doc))));
+        }
+
+        Assert.Equal(messages, doc.Diagnostics.Select(d => d.Message));
+        Assert.All(doc.Diagnostics, d => Assert.Equal(LayoutDiagnosticSeverity.Error, d.Severity));
+    }
+
+    [Fact]
+    public void TheSameTableWithoutTheWideCellLosesNothing()
+    {
+        using var doc = NewDocument();
+        doc.StrictDiagnostics = true;
+        var table = Table("1*1 3*2 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1 1*1 1*1");
+        doc.Add(table);
+
+        Assert.Empty(Lost(table, Shown(Save(doc))));
+        Assert.Empty(doc.Diagnostics);
     }
 
     [Fact]
