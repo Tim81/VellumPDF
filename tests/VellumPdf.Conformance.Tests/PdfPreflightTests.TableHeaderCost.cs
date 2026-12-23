@@ -25,6 +25,19 @@ public sealed partial class PdfPreflightTests
         Assert.Equal(scoped ? 0 : 200, large.Count);
     }
 
+    // With no TH the table has nothing to say about its cells, and that answer is kept too.
+    [Fact]
+    public void UaTableHeaderRule_ATableWithNoThIsReadOnceToo()
+    {
+        var (small, smallSteps) = EvaluateTableHeaders(OneTable(100, scoped: false, header: "TD"));
+        var (large, largeSteps) = EvaluateTableHeaders(OneTable(200, scoped: false, header: "TD"));
+
+        Assert.Equal(300, smallSteps);
+        Assert.Equal(600, largeSteps);
+        Assert.Empty(small);
+        Assert.Empty(large);
+    }
+
     // Outer table: TR [TH, TD, TD [inner table: TR [TH, TD]]].
     [Theory]
     // Only the inner TH has a Scope: the two outer TDs have no connected header, the inner TD has one.
@@ -81,8 +94,8 @@ public sealed partial class PdfPreflightTests
         return (assertions, context.TableHeaderSteps);
     }
 
-    // One table of `rows` rows, each TR [TH, TD]; object 6 is the Table.
-    private static string[] OneTable(int rows, bool scoped)
+    // One table of `rows` rows, each TR [header, TD]; object 6 is the Table.
+    private static string[] OneTable(int rows, bool scoped, string header = "TH")
     {
         var scope = scoped ? "/A << /O /Table /Scope /Row >>" : "";
         var elements = new List<string>
@@ -93,7 +106,7 @@ public sealed partial class PdfPreflightTests
         {
             var row = 7 + (3 * r);
             elements.Add($"<< /Type /StructElem /S /TR /P 6 0 R /K [{row + 1} 0 R {row + 2} 0 R] >>");
-            elements.Add($"<< /Type /StructElem /S /TH /P {row} 0 R {scope} >>");
+            elements.Add($"<< /Type /StructElem /S /{header} /P {row} 0 R {scope} >>");
             elements.Add($"<< /Type /StructElem /S /TD /P {row} 0 R >>");
         }
 
