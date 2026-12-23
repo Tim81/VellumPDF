@@ -3070,6 +3070,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
 
+- **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
+  kept from one save to the next could keep the grid and the row heights of the earlier one. After
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. 2.3.3 laid the table out in every call. A cell added to the continued row
+  itself is refused with `InvalidOperationException` when the row has a free column for it, where it
+  threw `IndexOutOfRangeException`, and is otherwise not drawn and listed as `SurplusCell`.
+
+- **A list over many pages no longer visits all its entries again on every page (#890).** Each
+  page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
+  a save grew much faster than the list. The entries now get the setting once, when the list builds
+  them. The change is to the time a save takes; output, refusals and diagnostics stay as they were.
+  2.4.0-preview.1 has the slower form.
+
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
   form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still

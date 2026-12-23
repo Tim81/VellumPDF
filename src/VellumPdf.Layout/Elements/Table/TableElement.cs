@@ -82,7 +82,8 @@ public sealed class TableElement
     private List<Row>? _sharedRows;
 
     /// <summary>
-    /// What changes when a row is added or a cell is added to a row through this library's methods.
+    /// What changes when a row is added, a cell is added to a row or the column widths are set through
+    /// this library's methods.
     /// A list changed behind <see cref="Rows"/> or <see cref="Row.Cells"/> is seen only as far as
     /// it changes the number of rows, or the cells of a row another table had first.
     /// </summary>
@@ -409,6 +410,7 @@ public sealed class TableElement
     {
         _colWidths.Clear();
         _colWidths.AddRange(widths);
+        _version.Value++;
         return this;
     }
 
