@@ -391,7 +391,7 @@ public sealed partial class WordSpaceTests
         var bytes = Render(claim, true, 400, (d, s) =>
         {
             var style = new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
-            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103 30", style)]) : new Cell("20\u2103 30", style)));
+            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103 30", style)]) : new Cell("20\u2103 30") { Style = style }));
         });
 
         Assert.Equal(glyphs, GlyphCounts(bytes));
