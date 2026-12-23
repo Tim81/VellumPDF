@@ -19,7 +19,7 @@ namespace VellumPdf.Layout.Tests;
 /// </summary>
 public sealed partial class WordSpaceTests
 {
-    // The text of every show operator, in content order, read back through the font's ToUnicode map.
+    // The text of every show operator, in content order, read back through ToUnicode.
     private static List<string> Strings(byte[] pdf)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -61,7 +61,7 @@ public sealed partial class WordSpaceTests
         return doc;
     }
 
-    // Every save call writes the space where the claim makes the file tagged, and no other writes it.
+    // Every save call writes the space when the claim tags the file, and only then.
     // The content of an encrypted file is not read here: it is built before it is encrypted.
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]

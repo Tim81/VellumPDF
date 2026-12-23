@@ -20,7 +20,7 @@ public sealed class CaptionNumberingByteIdentityTests
 {
     private static readonly Dictionary<string, string> Recorded = new(StringComparer.Ordinal)
     {
-        // #588: tagged saves re-recorded below; a tagged file ends the last word of a line with a space.
+        // #588: tagged saves re-recorded below; a tagged line now ends its last word with a space.
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["img-flow|None"] = "2D566E30E8B667F4276026F1D47F77E69AFFDBBEFDF3B8DEA1BEBE88DCDA5035",
         ["img-flow|PdfA2b"] = "7481A76DFC7824AEE4B581D0CD0A1AE7F2FD80006B0FB5326A842587524E775D",
@@ -399,7 +399,7 @@ public sealed class CaptionNumberingByteIdentityTests
     // detached worktree, before the caption reference existed, with the population's reference documents.
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
     // #550: re-recorded; the references of the PDF/UA-1 cells now save as tagged links.
-    // #588: re-recorded; a tagged file ends the last word of a line with a space.
+    // #588: re-recorded; a tagged line now ends its last word with a space.
     private const string NumberedWithoutChapterLevelRecorded = "8ED3DA8AB6014026A6BE6C3884CBF5678FB7B12AB02F490648D491F6BF486078";
 
     /// <summary>

@@ -12,8 +12,8 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// What the space at the end of a word (#588) leaves alone. The hashes were recorded before it was
 /// written: the whole file for a document that is not tagged, and for a tagged one the page count
-/// and every <c>Tm</c>, <c>Td</c>, <c>Tw</c> and <c>re</c> operand, without the <c>Tm</c> of a space
-/// that was a string of its own.
+/// and every <c>Tm</c>, <c>Td</c>, <c>Tw</c> and <c>re</c> operand, without the <c>Tm</c> of a lone
+/// space that was a string of its own.
 /// </summary>
 public sealed partial class WordSpacePins
 {

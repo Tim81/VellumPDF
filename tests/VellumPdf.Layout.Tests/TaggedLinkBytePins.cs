@@ -12,8 +12,8 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// The bytes that tagging links under PDF/UA-1 (#550) leaves alone: a document with links under no
 /// claim, a tagged document and each PDF/A claim, and a PDF/UA-1 document without a link. The hashes
-/// are those of the output before links were tagged, except where #588 recorded them again: a tagged
-/// file now ends the last word of a line with a space.
+/// are those of the output before links were tagged, except where #588 recorded them again: tagged
+/// files now end the last word of a line with a space.
 /// </summary>
 public sealed class TaggedLinkBytePins
 {
