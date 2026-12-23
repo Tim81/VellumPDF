@@ -517,9 +517,9 @@ public sealed partial class PdfDocumentReader : IDisposable
         // B3 keeps only a catalog: a dictionary whose own /Type is /Catalog. TryParseCatalogScan (#610)
         // decides that by recognising the member without building it, and builds only a member that
         // is one, so a member that is not a dictionary, is malformed, or is a dictionary of another
-        // type costs no allocation in proportion to its size, whatever it nests (75 KB per failing
-        // member and 1.2 GB for a 117 KB file on v2.3.3; a nested value at every level of a
-        // dictionary was built once per level).
+        // type costs no allocation in proportion to its size, whatever it nests (on v2.3.3, 75 KB per
+        // member nested past 256 levels and 1.2 GB for a 117 KB file of members that all point at a
+        // run of `[`; a nested value at every level of a dictionary was built once per level).
         // The scan reads no string value (only /Type, a name) and the dictionary it returns is
         // tested for /Type and dropped, so this site has no end-of-line flag to set (#511).
         var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
@@ -1140,10 +1140,17 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         try
         {
-            Work.MemberParses++;
             var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
-            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true };
-            return parser.ParseObject();
+            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true, CheapRefusal = _parseHasFailed };
+            try
+            {
+                return parser.ParseObject();
+            }
+            finally
+            {
+                Work.Recognitions += parser.Recognitions;
+                Work.MemberParses += parser.RefusedCheaply ? 0 : 1;
+            }
         }
         catch (InvalidDataException ex) when (RememberMember(cached, absoluteOffset, ex))
         {
@@ -1178,7 +1185,11 @@ public sealed partial class PdfDocumentReader : IDisposable
         int containerObjNum, XrefEntry containerEntry, ref bool keyedByGeneration)
     {
         Work.ContainerLoads++;
-        var parser = new PdfObjectParser(Bytes, CheckedOffset(containerEntry.Offset), ResolveLength) { NormalizeEndOfLine = _normalizeEndOfLine };
+        var parser = new PdfObjectParser(Bytes, CheckedOffset(containerEntry.Offset), ResolveLength)
+        {
+            NormalizeEndOfLine = _normalizeEndOfLine,
+            CheapRefusal = _parseHasFailed,
+        };
         var result = parser.ParseIndirectObject();
 
         if (!result.IsStream)
@@ -1236,13 +1247,22 @@ public sealed partial class PdfDocumentReader : IDisposable
         // of that size would allocate megabytes before the header parse fails (allocation
         // amplification). Let it grow to the number of pairs actually parsed.
         var headerMem = new ReadOnlyMemory<byte>(body, 0, first);
-        var headerParser = new PdfObjectParser(headerMem);
+        var headerParser = new PdfObjectParser(headerMem) { CheapRefusal = _parseHasFailed };
         var offsetMap = new Dictionary<int, int>();
+        var headerRecognitions = Work.Recognitions;
 
         for (var i = 0; i < n; i++)
         {
-            var numObj = headerParser.ParseObject();
-            var offObj = headerParser.ParseObject();
+            PdfObject numObj, offObj;
+            try
+            {
+                numObj = headerParser.ParseObject();
+                offObj = headerParser.ParseObject();
+            }
+            finally
+            {
+                Work.Recognitions = headerRecognitions + headerParser.Recognitions;
+            }
 
             if (numObj is not PdfInteger numInt || offObj is not PdfInteger offInt)
                 throw ContainerError(containerObjNum, containerEntry, $"Object stream \0n header entry {i} is not a pair of integers.");
@@ -1672,4 +1692,7 @@ internal sealed class ResolveWork
 
     /// <summary>Bytes read to find the header that an entry leads to.</summary>
     internal long HeaderBytes;
+
+    /// <summary>Values the recognizer checked before the throwing parser ran or a refusal was thrown.</summary>
+    internal int Recognitions;
 }
