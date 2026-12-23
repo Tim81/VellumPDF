@@ -3202,7 +3202,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
   after a level -1 heading. No behaviour changes.
 
-- **Corrections to what four documents said about a refusal.** `Document.SetHeader` and `SetFooter`
+- **Documentation corrections about refusals.** `Document.SetHeader` and `SetFooter`
   accept a null template, and `Save` refuses it. The kernel guide says which CCITT and JBIG2 data
   `DecodeToRaster` decodes, and that it refuses JPEG 2000. `ImageLoadOptions` and
   `TiffImageLoader.Load` name the exceptions a Group 3 TIFF strip can raise under it. No behaviour
