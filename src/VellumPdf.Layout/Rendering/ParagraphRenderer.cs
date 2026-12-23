@@ -552,7 +552,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (links is not null) links.Spans = spans;
 
         // The words cut over lines of this piece, each in one Span sequence, in a tagged file.
-        var words = ctx.Tagged ? FindBrokenWords() : null;
+        var words = ctx.Tagged ? FindBrokenWords(links is not null) : null;
 
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
@@ -734,7 +734,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                         if (spans is not null) EnterSpan(ctx, canvas, spans, frag.Style);
-                        ShowPiece(ctx, canvas, words, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
+                        words?.Open(canvas);
+                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
                             new TextEmitter.LineOrigin(curX, linePdfY));
                     }
 
@@ -765,6 +766,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 if (spaceCount > 0)
                     canvas.SetWordSpacing(0);
             }
+
+            words?.EndLine(canvas);
         }
 
         spans?.Close(canvas);
@@ -930,7 +933,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 SwitchColor(canvas, style, ref currentColor);
                 canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                 if (actualText is not null) EnterSpan(ctx, canvas, actualText, style);
-                ShowPiece(ctx, canvas, words, style, shown, ref currentFont, shown.Length > text.Length);
+                words?.Open(canvas);
+                TextEmitter.Show(ctx, canvas, style, shown, ref currentFont, shown.Length > text.Length);
             }
 
             curX += width;
@@ -965,28 +969,15 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
     }
 
-    private static void ShowPiece(
-        DrawContext ctx, PdfCanvas canvas, BrokenWords? words, TextStyle style, string text,
-        ref TextEmitter.SelectedFont? font, bool addedSpace, TextEmitter.LineOrigin? origin = null)
-    {
-        if (words is null) TextEmitter.Show(ctx, canvas, style, text, ref font, addedSpace, origin);
-        else words.Show(ctx, canvas, style, text, ref font, addedSpace, origin);
-    }
-
-    private BrokenWords? FindBrokenWords()
+    private BrokenWords? FindBrokenWords(bool taggedLinks)
     {
         var lines = _lines!;
         var ends = _lineEnds!;
         return BrokenWords.Find(
             _startLine, _endLine,
             line => ends[line] == LineEnd.Forced,
-            line => Array.ConvertAll(lines[line], f => new LinePiece(f.Text, f.Style, f.StartX is not null)),
-            line =>
-            {
-                var at = Array.FindLastIndex(lines[line], f => f.Text.Length > 0);
-                return at >= 0 && WithWordSpace(lines[line][at].Text, lines[line][at].Style).Length
-                    > lines[line][at].Text.Length;
-            });
+            line => Array.ConvertAll(
+                lines[line], f => new LinePiece(f.Text, f.Style, taggedLinks && !(f.Width > 0))));
     }
 
     // Records on each replacement the lines that show its run; false when no line holds one.

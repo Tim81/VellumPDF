@@ -10,11 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A word cut over lines reads as one word (#602).** In a tagged document, a word wider than its
   line, cut over two or more lines of one page in a paragraph or a table cell, is written inside one
-  `Span` with the whole word as `/ActualText` (ISO 32000-1, 14.9.4). The glyphs and their positions
-  are as before; a show string may now be split where such a word starts or ends. No `Span` is
-  written for a word that goes on to another page, that holds a private-use or control character,
-  U+FEFF, U+FFFE or an unpaired surrogate, that is longer than 16,381 UTF-16 code units, that
-  changes link, or that holds a run with `ActualText`.
+  `Span` with the whole word as `/ActualText` (ISO 32000-1, 14.9.4). Only the `Span` operators are
+  added; every glyph, show string and position is as before. Text written without spaces, such as
+  Chinese, Japanese or Thai, is one word to the wrap and becomes one `Span`. No `Span` is written
+  for a word that goes on to another page, that holds a private-use or control character, U+FEFF,
+  U+FFFE or an unpaired surrogate, that is longer than 16,381 UTF-16 code units with the space after
+  it, that changes link, or that holds a run with `ActualText`; for a linked word under PDF/UA-1
+  with a piece of no width; or in a table cell that holds control characters and is laid out
+  unbroken.
 
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.
@@ -488,9 +491,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `InvalidOperationException` from `Save`, `SaveAsync` and the `Sign` methods, not from the
     setter. A value set on the document after a save is never used. Issue #750 tracks making the
     cut the default.
-  - Text extraction returns the pieces as written, with the extractor's line separator between
-    them. Reading a cut address back as one token needs marked content the library does not write
-    yet (#588).
+  - In an untagged document text extraction returns the pieces as written, with the extractor's
+    line separator between them. In a tagged one an address cut over lines of one page is one `Span`
+    with `ActualText` (#602).
 - **A running header or footer holds a left, a centre and a right zone (#365).** A book-style band
   puts a title at the left, a chapter at the centre and a page number at the right on one line.
   `new RunningBand(left, center, right)` takes three `BandZone` values, each one holding styled

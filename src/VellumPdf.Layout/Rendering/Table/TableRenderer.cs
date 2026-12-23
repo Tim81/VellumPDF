@@ -2269,29 +2269,6 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         DrawContext ctx, string text, TextStyle style, CellFragment[] fragments, int next) =>
         next >= 0 && fragments[next].Style.Replacement is null && TakesNextSpace(ctx, text, style, fragments[next].Text);
 
-    // The fragments of a run cell's line as they are shown, with a space that moves counted in
-    // the string that shows it, which is where BrokenWords has to find it.
-    private static LinePiece[] ShownPieces(DrawContext ctx, CellFragment[] fragments)
-    {
-        var pieces = new List<LinePiece>(fragments.Length);
-        var taken = -1;
-        for (var i = 0; i < fragments.Length; i++)
-        {
-            var text = i == taken ? fragments[i].Text[1..] : fragments[i].Text;
-            var next = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
-            if (TakesSpaceOf(ctx, text, fragments[i].Style, fragments, next))
-            {
-                taken = next;
-                text += " ";
-            }
-
-            // A fragment that was one space shows nothing, so it is no part of a word.
-            if (text.Length > 0) pieces.Add(new LinePiece(text, fragments[i].Style, false));
-        }
-
-        return [.. pieces];
-    }
-
     // Whether the value of a replaced run ends in a space: its last string does, the run after it
     // gives its space to that string, or a line ends there that no word was cut at. The value
     // needs no glyph for it.
@@ -2429,17 +2406,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var stringLines = wrappedLines as CellStringLines;
         // Asked of the lines, so that a reference's label with ActualText counts too.
         var spans = runLines is { Replaces: true } ? new ActualTextSpans() : null;
-        var words = ctx.Tagged
+        // A cell read unbroken is cut with its control characters in the text, and a line of them
+        // alone is then left out, so its words are not rebuilt from its lines.
+        var words = ctx.Tagged && !(holdsControlSpace && !HonoursBreaks(rowIndex, cellIndex))
             ? BrokenWords.Find(
                 firstLine, firstLine + lineCount,
                 i => runLines?.CutAfter(i) ?? stringLines?.CutAfter(i) ?? false,
                 i => runLines is null
-                    ? [new LinePiece(wrappedLines[i], openStyle, false)]
-                    : ShownPieces(ctx, runLines.Fragments[i]),
-                i => wrappedLines[i].Length > 0
-                    && ParagraphRenderer.WithWordSpace(
-                        wrappedLines[i], runLines is null ? openStyle : runLines.Fragments[i][^1].Style).Length
-                        > wrappedLines[i].Length)
+                    ? [new LinePiece(wrappedLines[i], openStyle)]
+                    : Array.ConvertAll(runLines.Fragments[i], f => new LinePiece(f.Text, f.Style)))
             : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
@@ -2500,8 +2475,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
                 var origin = new TextEmitter.LineOrigin(innerBox.X + txOffset, pdfTextY);
-                if (words is null) TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length, origin);
-                else words.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length, origin);
+                words?.Open(canvas);
+                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length, origin);
+                words?.EndLine(canvas);
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2562,8 +2538,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     }
 
                     var origin = new TextEmitter.LineOrigin(textX, pdfTextY);
-                    if (words is null) TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length, origin);
-                    else words.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length, origin);
+                    words?.Open(canvas);
+                    TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length, origin);
                 }
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
@@ -2587,6 +2563,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
                 x += fragmentW;
             }
+
+            words?.EndLine(canvas);
         }
 
         spans?.Close(canvas);
