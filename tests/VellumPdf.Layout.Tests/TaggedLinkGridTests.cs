@@ -129,7 +129,11 @@ public sealed class TaggedLinkGridTests
         if (row.Throws is not null)
         {
             var refusal = Assert.Throws(row.Throws, () => doc.Save(ms));
-            Assert.Contains("Nothing has been laid out", refusal.Message, StringComparison.Ordinal);
+            // A blank link is refused while it is drawn, the others before any layout.
+            var when = refusal.Message.Contains("has no text to describe it", StringComparison.Ordinal)
+                ? "cannot be saved again"
+                : "Nothing has been laid out";
+            Assert.Contains(when, refusal.Message, StringComparison.Ordinal);
             return;
         }
 
