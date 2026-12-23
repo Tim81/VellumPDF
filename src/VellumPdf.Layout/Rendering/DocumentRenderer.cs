@@ -2361,7 +2361,7 @@ public sealed partial class DocumentRenderer
         LayoutValidation.ValidateFontSize(style, $"The {kind.ToString().ToLowerInvariant()} band");
 
         if (band.Rule is { } rule)
-            DrawBandRule(ctx, canvas, rule, pageNumber, bandY, bandHeight, ownMarkedContent: true);
+            DrawBandRule(ctx, canvas, rule, pageNumber, bandY, bandHeight, ownArtifact: kind);
 
         var contentWidth = _pageSize.Width - _margins.Horizontal;
         var (drawn, textWidth) = FitToWidth(style, text, contentWidth);
@@ -2442,7 +2442,7 @@ public sealed partial class DocumentRenderer
         // Running-band text is pagination decoration, not part of the logical structure.
         // Wrap as /Artifact when the document is tagged so PDF/UA validators find no
         // untagged real content.
-        if (ctx.Tagged) canvas.BeginArtifactMarkedContent();
+        if (ctx.Tagged) BeginBandArtifact(ctx, canvas, kind);
         canvas.BeginText();
         TextEmitter.SelectedFont? bandFont = null;
         TextEmitter.SelectFont(ctx, canvas, style, drawn, ref bandFont);
