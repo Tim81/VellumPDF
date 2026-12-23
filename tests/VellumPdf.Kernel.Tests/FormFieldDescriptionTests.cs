@@ -145,6 +145,12 @@ public sealed class FormFieldDescriptionTests
         "\uDC00\uD800",
         new string('a', 16_383),
         "Family\u001Bname",
+        "\u200B",
+        "\uFEFF",
+        "\u00AD",
+        "\0",
+        " \u200B\t\0\u00AD\uFEFF ",
+        "\U000E0001", // a format character above U+FFFF
     ];
 
     [Theory]
@@ -154,6 +160,20 @@ public sealed class FormFieldDescriptionTests
         var e = Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = Refused[index] });
 
         Assert.Equal("value", e.ParamName);
+    }
+
+    // One visible character is enough, and the text is written as passed.
+    [Theory]
+    [InlineData("a\u200B")]
+    [InlineData("\uFEFFa")]
+    [InlineData("a\u00AD")]
+    [InlineData("a\0")]
+    [InlineData("\U000E0001a")]
+    public void AnInvisibleCharacterBesideALetterIsWrittenAsPassed(string text)
+    {
+        var file = Scan.Parse(Save(Document(PdfConformance.None, Described(text), Kind.Text)));
+
+        Assert.Equal(text, Decode(Assert.IsType<Scan.PStr>(file.FieldNamed("text").Dict!["TU"])));
     }
 
     private static string Message(string value) =>
@@ -255,7 +275,9 @@ public sealed class FormFieldDescriptionTests
 
         var described = Referenced(Described(), kind);
         var file = Scan.Parse(described);
-        Assert.NotNull(file.FieldNamed(NameOf(kind)).Dict!["TU"]);
+        // Only StructParent, which the Form reference adds to a widget, comes after TU.
+        string[] fromTu = kind == Kind.Radio ? ["TU"] : ["TU", "StructParent"];
+        Assert.Equal(fromTu, Keys(file.FieldNamed(NameOf(kind))).SkipWhile(k => k != "TU"));
         Assert.Contains("/OBJR", Encoding.Latin1.GetString(described));
         Assert.DoesNotContain("/Alt ", Encoding.Latin1.GetString(described));
 
