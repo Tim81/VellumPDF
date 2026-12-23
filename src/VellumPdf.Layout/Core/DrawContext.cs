@@ -251,7 +251,7 @@ public sealed class DrawContext
     /// the direct form.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The document claims PDF/UA-1 and the owner is not a run of text, because an untagged link
+    /// The document claims PDF/UA-1 and the owner is a running band, because an untagged link
     /// breaks ISO 14289-1, 7.18.5; or the layout in progress is for this document and no element of
     /// it holds the anchor.
     /// </exception>
@@ -571,7 +571,7 @@ internal enum LinkOwner
     /// <summary>A run of text in a paragraph, heading or list item.</summary>
     Run,
 
-    /// <summary>A table cell's own style, over a line of a string cell.</summary>
+    /// <summary>A table cell.</summary>
     Cell,
 
     /// <summary>A running band.</summary>

@@ -169,6 +169,58 @@ public sealed class TaggedCellLinkTests
         EveryAnnotationHasItsLink(read);
     }
 
+    // #876: a cell with ColSpan = 2 beside a spanning cell is drawn over it. Each keeps its own link.
+    [Fact]
+    public void TwoCellsDrawnOverOneAnotherKeepOneLinkEach()
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = new TableElement { DefaultCellStyle = s.Plain };
+            table.SetColumnWidths(80, 80, 80);
+            table.AddRow().AddCell("a").AddCell(new Cell([new("span", s.Uri(U + "1"))]) { RowSpan = 2 }).AddCell("c");
+            table.AddRow()
+                .AddCell(new Cell([new("a wide cell that runs over", s.Uri(U + "2"))]) { ColSpan = 2 })
+                .AddCell("z");
+            d.Add(table);
+        });
+
+        Assert.Equal([U + "1", U + "2"], Contents(read).Order());
+        Assert.Equal(2, read.LinkElements().Count);
+        EveryAnnotationHasItsLink(read);
+    }
+
+    [Theory]
+    [InlineData("heading")]
+    [InlineData("page")]
+    [InlineData("caption")]
+    public void AReferenceInACellIsATaggedLink(string kind)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            d.HeadingNumbering = new HeadingNumbering();
+            d.CaptionNumbering = new CaptionNumbering { Tables = new CaptionCounter { Label = "Table" } };
+            d.Add(new Heading("Target", s.Plain) { Anchor = "h" });
+            var target = new TableElement { DefaultCellStyle = s.Plain, Anchor = "t", Caption = new Caption("Cap", s.Plain) };
+            target.SetColumnWidths(100);
+            target.AddRow().AddCell("x");
+            d.Add(target);
+            var table = Table(100);
+            table.AddRow().AddCell(new Cell(
+            [
+                kind switch
+                {
+                    "heading" => TextRun.HeadingReference("h", s.Plain),
+                    "page" => TextRun.PageReference("h", s.Plain),
+                    _ => TextRun.CaptionReference("t", s.Plain),
+                },
+            ]));
+            d.Add(table);
+        });
+
+        Assert.Single(read.Annotations());
+        EveryAnnotationHasItsLink(read);
+    }
+
     [Theory]
     [InlineData("runs")]
     [InlineData("string")]
@@ -237,6 +289,22 @@ public sealed class TaggedCellLinkTests
             var blank = kind == "runs" ? new Cell([new("\u00A0", s.Uri(" "))]) : new Cell("\u00A0") { Style = s.Uri(" ") };
             table.AddRow().AddCell("b").AddCell(blank);
             d.Add(table);
+        });
+
+        Assert.Empty(read.Annotations());
+    }
+
+    [Theory]
+    [InlineData("runs")]
+    [InlineData("string")]
+    public void ABlankLinkInARowBeforeTheStartOfARenderer_isNotRefused(string kind)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(100);
+            table.AddRow().AddCell(kind == "runs" ? new Cell([new("\u00A0", s.Uri(" "))]) : new Cell("\u00A0") { Style = s.Uri(" ") });
+            table.AddRow().AddCell("drawn");
+            d.Add(new TableRenderer(table, 1));
         });
 
         Assert.Empty(read.Annotations());

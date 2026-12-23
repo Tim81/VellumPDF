@@ -47,7 +47,7 @@ public sealed class TaggedLinkValueTests
     {
         var table = new TableElement();
         table.SetColumnWidths(100, 100);
-        table.AddHeaderRow().AddCell(new Cell([new("head ", s(null)), new("link", s(U))])).AddCell("plain");
+        table.AddHeaderRow().AddCell(new Cell([new("head ", s(null)), new("link", s(U))])).AddCell(new Cell("plain") { Style = s(null) });
         for (var i = 0; i < 6; i++)
         {
             table.AddRow()

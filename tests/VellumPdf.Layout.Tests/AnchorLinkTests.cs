@@ -241,19 +241,10 @@ public sealed class AnchorLinkTests
         ua.Info.Title = "t";
         AddTarget(ua);
 
-        // A list is a place whose links are tagged (#550), and none of these draws one. A table
-        // cell's links are still refused.
-        if (where < 3)
-        {
-            var read = new TaggedLinkSupport(Save(ua));
-            Assert.Empty(read.Annotations());
-            Assert.Empty(read.LinkElements());
-            return;
-        }
-
-        var refused = Assert.Throws<InvalidOperationException>(() => Save(ua));
-        Assert.Contains("PDF/UA-1", refused.Message, StringComparison.Ordinal);
-        Assert.Contains(site, refused.Message, StringComparison.Ordinal);
+        // Lists and table cells tag their links (#550), and none of these draws one.
+        var read = new TaggedLinkSupport(Save(ua));
+        Assert.Empty(read.Annotations());
+        Assert.Empty(read.LinkElements());
     }
 
     [Theory]
@@ -302,7 +293,7 @@ public sealed class AnchorLinkTests
     }
 
     [Fact]
-    public void ALinkInTheDefaultCellStyle_isRefusedUnderPdfUa1BeforeAnyLayout_andTheDocumentSavesOnceTheClaimIsChanged()
+    public void ALinkInTheDefaultCellStyle_isTaggedUnderPdfUa1()
     {
         var doc = ShortPage();
         doc.Conformance = PdfConformance.PdfUA1;
@@ -314,12 +305,9 @@ public sealed class AnchorLinkTests
         doc.Add(table);
         AddTarget(doc);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("Table 0", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("can be saved", ex.Message, StringComparison.Ordinal);
-
-        doc.Conformance = PdfConformance.PdfA2u;
-        Assert.NotEmpty(Save(doc));
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Single(read.Annotations());
+        Assert.Single(read.LinkElements());
     }
 
     [Fact]
@@ -379,7 +367,7 @@ public sealed class AnchorLinkTests
     }
 
     [Fact]
-    public void ACellLinkInARendererTheWalkCannotSee_isStillRefusedUnderPdfUa1()
+    public void ACellLinkInARendererTheWalkCannotSee_isTaggedUnderPdfUa1()
     {
         var table = new Elements.Table.TableElement();
         table.AddRow().AddCell(new Elements.Table.Cell([new TextRun("x", Go)]));
@@ -391,9 +379,10 @@ public sealed class AnchorLinkTests
         doc.Add(new Hider(new Rendering.Table.TableRenderer(table)));
         AddTarget(doc);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        var read = new TaggedLinkSupport(Save(doc));
 
-        Assert.Contains("A link in a table cell to the anchor", ex.Message, StringComparison.Ordinal);
+        Assert.Single(read.Annotations());
+        Assert.Single(read.LinkElements());
     }
 
     [Fact]

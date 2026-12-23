@@ -104,8 +104,7 @@ namespace VellumPdf.Layout.Elements;
 /// </description></item>
 /// <item><term>The reference's anchor, in content the table covers</term><description>
 /// <see cref="InvalidOperationException"/> before any layout, for the first of these in this
-/// order: a PDF/UA-1 claim for a reference
-/// in a table cell (the internal-link refusal), a name that starts with <c>_vellum-</c>, a document with no
+/// order: a name that starts with <c>_vellum-</c>, a document with no
 /// <see cref="Document.HeadingNumbering"/>, a reference inside a heading, a style that sets a
 /// link, a fallback chain on a Standard 14 primary under a claim, an anchor held by an element
 /// that is not a heading or by a run, a heading with <see cref="Heading.Numbered"/> false, and a
@@ -115,8 +114,7 @@ namespace VellumPdf.Layout.Elements;
 /// </description></item>
 /// <item><term>A <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/>'s anchor, in
 /// content the table covers</term><description><see cref="InvalidOperationException"/> before any
-/// layout, for the first of these in this order: a PDF/UA-1 claim for a reference in a table cell
-/// (the internal-link refusal), a name
+/// layout, for the first of these in this order: a name
 /// that starts with <c>_vellum-</c>, a document with no <see cref="Document.CaptionNumbering"/>, a
 /// reference inside a heading, a style that sets a link, a fallback chain on a Standard 14 primary
 /// under a claim, an anchor held by anything that is not the <c>Anchor</c> of a table, a list or an

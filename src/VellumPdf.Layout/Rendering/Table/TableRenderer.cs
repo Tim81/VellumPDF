@@ -1883,7 +1883,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// writes nothing through a <see cref="DrawContext"/> built with no page and nothing for a
     /// rectangle that would be written with a value that is not finite, and reports neither; a
     /// run's link throws <see cref="ArgumentNullException"/> without a page, as a paragraph's does.
-    /// <b>Do not pass</b> a context with no page or a box that large; 3.0 refuses both.</para>
+    /// <b>Do not pass</b> a context with no page or a box that large; 3.0 refuses both. In a tagged
+    /// PDF/UA-1 document each of these links is a <c>Link</c> element in the cell's paragraph, with
+    /// one annotation for each link on each page.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// A run of a cell built from runs links, and this method is drawn through a
@@ -1899,7 +1901,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// refused here and not in <see cref="Layout"/>,</b> because each is checked where it is
     /// written; a table that is laid out and not drawn is not refused for either. See
     /// <see cref="Document"/>. A style of a cell or run sets <see cref="TextStyle.LinkAnchor"/>,
-    /// and the document is PDF/UA-1 or the layout in progress holds no element or run with that
+    /// and the layout in progress holds no element or run with that
     /// anchor; see <see cref="ParagraphRenderer.Draw"/>. A cell style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>

@@ -302,37 +302,37 @@ public sealed class TextStyle
     /// <c>/URI</c> action as given, and so is an absolute URI of any scheme, such as
     /// <c>javascript:alert(1)</c>. Non-ASCII characters are percent-encoded as UTF-8, and an
     /// unpaired surrogate becomes U+FFFD first.
-    /// <para><b>A cell or band link is not written under a PDF/UA-1 claim.</b> A table cell given
-    /// this style through <see cref="VellumPdf.Layout.Elements.Table.Cell.Style"/> or
-    /// <see cref="VellumPdf.Layout.Elements.Table.TableElement.DefaultCellStyle"/> links each line
-    /// it draws, over the width <see cref="MeasureString"/> gives that line, cut to the cell. A
-    /// running band given this style links the text it draws, over the height of the band, once per
-    /// page. A line of only spaces, a band of only white space and a band that draws no text write
-    /// no link and report nothing. In a document whose <c>Conformance</c> is PDF/UA-1 the link
-    /// would be untagged, so it is left out, the text is drawn, and the save reports
+    /// <para><b>A band link is not written under a PDF/UA-1 claim.</b> A table cell given this style
+    /// through <see cref="VellumPdf.Layout.Elements.Table.Cell.Style"/> or
+    /// <see cref="VellumPdf.Layout.Elements.Table.TableElement.DefaultCellStyle"/> links each line it
+    /// draws, over the width <see cref="MeasureString"/> gives that line, cut to the cell. A running
+    /// band given this style links the text it draws, over the height of the band, once per page. A
+    /// line of only spaces, a band of only white space and a band that draws no text write no link and
+    /// report nothing. In a document whose <c>Conformance</c> is PDF/UA-1 a band link would be
+    /// untagged, so it is left out, the text is drawn, and the save reports
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten"/>, which
-    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. A context with no page,
-    /// and a rectangle that would be written with a value that is not finite, write no cell or band
-    /// link and report nothing. A link in a paragraph, heading or list item is written whatever the
-    /// conformance, and a context with no page makes it throw <see cref="ArgumentNullException"/>.
-    /// <b>Do not pass</b> this style to a cell or band of a PDF/UA-1 document, or rely on a cell or
-    /// band link that is dropped without a report; 3.0 refuses both where the style is set.</para>
+    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. A context with no page, and
+    /// a rectangle that would be written with a value that is not finite, write no string cell or band
+    /// link without that claim and report nothing. A link in a paragraph, heading or list item is
+    /// written whatever the conformance, and a context with no page makes it throw
+    /// <see cref="ArgumentNullException"/>. <b>Do not pass</b> this style to a band of a PDF/UA-1
+    /// document, or rely on a cell or band link that is dropped without a report; 3.0 refuses both
+    /// where the style is set.</para>
     /// <para>The style of a cell built from runs does not style those runs, so this property on a
     /// cell's style links a string cell only; a cell built from runs is linked by the runs' own
     /// styles, as <see cref="VellumPdf.Layout.Elements.Table.Cell"/> says. In a list item the
     /// marker is linked as well as the text.</para>
-    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
-    /// anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, table cell, caption, note block
+    /// or anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
     /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
     /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
     /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
-    /// included.</para>
-    /// <para>A link in a cell run is written untagged and without an alternate description,
-    /// whatever the conformance, and no exception reports it; so is a link in a paragraph, heading
-    /// or list item of a document that does not claim PDF/UA-1. In a PDF/UA-1 document an untagged
-    /// link breaks ISO 14289-1, 7.18.5 (#550). A link whose rectangle lies wholly outside the
+    /// included. A table cell's annotation and its <c>Link</c> cover what is inside the cell; linked
+    /// text that lies wholly outside it gets neither.</para>
+    /// <para>Without a PDF/UA-1 claim a link is written untagged and without an alternate
+    /// description, and no exception reports it. A link whose rectangle lies wholly outside the
     /// page's crop box is exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it. On a
     /// justified line, in a standard-14 or an embedded face, the link's rectangle starts where the linked text's first glyph is drawn and ends
     /// where the text that follows it on the line starts, spaces stretched included, or, when the
@@ -352,13 +352,13 @@ public sealed class TextStyle
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a
-    /// cell or band link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
+    /// band link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
     /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
     /// a tagged link that has no description (ISO 14289-1, 7.18.5): its drawn text is blank, or for a
     /// list marker the item's text is, and the URI is empty or only white space and control
     /// characters. It is refused before any layout runs, wherever on or off the page it would land,
-    /// in a paragraph, heading, list item of the first two levels, caption, note block or anchored
-    /// block that the document surely draws, and the document can then be saved again. Elsewhere,
+    /// in a paragraph, heading, list item of the first two levels, table cell, caption, note block or
+    /// anchored block that the document surely draws, and the document can then be saved again. Elsewhere,
     /// such as below the second list level, in a renderer of yours, or for a linked tab with no tab
     /// stop to its right, it is refused while it is drawn, and the document cannot be saved again.
     /// Give it text or a URI that is not blank, or remove it.
@@ -385,7 +385,7 @@ public sealed class TextStyle
     /// throws <see cref="InvalidOperationException"/> naming the anchor and the style's site before
     /// any layout runs, so the document can still be saved once the name is fixed. So does a style
     /// that sets both this and <see cref="LinkUri"/>, and, when the document's <c>Conformance</c>
-    /// is PDF/UA-1, a style with this set on a table cell, a run of a cell or a running band, whose
+    /// is PDF/UA-1, a style with this set on a running band, whose
     /// links need a Link structure element the library does not write there (#550); a table of
     /// contents and an index are refused too. PDF/A-2a and PDF/A-2u accept the link. A name only an item
     /// below the second level of a list holds, itself or through a run, is refused too when that
@@ -398,8 +398,7 @@ public sealed class TextStyle
     /// <see cref="VellumPdf.Layout.Elements.BandZone.Image"/>) and whether or not the layout draws
     /// it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such
-    /// a renderer draws to a name no element or run holds, or to any anchor from a table cell under
-    /// PDF/UA-1, is refused
+    /// a renderer draws to a name no element or run holds is refused
     /// where it registers the link, after the layout started, and the document cannot be saved
     /// again. <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a style with this set
     /// from its constructor, with <see cref="ArgumentException"/>.</para>
