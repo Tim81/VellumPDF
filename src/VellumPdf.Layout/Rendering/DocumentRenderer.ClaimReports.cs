@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
@@ -255,6 +256,38 @@ public sealed partial class DocumentRenderer
         }
 
         return false;
+    }
+
+    // ISO 19005-2:2011, 6.2.11.4.1 and ISO 14289-1:2014, 7.21.4.1: only a font program that is
+    // legally embeddable for unlimited, universal rendering. Neither names fsType; the two values
+    // reported are the ones by which a font states that it is not (OpenType, OS/2, fsType).
+    private void ReportRestrictedFonts()
+    {
+        if (_pdf.Conformance == PdfConformance.None) return;
+
+        const FontEmbeddingRestrictions Reported =
+            FontEmbeddingRestrictions.RestrictedLicense | FontEmbeddingRestrictions.BitmapOnly;
+        var fonts = _pdf.EmbeddedFontHandles;
+        HashSet<string>? used = null;
+        for (var i = 0; i < fonts.Count; i++)
+        {
+            var restrictions = fonts[i].EmbeddingRestrictions & Reported;
+            if (restrictions == 0) continue;
+            used ??= _pdf.UsedEmbeddedFontNames();
+            if (!used.Contains(fonts[i].ResourceName)) continue;
+
+            var states = restrictions == Reported
+                ? "Restricted License embedding and bitmap-only embedding"
+                : restrictions == FontEmbeddingRestrictions.RestrictedLicense
+                    ? "Restricted License embedding"
+                    : "bitmap-only embedding";
+            var clause = LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.FontEmbeddingRestricted, _pdf.Conformance);
+            _sink.Report(
+                LayoutDiagnosticCode.FontEmbeddingRestricted,
+                i,
+                $"The font {Cut(fonts[i].PostScriptName, QuotedLanguageLimit)} ({fonts[i].ResourceName}) states {states} in its OS/2 fsType and is embedded all the same. The document claims {FallbackChecks.ClaimName(_pdf.Conformance)}, and {clause} allows only a font that may legally be embedded for unlimited, universal rendering. Use another font. If your licence permits this embedding, keep StrictDiagnostics off. A document that needs no claim can set Conformance to None.",
+                clause: clause);
+        }
     }
 
     // ISO 19005-2:2011, 6.7.4 (level A) and ISO 14289-1:2014, 7.2: where /Lang is present, its value

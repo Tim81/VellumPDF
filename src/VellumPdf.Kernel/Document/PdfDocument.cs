@@ -357,6 +357,10 @@ public sealed class PdfDocument : IDisposable
     /// outlines are in a <c>CFF2</c> table has no <c>CFF </c> table: this call accepts it, and the save throws
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
     /// 'CFF '.". <b>Do not pass</b> a CFF2 font and expect it to embed.
+    /// <para><b>Do not pass</b> a font whose <c>fsType</c> states Restricted License or bitmap-only
+    /// embedding without a licence that permits the embedding. This document embeds it and reports
+    /// nothing; read <see cref="EmbeddedFontHandle.EmbeddingRestrictions"/>. A later major version
+    /// refuses it under a conformance claim.</para>
     /// <para>A font whose OS/2 <c>fsType</c> forbids subsetting is embedded whole; see
     /// <see cref="TrueTypeFontEmbedder.BuildFontFileStream"/>.</para>
     /// </remarks>
@@ -633,6 +637,17 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>The fonts this document embeds, in the order they were added.</summary>
     internal IReadOnlyList<EmbeddedFontHandle> EmbeddedFontHandles => _embeddedFonts;
+
+    /// <summary>The resource names that some page has registered through
+    /// <see cref="RegisterEmbeddedFontUsage"/>: the fonts a save writes into a page's
+    /// resources.</summary>
+    internal HashSet<string> UsedEmbeddedFontNames()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var used in _pageEmbeddedFonts.Values)
+            names.UnionWith(used);
+        return names;
+    }
 
     /// <summary>
     /// Whether a page that draws <paramref name="handle"/> passes the check
