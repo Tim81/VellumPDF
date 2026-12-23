@@ -45,7 +45,10 @@ public sealed class FormFieldAppearanceGeometryTests
         swap is Swap.X or Swap.Both ? r.LlX : r.UrX,
         swap is Swap.Y or Swap.Both ? r.LlY : r.UrY);
 
-    private static byte[] FileWith(Field kind, PdfRectangle rect, double size, string value = "WWWWWWWW")
+    private static byte[] FileWith(Field kind, PdfRectangle rect, double size, string value = "WWWWWWWW") =>
+        Save(DocumentWith(kind, rect, size, value));
+
+    private static PdfDocument DocumentWith(Field kind, PdfRectangle rect, double size, string value = "WWWWWWWW")
     {
         var doc = NewDocument(PdfConformance.None);
         var page = doc.AddPage();
@@ -72,7 +75,7 @@ public sealed class FormFieldAppearanceGeometryTests
                 break;
         }
 
-        return Save(doc);
+        return doc;
     }
 
     /// <summary>Each normal appearance of the one widget: its state, its BBox and its content.</summary>
@@ -131,13 +134,38 @@ public sealed class FormFieldAppearanceGeometryTests
     [InlineData(Field.Text)]
     [InlineData(Field.Check)]
     [InlineData(Field.Radio)]
+    [InlineData(Field.Combo)]
+    [InlineData(Field.Push)]
     public void ANonFiniteCorner_isStillRefusedAtTheSave(Field kind)
     {
-        foreach (var corner in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        (PdfRectangle Rect, double Size)[] cases =
+        [
+            (new(double.NaN, 700, 272, 720), 12),
+            (new(double.PositiveInfinity, 700, 272, 720), 12),
+            (new(72, 700, 272, double.NegativeInfinity), 0),
+            (new(72, 700, 272, double.NaN), 0),
+            // Finite corners whose width is not.
+            (new(-1.7e308, 700, 1.7e308, 720), 12),
+        ];
+        foreach (var (rect, size) in cases)
         {
-            Assert.Throws<ArgumentException>(() => FileWith(kind, new PdfRectangle(corner, 700, 272, 720), 12));
-            Assert.Throws<ArgumentException>(() => FileWith(kind, new PdfRectangle(72, 700, 272, corner), 0));
+            // The call accepts the rectangle.
+            using var doc = DocumentWith(kind, rect, size);
+
+            Assert.Throws<ArgumentException>(() => Save(doc));
         }
+    }
+
+    // Eight W on the 54 pt field: the first option is drawn when none is selected.
+    [Fact]
+    public void AChoiceWithNoSelection_isSizedByTheOptionItDraws()
+    {
+        using var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        doc.AddChoiceField(
+            page, "f", Rect(54, 20), ["WWWWWWWW"], null, true, new FormFieldOptions { FontSize = 0 });
+
+        Assert.Equal(6.621, DrawnSize(Scan.Parse(Save(doc))));
     }
 
     // ── #781: a size written as zero is chosen from the rectangle ───────────────────────────

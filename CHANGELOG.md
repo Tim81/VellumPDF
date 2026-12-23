@@ -1312,8 +1312,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deliberate change to the appearance stream of a value or caption that holds one; `/V` and
   `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
 - **A field rectangle given by its other two corners shows its appearance (#780).** The `Add*` form
-  methods wrote a `BBox` of negative width or height for such a rectangle, and the content lay
-  outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
+  methods wrote a `BBox` of negative width or height for such a rectangle, and the value, caption
+  or mark lay outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
   - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
     swapped. This fix changes no byte for a rectangle given as lower left and upper right.
 - **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
