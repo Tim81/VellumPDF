@@ -1826,7 +1826,7 @@ public sealed partial class PdfDocument : IDisposable
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
     /// <see cref="PdfCanvas"/> in an operator, a gradient or an opacity (an artifact's <c>BBox</c>
     /// throws <see cref="ArgumentException"/> instead, as above) or held by a page, link, outline
-    /// entry or form field; <c>q</c>
+    /// entry, form field or <see cref="PdfStructElem.BoundingBox"/>; <c>q</c>
     /// nested more than 28 deep; or a resource name over 127 bytes, written by a canvas or given to
     /// <see cref="PdfCanvas.SetFont"/>.</para>
     /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
@@ -2388,7 +2388,7 @@ public sealed partial class PdfDocument : IDisposable
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
     /// <see cref="PdfCanvas"/> in an operator, a gradient or an opacity (an artifact's <c>BBox</c>
     /// throws <see cref="ArgumentException"/> instead, as above) or held by a page, link, outline
-    /// entry or form field; <c>q</c>
+    /// entry, form field or <see cref="PdfStructElem.BoundingBox"/>; <c>q</c>
     /// nested more than 28 deep; or a resource name over 127 bytes, written by a canvas or given to
     /// <see cref="PdfCanvas.SetFont"/>.</para>
     /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and

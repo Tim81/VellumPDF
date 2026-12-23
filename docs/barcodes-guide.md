@@ -637,7 +637,7 @@ stays below the bars as usual.
   document, bracket the call yourself with
   `canvas.BeginArtifactMarkedContent()` / `canvas.EndMarkedContent()` for a
   decorative barcode, or `canvas.BeginMarkedContent("Figure")` plus a
-  registered `PdfStructElem` carrying `AltText` otherwise.
+  registered `PdfStructElem` carrying `AltText` and `BoundingBox` otherwise.
 
 ---
 

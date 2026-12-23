@@ -435,6 +435,29 @@ public sealed class PdfALimitTests
         Assert.Equal(0, ms.Length);
     }
 
+    [Fact]
+    public void ABoundingBoxOverTheLimitIsRefusedUntilItIsSetSmaller()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.Tagged = true;
+        doc.AddPage();
+        var figure = new PdfStructElem("Figure") { AltText = "A figure", BoundingBox = new PdfRectangle(0, 0, Over, 1) };
+        doc.RegisterStructElem(figure);
+        using var ms = new MemoryStream();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+
+        Assert.Equal(
+            "The Figure structure element has a BoundingBox with UrX = 3.40300000000001E+38. The document claims "
+            + "PDF/A-2b, and ISO 19005-2, 6.1.13 allows no real number larger in magnitude than 3.403E+38, so the "
+            + "saved file would not comply. Set a smaller BoundingBox, or set Conformance to None.",
+            refusal.Message);
+        Assert.Equal(0, ms.Length);
+        figure.BoundingBox = new PdfRectangle(0, 0, 1, 1);
+        doc.Save(ms);
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, ms.ToArray()), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
     // ── A font name given to SetFont stays on the page ──────────────────────────────────────
 
     private static readonly string LongName = new('n', 128);
