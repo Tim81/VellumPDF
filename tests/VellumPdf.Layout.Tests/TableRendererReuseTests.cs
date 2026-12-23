@@ -161,6 +161,49 @@ public sealed class TableRendererReuseTests
         Assert.Equal(Referring(new TableRenderer(table)), Referring(kept));
     }
 
+    [Theory]
+    [InlineData("heading title", false)]
+    [InlineData("heading title", true)]
+    [InlineData("caption", false)]
+    [InlineData("caption", true)]
+    public void AReferenceWhoseTextDiffersInTheNextSave_isLaidOutAgain(string kind, bool longFirst)
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(60);
+        var reference = kind == "caption"
+            ? TextRun.CaptionReference("t", S)
+            : TextRun.HeadingReference("t", S, includeTitle: true);
+        table.AddRow().AddCell(new Cell([new TextRun("see ", S), reference]));
+        table.AddRow().AddCell("next");
+
+        string Referring(TableRenderer renderer, bool isLong)
+        {
+            var document = NewDocument(300);
+            document.HeadingNumbering = new HeadingNumbering();
+            document.CaptionNumbering = new CaptionNumbering
+            {
+                Tables = new CaptionCounter { Label = isLong ? "A rather long label for a table" : "T" },
+            };
+            document.Add((IRenderer)renderer);
+            if (kind == "caption")
+            {
+                var target = new TableElement { DefaultCellStyle = S, Caption = new Caption("c", S), Anchor = "t" };
+                target.AddRow().AddCell("x");
+                document.Add(target);
+            }
+            else
+            {
+                var title = isLong ? "A long title of many words that wraps over lines" : "T";
+                document.Add(new Heading(title, S) { Anchor = "t" });
+            }
+            return Save(document);
+        }
+
+        var kept = new TableRenderer(table);
+        Referring(kept, longFirst);
+
+        Assert.Equal(Referring(new TableRenderer(table), !longFirst), Referring(kept, !longFirst));
+    }
+
     // Forwards to a table renderer, and after its first page either changes the table and goes on
     // with the renderer it was handed, or goes on with a renderer made after the change.
     private sealed class BetweenPages(IRenderer inner, Action change, Func<IRenderer>? fresh) : IRenderer
@@ -249,6 +292,127 @@ public sealed class TableRendererReuseTests
         Assert.Equal(Run(changing: false), Run(changing: true));
     }
 
+    // Runs the change before each later page is laid out, up to a number of times.
+    private static Document CutRowDocument(
+        TableElement table, Action change, int times, double pageHeight = 120)
+    {
+        var done = 0;
+        var document = NewDocument(pageHeight);
+        document.Add((IRenderer)new ChangedOnEveryPage(
+            new TableRenderer(table), () => { if (done++ < times) change(); }, new int[1], first: true));
+        return document;
+    }
+
+    // The text each page shows.
+    private static List<List<ContentStreamReadback.TextPlacement>> Placements(Document document)
+    {
+        using (document)
+        {
+            using var ms = new MemoryStream();
+            document.Save(ms);
+            return [.. PreformattedSupport.PageContents(ms.ToArray())
+                .Select(page => ContentStreamReadback.TextPlacements(page).ToList())];
+        }
+    }
+
+    // What is added while a row is being continued is read after that row's page: the row goes on
+    // with the lines and widths it was cut with, and no line is drawn off the page. The row lengths
+    // cover every place on a page where the cut row can end, the bottom edge among them.
+    [Theory]
+    [InlineData("row", 1, false)]
+    [InlineData("row", 99, false)]
+    [InlineData("header row", 1, false)]
+    [InlineData("header row", 99, false)]
+    [InlineData("later cell", 1, false)]
+    [InlineData("later cell", 3, false)]
+    [InlineData("column widths", 1, false)]
+    [InlineData("column widths", 99, false)]
+    [InlineData("header cell", 1, false)]
+    [InlineData("header span", 1, false)]
+    [InlineData("headed row", 1, false)]
+    [InlineData("headed row", 99, false)]
+    [InlineData("row", 1, true)]
+    [InlineData("later cell", 1, true)]
+    public void AChangeWhileARowIsContinued_drawsEveryWordOfTheRowOnce(string what, int times, bool captioned)
+    {
+        for (var length = 60; length < 78; length++)
+        {
+            var table = new TableElement
+            {
+                DefaultCellStyle = S,
+                Caption = captioned ? new Caption("caption", S) : null,
+                CaptionPlacement = CaptionPlacement.After,
+                KeepTogether = captioned,
+            }.SetColumnWidths(100, 100);
+            // The row a span is added to starts empty, so the span takes the first column.
+            Row? header = what switch
+            {
+                "headed row" or "header cell" => table.AddHeaderRow().AddCell("h"),
+                "header span" => table.AddHeaderRow(),
+                _ => null,
+            };
+            table.AddRow()
+                .AddCell(string.Join(' ', Enumerable.Range(0, length).Select(i => $"word{i}")))
+                .AddCell("side");
+            var later = table.AddRow().AddCell("later");
+            table.AddRow().AddCell("last").AddCell("end");
+            var width = 100;
+            Action change = what switch
+            {
+                "row" or "headed row" => () => table.AddRow().AddCell("added"),
+                "header row" => () => table.AddHeaderRow().AddCell("added"),
+                "later cell" => () => later.AddCell(string.Join(' ', Enumerable.Repeat("long", 40))),
+                "column widths" => () => table.SetColumnWidths(++width, 100),
+                "header cell" => () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", 12))),
+                _ => () => header!.AddCell(new Cell("over") { RowSpan = 3 }),
+            };
+
+            var pages = Placements(CutRowDocument(table, change, times));
+            var drawn = pages.SelectMany(p => p).ToList();
+
+            var words = drawn.SelectMany(p => p.Text.Split(' ')).ToList();
+            var cut = words.Where(w => w.StartsWith("word", StringComparison.Ordinal)).ToList();
+            Assert.Equal(length, cut.Count);
+            Assert.Equal(length, cut.Distinct().Count());
+            Assert.Equal(1, words.Count(w => w == "last"));
+            Assert.All(drawn, p => Assert.InRange(p.Y, 10, 110));
+            // The cut row stays in its column, below the header cells of its page.
+            var rowText = drawn.Where(p => p.Text.StartsWith("word", StringComparison.Ordinal)).ToList();
+            Assert.All(rowText, p => Assert.Equal(rowText[0].X, p.X));
+            foreach (var page in pages)
+            {
+                var row = page.Where(p => p.Text.StartsWith("word", StringComparison.Ordinal)).ToList();
+                if (row.Count == 0) continue;
+                Assert.All(
+                    page.Where(p => p.Text.Contains("tall", StringComparison.Ordinal)),
+                    p => Assert.True(p.Y > row.Max(w => w.Y), "a header line is drawn over the cut row"));
+            }
+        }
+    }
+
+    [Fact]
+    public void ACellAddedToACutRowWithoutAColumnForIt_isListed()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100);
+        table.AddRow().AddCell(string.Join(' ', Enumerable.Range(0, 60).Select(i => $"word{i}")));
+        var added = false;
+        using var document = NewDocument();
+        document.Add((IRenderer)new ChangedOnEveryPage(
+            new TableRenderer(table),
+            () =>
+            {
+                if (added) return;
+                added = true;
+                table.Rows[0].AddCell("added");
+            },
+            new int[1], first: true));
+        using var ms = new MemoryStream();
+        document.Save(ms);
+
+        var item = Assert.Single(document.Diagnostics, d => d.Code == LayoutDiagnosticCode.SurplusCell);
+        Assert.Contains("Table row 0, cell 1 ", item.Message, StringComparison.Ordinal);
+    }
+
     // Runs the change after the first page is laid out and before it is drawn.
     private sealed class ChangedBeforeDraw(IRenderer inner, Action change) : IRenderer
     {
@@ -280,6 +444,29 @@ public sealed class TableRendererReuseTests
             "before that page was drawn. The page has no lines for the added cell, so it would be left " +
             "out of the file. Add every cell before the row is laid out, then save a new Document.",
             e.Message);
+    }
+
+    [Fact]
+    public void ACellAddedToACutRowBetweenItsPages_isRefused()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        table.AddRow().AddCell(string.Join(' ', Enumerable.Range(0, 60).Select(i => $"word{i}")));
+        table.AddRow().AddCell("a").AddCell("b");
+        var added = false;
+        using var document = NewDocument();
+        document.Add((IRenderer)new ChangedOnEveryPage(
+            new TableRenderer(table),
+            () =>
+            {
+                if (added) return;
+                added = true;
+                table.Rows[0].AddCell("added");
+            },
+            new int[1], first: true));
+        using var ms = new MemoryStream();
+
+        var e = Assert.Throws<InvalidOperationException>(() => document.Save(ms));
+        Assert.StartsWith("Table row 0 had 1 cell(s) when it was cut", e.Message, StringComparison.Ordinal);
     }
 
     [Theory]

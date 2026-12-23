@@ -3040,12 +3040,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
   kept from one save to the next could keep the grid and the row heights of the earlier one. After
-  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths` the next save could then draw the
-  old layout, or refuse a table that a new renderer saves. The renderer now decides the layout again
-  after any of these. A change that a renderer of yours makes between two pages is read from the next
-  page, or, while a row is being continued over pages, after that row's last page. 2.3.3 laid the
-  table out in every call. A renderer of yours that adds a cell to a cut row before that page is drawn
-  now gets `InvalidOperationException` from the save instead of `IndexOutOfRangeException`.
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. 2.3.3 laid the table out in every call. A cell added to the continued row
+  itself is refused with `InvalidOperationException` when the row has a free column for it, where it
+  threw `IndexOutOfRangeException`, and is otherwise not drawn and listed as `SurplusCell`.
 
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the

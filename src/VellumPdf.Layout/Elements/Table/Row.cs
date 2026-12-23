@@ -108,8 +108,10 @@ public sealed class Row
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this method, when a renderer of yours adds a cell to a row
-    /// that was cut between its lines after laying it out and before that page is drawn.
-    /// <b>Do not</b> change a row from a renderer between its layout and its drawing.
+    /// that was cut between its lines, after that row was laid out, and the row has a free column
+    /// for it: the lines were wrapped without the cell. Without a free column the cell is not drawn
+    /// and is listed as <see cref="LayoutDiagnosticCode.SurplusCell"/>.
+    /// <b>Do not</b> change a row from a renderer while the table is being laid out.
     /// </exception>
     public Row AddCell(Cell cell)
     {

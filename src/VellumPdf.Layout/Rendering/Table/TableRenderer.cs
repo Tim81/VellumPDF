@@ -151,9 +151,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // mirrored margins move it on every other page. A table that holds a page reference adds the
     // epoch of the labels, so the grid resolved for one label is not reused for the next. The
     // table's stamp is in the key because the table can change while a caller keeps the renderer,
-    // between two saves or between two pages of one (#894).
+    // between two saves or between two pages of one. The save is in it too for a table that holds
+    // a reference: the epoch starts over in every save, so it does not tell two saves' labels
+    // apart (#894).
     private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels,
-        (int, int, long) Table)? _decidedFor;
+        (int, int, long) Table, long Save)? _decidedFor;
 
     // What all the rows answer, handed to the pieces this renderer splits into, so that a page does
     // not read the whole table again (#517).
@@ -441,11 +443,18 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // width that is NaN is the same width on the next page, and == would restart the row on
         // every page until the continuation limit. The table's stamp is not compared here: a
         // renderer that changes the table on every page would restart the row on every page too.
+        // Rows added since the cut leave the heights short, which is why only the cut row is asked
+        // for.
         var resumed = _resumeLines is { } carried
             && carried.Width.Equals(area.Width)
             && _resumeFrom is not null
             && _colWidths.Length > 0
-            && _rowHeights.Length == rows.Count;
+            && _rowHeights.Length > carried.Row;
+
+        // After a change to the table, a page that resumes the cut row takes no later row: their
+        // heights are from before the change, and the next page resolves them again. A row is cut
+        // only where the key was made, since a cut needs the fresh boxes.
+        var stale = resumed && _decidedFor is { } then && !then.Table.Equals(_table.RowStamp);
 
         // The boxes a fresh page offers, when the caller says so. A row is cut between its lines
         // only when neither box would hold it whole, so a row that fits one of them still moves to
@@ -460,8 +469,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // A decision made for this width and these boxes by the renderer that handed the table
             // over stands: the cells it read unbroken are the cells this layout reads unbroken.
             var key = fresh is { Length: 2 }
-                ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp)
-                : ((double, double, double, double, double, long, (int, int, long))?)null;
+                ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp,
+                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0)
+                : ((double, double, double, double, double, long, (int, int, long), long)?)null;
             var decided = key is not null && _decidedFor is { } was && was.Equals(key.Value);
             if (!decided)
             {
@@ -614,6 +624,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // The repeatable header is the leading contiguous run of IsHeader rows — see
         // TableRowFacts.FindHeaderRowIndices for why a header row elsewhere in the table is not part of it.
         var headerRowIndices = Facts.HeaderRows;
+
+        // A header cell added while the row was continued makes its row taller, and the cut row has
+        // to start below it. The array is shared with the piece that drew the page before.
+        if (stale && headerRowIndices.Count > 0)
+        {
+            _rowHeights = (double[])_rowHeights.Clone();
+            foreach (var i in headerRowIndices)
+                _rowHeights[i] = MeasureRow(i, style);
+        }
         var headerHeight = headerRowIndices.Sum(i => _rowHeights[i]);
         var lastHeaderRow = headerRowIndices.Count > 0 ? headerRowIndices[^1] + 1 : 0;
         var dataStartRow = Math.Max(_startRow, lastHeaderRow);
@@ -640,8 +659,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             // The cut row goes first, with as much of it as this area holds.
             var slice = CutRow(rows[_startRow], _resumeLines!, _resumeFrom!, y + runHeight, BottomFor(_startRow), style);
+            // With a changed table the reason would be worked out from rows that have no height yet.
             if (slice.TotalLines == 0)
-                return NothingFor(dataStartRow, refusal, style);
+                return stale ? LayoutResult.Nothing() : NothingFor(dataStartRow, refusal, style);
 
             runHeight += slice.Height;
             lastFit = dataStartRow;
@@ -652,7 +672,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // Fit as many data rows as possible
         var breakRow = -1;
-        if (tail is null)
+        if (tail is null && !stale)
         {
             for (var r = next; r < rows.Count; r++)
             {
@@ -685,7 +705,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         }
 
         // Walk back from lastFit to find a row we're allowed to break after.
-        while (tail is null && lastFit >= dataStartRow && rowspanBlockedAfter.Contains(lastFit))
+        while (tail is null && !stale && lastFit >= dataStartRow && rowspanBlockedAfter.Contains(lastFit))
         {
             // Can't break after lastFit — back up one row.
             runHeight -= _rowHeights[lastFit];
@@ -1995,10 +2015,16 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // is drawn by the data loop below. The TR is added to the tree only once DrawRow has
         // populated it: a row entirely covered by a span from an earlier row draws no cell of its
         // own, and a TR with no /K and no /Pg is a struct elem describing nothing.
+        // A header cell's RowSpan stops before a cut row. A cut is never made inside a span, so only
+        // a cell added while the row was continued reaches one, and it would move the row's cells.
+        var headerSpans = (_headSlice ?? _tailSlice) is { } cut && headerRowIndices.Count > 0
+            ? [.. drawnRows.Where(r => r != cut.Row)]
+            : drawnRows;
+
         foreach (var hi in headerRowIndices)
         {
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
-            DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, drawnRows, report,
+            DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, headerSpans, report,
                 // A repeated header row loses the same cells on every page: listed on the first.
                 reportSurplus: !_continuation);
             if (trElem is not null && trElem.Children.Count > 0)
