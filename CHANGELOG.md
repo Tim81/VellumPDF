@@ -2937,6 +2937,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Open Instellingen . Daarna astro logie en ( vet ).`. **Attention:** a caller that split one word
   across runs and relied on the inserted space now gets the words joined. To keep a space, put it in
   the text of one of the runs.
+- **In a tagged document, the last word of a line has a space after it in the text (#588).** The
+  space at a line end, a line break or the end of an element was missing from the show string, so a
+  reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 19005-2,
+  6.7.3.2). Each word of a justified line in an embedded font now has its space in its own string.
+  This covers paragraphs, headings, list items and their text markers, captions, note blocks,
+  contents and index entries. **Deliberate output change:** the content streams of tagged files.
+  Lines, pages and positions are unchanged, and so is an untagged file. A word cut over two lines
+  gets no space at the cut. Table cells and `Preformatted` lines are not changed yet. Where the
+  style's primary font has no space glyph, the space is written from the fallback font that has one,
+  as a string of its own, and where no font of the style has one, none is written.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
