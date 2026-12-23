@@ -169,7 +169,7 @@ public sealed class Document : IDisposable
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
-    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
     /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the drawn
     /// string of a <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut
     /// after 40.</para>
