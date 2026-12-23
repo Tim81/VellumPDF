@@ -74,13 +74,6 @@ internal sealed class ListLayoutRun
     /// </summary>
     internal long Save { get; }
 
-    // The continuation limit of the document that lays out. Removed in 3.0 (#688).
-    internal int ContinuationLimit { get; set; } = DocumentRenderer.MaxContinuationsPerElement;
-
-    // The limit in the save in progress, and the document's own outside one. Removed in 3.0 (#688).
-    internal static int CurrentContinuationLimit =>
-        s_current.Value?.ContinuationLimit ?? DocumentRenderer.MaxContinuationsPerElement;
-
     /// <summary>
     /// The number of the run of the layout in progress, or zero outside any save.
     /// </summary>

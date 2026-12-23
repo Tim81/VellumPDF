@@ -134,7 +134,7 @@ internal sealed class NoteBlockRenderer : IRenderer, IPageBreakSource, IKeepSour
         var paragraphs = _block.Paragraphs;
         var children = new ParagraphRenderer[paragraphs.Count];
         for (var i = 0; i < children.Length; i++)
-            children[i] = new ParagraphRenderer(paragraphs[i]) { ElementLanguage = paragraphs[i].Language, DecidesItsSplit = false };
+            children[i] = new ParagraphRenderer(paragraphs[i]) { ElementLanguage = paragraphs[i].Language };
         _shared.Children = children;
         return children;
     }

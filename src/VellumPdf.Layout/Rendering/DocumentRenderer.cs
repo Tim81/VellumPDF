@@ -47,7 +47,7 @@ public sealed partial class DocumentRenderer
     // default stack with DOTNET_TieredCompilation=0 or under Native AOT, where the recursion
     // tail-calls. A caller who had already worked around the crash either way meets the cap
     // instead. The message names the causes it can, because only one of them is the caller's own.
-    internal const int MaxContinuationsPerElement = 50_000;
+    private const int MaxContinuationsPerElement = 50_000;
 
     // Thrown from the one placement loop, which both passes run, so the two passes cannot drift to
     // different wording, or different verdicts, on an element neither can place (#460). It does not
@@ -102,30 +102,12 @@ public sealed partial class DocumentRenderer
             + "increase the page size.");
     }
 
-    private static InvalidOperationException TooManyContinuations(IRenderer element) =>
+    private static InvalidOperationException TooManyContinuations() =>
         new($"A single element needed more than {MaxContinuationsPerElement} page continuations, so " +
             "its layout is not converging. Either an overflow renderer never advances, or the " +
             "element genuinely spans more pages than one element may and should be split into " +
             "several, or its height sits within a rounding error of the content area, so " +
-            "pagination refuses and accepts it by turns. The element is " + Describe(element) + "; correct it in a new document.");
-
-    // Names the element the way its caller knows it: its kind, and the start of its text.
-    private static string Describe(IRenderer element) => element switch
-    {
-        ParagraphRenderer paragraph => paragraph.Describe(),
-        HeadingRenderer heading => heading.Describe(),
-        ListRenderer list => list.Describe(),
-        Table.TableRenderer => "a table",
-        _ => "laid out by a renderer of type " + element.GetType().Name,
-    };
-
-    internal static string Quoted(string text)
-    {
-        const int shown = 40;
-        if (text.Length <= shown) return "\"" + text + "\"";
-        var cut = char.IsHighSurrogate(text[shown - 1]) ? shown - 1 : shown;
-        return "\"" + text[..cut] + "...\"";
-    }
+            "pagination refuses and accepts it by turns.");
 
     private readonly PdfDocument _pdf;
     private readonly PdfRectangle _pageSize;
@@ -512,7 +494,6 @@ public sealed partial class DocumentRenderer
         // layout that a renderer of a caller's starts from inside this one gets a run of its own.
         // Removed in 3.0 (#688).
         var run = ListLayoutRun.Begin(_pdf, out var outerRun);
-        run.ContinuationLimit = ContinuationLimit;
         try
         {
             RunLayoutWith(run);
@@ -2182,7 +2163,7 @@ public sealed partial class DocumentRenderer
                 // branch can arrive with a page still open, because the Partial branch has
                 // already finished one. The measuring pass has no page to commit.
                 if (!_measuring) FinishCurrentPage(totalPages);
-                throw TooManyContinuations(renderer);
+                throw TooManyContinuations();
             }
         }
     }

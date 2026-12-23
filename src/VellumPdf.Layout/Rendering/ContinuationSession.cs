@@ -105,9 +105,6 @@ internal sealed class ContinuationSession
     /// <summary>True for a layout-only placement that measures one mode.</summary>
     internal bool Probing { get; }
 
-    // A session made for a child of a built-in parent, which the parent reports for.
-    internal bool IsView => _view;
-
     /// <summary>Set by a probe whose loop reached the continuation limit.</summary>
     internal bool LimitHit { get; set; }
 

@@ -20,7 +20,7 @@ namespace VellumPdf.Layout.Rendering;
 /// <see cref="Layout"/> during a save, so the exceptions on that method reach you from the save. A
 /// negative start line makes <see cref="Draw"/> throw.
 /// </remarks>
-public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource, IContinuationTwin
+public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {
     private readonly Paragraph _para;
 
@@ -37,9 +37,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool AtPlaces => _atPlaces;
 
+    /// <summary>
+    /// The calls of <see cref="Bind"/> this thread made, which a test reads to see that a list
+    /// does not bind all its entries again for each page.
+    /// </summary>
+    [ThreadStatic]
+    internal static int BindCalls;
+
     // Fixes the value on first use and refuses the other afterwards.
     internal void Bind(bool value)
     {
+        BindCalls++;
         if (!_bound)
         {
             (_atPlaces, _bound) = (value, true);
@@ -104,15 +112,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// as <see cref="LayoutResult.Outcome.Nothing"/>, so a document saving it throws
     /// <see cref="InvalidOperationException"/> saying the element is too tall to fit. A renderer
     /// built directly ignores the paragraph's <see cref="Paragraph.Language"/>.
-    /// <para><b>A very long paragraph can be split into words differently.</b> This applies when the
-    /// characters and runs of its text come to more than 50,000 and it has no tab stops, line minimums,
-    /// anchor or reference, and no cut at places, and it holds U+202F or U+2007 or a word that runs on
-    /// from one run into the next. A word can then also end at U+202F, at U+2007 and at the end of a run. A renderer of yours that lays it out always gets that split. Where the document
-    /// lays it out, it tries both and uses that split unless both stay within 50,000 page
-    /// continuations. A renderer of yours that holds several paragraphs, none above that count, splits
-    /// none of them this way, and can be refused where together they reach the limit. A heading is
-    /// split by the same rule, and a list's entries where the text of two levels comes to that
-    /// count.</para>
     /// <para>Do not pass a start outside the paragraph's lines. 3.0 will throw
     /// from this call.</para>
     /// </remarks>
@@ -134,98 +133,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The mode belongs to the element, so a renderer added through Document.Add(IRenderer) honours
     // it as well.
     PageBreakMode IPageBreakSource.BreakBefore => _para.BreakBefore;
-
-    // Everything about the split of 2.3.3 is a 2.x compatibility device, removed in 3.0 (#688).
-    // #562 changed where a word ends, and so how many pages a long text takes, which changes the
-    // outcome at the continuation limit. A text that could reach the limit is split as 2.3.3 split
-    // it where the outcome depends on it.
-
-    // Set by an owner that has chosen the split of 2.3.3, and on its twin and its pieces.
-    internal bool SplitAs233 { get; init; }
-
-    // False for a paragraph a built-in renderer makes and answers for, and for the pieces and the
-    // twin of a paragraph, which keep the split they were given.
-    internal bool DecidesItsSplit { get; init; } = true;
-
-    // More lines than the limit needs more characters than the limit: each line holds one, or
-    // ends a run.
-    private long _lineBound = -1;
-
-    internal long LineBound
-    {
-        get
-        {
-            if (_lineBound < 0)
-            {
-                long bound = 2;
-                foreach (var run in _para.Runs) bound += run.Text.Length + 1;
-                _lineBound = bound;
-            }
-
-            return _lineBound;
-        }
-    }
-
-    // Whether 2.3.3 could have laid this text out, which it could not where it uses a member that
-    // came later, and would have split it into other words than this version does.
-    private bool? _differsFrom233;
-
-    private bool DiffersFrom233()
-    {
-        if (_differsFrom233 is { } known) return known;
-
-        var later = _para.TabStops is not null || _para.MinLinesBeforeBreak > 1 || _para.MinLinesAfterBreak > 1;
-        foreach (var run in _para.Runs) later |= run.IsReference || run.Anchor is not null;
-
-        var open = false;
-        var differs = !later && SplitsDifferently(_para.Runs, ref open);
-        _differsFrom233 = differs;
-        return differs;
-    }
-
-    // 2.3.3 also ended a word at U+202F, at U+2007 and at the end of a run, and otherwise read the
-    // words this version reads. open carries a word that the next run could continue.
-    internal static bool SplitsDifferently(IReadOnlyList<TextRun> runs, ref bool open)
-    {
-        foreach (var run in runs)
-        {
-            var text = run.Text;
-            if (text.Length == 0) continue;
-            if (HoldsNarrowOrFigureSpace(text) || (open && !LayoutText.IsWordSeparator(text[0]))) return true;
-            open = !LayoutText.IsWordSeparator(text[^1]);
-        }
-
-        return false;
-    }
-
-    internal static bool HoldsNarrowOrFigureSpace(string text) => text.AsSpan().IndexOfAny('\u202F', '\u2007') >= 0;
-
-    internal bool CouldReachTheLimit(bool atPlaces) =>
-        DecidesItsSplit && !atPlaces && LineBound > ListLayoutRun.CurrentContinuationLimit && DiffersFrom233();
-
-    // The same paragraph split as 2.3.3 split it, the same object on every call.
-    private ParagraphRenderer? _twin;
-
-    internal ParagraphRenderer TwinAs233() =>
-        _twin ??= new ParagraphRenderer(_para, _startLine)
-        {
-            SplitAs233 = true,
-            DecidesItsSplit = false,
-            StructType = StructType,
-            ParentStructElem = ParentStructElem,
-            ElementLanguage = ElementLanguage,
-            RunOwner = RunOwner,
-            AnchorOwner = AnchorOwner,
-        };
-
-    IRenderer IContinuationTwin.Twin() => TwinAs233();
-
-    internal string Describe()
-    {
-        var kind = RunOwner == "A heading" ? "the heading" : "the paragraph";
-        var text = string.Concat(_para.Runs.Take(64).Select(r => r.Text));
-        return kind + " that starts " + DocumentRenderer.Quoted(text);
-    }
 
     // Explicit, because a public renderer would otherwise gain a public member. The gap belongs to
     // the element, so a renderer added through Document.Add(IRenderer) honours it as well.
@@ -335,14 +242,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             return LayoutResult.Nothing();
 
         Bind(context.BreakLongWordsAtPlaces);
-
-        // The document, or a built-in parent, addresses the context to the paragraph it lays out.
-        // Under any other context a text that could reach the limit is split as 2.3.3 split it.
-        var session = context.Session;
-        var addressed = session is not null && ReferenceEquals(session.Called, this)
-            && (session.IsView || session.Save == ListLayoutRun.CurrentSave);
-        var mayReachTheLimit = CouldReachTheLimit(context.BreakLongWordsAtPlaces);
-        EnsureWrapped(area.Width, SplitAs233 || (mayReachTheLimit && !addressed));
+        EnsureWrapped(area.Width);
 
         // The line height is a property of the wrap, so it is taken once per wrap: every later
         // Layout on this renderer, and every piece a split hands on, reads the same _lines.
@@ -354,10 +254,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             TakeLineHeight();
             _lineHeightTaken = true;
         }
-
-        // The document decides, from this report and the limit, between this split and 2.3.3's.
-        if (mayReachTheLimit && addressed && session is { Mode: ContinuationMode.Undecided, Probing: false, IsView: false })
-            session.Report(this, LineBound);
 
         var maxLines = (int)Math.Floor(area.Height / _lineHeight);
         if (maxLines <= 0)
@@ -398,9 +294,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var overflow = new ParagraphRenderer(_para, _endLine)
         {
             _lines = _lines,
-            _wrappedAs233 = _wrappedAs233,
-            SplitAs233 = _wrappedAs233,
-            DecidesItsSplit = false,
             _atPlaces = _atPlaces,
             _bound = _bound,
             _lineEnds = _lineEnds,
@@ -418,9 +311,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var split = new ParagraphRenderer(_para, _startLine)
         {
             _lines = _lines,
-            _wrappedAs233 = _wrappedAs233,
-            SplitAs233 = _wrappedAs233,
-            DecidesItsSplit = false,
             _atPlaces = _atPlaces,
             _bound = _bound,
             _lineEnds = _lineEnds,
@@ -456,25 +346,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // draw that (#691).
     internal void ClearPlacement() => (_endLine, _occupied) = (0, default);
 
-    private bool _wrappedAs233;
-
     // Wraps once, at the width of the first Layout call, and keeps the lines for every later call
-    // and for the pieces a split returns. A call that needs the other split wraps again.
+    // and for the pieces a split returns.
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_lines), nameof(_lineEnds))]
-    private void EnsureWrapped(double width, bool as233)
+    private void EnsureWrapped(double width)
     {
         // A list marker drawn as a shape is one line with no text to wrap.
         if (Shape is not null)
         {
             if (_lines is null || _lineEnds is null) (_lines, _lineEnds) = ([[]], [LineEnd.Hard]);
             return;
-        }
-
-        if (_lines is not null && _lineEnds is not null && _wrappedAs233 != as233)
-        {
-            _lines = null;
-            _lineHeightTaken = false;
-            ClearPlacement();
         }
 
         if (_lines is not null && _lineEnds is not null)
@@ -494,8 +375,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         _reads = null;
         var runs = PageReferences.Effective(_para.Runs, ref _reads);
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
-        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, as233);
-        _wrappedAs233 = as233;
+        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors);
         _runAnchors = anchors?.Resolve(_lines.Count);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
@@ -512,7 +392,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var width = boxWidth - _para.Margins.Left - _para.Margins.Right;
         if (width <= 0) return 0;
         if (!_bound) Bind(false);
-        EnsureWrapped(width, SplitAs233);
+        EnsureWrapped(width);
         return _lines.Count;
     }
 
@@ -1087,10 +967,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // ── Word-wrap ─────────────────────────────────────────────────────────────
 
-    // 2.3.3 read the narrow no-break space and the figure space as word separators too.
-    private static bool SeparatesWords(char c, bool as233) =>
-        as233 ? c != '\u00A0' && char.IsWhiteSpace(c) : LayoutText.IsWordSeparator(c);
-
     /// <summary>
     /// Replaces whitespace characters that are word-split points with a plain ASCII space
     /// so that word splitting via <c>Split(' ')</c> handles them uniformly.
@@ -1107,13 +983,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <see langword="true"/> (tab, thin space, en/em space, …) are mapped to <c>' '</c>.
     /// </para>
     /// </summary>
-    private static string NormaliseWhitespace(string s, bool as233)
+    private static string NormaliseWhitespace(string s)
     {
         // Fast path: if there is nothing but regular printable chars and plain spaces, return as-is.
         var needsNorm = false;
         foreach (var c in s)
         {
-            if (c != '\n' && SeparatesWords(c, as233))
+            if (c != '\n' && LayoutText.IsWordSeparator(c))
             {
                 needsNorm = true;
                 break;
@@ -1125,7 +1001,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         foreach (var c in s)
         {
             // \n is the hard-break sentinel; a no-break space is a non-breaking word character.
-            if (c != '\n' && SeparatesWords(c, as233))
+            if (c != '\n' && LayoutText.IsWordSeparator(c))
                 sb.Append(' ');
             else
                 sb.Append(c);
@@ -1162,7 +1038,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // in it of the run's first word character. A run that yields no word has none of its own, so
     // its mark waits for the next word character of any run; a mark nothing follows is the end.
     private static List<(string Text, TextStyle? Style, TokenKind Kind)> Tokenise(
-        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, List<RunMark>? marks = null, bool as233 = false)
+        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, List<RunMark>? marks = null)
     {
         nullStyleRuns = 0;
         List<TextRun>? pending = null;
@@ -1174,8 +1050,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var openWord = false;
         foreach (var run in runs)
         {
-            // 2.3.3 split the words of each run on its own, so a run never continued a word.
-            if (as233) openWord = false;
             if (marks is not null && run.Anchor is not null) (pending ??= []).Add(run);
 
             // Normalise line endings: \r\n => \n, lone \r => \n.
@@ -1209,7 +1083,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // to plain spaces, then split on space so tabs, en/em spaces, etc. all act as
                     // word separators. A space ends the word before it; a run that starts or ends
                     // without one continues or leaves the word open for the next run.
-                    var segments = NormaliseWhitespace(tabParts is null ? hardLines[hl] : tabParts[tp], as233).Split(' ');
+                    var segments = NormaliseWhitespace(tabParts is null ? hardLines[hl] : tabParts[tp]).Split(' ');
                     for (var si = 0; si < segments.Length; si++)
                     {
                         if (si > 0)
@@ -1316,13 +1190,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The wrap, cutting a word wider than the line after a place when atPlaces is set.
     internal static (List<LineFragment[]> Lines, List<LineEnd> Ends) WordWrapWith(
         IReadOnlyList<TextRun> runs, double maxWidth, out int nullStyleRuns,
-        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null, bool as233 = false)
+        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null)
     {
         var tabbed = stops is not null;
         var lines = new List<LineFragment[]>();
         var ends = new List<LineEnd>();
 
-        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, anchors?.Marks, as233);
+        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, anchors?.Marks);
         anchors?.Begin(tokens.Count);
 
         if (tokens.Count == 0)

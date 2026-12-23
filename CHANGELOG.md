@@ -1305,6 +1305,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
+  the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
+  cells. The findings are the same.
 - **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
   field name before it checked the export values, so after it refused an `Off` or repeated value, a
   corrected call with the same name was refused too. The checks now run first. The exceptions are
@@ -2576,15 +2579,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   one, in paragraphs, table cells and bands, and an embedded font that lacks the glyph for U+202F
   falls back to the glyph of U+00A0, then of a plain space, instead of glyph 0, the missing-glyph
   box. **Attention**: the fallback space is as wide as U+00A0, wider than a real narrow space.
-- **A long paragraph, heading or list keeps the outcome 2.3.x gave it at 50,000 page continuations
-  (#687).** #562 changed where a word ends, so a text near the limit could be refused that 2.3.x
-  saved, or saved that 2.3.x refused. Where the characters and runs of a text come to more than
-  50,000, and the two versions would split it differently, the document now tries both. It keeps the
-  new one when both stay within the limit and takes 2.3.x's otherwise. A renderer of yours that
-  holds such a paragraph or heading gets 2.3.x's split, and so does a list laid out as its twin,
-  such as one with an entry that no page holds. A renderer of yours that holds several smaller
-  paragraphs keeps the new split. The refusal for the limit now ends by naming the element; its type
-  and opening words are unchanged.
 - **`ReconstructionAllocationTests` no longer fails on a stray allocation on the measuring thread
   (test-only change).** `Open_WithReconstruction_OffCostsTheSameForAnyRun` compared two single
   `GC.GetAllocatedBytesForCurrentThread` readings for exact equality and failed on CI's Linux runner
@@ -3066,6 +3060,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A list over many pages no longer visits all its entries again on every page (#890).** Each
+  page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
+  a save grew much faster than the list. The entries now get the setting once, when the list builds
+  them. The change is to the time a save takes; output, refusals and diagnostics stay as they were.
+  2.4.0-preview.1 has the slower form.
 
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the

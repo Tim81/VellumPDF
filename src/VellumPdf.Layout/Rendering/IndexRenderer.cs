@@ -103,7 +103,7 @@ internal sealed class IndexRenderer : EntryBlockRenderer, IPlanDependent
             {
                 row.Pages = pages;
                 row.Paragraph = BuildLine(row);
-                _entries[i] = new ParagraphRenderer(row.Paragraph) { DecidesItsSplit = false };
+                _entries[i] = new ParagraphRenderer(row.Paragraph);
                 _lastTerm = row.Term;
                 _lastText = string.Join(", ", pages.Select(p => p.Label));
                 changed = true;
