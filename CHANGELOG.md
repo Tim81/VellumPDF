@@ -1103,7 +1103,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same bytes as before.
   - `TextStyle.LinkAnchor` makes the text in that style a link to the anchor of that name. The link
     is a `/Dest (name)` on the annotation, not a GoTo action. It works in a paragraph, a heading, a
-    list item (the marker too, as `LinkUri` does), a string cell, a run of a cell built from runs
+    list item (the marker too, as `LinkUri` does; #302 gives the exceptions), a string cell, a run of a cell built from runs
     and a running band. A name no element holds, a style that sets both links, and a `Preformatted`
     with the property are refused: the first two from the save before any layout (in a renderer of
     yours, where the link registers, after the layout started), the last from the constructor with
@@ -1521,7 +1521,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in ISO 32000-1:2008, 7.9.2", so the language is reported when no catalog `/Lang` is written and
   the save writes text with no language declared on itself or on an enclosing element. That is text
   by what the save writes: a paragraph, heading, list item or cell with no `Language`, a list marker
-  (a list with an item always writes one), the outline entry of every heading, the text of a running
+  written as characters (a path marker of the shape styles, and `UnorderedNone`, write none, #302),
+  the outline entry of every heading, the text of a running
   band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
   title or subject, whose `x-default` entries name no language. A document with a title and no
   `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its

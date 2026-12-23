@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
@@ -110,6 +111,32 @@ public sealed class TitleAndLanguageReportTests
                 item.AddChild(new ListItem("child", s));
                 d.Add(new ListElement(ListStyle.Unordered, [item]) { DefaultStyle = s, });
             });
+        // A marker drawn as a path, or not drawn, is no text (#302). Helvetica has no U+25AA, so the
+        // square is a path in it, and the DejaVu of s draws it as a character.
+        yield return NotReported("declared items with path markers",
+            (d, s) => d.Add(PathList(ListStyle.UnorderedSquare, new ListItem("i", Helvetica) { Language = "en" })));
+        yield return NotReported("declared items with no markers",
+            (d, s) => d.Add(new ListElement(ListStyle.UnorderedNone, [new ListItem("i", s) { Language = "en" }])));
+        yield return NotReported("item with no language, no text and a path marker",
+            (d, s) => d.Add(PathList(ListStyle.UnorderedSquare, new ListItem(" ", Helvetica))));
+        yield return Reported("item with no language and a path marker", LayoutElementKind.List, 0,
+            (d, s) => d.Add(PathList(ListStyle.UnorderedSquare, new ListItem("i", Helvetica))));
+        yield return Reported("item of runs with no language and no marker", LayoutElementKind.List, 0,
+            (d, s) => d.Add(new ListElement(ListStyle.UnorderedNone, [new ListItem([new TextRun("i", s)])])));
+        yield return Reported("child with no language under a path marker", LayoutElementKind.List, 0,
+            (d, s) =>
+            {
+                var item = new ListItem("i", Helvetica) { Language = "en" };
+                item.AddChild(new ListItem("child", Helvetica));
+                d.Add(PathList(ListStyle.UnorderedSquare, item));
+            });
+        yield return Reported("declared child that draws its marker as a character", LayoutElementKind.List, 0,
+            (d, s) =>
+            {
+                var item = new ListItem("i", Helvetica) { Language = "en" };
+                item.AddChild(new ListItem("child", s) { Language = "en" });
+                d.Add(PathList(ListStyle.UnorderedSquare, item));
+            });
         yield return Reported("cell with no language", LayoutElementKind.Table, 0,
             (d, s) =>
             {
@@ -148,7 +175,33 @@ public sealed class TitleAndLanguageReportTests
             (d, s) => d.Add(new PieChart { Slices = [new PieSlice(1, new ColorRgb(1, 0, 0), "a")] }), plain: true);
     }
 
+    private static TextStyle Helvetica => new() { FontRef = Standard14.Helvetica, FontSize = 12 };
+
+    private static ListElement PathList(ListStyle style, ListItem item) => new(style, [item]) { DefaultStyle = Helvetica };
+
     public static TheoryData<Case> CaseData() => [.. Cases()];
+
+    // An item below the second level is written only with every level drawn (#771).
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void AnUndeclaredItemBelowTheDrawnLevelsIsNotReported(bool every, int reports)
+    {
+        var doc = TitleAndLanguage(null, null, (d, s) =>
+        {
+            d.DrawNestedListLevels = every;
+            var third = new ListItem("three", Helvetica);
+            var second = new ListItem("two", Helvetica) { Language = "en" };
+            second.AddChild(third);
+            var first = new ListItem("one", Helvetica) { Language = "en" };
+            first.AddChild(second);
+            d.Add(PathList(ListStyle.UnorderedSquare, first));
+        });
+
+        Save(doc);
+
+        Assert.Equal(reports, doc.Diagnostics.Count(IsLanguage));
+    }
 
     [Theory]
     [MemberData(nameof(CaseData))]

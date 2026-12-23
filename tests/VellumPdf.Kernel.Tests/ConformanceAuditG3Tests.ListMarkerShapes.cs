@@ -31,6 +31,13 @@ public sealed partial class ConformanceAuditG3Tests
             var st = new TextStyle { FontRef = font, FontSize = 11 };
             foreach (var (style, _) in MarkerShapes)
                 d.Add(new ListElement(style) { DefaultStyle = st }.Add("item", st));
+            // A square this font has no character for, so one marker on every save path is a path.
+            var cut = new TextStyle
+            {
+                FontRef = d.UseTrueTypeFont(AsciiOnlyFont.Cut(EmbeddedFontFixtures.Load("DejaVuSans.ttf"))),
+                FontSize = 11,
+            };
+            d.Add(new ListElement(ListStyle.UnorderedSquare) { DefaultStyle = cut }.Add("item", cut));
         }, tagged: true);
         return doc;
     }
@@ -49,11 +56,15 @@ public sealed partial class ConformanceAuditG3Tests
             var lists = structure.OfType("L").ToList();
 
             Assert.Equal(
-                claim == PdfConformance.PdfUA1 ? MarkerShapes.Select(s => (string?)s.Value) : [null, null, null, null],
+                claim == PdfConformance.PdfUA1
+                    ? [.. MarkerShapes.Select(s => (string?)s.Value), "Square"]
+                    : [null, null, null, null, null],
                 lists.Select(l => ListNumberingOf(pdf, l)));
-            // UnorderedNone has no Lbl: each of the other three lists has one.
+            // UnorderedNone and the path marker have no Lbl: each of the other three lists has one.
             Assert.Equal(3, structure.OfType("Lbl").Count());
-            Assert.Equal(["LBody"], structure.OfType("LI").ElementAt(3).Children.Select(c => c.Type));
+            Assert.All(
+                structure.OfType("LI").Skip(3), i => Assert.Equal(["LBody"], i.Children.Select(c => c.Type)));
+            Assert.Single(Regex.Matches(pdf.Page(0), "/Artifact BMC"));
         });
 
     // A path marker under a claim needs an embedded font without the character, so the fixtures cut
@@ -138,7 +149,8 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.True(items.Count > 4, "the construct: the first item continues in an LI of its own");
         Assert.All(items, i => Assert.Equal(["LBody"], i.Children.Select(c => c.Type)));
         // One artifact per item, none for the piece that continues it.
-        Assert.Equal(4, pages.Sum(c => Regex.Matches(c, @"/Artifact BMC\nq\n[^Q]*\n[fS]\nQ\nEMC\n").Count));
+        var paint = style == ListStyle.UnorderedCircle ? "RG\n[^Q]*\nS" : "rg\n[^Q]*\nf";
+        Assert.Equal(4, pages.Sum(c => Regex.Matches(c, $@"/Artifact BMC\nq\n[^Q]* {paint}\nQ\nEMC\n").Count));
         // Every sequence with an MCID is the text of an LBody.
         Assert.Equal(items.Count, pages.Sum(c => Regex.Matches(c, "/MCID ").Count));
         Assert.All(pages, c => Assert.DoesNotContain("/ActualText", c, StringComparison.Ordinal));

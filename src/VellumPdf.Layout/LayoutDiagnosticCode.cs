@@ -515,8 +515,9 @@ public enum LayoutDiagnosticCode
     /// <see cref="Elements.Caption"/> (none of which has a <c>Language</c>), and the alternate text of a
     /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/>, which is written whether or
     /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
-    /// content only, so its marker, a <c>Lbl</c>, never carries it: a list with an item always
-    /// writes undeclared text. The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
+    /// content only, so a marker written as characters, in a <c>Lbl</c>, never carries it: a list
+    /// with such a marker writes undeclared text. A marker drawn as a path, and the missing marker of
+    /// <see cref="Elements.ListStyle.UnorderedNone"/>, are no text. The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
     /// an artifact with no structure element, and veraPDF reads it as text all the same.</description></item>
     /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
     /// undeclared whatever its <c>Language</c>.</description></item>

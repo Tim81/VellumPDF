@@ -136,8 +136,8 @@ public sealed partial class DocumentRenderer
     // The first thing, in the order the save writes it, that is text with no language declared on it
     // or on a structure ancestor. "Text the save writes" is read from what the renderers write, not
     // from the element types: a heading always writes an outline entry, a text string with no
-    // language (veraPDF 7.2-2); a list item always writes a marker, a Lbl with no /Lang of its own
-    // (7.2-34); an image or a chart writes a Figure with alternate text; a running band is an
+    // language (veraPDF 7.2-2); a list item's marker written as characters is in a Lbl with no /Lang
+    // of its own (7.2-34), and one drawn as a path or not drawn is no text; an image or a chart writes a Figure with alternate text; a running band is an
     // artifact, and veraPDF reads artifact text too (7.2-34). The elements are the ones Document.Add
     // creates; a renderer of the caller's is not read.
     private (LayoutElementKind Kind, int? Index, string What)? FirstUndeclaredText()
@@ -179,7 +179,7 @@ public sealed partial class DocumentRenderer
     }
 
     // What the renderer writes that has no language, as a noun phrase, or null when it writes none.
-    private static string? UndeclaredTextOf(IRenderer renderer) => renderer switch
+    private string? UndeclaredTextOf(IRenderer renderer) => renderer switch
     {
         ParagraphRenderer p => Has(p.Paragraph.Text) && !Declares(p.ElementLanguage) ? "the text" : null,
         // The outline entry is written for every heading, with the heading's text or its BookmarkTitle.
@@ -204,10 +204,44 @@ public sealed partial class DocumentRenderer
         _ => false,
     });
 
-    // Every item writes a marker, a Lbl whose text has no /Lang, so a list with an item writes
-    // undeclared text whatever its items declare.
-    private static bool ListWritesText(ListElement list) =>
-        list.Items is { } items && items.Any(i => i is not null) || list.Caption is { } caption && Has(caption.Text);
+    // Whether the list writes text with no language: its caption, a marker written as characters,
+    // whose Lbl has no /Lang, or the text of an item that declares none. The Language of an item is
+    // on its own paragraph only, so a child does not take it. The levels read are those LanguagesOf
+    // reads. An item is expanded once: every item read without returning has a marker that is a
+    // path or not drawn, so what its children take from its style is the same on every visit.
+    private bool ListWritesText(ListElement list)
+    {
+        if (list.Caption is { } caption && Has(caption.Text)) return true;
+
+        var marker = list.FormatMarker(1);
+        var defaultStyle = list.DefaultStyle ?? TextStyle.Default;
+        var stack = new Stack<(ListItem? Item, TextStyle Inherited, int Level)>();
+        foreach (var item in list.Items)
+            stack.Push((item, defaultStyle, 0));
+
+        var expanded = new HashSet<ListItem>(ReferenceEqualityComparer.Instance);
+        while (stack.Count > 0)
+        {
+            var (item, inherited, level) = stack.Pop();
+            if (item is null) continue;
+
+            var style = item.Style ?? inherited;
+            // The question the renderer asks, so the two agree on what is a character.
+            if (ListRenderer.MarkerShape(list.Style, style, marker) is null) return true;
+            if (!Declares(item.Language) && HoldsText(item)) return true;
+            if ((level == 0 || DrawNestedListLevels) && item.Children is { } children && expanded.Add(item))
+            {
+                foreach (var child in children)
+                    stack.Push((child, style, level + 1));
+            }
+        }
+
+        return false;
+    }
+
+    // A reference prints a label, so a run that holds one writes text although its Text is empty.
+    private static bool HoldsText(ListItem item) =>
+        item.OwnRuns is { } runs ? runs.Any(r => Has(r.Text) || r.IsReference) : Has(item.Text);
 
     private static bool TableHoldsUndeclaredText(TableElement table)
     {

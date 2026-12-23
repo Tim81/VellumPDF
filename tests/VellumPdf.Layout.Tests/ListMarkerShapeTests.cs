@@ -204,6 +204,81 @@ public sealed class ListMarkerShapeTests
         Assert.DoesNotContain("/Artifact", content, StringComparison.Ordinal);
     }
 
+    // The whole drawing, in a colour other than black: a filled and a stroked circle differ only in
+    // their colour and painting operators and, for the radius, in the line width.
+    [Theory]
+    [InlineData(
+        ListStyle.UnorderedDisc,
+        "q\n1 0.5 0 rg\n23 173 m\n23 173.69036 22.44036 174.25 21.75 174.25 c\n"
+        + "21.05964 174.25 20.5 173.69036 20.5 173 c\n20.5 172.30964 21.05964 171.75 21.75 171.75 c\n"
+        + "22.44036 171.75 23 172.30964 23 173 c\nh\nf\nQ")]
+    [InlineData(
+        ListStyle.UnorderedCircle,
+        "q\n1 0.5 0 RG\n0.5 w\n22.75 173 m\n22.75 173.55228 22.30228 174 21.75 174 c\n"
+        + "21.19772 174 20.75 173.55228 20.75 173 c\n20.75 172.44772 21.19772 172 21.75 172 c\n"
+        + "22.30228 172 22.75 172.44772 22.75 173 c\nh\nS\nQ")]
+    public void ACircleIsDrawnWholeInTheColourOfTheItem(ListStyle style, string block)
+    {
+        using var doc = Page();
+        var text = new TextStyle { FontRef = Standard14.Symbol, FontSize = 10, Color = new ColorRgb(1, 0.5, 0) };
+        doc.Add(new ListElement(style) { DefaultStyle = text }.Add("item", text));
+
+        Assert.Contains(block, Content(doc), StringComparison.Ordinal);
+    }
+
+    // At 60 points the path's advance, 21, is wider than the indent of 20, so the text starts at it.
+    [Theory]
+    [InlineData(ListStyle.UnorderedDisc)]
+    [InlineData(ListStyle.UnorderedCircle)]
+    [InlineData(ListStyle.UnorderedSquare)]
+    public void APathMarkerWiderThanTheIndentMovesTheText(ListStyle style)
+    {
+        using var doc = Page();
+        var text = new TextStyle { FontRef = Standard14.Symbol, FontSize = 60 };
+        doc.Add(new ListElement(style) { DefaultStyle = text }.Add("i", text));
+
+        Assert.Matches(@"(?m)^1 0 0 1 41 \S+ Tm\r?$", Content(doc));
+    }
+
+    // The item's style styles only the marker of an item built from runs.
+    [Theory]
+    [InlineData(ListStyle.UnorderedSquare, double.NaN, 0d)]
+    [InlineData(ListStyle.UnorderedSquare, 10d, double.NaN)]
+    [InlineData(ListStyle.UnorderedNone, double.NaN, 0d)]
+    [InlineData(ListStyle.UnorderedNone, 10d, double.NaN)]
+    public void AStyleThatUnorderedRefusesForTheMarkerIsRefused(ListStyle style, double size, double red)
+    {
+        static string Refusal(ListStyle style, double size, double red)
+        {
+            using var doc = Page();
+            var sound = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 };
+            var bad = new TextStyle { FontRef = Standard14.Helvetica, FontSize = size, Color = new ColorRgb(red, 0, 0) };
+            doc.Add(new ListElement(style).Add(new ListItem([new TextRun("item", sound)]) { Style = bad }));
+            return Assert.Throws<InvalidOperationException>(() => Content(doc)).Message;
+        }
+
+        Assert.Equal(Refusal(ListStyle.Unordered, size, red), Refusal(style, size, red));
+    }
+
+    [Theory]
+    [InlineData(ListStyle.UnorderedCircle)]
+    [InlineData(ListStyle.UnorderedSquare)]
+    public void NoStandard14FontDrawsTheCharacterOfACircleOrASquare(ListStyle style)
+    {
+        foreach (var font in Enum.GetValues<Standard14>())
+        {
+            using var doc = Page();
+            var text = new TextStyle { FontRef = font, FontSize = 10 };
+            doc.Add(new ListElement(style) { DefaultStyle = text }.Add("item", text));
+
+            var content = Content(doc);
+
+            Assert.Matches(Path(), content);
+            Assert.Single(Regex.Matches(content, @"\bT[jJ]\b"));
+            Assert.Empty(doc.TextEncodingWarnings);
+        }
+    }
+
     // Empty items, nested items and page ends at many heights, in the layout that moves entries and
     // in the one that keeps them (#688), which ListRenderer.Unclamped gives. Without its markers
     // an UnorderedNone list places what an Unordered one does.

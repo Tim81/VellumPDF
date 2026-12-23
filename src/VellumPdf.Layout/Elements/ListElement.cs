@@ -109,8 +109,8 @@ public enum ListStyle
 /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. Marker formatting of zero and
 /// negative indices is on <see cref="FormatMarker"/>.
 /// <para>The marker of a level is the list's own <see cref="Style"/> in an ordered list, numbered
-/// from 1 under each parent whatever the level, and in an unordered list one of three characters
-/// that repeat down the levels: U+2022 bullet at levels 1, 4, 7 and so on, U+25E6 white bullet at
+/// from 1 under each parent whatever the level, and in an <see cref="ListStyle.Unordered"/> list
+/// one of three characters that repeat down the levels: U+2022 bullet at levels 1, 4, 7 and so on, U+25E6 white bullet at
 /// 2, 5, 8, and U+25AA black small square at 3, 6, 9. Only the first two levels exist with the
 /// setting off. A font that cannot encode the character does not draw it as <c>?</c>: the white
 /// bullet gives way to U+2013 en dash and the small square to the bullet. Twelve of the Standard
@@ -121,6 +121,9 @@ public enum ListStyle
 /// character</b>, which they draw as <c>?</c> with a <see cref="Document.TextEncodingWarnings"/>
 /// entry for each, as before nested markers were chosen by font: they read a byte through their own
 /// encoding and not WinAnsiEncoding, so no other character is one they draw as itself.</para>
+/// <para>The four styles from <see cref="ListStyle.UnorderedDisc"/> to
+/// <see cref="ListStyle.UnorderedNone"/> keep their own marker at every level; see
+/// <see cref="ListStyle"/>.</para>
 /// <para>With the setting on, the marker of level <c>n</c> starts <c>(n - 1)</c> times
 /// <see cref="Indent"/> from the list's left edge, and its text starts at the larger of <c>n</c>
 /// times <see cref="Indent"/> and the marker's right edge. The gutter rules of
