@@ -268,22 +268,23 @@ public sealed partial class DocumentRenderer
         if (_pdf.Conformance is not (PdfConformance.PdfUA1 or PdfConformance.PdfA2a)) return false;
 
         var reported = false;
-        var ordinal = 0L;
+        // One item per element and value as written. The subject numbers the value, the whole of it
+        // and not what the message quotes, and the key holds the element's kind and position.
+        Dictionary<string, long>? values = null;
         void Check(LayoutElementKind kind, int? index, string? language)
         {
             var written = language?.Trim();
             if (string.IsNullOrEmpty(written) || LanguageTags.IsLanguageTag(written)) return;
             _sink.CurrentKind = kind;
             _sink.CurrentIndex = index;
-            var quoted = Cut(written, QuotedLanguageLimit);
+            values ??= new Dictionary<string, long>(StringComparer.Ordinal);
+            if (!values.TryGetValue(written, out var value))
+                values.Add(written, value = values.Count);
+            // The message is built only for a new item.
             _sink.Report(
                 LayoutDiagnosticCode.LanguageNotATag,
-                ordinal++,
-                kind == LayoutElementKind.Document
-                    ? $"The document's Language \"{quoted}\" is not a language tag, so the catalog /Lang is written as given. A tag is ASCII letters, digits and hyphens: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."
-                    : string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"The Language \"{quoted}\" of the {kind} at position {index} is not a language tag, so the structure element's /Lang is written as given. A tag is ASCII letters, digits and hyphens: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."),
+                value,
+                _ => LanguageMessage(kind, index, written),
                 perElement: true,
                 clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.LanguageNotATag, _pdf.Conformance));
             reported = true;
@@ -300,6 +301,16 @@ public sealed partial class DocumentRenderer
         _sink.CurrentKind = LayoutElementKind.Document;
         _sink.CurrentIndex = null;
         return reported;
+    }
+
+    private static string LanguageMessage(LayoutElementKind kind, int? index, string written)
+    {
+        var quoted = Cut(written, QuotedLanguageLimit);
+        return kind == LayoutElementKind.Document
+            ? $"The document's Language \"{quoted}\" is not a language tag, so the catalog /Lang is written as given. A tag is ASCII letters, digits and hyphens: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1)."
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"The Language \"{quoted}\" of the {kind} at position {index} is not a language tag, so the structure element's /Lang is written as given. A tag is ASCII letters, digits and hyphens: a first subtag of 1 to 8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits, each after a hyphen (ISO 32000-1, 14.9.2.2, RFC 3066 section 2.1).");
     }
 
     // Every Language the save writes for the element and what it holds, in document order. A running
