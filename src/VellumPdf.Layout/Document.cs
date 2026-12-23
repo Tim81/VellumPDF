@@ -107,9 +107,11 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
-    /// document's own settings alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
-    /// follow all the others, and
-    /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
+    /// document's own settings alone decide, are reported before the layout starts. Once the pages are
+    /// drawn come the <see cref="LayoutDiagnosticCode.BandTruncated"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> items, which the save finds when
+    /// it writes the fonts. <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
     /// <see cref="LayoutDiagnosticCode.NullTextRunStyle"/> (a run with a null style that yields no
     /// word), <see cref="LayoutDiagnosticCode.UnencodableCharacter"/> (a character written as
@@ -141,6 +143,8 @@ public sealed class Document : IDisposable
     /// <c>dc:title</c>, or with no language declared for some text),
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> (a <c>Language</c> that is not a language
     /// tag, under PDF/A-2a or PDF/UA-1),
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> (a font a page uses that states
+    /// Restricted License or bitmap-only embedding, under a claim),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -167,8 +171,9 @@ public sealed class Document : IDisposable
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
-    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading
-    /// and the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, each cut after 40.</para>
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the font name of a
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -310,12 +315,15 @@ public sealed class Document : IDisposable
     /// <para>A value the enumeration does not name is accepted and stamped as PDF/A-2b.</para>
     /// <para>Do not pass a value the enumeration does not name. A later major version will refuse
     /// it.</para>
-    /// <para>Under PDF/UA-1, a link to an anchor or a page reference is refused (see
-    /// <see cref="TextStyle.LinkAnchor"/> and
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
+    /// anchored block is tagged. A link to an anchor or a page reference in a table cell or running
+    /// band is refused (see <see cref="TextStyle.LinkAnchor"/> and
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>), and a
     /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
     /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
-    /// <see cref="TextStyle.LinkUri"/>).</para>
+    /// <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by the
+    /// save while it is drawn, after which the document cannot be saved again, because it has no
+    /// description (ISO 14289-1, 7.18.5).</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
     /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
@@ -380,8 +388,7 @@ public sealed class Document : IDisposable
     /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
     /// <see cref="HeadingNumbering"/> is set, a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or
-    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is in an element the walk
-    /// before the layout reads, such as a paragraph, a table cell, a list item or a heading; see
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is in a table cell; see
     /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
     public PdfConformance Conformance
@@ -1054,6 +1061,12 @@ public sealed class Document : IDisposable
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
     /// 'CFF '.". <b>Do not pass</b> a CFF2 font and expect it to embed.</para>
+    /// <para><b>Do not pass</b> a font whose OS/2 <c>fsType</c> states Restricted License or
+    /// bitmap-only embedding without a licence that permits the embedding
+    /// (<see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/>). It is embedded; under a
+    /// claim the save reports <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> when a
+    /// page uses it, which <see cref="StrictDiagnostics"/> refuses, and a later major version
+    /// refuses it under a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="fontData"/> is <see langword="null"/>. <c>ParamName</c> is <c>source</c>.
@@ -2205,7 +2218,9 @@ public sealed class Document : IDisposable
     /// <see cref="PageBreak.PageLabel"/> with no element after it, or a <see cref="PageLabelRange"/>
     /// band cannot be drawn in this document (a zoned band whose logos do not fit, a Standard 14
     /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
-    /// any layout, so the document stays saveable; and when an anchor's element or line was never
+    /// any layout, so the document stays saveable; for a tagged link with no description under
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>), while it is drawn, so the
+    /// document cannot be saved again; and when an anchor's element or line was never
     /// drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one

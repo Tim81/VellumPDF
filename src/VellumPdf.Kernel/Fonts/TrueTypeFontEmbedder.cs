@@ -48,6 +48,11 @@ public sealed class TrueTypeFontEmbedder
     // above, or a font whose fsType forbids subsetting (OpenType OS/2, fsType bit 8).
     private bool EmbeddedWhole => _cffFellBackToWholeFont || _os2.ForbidsSubsetting;
 
+    internal FontEmbeddingRestrictions EmbeddingRestrictions =>
+        (_os2.IsRestrictedLicense ? FontEmbeddingRestrictions.RestrictedLicense : 0)
+        | (_os2.ForbidsSubsetting ? FontEmbeddingRestrictions.NoSubsetting : 0)
+        | (_os2.AllowsBitmapsOnly ? FontEmbeddingRestrictions.BitmapOnly : 0);
+
     /// <summary>The resource name used to reference this font from a page's resource dictionary.</summary>
     public string ResourceName { get; }
 

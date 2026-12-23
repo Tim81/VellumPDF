@@ -100,6 +100,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // piece that holds the line reports it.
     private RunAnchorLine[]? _runAnchors;
 
+    // The runs and the tab setting the wrap was made from, for the descriptions of tagged links.
+    private IReadOnlyList<TextRun>? _wrappedRuns;
+    private bool _wrappedTabbed;
+
+    /// <summary>
+    /// The renderer whose text describes this one's link: the content of a list item, for its
+    /// marker. Null otherwise.
+    /// </summary>
+    internal ParagraphRenderer? DescribedBy { get; set; }
+
     // Pagination window: only lines[_startLine.._endLine) are in this renderer.
     private readonly int _startLine;
     private int _endLine;  // exclusive
@@ -298,6 +308,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _bound = _bound,
             _lineEnds = _lineEnds,
             _runAnchors = _runAnchors,
+            _wrappedRuns = _wrappedRuns,
+            _wrappedTabbed = _wrappedTabbed,
             _lineHeight = _lineHeight,
             _lineHeightTaken = true,
             _nullStyleRuns = _nullStyleRuns,
@@ -315,6 +327,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _bound = _bound,
             _lineEnds = _lineEnds,
             _runAnchors = _runAnchors,
+            _wrappedRuns = _wrappedRuns,
+            _wrappedTabbed = _wrappedTabbed,
             _endLine = _endLine,
             _lineHeight = _lineHeight,
             _lineHeightTaken = true,
@@ -377,6 +391,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
         (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors);
         _runAnchors = anchors?.Resolve(_lines.Count);
+        (_wrappedRuns, _wrappedTabbed) = (runs, stops is not null);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
     }
@@ -462,8 +477,11 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// The renderer was constructed with a negative start line.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1, or the
-    /// layout in progress for it holds no element or run with that anchor. <b>A link to an anchor is
+    /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the layout in progress for the
+    /// document holds no element or run with that anchor; or, under PDF/UA-1, the drawn text of a
+    /// link is blank and its <see cref="TextStyle.LinkUri"/> is empty or only white space and control
+    /// characters, so the
+    /// link has no description. <b>A link to an anchor is
     /// checked where it is registered</b>, so a renderer of yours that the walk over the added
     /// elements cannot see is refused here, after the layout started. A style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here for what only drawing can check: a font
@@ -519,12 +537,19 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         List<(LineLeader Leader, double BaselineY)>? leaders = null;
         var isLastLine = false;
 
+        // Under PDF/UA-1 a paragraph with a link writes each link as a Link element with marked
+        // content of its own, which TaggedLinks opens and closes as the lines are drawn.
+        var links = TaggedLinksFor(ctx);
+
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
-        if (ctx.Tagged)
-            mcid = canvas.BeginMarkedContent(StructType);
+        if (links is null)
+        {
+            if (ctx.Tagged)
+                mcid = canvas.BeginMarkedContent(StructType);
 
-        canvas.BeginText();
+            canvas.BeginText();
+        }
 
         // Track current font/colour to suppress redundant operators.
         TextEmitter.SelectedFont? currentFont = null;
@@ -653,8 +678,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             {
                 // Embedded fonts: Tw does not work with 2-byte CID encoding.
                 // Position each word-token explicitly with Tm.
-                var spans = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, ref currentFont, ref currentColor);
-                RegisterLineLinks(ctx, fragments, spans, lineLayoutTop, leading);
+                var spans = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, ref currentFont, ref currentColor, links);
+                if (links is null)
+                    RegisterLineLinks(ctx, fragments, spans, lineLayoutTop, leading);
+                else
+                    for (var i = 0; i < fragments.Length; i++)
+                        if (spans[i].Drawn)
+                            links.Cover(fragments[i], spans[i].Start, spans[i].End - spans[i].Start, lineLayoutTop, leading);
             }
             else
             {
@@ -673,6 +703,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // A fragment with no text exists only to carry a leader.
                     if (frag.Text.Length > 0)
                     {
+                        links?.Enter(frag, frag.Width);
                         TextEmitter.SelectFont(ctx, canvas, frag.Style, frag.Text, ref currentFont);
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
@@ -687,8 +718,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // on a line that is not justified, so ordinary lines advance as before.
                     var drawnWidth = frag.Width + (CountSpaces(frag.Text) * wordSpacing);
 
-                    // Register link annotation for this fragment if it has a URI or an anchor.
-                    if (frag.Text.Length > 0)
+                    // Register link annotation for this fragment if it has a URI or an anchor. A
+                    // tagged link covers it here and writes its annotation after the last line.
+                    if (links is not null)
+                    {
+                        links.Cover(frag, curX, drawnWidth, lineLayoutTop, leading);
+                    }
+                    else if (frag.Text.Length > 0)
                     {
                         if (frag.Style.LinkUri is not null)
                             ctx.AddUriLinkAnnotation(new LayoutBox(curX, lineLayoutTop, drawnWidth, leading), frag.Style.LinkUri);
@@ -704,25 +740,20 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             }
         }
 
-        canvas.EndText();
-
-        // Tagged PDF: close the BDC sequence after ET and register the /StructElem.
-        if (ctx.Tagged && mcid >= 0)
+        if (links is not null)
         {
-            canvas.EndMarkedContent();
-            var elem = new PdfStructElem(StructType) { Mcid = mcid };
-            if (ElementLanguage is not null)
-                elem.Language = ElementLanguage;
-            if (ParentStructElem is not null)
+            links.Finish();
+            Register(ctx, links.Element);
+        }
+        else
+        {
+            canvas.EndText();
+
+            // Tagged PDF: close the BDC sequence after ET and register the /StructElem.
+            if (ctx.Tagged && mcid >= 0)
             {
-                // Nested mode: add as child of the provided parent (table/list use case).
-                ctx.StampStructElemPage(elem);
-                ParentStructElem.AddChild(elem);
-            }
-            else
-            {
-                // Top-level mode: register at the document structure tree root.
-                ctx.RegisterStructElem(elem);
+                canvas.EndMarkedContent();
+                Register(ctx, new PdfStructElem(StructType) { Mcid = mcid });
             }
         }
 
@@ -730,6 +761,23 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         // element.
         if (leaders is not null)
             DrawLeaders(canvas, ctx.Tagged, area.X, leaders);
+    }
+
+    private void Register(DrawContext ctx, PdfStructElem elem)
+    {
+        if (ElementLanguage is not null)
+            elem.Language = ElementLanguage;
+        if (ParentStructElem is not null)
+        {
+            // Nested mode: add as child of the provided parent (table/list use case).
+            ctx.StampStructElemPage(elem);
+            ParentStructElem.AddChild(elem);
+        }
+        else
+        {
+            // Top-level mode: register at the document structure tree root.
+            ctx.RegisterStructElem(elem);
+        }
     }
 
     // ── Link annotation registration ──────────────────────────────────────────
@@ -784,7 +832,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         double lineAreaWidth,
         double slack,
         ref TextEmitter.SelectedFont? currentFont,
-        ref ColorRgb? currentColor)
+        ref ColorRgb? currentColor,
+        TaggedLinks? links)
     {
         // Tokenise fragments into word-tokens; inter-token gaps get extra spacing.
         // A "word gap" is any transition between tokens where the left token ends without
@@ -817,6 +866,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var owner = owners[t];
             if (owner != open)
             {
+                links?.Enter(fragments[owner], fragments[owner].Width);
                 if (open >= 0)
                     spans[open] = spans[open] with { End = curX };
                 spans[owner] = new FragmentSpan(curX, curX, true);

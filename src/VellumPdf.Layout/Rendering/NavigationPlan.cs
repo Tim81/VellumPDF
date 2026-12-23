@@ -101,9 +101,10 @@ internal sealed class NavigationPlan
 
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
-    /// reference, and refuses before any layout what the elements alone decide: a link under a
-    /// PDF/UA-1 claim, a style that sets two links, a name no element holds, and a name only an
-    /// item below the second level of a list holds. The running bands are read through
+    /// reference, and refuses before any layout what the elements alone decide: under a
+    /// PDF/UA-1 claim, a link to an anchor where links are not tagged, a style that sets two links,
+    /// a name no element holds, and a name only an item below the second level of a list holds. The
+    /// running bands are read through
     /// <paramref name="header"/> and <paramref name="footer"/>, and those of the page-label ranges
     /// through <paramref name="rangeBands"/>.
     /// </summary>
@@ -170,8 +171,8 @@ internal sealed class NavigationPlan
 
                     break;
                 case AnchoredBlockRenderer anchored:
-                    // The elements of a block are walked as the elements of the flow are, so a link
-                    // under PDF/UA-1, an unknown anchor and a font chain are refused before any layout.
+                    // The elements of a block are walked as the elements of the flow are, so an unknown
+                    // anchor and a font chain are refused before any layout.
                     var inside = anchored.Element.Content;
                     for (var item = 0; item < inside.Count; item++)
                     {
@@ -246,12 +247,19 @@ internal sealed class NavigationPlan
         return plan;
     }
 
+    // The places whose links are written as Link elements under PDF/UA-1: a paragraph, a heading,
+    // a list, a note block, an anchored block and any caption. A table cell, a running band, a
+    // table of contents and an index are not among them.
+    private static bool TagsLinksAt(ElementSite site) =>
+        site.Caption || site.Kind is LayoutElementKind.Paragraph or LayoutElementKind.Heading
+            or LayoutElementKind.List or LayoutElementKind.NoteBlock or LayoutElementKind.AnchoredBlock;
+
     // A style that links to an anchor. Skips a null style: an optional style left unset links
     // nothing, and a null run style is refused by the layout where it draws text.
     private void NoteStyle(TextStyle? style, ElementSite site)
     {
         if (style?.LinkAnchor is not { } name) return;
-        if (_underUa) throw UnderUa(name, site);
+        if (_underUa && !TagsLinksAt(site)) throw UnderUa(name, site);
         RefuseReserved(name, site.ToString());
         if (style.LinkUri is not null)
             throw new InvalidOperationException(
@@ -330,7 +338,7 @@ internal sealed class NavigationPlan
     private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index, bool chain)
     {
         var name = run.ReferenceAnchor!;
-        if (_underUa) throw UnderUa(name, site);
+        if (_underUa && !TagsLinksAt(site)) throw UnderUa(name, site);
         RefuseReserved(name, site.ToString());
         if (run.ReferencesHeading)
         {
