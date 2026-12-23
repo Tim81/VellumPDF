@@ -160,8 +160,9 @@ public sealed class TaggedLinkOrderTests
             d.Add(new ListElement().Add(parent));
         });
 
-        Assert.Single(read.LinkElements(), l => read[l].Contains(Dutch, StringComparison.Ordinal));
+        // The marker's link and the text's.
         Assert.Equal(2, read.LinkElements().Count);
+        Assert.All(read.LinkElements(), l => Assert.Contains(Dutch, read[l], StringComparison.Ordinal));
     }
 
     // The words of the linked parts keep a space where the text has one between them, and only there.

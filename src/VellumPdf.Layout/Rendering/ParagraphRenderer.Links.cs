@@ -41,7 +41,8 @@ public sealed partial class ParagraphRenderer
 
         // A marker stands in the item's Lbl, outside the paragraph that carries the item's
         // language, so its link takes the language itself (ISO 14289-1, 7.2).
-        return new TaggedLinks(ctx, StructType, DescribedBy?.ElementLanguage, continued ?? new PdfStructElem(StructType));
+        return new TaggedLinks(
+            ctx, StructType, DescribedBy?.ElementLanguage ?? ElementLanguage, continued ?? new PdfStructElem(StructType));
     }
 
     // The link of a list marker is described by the item's text with the same target, and by the
@@ -251,7 +252,7 @@ public sealed partial class ParagraphRenderer
             space |= kind == TokenKind.WordStart;
             if (!take(style!))
             {
-                space |= string.IsNullOrWhiteSpace(word);
+                space |= word.Any(char.IsWhiteSpace);
                 continue;
             }
             if (space && text.Length > 0) text.Append(' ');
