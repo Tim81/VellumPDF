@@ -67,6 +67,10 @@ public sealed class PdfStructElem
     /// writes U+FFFD in its place. A well-formed value keeps its bytes.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
     /// refuse it.</para>
+    /// <para><b>A blank value does not describe a form field.</b> Under <see cref="PdfConformance.PdfUA1"/> the save throws
+    /// <see cref="InvalidOperationException"/> for a widget on a page whose field has no <c>FormFieldOptions.Description</c>
+    /// and whose <c>Form</c> element has an <c>AltText</c> that is <see langword="null"/>, empty or only white space
+    /// (ISO 14289-1, 7.18.1). Set it and save again.</para>
     /// </remarks>
     public string? AltText { get; set; }
 
@@ -130,6 +134,66 @@ public sealed class PdfStructElem
     /// row-width check.
     /// </summary>
     public int? TableColSpan { get; set; }
+
+    private PdfRectangle? _boundingBox;
+
+    /// <summary>
+    /// The element's bounding box in default user space. Written as
+    /// <c>/A &lt;&lt; /O /Layout /BBox [left bottom right top] &gt;&gt;</c> (ISO 32000-1, 14.8.5.4.3,
+    /// Table 344; ISO 32000-2, Table 379). Null, the default, writes none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A box with a number that is not finite, with its left edge right of its right edge, or with
+    /// its bottom edge above its top edge is refused</b> by the setter with
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed.
+    /// Table 344 gives the four numbers as left, bottom, right and top, and a PDF number is written in
+    /// decimal digits (ISO 32000-2, 7.3.3), so NaN and infinity cannot be written. A box of no width or
+    /// height is accepted.
+    /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
+    /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
+    /// a single rectangle. Nothing checks this.</para>
+    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38. The setter takes it and it is
+    /// written, but it lies outside the real range of ISO 19005-2, 6.1.13, so a PDF/A file that holds it
+    /// fails validation.</para>
+    /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart, and VellumPdf.Barcodes on
+    /// that of a barcode, except under a transform from <c>PdfCanvas.Concat</c>. The library does not
+    /// work out a box for an element you register yourself, so set it on your own
+    /// <c>Figure</c>: ISO 32000-1 requires it for a figure that appears in its entirety on one page.
+    /// From a Layout rectangle, <c>DrawContext.ToPdfRect</c> gives <c>(x, y, w, h)</c>, and the box is
+    /// <c>new PdfRectangle(x, y, x + w, y + h)</c>. Numbers you draw under a transform of your own are
+    /// not default user space; transform them first.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The box is refused, as the remarks give.</exception>
+    public PdfRectangle? BoundingBox
+    {
+        get => _boundingBox;
+        set
+        {
+            if (value is not null)
+                RefuseBadBox(value);
+            _boundingBox = value;
+        }
+    }
+
+    private static void RefuseBadBox(PdfRectangle box)
+    {
+        string? fault = null;
+        if (!double.IsFinite(box.LlX) || !double.IsFinite(box.LlY) || !double.IsFinite(box.UrX) || !double.IsFinite(box.UrY))
+            fault = "holds a number that is not finite. A PDF number is written in decimal digits (ISO 32000-2, " +
+                "7.3.3), and NaN or infinity cannot be written that way. Give four finite numbers";
+        else if (box.LlX > box.UrX)
+            fault = "has its left edge right of its right edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
+                "right, top. Give the four numbers in that order";
+        else if (box.LlY > box.UrY)
+            fault = "has its bottom edge above its top edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
+                "right, top. Give the four numbers in that order";
+
+        if (fault is not null)
+            throw new ArgumentException(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The BoundingBox [{box.LlX} {box.LlY} {box.UrX} {box.UrY}] {fault}, or set null to write no box."),
+                "value");
+    }
 
     // The nine names of ISO 32000-1 Table 347, which ISO 32000-2 Table 382 keeps. Ordinal and
     // case-sensitive.
@@ -436,6 +500,10 @@ public sealed class PdfStructElem
     /// reason above: a <c>Form</c> element has one child, the object reference. <b>Do not pass</b> a <c>Form</c> element built only
     /// with <see cref="Mcid"/> or <see cref="AddChild"/> to a document that claims a PDF/A level or PDF/UA-1 either:
     /// <c>Save</c> writes it today, and a later major refuses it.</para>
+    /// <para><b>Under PDF/UA-1 a form field has to be referenced and described.</b> <c>Save</c>, <c>SaveAsync</c> and
+    /// <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> for a widget on a page that no <c>Form</c> element
+    /// references, or that has neither <see cref="VellumPdf.Forms.FormFieldOptions.Description"/> nor this element's
+    /// <see cref="AltText"/> (ISO 14289-1, 7.18.1 and 7.18.4).</para>
     /// <para><b>A signature field has no handle yet.</b> The signature widget is written only by <c>PrepareForSigning</c> and
     /// <c>Sign</c>, under a name the library reserves, so no name can be passed for it; do not pass <c>Signature1</c>.</para>
     /// </remarks>
@@ -870,7 +938,7 @@ internal sealed class PdfStructureTree
     /// below them. A cycle is raised here when content kids are on it or an element met twice has one below it, and by
     /// <c>Build</c> otherwise. In a tree without content kids, such a leaf is all that is refused here.
     /// </remarks>
-    internal void RefuseUnresolvable(StructureChecks checks)
+    internal IReadOnlyDictionary<(string Name, string? Export), PdfStructElem> RefuseUnresolvable(StructureChecks checks)
     {
         LastCheckWalkSteps = 0;
         var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
@@ -880,7 +948,7 @@ internal sealed class PdfStructureTree
         // Who claims a page and an MCID, and whether that claim came through the content-kid members.
         var claims = new Dictionary<(PdfPage Page, int Mcid), (PdfStructElem Element, bool Added)>();
         var links = new HashSet<(PdfPage Page, PdfLinkAnnotation Link)>();
-        var fields = new HashSet<(string Name, string? Export)>();
+        var fields = new Dictionary<(string Name, string? Export), PdfStructElem>();
         // Elements without a content kid that the walk met again; what hangs below them is looked at once, after the walk.
         var shared = new List<PdfStructElem>();
 
@@ -972,7 +1040,7 @@ internal sealed class PdfStructureTree
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references {describe}, which {problem}" +
                                         (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
-                                if (!fields.Add((kid.FieldName!, kid.ExportValue)))
+                                if (!fields.TryAdd((kid.FieldName!, kid.ExportValue), node))
                                     throw new InvalidOperationException(
                                         $"The widget of {describe} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
                                         "but a widget has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
@@ -1010,7 +1078,7 @@ internal sealed class PdfStructureTree
 
         // A tree without content kids is left to Build from here on.
         if (!seen.Any(e => e.HasContentKids))
-            return;
+            return fields;
 
         // A cycle whose repeated element has no content kid is not met by the check above.
         var hasCycle = RefuseCycleThroughContentKids();
@@ -1027,6 +1095,8 @@ internal sealed class PdfStructureTree
                 "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. " +
                 "Use a separate element in each place." + UnfixableTail);
         }
+
+        return fields;
     }
 
     // The first element with content kids below one of the shared elements. The visited set is one for all of them, so
@@ -1176,10 +1246,11 @@ internal sealed class PdfStructureTree
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349) and
-    // the List owner's (14.8.5.5 Table 347), or null when the element has neither. One dictionary is
-    // written directly and two as an array, Table first (14.7.5.1: /A holds an attribute object or an
-    // array of them). No revision numbers are written, so each is 0 (14.7.5.3).
+    // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349), the
+    // List owner's (14.8.5.5 Table 347) and the Layout owner's (14.8.5.4.3 Table 344), or null when
+    // the element has none. One dictionary is written directly and more as an array, in that order
+    // (14.7.5.1: /A holds an attribute object or an array of them). No revision numbers are written,
+    // so each is 0 (14.7.5.3).
     //
     // Table: ISO 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
     // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans are
@@ -1210,9 +1281,19 @@ internal sealed class PdfStructureTree
                 .Set(new PdfName("ListNumbering"), new PdfName(numbering));
         }
 
-        if (table is not null && list is not null)
-            return new PdfArray([table, list]);
-        return table ?? list;
+        PdfDictionary? layout = null;
+        if (elem.BoundingBox is { } box)
+        {
+            layout = new PdfDictionary()
+                .Set(new PdfName("O"), new PdfName("Layout"))
+                .Set(new PdfName("BBox"), box.ToArray());
+        }
+
+        // One owner or none needs no array.
+        var owners = (table is null ? 0 : 1) + (list is null ? 0 : 1) + (layout is null ? 0 : 1);
+        if (owners < 2)
+            return table ?? list ?? layout;
+        return new PdfArray([.. new PdfObject?[] { table, list, layout }.OfType<PdfObject>()]);
     }
 
 

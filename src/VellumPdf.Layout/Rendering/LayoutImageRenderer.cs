@@ -275,7 +275,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         (double.IsFinite(points) ? "pt" : " pt");
 
     /// <summary>Draws the image XObject, emitting a tagged Figure struct element when tagging is enabled.</summary>
-    /// <remarks>See <see cref="IRenderer.Draw"/>.</remarks>
+    /// <remarks>See <see cref="IRenderer.Draw"/>. In a tagged document the Figure's
+    /// <see cref="PdfStructElem.BoundingBox"/> is the rectangle the image is drawn in, without its
+    /// margins and caption. It is not set while a transform from <c>PdfCanvas.Concat</c> applies to
+    /// the canvas.</remarks>
     /// <inheritdoc cref="IRenderer.Draw" path="/exception"/>
     public void Draw(DrawContext ctx)
     {
@@ -335,6 +338,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             {
                 Mcid = mcid,
                 AltText = _img.AltText ?? "Figure",
+                BoundingBox = ctx.ElementBox(left, y, left + _w, y + _h),
             };
             // A caption makes the Figure and the Caption the two children of one Div (ISO 32000-2,
             // Table 372: a Caption is the first or last child of its parent; ISO/TS 32005 Table 5
