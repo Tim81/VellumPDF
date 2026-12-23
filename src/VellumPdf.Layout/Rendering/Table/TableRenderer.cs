@@ -2412,7 +2412,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
-                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont);
+                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length,
+                    new TextEmitter.LineOrigin(innerBox.X + txOffset, pdfTextY));
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2441,7 +2442,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
 
                 canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
-                TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont);
+                TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > fragment.Text.Length,
+                    new TextEmitter.LineOrigin(x, pdfTextY));
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
                 if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)

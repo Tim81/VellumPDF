@@ -187,7 +187,8 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
 
             // In a tagged file the show string that ends a line ends in a space (ISO 32000-1,
             // 14.8.2.5; ISO 19005-2, 6.7.3.2). A line the wrap cut gets none, and the marker is
-            // placed from the line's own text.
+            // placed from the line's own text. On a line of exactly MaxScalarsPerShow scalars the
+            // added space is a string of its own, which still follows the line's last word.
             var shown = ctx.Tagged && !_lines[k].Continued ? ParagraphRenderer.WithWordSpace(text, style) : text;
             Show(canvas, style, shown);
         }

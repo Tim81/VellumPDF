@@ -135,9 +135,15 @@ internal static class TextEmitter
     /// <paramref name="current"/>, with no change of the text matrix between pieces. Under a
     /// claim, a piece is checked before it is written, so a refused character never reaches the
     /// canvas. A style with no chain shows what the overload without a context shows.
+    /// With <paramref name="addedSpace"/> the last character is a space added after a word, which is
+    /// shown in the word's last font when that font has it, in the same string as the word.
+    /// In a tagged file with <paramref name="origin"/>, a space inside the text that follows a word
+    /// in a fallback font with a space glyph is shown in that word's string too, and the text
+    /// matrix is then set where the text after the space starts, so nothing moves.
     /// </summary>
     internal static void Show(
-        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current)
+        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current,
+        bool addedSpace = false, LineOrigin? origin = null)
     {
         if (!style.HasChain)
         {
@@ -147,7 +153,9 @@ internal static class TextEmitter
 
         GuardStyle(ctx, style);
         var claim = ctx.Conformance;
-        var pieces = new FontPieces(style, text);
+        var pieces = new FontPieces(style, text, addedSpace);
+        // Set when the piece before has already written the first character of this one.
+        var spaceTaken = false;
         while (pieces.MoveNext())
         {
             if (claim != PdfConformance.None)
@@ -155,14 +163,50 @@ internal static class TextEmitter
 
             if (pieces.HasUncovered && ctx.Diagnostics is { } sink)
                 NoteUncovered(sink, style, text, pieces.Start, pieces.Length);
+            var start = pieces.Start;
+            var length = pieces.Length;
+            if (spaceTaken)
+            {
+                spaceTaken = false;
+                start++;
+                if (--length == 0) continue;
+            }
+
             Select(ctx, canvas, pieces.Font, style.FontSize, ref current);
-            var piece = pieces.Start == 0 && pieces.Length == text.Length ? text : text.Substring(pieces.Start, pieces.Length);
+            var piece = start == 0 && length == text.Length ? text : text.Substring(start, length);
+
+            // A piece that ends before a space is in another font than that space, or the space
+            // would be part of it. Only a fallback font can be that piece: the primary takes every
+            // space it covers.
+            var end = start + length;
+            spaceTaken = origin is not null && ctx.Tagged && end < text.Length && text[end] == ' '
+                && pieces.Font.IsEmbedded && pieces.Font.Embedded.Covers(' ');
+            if (spaceTaken)
+                piece += " ";
+
             if (pieces.Font.IsEmbedded)
                 canvas.ShowEmbeddedText(pieces.Font.Embedded, piece);
             else
                 canvas.ShowText(piece);
+
+            if (spaceTaken && end + 1 < text.Length)
+                PlaceAfter(canvas, style, text[..(end + 1)], origin!.Value);
         }
     }
+
+    // Puts the text matrix where the text after before starts when before is shown in the fonts
+    // it was measured in. Tw widens the single-byte spaces of a Standard 14 primary and no glyph
+    // of an embedded font, and a fallback font is always embedded.
+    private static void PlaceAfter(PdfCanvas canvas, TextStyle style, string before, LineOrigin origin)
+    {
+        var x = origin.X + style.MeasureString(before);
+        if (!style.FontRef.IsEmbedded)
+            x += origin.WordSpacing * before.AsSpan().Count(' ');
+        canvas.SetTextMatrix(1, 0, 0, 1, x, origin.Y);
+    }
+
+    /// <summary>Where a string starts on the page, and the word spacing in force for it.</summary>
+    internal readonly record struct LineOrigin(double X, double Y, double WordSpacing = 0);
 
     /// <summary>
     /// The font in force in a text object: the reference, and the size as the token written for it.
