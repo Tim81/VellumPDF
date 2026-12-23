@@ -94,6 +94,7 @@ public sealed class KeepRulesByteIdentityTests
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #587: re-recorded for the Figure BBox. With that switched off, this build gave the old digest.
-        Pin("472D18981D8C7CA6B7BB1324FA0A2240F22E74F85CCC46AAC999E4F5FC3902E6 pages=7", Hash(doc));
+        // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+        Pin("AA0ECECB6DE1D901F1149D271BA741F7323CAF3516A9FCB72645C2D05680E80E pages=7", Hash(doc));
     }
 }

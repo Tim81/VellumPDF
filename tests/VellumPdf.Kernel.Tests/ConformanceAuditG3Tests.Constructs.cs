@@ -39,7 +39,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.DoesNotContain(div.Kids, k => k.Kind == "MCID");
         Assert.Equal("Document", div.Parent!.Type);
         Assert.All(div.Children, c => Assert.Single(c.Kids));
-        Assert.Equal(["First note paragraph.", "", "Third note paragraph."],
+        Assert.Equal(["First note paragraph. ", "", "Third note paragraph. "],
             div.Children.Select(c => TextOfElem(pdf, scan, c)));
 
         // 14.8.4.2: a Div is a grouping element, so it holds no content item itself and is a Div in every
@@ -108,7 +108,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a paragraph and a heading of the empty string, then a paragraph of one letter.
         var leaves = Leaves(structure);
         Assert.Equal(["P", "H1", "P"], leaves.Select(e => e.Type));
-        Assert.Equal(["", "", "x"], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "", "x "], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin of the output, not a clause: the first two sequences paint nothing, so a P and an H1 stand
         // for no content (the shape of #589 for an empty cell). 14.6.3 allows an empty marked-content
@@ -139,27 +139,13 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphJoinsTheNextLineWithoutASpace()
-    {
-        // The construct: a heading, a list item and a note-block paragraph of words "wordN" that wrap over lines.
-        foreach (var name in WrappingFixtures)
-        {
-            var texts = WordsText(name);
-            Assert.NotEmpty(texts);
-
-            // The pin of #588: the last show string of each wrapped line has no trailing space, so the
-            // words of two lines read as one, which 14.8.2.5 and ISO 19005-2 6.7.3.2 do not allow.
-            Assert.Contains(texts, t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
-        }
-    }
-
-    [Fact(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, in a " +
-        "heading, a list item and a note-block paragraph as in a paragraph.")]
     public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString()
     {
         foreach (var name in WrappingFixtures)
         {
-            Assert.DoesNotContain(WordsText(name),
+            var texts = WordsText(name);
+            Assert.NotEmpty(texts);
+            Assert.DoesNotContain(texts,
                 t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
         }
     }
@@ -176,9 +162,9 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a heading of one run and a heading of three runs (plain, bold, link).
         var h1 = Assert.Single(structure.OfType("H1"));
         var h2 = Assert.Single(structure.OfType("H2"));
-        Assert.Equal("Chapter one", TextOfElem(pdf, scan, h1));
+        Assert.Equal("Chapter one ", TextOfElem(pdf, scan, h1));
         var tagged = claim == PdfConformance.PdfUA1;
-        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link", TextOfElem(pdf, scan, h2));
+        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link ", TextOfElem(pdf, scan, h2));
 
         // 14289-1 7.4: heading tags for headings. One Hn holding one MCID, whatever the number of runs; the
         // runs are show strings (three fonts' worth of operators) in one sequence. Under PDF/UA-1 the
@@ -188,7 +174,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal("H2", seq.Tag);
         Assert.Equal(tagged ? 2 : 3, seq.Ops.Count(o => o == "Tj"));
         if (tagged)
-            Assert.Equal("and a link", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
+            Assert.Equal("and a link ", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
         Assert.Equal(["Document", "Document"], [h1.Parent!.Type, h2.Parent!.Type]);
         // The first heading is H1 and the next is H2, so numbered headings descend without skipping (7.4.2;
         // veraPDF 7.4.2-1 passes). A weakly structured document: no H is written (7.4.4).
@@ -372,11 +358,11 @@ public sealed partial class ConformanceAuditG3Tests
         var item = list.Children[0];
         var body = Assert.Single(item.Children[1].Children);
         Assert.Equal("P", body.Type);
-        Assert.Equal("Item with bold and a link", TextOfElem(pdf, scan, body));
+        Assert.Equal("Item with bold and a link ", TextOfElem(pdf, scan, body));
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == body.Page && s.Mcid == body.Mcids.Single());
         Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
         var label = Assert.Single(item.Children[0].Children);
-        Assert.Equal("•", TextOfElem(pdf, scan, label));
+        Assert.Equal("• ", TextOfElem(pdf, scan, label));
         Assert.Equal("P", label.Type);
     }
 
@@ -461,7 +447,7 @@ public sealed partial class ConformanceAuditG3Tests
             Assert.Equal("Column", Assert.IsType<PdfName>(attrs.Get(N("Scope"))).Value);
             Assert.Equal("P", Assert.Single(c.Children).Type);
         });
-        Assert.Equal(["Name", "Value", "Second header", "row"],
+        Assert.Equal(["Name ", "Value ", "Second header ", "row "],
             cells.Select(c => TextOfElem(pdf, scan, c.Children[0])));
     }
 
@@ -481,12 +467,12 @@ public sealed partial class ConformanceAuditG3Tests
         // A cell of runs is one P with one MCID, whatever the number of runs, as a string cell is (14.8.4.3.4,
         // Table 337: TR holds TH and TD, which hold the content).
         var runs = table.Children[1].Children[0].Children.Single();
-        Assert.Equal("cell with bold", TextOfElem(pdf, scan, runs));
+        Assert.Equal("cell with bold ", TextOfElem(pdf, scan, runs));
         Assert.Equal(2, scan.Sequences.Single(s => !s.Artifact && s.Page == runs.Page && s.Mcid == runs.Mcids.Single())
             .Ops.Count(o => o == "Tj"));
         var linked = table.Children[1].Children[1].Children.Single();
         if (claim == PdfConformance.PdfUA1) linked = Assert.Single(linked.Children, c => c.Type == "Link");
-        Assert.Equal("a link", TextOfElem(pdf, scan, linked));
+        Assert.Equal("a link ", TextOfElem(pdf, scan, linked));
         Assert.Equal(3, AnnotationsOf(pdf).Count);
         // The data cells hold no Scope: it belongs to TH (Table 349).
         Assert.Null(table.Children[1].Children[0].Dict.Get(N("A")));
@@ -573,7 +559,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
         // a cell "x", and a Preformatted block of the empty string.
         var leaves = Leaves(structure);
-        Assert.Equal(["", "\u2022", "", "\u2022", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x ", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
         // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).
@@ -598,7 +584,7 @@ public sealed partial class ConformanceAuditG3Tests
         // written as a TR of TH with real content (MCIDs, not an artifact), so "H1" and "H2" are in the tree
         // four times. 14289-1 7.5 does not forbid it.
         Assert.All(tables, t => Assert.Equal(["TH", "TH"], t.Children[0].Children.Select(c => c.Type)));
-        Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1"));
+        Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1 "));
     }
 
     // ── Preformatted: one P for each drawn piece (#662) ─────────────────────────────────────────

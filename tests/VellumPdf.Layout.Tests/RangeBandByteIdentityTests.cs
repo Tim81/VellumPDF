@@ -40,7 +40,8 @@ public sealed class RangeBandByteIdentityTests
     // LayoutDiagnosticsTests.Strict_aRefusalAfterTheLayoutStartedSaysTheDocumentCannotBeSavedAgain.
     // A refusal can also name an error the channel dropped, which reads differently as a whole; the
     // test fails by name if a document of this corpus ever gives one.
-    private const string CorpusDigest = "6CB2AFB5EC369142575489E4774604C3EF3A0558B4147F2C3F3D4E3F699DAFD2";
+    // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+    private const string CorpusDigest = "2789EA2CE30D23CC3692B3F67F206AF64237CEAB70BAACB5289873CB1B4F629C";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()

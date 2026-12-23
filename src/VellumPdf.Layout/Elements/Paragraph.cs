@@ -36,16 +36,23 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="VellumPdf.Layout.Document.BreakLongWordsAtPlaces"/> sets) it is cut after the last <c>/</c>, <c>\</c> or
 /// <c>-</c> that leaves the line no wider than its width, so a web address or a path ends a line at
 /// one of its segments, and at the character only when it has no such place that fits. No hyphen
-/// or other glyph is added at the cut, so the characters of the word read back as written, with the
-/// reader's line separator in the middle of them. A word that fits its line is never cut. A
+/// or other glyph is added at the cut, so in an untagged document the characters of the word read
+/// back as written, with the reader's line separator in the middle of them. A word that fits its
+/// line is never cut. A
 /// hyphen-minus before a digit, and a <c>/</c> or <c>\</c> before a digit when a digit comes before
 /// it, are places only when no other place on the line fits, because Unicode line breaking forbids
 /// a break there (UAX #14, rule LB25). A <c>?</c>, <c>&amp;</c>, <c>=</c>, <c>.</c>, <c>_</c> or
 /// <c>#</c> is not a place. The setting can make a save refuse a document that saved without it;
 /// its documentation says which refusals.</para>
-/// <para><b>Do not</b> expect a cut address to read back as one token. This version writes no
-/// marked content that joins the pieces of a cut word, so text extraction returns the pieces with a
-/// line separator between them.</para>
+/// <para>In a tagged document a word cut over two or more lines of one page, at a place or at a
+/// character, is written inside one <c>Span</c> with the whole word as <c>/ActualText</c>
+/// (ISO 32000-1, 14.9.4). Text written without spaces, as Chinese, Japanese or Thai text is, is one
+/// word to the wrap and becomes one such sequence.</para>
+/// <para><b>Do not</b> expect a cut word to read back as one token anywhere else. An untagged
+/// document writes no sequence, and neither does a word that goes on to another page, holds a run
+/// with <c>ActualText</c> or a change of link, holds a private-use or control character, U+FEFF
+/// or U+FFFE, or is longer than 16,381 UTF-16 code units with the space after
+/// it; nor does a linked word under PDF/UA-1 with a piece of no width.</para>
 /// <para>The pieces of one word that share one <see cref="TextStyle"/> instance are measured and
 /// drawn as one piece, so a word split between runs of one instance is drawn as the same word in a
 /// single run. That includes a surrogate pair split between two such runs. Pieces whose styles are
@@ -575,6 +582,9 @@ public sealed class Paragraph
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Paragraph(string text, TextStyle? style = null)
     {

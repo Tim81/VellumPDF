@@ -855,7 +855,7 @@ public sealed class CaptionBoundaryTests
         int span, double rowHeight, bool header, double boundary)
     {
         using var fits = Of(Spanning(span, rowHeight, header, boundary, CaptionPlacement.Before));
-        Assert.Contains("SPANTOP", PageTexts(Save(fits))[0]);
+        Assert.Contains("SPANTOP", PageTexts(Save(fits))[0].Select(t => t.TrimEnd(' ')));
         using var over = Of(
             Spanning(span, rowHeight, header, boundary + 0.5, CaptionPlacement.Before));
         Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
@@ -865,7 +865,7 @@ public sealed class CaptionBoundaryTests
             using var doc = Doc();
             doc.Add(new Paragraph("SPACER", Courier10) { Margins = new EdgeInsets(gap, 0, 0, 0) });
             doc.Add(Spanning(span, rowHeight, header, null, CaptionPlacement.Before));
-            Assert.Equal(reaches, PageTexts(Save(doc))[0].Contains("SPANTOP"));
+            Assert.Equal(reaches, PageTexts(Save(doc))[0].Select(t => t.TrimEnd(' ')).Contains("SPANTOP"));
         }
     }
 

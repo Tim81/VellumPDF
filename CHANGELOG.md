@@ -21,6 +21,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   form font the button marks are drawn as paths, with or without a claim. A document that does not
   call it and claims nothing keeps its bytes.
 
+- **A word cut over lines reads as one word (#602).** In a tagged document, a word wider than its
+  line, cut over two or more lines of one page in a paragraph or a table cell, is written inside one
+  `Span` with the whole word as `/ActualText` (ISO 32000-1, 14.9.4). Only the `Span` operators are
+  added; every glyph, show string and position is as before. Text written without spaces, such as
+  Chinese, Japanese or Thai, is one word to the wrap and becomes one `Span`. No `Span` is written
+  for a word that goes on to another page, that holds a private-use or control character, U+FEFF
+  or U+FFFE, that is longer than 16,381 UTF-16 code units with the space after
+  it, that changes link, or that holds a run with `ActualText`; for a linked word under PDF/UA-1
+  with a piece of no width; or in a table cell that holds control characters and is laid out
+  unbroken.
+
+- **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
+  character from a font's private use area, can name the text a reader extracts or speaks instead.
+  The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
+  `/ActualText` (ISO 32000-1, 14.9.4), in tagged and untagged files. In a run that has one, a
+  character in the private use area has the entry ISO 19005-2, 6.2.11.7.3 asks for under PDF/A-2a,
+  and a fallback chain accepts it. The heading's bookmark, a band's `{chapter}` and a link's
+  description take the replacement, and a table of contents line and a heading reference with a
+  title write it on the title they print. `ExtractText` of `VellumPdf.Reader` reads neither
+  `/ActualText` nor Type0 fonts (#98). A `BandZone` refuses a run that has one and holds a `{page}`, `{pages}`, `{chapter}` or
+  `{rangepages}` token. The `init` accessor refuses an empty string, a private-use or
+  control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
+  a run that draws no character. A run with a replacement is not kerned with its neighbours.
+  A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a.
+
+- **A report of private-use text without `ActualText`: `PrivateUseWithoutActualText` (607, #602).**
+  Under PDF/A-2a, a private-use character that Layout draws in an embedded font with no replacement
+  is now an Error diagnostic that names the character, the string and the element. The file saves as
+  before; `StrictDiagnostics` refuses it. A later major version will refuse the save. Only Layout
+  reports it: text you draw on a `PdfCanvas` is not read. A character the font has no glyph for is
+  listed as `NotdefGlyph` and not here.
+
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
   only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
@@ -284,12 +316,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
-  follow each other on the line without a repositioning, a word that mixes fonts is one word for the
-  line breaks, and every width is the sum of the pieces' widths, so alignment, justification, column
-  widths and link rectangles follow it. It works in paragraphs, headings, list items and markers,
-  table cells, running bands and page references. Each font writes its own ToUnicode map, so text
-  extraction returns the characters. A style with no list measures and draws as before and saves to
-  the same bytes.
+  follow each other on the line without a repositioning (except after a moved space in a PDF/A-2a
+  file outside running bands, see #588), a word that mixes fonts is one word for the line breaks,
+  and every width is the sum of the pieces' widths, so alignment, justification, column widths and
+  link rectangles follow it. It works in paragraphs, headings, list items and markers, table cells,
+  running bands and page references. Each font writes its own ToUnicode map, so text extraction
+  returns the characters. A style with no list measures and draws as before and saves to the same
+  bytes.
   - **The accessor refuses a null list (`ArgumentNullException`), a null entry and more than 64
     entries (`ArgumentException`)**, with `ParamName` `value`, and keeps a copy.
   - **The save refuses, before any layout, what the elements alone decide**, so the document can be
@@ -298,7 +331,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     enumeration does not name, and under a PDF/A or PDF/UA claim a Standard 14 `FontRef`, a character
     no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
-    under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
+    without an `ActualText` under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
     read before the layout too, on the document or on a page-label range, and so are the items of a
     list below its second level, with `DrawNestedListLevels` on. Which lists and which items it
     reads, and what it does past the limits of the walk, is stated once on
@@ -495,9 +528,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `InvalidOperationException` from `Save`, `SaveAsync` and the `Sign` methods, not from the
     setter. A value set on the document after a save is never used. Issue #750 tracks making the
     cut the default.
-  - Text extraction returns the pieces as written, with the extractor's line separator between
-    them. Reading a cut address back as one token needs marked content the library does not write
-    yet (#588).
+  - In an untagged document text extraction returns the pieces as written, with the extractor's
+    line separator between them. In a tagged one an address cut over lines of one page is one `Span`
+    with `ActualText` (#602).
 - **A running header or footer holds a left, a centre and a right zone (#365).** A book-style band
   puts a title at the left, a chapter at the centre and a page number at the right on one line.
   `new RunningBand(left, center, right)` takes three `BandZone` values, each one holding styled
@@ -649,8 +682,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     the template is drawn as written. A heading that splits over a page break counts on the page
     it starts on. A page where the next chapter starts partway down shows that next chapter, and
     the blank page a recto break inserts has no band, so it shows no title. The title is the
-    heading's `BookmarkTitle` when set, otherwise its text. A tab, line break, form feed or other
-    control white space in it is drawn as a space.
+    heading's `BookmarkTitle` when set, otherwise its text, with a run's `ActualText` in that run's
+    place. A tab, line break, form feed or other control white space in it is drawn as a space.
   - The save refuses a title with an unpaired surrogate when the band's font is embedded
     (`ArgumentException`), and a template that repeats `{chapter}` until the text passes
     `int.MaxValue` characters (`InvalidOperationException`).
@@ -1206,8 +1239,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Under PDF/UA-1, a link in a paragraph, heading, list, table, caption or note is now tagged (#550).** Each
   such link, in an anchored block too, is a `Link` structure element that holds its text and an object
   reference to its annotation, and the annotation has `/Contents` and `/StructParent` (ISO 14289-1,
-  7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, or the URI or anchor
-  name when that text is blank; white space and control characters become single spaces. A link to an
+  7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, with a run's
+  `ActualText` in its place, or the URI or anchor name when that text is blank; white space and control characters become single spaces. A link to an
   anchor, a page reference, and a heading or caption reference in these places are now accepted under
   the claim, except a heading or caption reference inside a heading, which every document refuses.
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
@@ -1435,6 +1468,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that is not a language tag, or a heading level out of order) leaves the document saveable, and its
   message is unchanged.
 
+
+- **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
+  sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
+  of the element of the sequence round it. Where only that structure element states the language, a
+  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2; ISO
+  32000-1, 14.9.2.3). A file from any producer no longer gets these findings for such a sequence,
+  and `IsCompliant` can turn from `false` to `true` (#602).
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
   cells. The findings are the same.
@@ -1984,8 +2024,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The
   private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
-  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and the
-  library writes none. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and a
+  `Preformatted` block cannot carry one: use a `TextRun` with `ActualText` in a `Paragraph`. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
   same document saves once `Conformance` is set to `PdfA2u`.
 
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
@@ -3157,6 +3197,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Open Instellingen . Daarna astro logie en ( vet ).`. **Attention:** a caller that split one word
   across runs and relied on the inserted space now gets the words joined. To keep a space, put it in
   the text of one of the runs.
+- **In a tagged document, the last word of a line has a space after it in the text (#588).** The
+  space at a line end, a line break or the end of an element was missing from the show string, so a
+  reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
+  14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
+  space in its own string. This covers paragraphs, headings, list items and their text markers,
+  captions, note blocks, contents and index entries, table cells and `Preformatted` lines.
+  **Deliberate output change:** tagged files that hold such text, that is files with `Tagged = true`
+  or a PDF/A-2a or PDF/UA-1 claim. A file whose text is all in artifacts does not change. A stored
+  hash or a byte comparison of a file that changes has to be recorded again. The content streams
+  change, and where an added or moved space is drawn in a fallback font, or in a font that had shown
+  no space before, which a run in a cell or a `Preformatted` block can use, that font's subset,
+  widths and ToUnicode map can change too. `ExtractText` of `VellumPdf.Reader` returns the added
+  space for text in a Standard 14 font, also at the end of a line. Lines, pages and positions are
+  unchanged, and so is an untagged file. Running bands, and an `AnchoredBlock` with `IsArtifact`
+  set, are artifacts and get no space. A word cut over two lines gets no space at the cut, and a
+  `Preformatted` line that the wrap cuts inside a word gets none. A drawn `Preformatted` line that
+  is not cut ends in a space; one that ends in spaces of its own is written as before. An added
+  space stands in the word's own string when the font of the word's last character has a space
+  glyph. Otherwise it is a string of the first font of the style that has one, and where none has
+  one it is not written. Under PDF/A-2a, a word whose space would start the next string has it in
+  its own string too: in a table cell built from runs, inside a line after a word in a fallback
+  font, and in a `Preformatted` line that the wrap, or the split into strings of 4,096 Unicode
+  scalars, cuts just before the space. The text after it is placed where it was (ISO 19005-2,
+  6.7.3.2). Other files keep that space where it was. A run of a cell that was one moved space is no
+  longer drawn: its `Tf` and colour go with it, the font resource of a page where no other text uses
+  that font, and any `UnembeddedFont` report that only its `Tf` made. Three limits remain under
+  PDF/A-2a. A word whose last character's font has no space glyph has its space in a string of
+  another font, or none. A no-break space joins two words, so we do not read it as the end of a
+  word. In a table cell a run with `ActualText` that starts with the space keeps it, because its
+  value stands for it. Another wide space, such as U+2003, that starts the next string stays there,
+  for example in a table cell (#938).
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it

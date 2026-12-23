@@ -31,7 +31,9 @@ public sealed class Heading
     /// <para>On a heading built from runs this is the text of every run, concatenated in order and
     /// as stored, as <see cref="Paragraph.Text"/> is. The bookmark title is that string, so the
     /// runs <c>De </c>, <c>Save</c> and <c>-methode</c> give <c>De Save-methode</c>. Nothing is
-    /// added at a run boundary and nothing is collapsed, whatever is drawn there.</para>
+    /// added at a run boundary and nothing is collapsed, whatever is drawn there. A run with
+    /// <see cref="TextRun.ActualText"/> gives the bookmark, and a band's <c>{chapter}</c>, that
+    /// value in place of its text; this property keeps the text.</para>
     /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
     /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
     /// be part of, and the save succeeds, unless a running band prints the title in an embedded
@@ -139,7 +141,8 @@ public sealed class Heading
     /// Override the bookmark title. When null the heading text is used.
     /// </summary>
     /// <remarks>
-    /// Null means use <see cref="Text"/>. Empty is an empty bookmark title.
+    /// Null means use <see cref="Text"/>, with the <see cref="TextRun.ActualText"/> of a run that
+    /// has one in place of its text. Empty is an empty bookmark title.
     /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
     /// UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
     /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading
@@ -372,6 +375,9 @@ public sealed class Heading
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from here, before any layout, when the document numbers the
@@ -473,7 +479,49 @@ public sealed class Heading
 
     private static TextStyle DefaultStyle() => new() { FontSize = 14 };
 
+    // The text a reader reads: each run's ActualText where it has one. The outline and a band's
+    // {chapter} take it. A table of contents line and a reference draw Text and carry the values.
+    internal string SpokenText => _runs.Exists(r => r.ActualText is not null)
+        ? string.Concat(_runs.Select(r => r.ActualText ?? r.Text))
+        : Text;
+
     internal string ResolvedBookmarkTitle => BookmarkTitle ?? Text;
+
+    // The label of a heading reference with a title, in pieces: the number and its separator, then
+    // each run of the heading with its ActualText. Null when no run has one: the label is one run.
+    internal IReadOnlyList<(string Text, string? ActualText)>? LabelParts(string number)
+    {
+        if (!_runs.Exists(r => r.ActualText is not null)) return null;
+        var parts = new List<(string, string?)> { (LayoutText.ControlSpacesToSpaces(number), null) };
+        foreach (var run in _runs)
+        {
+            if (run.Text.Length > 0)
+                parts.Add((LayoutText.ControlSpacesToSpaces(run.Text), run.ActualText));
+        }
+
+        return parts;
+    }
+
+    // The runs of a table of contents line's title, after the heading's number. A title read from
+    // runs keeps each run's ActualText; otherwise it is the one run it always was.
+    internal IEnumerable<TextRun> TitleRuns(string number, TextStyle style)
+    {
+        if (BookmarkTitle is not null || !_runs.Exists(r => r.ActualText is not null))
+        {
+            yield return new TextRun(number + LayoutText.ControlSpacesToSpaces(ResolvedBookmarkTitle), style);
+            yield break;
+        }
+
+        if (number.Length > 0) yield return new TextRun(number, style);
+        foreach (var run in _runs)
+        {
+            if (run.Text.Length == 0) continue;
+            yield return new TextRun(LayoutText.ControlSpacesToSpaces(run.Text), style)
+            {
+                ActualText = run.ActualText,
+            };
+        }
+    }
 
     private double _spaceAfter;
 

@@ -135,19 +135,31 @@ internal static class TextEmitter
     /// <paramref name="current"/>, with no change of the text matrix between pieces. Under a
     /// claim, a piece is checked before it is written, so a refused character never reaches the
     /// canvas. A style with no chain shows what the overload without a context shows.
+    /// With <paramref name="addedSpace"/> the last character is a space added after a word, which is
+    /// shown in the word's last font when that font has it, in the same string as the word.
+    /// In a PDF/A-2a file with <paramref name="origin"/>, a space inside the text that follows a word
+    /// in a fallback font with a space glyph is shown in that word's string too, and the text
+    /// matrix is then set where the text after the space starts, so nothing moves.
     /// </summary>
     internal static void Show(
-        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current)
+        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current,
+        bool addedSpace = false, LineOrigin? origin = null)
     {
         if (!style.HasChain)
         {
+            ReportPrivateUse(ctx, style, text);
             Show(canvas, style, text);
             return;
         }
 
         GuardStyle(ctx, style);
         var claim = ctx.Conformance;
-        var pieces = new FontPieces(style, text);
+        var pieces = new FontPieces(style, text, addedSpace);
+        // Set when the piece before has already written the first character of this one.
+        var spaceTaken = false;
+        // The text matrix was last set where the character at placedAt starts, at placedX.
+        var placedAt = 0;
+        var placedX = origin?.X ?? 0;
         while (pieces.MoveNext())
         {
             if (claim != PdfConformance.None)
@@ -155,14 +167,102 @@ internal static class TextEmitter
 
             if (pieces.HasUncovered && ctx.Diagnostics is { } sink)
                 NoteUncovered(sink, style, text, pieces.Start, pieces.Length);
+            var start = pieces.Start;
+            var length = pieces.Length;
+            if (spaceTaken)
+            {
+                spaceTaken = false;
+                start++;
+                if (--length == 0) continue;
+            }
+
             Select(ctx, canvas, pieces.Font, style.FontSize, ref current);
-            var piece = pieces.Start == 0 && pieces.Length == text.Length ? text : text.Substring(pieces.Start, pieces.Length);
+            var piece = start == 0 && length == text.Length ? text : text.Substring(start, length);
+
+            // A piece that ends before a space is in another font than that space, or the space
+            // would be part of it. Only a fallback font can be that piece: the primary takes every
+            // space it covers.
+            var end = start + length;
+            spaceTaken = origin is not null && ctx.Tagged && ctx.Conformance == PdfConformance.PdfA2a
+                && end < text.Length && text[end] == ' '
+                && pieces.Font.IsEmbedded && pieces.Font.Embedded.Covers(' ');
+            if (spaceTaken)
+                piece += " ";
+
             if (pieces.Font.IsEmbedded)
                 canvas.ShowEmbeddedText(pieces.Font.Embedded, piece);
             else
                 canvas.ShowText(piece);
+
+            // The text after the space starts where it was measured to start. It is measured from
+            // the last placement, so a line is not measured again for each space that moves.
+            if (spaceTaken && end + 1 < text.Length)
+            {
+                placedX += style.MeasureString(text[placedAt..(end + 1)]);
+                placedAt = end + 1;
+                canvas.SetTextMatrix(1, 0, 0, 1, placedX, origin!.Value.Y);
+            }
         }
     }
+
+    // ISO 19005-2:2011, 6.2.11.7.3: under level A a character of the Private Use Area needs an
+    // ActualText entry. A chain refuses one before it is written (FallbackChecks), so this reads
+    // only a style without a chain. A style with a replacement writes the entry. Every string
+    // drawn comes through here, so nothing is allocated before a private-use character is found:
+    // the lambda is in a method of its own.
+    private static void ReportPrivateUse(DrawContext ctx, TextStyle style, string text)
+    {
+        if (ctx.Conformance != PdfConformance.PdfA2a || style.Replacement is not null
+            || !style.FontRef.IsEmbedded || ctx.Diagnostics is not { } sink)
+        {
+            return;
+        }
+
+        // Every private-use character is a code unit of this range or a surrogate pair.
+        var at = text.AsSpan().IndexOfAnyInRange('\uD800', '\uF8FF');
+        if (at < 0) return;
+
+        HashSet<int>? seen = null;
+        for (var i = at; i < text.Length; i++)
+        {
+            var scalar = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])
+                ? char.ConvertToUtf32(text[i], text[++i])
+                : text[i];
+
+            // A character the font lacks is drawn as glyph 0, whose ToUnicode value is U+FFFD,
+            // so the clause does not reach it; NotdefGlyph reports it.
+            if (!FallbackChecks.IsPrivateUse(scalar) || style.FontRef.Embedded.PeekGlyphId(scalar) == 0
+                || !(seen ??= []).Add(scalar))
+            {
+                continue;
+            }
+
+            ReportPrivateUseCharacter(sink, scalar, text);
+        }
+    }
+
+    private static void ReportPrivateUseCharacter(LayoutDiagnosticSink sink, int scalar, string text) =>
+        sink.Report(
+            LayoutDiagnosticCode.PrivateUseWithoutActualText,
+            scalar,
+            code => string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"U+{code:X4}, a character of the Private Use Area, is drawn with no ActualText in the text \"{Quoted(text)}\". The document claims PDF/A-2a, and ISO 19005-2:2011, 6.2.11.7.3 asks for an ActualText entry for such a character, so the file does not comply. Put it in a TextRun with ActualText set where the element takes runs (a run cell for a string cell, a zone for a running band). A plain string that no runs can replace, such as an index term, a bookmark title, a page label prefix or the text of a number label, takes none: leave the character out. Or claim PdfA2u or None. Version 3.0 will refuse this save."),
+            perElement: true,
+            clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.PrivateUseWithoutActualText, sink.Conformance));
+
+    // The text as a message quotes it: cut after 40 code units, never inside a surrogate pair.
+    // Without the space a tagged line's last string ends in, which the caller did not write.
+    private static string Quoted(string text)
+    {
+        text = text.TrimEnd(' ');
+        if (text.Length <= 40) return text;
+        var length = char.IsHighSurrogate(text[39]) ? 39 : 40;
+        return string.Concat(text.AsSpan(0, length), "...");
+    }
+
+    /// <summary>Where a string starts on the page.</summary>
+    internal readonly record struct LineOrigin(double X, double Y);
 
     /// <summary>
     /// The font in force in a text object: the reference, and the size as the token written for it.

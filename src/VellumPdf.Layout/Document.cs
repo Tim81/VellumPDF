@@ -146,6 +146,8 @@ public sealed class Document : IDisposable
     /// tag, under PDF/A-2a or PDF/UA-1),
     /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> (a font a page uses that states
     /// Restricted License or bitmap-only embedding, under a claim),
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> (a private-use character drawn
+    /// with no replacement text under PDF/A-2a),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -175,8 +177,9 @@ public sealed class Document : IDisposable
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
     /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
-    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the font name of a
-    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item, each cut after 40.</para>
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, the font name of a
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item and the drawn string of a
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -372,11 +375,16 @@ public sealed class Document : IDisposable
     /// warning that <see cref="StrictDiagnostics"/> saves; text extraction returns the value
     /// written. <b>Do not pass</b> U+FEFF, which is also a byte order mark, to such a
     /// document.</para>
+    /// <para>Under PDF/A-2a a private-use character that Layout draws in an embedded font that has
+    /// a glyph for it, with no <see cref="Elements.TextRun.ActualText"/>, is listed as
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>, an error that
+    /// <see cref="StrictDiagnostics"/> refuses.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
     /// under a claim the save throws for a Standard 14 primary font, a character no font of the
-    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and a
-    /// private-use character under PDF/A-2a. See <see cref="TextStyle.FallbackFonts"/> for when each
-    /// is raised.</para>
+    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
+    /// PDF/A-2a, a private-use character in a run with no
+    /// <see cref="Elements.TextRun.ActualText"/>. See <see cref="TextStyle.FallbackFonts"/> for
+    /// when each is raised.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when
@@ -394,6 +402,9 @@ public sealed class Document : IDisposable
     /// that breaks ISO 14289-1, 7.4.2 (<see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>)
     /// and a <c>Language</c> that is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>,
     /// also under <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/>).
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
@@ -647,8 +658,9 @@ public sealed class Document : IDisposable
     /// runs. A <see cref="Preformatted"/> block is not one of them and cuts at the glyph. The document puts the value on every <see cref="LayoutContext"/> it hands to a
     /// renderer, and a built-in renderer reads it there; <see cref="LayoutContext.BreakLongWordsAtPlaces"/>
     /// says how a renderer of yours passes it on and what a renderer keeps. No hyphen or other glyph
-    /// is added at the cut, so extracted text has the extractor's line separator between the
-    /// pieces, and a link on the word gets one rectangle per piece. A word that fits its line is
+    /// is added at the cut, so in an untagged document extracted text has the extractor's line
+    /// separator between the pieces (<see cref="Elements.Paragraph"/> says what a tagged one
+    /// writes), and a link on the word gets one rectangle per piece. A word that fits its line is
     /// never cut, and a word with no such place that fits is cut at the character. <c>?</c>,
     /// <c>&amp;</c>, <c>=</c>, <c>.</c>, <c>_</c> and <c>#</c> are not places. A <c>-</c> before a
     /// digit, and a solidus before a digit that follows a digit, are used only when no other place
@@ -969,6 +981,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetDefaultFont(TextStyle style) { _defaultStyle = style; return this; }
 
@@ -1009,6 +1024,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetHeader(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -1053,6 +1071,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetFooter(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -1674,6 +1695,9 @@ public sealed class Document : IDisposable
     /// Helvetica or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document Add(string text, TextStyle? style = null)
         => Add(new Paragraph(text, style ?? _defaultStyle));

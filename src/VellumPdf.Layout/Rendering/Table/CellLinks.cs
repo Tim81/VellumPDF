@@ -85,6 +85,9 @@ internal sealed class CellLinks
             ? null
             : new CellLinks(ctx, language, links, at, cellX, cellY, colW, h);
 
+    /// <summary>Takes the sequences of the cell's replaced runs, so that none stays open where a link changes.</summary>
+    internal void Nest(ActualTextSpans? spans) => _writer.Spans = spans;
+
     /// <summary>The cell's paragraph, which holds its marked content and its Link elements.</summary>
     internal PdfStructElem Element => _writer.Element;
 

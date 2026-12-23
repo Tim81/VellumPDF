@@ -91,6 +91,32 @@ the remarks of `TextStyle.FallbackFonts` for each refusal and for when it is rai
 
 ---
 
+## Replacement text
+
+A symbol drawn from a font's private use area has a shape and no meaning a reader knows. Give the
+run the text to extract or speak instead:
+
+```csharp
+var symbols = doc.UseTrueTypeFont(File.ReadAllBytes("DejaVuSans.ttf"));
+var style = new TextStyle { FontRef = symbols };
+var glyph = new TextRun("\uF000", style) { ActualText = "Lilith" };
+doc.Add(new Paragraph([glyph, new TextRun(" rises tonight.", style)]));
+```
+
+The page draws the character; a reader that honours `/ActualText` extracts "Lilith". `ExtractText`
+of `VellumPdf.Reader` does not yet: it reads neither `/ActualText` nor Type0 fonts (#98). PDF/A-2a requires the entry for
+every private-use character (ISO 19005-2, 6.2.11.7.3), and a save without it reports
+`PrivateUseWithoutActualText`, and refuses the character in a style with `FallbackFonts` and in a
+`Preformatted` block. In Layout, `TextRun.ActualText` is the one
+place to set it: a table cell given as a string and a `Preformatted` block cannot carry one, so use a cell of runs, or a run in a paragraph. See the
+member's remarks for the values it refuses.
+
+In a tagged document Layout writes such an entry itself for a word too wide for its line, cut over
+lines of one page. A reader that honours it extracts the word whole; the remarks of `Paragraph` say
+which words get none.
+
+---
+
 ## Anchors, links and page references
 
 An `Anchor` names a place so a link or a page reference can point at it. `Paragraph`, `Heading`,

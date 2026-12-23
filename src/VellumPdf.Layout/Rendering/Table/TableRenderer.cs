@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Canvas;
+using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements.Table;
@@ -2323,6 +2324,54 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
     private static bool SameColor(ColorRgb a, ColorRgb b) => a.R == b.R && a.G == b.G && a.B == b.B;
 
+    // Under PDF/A-2a a word that ends at the end of a show string has its space in that string
+    // (ISO 19005-2, 6.7.3.2). The runs of a cell keep a space in the run that holds it, so it is
+    // shown after the word and the next run starts after its width. No other claim asks for it:
+    // ISO 32000-1, 14.8.2.5 is met with the space in either string. A paragraph's wrap already
+    // leaves the space with the string before. A word whose last font has no space glyph is left
+    // alone.
+    private static bool TakesNextSpace(DrawContext ctx, string text, TextStyle style, string next)
+    {
+        if (!ctx.Tagged || ctx.Conformance != PdfConformance.PdfA2a || !next.StartsWith(' ')
+            || text.Length == 0 || text.EndsWith(' '))
+        {
+            return false;
+        }
+
+        var font = style.FontRef;
+        if (style.HasChain)
+        {
+            var pieces = new FontPieces(style, text);
+            while (pieces.MoveNext()) font = pieces.Font;
+        }
+
+        return !font.IsEmbedded || font.Embedded.Covers(' ');
+    }
+
+    // Whether the string of a run cell's fragment shows the space that opens the fragment at next.
+    // A run with ActualText keeps its space: its value stands for it.
+    private static bool TakesSpaceOf(
+        DrawContext ctx, string text, TextStyle style, CellFragment[] fragments, int next) =>
+        next >= 0 && fragments[next].Style.Replacement is null && TakesNextSpace(ctx, text, style, fragments[next].Text);
+
+    // Whether the value of a replaced run ends in a space: its last string does, the run after it
+    // gives its space to that string, or a line ends there that no word was cut at. The value
+    // needs no glyph for it.
+    private static bool ReplacedValueEndsInSpace(
+        DrawContext ctx, CellRunLines runLines, RunReplacement replacement, int lastLine)
+    {
+        var line = runLines.Fragments[lastLine];
+        var last = Array.FindLastIndex(
+            line, f => ReferenceEquals(f.Style.Replacement, replacement) && f.Text.Length > 0);
+        if (last < 0) return false;
+        var text = line[last].Text;
+        if (text.EndsWith(' ')) return true;
+        if (!ctx.Tagged) return false;
+
+        var next = Array.FindIndex(line, last + 1, f => f.Text.Length > 0);
+        return next < 0 ? !runLines.CutAfter(lastLine) : TakesSpaceOf(ctx, text, line[last].Style, line, next);
+    }
+
     private void DrawCell(DrawContext ctx, Cell cell, Row row, int colIdx,
         double cellX, double cellY, double colW, double h,
         TextStyle style, PdfStructElem? trElem, int rowSpan, int colSpan,
@@ -2447,6 +2496,22 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var currentColor = openStyle.Color;
 
         var runLines = wrappedLines as CellRunLines;
+        var stringLines = wrappedLines as CellStringLines;
+        // Asked of the lines, so that a reference's label with ActualText counts too.
+        var spans = runLines is { Replaces: true } ? new ActualTextSpans() : null;
+        links?.Nest(spans);
+        // A cell read unbroken is cut with its control characters in the text, and a line of them
+        // alone is then left out, so its words are not rebuilt from its lines.
+        var words = ctx.Tagged && !(holdsControlSpace && !HonoursBreaks(rowIndex, cellIndex))
+            ? BrokenWords.Find(
+                firstLine, firstLine + lineCount,
+                i => runLines?.CutAfter(i) ?? stringLines?.CutAfter(i) ?? false,
+                i => runLines is null
+                    ? [new LinePiece(wrappedLines[i], openStyle)]
+                    : Array.ConvertAll(
+                        runLines.Fragments[i],
+                        f => new LinePiece(f.Text, f.Style, links is not null && !(f.Style.MeasureString(f.Text) > 0))))
+            : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
         for (var lineIdx = 0; lineIdx < lineCount; lineIdx++)
@@ -2460,6 +2525,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // cell that holds no control white space is not touched, so a table without any keeps
             // its bytes, an empty cell and one of spaces alone included.
             if (line.Length == 0 && holdsControlSpace) continue;
+
+            // In a tagged file the show string that ends a word ends in a space (ISO 32000-1,
+            // 14.8.2.5; ISO 19005-2, 6.7.3.2). A line that a word was cut at gets none. The space
+            // is added to the shown string only, so no width or link box holds it.
+            var at = firstLine + lineIdx;
+            var endsWord = ctx.Tagged && line.Length > 0
+                && !(runLines?.CutAfter(at) ?? stringLines?.CutAfter(at) ?? false);
 
             var fragments = runLines is null ? null : runLines.Fragments[firstLine + lineIdx];
             var lineW = 0.0;
@@ -2492,6 +2564,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 _ => 0
             };
 
+            words?.StartLine(at);
             var pdfTextY = ctx.ToPdfY(innerBox.Y + baselineSize + lineIdx * lineHeight);
             // With tagged links a line with nothing to show opens no sequence, so it writes no
             // text operator either: one outside a text object is not allowed.
@@ -2501,7 +2574,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 links?.Show(line, openStyle, 0, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight);
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
-                TextEmitter.Show(ctx, canvas, openStyle, line, ref cellFont);
+                var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
+                var origin = new TextEmitter.LineOrigin(innerBox.X + txOffset, pdfTextY);
+                words?.Open(canvas);
+                TextEmitter.Show(ctx, canvas, openStyle, shownLine, ref cellFont, shownLine.Length > line.Length, origin);
+                words?.EndLine(canvas);
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
@@ -2517,19 +2594,58 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // line and cut to the cell.
             var x = innerBox.X + txOffset;
             var lineTop = innerBox.Y + lineIdx * lineHeight;
-            foreach (var fragment in fragments)
+            // The fragment whose first space the word before it shows.
+            var spaceTaken = -1;
+            for (var i = 0; i < fragments.Length; i++)
             {
-                TextEmitter.SelectFont(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
-                if (!SameColor(currentColor, fragment.Style.Color))
+                var fragment = fragments[i];
+                var text = fragment.Text;
+                var textX = x;
+                if (i == spaceTaken)
                 {
-                    canvas.SetFillColorRgb(fragment.Style.Color.R, fragment.Style.Color.G, fragment.Style.Color.B);
-                    currentColor = fragment.Style.Color;
+                    text = text[1..];
+                    textX += fragment.Style.MeasureString(" ");
                 }
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
                 links?.Show(fragment.Text, fragment.Style, fragment.Segment, x, fragmentW, lineTop, lineHeight);
-                canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
-                TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
+
+                var next = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
+                var takes = TakesSpaceOf(ctx, text, fragment.Style, fragments, next);
+                if (takes) spaceTaken = next;
+
+                // A fragment that was one space has nothing left to show.
+                if (text.Length > 0 || i != spaceTaken)
+                {
+                    var shown = takes || (endsWord && i == fragments.Length - 1)
+                        ? ParagraphRenderer.WithWordSpace(text, fragment.Style)
+                        : text;
+                    TextEmitter.SelectFont(ctx, canvas, fragment.Style, shown, ref cellFont);
+                    if (!SameColor(currentColor, fragment.Style.Color))
+                    {
+                        canvas.SetFillColorRgb(fragment.Style.Color.R, fragment.Style.Color.G, fragment.Style.Color.B);
+                        currentColor = fragment.Style.Color;
+                    }
+
+                    canvas.SetTextMatrix(1, 0, 0, 1, textX, pdfTextY);
+                    if (spans is not null)
+                    {
+                        if (fragment.Style.Replacement is { } replacement)
+                        {
+                            var (firstShown, lastShown) = runLines!.Shown(replacement);
+                            spans.Enter(canvas, replacement, firstShown >= firstLine,
+                                ReplacedValueEndsInSpace(ctx, runLines, replacement, lastShown));
+                        }
+                        else
+                        {
+                            spans.Close(canvas);
+                        }
+                    }
+
+                    var origin = new TextEmitter.LineOrigin(textX, pdfTextY);
+                    words?.Open(canvas);
+                    TextEmitter.Show(ctx, canvas, fragment.Style, shown, ref cellFont, shown.Length > text.Length, origin);
+                }
 
                 if (!tags && (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null))
                 {
@@ -2551,8 +2667,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
                 x += fragmentW;
             }
+
+            words?.EndLine(canvas);
         }
 
+        spans?.Close(canvas);
         if (links is not null)
         {
             links.Finish();
@@ -2716,9 +2835,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// it in the source. <c>ParagraphRenderer</c> already guards on <c>lineFrags.Count == 0</c> for
     /// the same reason, which is why it never had this.
     /// </summary>
-    private static List<string> WrapLine(string text, TextStyle style, double maxWidth, bool atPlaces)
+    private static CellStringLines WrapLine(string text, TextStyle style, double maxWidth, bool atPlaces)
     {
-        var result = new List<string>();
+        var result = new CellStringLines();
         if (string.IsNullOrEmpty(text)) { result.Add(string.Empty); return result; }
 
         var words = text.Split(' ');
@@ -2733,7 +2852,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 if (ww > maxWidth)
                 {
-                    HardBreakWord(word, style, maxWidth, result, atPlaces);
+                    result.AddCutWord(word, style, maxWidth, atPlaces);
                     continue;
                 }
                 lineBuilder.Append(word);
@@ -2753,7 +2872,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
                 if (ww > maxWidth)
                 {
-                    HardBreakWord(word, style, maxWidth, result, atPlaces);
+                    result.AddCutWord(word, style, maxWidth, atPlaces);
                     continue;
                 }
                 lineBuilder.Append(word);
@@ -2793,9 +2912,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         if (hardLines.Length == 1) return WrapLine(hardLines[0], style, maxWidth, atPlaces);
 
-        var result = new List<string>();
+        var result = new CellStringLines();
         foreach (var line in hardLines)
-            result.AddRange(WrapLine(line, style, maxWidth, atPlaces));
+            result.Append(WrapLine(line, style, maxWidth, atPlaces));
         return result;
     }
 
@@ -2818,7 +2937,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// Hard-breaks a word wider than <paramref name="maxWidth"/> at character granularity, or after
     /// a place when the document set <see cref="VellumPdf.Layout.Document.BreakLongWordsAtPlaces"/>.
     /// </summary>
-    private static void HardBreakWord(string word, TextStyle style, double maxWidth, List<string> lines, bool atPlaces)
+    internal static void HardBreakWord(string word, TextStyle style, double maxWidth, List<string> lines, bool atPlaces)
     {
         if (atPlaces)
         {

@@ -95,9 +95,10 @@ public sealed class RunningBand
     /// page that holds no band, such as the blank page a recto break inserts, shows no title, and
     /// a page where a chapter starts partway down shows that chapter, although the one before it
     /// holds the top of the page. The title is the heading's <see cref="Heading.BookmarkTitle"/>
-    /// when it has one and its text otherwise. A tab, a line break, a form feed or another control
-    /// white-space character in it is drawn as a space. Headings of other levels, and anything a
-    /// custom <see cref="IRenderer"/> draws, start no chapter.</para>
+    /// when it has one, and otherwise its text with the <see cref="TextRun.ActualText"/> of each
+    /// run that has one in place of that run's text. A tab, a line break, a form feed or another
+    /// control white-space character in it is drawn as a space. Headings of other levels, and
+    /// anything a custom <see cref="IRenderer"/> draws, start no chapter.</para>
     /// <para>The token is replaced by the title as it is, so a <c>{page}</c> or <c>{chapter}</c>
     /// in the title prints as that text. The title is measured and cut with the rest of the band, so one
     /// that does not fit is truncated and reported as <see cref="Template"/> says, and a character
@@ -416,6 +417,9 @@ public sealed class RunningBand
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     // RS0027 asks that an overload with optional parameters have the most parameters of its
     // overloads. This constructor shipped first with three, and the zoned constructor has three too.

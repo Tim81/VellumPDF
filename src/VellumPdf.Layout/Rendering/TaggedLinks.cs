@@ -20,6 +20,9 @@ internal sealed class TaggedLinks(
 
     public PdfStructElem Element { get; } = new(type);
 
+    // The sequences of replaced runs, which nest inside the ones opened here.
+    public ActualTextSpans? Spans { get; set; }
+
     // The line that Enter is called for next, in layout space.
     public void Line(double top, double height) => (_lineTop, _lineHeight) = (top, height);
 
@@ -139,6 +142,7 @@ internal sealed class TaggedLinks(
     private void Close()
     {
         if (!_open) return;
+        Spans?.Close(ctx.Canvas);
         ctx.Canvas.EndText();
         ctx.Canvas.EndMarkedContent();
         _open = false;

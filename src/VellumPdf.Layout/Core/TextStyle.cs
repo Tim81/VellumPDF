@@ -112,6 +112,9 @@ public sealed class TextStyle
     /// written as glyph 0, or the style selects a Standard 14 font under a conformance claim; see
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public FontReference FontRef { get; init; } = Standard14.Helvetica;
 
@@ -330,7 +333,8 @@ public sealed class TextStyle
     /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, table cell, caption, note block
     /// or anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
-    /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
+    /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, a run's
+    /// <see cref="Elements.TextRun.ActualText"/> read in its place, or the URI
     /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
     /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
@@ -462,8 +466,8 @@ public sealed class TextStyle
     /// 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1), a character no font of the chain covers (ISO
     /// 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or U+FFFE under PDF/A-2u, PDF/A-2a
     /// or PDF/UA-1 (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7), and a private-use character
-    /// under PDF/A-2a (ISO 19005-2, 6.2.11.7.3, which asks for <c>/ActualText</c> the library does
-    /// not write). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
+    /// under PDF/A-2a in text that has no <see cref="Elements.TextRun.ActualText"/> (ISO 19005-2,
+    /// 6.2.11.7.3). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
     /// U+10FFFD.</para>
     /// <para><b>A list item is refused before the layout only where the save reads it.</b> The save
     /// reads the lists the document holds itself: a
@@ -487,8 +491,10 @@ public sealed class TextStyle
     /// covered by it, so a font later in the chain that holds the character draws it, and the
     /// primary's stand-in draws it when none does. Consecutive scalars of one font are one piece;
     /// <see cref="MeasureString"/> sums the pieces, and the pieces follow each other on the line
-    /// without a repositioning. A word that mixes fonts is one word for the line breaks. Text
-    /// extraction returns the characters, each font writing its own ToUnicode map.</para>
+    /// without a repositioning, except in a PDF/A-2a file outside running bands: there the space
+    /// after a word in a fallback font that has a space glyph is shown in that font, and the text
+    /// matrix is set where the text after it starts. A word that mixes fonts is one word for the line
+    /// breaks. Text extraction returns the characters, each font writing its own ToUnicode map.</para>
     /// <para>Without a claim, a character no font covers is drawn as glyph 0 by an embedded
     /// <see cref="FontRef"/> and as <c>?</c> by a Standard-14 one, and the save reports it as
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.NotdefGlyph"/> or
@@ -546,6 +552,28 @@ public sealed class TextStyle
 
     /// <summary>True when <see cref="FallbackFonts"/> holds an entry.</summary>
     internal bool HasChain => _fallbackFonts.Length != 0;
+
+    /// <summary>
+    /// The replacement of the run this copy draws; null on a style the caller made.
+    /// </summary>
+    internal RunReplacement? Replacement { get; private init; }
+
+    /// <summary>
+    /// A copy of this style for one run that carries <see cref="Elements.TextRun.ActualText"/>. It
+    /// copies every public property that can be set.
+    /// </summary>
+    internal TextStyle WithReplacement(string actualText) => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        LinkUri = LinkUri,
+        LinkAnchor = LinkAnchor,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
+        Replacement = new RunReplacement(actualText),
+    };
 
     /// <summary>
     /// A copy of this style that links to <paramref name="anchor"/>. It copies every public

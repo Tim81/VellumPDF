@@ -91,12 +91,18 @@ public sealed class BandZone
     /// document cannot be saved again; see <see cref="TextStyle.FallbackFonts"/>. A tab, a line
     /// feed
     /// or another white-space control character in a run is drawn as one space, as in a template.
+    /// <para><b>A run with <see cref="TextRun.ActualText"/> that holds a token is refused</b> with
+    /// <see cref="ArgumentException"/>: <c>{page}</c>, <c>{pages}</c>, <c>{chapter}</c> or
+    /// <c>{rangepages}</c>. The band replaces a token on each page, and the replacement text would
+    /// not follow it. <b>Do not</b> set it on a run for text that changes with the page; put the
+    /// token in a run of its own.</para>
     /// <para>The sequence is copied, so changing it afterwards changes nothing.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="runs"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// A run is <see langword="null"/>, has no style, is a page, heading or caption reference, holds an
-    /// unpaired surrogate, has an <see cref="TextRun.Anchor"/>, or its style sets a link.
+    /// unpaired surrogate, has an <see cref="TextRun.Anchor"/>, its style sets a link, or it has
+    /// <see cref="TextRun.ActualText"/> and holds a token.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A run's font size is not a finite number of at least 5e-6, its font is a
@@ -192,6 +198,19 @@ public sealed class BandZone
         LayoutValidation.ValidateRunColor(style.Color, what, paramName);
     }
 
+    // A token is replaced on each page, and the run's ActualText is one string for all of them.
+    private static void RefuseReplacedToken(string text, int index)
+    {
+        foreach (var (token, _) in BandTokens.Entries)
+        {
+            if (text.Contains(token, StringComparison.Ordinal))
+                throw new ArgumentException(
+                    FormattableString.Invariant(
+                        $"The run at index {index} has ActualText and its text holds the token {token}. The band replaces the token on each page, and the replacement text would not follow it. Put the token in a run of its own without ActualText."),
+                    "runs");
+        }
+    }
+
     private static TextRun[] Check(IEnumerable<TextRun> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
@@ -220,6 +239,8 @@ public sealed class BandZone
                     FormattableString.Invariant(
                         $"The run at index {i} has an anchor, which a band does not write: {Why}"),
                     nameof(runs));
+            if (run.ActualText is not null)
+                RefuseReplacedToken(run.Text, i);
             CheckText(run.Text, run.Style, FormattableString.Invariant($"the run at index {i}"), nameof(runs));
         }
 
