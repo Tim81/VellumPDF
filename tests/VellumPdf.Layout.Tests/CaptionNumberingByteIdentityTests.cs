@@ -177,15 +177,15 @@ public sealed class CaptionNumberingByteIdentityTests
         ["caption-page-reference|PdfA2b"] = "901068F1E5852D36FC4E139E3E15B8A0554C8DF05627CF92A041A44FEA2127FF",
         ["caption-page-reference|PdfA2u"] = "048DEF03830C3F068F29C152F8BCE38A770493B165C149796E5D7B19C28413EB",
         ["caption-page-reference|PdfA2a"] = "3370B5FB319CE2C1526DDE940FA895A15D00141D8030138D3A0C30FAE00800EC",
-        // #550 and #587: a tagged link and a Figure BBox. To be recorded.
-        ["caption-page-reference|PdfUA1"] = "RECORD-LINK-AND-BBOX",
+        // #550 and #587: re-recorded for a tagged link and a Figure BBox; without the box, main's value.
+        ["caption-page-reference|PdfUA1"] = "199811AB28FD3C03B8F9CB54F9A94FDC2340F0B2BFB0CABE84EA1A13DD5A5A58",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["caption-heading-reference|None"] = "F485D4AFC9B99C8080AB38440BF976078A43D0A09A8D0D5CB6DFEF73FCCCEDC5",
         ["caption-heading-reference|PdfA2b"] = "03FEB9BFBBCEC8BE655B4649C354F27B1AAC8105EC8470B5E47F9A8047BCDED5",
         ["caption-heading-reference|PdfA2u"] = "6B88EB4AE6D5F64D691A7C945609C03A1023CCBF5E105F55B7B724518A3C938A",
         ["caption-heading-reference|PdfA2a"] = "67341B262E04D3D0948839F0792C9D49543FE6F1FFE760CF9EA461C5CF05DC3B",
-        // #550 and #587: a tagged link and a Figure BBox. To be recorded.
-        ["caption-heading-reference|PdfUA1"] = "RECORD-LINK-AND-BBOX",
+        // #550 and #587: re-recorded for a tagged link and a Figure BBox; without the box, main's value.
+        ["caption-heading-reference|PdfUA1"] = "757681B329B55C00D1E6148C4AECC02AB7B59096F356AC468931E6BA12074B57",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["tbl-before-wrapper|None"] = "00204093C515E25F35B0410FED2A0419B55F0C8F84E31962686B886851AC3751",
         ["tbl-before-wrapper|PdfA2b"] = "8B0EA9FFFE055B5C71A555AB3F6775B187E65E688704F7174202C923D5F2A1BE",
@@ -279,8 +279,8 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-page-captioned-image|PdfA2b"] = "6A43B648099F4733E588AA1507EC47F1CE913DBE86461FC223F46D6C0FD00325",
         ["ref-page-captioned-image|PdfA2u"] = "2E94B85E710375833B0DDF4EDAF337665FFEE48B690DE02E538D22B8D27D8BD6",
         ["ref-page-captioned-image|PdfA2a"] = "6F0CA4703F6D156ECBC9E49F3344CF36CE01BB66E7DBEED55C5A2A9120DA31C6",
-        // #550 and #587: a tagged link and a Figure BBox. To be recorded.
-        ["ref-page-captioned-image|PdfUA1"] = "RECORD-LINK-AND-BBOX",
+        // #550 and #587: re-recorded for a tagged link and a Figure BBox; without the box, main's value.
+        ["ref-page-captioned-image|PdfUA1"] = "11C52D1FED5D78EE1BB6917FE13C79CB22B1DD98EA31B331DDF676EC27C4D3E6",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-list|None"] = "0DCD9A2CBD7E5CFDD7E2B712EEAE4E1D661DA75407DA8CCD672AD4FA70848D71",
         ["ref-page-captioned-list|PdfA2b"] = "B111D34F3661173CCA6FF3CCABB77FDF3AB7A2C917E02964C60F277E9BEA72D5",
@@ -399,8 +399,8 @@ public sealed class CaptionNumberingByteIdentityTests
     // (the population's own variants with and without heading numbering). Taken from main c99ee72c in a
     // detached worktree, before the caption reference existed, with the population's reference documents.
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-    // #550 and #587: the PDF/UA-1 cells hold tagged links and figures have a BBox. To be recorded.
-    private const string NumberedWithoutChapterLevelRecorded = "RECORD-LINK-AND-BBOX";
+    // #550 and #587: re-recorded for the tagged links and the Figure BBox; without the box, main's value.
+    private const string NumberedWithoutChapterLevelRecorded = "700853AA40B27F4BE299298755C01426719946842E4C6EF466EB0CF2A6CBF05F";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for

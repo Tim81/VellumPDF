@@ -32,8 +32,9 @@ public sealed class RangeBandByteIdentityTests
     // off, this build gave the digest it replaces.
     // #587: re-recorded for the Figure BBox. With that switched off, this build gave the digest it
     // replaces.
-    // #587: a pie chart's box also moved, by the bulge of its curve. To be recorded.
-    private const string CorpusDigest = "6CB2AFB5EC369142575489E4774604C3EF3A0558B4147F2C3F3D4E3F699DAFD2";
+    // #587: a pie chart's box also moved, by the bulge of its curve. Compared with main file by file:
+    // only the Figure /BBox attributes differ.
+    private const string CorpusDigest = "F3165A2DAE253AAA293D44D7E0D1D85CEFB432E0E187A92AF13A3D6BA9922AA6";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
