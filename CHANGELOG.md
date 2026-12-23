@@ -627,8 +627,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     the template is drawn as written. A heading that splits over a page break counts on the page
     it starts on. A page where the next chapter starts partway down shows that next chapter, and
     the blank page a recto break inserts has no band, so it shows no title. The title is the
-    heading's `BookmarkTitle` when set, otherwise its text. A tab, line break, form feed or other
-    control white space in it is drawn as a space.
+    heading's `BookmarkTitle` when set, otherwise its text, with a run's `ActualText` in that run's
+    place. A tab, line break, form feed or other control white space in it is drawn as a space.
   - The save refuses a title with an unpaired surrogate when the band's font is embedded
     (`ArgumentException`), and a template that repeats `{chapter}` until the text passes
     `int.MaxValue` characters (`InvalidOperationException`).
@@ -1340,7 +1340,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
   of the element of the sequence round it. Where only that structure element states the language, a
-  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2).
+  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2). A file from
+  any producer no longer gets these findings for such a sequence, and `IsCompliant` can turn from
+  `false` to `true`.
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
   cells. The findings are the same.

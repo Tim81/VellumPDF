@@ -2434,8 +2434,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 {
                     if (fragment.Style.Replacement is { } replacement)
                     {
-                        var (first, lastShown) = runLines!.Shown(replacement);
-                        spans.Enter(canvas, replacement, first >= firstLine, lastShown.EndsWith(' '));
+                        var (firstShown, lastShown) = runLines!.Shown(replacement);
+                        spans.Enter(canvas, replacement, firstShown >= firstLine, lastShown.EndsWith(' '));
                     }
                     else
                     {
