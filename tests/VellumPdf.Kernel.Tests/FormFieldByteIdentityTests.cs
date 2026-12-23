@@ -18,7 +18,8 @@ namespace VellumPdf.Kernel.Tests;
 /// group with no selection and a choice field with neither options nor selection are not in the population: their bytes
 /// change on purpose (#773, #775). The cells that hold every drawn character were
 /// recorded on d85c4874, before #774 and #782. The cells for positive sizes, zero-area rectangles, a radio size at or
-/// below zero and the conformance claims were recorded on 641485a9, before #780 and #781.
+/// below zero and the conformance claims were recorded on 641485a9, before #780 and #781. The cells for a push
+/// button under PDF/A were recorded with #776, which changed its appearance dictionary.
 /// </summary>
 public sealed class FormFieldByteIdentityTests
 {
@@ -88,6 +89,9 @@ public sealed class FormFieldByteIdentityTests
         ["a2b-all-but-push"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfA2b),
         ["a2u-all-but-push"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfA2u),
         ["a2a-all-but-push"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfA2a),
+        ["a2b-push-flags"] = (d, p, _) => ClaimedPush(d, p, PdfConformance.PdfA2b),
+        ["a2u-push-flags"] = (d, p, _) => ClaimedPush(d, p, PdfConformance.PdfA2u),
+        ["a2a-push-flags"] = (d, p, _) => ClaimedPush(d, p, PdfConformance.PdfA2a),
     };
 
     private static PdfRectangle ZeroWidth(double y) => new(72, y, 72, y + 20);
@@ -111,15 +115,26 @@ public sealed class FormFieldByteIdentityTests
             d.AddPushButton(p, "b", box(500), "Go", options);
     }
 
-    // The push button is left out under PDF/A, where its appearance changes with #776.
+    // Under PDF/A the push button has cells of its own, with options.
     private static void Claimed(PdfDocument d, PdfPage p, PdfConformance claim)
+    {
+        Declare(d, claim);
+        AllKinds(d, p, new(), push: claim == PdfConformance.PdfUA1);
+    }
+
+    private static void ClaimedPush(PdfDocument d, PdfPage p, PdfConformance claim)
+    {
+        Declare(d, claim);
+        d.AddPushButton(p, "b", Box(700), "Go", Flags);
+    }
+
+    private static void Declare(PdfDocument d, PdfConformance claim)
     {
         d.Conformance = claim;
         d.Language = "en-US";
         d.Info.Title = "Form";
         if (claim != PdfConformance.PdfUA1)
             d.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
-        AllKinds(d, p, new(), push: claim == PdfConformance.PdfUA1);
     }
 
     private static RadioOption[] Radios(PdfPage first, PdfPage second) =>
@@ -171,6 +186,9 @@ public sealed class FormFieldByteIdentityTests
         ["a2b-all-but-push"] = "95E32BA698A5EA7E8CA355B34AF3E10E1A63C09B9B503306061E98B99B1DD18D",
         ["a2u-all-but-push"] = "F52115405A9072541A3AE5421FACFD727F69454774CBC158A41750E6A5B2068D",
         ["a2a-all-but-push"] = "F96B02C6DEAE09227DF2FD8E495235F50D94DEE9FEDE9A3DC424FFAD1D4C052E",
+        ["a2b-push-flags"] = "65B15D592AE6A18E8FB0345F0286EF67A6E1C40FA2DFEC3A5B44B0CEE69EBD9A",
+        ["a2u-push-flags"] = "CFD17D89D19F484B53F927E11A8D11E9002A90CB2DA55EF3290938DC3DDB688A",
+        ["a2a-push-flags"] = "27F503687015FD5CB11C13CC695C8D6D89E3EC7FC7DC3ADA2FC6103D1372CC74",
     };
 
     private static string Hash(string cell)
