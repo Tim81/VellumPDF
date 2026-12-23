@@ -216,4 +216,126 @@ public sealed class ListBindOnceTests
 
         Assert.True(expected == actual, $"PIN grid {shape} = {actual}");
     }
+
+    // ── A renderer a caller keeps ───────────────────────────────────────────
+
+    private const string KeptText = "aaaa/bbbb/cccc/dddd/eeee/ffff/gggg/hhhh/iiii/jjjj/kkkk";
+
+    private static Document KeptPage(bool atPlaces, bool nested) => new()
+    {
+        Timestamp = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero),
+        DocumentId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F"),
+        PageSize = new PdfRectangle(0, 0, 200, 60),
+        Margins = new EdgeInsets(10),
+        BreakLongWordsAtPlaces = atPlaces,
+        DrawNestedListLevels = nested,
+    };
+
+    private static ListElement KeptList()
+    {
+        var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = Helvetica(10) };
+        list.Add(new ListItem(KeptText).AddChild(new ListItem("child")));
+        list.Add("second");
+        return list;
+    }
+
+    private static void Change(ListElement list, string change)
+    {
+        // Text and style are fixed when an item is made, so a changed entry is another item in
+        // the same place.
+        var items = (List<ListItem>)list.Items;
+        switch (change)
+        {
+            case "item":
+                list.Add("added " + KeptText);
+                break;
+            case "child":
+                items[1].AddChild("added " + KeptText);
+                break;
+            case "grandchild":
+                items[0].Children![0].AddChild("added " + KeptText);
+                break;
+            case "text":
+                items[1] = new ListItem("other " + KeptText);
+                break;
+            case "style":
+                items[1] = new ListItem("second", Helvetica(14));
+                break;
+        }
+    }
+
+    private static string SaveHash(Document doc, IRenderer renderer, bool held)
+    {
+        doc.Add(held ? new Forward(renderer) : renderer);
+        return NormalisedSha256(ClaimReportSupport.Save(doc));
+    }
+
+    // A second save of a renderer a caller keeps draws the list as it is then, under the setting
+    // of that save: the file is the one a new renderer gives. A list that a renderer of the
+    // caller's holds draws two levels, so a grandchild added to it would change no byte.
+    [Theory]
+    [InlineData("item", false, false)]
+    [InlineData("child", false, false)]
+    [InlineData("grandchild", true, false)]
+    [InlineData("text", false, false)]
+    [InlineData("style", false, false)]
+    [InlineData("setting on", false, false)]
+    [InlineData("setting off", false, false)]
+    [InlineData("item", false, true)]
+    [InlineData("child", false, true)]
+    [InlineData("text", false, true)]
+    [InlineData("style", false, true)]
+    [InlineData("setting on", false, true)]
+    [InlineData("setting off", false, true)]
+    public void AKeptRenderer_savesTheListAsItIsAtEachSave(string change, bool nested, bool held)
+    {
+        var first = change == "setting off";
+        var second = change == "setting on";
+        var list = KeptList();
+        var kept = new ListRenderer(list);
+        var before = SaveHash(KeptPage(first, nested), kept, held);
+
+        Change(list, change);
+        var after = SaveHash(KeptPage(second, nested), kept, held);
+
+        Assert.Equal(SaveHash(KeptPage(second, nested), new ListRenderer(list), held), after);
+        Assert.NotEqual(before, after);
+    }
+
+    // Adds an item before each later page lays its piece out.
+    private sealed class AddBetweenPages(IRenderer inner, ListElement list) : IRenderer
+    {
+        private bool _later;
+
+        public LayoutResult Layout(LayoutContext context)
+        {
+            if (_later) list.Add("added between pages");
+            var result = inner.Layout(context);
+            return result.Status == LayoutResult.Outcome.Partial
+                ? LayoutResult.Partial(
+                    result.OccupiedArea!.Value,
+                    result.SplitRenderer!,
+                    new AddBetweenPages(result.OverflowRenderer!, list) { _later = true })
+                : result;
+        }
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
+    // The entries are built once a save, so an item added while the pages are laid out is not
+    // drawn in that save.
+    [Fact]
+    public void AnItemAddedBetweenTwoPages_isNotDrawnInThatSave()
+    {
+        var list = KeptList();
+        var doc = KeptPage(atPlaces: false, nested: false);
+        doc.Add(new AddBetweenPages(new ListRenderer(list), list));
+        var bytes = ClaimReportSupport.Save(doc);
+        var actual = NormalisedSha256(bytes);
+
+        Assert.True(list.Items.Count > 2, "No item was added, so the list did not split.");
+        var texts = ContentStreamReadback.TextPlacements(PdfTestUtil.DecompressAllFlatStreams(bytes));
+        Assert.DoesNotContain(texts, p => p.Text.Contains("added", StringComparison.Ordinal));
+        Assert.True("CA7DBEF175895668CEA3109BAC4F0286A7F6EFB280CEAE62F3320BD069A6C6F6" == actual, $"PIN between = {actual}");
+    }
 }
