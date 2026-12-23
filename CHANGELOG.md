@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A word cut over lines reads as one word (#602).** In a tagged document, a word wider than its
+  line, cut over two or more lines of one page in a paragraph or a table cell, is written inside one
+  `Span` with the whole word as `/ActualText` (ISO 32000-1, 14.9.4). The glyphs and their positions
+  are as before; a show string may now be split where such a word starts or ends. No `Span` is
+  written for a word that goes on to another page, that holds a private-use or control character,
+  U+FEFF, U+FFFE or an unpaired surrogate, that is longer than 16,381 UTF-16 code units, that
+  changes link, or that holds a run with `ActualText`.
+
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.
   The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
@@ -3011,9 +3019,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 19005-2,
   6.7.3.2). Each word of a justified line in an embedded font now has its space in its own string.
   This covers paragraphs, headings, list items and their text markers, captions, note blocks,
-  contents and index entries. **Deliberate output change:** the content streams of tagged files.
-  Lines, pages and positions are unchanged, and so is an untagged file. A word cut over two lines
-  gets no space at the cut. Table cells and `Preformatted` lines are not changed yet. Where the
+  contents and index entries, and table cells. **Deliberate output change:** the content streams of
+  tagged files. Lines, pages and positions are unchanged, and so is an untagged file. A word cut
+  over two lines gets no space at the cut. `Preformatted` lines are not changed yet. Where the
   style's primary font has no space glyph, the space is written from the fallback font that has one,
   as a string of its own, and where no font of the style has one, none is written.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of

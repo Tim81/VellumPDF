@@ -550,6 +550,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var spans = _replaces ? new ActualTextSpans() : null;
         if (links is not null) links.Spans = spans;
 
+        // The words cut over lines of this piece, each in one Span sequence, in a tagged file.
+        var words = ctx.Tagged ? FindBrokenWords() : null;
+
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
         if (links is null)
@@ -568,6 +571,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             var fragments = _lines![lineIdx];
             if (fragments.Length == 0) continue;
+            words?.StartLine(lineIdx);
 
             isLastLine = lineIdx == _lines.Count - 1;
 
@@ -695,7 +699,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             {
                 // Embedded fonts: Tw does not work with 2-byte CID encoding.
                 // Position each word-token explicitly with Tm.
-                var extents = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links, spans);
+                var extents = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links, spans, words);
                 if (links is null)
                     RegisterLineLinks(ctx, fragments, extents, lineLayoutTop, leading);
                 else
@@ -729,7 +733,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                         if (spans is not null) EnterSpan(ctx, canvas, spans, frag.Style);
-                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont);
+                        ShowPiece(ctx, canvas, words, frag.Style, shown, ref currentFont);
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -858,7 +862,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         ref TextEmitter.SelectedFont? currentFont,
         ref ColorRgb? currentColor,
         TaggedLinks? links,
-        ActualTextSpans? actualText)
+        ActualTextSpans? actualText,
+        BrokenWords? words)
     {
         // Tokenise fragments into word-tokens; inter-token gaps get extra spacing.
         // A "word gap" is any transition between tokens where the left token ends without
@@ -923,7 +928,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 SwitchColor(canvas, style, ref currentColor);
                 canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                 if (actualText is not null) EnterSpan(ctx, canvas, actualText, style);
-                TextEmitter.Show(ctx, canvas, style, shown, ref currentFont);
+                ShowPiece(ctx, canvas, words, style, shown, ref currentFont);
             }
 
             curX += width;
@@ -958,6 +963,25 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
     }
 
+    private static void ShowPiece(
+        DrawContext ctx, PdfCanvas canvas, BrokenWords? words, TextStyle style, string text,
+        ref TextEmitter.SelectedFont? font)
+    {
+        if (words is null) TextEmitter.Show(ctx, canvas, style, text, ref font);
+        else words.Show(ctx, canvas, style, text, ref font);
+    }
+
+    private BrokenWords? FindBrokenWords() => BrokenWords.Find(
+        _startLine, _endLine,
+        line => _lineEnds![line] == LineEnd.Forced,
+        line => Array.ConvertAll(_lines![line], f => new LinePiece(f.Text, f.Style, f.StartX is not null)),
+        line =>
+        {
+            var at = Array.FindLastIndex(_lines![line], f => f.Text.Length > 0);
+            return at >= 0 && WithWordSpace(_lines[line][at].Text, _lines[line][at].Style).Length
+                > _lines[line][at].Text.Length;
+        });
+
     // Records on each replacement the lines that show its run; false when no line holds one.
     private static bool NoteReplacements(List<LineFragment[]> lines)
     {
@@ -983,7 +1007,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The string shown for the text that ends a word. None is added to a string that ends in a
     // space, nor where no font of the style has a space glyph: glyph 0 would be drawn instead
     // (ISO 19005-2, 6.2.11.8).
-    private static string WithWordSpace(string text, TextStyle style) =>
+    internal static string WithWordSpace(string text, TextStyle style) =>
         text.EndsWith(' ') || FontPieces.IsUncovered(style, ' ') ? text : text + " ";
 
     // ── Font / colour switching helpers ──────────────────────────────────────

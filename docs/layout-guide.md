@@ -108,6 +108,9 @@ every private-use character (ISO 19005-2, 6.2.11.7.3). In Layout, `TextRun.Actua
 place to set it: a table cell given as a string and a `Preformatted` block cannot carry one, so use a run. See the
 member's remarks for the values it refuses.
 
+In a tagged document Layout writes such an entry itself for a word too wide for its line, cut over
+lines of one page, so that the word extracts whole.
+
 ---
 
 ## Anchors, links and page references

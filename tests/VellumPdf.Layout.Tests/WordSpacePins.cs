@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -71,6 +72,17 @@ public sealed partial class WordSpacePins
             case "tabs":
                 doc.Add(new Paragraph("title\t12\nalpha\tbeta gamma", plain) { TabStops = [new TabStop(120, TabAlignment.Right, TabLeader.Dots)] });
                 break;
+            case "cell":
+                var table = new TableElement { DefaultCellStyle = plain }.SetColumnWidths(90, 90);
+                table.AddRow(isHeader: true).AddCell("a header of several words").AddCell("supercalifragilisticexpialidocious");
+                table.AddRow().AddCell(Words).AddCell(new Cell("centred " + Words) { Alignment = HorizontalAlignment.Center });
+                doc.Add(table);
+                break;
+            case "cell-runs":
+                var runs = new TableElement { DefaultCellStyle = plain }.SetColumnWidths(120);
+                runs.AddRow().AddCell(new Cell([new TextRun(Words + " ", plain), new TextRun("large words here ", large), new TextRun(Words, plain)]));
+                doc.Add(runs);
+                break;
             case "pages":
                 for (var i = 0; i < 6; i++)
                     doc.Add(new Paragraph(Words + " " + Words, plain) { Alignment = i % 2 == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Justify });
@@ -116,6 +128,8 @@ public sealed partial class WordSpacePins
     [InlineData("contents")]
     [InlineData("tabs")]
     [InlineData("pages")]
+    [InlineData("cell")]
+    [InlineData("cell-runs")]
     public void TheSpaceAtTheEndOfAWordMovesNothing(string shape)
     {
         var actual = new System.Text.StringBuilder();
@@ -152,6 +166,8 @@ public sealed partial class WordSpacePins
         ["note"] = "none 6D5B0C23A6E3B3B5;2b D7752004D69E239D;2u 070122D8737F103C;tagged 8FA3BFF7EC8F09B9;2a 8FA3BFF7EC8F09B9;ua1 8FA3BFF7EC8F09B9;",
         ["contents"] = "none B146D231009AB5C4;2b 80BFA30E3E3BE052;2u 652FEF4CBF58DB73;tagged 1FDE0996A37A1815;2a 1FDE0996A37A1815;",
         ["tabs"] = "none 551B07A4DA511E3F;2b 24FE239D184688C6;2u D3FDAC130DABBA00;tagged 9EC930CC869FE2A7;2a 9EC930CC869FE2A7;ua1 9EC930CC869FE2A7;",
+        ["cell"] = "RECORD",
+        ["cell-runs"] = "RECORD",
         ["pages"] = "none 9D83D999F9268458;2b C6B0B65FBE37E489;2u FC5C6DFC7C6694C6;tagged C699EC1B5FAA12D2;2a C699EC1B5FAA12D2;ua1 C699EC1B5FAA12D2;",
     };
 }
