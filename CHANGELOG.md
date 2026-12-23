@@ -411,6 +411,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+  draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
+  `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
+  **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
+  these markers. Such a list can then take a different number of pages, and one near the limit of
+  50,000 page continuations can be refused.
+
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
   2.3 does. With it set, such a word is cut after the last `/`, `\` or `-` that leaves the line no
@@ -1311,6 +1318,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
   deliberate change to the appearance stream of a value or caption that holds one; `/V` and
   `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
+- **A field rectangle given by its other two corners shows its appearance (#780).** The `Add*` form
+  methods wrote a `BBox` of negative width or height for such a rectangle, and the value, caption
+  or mark lay outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
+  - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
+    swapped. This fix changes no byte for a rectangle given as lower left and upper right.
+- **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
+  size as given, so the text did not show. A size written as 0 now draws at a size taken from the
+  rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
+  size as given. A radio button already chose a size for a size at or below zero and still does.
+  - **Deliberate output change:** the appearance of a text field, choice field, push button or check
+    box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
+    size that is written as 0, with or without an area.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
