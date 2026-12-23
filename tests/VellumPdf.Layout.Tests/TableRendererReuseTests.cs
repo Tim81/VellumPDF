@@ -254,17 +254,18 @@ public sealed class TableRendererReuseTests
     }
 
     // Runs the change before each later page is laid out.
-    private sealed class ChangedOnEveryPage(IRenderer inner, Action change, int[] calls, bool first) : IRenderer
+    private sealed class ChangedOnEveryPage(
+        IRenderer inner, Action change, int[] calls, bool first, int most = 20) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context)
         {
-            Assert.InRange(++calls[0], 1, 20);
+            Assert.InRange(++calls[0], 1, most);
             if (!first) change();
             var result = inner.Layout(context);
             return result.Status != LayoutResult.Outcome.Partial
                 ? result
                 : LayoutResult.Partial(result.OccupiedArea!.Value, result.SplitRenderer!,
-                    new ChangedOnEveryPage(result.OverflowRenderer!, change, calls, first: false));
+                    new ChangedOnEveryPage(result.OverflowRenderer!, change, calls, first: false, most));
         }
 
         public void Draw(DrawContext context) => inner.Draw(context);
@@ -343,12 +344,12 @@ public sealed class TableRendererReuseTests
 
     // Runs the change before each later page is laid out, up to a number of times.
     private static Document CutRowDocument(
-        TableElement table, Action change, int times, double pageHeight = 120)
+        TableElement table, Action change, int times, double pageHeight = 120, int most = 20)
     {
         var done = 0;
         var document = NewDocument(pageHeight);
         document.Add((IRenderer)new ChangedOnEveryPage(
-            new TableRenderer(table), () => { if (done++ < times) change(); }, new int[1], first: true));
+            new TableRenderer(table), () => { if (done++ < times) change(); }, new int[1], first: true, most));
         return document;
     }
 
@@ -489,7 +490,11 @@ public sealed class TableRendererReuseTests
         var row = cut == "only header row" ? table.AddHeaderRow() : table.AddRow();
         row.AddCell(Words(70));
         if (side) row.AddCell("side");
-        if (cut != "only header row") table.AddRow().AddCell("later");
+        // The grid has as many columns as the widest row's own cells, so without a side cell another
+        // row has to make the second column that the cut row then leaves free.
+        var after = cut != "only header row" ? table.AddRow() : side ? null : table.AddHeaderRow();
+        after?.AddCell("later");
+        if (!side) after!.AddCell("x");
         return (table, row, header);
     }
 
@@ -591,7 +596,10 @@ public sealed class TableRendererReuseTests
         {
             var (table, _, header) = CutTable("under header", side: true);
             var document = CutRowDocument(
-                table, () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", count))), times: 1);
+                table, () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", count))), times: 1,
+                // A header that leaves room for one line makes a page of every line of the row, and
+                // the row has at most one line a word.
+                most: 80);
             try
             {
                 var words = Placements(document).SelectMany(p => p).SelectMany(p => p.Text.Split(' '));
@@ -608,6 +616,21 @@ public sealed class TableRendererReuseTests
         }
 
         Assert.InRange(refused, 1, 59);
+    }
+
+    [Fact]
+    public void AHeaderCellAddedWithoutAColumnForIt_isListedOnce()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        var header = table.AddHeaderRow().AddCell("h").AddCell("i");
+        table.AddRow().AddCell(Words(70)).AddCell("side");
+        using var document = CutRowDocument(table, () => header.AddCell("added"), times: 1);
+        using var ms = new MemoryStream();
+        document.Save(ms);
+
+        var item = Assert.Single(document.Diagnostics, d => d.Code == LayoutDiagnosticCode.SurplusCell);
+        Assert.Contains("Table row 0, cell 2 ", item.Message, StringComparison.Ordinal);
+        Assert.Equal(1, item.Count);
     }
 
     // Runs the change after the first page is laid out and before it is drawn.

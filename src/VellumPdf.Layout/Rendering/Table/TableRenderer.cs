@@ -69,6 +69,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // row is cut again. Layout writes both, and gives them to the renderer that draws the page.
     private RowLines? _resumeLines;
     private int[]? _resumeFrom;
+
+    // The table's stamp where the first piece was laid out, handed to the later pieces.
+    private (int Version, int Rows, long SharedCells)? _stampAtStart;
     private RowSlice? _headSlice;
     private RowSlice? _tailSlice;
 
@@ -324,7 +327,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     IRenderer IContinuationTwin.Twin() =>
         _readsUnbrokenForTheLimit
             ? this
-            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true, _origin = Origin };
+            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true, _origin = Origin, _stampAtStart = _stampAtStart };
 
     /// <summary>Resolves column widths and row heights, fitting as many rows as possible and splitting at row boundaries on overflow, or between the lines of a row that fits no fresh page.</summary>
     /// <remarks>
@@ -457,6 +460,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // heights are from before the change, and the next page resolves them again. A row is cut
         // only where the key was made, since a cut needs the fresh boxes.
         var stale = resumed && _decidedFor is { } then && !then.Table.Equals(_table.RowStamp);
+        if (!_continuation) _stampAtStart = _table.RowStamp;
 
         // The boxes a fresh page offers, when the caller says so. A row is cut between its lines
         // only when neither box would hold it whole, so a row that fits one of them still moves to
@@ -770,6 +774,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         next._placedAsTwin = _placedAsTwin;
         next._reportBound = _reportBound;
         next._decidedFor = _decidedFor;
+        next._stampAtStart = _stampAtStart;
         next._atPlaces = _atPlaces;
         next._bound = _bound;
         return next;
@@ -1999,6 +2004,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // time rather than summing them, because a sum starting from zero and a running total
         // starting from the area's own Y can differ in the last bits and so disagree about a row
         // sitting exactly on the boundary.
+        var changed = _continuation && _stampAtStart is { } start && !start.Equals(_table.RowStamp);
         var drawnRows = new HashSet<int>(headerRowIndices);
         var probeY = rowY;
         foreach (var hi in headerRowIndices)
@@ -2029,7 +2035,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
             DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, headerSpans, report,
                 // A repeated header row loses the same cells on every page: listed on the first.
-                reportSurplus: !_continuation);
+                // A cell added to a header row after the first page can be left without a column
+                // here and on no page where the table is read again, so it is listed once.
+                reportSurplus: !_continuation || changed, surplusOnce: _continuation);
             if (trElem is not null && trElem.Children.Count > 0)
             {
                 tableElem!.AddChild(trElem);
@@ -2102,7 +2110,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
         PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null,
-        bool reportSurplus = true)
+        bool reportSurplus = true, bool surplusOnce = false)
     {
         var x = startX;
         var col = 0;
@@ -2195,16 +2203,18 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // The cells the loop did not reach got no column.
         if (report is null && reportSurplus)
             for (var i = cellIdx; i < cells.Count; i++)
-                ReportSurplusCell(ctx, cells[i], rowIdx, i);
+                ReportSurplusCell(ctx, cells[i], rowIdx, i, surplusOnce);
     }
 
-    private static void ReportSurplusCell(DrawContext ctx, Cell cell, int rowIndex, int cellIndex)
+    private static void ReportSurplusCell(DrawContext ctx, Cell cell, int rowIndex, int cellIndex, bool once)
     {
         // A cell with no text and no background of its own loses nothing.
         if (cell.Background is null && cell.LaidOutContent is not { Length: > 0 }) return;
+        var key = ((long)rowIndex << 32) | (uint)cellIndex;
+        if (once && ctx.Diagnostics?.Lists(LayoutDiagnosticCode.SurplusCell, key) == true) return;
         ctx.Diagnostics?.Report(
             LayoutDiagnosticCode.SurplusCell,
-            ((long)rowIndex << 32) | (uint)cellIndex,
+            key,
             static subject => string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"Table row {(int)(subject >> 32)}, cell {(int)subject} is not drawn: it got no column. Give a row cells whose ColSpan values add up to no more than the columns that spans from above leave free, and let no ColSpan cell of this row or an earlier one run into such a span."),
