@@ -366,4 +366,12 @@ public sealed class ContinuationSplitVerdictTests
 
         Assert.Equal(lines, copy.LineCountAt(25));
     }
+
+    // 2.3.3 split the words of each run on its own.
+    [Fact]
+    public void TheCopy_endsAWordAtTheEndOfARun()
+    {
+        Assert.Equal(20, new ParagraphRenderer(Runs(RunPairs())).SplitAs233Copy()!.LineCountAt(26));
+        Assert.Equal(15, new ParagraphRenderer(Runs(RunPairs())).LineCountAt(26));
+    }
 }
