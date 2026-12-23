@@ -2784,7 +2784,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
 
   A document in which nothing fails to parse is read once, as before. After a failure, a value that
-  does parse is read twice. A refusal is still one exception for each failing value, and the time to
+  does parse is read twice. Each refusal still reaches the caller as an exception, and the time to
   reach it still grows with how far into the value the fault lies.
 - **Object-stream members written with nothing between them are read as separate values (#846).**
   ISO 32000-2, 7.5.7 allows it: NOTE 7 says that earlier editions were wrong to require white

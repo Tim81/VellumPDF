@@ -10,7 +10,8 @@ namespace VellumPdf.Reader;
 // them, and the next member's offset is what ends one (ISO 32000-2, 7.5.7, NOTE 7).
 //
 // A member is read on from its offset, as it always was, and that answer stands unless it runs past
-// the next offset, or fails, while the bytes up to that offset hold exactly one object. The first
+// the next offset, or fails, while the bytes up to that offset hold exactly one object. A member
+// that is a bare reference, which 7.5.7 forbids, is always read on. The first
 // time that happens the whole container is checked: if the bytes of every member hold exactly one
 // object, members are read from their own bytes. A wrong offset can cut a member so that it still
 // reads, as a shorter number or name, so one member's bytes are not enough to trust the offsets.
@@ -29,21 +30,21 @@ public sealed partial class PdfDocumentReader
         var own = container.BytesOf(container.Offsets.BinarySearch(relativeOffset));
         if (container.MembersEndAtNextOffset == true)
         {
-            // Where its own bytes are refused, the member is over one of the Reader's limits.
+            // Where its own bytes are not taken, the member is over one of the Reader's limits, or is a
+            // bare reference.
             return TryReadOwnBytes(own, out var bounded) ? bounded : ParseMember(onwards, _parseHasFailed, out _);
         }
 
         PdfObject value;
+        PdfObject? cut = null;
         int end;
         try
         {
             value = ParseMember(onwards, _parseHasFailed, out end);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException) when (TryCut(container, own, out cut))
         {
-            if (TryCut(container, own, out var cut))
-                return cut;
-            throw;
+            return cut!;
         }
 
         return end > own.Length && TryCut(container, own, out var shorter) ? shorter : value;
@@ -69,14 +70,20 @@ public sealed partial class PdfDocumentReader
         return true;
     }
 
-    // Reads bytes that hold exactly one object which the parser accepts.
+    // Reads bytes that hold exactly one object which the parser accepts and which is not a reference.
+    // ISO 32000-2, 7.5.7: an object in an object stream shall not consist solely of one. Taken here,
+    // such a member would answer otherwise once the container is checked than before.
     private bool TryReadOwnBytes(ReadOnlyMemory<byte> own, [NotNullWhen(true)] out PdfObject? value)
     {
         value = null;
-        if (!HoldsOneObject(own) || !new PdfObjectParser(own).TryRecognize(out _))
+        if (!new PdfObjectParser(own).TryRecognize(out _) || !HoldsOneObject(own))
             return false;
 
-        value = ParseMember(own, checkFirst: false, out _);
+        var read = ParseMember(own, checkFirst: false, out _);
+        if (read is PdfIndirectReference)
+            return false;
+
+        value = read;
         return true;
     }
 

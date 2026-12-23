@@ -305,6 +305,20 @@ public sealed class AdjacentMemberTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_bare_reference_answers_the_same_before_and_after_the_check(bool forwards)
+    {
+        // 7.5.7 forbids the first member. The second runs on into the third and has the check made.
+        using var reader = Open(Container("1 0 R5577", [0, 5, 7]));
+        string[] expected = ["1", "55", "77"];
+
+        foreach (var i in forwards ? [0, 1, 2, 0] : (int[])[2, 1, 0, 2])
+            Assert.Equal(expected[i], Read(reader, 10 + i));
+        Assert.Equal(1, reader.Work.ContainerChecks);
+    }
+
     // ── other routes to a member ──
 
     [Fact]
