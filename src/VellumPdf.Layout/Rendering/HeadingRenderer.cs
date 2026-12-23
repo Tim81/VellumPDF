@@ -120,6 +120,14 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         GeneratedAnchor = generatedAnchor;
     }
 
+    // See ParagraphRenderer.LinesAt and SplitAs233Copy. Removed in 3.0 (#688).
+    internal int LinesAt(double boxWidth, bool atPlaces) => _inner.LinesAt(boxWidth, atPlaces);
+
+    internal HeadingRenderer? SplitAs233Copy() =>
+        _inner.SplitAs233Copy() is { } inner
+            ? new HeadingRenderer(_heading, inner, _occupied, _numberPrefix, GeneratedAnchor)
+            : null;
+
     public LayoutResult Layout(LayoutContext context)
     {
         var result = _inner.Layout(context);

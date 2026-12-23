@@ -45,6 +45,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     internal static int BindCalls;
 
     // Fixes the value on first use and refuses the other afterwards.
+    // Bind for a line count taken ahead of the layout, which is not one of the binds BindCalls
+    // counts.
+    internal void BindForCount(bool value)
+    {
+        if (!_bound) (_atPlaces, _bound) = (value, true);
+    }
+
     internal void Bind(bool value)
     {
         BindCalls++;
@@ -296,6 +303,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _lines = _lines,
             _atPlaces = _atPlaces,
             _bound = _bound,
+            SplitAs233 = SplitAs233,
             _lineEnds = _lineEnds,
             _runAnchors = _runAnchors,
             _lineHeight = _lineHeight,
@@ -313,6 +321,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _lines = _lines,
             _atPlaces = _atPlaces,
             _bound = _bound,
+            SplitAs233 = SplitAs233,
             _lineEnds = _lineEnds,
             _runAnchors = _runAnchors,
             _endLine = _endLine,
@@ -351,6 +360,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_lines), nameof(_lineEnds))]
     private void EnsureWrapped(double width)
     {
+        // The copy that splits as 2.3.3 did wraps at the width the paragraph was first wrapped at,
+        // which a caller's own Layout call before the save may have set.
+        if (SplitAs233 && !double.IsNaN(_wrapWidth)) width = _wrapWidth;
+
         // A list marker drawn as a shape is one line with no text to wrap.
         if (Shape is not null)
         {
@@ -375,11 +388,40 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         _reads = null;
         var runs = PageReferences.Effective(_para.Runs, ref _reads);
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
-        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors);
+        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233);
+        _wrapWidth = width;
         _runAnchors = anchors?.Resolve(_lines.Count);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
     }
+
+    // Everything about the split of 2.3.3 is a 2.x compatibility device, removed in 3.0 (#688).
+    // #562 and #590 changed where a word ends, and so how many pages a long text takes. Where the
+    // document places a paragraph that reaches the continuation limit with this version's split
+    // and not with 2.3.3's, it places this copy, which ends words where 2.3.3 did.
+    internal bool SplitAs233 { get; init; }
+
+    private double _wrapWidth = double.NaN;
+
+    // The lines the document's placement of this renderer can take, or 0 where it gets no copy: a
+    // start line counts lines of this version's split.
+    internal int LinesAt(double boxWidth, bool atPlaces)
+    {
+        if (_startLine != 0) return 0;
+        BindForCount(atPlaces);
+        return LineCountAt(boxWidth);
+    }
+
+    internal ParagraphRenderer? SplitAs233Copy() => _startLine != 0 ? null : new ParagraphRenderer(_para)
+    {
+        SplitAs233 = true,
+        _wrapWidth = _wrapWidth,
+        StructType = StructType,
+        ParentStructElem = ParentStructElem,
+        ElementLanguage = ElementLanguage,
+        RunOwner = RunOwner,
+        AnchorOwner = AnchorOwner,
+    };
 
     /// <summary>
     /// The number of lines <see cref="Layout"/> would wrap this paragraph into when it is offered a
@@ -983,13 +1025,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <see langword="true"/> (tab, thin space, en/em space, …) are mapped to <c>' '</c>.
     /// </para>
     /// </summary>
-    private static string NormaliseWhitespace(string s)
+    // 2.3.3 read every white-space character but U+00A0 as a space between words.
+    private static bool SeparatesWords(char c, bool as233) =>
+        as233 ? c != '\u00A0' && char.IsWhiteSpace(c) : LayoutText.IsWordSeparator(c);
+
+    private static string NormaliseWhitespace(string s, bool as233)
     {
         // Fast path: if there is nothing but regular printable chars and plain spaces, return as-is.
         var needsNorm = false;
         foreach (var c in s)
         {
-            if (c != '\n' && LayoutText.IsWordSeparator(c))
+            if (c != '\n' && SeparatesWords(c, as233))
             {
                 needsNorm = true;
                 break;
@@ -1001,7 +1047,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         foreach (var c in s)
         {
             // \n is the hard-break sentinel; a no-break space is a non-breaking word character.
-            if (c != '\n' && LayoutText.IsWordSeparator(c))
+            if (c != '\n' && SeparatesWords(c, as233))
                 sb.Append(' ');
             else
                 sb.Append(c);
@@ -1038,7 +1084,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // in it of the run's first word character. A run that yields no word has none of its own, so
     // its mark waits for the next word character of any run; a mark nothing follows is the end.
     private static List<(string Text, TextStyle? Style, TokenKind Kind)> Tokenise(
-        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, List<RunMark>? marks = null)
+        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, List<RunMark>? marks = null, bool as233 = false)
     {
         nullStyleRuns = 0;
         List<TextRun>? pending = null;
@@ -1050,6 +1096,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var openWord = false;
         foreach (var run in runs)
         {
+            // 2.3.3 split the words of each run on its own, so a run never continued a word.
+            if (as233) openWord = false;
             if (marks is not null && run.Anchor is not null) (pending ??= []).Add(run);
 
             // Normalise line endings: \r\n => \n, lone \r => \n.
@@ -1083,7 +1131,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // to plain spaces, then split on space so tabs, en/em spaces, etc. all act as
                     // word separators. A space ends the word before it; a run that starts or ends
                     // without one continues or leaves the word open for the next run.
-                    var segments = NormaliseWhitespace(tabParts is null ? hardLines[hl] : tabParts[tp]).Split(' ');
+                    var segments = NormaliseWhitespace(tabParts is null ? hardLines[hl] : tabParts[tp], as233).Split(' ');
                     for (var si = 0; si < segments.Length; si++)
                     {
                         if (si > 0)
@@ -1190,13 +1238,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The wrap, cutting a word wider than the line after a place when atPlaces is set.
     internal static (List<LineFragment[]> Lines, List<LineEnd> Ends) WordWrapWith(
         IReadOnlyList<TextRun> runs, double maxWidth, out int nullStyleRuns,
-        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null)
+        IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null, bool as233 = false)
     {
         var tabbed = stops is not null;
         var lines = new List<LineFragment[]>();
         var ends = new List<LineEnd>();
 
-        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, anchors?.Marks);
+        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, anchors?.Marks, as233);
         anchors?.Begin(tokens.Count);
 
         if (tokens.Count == 0)
