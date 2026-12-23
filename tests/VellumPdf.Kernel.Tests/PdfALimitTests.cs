@@ -329,7 +329,8 @@ public sealed class PdfALimitTests
         var doc = NewDocument(PdfConformance.PdfA2b);
         Draw(doc, c =>
         {
-            c.MoveTo(Over, 0);
+            // The path is painted first: marked content cannot begin inside one.
+            c.MoveTo(Over, 0).Stroke();
             for (var i = 0; i < 29; i++)
                 c.SaveState();
             c.DoXObject(new string('x', 128));
@@ -338,9 +339,19 @@ public sealed class PdfALimitTests
             c.BeginMarkedContent("Span", actualText: new string('e', 32768));
             c.EndMarkedContent();
         });
+        var page = doc.Pages[0];
+        Assert.NotNull(page.ContentLimits.Real);
+        Assert.Equal(29, page.ContentLimits.QDepth);
+        Assert.NotNull(page.ContentLimits.Name);
+        Assert.NotNull(page.LongestMarkedContentTag);
+        Assert.Equal(32768, page.PropertyListExtremes.StringBytes);
         Assert.ThrowsAny<Exception>(() => doc.Save(Stream.Null));
 
-        doc.Pages[0].ContentBytes = "q Q"u8.ToArray();
+        page.ContentBytes = "q Q"u8.ToArray();
+
+        Assert.Equal(default, page.ContentLimits);
+        Assert.Null(page.LongestMarkedContentTag);
+        Assert.Equal(default, page.PropertyListExtremes);
 
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
