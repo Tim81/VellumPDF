@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
 using VellumPdf.TestSupport;
 using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Layout.Tests.FontReportSupport;
@@ -172,7 +173,8 @@ public sealed partial class WordSpaceTests
         foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u })
             Assert.Equal(plain, Strings(Render(claim, false, width, add)));
 
-        Assert.Equal(tagged, Strings(Render(PdfConformance.None, true, width, add)));
+        foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u })
+            Assert.Equal(tagged, Strings(Render(claim, true, width, add)));
         foreach (var claim in new[] { PdfConformance.PdfA2a, PdfConformance.PdfUA1 })
             Assert.Equal(tagged, Strings(Render(claim, false, width, add)));
     }
@@ -208,6 +210,68 @@ public sealed partial class WordSpaceTests
             new TextStyle { FontRef = d.UseTrueTypeFont(nospace), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
 
         Assert.Equal(["alpha", " ", "beta", " ", "gamma", " ", "delta", " "], Strings(bytes));
+    }
+
+    // Helvetica has a space and no U+2103, which DejaVu Sans has with a space. The space added after a
+    // word that ends in the fallback font stands in that word's string: at a soft line end, and at the
+    // end of the element. Helvetica is written as literal strings, so one ToUnicode map is read.
+    [Theory]
+    [InlineData(70, "20\u2103 30\u2103", new[] { "20", "\u2103 ", "30", "\u2103 " })]
+    [InlineData(400, "20\u2103", new[] { "20", "\u2103 " })]
+    public void TheSpaceAfterAWordThatEndsInAFallbackFontStandsInItsString(double width, string text, string[] expected)
+    {
+        var bytes = Render(PdfConformance.None, true, width, (d, s) => d.Add(new Paragraph(text,
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+
+        Assert.Equal(expected, Strings(bytes));
+    }
+
+    // In a justified line each word is placed by its own matrix. The words are five glyphs of
+    // Liberation Mono and one of DejaVu Sans, so the glyph counts tell the strings apart.
+    [Fact]
+    public void TheSpaceAfterAFallbackWordStandsInItsStringInAJustifiedLine()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 140, (d, s) => d.Add(new Paragraph(
+            "wwwww\u2103 aaaaa\u2103 bbbbb\u2103",
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })
+        { Alignment = HorizontalAlignment.Justify }));
+
+        Assert.Equal([5, 2, 5, 2, 5, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
+    }
+
+    // A fallback font with no space keeps the word, and the space is a string of the primary.
+    [Fact]
+    public void AFallbackWordWhoseFontHasNoSpaceGetsItFromTheChain()
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.None, true, 400, (d, _) => d.Add(new Paragraph("20\u2103",
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [d.UseTrueTypeFont(nospace)] })));
+
+        var strings = Strings(bytes);
+        Assert.Equal(["20", "\u2103", " "], strings);
+    }
+
+    [Fact(Skip = "Gap #588: inside a line, the space after a word that ends in a fallback font is shown in the "
+        + "primary font, where its width is the one the line was laid out with.")]
+    public void TheSpaceAfterAFallbackWordInsideALineStandsInItsString()
+    {
+        var bytes = Render(PdfConformance.None, true, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+
+        Assert.Equal(["20", "\u2103 ", "30", "\u2103 "], Strings(bytes));
+    }
+
+    // Counted rather than timed: an untagged paragraph adds no string, and a tagged one adds one for
+    // each of its lines. Save lays out and draws on the calling thread.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 3)]
+    public void OnlyATaggedFileBuildsAStringForTheSpace(bool tagged, int expected)
+    {
+        var before = ParagraphRenderer.WordSpacesAdded;
+        _ = Render(PdfConformance.None, tagged, 400, (d, s) => d.Add(new Paragraph("alpha beta\ngamma delta\nlast", s)));
+
+        Assert.Equal(expected, ParagraphRenderer.WordSpacesAdded - before);
     }
 
     // Without a space glyph anywhere the space would be glyph 0 (ISO 19005-2, 6.2.11.8).

@@ -692,7 +692,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var hasEmbedded = fragments.Any(f => f.Style.FontRef.IsEmbedded);
 
             // Tagged PDF asks for the space between two words to be in the text, at the end of a
-            // show string too (ISO 32000-1, 14.8.2.5). The wrap dropped the one at this line's
+            // show string too (ISO 32000-1, 14.8.2.5; ISO 32000-2, 14.8.2.6.2). The wrap dropped the one at this line's
             // end, unless the line ends inside a word. It is added to the string shown and to
             // no width.
             var wordEndAt = ctx.Tagged && _lineEnds![lineIdx] != LineEnd.Forced
@@ -735,7 +735,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont);
+                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length);
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -935,7 +935,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 TextEmitter.SelectFont(ctx, canvas, style, shown, ref currentFont);
                 SwitchColor(canvas, style, ref currentColor);
                 canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                TextEmitter.Show(ctx, canvas, style, shown, ref currentFont);
+                TextEmitter.Show(ctx, canvas, style, shown, ref currentFont, shown.Length > text.Length);
             }
 
             curX += width;
@@ -954,8 +954,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // The string shown for the text that ends a word. None is added to a string that ends in a
     // space, nor where no font of the style has a space glyph: glyph 0 would be drawn instead
     // (ISO 19005-2, 6.2.11.8).
-    private static string WithWordSpace(string text, TextStyle style) =>
-        text.EndsWith(' ') || FontPieces.IsUncovered(style, ' ') ? text : text + " ";
+    private static string WithWordSpace(string text, TextStyle style)
+    {
+        if (text.EndsWith(' ') || FontPieces.IsUncovered(style, ' ')) return text;
+        WordSpacesAdded++;
+        return text + " ";
+    }
+
+    // The spaces this thread has added, for the test that holds an untagged file to adding none.
+    [ThreadStatic]
+    internal static int WordSpacesAdded;
 
     // ── Font / colour switching helpers ──────────────────────────────────────
 
