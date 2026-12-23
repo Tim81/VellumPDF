@@ -571,8 +571,10 @@ public sealed partial class PdfDocument : IDisposable
             {
                 throw new ArgumentException(
                     $"The PostScript name '{NameRules.Quote(name)}' of the embedded font {handle.ResourceName} {why}. " +
-                    "Use a font whose name table gives a PostScript name that is printable ASCII and at most 63 characters, " +
-                    "or clear Conformance.",
+                    $"The document claims {PdfALimits.ClaimName(Conformance)}, so the saved file would not comply. " +
+                    "A font stays in the document once it is added: in a new document, use a font whose name table " +
+                    "gives a PostScript name that is printable ASCII and at most 63 characters, or set Conformance " +
+                    $"to None.{LimitRetryNote}",
                     "handle");
             }
         }
@@ -580,47 +582,65 @@ public sealed partial class PdfDocument : IDisposable
         if (Tagged && _structureTree.LongestTableHeaderScope() is { } scope
             && NameRules.PdfARefusal(scope, 0, fontName: false) is { } scopeWhy)
         {
-            throw new ArgumentException(
-                $"The table header scope '{NameRules.Quote(scope)}' {scopeWhy}. Use a shorter value, or clear Conformance.", "value");
+            throw NameRefusal(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The table header scope '{NameRules.Quote(scope)}' of a structure element is {NameRules.WrittenBytes(scope).Length} bytes."),
+                NameAllows, "Set a shorter TableHeaderScope", retry: null, "value");
         }
 
-        foreach (var page in _pages)
+        for (var i = 0; i < _pages.Count; i++)
         {
-            var names = (_pageImages.TryGetValue(page, out var images) ? images.Select(i => i.Name) : [])
+            var page = _pages[i];
+            var number = (i + 1).ToString(CultureInfo.InvariantCulture);
+            var names = (_pageImages.TryGetValue(page, out var images) ? images.Select(image => image.Name) : [])
                 .Concat(_pageColorSpaces.TryGetValue(page, out var spaces) ? spaces.Select(s => s.Name) : []);
             foreach (var name in names)
             {
                 if (name is not null && NameRules.PdfARefusal(name, 0, fontName: false) is { } why)
                 {
-                    throw new ArgumentException(
-                        $"The resource name '{NameRules.Quote(name)}' {why}. Use a shorter name in a new document, or clear Conformance.", "resourceName");
+                    throw NameRefusal(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Page {number} has the resource name '{NameRules.Quote(name)}' of {NameRules.WrittenBytes(name).Length} bytes."),
+                        NameAllows, "Register a shorter name in a new document",
+                        " A registered name cannot be removed or replaced.", "resourceName");
                 }
             }
 
             if (page.LongestMarkedContentTag is { } tag && NameRules.PdfARefusal(tag, 0, fontName: false) is { } tagWhy)
             {
-                throw new ArgumentException(
-                    $"The marked-content tag '{NameRules.Quote(tag)}' {tagWhy}. Use a shorter tag, or clear Conformance.", "tag");
+                throw NameRefusal(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Page {number} has the marked-content tag '{NameRules.Quote(tag)}' of {NameRules.WrittenBytes(tag).Length} bytes."),
+                    NameAllows, "Draw the page again on a new PdfCanvas with a shorter tag", retry: null, "tag");
             }
 
             var values = page.PropertyListExtremes;
             if (values.StringBytes > PdfALimits.MaxStringBytes)
             {
                 var preview = values.StringPreview is null ? "" : $" '{values.StringPreview}'";
-                throw new ArgumentException(
-                    $"The {values.StringParameter} string{preview} of a marked-content property list is {values.StringBytes} bytes, " +
-                    $"and ISO 19005-2, 6.1.13 allows no string longer than {PdfALimits.MaxStringBytes}. " +
-                    "Use a shorter value, or clear Conformance.", values.StringParameter);
+                throw NameRefusal(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Page {number} has a marked-content property list whose {values.StringParameter} string{preview} is {values.StringBytes} bytes."),
+                    string.Create(CultureInfo.InvariantCulture, $"no string longer than {PdfALimits.MaxStringBytes} bytes"),
+                    "Draw the page again on a new PdfCanvas with a shorter value", retry: null, values.StringParameter);
             }
 
             if (values.BBoxMagnitude > PdfALimits.MaxReal)
             {
-                throw new ArgumentException(
-                    string.Create(CultureInfo.InvariantCulture, $"An artifact's BBox holds a number of magnitude {values.BBoxMagnitude}, ") +
-                    "outside the range of a real in ISO 19005-2, 6.1.13. Use a smaller box, or clear Conformance.", "bbox");
+                throw NameRefusal(
+                    $"Page {number} has an artifact BBox with a number of magnitude {PdfALimits.Show(values.BBoxMagnitude)}.",
+                    RealAllows, "Draw the page again on a new PdfCanvas with a smaller box", retry: null, "bbox");
             }
         }
     }
+
+    // The refusals of RefuseUnwritableNames keep ArgumentException and its ParamName.
+    private ArgumentException NameRefusal(string what, string allows, string remedy, string? retry, string? paramName) =>
+        new(PdfALimits.Message(Conformance, what, allows, remedy, LimitRetryNote ?? retry), paramName);
 
     /// <summary>The fonts this document embeds, in the order they were added.</summary>
     internal IReadOnlyList<EmbeddedFontHandle> EmbeddedFontHandles => _embeddedFonts;

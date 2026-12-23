@@ -16,6 +16,9 @@ public sealed partial class PdfDocument
 {
     private const string RealAllows = "no real number larger in magnitude than 3.403E+38";
 
+    private static readonly string NameAllows =
+        string.Create(CultureInfo.InvariantCulture, $"no name longer than {NameRules.MaxPdfABytes} bytes");
+
     // What the document keeps once it is added, so that a corrected value needs another document.
     private const string PageStays = " A page cannot be resized or removed, so a new size needs a new document.";
     private const string EntryStays = " It cannot be removed, so correct the value in a new document.";

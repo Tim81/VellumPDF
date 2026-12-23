@@ -385,7 +385,12 @@ public sealed class PdfALimitTests
         Register(LongName);
         using var ms = new MemoryStream();
         var refusal = Assert.Throws<ArgumentException>(() => doc.Save(ms));
-        Assert.Contains("Use a shorter name in a new document, or clear Conformance.", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"Page 1 has the resource name '{new string('n', 40)}...' of 128 bytes. The document claims PDF/A-2b, and "
+            + "ISO 19005-2, 6.1.13 allows no name longer than 127 bytes, so the saved file would not comply. Register "
+            + "a shorter name in a new document, or set Conformance to None. A registered name cannot be removed or "
+            + "replaced. (Parameter 'resourceName')",
+            refusal.Message);
 
         // A second registration does not take the first away, so the same document stays refused.
         Register("Short");
@@ -423,9 +428,9 @@ public sealed class PdfALimitTests
     // Each message that does not say "draw the page again" is followed here too: a shorter tag or string, or a
     // smaller box, by drawing the page again, and a gradient or opacity value in a new document.
     [Theory]
-    [InlineData("tag", "Use a shorter tag", false)]
-    [InlineData("actual-text", "Use a shorter value", false)]
-    [InlineData("bbox", "Use a smaller box", false)]
+    [InlineData("tag", "Draw the page again on a new PdfCanvas with a shorter tag", false)]
+    [InlineData("actual-text", "Draw the page again on a new PdfCanvas with a shorter value", false)]
+    [InlineData("bbox", "Draw the page again on a new PdfCanvas with a smaller box", false)]
     [InlineData("gradient", "Correct the values in a new document", true)]
     [InlineData("opacity", "Correct the value in a new document", true)]
     public void WhatAMessageAdvisesGivesAFileThatKeepsTheClause(string kind, string advice, bool newDocument)

@@ -54,16 +54,20 @@ internal static class PdfALimits
     /// file would not comply, and what to do.
     /// </summary>
     internal static InvalidOperationException Refusal(
-        PdfConformance claim, string what, string allows, string remedy, string? retryNote)
+        PdfConformance claim, string what, string allows, string remedy, string? retryNote) =>
+        new(Message(claim, what, allows, remedy, retryNote));
+
+    /// <summary>The text of <see cref="Refusal"/>, for a refusal of another exception type.</summary>
+    internal static string Message(
+        PdfConformance claim, string what, string allows, string remedy, string? retryNote) =>
+        $"{what} The document claims {ClaimName(claim)}, and ISO 19005-2, 6.1.13 allows {allows}, so the saved " +
+        $"file would not comply. {remedy}, or set Conformance to None.{retryNote}";
+
+    /// <summary>A PDF/A-2 claim as a message names it.</summary>
+    internal static string ClaimName(PdfConformance claim) => claim switch
     {
-        var name = claim switch
-        {
-            PdfConformance.PdfA2b => "PDF/A-2b",
-            PdfConformance.PdfA2u => "PDF/A-2u",
-            _ => "PDF/A-2a",
-        };
-        return new InvalidOperationException(
-            $"{what} The document claims {name}, and ISO 19005-2, 6.1.13 allows {allows}, so the saved file " +
-            $"would not comply. {remedy}, or set Conformance to None.{retryNote}");
-    }
+        PdfConformance.PdfA2b => "PDF/A-2b",
+        PdfConformance.PdfA2u => "PDF/A-2u",
+        _ => "PDF/A-2a",
+    };
 }
