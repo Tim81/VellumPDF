@@ -21,10 +21,11 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other three are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other four are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
-disagreement no corpus fixture reaches, so the aggregate oracle does not see it.
+disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
+veraPDF does not give.
 
 ---
 
@@ -187,6 +188,23 @@ verdicts).
 
 Checkable: the veraPDF side, yes, with the parity tests. The clause and the 15444-1 box rules were
 read on NEN Connect and are not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D8 — A widget with neither `T` nor `Parent`
+
+- Rule: `UaFormFieldAltRule`
+- Clause: ISO 14289-1:2014, 7.18.1
+- Status: not gated
+
+The clause exempts a hidden annotation, one outside the crop box and a Popup, and asks an
+alternative description of an annotation without `Contents`. veraPDF 1.30.4 asks one of a widget
+only when it takes it for a field widget, and passes a widget with neither `T` nor `Parent`. This
+library follows the clause and reports such a widget when the `AcroForm` field tree lists it and no
+`TU` or `Alt` describes it.
+
+Checkable: the veraPDF side, yes, with `UaFormFieldDescriptionTests`. The clause side rests on the
+held copy of ISO 14289-1.
 
 ---
 

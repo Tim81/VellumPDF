@@ -53,7 +53,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso32000_1_14_8_2_2_2_EveryArtifactIsABareBmcWithNoPropertyList(PdfConformance claim)
+    public void Iso32000_1_14_8_2_2_2_OnlyAPdfUaBandArtifactHasAPropertyList(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
         var (scan, _) = Read(pdf);
@@ -63,18 +63,19 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.True(artifacts.Count >= 10, $"{artifacts.Count} artifacts");
 
         // Table 330: Type, Subtype and BBox are optional (Type, when present, is Pagination, Layout, Page or
-        // Background), so a bare /Artifact BMC is within ISO 32000-1. This is a pin of what 14289-1 7.8 and
-        // 19005-2 6.7.3.1 are held against in the tests that follow.
+        // Background), so a bare /Artifact BMC is within ISO 32000-1. The bands of a UA-1 file say what they are
+        // (14289-1 7.8); every other artifact is bare, under 2a too, where 19005-2 6.7.3.1 has only a should.
+        var typed = claim == PdfConformance.PdfUA1 ? BandSequences(pdf, scan) : [];
+        Assert.Equal(claim == PdfConformance.PdfUA1 ? 4 : 0, typed.Count);
         Assert.All(artifacts, a =>
         {
-            Assert.False(a.IsBdc);
-            Assert.Equal("", a.Properties);
+            var isTyped = typed.Exists(t => t == a);
+            Assert.Equal(isTyped, a.IsBdc);
+            Assert.Equal(isTyped, a.Properties.Length > 0);
         });
     }
 
-    [Fact(Skip = "Gap #303 (with #605): every artifact is a bare /Artifact BMC; ISO 14289-1 7.8 wants a running " +
-        "header or footer to be a Pagination artifact with a Header or Footer subtype, and ISO 19005-2 6.7.3.1 " +
-        "(a should) a rule or background to be a Layout artifact.")]
+    [Fact]
     public void Iso14289_1_7_8_ARunningHeaderAndFooterArePaginationArtifactsWithTheirSubtype()
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfUA1, links: false));
@@ -86,8 +87,10 @@ public sealed partial class ConformanceAuditG3Tests
             Assert.True(b.IsBdc);
             Assert.Contains("/Type /Pagination", b.Properties);
         });
-        Assert.Equal(["/Footer", "/Footer", "/Header", "/Header"],
-            bands.Select(b => b.Properties.Split(' ').SkipWhile(t => t != "/Subtype").Skip(1).First()).Order());
+        // Each artifact is paired with its own text, so a header typed Footer and a footer typed Header fail.
+        Assert.All(bands, b => Assert.Equal(
+            TextOf(pdf, b).StartsWith("Zoned header", StringComparison.Ordinal) ? "/Header" : "/Footer",
+            b.Properties.Trim('<', '>').Split(' ').SkipWhile(t => t != "/Subtype").Skip(1).First()));
     }
 
     [Theory]
@@ -97,7 +100,7 @@ public sealed partial class ConformanceAuditG3Tests
         var bytes = G3Fixtures.MainFile(claim, links: false);
 
         // veraPDF 1.30.4 has no rule for ISO 14289-1 7.8 or ISO 19005-2 6.7.3.1: the bare artifacts of the
-        // bands pass 2a and UA-1 both. The oracle's silence is why #303 is a gap the suite cannot see.
+        // bands pass 2a and the typed ones UA-1. Its silence is why the tests here read the artifacts.
         Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
     }
 
