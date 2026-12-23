@@ -306,7 +306,7 @@ public sealed class FormFieldAppearanceGeometryTests
         doc.AddChoiceField(page, "choice", At(620), ["x"], "x", true, options);
         doc.AddPushButton(page, "push", At(580), "Go", options);
         doc.AddRadioButtonGroup("radio", [new RadioOption(page, At(540), "A")], "A", options);
-        return doc;
+        return FormTagging.ForUa1(doc, ("text", null), ("check", null), ("choice", null), ("push", null), ("radio", "A"));
     }
 
     // An encrypted cell is held to its outcome alone: the scanner reads no encrypted file.

@@ -85,7 +85,6 @@ public sealed class FormFieldByteIdentityTests
         ["radio-size-0"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 0 }),
         ["radio-size-minus-12"] = (d, p, _) =>
             d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = -12 }),
-        ["ua1-all-kinds"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfUA1),
         ["ua1-tagged-alt"] = (d, p, _) =>
         {
             Claimed(d, p, PdfConformance.PdfUA1);
@@ -195,7 +194,6 @@ public sealed class FormFieldByteIdentityTests
         ["zero-height-size-0"] = "F9022121F1B71929AE5311207ACEC26F33C4BE04BB78878DBBE68C75C1D41246",
         ["radio-size-0"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
         ["radio-size-minus-12"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
-        ["ua1-all-kinds"] = "0A4A1AA6D2F8A6E6FB3701392FA0B42DCAA87CB501A3791630400432561D1D3D",
         ["ua1-tagged-alt"] = "F161FFE834F1C982094DDCA81680F8E7DB7F263A3CA15E5614F772CF3781BD4C",
         ["a2b-all-but-push"] = "95E32BA698A5EA7E8CA355B34AF3E10E1A63C09B9B503306061E98B99B1DD18D",
         ["a2u-all-but-push"] = "F52115405A9072541A3AE5421FACFD727F69454774CBC158A41750E6A5B2068D",

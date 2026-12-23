@@ -107,9 +107,11 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
-    /// document's own settings alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
-    /// follow all the others, and
-    /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
+    /// document's own settings alone decide, are reported before the layout starts. Once the pages are
+    /// drawn come the <see cref="LayoutDiagnosticCode.BandTruncated"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> items, which the save finds when
+    /// it writes the fonts. <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
     /// <see cref="LayoutDiagnosticCode.NullTextRunStyle"/> (a run with a null style that yields no
     /// word), <see cref="LayoutDiagnosticCode.UnencodableCharacter"/> (a character written as
@@ -141,6 +143,8 @@ public sealed class Document : IDisposable
     /// <c>dc:title</c>, or with no language declared for some text),
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> (a <c>Language</c> that is not a language
     /// tag, under PDF/A-2a or PDF/UA-1),
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> (a font a page uses that states
+    /// Restricted License or bitmap-only embedding, under a claim),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -167,8 +171,9 @@ public sealed class Document : IDisposable
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
-    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading
-    /// and the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, each cut after 40.</para>
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the font name of a
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -203,10 +208,14 @@ public sealed class Document : IDisposable
     /// through <c>VellumPdf.Signing</c> throw <see cref="InvalidOperationException"/> from the
     /// call, normally after the layout and before anything is written. The message names the first error
     /// item and how many further stored error items there were; errors dropped past the channel's
-    /// limit are not in that number. A stream is left as it was. An existing file at the path keeps
+    /// limit are not in that number. When every error was dropped, because warnings filled the
+    /// channel first, the message names the first error dropped as it names a stored item, says that
+    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A strict refusal
+    /// that leaves the document unsaveable says so at the end of its message. A stream is left as it was. An existing file at the path keeps
     /// its bytes, and a file the save created is removed. <b>A refusal raised during or after the
     /// layout leaves the document unsaveable</b>, as any failure once the layout has started does.
-    /// One raised before it, as <see cref="LayoutDiagnosticCode.UnknownBandToken"/> is, leaves it
+    /// One raised before it, as those of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> and,
+    /// under a claim, <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> are, leaves it
     /// saveable once the cause is fixed. Which refusal a document with several defects gets is not
     /// part of the contract; do not rely on it.
     /// <para>A save precondition (a null or unwritable destination, a disposed document, an option
@@ -725,6 +734,25 @@ public sealed class Document : IDisposable
     public bool DrawNestedListLevels { get; set; }
 
     /// <summary>
+    /// When true, content that rounding puts no more than 0.000000001 pt over the room left is
+    /// placed there. Off by default, which can move the last line of a block that fills its room to
+    /// the next page, as 2.3 does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Setting this can change page breaks, and so page counts.</b> A line that stays on its
+    /// page moves what follows it. The setting adds no refusal of its own. A table allows 0.001 pt
+    /// with either value. <b>Do not rely on it where thousands of heights fill a very tall page one
+    /// after another</b>: the room left is worked out one height at a time, each step can round, and
+    /// the total can pass what the setting covers. A list of 2,583 lines that fill a page 14,400 pt
+    /// tall can still take two pages. 3.0 is planned to fit such content always.
+    /// <para>The value is put on every <see cref="LayoutContext"/> the document hands to a
+    /// renderer. <b>Do not rely on a renderer of yours to have it</b> unless it passes the value on:
+    /// a context made with <c>new LayoutContext(area)</c> has it false, so a built-in renderer laid
+    /// out under one does not use it.</para>
+    /// </remarks>
+    public bool FitExactHeights { get; set; }
+
+    /// <summary>
     /// How the document numbers its headings automatically. <see langword="null"/>, the default,
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
@@ -1056,6 +1084,12 @@ public sealed class Document : IDisposable
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
     /// 'CFF '.". <b>Do not pass</b> a CFF2 font and expect it to embed.</para>
+    /// <para><b>Do not pass</b> a font whose OS/2 <c>fsType</c> states Restricted License or
+    /// bitmap-only embedding without a licence that permits the embedding
+    /// (<see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/>). It is embedded; under a
+    /// claim the save reports <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> when a
+    /// page uses it, which <see cref="StrictDiagnostics"/> refuses, and a later major version
+    /// refuses it under a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="fontData"/> is <see langword="null"/>. <c>ParamName</c> is <c>source</c>.
@@ -2025,6 +2059,7 @@ public sealed class Document : IDisposable
             MirrorMargins = MirrorMargins,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             HeadingNumbering = HeadingNumbering,
             CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,
@@ -2092,10 +2127,21 @@ public sealed class Document : IDisposable
         }
 
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // Said only where MarkFailedIfLaidOut marks the document: a report made before the layout,
+        // from what the bands, headings, title and languages alone decide, leaves it saveable.
+        var spent = renderer.HasStartedLayout
+            ? " The layout had started, so this document cannot be saved again: in a new Document, correct the cause, or leave StrictDiagnostics off, which accepts the defect."
+            : string.Empty;
+        // No stored item is an error where warnings filled the channel first. The sink kept the
+        // first error it dropped, so that the refusal still says why.
+        var dropped = first is null;
+        first ??= renderer.Sink.FirstDroppedError;
+        // Not reached today: what AddDropped counts follows a report of the same kind, which is stored or
+        // kept. It stays so that a save with an error is never let through, and for the compiler.
         if (first is null)
             throw new InvalidOperationException(string.Create(
                 inv,
-                $"StrictDiagnostics refused the save: {renderer.Sink.ErrorReports} error report(s) were dropped past the channel's limit of {LayoutDiagnosticSink.MaxItems} items."));
+                $"StrictDiagnostics refused the save: {renderer.Sink.ErrorReports} error report(s) were dropped past the channel's limit of {LayoutDiagnosticSink.MaxItems} items.{spent}"));
 
         var text = new System.Text.StringBuilder("StrictDiagnostics refused the save: ");
         text.Append(first.Code);
@@ -2104,8 +2150,14 @@ public sealed class Document : IDisposable
         if (first.ElementIndex is { } index) text.Append(' ').Append(index.ToString(inv));
         if (first.PageNumber is { } page) text.Append(", page ").Append(page.ToString(inv));
         text.Append(": ").Append(first.Message);
+        if (dropped)
+            text.Append(" This report was dropped past the channel's limit of ")
+                .Append(LayoutDiagnosticSink.MaxItems.ToString(inv))
+                .Append(" items, so Diagnostics does not list it. Error reports dropped in all: ")
+                .Append(renderer.Sink.ErrorReports.ToString(inv)).Append('.');
         if (errors > 1)
             text.Append(' ').Append((errors - 1).ToString(inv)).Append(" further error item(s).");
+        text.Append(spent);
         throw new InvalidOperationException(text.ToString());
     }
 
@@ -2226,8 +2278,9 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an item
     /// whose <see cref="LayoutDiagnostic.Severity"/> is
     /// <see cref="LayoutDiagnosticSeverity.Error"/>, or dropped an error report past the channel's
-    /// limit; nothing is written. The document cannot be saved again, except after an
-    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal, which comes before the layout. A style's
+    /// limit; nothing is written. The document cannot be saved again, except after a
+    /// refusal made before the layout, such as that of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> or, under
+    /// a claim, of <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>. A style's
     /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend, for a
     /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
     /// claim, for a character the chain cannot draw correctly: before any layout for

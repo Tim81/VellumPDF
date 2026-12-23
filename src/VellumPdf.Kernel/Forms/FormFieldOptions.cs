@@ -31,11 +31,9 @@ public sealed class FormFieldOptions
     /// and there a zero means auto size (ISO 32000-2, 12.7.4.3).</para>
     /// <para><b>Do not pass</b> a negative size. It is accepted today; a later major version will
     /// reject it.</para>
-    /// <para>A refused save leaves the document unusable. The validation runs after
-    /// <see cref="PdfDocument.Save(System.IO.Stream)"/> marks the document written, so there is
-    /// no fixing this value and calling <see cref="PdfDocument.Save(System.IO.Stream)"/> again;
-    /// a second call reports that the document has already been written. Correct the value on a
-    /// new <see cref="PdfDocument"/> instead.</para>
+    /// <para>After a save refuses the size, build a new <see cref="PdfDocument"/> with the value corrected: no member
+    /// changes the size of a field already added, so the old document refuses again or reports that it has already been
+    /// written.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="PdfDocument.Save(System.IO.Stream)"/>,
@@ -77,8 +75,8 @@ public sealed class FormFieldOptions
     /// <para>A radio button group takes one <c>/TU</c>, on the field that holds the buttons. A push
     /// button's caption is not copied into it.</para>
     /// <para>Under a <see cref="PdfConformance.PdfUA1"/> claim a widget also has to be referenced from a
-    /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), and the file
-    /// still fails ISO 14289-1, 7.21, because the field's fonts are not embedded. Set
+    /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), or the save is
+    /// refused. The file still fails ISO 14289-1, 7.21, because the field's fonts are not embedded. Set
     /// <see cref="PdfDocument.Language"/> as well.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value is refused.</exception>
