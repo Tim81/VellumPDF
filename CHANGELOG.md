@@ -61,8 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   element's `AltText` (ISO 14289-1, 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or
   only touches it is exempt. The message names the field and the page and says what to set. Nothing is
   written, and the document can be saved after the correction.
-  - **Attention:** every form field saved under this claim before needs a `Form` element now. Those
-    files failed 7.18. Other claims, and no claim, are unchanged.
+  - **Attention:** every form field inside the page box that was saved under this claim before needs a
+    `Form` element now. Those files failed 7.18. Other claims, and no claim, are unchanged.
   - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
     signature widget and the document time-stamp widget of PAdES B-LTA sit on the box's lower-left
     corner. They were at 0 0 and failed 7.18.

@@ -169,11 +169,6 @@ internal static class ArchiveTimestampBuilder
         return size;
     }
 
-    /// <summary>
-    /// Shared steps 1-8 of <see cref="AddArchiveTimestamp"/> and
-    /// <see cref="AddArchiveTimestampAsync"/>: builds the DocTimeStamp field/widget, clones the
-    /// catalog and first page to reference it, and appends the placeholder incremental revision.
-    /// </summary>
     // The page's MediaBox, which this library writes on each page. A box that cannot be read is taken as empty, which
     // leaves the widget at 0 0.
     private static PdfRectangle PageBox(PdfDocumentReader reader, PdfDictionary page)
@@ -193,6 +188,11 @@ internal static class ArchiveTimestampBuilder
         return new PdfRectangle(Number(0), Number(1), Number(2), Number(3));
     }
 
+    /// <summary>
+    /// Shared steps 1-8 of <see cref="AddArchiveTimestamp"/> and
+    /// <see cref="AddArchiveTimestampAsync"/>: builds the DocTimeStamp field/widget, clones the
+    /// catalog and first page to reference it, and appends the placeholder incremental revision.
+    /// </summary>
     private static byte[] BuildPlaceholderRevision(
         PdfDocumentReader reader, int estimatedTokenSizeBytes, PdfConformance claim)
     {
