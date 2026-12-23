@@ -231,6 +231,7 @@ public sealed partial class ConformanceAuditG1Tests
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" }));
+        var bytes = Save(doc);
 
         using var pdf = new Pdf(bytes);
         var link = Assert.Single(AnnotationsOf(pdf));
