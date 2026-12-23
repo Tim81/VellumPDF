@@ -690,7 +690,9 @@ public sealed partial class PdfCanvas
         // Format the size and judge the name before touching any state or writing it, so a refused
         // call leaves neither a half-written operator nor a changed current font behind.
         var sizeToken = N(size);
-        Core.NameRules.ClaimForm(_usedFontForms, font.ResourceName, nameof(font), "font resource on this canvas");
+        // A name this canvas already holds has its form claimed.
+        if (font.ResourceName is not { } used || !_usedFonts.ContainsKey(used))
+            Core.NameRules.ClaimForm(_usedFontForms, font.ResourceName, nameof(font), "font resource on this canvas");
         _usedFonts[font.ResourceName] = font;
         _currentFont = font;
         _currentFontResource = font.ResourceName;

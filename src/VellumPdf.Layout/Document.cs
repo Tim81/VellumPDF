@@ -832,7 +832,8 @@ public sealed class Document : IDisposable
     /// this band's height is negative or not a finite number, because it cannot be compared; see
     /// <see cref="PageLabelRange.Header"/>. <b>Do not pass</b> such a height: 3.0 refuses it always.
     /// A band whose <see cref="RunningBand.Template"/> is null is refused when the band is drawn,
-    /// not when it is assigned. The band's height and style carry
+    /// not when it is assigned, with <see cref="ArgumentNullException"/>, and the document cannot be
+    /// saved again. The band's height and style carry
     /// refusals of their own; see <see cref="RunningBand.Height"/>,
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
     /// <see cref="TextStyle.FontRef"/>. The chapter title that <c>{chapter}</c> prints comes from
@@ -858,6 +859,10 @@ public sealed class Document : IDisposable
     /// not draw and the chapter title <see cref="RunningBand.ChapterToken"/> prints; see
     /// <see cref="TextStyle.FontRef"/>. It is also raised, before any layout, when a page-label range
     /// sets a band of this kind and this band's height is negative or not a finite number.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the
+    /// band's <see cref="RunningBand.Template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, before any
@@ -966,10 +971,14 @@ public sealed class Document : IDisposable
 
     /// <summary>Sets a header band with optional style and alignment. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null <paramref name="template"/> is refused here. The parameter is non-nullable, but
-    /// that is a compiler diagnostic rather than a check, and <c>null!</c> silences it. This method
-    /// builds a <see cref="RunningBand"/>, whose constructor throws, so the failure lands on this call. Pass an empty string for a band that draws no text. A null band
-    /// assigned to <see cref="Header"/> directly is a different case and means no band.
+    /// <b>A null <paramref name="template"/> is not refused by this call.</b> The band stores it, and
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>template</c>) where the band is first
+    /// drawn. The document cannot be saved again.
+    /// <para><b>Do not pass</b> a null template: version 3.0 refuses it here. The parameter is
+    /// non-nullable, but that is a compiler diagnostic rather than a check, and <c>null!</c>
+    /// silences it. Pass an empty string for a band that draws no text. A null band assigned to
+    /// <see cref="Header"/> directly is a different case and means no band.</para>
     /// <para>The band's height and <paramref name="style"/> carry refusals of their own; see
     /// <see cref="RunningBand.Height"/>, <see cref="TextStyle.FontSize"/>,
     /// <see cref="TextStyle.Leading"/> and <see cref="TextStyle.FontRef"/>.
@@ -986,7 +995,8 @@ public sealed class Document : IDisposable
     /// claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="template"/> is <see langword="null"/>.
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, when <paramref name="template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <inheritdoc cref="Header" path="/exception[@cref='T:System.ArgumentException' or @cref='T:System.InvalidOperationException' or @cref='T:System.IndexOutOfRangeException']"/>
     /// <exception cref="InvalidOperationException">
@@ -1005,10 +1015,14 @@ public sealed class Document : IDisposable
 
     /// <summary>Sets a footer band with optional style and alignment. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null <paramref name="template"/> is refused here. The parameter is non-nullable, but
-    /// that is a compiler diagnostic rather than a check, and <c>null!</c> silences it. This method
-    /// builds a <see cref="RunningBand"/>, whose constructor throws, so the failure lands on this call. Pass an empty string for a band that draws no text. A null band
-    /// assigned to <see cref="Footer"/> directly is a different case and means no band.
+    /// <b>A null <paramref name="template"/> is not refused by this call.</b> The band stores it, and
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>template</c>) where the band is first
+    /// drawn. The document cannot be saved again.
+    /// <para><b>Do not pass</b> a null template: version 3.0 refuses it here. The parameter is
+    /// non-nullable, but that is a compiler diagnostic rather than a check, and <c>null!</c>
+    /// silences it. Pass an empty string for a band that draws no text. A null band assigned to
+    /// <see cref="Footer"/> directly is a different case and means no band.</para>
     /// <para>The band's height and <paramref name="style"/> carry refusals of their own; see
     /// <see cref="RunningBand.Height"/>, <see cref="TextStyle.FontSize"/>,
     /// <see cref="TextStyle.Leading"/> and <see cref="TextStyle.FontRef"/>.
@@ -1025,7 +1039,8 @@ public sealed class Document : IDisposable
     /// claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="template"/> is <see langword="null"/>.
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, when <paramref name="template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <inheritdoc cref="Header" path="/exception[@cref='T:System.ArgumentException' or @cref='T:System.InvalidOperationException' or @cref='T:System.IndexOutOfRangeException']"/>
     /// <exception cref="InvalidOperationException">
