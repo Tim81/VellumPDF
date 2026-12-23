@@ -14,9 +14,9 @@ using static VellumPdf.Layout.Tests.PlacementLoopSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// #687: at the continuation limit a paragraph, heading or list item keeps the outcome 2.3.3 gave
-/// it, although #562 changed where its words end. One line per page, Helvetica 10, margins 10. The
-/// limit is lowered, so that a few lines reach it.
+/// #687: a paragraph, heading or list that the document places is split into words as 2.3.3 split
+/// it where this version's split reaches the continuation limit and that one does not. One line per
+/// page, Helvetica 10, margins 10. The limit is lowered, so that a few lines reach it.
 /// </summary>
 public sealed class ContinuationSplitVerdictTests
 {
@@ -40,7 +40,7 @@ public sealed class ContinuationSplitVerdictTests
         return runs;
     }
 
-    private sealed record Outcome(int Pages, IReadOnlyList<string> Shown, Exception? Error, int Probes);
+    private sealed record Outcome(int Pages, IReadOnlyList<string> Shown, Exception? Error, int Probes, int SplitProbes);
 
     private static Outcome Render(double width, int limit, Action<DocumentRenderer> add, double height = 33)
     {
@@ -53,11 +53,11 @@ public sealed class ContinuationSplitVerdictTests
         {
             var pdf = PlacementLoopSupport.Render(renderer);
             var shown = Regex.Matches(Normalise(pdf), @"\(((?:[^()\\]|\\.)*)\) Tj").Select(m => m.Groups[1].Value);
-            return new Outcome(PageCount(pdf), [.. shown], null, renderer.ContinuationProbes);
+            return new Outcome(PageCount(pdf), [.. shown], null, renderer.ContinuationProbes, renderer.SplitProbes);
         }
         catch (InvalidOperationException ex)
         {
-            return new Outcome(0, [], ex, renderer.ContinuationProbes);
+            return new Outcome(0, [], ex, renderer.ContinuationProbes, renderer.SplitProbes);
         }
     }
 
@@ -102,10 +102,10 @@ public sealed class ContinuationSplitVerdictTests
     public static TheoryData<string> Kinds =>
         ["paragraph", "heading", "heading kept with next", "list item", "list child"];
 
-    // 2.3.3 saved, main refused: the file is the one 2.3.3's split gives.
+    // Only 2.3.3's split fits: it is placed.
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void ATextThat233SavedAtTheLimit_isSavedWithIts233Split(string kind)
+    public void ATextOnly233SplitFits_isSavedWithThatSplit(string kind)
     {
         var outcome = Render(Width(kind, false), 25, r => AddKind(r, kind, runs: false));
 
@@ -114,62 +114,36 @@ public sealed class ContinuationSplitVerdictTests
         Assert.DoesNotContain(outcome.Shown, s => s.Contains('\\', StringComparison.Ordinal));
     }
 
-    // 2.3.3 refused, main saved: refused again.
+    // Only this version's split fits (2.3.3 refused these): it is placed.
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void ATextThat233RefusedAtTheLimit_isRefused(string kind)
+    public void ATextOnlyThisSplitFits_isSavedWithThisSplit(string kind)
     {
         var outcome = Render(Width(kind, true), 17, r => AddKind(r, kind, runs: true));
-
-        Assert.StartsWith("A single element needed more than 50000 page continuations", outcome.Error?.Message);
-    }
-
-    // Both splits save: main's split, as #562 left it.
-    [Theory]
-    [InlineData("paragraph")]
-    [InlineData("heading")]
-    [InlineData("heading kept with next")]
-    [InlineData("list child")]
-    public void ATextThatBothSplitsSave_keepsMainsSplit(string kind)
-    {
-        var outcome = Render(Width(kind, true), 40, r => AddKind(r, kind, runs: true));
 
         Assert.Null(outcome.Error);
         Assert.Equal(15, outcome.Shown.Count(s => s.StartsWith("aa aa", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void AListWhoseEntriesFitAPage_keepsMainsSplitWhereBothSplitsSave()
-    {
-        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
-        for (var i = 0; i < 15; i++) list.Add(new ListItem(RunPairs(2)));
-
-        // A marker takes the default 12pt style, 14.4pt tall, so the content area is 15pt.
-        var outcome = Render(66, 40, r => r.Add(new ListRenderer(list)), height: 35);
-
-        Assert.Equal(15, outcome.Pages);
-        Assert.Equal(2, outcome.Probes);
-    }
-
-    // An entry taller than a page makes the list lay out as it did before two fixes, with no
-    // decision to take; above the bound it then splits its words as 2.3.3 did.
     [Theory]
-    [InlineData(500, 0)]
-    [InlineData(40, 20)]
-    public void AListWithAnEntryNoPageHolds_isSplitByTheBound(int limit, int linesAs233)
+    [MemberData(nameof(Kinds))]
+    public void ATextBothSplitsFit_keepsThisSplit(string kind)
     {
-        var outcome = Render(66, limit, r => AddKind(r, "list item", runs: true));
+        var outcome = Render(Width(kind, true), 40, r => AddKind(r, kind, runs: true));
 
-        Assert.Equal(linesAs233, outcome.Shown.Count(s => s == "a a a"));
+        Assert.Null(outcome.Error);
+        Assert.Equal(15, outcome.Shown.Count(s => s.StartsWith("aa aa", StringComparison.Ordinal)));
+        Assert.Equal(0, outcome.SplitProbes);
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void ATextThatNeitherSplitSaves_isRefused(string kind)
+    public void ATextNeitherSplitFits_isRefusedWithTheMessageOfTheLimit(string kind)
     {
         var outcome = Render(Width(kind, false), 10, r => AddKind(r, kind, runs: false));
 
-        Assert.NotNull(outcome.Error);
+        Assert.StartsWith("A single element needed more than 50000 page continuations", outcome.Error?.Message);
+        Assert.EndsWith("so pagination refuses and accepts it by turns.", outcome.Error?.Message);
     }
 
     // 2.3.3's split takes 20 pages, which is 19 continuations.
@@ -180,14 +154,38 @@ public sealed class ContinuationSplitVerdictTests
         Assert.NotNull(Render(45, 18, r => AddKind(r, "paragraph", runs: false)).Error);
     }
 
-    // A text both versions split alike keeps its outcome: 30 lines are 29 continuations.
+    // 30 lines: at a limit of 30 nothing is laid out twice; at 29 the paragraph is tried and fits;
+    // at 28 it does not fit and the copy is tried.
     [Theory]
-    [InlineData("paragraph", "hard breaks")]
-    [InlineData("paragraph", "long word")]
-    [InlineData("paragraph", "plain")]
-    [InlineData("heading", "hard breaks")]
-    [InlineData("list item", "plain")]
-    public void ATextBothVersionsSplitAlike_keepsItsOutcome(string kind, string shape)
+    [InlineData(30, 0, 30)]
+    [InlineData(29, 1, 30)]
+    [InlineData(28, 2, 20)]
+    public void TheSecondLayout_isMadeOnlyPastTheLimit(int limit, int splitProbes, int pages)
+    {
+        var outcome = Render(45, limit, r => AddKind(r, "paragraph", runs: false));
+
+        Assert.Equal(splitProbes, outcome.SplitProbes);
+        Assert.Equal(pages, outcome.Pages);
+    }
+
+    [Fact]
+    public void ALongTextOnOrdinaryPages_isLaidOutOnce()
+    {
+        var renderer = new DocumentRenderer(NewPdf());
+        renderer.Add(new ParagraphRenderer(new Paragraph(
+            string.Join(" ", Enumerable.Repeat("a\u2007a", 15_000)), Style)));
+
+        PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(0, renderer.SplitProbes);
+        Assert.Equal(0, renderer.ContinuationProbes);
+    }
+
+    [Theory]
+    [InlineData("hard breaks")]
+    [InlineData("long word")]
+    [InlineData("plain")]
+    public void ATextBothVersionsSplitAlike_keepsItsOutcome(string shape)
     {
         var text = shape switch
         {
@@ -195,214 +193,178 @@ public sealed class ContinuationSplitVerdictTests
             "long word" => new string('a', 120), // four to a line of 25pt
             _ => string.Join(" ", Enumerable.Repeat("aaaa", 30)),
         };
-        Action<DocumentRenderer> add = r =>
-        {
-            if (kind == "paragraph") r.Add(new ParagraphRenderer(Plain(text)));
-            else if (kind == "heading") r.Add(new HeadingRenderer(new Heading(text, Style) { Margins = EdgeInsets.Zero }));
-            else
-            {
-                var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
-                list.Add(text, Style);
-                r.Add(new ListRenderer(list));
-            }
-        };
-        var width = kind == "list item" ? 65 : 45;
 
-        var saved = Render(width, 29, add);
-        var refused = Render(width, 28, add);
+        var saved = Render(45, 29, r => r.Add(new ParagraphRenderer(Plain(text))));
+        var refused = Render(45, 28, r => r.Add(new ParagraphRenderer(Plain(text))));
 
-        Assert.Null(saved.Error);
-        if (kind != "list item") Assert.Equal(0, saved.Probes); // a list also reports for its lines
         Assert.Equal(30, saved.Pages);
         Assert.NotNull(refused.Error);
     }
 
-    // The bound is the characters and the runs, plus two: 30 pairs are 119 characters in one run.
-    [Theory]
-    [InlineData(122, 0)]
-    [InlineData(121, 2)]
-    public void ATextAtOrUnderTheBound_isLaidOutOnce(int limit, int probes)
-    {
-        var outcome = Render(45, limit, r => AddKind(r, "paragraph", runs: false));
-
-        Assert.Equal(30, outcome.Pages);
-        Assert.Equal(probes, outcome.Probes);
-    }
-
-    [Fact]
-    public void TheBound_countsTheCharactersAndTheRuns()
-    {
-        Assert.Equal(2 + 119 + 1, new ParagraphRenderer(Plain(Pairs())).LineBound);
-        Assert.Equal(2 + 90 + 60, new ParagraphRenderer(Runs(RunPairs())).LineBound);
-    }
-
-    private sealed class Wrapper(IRenderer inner, int how) : IRenderer
+    private sealed class Wrapper(IRenderer inner) : IRenderer
     {
         public LayoutResult Layout(LayoutContext context)
         {
-            var result = inner.Layout(how switch
-            {
-                0 => context,
-                1 => context.WithArea(context.Area),
-                _ => new LayoutContext(context.Area),
-            });
+            var result = inner.Layout(context);
 
             return result.Status == LayoutResult.Outcome.Partial
                 ? LayoutResult.Partial(
                     result.OccupiedArea!.Value,
-                    new Wrapper(result.SplitRenderer!, how),
-                    new Wrapper(result.OverflowRenderer!, how))
+                    new Wrapper(result.SplitRenderer!),
+                    new Wrapper(result.OverflowRenderer!))
                 : result;
         }
 
         public void Draw(DrawContext context) => inner.Draw(context);
     }
 
-    // A caller's renderer that holds a text above the bound gets 2.3.3's split, however it passes
-    // the context on.
+    // What a renderer of the caller's holds keeps this version's split, and so stays refused where
+    // only 2.3.3's would fit.
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void AParagraphARendererOfTheCallersHolds_isSplitAs233AboveTheBound(int how)
+    [InlineData("paragraph")]
+    [InlineData("list")]
+    public void ATextARendererOfTheCallersHolds_keepsThisSplit(string kind)
     {
-        var outcome = Render(45, 25, r => r.Add(new Wrapper(new ParagraphRenderer(Plain(Pairs())), how)));
+        IRenderer Inner()
+        {
+            if (kind == "paragraph") return new ParagraphRenderer(Plain(Pairs()));
+            var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+            list.Add(Pairs(), Style);
+            return new ListRenderer(list);
+        }
 
-        Assert.Null(outcome.Error);
-        Assert.Equal(20, outcome.Shown.Count(s => s == "a a a"));
+        var width = kind == "list" ? 65 : 45;
+
+        Assert.NotNull(Render(width, 25, r => r.Add(new Wrapper(Inner()))).Error);
+        var saved = Render(width, 40, r => r.Add(new Wrapper(Inner())));
+        Assert.Equal(30, saved.Pages);
+        Assert.Equal(0, saved.SplitProbes);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(2)]
-    public void AHeadingARendererOfTheCallersHolds_isSplitAs233AboveTheBound(int how)
-    {
-        var heading = new Heading(Pairs(), Style) { Margins = EdgeInsets.Zero };
-        var outcome = Render(45, 25, r => r.Add(new Wrapper(new HeadingRenderer(heading), how)));
-
-        Assert.Equal(20, outcome.Shown.Count(s => s == "a a a"));
-    }
-
+    // A list the document places is tried as 2.3.3 split it also where a renderer of the caller's
+    // elsewhere in the document makes it lay out as before two fixes.
     [Fact]
-    public void AParagraphARendererOfTheCallersHolds_keepsMainsSplitUnderTheBound()
-    {
-        var outcome = Render(45, 500, r => r.Add(new Wrapper(new ParagraphRenderer(Plain(Pairs())), 0)));
-
-        Assert.Equal(30, outcome.Pages);
-    }
-
-    // A list a caller's renderer holds is laid out as its twin, which keeps main's split under the
-    // bound and takes 2.3.3's above it.
-    [Theory]
-    [InlineData(500, 0)]
-    [InlineData(25, 20)]
-    public void AListARendererOfTheCallersHolds_isSplitByTheBound(int limit, int linesAs233)
+    public void AListAfterARendererOfTheCallers_isSavedWithThe233Split()
     {
         var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
         list.Add(Pairs(), Style);
 
-        var outcome = Render(65, limit, r => r.Add(new Wrapper(new ListRenderer(list), 0)));
+        var outcome = Render(65, 25, r =>
+        {
+            r.Add(new Wrapper(new ParagraphRenderer(Plain("x"))));
+            r.Add(new ListRenderer(list));
+        });
 
-        Assert.Equal(linesAs233, outcome.Shown.Count(s => s == "a a a"));
+        Assert.Null(outcome.Error);
+        Assert.Equal(20, outcome.Shown.Count(s => s == "a a a"));
     }
 
-    // A text with a tab stop, a line count, a cut at places or a caption could not be laid out by
-    // 2.3.3, so there is no verdict of its to keep.
-    [Theory]
-    [InlineData("tab stops")]
-    [InlineData("line counts")]
-    public void ATextThat233CouldNotLayOut_keepsMainsVerdict(string member)
+    // A start line counts lines of this version's split, so no copy is made and every line is
+    // drawn once.
+    [Fact]
+    public void AParagraphStartedAtALine_getsNoCopy()
     {
-        var paragraph = member == "tab stops"
-            ? new Paragraph(Pairs(), Style) { Margins = EdgeInsets.Zero, TabStops = [new TabStop(20)] }
-            : new Paragraph(Pairs(), Style) { Margins = EdgeInsets.Zero, MinLinesAfterBreak = 2 };
+        var paragraph = Plain(Pairs());
 
-        var outcome = Render(45, 25, r => r.Add(new ParagraphRenderer(paragraph)));
+        var refused = Render(45, 20, r => r.Add(new ParagraphRenderer(paragraph, 5)));
+        var saved = Render(45, 24, r => r.Add(new ParagraphRenderer(paragraph, 5)));
+
+        Assert.NotNull(refused.Error);
+        Assert.Equal(0, refused.SplitProbes);
+        Assert.Equal(25, saved.Pages);
+    }
+
+    [Fact]
+    public void AListStartedAtAnEntry_getsNoCopy()
+    {
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add("a", Style);
+        list.Add(Pairs(), Style);
+
+        var outcome = Render(65, 25, r => r.Add(new ListRenderer(list, 1)));
 
         Assert.NotNull(outcome.Error);
+        Assert.Equal(0, outcome.SplitProbes);
     }
 
-    private static ListElement Captioned(string caption, string item)
+    // A caller laid the paragraph out at 25pt before adding it to a wide page. The paragraph keeps
+    // those lines, and the copy wraps at the same width.
+    [Fact]
+    public void TheCopy_wrapsAtTheWidthOfTheFirstWrap()
     {
-        var list = new ListElement(ListStyle.Unordered)
+        var held = new ParagraphRenderer(Plain(Pairs()));
+        held.Layout(new LayoutContext(new LayoutBox(0, 0, 25, 1000)));
+
+        var outcome = Render(200, 25, r => r.Add(held));
+
+        Assert.Null(outcome.Error);
+        Assert.Equal(20, outcome.Shown.Count(s => s == "a a a"));
+        Assert.Equal(20, outcome.Pages);
+    }
+
+    // The entry's word is too wide for a widened gutter as this version reads it, joined at the
+    // figure space, and not as 2.3.3 read it.
+    [Fact]
+    public void TheCopy_sizesItsGutterFromThe233Words()
+    {
+        var list = new ListElement(ListStyle.OrderedDecimal) { Margins = EdgeInsets.Zero, Indent = 2 };
+        list.Add("aaaaaaa\u2007aaaaaaa", Style);
+
+        double TextX(ListRenderer placed)
         {
-            Margins = EdgeInsets.Zero,
-            Indent = 20,
-            Caption = new Caption(caption, Style) { Numbered = false, Spacing = 0 },
+            var renderer = new DocumentRenderer(NewPdf(), new PdfRectangle(0, 0, 80, 200), new EdgeInsets(10));
+            renderer.Add(placed);
+            var pdf = PlacementLoopSupport.Render(renderer);
+            var at = Regex.Match(Normalise(pdf), @"1 0 0 1 (\S+) \S+ Tm\s+\(aaaa");
+            Assert.True(at.Success);
+            return double.Parse(at.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        var thisSplit = TextX(new ListRenderer(list).Unclamped());
+        var split233 = TextX(new ListRenderer(list).SplitAs233Copy()!);
+
+        Assert.Equal(12, thisSplit);
+        Assert.True(split233 > 12, $"the copy's text starts at {split233}");
+    }
+
+    // One instance, three layouts: each decides again.
+    [Fact]
+    public void ARendererPlacedAgain_decidesAgain()
+    {
+        var held = new ParagraphRenderer(Plain(Pairs()));
+
+        Assert.Equal(20, Render(45, 25, r => r.Add(held)).Pages);
+        Assert.Equal(30, Render(45, 40, r => r.Add(held)).Pages);
+        Assert.Equal(20, Render(45, 25, r => r.Add(held)).Pages);
+    }
+
+    // A footer that reads the page count lays the document out twice; both passes decide the same.
+    [Fact]
+    public void TheMeasuringPass_decidesAsTheDrawingPass()
+    {
+        var renderer = new DocumentRenderer(NewPdf(), new PdfRectangle(0, 0, 45, 45), new EdgeInsets(10))
+        {
+            ContinuationLimit = 25,
+            Footer = new RunningBand("{pages}", new TextStyle { Font = Standard14.Helvetica, FontSize = 4 }),
         };
-        list.Add("c", Style);
-        list.Add(item, Style);
-        return list;
+        renderer.Add(new ParagraphRenderer(Plain(Pairs())));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        var shown = Regex.Matches(Normalise(pdf), @"\(([^()]*)\) Tj").Select(m => m.Groups[1].Value).ToList();
+        Assert.Contains(PageCount(pdf).ToString(System.Globalization.CultureInfo.InvariantCulture), shown);
     }
 
-    // Two lines a page: main's 31 lines need 15 continuations and 2.3.3's 21 would need 10.
-    [Fact]
-    public void AListWithACaption_keepsMainsVerdict()
-    {
-        var outcome = Render(65, 12, r => r.Add(new ListRenderer(Captioned("c", Pairs()))), height: 45);
-
-        Assert.StartsWith("A single element needed more than 50000 page continuations", outcome.Error?.Message);
-    }
-
-    [Fact]
-    public void AListWithACaptionThatARendererHolds_keepsMainsSplit()
-    {
-        var outcome = Render(
-            65, 25, r => r.Add(new Wrapper(new ListRenderer(Captioned("c", Pairs())), 0)), height: 45);
-
-        Assert.Null(outcome.Error);
-        Assert.DoesNotContain("a a a", outcome.Shown);
-    }
-
-    // A caption is a part of its owner, which answers for the split: it keeps main's.
-    [Fact]
-    public void ALongCaption_keepsMainsSplit()
-    {
-        var outcome = Render(45, 25, r => r.Add(new ListRenderer(Captioned(Pairs(), "c"))), height: 500);
-
-        Assert.Null(outcome.Error);
-        Assert.DoesNotContain("a a a", outcome.Shown);
-    }
-
-    [Fact]
-    public void AParagraphHeldByARendererAtTheBound_keepsMainsSplit()
-    {
-        var outcome = Render(45, 122, r => r.Add(new Wrapper(new ParagraphRenderer(Plain(Pairs())), 0)));
-
-        Assert.Equal(30, outcome.Pages);
-    }
-
-    // The twin's words are the words 2.3.3 read. The line counts are 2.3.4's page counts for the
-    // same text on one-line pages.
+    // The words of the copy are the words 2.3.3 read. The line counts are 2.3.4's page counts for
+    // the same text on one-line pages.
     [Theory]
     [InlineData("a\u00A0a a\u00A0a a\u00A0a", 3)]
     [InlineData("a\u2007a\u2007a\u2007a", 2)]
     [InlineData("a\u202Fa\u202Fa\u202Fa", 2)]
-    public void TheTwin_splitsAtTheNarrowAndTheFigureSpaceAndNotAtTheNoBreakSpace(string text, int lines)
+    public void TheCopy_splitsAtTheNarrowAndTheFigureSpaceAndNotAtTheNoBreakSpace(string text, int lines)
     {
-        var twin = new ParagraphRenderer(Plain(text)).TwinAs233();
+        var copy = new ParagraphRenderer(Plain(text)).SplitAs233Copy()!;
 
-        Assert.Equal(lines, twin.LineCountAt(25));
-    }
-
-    public static TheoryData<string, string> Refusals => new()
-    {
-        { "paragraph", "The element is the paragraph that starts \"a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a ...\"" },
-        { "heading", "The element is the heading that starts \"a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a ...\"" },
-        { "list item", "The element is the list whose first item starts \"a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a a\u2007a ...\"" },
-    };
-
-    [Theory]
-    [MemberData(nameof(Refusals))]
-    public void TheRefusal_namesTheElement(string kind, string sentence)
-    {
-        var outcome = Render(Width(kind, false), 10, r => AddKind(r, kind, runs: false));
-
-        Assert.Equal(
-            "A single element needed more than 50000 page continuations, so its layout is not converging. "
-            + "Either an overflow renderer never advances, or the element genuinely spans more pages than one "
-            + "element may and should be split into several, or its height sits within a rounding error of the "
-            + "content area, so pagination refuses and accepts it by turns. " + sentence + "; correct it in a new document.",
-            outcome.Error!.Message);
+        Assert.Equal(lines, copy.LineCountAt(25));
     }
 }
