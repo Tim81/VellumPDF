@@ -2166,7 +2166,7 @@ public sealed partial class ConformanceAuditG5Tests
 
     // A name table of one record: the PostScript name (name ID 6), platform 3, encoding 1. The
     // font program is the in-tree one with its name table replaced, so no font file is added.
-    private static byte[] PostScriptNameTable(string postScriptName)
+    internal static byte[] PostScriptNameTable(string postScriptName)
     {
         var s = Encoding.BigEndianUnicode.GetBytes(postScriptName);
         using var ms = new MemoryStream();

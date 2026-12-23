@@ -67,6 +67,10 @@ public sealed class PreformattedPrivateUseTests
 
         doc.Conformance = PdfConformance.PdfA2u;
         var pdf = PreformattedSupport.Save(doc);
+        Assert.Contains(
+            PreformattedSupport.HexOf(PreformattedSupport.DejaVuPath, Mapped),
+            Assert.Single(PreformattedSupport.PageContents(pdf)),
+            StringComparison.Ordinal);
 
         if (!ExternalTool.TryRun("verapdf", ["--version"], out _, out _, out _, out _))
             OracleGate.Unavailable("verapdf");

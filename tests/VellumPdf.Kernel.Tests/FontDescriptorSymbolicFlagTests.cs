@@ -285,7 +285,7 @@ public sealed class FontDescriptorSymbolicFlagTests
             EmbeddedFontFixtures.WithTables(SourceSans, add: new Dictionary<string, byte[]> { ["CFF "] = [1, 2, 3] }), "TT1");
         foreach (var c in "Hello") broken.GetGlyphId(c);
         broken.BuildFontFileStream();
-        Assert.False(broken.CarriesSubsetTag, "the program was not embedded whole");
+        Assert.False(broken.ReservesSubsetTag, "the program was not embedded whole");
         Assert.Equal(Symbolic, Assert.IsType<PdfInteger>(broken.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
     }
 
