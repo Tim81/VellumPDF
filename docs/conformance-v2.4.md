@@ -487,13 +487,15 @@ in the clause 6 notes). It is a shall for baseline JPX only, a count of 1, 3 or 
 all the colour channels, with the sign kept apart from the depth. Where there are several colour specifications, exactly
 one has an APPROX of 1, and the colr METH is 1, 2 or 3. Those last two sentences apply whether or not the image
 dictionary has a `ColorSpace`, so what a loader may write is not settled by 6.2.4.3 alone. The #763 and #770 rows say
-what the text says. Still unread: 6.2.3 (the profile
-rules beyond veraPDF's 6.2.3-1 to 6.2.3-3), 6.2.4.1 (the Default colour space alternative for each device space),
-6.2.7 and 6.2.8.2 (the notes hold no content for either; the fixtures write no `i` operator and no image mask), 6.2.9
-(the list of forbidden form keys). 6.2.10 was read in the standard on 2026-12-22: what counts as a page that
-contains transparency is in Annex A (a soft mask dictionary, ca or CA below 1, a blend mode other than Normal, a
-transparency group on a form XObject, an image with its own soft mask, and the Type 3, tiling pattern and
-annotation appearance cases of those).
+what the text says. 6.2.3, 6.2.4.1, 6.2.7, 6.2.8.2 and 6.2.9 were read in the standard on 2026-11-30; 6.2.7 and 6.2.8.2
+ask something of a reader only. 6.2.3 is about the output intent and its profile: under a claim the library writes one
+`GTS_PDFA1` intent, and it writes a profile passed to `SetPdfAOutputIntent` without reading it. 6.2.4.1 asks for
+device-independent colour, directly or through that intent: the intent is sRGB unless one is set, and the library does
+not compare the device colour it writes with the intent's family (#474). 6.2.9 restricts XObjects: the form XObjects the
+library builds are widget appearances, and it writes no OPI, Subtype2, PS or Ref key and no PostScript XObject. 6.2.10
+was read in the standard on 2026-12-22: what counts as a page that contains transparency is in Annex A (a soft mask
+dictionary, ca or CA below 1, a blend mode other than Normal, a transparency group on a form XObject, an image with its
+own soft mask, and the Type 3, tiling pattern and annotation appearance cases of those).
 
 ## G5 File structure and metadata
 
