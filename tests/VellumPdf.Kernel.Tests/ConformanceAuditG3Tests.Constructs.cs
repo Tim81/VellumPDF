@@ -204,27 +204,27 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(bytes);
         var (_, structure) = Read(pdf);
 
-        // The construct: the three link annotations, from the heading, the list item and the run cell.
+        // The construct: the link annotations of the heading and the list item, and without PDF/UA-1 the one of the
+        // run cell, which that claim refuses (#550, #745).
         var links = AnnotationsOf(pdf);
-        Assert.Equal(3, links.Count);
+        Assert.Equal(claim == PdfConformance.PdfUA1 ? 2 : 3, links.Count);
         Assert.All(links, l => Assert.Equal(G3Fixtures.Link, System.Text.Encoding.ASCII.GetString(
             Assert.IsType<PdfLiteralString>(pdf.Dict(l.Dict.Get(N("A"))).Get(N("URI"))).Bytes.ToArray())));
 
         // Under PDF/UA-1 the heading's and the list item's links are tagged, each with StructParent and
-        // Contents (14289-1 7.18.5). The cell's is not (#550), so veraPDF still reports 7.18.5-1, 7.18.5-2
-        // and 7.18.1-2. Under PDF/A-2a none is tagged (19005-2 6.7.6 says Contents should be present).
+        // Contents (14289-1 7.18.5). Under PDF/A-2a none is tagged (19005-2 6.7.6 says Contents should be present).
         var expected = claim == PdfConformance.PdfUA1 ? 2 : 0;
         Assert.Equal(expected, structure.OfType("Link").Count());
         Assert.Equal(expected, links.Count(l => l.Dict.Get(N("StructParent")) is not null));
         Assert.Equal(expected, links.Count(l => l.Dict.Get(N("Contents")) is not null));
-        Assert.Equal(ExpectedVeraPdfFailures("main", claim), VeraPdfFailures(Flavour(claim), bytes).Distinct().Order());
+        Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
     }
 
-    [Fact(Skip = "Gap #550: a run that links in a table cell is an untagged Link annotation with no Contents; " +
+    [Fact(Skip = "Gap #550: a link in a table cell run is not tagged, so a PDF/UA-1 save refuses it; " +
         "ISO 14289-1 7.18.5 wants a Link element holding an OBJR to it, and Contents.")]
     public void Iso14289_1_7_18_5_ARunThatLinksIsATaggedLinkWithContents()
     {
-        var bytes = G3Fixtures.MainFile(PdfConformance.PdfUA1);
+        var bytes = Save(G3Fixtures.MainDocument(PdfConformance.PdfUA1, cellLink: true));
         using var pdf = new Pdf(bytes);
         var (_, structure) = Read(pdf);
         Assert.Equal(3, structure.OfType("Link").Count());
@@ -487,7 +487,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(2, scan.Sequences.Single(s => !s.Artifact && s.Page == runs.Page && s.Mcid == runs.Mcids.Single())
             .Ops.Count(o => o == "Tj"));
         Assert.Equal("a link", TextOfElem(pdf, scan, table.Children[1].Children[1].Children.Single()));
-        Assert.Equal(3, AnnotationsOf(pdf).Count);
+        Assert.Equal(claim == PdfConformance.PdfUA1 ? 2 : 3, AnnotationsOf(pdf).Count);
         // The data cells hold no Scope: it belongs to TH (Table 349).
         Assert.Null(table.Children[1].Children[0].Dict.Get(N("A")));
     }

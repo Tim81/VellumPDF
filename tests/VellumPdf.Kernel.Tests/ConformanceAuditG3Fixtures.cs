@@ -161,7 +161,9 @@ internal static class G3Fixtures
     /// heading from three runs, a list item from runs, a note block of three paragraphs (one empty), a
     /// Preformatted block that splits over a page, a table of all header rows, a table with run cells and a link.
     /// </summary>
-    internal static LayoutDocument MainDocument(PdfConformance claim, bool links = true, bool? tagged = null)
+    // The link in the table cell is left out under PDF/UA-1, where it cannot be tagged yet and the save refuses it
+    // (#550, #745), unless cellLink asks for it.
+    internal static LayoutDocument MainDocument(PdfConformance claim, bool links = true, bool? tagged = null, bool? cellLink = null)
     {
         var doc = NewDocument(claim, tagged);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
@@ -206,7 +208,7 @@ internal static class G3Fixtures
         runTable.AddHeaderRow().AddCell("Column A").AddCell("Column B");
         var row = runTable.AddRow();
         row.AddCell(new Cell([new TextRun("cell with ", Plain()), new TextRun("bold", Strong())]));
-        row.AddCell(new Cell([new TextRun("a link", ToUri())]));
+        row.AddCell(new Cell([new TextRun("a link", cellLink ?? claim != PdfConformance.PdfUA1 ? ToUri() : Plain())]));
         doc.Add(runTable);
 
         var code = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"line {i:00}  code()"));

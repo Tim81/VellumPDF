@@ -593,7 +593,9 @@ public sealed class StructureKidRefusalTests
     public void AReferencedLinkWithContentsIsAcceptedAndAnUnreferencedOneKeepsTodaysBehaviour()
     {
         Save(LinkUnder(PdfConformance.PdfUA1, "Example"));
-        Save(LinkUnder(PdfConformance.PdfUA1, null, referenced: false));
+        // PDF/UA-1 refuses the unreferenced one (#745).
+        Assert.Throws<InvalidOperationException>(() => Save(LinkUnder(PdfConformance.PdfUA1, null, referenced: false)));
+        Save(LinkUnder(PdfConformance.PdfA2a, null, referenced: false));
         // No other claim asks for Contents.
         Save(LinkUnder(PdfConformance.None, null));
         Save(LinkUnder(PdfConformance.PdfA2a, null));
