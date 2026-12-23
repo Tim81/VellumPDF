@@ -96,8 +96,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     of the table, list or image whose `Anchor` is `anchor`, and links to it: `Figuur 2.3`, or `2.3`
     with `includeLabel` false. It leaves out the counter's `Suffix` and `TextSeparator`, is fixed
     before the layout, and does not change with the pagination. For a reference in content the
-    document lays out with its own renderers, the save refuses it, before any layout, under PDF/UA-1,
-    when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
+    document lays out with its own renderers, the save refuses it, before any layout, in a table cell under
+    PDF/UA-1, when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
     when the anchor is held by anything but a table, list or image (a paragraph in an anchored block
     is refused; an image in a block that is not an artifact is accepted), and when the element's kind has no
     counter, or the element has no caption, a caption with `Numbered` false, or a placement that
@@ -154,10 +154,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     with the caption; they do not promise which message a refusal gives. A list without a caption keeps
     its layout and its `ListEntryPartDropped` report. The refusal comes from the layout, so the
     document cannot be saved again afterwards.
-  - The pre-layout walk reads a caption's runs as a paragraph's: under PDF/UA-1 an anchor link
-    in a caption is refused before the layout, as is a page, heading or caption reference (a `LinkUri` link is saved);
-    under the other claims a page, heading or caption reference in a caption resolves, and a run anchor in a caption
-    can be linked to. A document with no caption saves to the bytes it saved to before.
+  - The pre-layout walk reads a caption's runs as a paragraph's: a page, heading or caption reference
+    in a caption resolves, and a run anchor in a caption can be linked to. A document with no caption saves to the bytes it saved to before.
 - **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
   a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`
   (`1`, `1.1`, `1.1.1`); a part restarts at `Start` after a shallower heading. Each level has its own
@@ -185,7 +183,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and, in content the table covers, resolves before any layout. Its
     refusals, which differ in exception and in when the save raises them, are in the same table:
-    a PDF/UA-1 claim, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
+    a PDF/UA-1 claim for a reference in a table cell, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
     an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference
     inside a heading, a style that sets a link, and what the style's fonts and fallback chain
     refuse for the label or the printed title. The table covers a reference in content
@@ -292,8 +290,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; whether a font permits embedding is not
-    checked.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -1138,7 +1135,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     forward reference needs no second pass from the caller. Pagination that does not settle is
     refused once the layout has started: when the labels of a pass are those of a pass two or more
     back, or are still changing after five measuring passes.
-  - A page reference or a link to an anchor under a PDF/UA-1 claim is refused before layout, naming
+  - A page reference or a link to an anchor in a table cell or running band under a PDF/UA-1 claim is refused before layout, naming
     the element, or, in a renderer of yours, where it registers: the link would be untagged.
     PDF/A-2a and PDF/A-2u save it.
   - **Attention:** once a document holds a page reference, the drawing pass is compared with the
@@ -1174,6 +1171,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
   `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
   title is still refused; its message no longer says the line would print nothing.
+- **Under PDF/UA-1, a link in a paragraph, heading, list, caption or note is now tagged (#550).** Each
+  such link, in an anchored block too, is a `Link` structure element that holds its text and an object
+  reference to its annotation, and the annotation has `/Contents` and `/StructParent` (ISO 14289-1,
+  7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, or the URI or anchor
+  name when that text is blank; white space and control characters become single spaces. A link to an
+  anchor, a page reference, and a heading or caption reference in these places are now accepted under
+  the claim, except a heading or caption reference inside a heading, which every document refuses.
+  **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
+  per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
+  ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
+  nothing with a width gets no annotation. Under PDF/UA-1 only, a link whose text and `LinkUri` are
+  both blank is refused with `InvalidOperationException` while it is drawn, and the document cannot
+  be saved again. That includes such a link wholly outside the page, although it breaks nothing in
+  7.18.5 and saved before: give it text or a `LinkUri` that is not blank, or remove it.
+  A `Link` takes the `Language` of its element, which veraPDF 7.2-24 asks for when the document
+  sets no `Language`. The report of a missing language (604) counts a text that is only a page,
+  heading or caption reference.
+  Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
+  links are unchanged. Files under no claim and under PDF/A keep their bytes.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation
   floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and
@@ -1318,6 +1334,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
+  the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
+  cells. The findings are the same.
 - **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
   field name before it checked the export values, so after it refused an `Off` or repeated value, a
   corrected call with the same name was refused too. The checks now run first. The exceptions are
@@ -1480,6 +1499,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
   the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
   reaches, as for any font embedded whole (#753).
+- **A restricted or bitmap-only font is reported under a PDF/A or PDF/UA claim (#267).**
+  `LayoutDiagnosticCode.FontEmbeddingRestricted` (606) is an error for a font a page uses whose OS/2
+  `fsType` states Restricted License embedding (bits 0 to 3 equal to 2) or bitmap-only embedding (bit
+  0x0200, version 2 or later). The font is still embedded, and `StrictDiagnostics` refuses the save.
+  The new `EmbeddedFontHandle.EmbeddingRestrictions` gives the same facts, to Kernel callers too. A
+  later major version refuses such a font under a claim.
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
@@ -3070,6 +3095,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A list over many pages no longer visits all its entries again on every page (#890).** Each
+  page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
+  a save grew much faster than the list. The entries now get the setting once, when the list builds
+  them. The change is to the time a save takes; output, refusals and diagnostics stay as they were.
+  2.4.0-preview.1 has the slower form.
 
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the

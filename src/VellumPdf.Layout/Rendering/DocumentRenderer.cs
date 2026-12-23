@@ -584,7 +584,8 @@ public sealed partial class DocumentRenderer
         // What the elements alone decide about anchors and label ranges is refused here too, so the
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
-        // element holds, and a link under a PDF/UA-1 claim, are refused here too.
+        // element holds, and under a PDF/UA-1 claim a link that cannot be tagged and described, are
+        // refused here too.
         _navigation = NavigationPlan.Build(
             _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites,
             HeadingNumbering, CaptionNumbering);
@@ -660,6 +661,8 @@ public sealed partial class DocumentRenderer
         // A reference a renderer of the caller's held was never resolved against the pagination.
         listRun.References?.RefuseUnresolved();
         ReportBandTruncations();
+        // After the drawing pass, which is what registers the fonts the pages use.
+        ReportRestrictedFonts();
 
         if (_deferredCanvasRefusal is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(_deferredCanvasRefusal).Throw();

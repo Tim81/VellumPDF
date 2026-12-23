@@ -2446,7 +2446,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                         if (fragment.Style.LinkUri is { } uri)
                             ctx.AddUriLinkAnnotation(box, uri);
                         else
-                            ctx.AddAnchorLinkAnnotation(box, fragment.Style.LinkAnchor!);
+                            ctx.AddAnchorLinkAnnotation(box, fragment.Style.LinkAnchor!, LinkOwner.Cell);
                     }
                 }
                 x += fragmentW;

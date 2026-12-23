@@ -406,11 +406,10 @@ public sealed class CaptionTests
     // ── Reading the caption before the layout ────────────────────────────────
 
     /// <summary>
-    /// A link in a caption is refused before any layout under PDF/UA-1, as in a paragraph, naming
-    /// the caption, and the document saves once the claim is dropped.
+    /// A link in a caption saves under PDF/UA-1, tagged as a Link inside the caption's P (#550).
     /// </summary>
     [Fact]
-    public void ALinkInACaptionIsRefusedBeforeTheLayoutUnderPdfUa1_AndTheRetrySaves()
+    public void ALinkInACaptionIsTaggedUnderPdfUa1()
     {
         using var doc = Doc();
         doc.Conformance = PdfConformance.PdfUA1;
@@ -418,13 +417,8 @@ public sealed class CaptionTests
         doc.Add(Table(1, new Caption([new TextRun("see ", Courier10), new TextRun("it", link)])));
         doc.Add(new Paragraph("here", Courier10) { Anchor = "target" });
 
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("Table 0 (caption)", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", ex.Message, StringComparison.Ordinal);
-
-        doc.Conformance = PdfConformance.None;
         var pdf = Save(doc);
-        Assert.Equal("Document(Table(Caption(P),TR(TD(P))),P)", Tree(pdf));
+        Assert.Equal("Document(Table(Caption(P(Link)),TR(TD(P))),P)", Tree(pdf));
         Assert.Contains("/Subtype /Link", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
     }
 
