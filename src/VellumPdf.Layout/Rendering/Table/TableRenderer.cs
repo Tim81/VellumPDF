@@ -1990,7 +1990,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         foreach (var hi in headerRowIndices)
         {
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
-            DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, drawnRows, report);
+            DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, drawnRows, report,
+                // A repeated header row loses the same cells on every page: listed on the first.
+                reportSurplus: !_continuation);
             if (trElem is not null && trElem.Children.Count > 0)
             {
                 tableElem!.AddChild(trElem);
@@ -2062,7 +2064,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private void DrawRow(DrawContext ctx, Row row, int rowIdx, double rowY, double startX,
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
-        PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null)
+        PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null,
+        bool reportSurplus = true)
     {
         var x = startX;
         var col = 0;
@@ -2151,6 +2154,24 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
             col += colSpan;
         }
+
+        // The cells the loop did not reach got no column.
+        if (report is null && reportSurplus)
+            for (var i = cellIdx; i < cells.Count; i++)
+                ReportSurplusCell(ctx, cells[i], rowIdx, i);
+    }
+
+    private static void ReportSurplusCell(DrawContext ctx, Cell cell, int rowIndex, int cellIndex)
+    {
+        // A cell with no text and no background of its own loses nothing.
+        if (cell.Background is null && cell.LaidOutContent is not { Length: > 0 }) return;
+        ctx.Diagnostics?.Report(
+            LayoutDiagnosticCode.SurplusCell,
+            ((long)rowIndex << 32) | (uint)cellIndex,
+            static subject => string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Table row {(int)(subject >> 32)}, cell {(int)subject} is not drawn: it got no column. Give a row cells whose ColSpan values add up to no more than the columns that spans from above leave free, and let no ColSpan cell of this row or an earlier one run into such a span."),
+            perElement: true);
     }
 
     /// <summary>

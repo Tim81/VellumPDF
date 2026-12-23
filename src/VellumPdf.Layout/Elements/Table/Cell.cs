@@ -144,6 +144,11 @@ public sealed class Cell
     /// is drawn only as wide as the columns left over. Measured: a five-column span with four
     /// leading columns spoken for drew <b>one column</b> wide, ending exactly at the table's
     /// right edge. A three-column span in the equivalent narrower table did the same.</para>
+    /// <para><b>Do not pass</b> a row that breaks the rule on
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/>. Today a cell that gets no column is not
+    /// drawn; with text or a background of its own it is listed under that code, and
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save. A cell whose span runs into a
+    /// span from above is drawn over that cell, which is not listed.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> rather than from this property,
@@ -179,6 +184,19 @@ public sealed class Cell
     /// columns, so their cells move into those columns. The other is a span whose last row, the
     /// zero-based row index plus RowSpan minus one, overflows <see cref="int"/>, as
     /// <see cref="int.MaxValue"/> does from the third row on.
+    /// <para><b>A cell that gets no column is not drawn.</b> In a covered row the cells are placed
+    /// left to right, in the order added, past the columns that cells above take. A cell left out
+    /// that holds text or has a background of its own is listed as
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/>, which
+    /// <see cref="Document.StrictDiagnostics"/> refuses; otherwise the file is saved without the
+    /// cell. That code states the rule under which a row loses no cell. <b>Do not pass</b> a row
+    /// that breaks it.</para>
+    /// <para><b>Attention</b>: a covered row is measured as if no span above it took a column. Each
+    /// cell's lines are wrapped to the width of the column its position in the row gives, and the
+    /// cell can be drawn in a later one. Where those widths differ, the row can come out taller than
+    /// its text, or too short, so that the text runs over the rows below. <b>Do not pass</b>
+    /// unequal widths to <see cref="TableElement.SetColumnWidths"/> and rely on the height of a
+    /// covered row.</para>
     /// <para><b>Attention</b>: zero and negative are <b>not</b> refused, and both behave as 1. That
     /// is an accident of how the draw loop tests the span, not a guarantee, so do not write code
     /// that depends on it. A later major version will reject both.</para>

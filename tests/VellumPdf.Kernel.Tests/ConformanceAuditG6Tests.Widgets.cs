@@ -281,6 +281,29 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Equal(double.Parse(da[1], System.Globalization.CultureInfo.InvariantCulture), size);
             Assert.Equal(expectedValue, WinAnsiDecode(Assert.Single(ShownStrings(stream))));
         }
+
+        // A size written as 0 or below stays in the DA, and the stream selects the size of #781:
+        // 12 on this rectangle for both.
+        foreach (var given in new[] { 0.0, -12.0 })
+        {
+            using var doc = NewDocument(claim);
+            var page = doc.AddPage();
+            var options = new FormFieldOptions { FontSize = given };
+            doc.AddTextField(page, "text", Box(700), "Hello", options);
+            doc.AddChoiceField(page, "combo", Box(630), ["x", "y"], "y", true, options);
+            doc.AddChoiceField(page, "list", Box(560), ["x", "y"], "x", false, options);
+            var sized = Scan.Parse(Save(doc));
+
+            foreach (var name in new[] { "text", "combo", "list" })
+            {
+                var w = sized.FieldNamed(name).Dict!;
+                var da = Encoding.Latin1.GetString(Assert.IsType<Scan.PStr>(w["DA"]).Bytes).Split(' ');
+                var (font, size) = Assert.Single(FontsSelected(NormalAppearances(sized, w).Single().Value));
+                Assert.Equal(given, double.Parse(da[1], System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Equal(da[0].TrimStart('/'), font);
+                Assert.Equal(12, size);
+            }
+        }
     }
 
     [Theory]
@@ -428,22 +451,6 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_12_5_5_PinsTodayAWidgetRectangleWithReversedCornersGetsAReversedBBox()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", new PdfRectangle(272, 720, 72, 700), "v"));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single();
-        var stream = NormalAppearances(p, w.Dict!).Single().Value;
-        Assert.Equal([272, 720, 72, 700], p.Nums(w.Dict!["Rect"]));
-        Assert.Equal([0, 0, -200, -20], p.Nums(stream.Dict!["BBox"]));
-        // The text is positioned at x 2, outside the box that runs from 0 to -200.
-        var tokens = Content(stream);
-        var td = tokens.FindIndex(t => t is Scan.PKeyword { Text: "Td" });
-        Assert.Equal(2, Num(tokens[td - 2]));
-    }
-
-    [Fact(Skip = "Gap #780: a rectangle given with its corners reversed is written with a BBox of negative width and height and the appearance content at positive coordinates, outside it, so the appearance is clipped away (ISO 32000-1, 7.9.5 allows any two opposite corners; 12.7.3.3 sets the BBox from the rectangle's dimensions; 12.5.5 draws the appearance inside the rectangle). The outcome #780 asks for: the save succeeds and every appearance has the BBox [0 0 200 20].")]
     public void Iso32000_1_12_7_3_3_TheAppearanceOfAFieldWithReversedCornersIsDrawnInsideItsBox()
     {
         var doc = NewDocument(PdfConformance.None);
@@ -471,21 +478,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Empty(failures);
     }
 
-    [Theory]
-    [InlineData(0.0)]
-    [InlineData(-12.0)]
-    public void Iso32000_2_9_3_1_PinsTodayAFontSizeAtOrBelowZeroIsWrittenAsGiven(double size)
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = size }));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single().Dict!;
-        var expected = size == 0 ? "0" : "-12";
-        Assert.Equal($"/Helv {expected} Tf 0 g", Encoding.Latin1.GetString(Assert.IsType<Scan.PStr>(w["DA"]).Bytes));
-        Assert.Equal(size, Assert.Single(FontsSelected(NormalAppearances(p, w).Single().Value)).Size);
-    }
-
-    [Fact(Skip = "Gap #781: a form font size of 0 or below is written to the appearance as given. ISO 32000-2, 9.3.1 (Table 103): zero-size text marks no pixel; 9.4.4: a negative size turns the glyphs through 180 degrees, outside the BBox; so the appearance does not show the value (12.7.1). The outcome #781 asks for: the save succeeds and every appearance of every kind draws at a positive size.")]
+    [Fact]
     public void Iso32000_2_9_3_1_AFieldAppearanceShowsTheValueAtAPositiveSize()
     {
         var failures = new List<string>();

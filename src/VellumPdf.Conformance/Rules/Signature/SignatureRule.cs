@@ -7,11 +7,13 @@ using VellumPdf.Reader;
 namespace VellumPdf.Conformance.Rules.Signature;
 
 /// <summary>
-/// ISO 19005-2 §6.4.3 (Digital signatures). Three sub-rules are implemented here:
+/// ISO 19005-2 §6.4.3 and Annex B.1 (Digital signatures). Four sub-rules are implemented here:
 /// <list type="bullet">
 ///   <item>§6.4.3-1: The /ByteRange shall cover the entire file excluding the /Contents hex token.</item>
 ///   <item>§6.4.3-2: The CMS SignedData shall include at least one X.509 certificate.</item>
 ///   <item>§6.4.3-3: The CMS SignedData shall contain exactly one SignerInfo.</item>
+///   <item>Annex B.1: revocation information shall be a signed attribute. Reported as
+///         <c>ISO19005-2:B.1-revocation</c> when a SignerInfo holds it as an unsigned one.</item>
 /// </list>
 /// All rules are DEFENSIVE: a malformed or unrecognised structure suppresses the finding
 /// (indeterminate → no false positive). CMS parsing uses the hand-written
@@ -23,8 +25,17 @@ namespace VellumPdf.Conformance.Rules.Signature;
 /// held when it was written. The 2026-11-21 audit against the clause text (#418) found the citation
 /// wrong and the rule narrower: 6.4.3 requires signatures to go through signature fields, and the
 /// ByteRange, certificate and single-signer requirements are in Annex B.1, which names RFC 2315
-/// rather than RFC 5652. Not checked: the signature-field requirement, conformance to RFC 2315, and
-/// revocation information as a signed attribute.
+/// rather than RFC 5652. Not checked: the signature-field requirement and conformance to RFC 2315.
+///
+/// The Annex B.1 check looks for one attribute, adbe-revocationInfoArchival (1.2.840.113583.1.1.8,
+/// ISO 32000-1, 12.8.3.3.2), in the unsigned attributes of each SignerInfo. <b>Revocation data in
+/// another attribute, or in the CMS crls set, is not checked.</b> B.1 is read here as binding the
+/// data inside the CMS; a DSS dictionary is taken as the other storage B.2 lets a reader use, and
+/// is not read. A timestamp token or countersignature held in a SignerInfo attribute is not
+/// entered. A /Contents that is itself a timestamp token, as in a document timestamp
+/// (/Type /DocTimeStamp), is read like any other CMS. A CMS with indefinite
+/// lengths, or one that does not parse, gives no finding. The id is not one of veraPDF's: the
+/// PDF/A-2B profile of veraPDF 1.30.4 has no such check, so the two verdicts differ on such a file.
 ///
 /// Signatures are enumerated from two sources: the AcroForm field tree (/AcroForm /Fields),
 /// and the catalog /Perms /DocMDP entry (ISO 32000-1 §12.8.2.2). The same signature dictionary
@@ -223,7 +234,8 @@ internal sealed class SignatureRule : IConformanceRule
     {
         var der = sig.Contents.Span;
 
-        if (!Asn1Reader.TryParse(der, out var hasCertificates, out var signerInfoCount))
+        if (!Asn1Reader.TryParse(
+                der, out var hasCertificates, out var signerInfoCount, out var hasUnsignedRevocationInfo))
         {
             // Malformed or unrecognised DER → indeterminate for both -2 and -3. No finding.
             return;
@@ -243,6 +255,14 @@ internal sealed class SignatureRule : IConformanceRule
             context.Report(
                 "ISO19005-2:6.4.3-3", Clause, PreflightSeverity.Error,
                 $"The digital signature has {signerInfoCount} signer(s) instead of the required one.");
+        }
+
+        if (hasUnsignedRevocationInfo)
+        {
+            context.Report(
+                "ISO19005-2:B.1-revocation", "ISO 19005-2:2011, Annex B.1", PreflightSeverity.Error,
+                "The digital signature holds its revocation information (adbe-revocationInfoArchival) "
+                + "as an unsigned attribute; it is required to be a signed attribute.");
         }
     }
 }

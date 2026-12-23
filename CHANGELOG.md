@@ -411,6 +411,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+  draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
+  `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
+  **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
+  these markers. Such a list can then take a different number of pages, and one near the limit of
+  50,000 page continuations can be refused.
+
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
   2.3 does. With it set, such a word is cut after the last `/`, `\` or `-` that leaves the line no
@@ -621,6 +628,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
+  no column (#487).** The XML documentation of the code states the rule under which a row loses no
+  cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
+  It has error severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the
+  cell out. Without strict mode the file's bytes are unchanged. A row that no page draws for
+  another reason is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -856,6 +869,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   counts a font as used only when a glyph is referenced. The human-readable text of a
   one-dimensional barcode, set in `Barcode1D.TextFont` (Helvetica by default), selects its font
   without the diagnostics channel and is not reported.
+- **Preflight reports revocation data that a signature carries unsigned (#796).** ISO 19005-2,
+  Annex B.1 requires revocation information in the signature to be a signed attribute. The new
+  `ISO19005-2:B.1-revocation` finding (PDF/A-2b, 2u and 2a) fires when a signer of the CMS holds
+  `adbe-revocationInfoArchival` as an unsigned attribute. Other attributes and the CMS `crls` set
+  are not checked, and a DSS dictionary is not read. veraPDF has no such check.
 - **Internal name tree and number tree writers (#241).** `NameTreeWriter` and `NumberTreeWriter`
   in `VellumPdf.Kernel` build the structures ISO 32000-2, 7.9.6 and 7.9.7 define, which the
   catalog's `/Names` and `/PageLabels` entries, and later named destinations and embedded files,
@@ -1314,6 +1332,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
   deliberate change to the appearance stream of a value or caption that holds one; `/V` and
   `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
+- **A field rectangle given by its other two corners shows its appearance (#780).** The `Add*` form
+  methods wrote a `BBox` of negative width or height for such a rectangle, and the value, caption
+  or mark lay outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
+  - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
+    swapped. This fix changes no byte for a rectangle given as lower left and upper right.
+- **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
+  size as given, so the text did not show. A size written as 0 now draws at a size taken from the
+  rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
+  size as given. A radio button already chose a size for a size at or below zero and still does.
+  - **Deliberate output change:** the appearance of a text field, choice field, push button or check
+    box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
+    size that is written as 0, with or without an area.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -1423,8 +1453,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
   `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
   closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
-  keeps its bytes; the member documentation says so and names 3.0. A radio export value is not
-  covered and stays open on #740.
+  keeps its bytes; the member documentation says so and names 3.0. Radio export values have their
+  own entry below.
+
+- **A radio export value that cannot be a name is kept in `/Opt` (#740).** `AddRadioButtonGroup`
+  wrote each export value as the name of a button's on state. A character above U+00FF became
+  another byte or `?`, so two buttons could share one name; U+0000 gave a file `qpdf --check`
+  rejects; and under a PDF/A claim a value over 127 bytes failed ISO 19005-2, 6.1.13. A group that holds U+0000 or a
+  character above U+00FF, or under PDF/A-2b, 2u or 2a a value over 127 bytes, now lists its export
+  values in the field's `/Opt` array and names each on state by the button's position from 0
+  (ISO 32000-2, Table 230). Other groups keep their bytes. **Attention:** the whole group is
+  renumbered, `/V` included. With `"A"` and `"\u6F22"` and `A` selected, `/V /A` becomes `/V /0`.
+  A program that reads `/V` without `/Opt` now gets the position, and `/Opt` holds the export
+  values (ISO 32000-2, 12.7.5.2.3). If
+  the selected value has left the list by the save, such a group is written with no button on.
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
@@ -2524,6 +2566,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   evidence it cannot carry gives `UnsupportedPdfFeatureException`, and every other failure,
   including the budget running out while it verifies an encrypted file's cross-reference streams,
   gives `InvalidDataException`.
+
+- **The reader parses a broken object stream or object once, however many entries lead to it (#633).**
+  Each request for a member of an object stream that failed to load decoded the container again:
+  1,000 members behind a bad header pair in a 4 MiB Flate body allocated 21 GB from a 12.8 KB file.
+  Cross-reference entries under other numbers that pointed at one object, valid or not, parsed it
+  once each. The reader now keeps the failure of a container, of an object-stream member and of an
+  object, and the object number an object's header names. Container numbers that lead to the same
+  object stream share one decoded body. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged.
+
+  Some repeats remain, as in 2.3.3:
+  - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
+    `/Length` that names a second cross-reference entry for its own object is one such case, and
+    with it 100 members behind a bad header still decode a 4 MiB body 100 times.
+  - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
+    cross-reference entries give it, because the generation is part of the key.
+  - Members that share or overlap one value that parses are parsed once per member.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
