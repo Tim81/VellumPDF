@@ -83,7 +83,7 @@ public sealed class AdjacentMemberTests
     [InlineData("12<</A>>", new[] { 0, 1, 2 })]
     [InlineData("1 x2", new[] { 0, 3 })]
     // A member that is a bare reference, which 7.5.7 forbids: it is read as before.
-    [InlineData("10 0 R5", new[] { 0, 6 })]
+    [InlineData("10 0 R55", new[] { 0, 6 })]
     [InlineData("99999999999999999999.5", new[] { 0, 20 })]
     public void Every_other_container_reads_on_from_the_offset_as_before(string members, int[] offsets)
     {
