@@ -483,7 +483,10 @@ public sealed class HeadingNumberingTests
     {
         using var doc = NewDoc();
         doc.Conformance = PdfConformance.PdfUA1;
-        doc.Add(new Paragraph([TextRun.HeadingReference("none", Plain)]));
+        // A table cell is where a reference is still refused for the claim (#550).
+        var table = new Elements.Table.TableElement();
+        table.AddRow().AddCell(new Elements.Table.Cell([TextRun.HeadingReference("none", Plain)]));
+        doc.Add(table);
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.Contains("PDF/UA-1", ex.Message, StringComparison.Ordinal);
         Assert.Contains("untagged", ex.Message, StringComparison.Ordinal);

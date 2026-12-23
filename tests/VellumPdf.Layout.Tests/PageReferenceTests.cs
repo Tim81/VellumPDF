@@ -328,7 +328,7 @@ public sealed class PageReferenceTests
     }
 
     [Fact]
-    public void AReference_orALinkAnchor_isRefusedUnderPdfUa1_naming_theElement_butSavesUnderPdfA2aAndA2u()
+    public void AReference_andALinkAnchor_saveUnderPdfUa1_andPdfA2aAndA2u()
     {
         foreach (var conformance in new[] { PdfConformance.PdfUA1, PdfConformance.PdfA2a, PdfConformance.PdfA2u })
         {
@@ -341,16 +341,7 @@ public sealed class PageReferenceTests
             doc.Add(new Paragraph("here", Style(anchor: "t")));
             doc.Add(new Paragraph("target") { Anchor = "t" });
 
-            if (conformance == PdfConformance.PdfUA1)
-            {
-                var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-                Assert.Contains("Paragraph 0", ex.Message, StringComparison.Ordinal);
-                Assert.Contains("PDF/UA-1", ex.Message, StringComparison.Ordinal);
-            }
-            else
-            {
-                Assert.NotEmpty(Save(doc));
-            }
+            Assert.NotEmpty(Save(doc));
         }
     }
 

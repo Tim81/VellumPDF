@@ -23,6 +23,27 @@ internal sealed class LineFragment(string Text, TextStyle Style, double Width)
 
     /// <summary>The leader to draw before this fragment, or null.</summary>
     public LineLeader? Leader { get; init; }
+
+    /// <summary>The link the fragment belongs to; null until a tagged draw asks for links.</summary>
+    public LinkSpan? Link { get; set; }
+}
+
+/// <summary>Internal: one link of a wrapped paragraph, over as many lines and pages as it takes.</summary>
+internal sealed class LinkSpan(string? uri, string? anchor)
+{
+    public string? Uri { get; } = uri;
+
+    public string? Anchor { get; } = uri is null ? anchor : null;
+
+    /// <summary>The /Contents of the link; null when neither its text nor its target says anything.</summary>
+    public string? Contents { get; set; }
+
+    public string Target => Uri ?? Anchor!;
+
+    public bool HasTargetOf(TextStyle style) =>
+        style.LinkUri is { } other
+            ? string.Equals(Uri, other, StringComparison.Ordinal)
+            : Uri is null && string.Equals(Anchor, style.LinkAnchor, StringComparison.Ordinal);
 }
 
 /// <summary>
