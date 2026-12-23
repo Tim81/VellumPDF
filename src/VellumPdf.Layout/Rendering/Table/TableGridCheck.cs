@@ -103,7 +103,7 @@ internal static class TableGridCheck
         Add(sink, table, string.Create(
             CultureInfo.InvariantCulture,
             $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
-            $"rows it covered are laid out on this page without it, so any cell to its right moves left, out of " +
+            $"data rows it still covers on this page are laid out without it, so any cell to its right moves left, out of " +
             $"its column, and row {row} fills only {filled} of {first} column(s). The validator veraPDF " +
             $"refuses the file under its rule 7.2-43. End the RowSpan on the page it starts on, or remove it."));
 

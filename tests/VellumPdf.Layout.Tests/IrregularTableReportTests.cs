@@ -44,8 +44,8 @@ public sealed class IrregularTableReportTests
         "Lower the ColSpan, or move the cell.";
 
     private static string CutHeader(int filled, int columns) =>
-        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The rows it covered are " +
-        "laid out on this page without it, so any cell to its right moves left, out of its column, and row " +
+        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The data rows it still covers " +
+        "on this page are laid out without it, so any cell to its right moves left, out of its column, and row " +
         $"3 fills only {filled} of {columns} column(s). " + Validator +
         " under its rule 7.2-43. End the RowSpan on the page it starts on, or remove it.";
 
@@ -326,8 +326,8 @@ public sealed class IrregularTableReportTests
         var report = Assert.Single(Reports(96, rows), d => d.PageNumber == 2);
 
         Assert.Equal(
-            "Page 2: a page break cut the RowSpan of a header cell in table row 1. The rows it covered are " +
-            "laid out on this page without it, so any cell to its right moves left, out of its column, and row " +
+            "Page 2: a page break cut the RowSpan of a header cell in table row 1. The data rows it still covers " +
+            "on this page are laid out without it, so any cell to its right moves left, out of its column, and row " +
             "5 fills only 2 of 3 column(s). " + Validator + " under its rule 7.2-43. End the RowSpan on the " +
             "page it starts on, or remove it.",
             report.Message);
