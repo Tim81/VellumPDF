@@ -294,6 +294,29 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Equal(double.Parse(da[1], System.Globalization.CultureInfo.InvariantCulture), size);
             Assert.Equal(expectedValue, WinAnsiDecode(Assert.Single(ShownStrings(stream))));
         }
+
+        // A size written as 0 or below stays in the DA, and the stream selects the size of #781:
+        // 12 on this rectangle for both.
+        foreach (var given in new[] { 0.0, -12.0 })
+        {
+            using var doc = NewDocument(claim);
+            var page = doc.AddPage();
+            var options = new FormFieldOptions { FontSize = given };
+            doc.AddTextField(page, "text", Box(700), "Hello", options);
+            doc.AddChoiceField(page, "combo", Box(630), ["x", "y"], "y", true, options);
+            doc.AddChoiceField(page, "list", Box(560), ["x", "y"], "x", false, options);
+            var sized = Scan.Parse(Save(doc));
+
+            foreach (var name in new[] { "text", "combo", "list" })
+            {
+                var w = sized.FieldNamed(name).Dict!;
+                var da = Encoding.Latin1.GetString(Assert.IsType<Scan.PStr>(w["DA"]).Bytes).Split(' ');
+                var (font, size) = Assert.Single(FontsSelected(NormalAppearances(sized, w).Single().Value));
+                Assert.Equal(given, double.Parse(da[1], System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Equal(da[0].TrimStart('/'), font);
+                Assert.Equal(12, size);
+            }
+        }
     }
 
     [Theory]

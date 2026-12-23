@@ -1546,6 +1546,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         ListStyle.OrderedDecimal => "Decimal",
         ListStyle.OrderedAlpha => "LowerAlpha",
         ListStyle.OrderedRoman => "LowerRoman",
+        ListStyle.OrderedUpperAlpha => "UpperAlpha",
+        ListStyle.OrderedUpperRoman => "UpperRoman",
         _ => null,
     };
 
@@ -1731,7 +1733,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     var childStyle = child.Style ?? itemStyle;
                     var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
                     // Nested unordered items use an open-bullet "◦"; nested ordered items
-                    // route through ListElement.FormatMarker so OrderedAlpha/OrderedRoman
+                    // route through ListElement.FormatMarker so the letter and Roman styles
                     // are honoured (the default was decimal regardless of the scheme).
                     var childMarker = _list.Style == ListStyle.Unordered
                         ? UnorderedMarker(2, childStyle)
@@ -1745,9 +1747,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     // marker does not start at zero: it starts at `indent`, so its right edge is
                     // `indent + markerWidth` and that is what has to clear the content's left
                     // edge. Math.Max(indent * 2, markerWidth) would compare the wrong pair of
-                    // numbers, measuring a width against a position. Reaching this needs a parent
-                    // with 27 or more children, since nested ordered markers restart at 1 per
-                    // parent rather than continuing the top-level sequence.
+                    // numbers, measuring a width against a position. This needs a marker wider than the
+                    // indent: at Helvetica 12pt and the default indent, the upper Roman VIII. of an
+                    // eighth child, since nested ordered markers restart at 1 per parent.
                     var childMarkerWidth = childStyle.MeasureString(childMarker);
                     var childGutter = Math.Max(indent * 2, indent + childMarkerWidth);
                     var childWidest = WidestWord(childRuns);
@@ -1846,8 +1848,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     // The marker and the text of one item below the first level. The marker starts at the level's
     // inset and the text at its gutter, which is the larger of one indent past the marker's own
-    // start and the marker's right edge, so a wide marker (an ordered list's 27th roman numeral,
-    // say) still clears the text.
+    // start and the marker's right edge, so a marker wider than the indent (the upper Roman VIII.
+    // at Helvetica 12pt and the default indent, say) still clears the text.
     private Entry BuildNestedEntry(
         ListItem child,
         int level,
@@ -1862,7 +1864,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
 
         // Nested unordered items use a marker per level; nested ordered items route through
-        // ListElement.FormatMarker so OrderedAlpha/OrderedRoman are honoured, and restart at 1
+        // ListElement.FormatMarker so the letter and Roman styles are honoured, and restart at 1
         // under each parent.
         var childMarker = _list.Style == ListStyle.Unordered
             ? UnorderedMarker(level, childStyle)
@@ -1873,9 +1875,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // differs because the nested marker does not start at zero: its right edge is the inset
         // plus the marker's width and that is what has to clear the content's left edge.
         // Math.Max(indent * 2, markerWidth) would compare the wrong pair of numbers, measuring a
-        // width against a position. At level 2 reaching this needs a parent with 27 or more
-        // children, since nested ordered markers restart at 1 per parent rather than continuing the
-        // top-level sequence.
+        // width against a position. This needs a marker wider than the indent: at Helvetica 12pt and
+        // the default indent, the upper Roman VIII. of an eighth child, since nested ordered
+        // markers restart at 1 per parent.
         var childMarkerWidth = childStyle.MeasureString(childMarker);
         var childGutter = WidenedGutter(level, indent, childMarkerWidth);
         var childWidest = WidestWord(childRuns);
