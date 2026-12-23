@@ -140,12 +140,13 @@ internal static class AcroFormBuilder
     {
         var opts = field.Options;
         var rect = field.Rect;
-        double w = rect.Width;
-        double h = rect.Height;
+        double w = Math.Abs(rect.Width);
+        double h = Math.Abs(rect.Height);
         double sz = opts.FontSize;
 
         // Build appearance stream
-        var apContent = BuildTextAppearanceContent(field.Value, sz, w, h);
+        var apContent = BuildTextAppearanceContent(
+            field.Value, TextSize(sz, field.Value, w, h, TextInset), w, h);
         var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -193,12 +194,12 @@ internal static class AcroFormBuilder
     {
         var opts = field.Options;
         var rect = field.Rect;
-        double w = rect.Width;
-        double h = rect.Height;
+        double w = Math.Abs(rect.Width);
+        double h = Math.Abs(rect.Height);
         double sz = opts.FontSize;
 
         // /Yes appearance: ZapfDingbats char 0x34 (decimal 52) = '4' which renders as ✔
-        var yesContent = BuildCheckAppearanceContent(sz, w, h);
+        var yesContent = BuildCheckAppearanceContent(CheckSize(sz, w, h), w, h);
         var yesStream = BuildFormXObjectStreamWithZaDb(yesContent, w, h, zadbFontRef);
         var yesRef = registry.Reserve();
         registry.SetValue(yesRef, yesStream);
@@ -256,8 +257,8 @@ internal static class AcroFormBuilder
     {
         var opts = field.Options;
         var rect = field.Rect;
-        double w = rect.Width;
-        double h = rect.Height;
+        double w = Math.Abs(rect.Width);
+        double h = Math.Abs(rect.Height);
         double sz = opts.FontSize;
 
         // No option and no selection: V stays absent (its default is null, "no item selected", ISO 32000-2, 12.7.5.4)
@@ -265,7 +266,8 @@ internal static class AcroFormBuilder
         var selectedValue = field.Selected ?? (field.ChoiceOptions.Count > 0 ? field.ChoiceOptions[0] : null);
 
         // Build appearance stream (same as text field — shows selected value)
-        var apContent = BuildTextAppearanceContent(selectedValue ?? string.Empty, sz, w, h);
+        var shown = selectedValue ?? string.Empty;
+        var apContent = BuildTextAppearanceContent(shown, TextSize(sz, shown, w, h, TextInset), w, h);
         var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -350,8 +352,8 @@ internal static class AcroFormBuilder
             var option = options[i];
             var onState = numbered ? i.ToString(CultureInfo.InvariantCulture) : option.ExportValue;
             var rect = option.Rect;
-            double w = rect.Width;
-            double h = rect.Height;
+            double w = Math.Abs(rect.Width);
+            double h = Math.Abs(rect.Height);
 
             // On-state appearance: filled radio dot using ZapfDingbats 'l' (lowercase L = bullet).
             var onContent = BuildRadioOnAppearanceContent(opts.FontSize, w, h);
@@ -442,12 +444,13 @@ internal static class AcroFormBuilder
     {
         var opts = field.Options;
         var rect = field.Rect;
-        double w = rect.Width;
-        double h = rect.Height;
+        double w = Math.Abs(rect.Width);
+        double h = Math.Abs(rect.Height);
         double sz = opts.FontSize;
 
         // Appearance: grey background + border + centred caption text.
-        var apContent = BuildPushButtonAppearanceContent(field.Caption, sz, w, h);
+        var apContent = BuildPushButtonAppearanceContent(
+            field.Caption, TextSize(sz, field.Caption, w, h, CaptionInset), w, h);
         var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
@@ -487,7 +490,7 @@ internal static class AcroFormBuilder
     /// </summary>
     private static byte[] BuildRadioOnAppearanceContent(double fontSize, double w, double h)
     {
-        var sz = fontSize > 0 ? fontSize : Math.Min(w, h) * 0.8;
+        var sz = fontSize > 0 && !IsWrittenAsZero(fontSize) ? fontSize : Math.Min(w, h) * 0.8;
         var baselineY = (h - sz) / 2.0;
         if (baselineY < 1.0) baselineY = 1.0;
         var x = (w - sz * 0.6) / 2.0;
@@ -650,6 +653,43 @@ internal static class AcroFormBuilder
         return stream;
     }
 
+    // ── Appearance sizes ─────────────────────────────────────────────────────
+
+    // The x offsets at which a text field or choice, and a push button, start their text.
+    private const double TextInset = 2;
+    private const double CaptionInset = 4;
+
+    private static bool IsDrawnAsSpace(char c) => c is < ' ' or (>= '\u007F' and <= '\u009F');
+
+    // The written token decides: 0.0004 is written as 0, which marks nothing (ISO 32000-2, 9.3.1).
+    private static bool IsWrittenAsZero(double size) => Num(size) is "0" or "-0";
+
+    // The size a text appearance is drawn at (#781). A size written as zero is taken from the
+    // height, and is smaller where the text would not fit the width. A field with no area keeps the
+    // size as given. /DA keeps the size as given in every case.
+    private static double TextSize(double size, string text, double w, double h, double inset)
+    {
+        if (!(w > 0 && h > 0)) return size;
+        if (!IsWrittenAsZero(size)) return Math.Abs(size);
+
+        // Measured as drawn: a control character is a space, and has no width of its own.
+        var drawn = string.Create(text.Length, text, static (span, source) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+                span[i] = IsDrawnAsSpace(source[i]) ? ' ' : source[i];
+        });
+        var unitsPerPoint = Standard14Metrics.MeasureString(Standard14.Helvetica, drawn, 1);
+        var auto = h * 0.7;
+        if (unitsPerPoint > 0) auto = Math.Min(auto, (w - 2 * inset) / unitsPerPoint);
+        return Math.Clamp(auto, 4, 12);
+    }
+
+    private static double CheckSize(double size, double w, double h)
+    {
+        if (!(w > 0 && h > 0)) return size;
+        return IsWrittenAsZero(size) ? Math.Min(w, h) * 0.8 : Math.Abs(size);
+    }
+
     // ── Small helpers ────────────────────────────────────────────────────────
 
     /// <summary>
@@ -728,7 +768,7 @@ internal static class AcroFormBuilder
                 case '(': sb.Append(@"\("); break;
                 case ')': sb.Append(@"\)"); break;
                 case '\\': sb.Append(@"\\"); break;
-                case < ' ' or (>= '\u007F' and <= '\u009F'): sb.Append(' '); break;
+                case var _ when IsDrawnAsSpace(c): sb.Append(' '); break;
                 default:
                     if (c < 0x80)
                         sb.Append(c);

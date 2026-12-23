@@ -628,12 +628,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
-- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because cells
-  spanning down from earlier rows leave its row no column (#487).** The item is listed for a cell
-  that holds text or has a background of its own, and names the row and the cell. It has error
-  severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the cell out.
-  Without strict mode the file's bytes are unchanged. A row that no page draws for another reason
-  is not listed.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
+  no column (#487).** The XML documentation of the code states the rule under which a row loses no
+  cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
+  It has error severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the
+  cell out. Without strict mode the file's bytes are unchanged. A row that no page draws for
+  another reason is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -1328,6 +1328,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
   deliberate change to the appearance stream of a value or caption that holds one; `/V` and
   `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
+- **A field rectangle given by its other two corners shows its appearance (#780).** The `Add*` form
+  methods wrote a `BBox` of negative width or height for such a rectangle, and the value, caption
+  or mark lay outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
+  - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
+    swapped. This fix changes no byte for a rectangle given as lower left and upper right.
+- **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
+  size as given, so the text did not show. A size written as 0 now draws at a size taken from the
+  rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
+  size as given. A radio button already chose a size for a size at or below zero and still does.
+  - **Deliberate output change:** the appearance of a text field, choice field, push button or check
+    box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
+    size that is written as 0, with or without an area.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -1696,6 +1708,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
   type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
   D7) say so.
+- **Preflight reads the description of a form field as veraPDF does (#881).** Rule
+  `ISO14289-1:7.18.1-3` reported the widgets of a radio group whose `/TU` is on the field. It also
+  accepted an `/Alt` or `/TU` that is empty (a byte order mark alone included) or is not a string,
+  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`. A widget with neither is still
+  asked for a description, which veraPDF does not do.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
