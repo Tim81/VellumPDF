@@ -1234,7 +1234,7 @@ public sealed class PdfDocument : IDisposable
     /// appearance uses Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO 14289-1,
     /// 7.21.4.1), and the save does not report it. An appearance with no character to show is
     /// written without a font operator, so an empty field conforms to that rule. The same holds for
-    /// a choice field with nothing selected and a push button with an empty caption. A space is a
+    /// a choice field with no options and a push button with an empty caption. A space is a
     /// character.</para>
     /// <para><b>Do not</b> pass a value with a line break without
     /// <see cref="FormFieldOptions.Multiline"/>. It is accepted today; version 3.0 may refuse

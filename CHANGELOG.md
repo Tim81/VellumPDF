@@ -1320,7 +1320,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
   rules (#671).** The check mark and the radio dot are drawn as paths, so the file holds no
   ZapfDingbats and `/DR` has no `ZaDb` entry; the radio group's `/DA` is `0 g`. A text field with
-  an empty value, a choice field with nothing selected and a push button with an empty caption get
+  an empty value, a choice field with no options and a push button with an empty caption get
   an appearance with no font operator. These bytes change under a claim only. A field that shows
   text still uses Helvetica, which is not embedded, so such a file fails ISO 19005-2, 6.2.11.4.1
   and ISO 14289-1, 7.21.4.1 as before.
