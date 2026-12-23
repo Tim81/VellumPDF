@@ -106,7 +106,9 @@ internal static class AcroFormBuilder
                         };
 
                         fieldRefs.Add(widgetRef);
-                        field.Page.AddAnnotation(widgetRef);
+                        // Only this document's pages: adding to another document's page would reach its file.
+                        if (pageRef is not null)
+                            field.Page.AddAnnotation(widgetRef);
                         tagging?.TagWidget(registry, field.Name, null, widgetRef);
                         break;
                     }
@@ -409,7 +411,8 @@ internal static class AcroFormBuilder
             kidRefs.Add(kidRef);
 
             // Each kid widget annotation goes into its own page's /Annots.
-            option.Page.AddAnnotation(kidRef);
+            if (kidPageRef is not null)
+                option.Page.AddAnnotation(kidRef);
         }
 
         var kidsArray = new PdfArray(kidRefs.Cast<PdfObject>());
