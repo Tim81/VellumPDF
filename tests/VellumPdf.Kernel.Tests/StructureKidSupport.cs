@@ -23,7 +23,7 @@ internal static class StructureKidSupport
         d.Info.Title = "Kid tests";
         if (claim is PdfConformance.PdfUA1 or PdfConformance.PdfA2a)
             d.Language = "en-US";
-        return d;
+        return TestFormFont.WhenClaimed(d);
     }
 
     internal static byte[] Save(PdfDocument d)

@@ -58,7 +58,7 @@ public sealed partial class PdfDocument
 
         foreach (var field in _formFields)
         {
-            if (AcroFormBuilder.OverLimit(field) is { } over)
+            if (AcroFormBuilder.OverLimit(field, _formFont) is { } over)
             {
                 throw Refusal(
                     $"The form field '{NameRules.Quote(field.Name ?? "")}' has {over.What} = {PdfALimits.Show(over.Value)}.",

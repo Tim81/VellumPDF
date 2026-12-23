@@ -44,20 +44,41 @@ internal static class AcroFormBuilder
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         PdfFontResource helveticaFont,
         PdfConformance claim,
-        StructureAnnotationPlan? tagging = null)
+        StructureAnnotationPlan? tagging = null,
+        FormFont? formFont = null)
     {
         if (fields.Count == 0)
             return null;
 
-        // Write the Helvetica font as an indirect object so /DR and /AP /Resources
-        // can reference it by ref rather than inlining the same dict repeatedly.
-        var helvFontRef = registry.Reserve();
-        registry.SetValue(helvFontRef, helveticaFont.BuildDictionary());
+        // The font of /DR /Helv: the caller's form font where a field takes text (#671), and
+        // Helvetica otherwise. It is an indirect object, so that /DR and /AP /Resources reference it
+        // rather than inlining the same dictionary repeatedly.
+        var textFont = formFont is not null && fields.Any(f => DrawnText(f) is not null) ? formFont : null;
+        PdfIndirectReference helvFontRef;
+        if (textFont is not null)
+        {
+            helvFontRef = textFont.Write(registry);
+        }
+        else
+        {
+            helvFontRef = registry.Reserve();
+            registry.SetValue(helvFontRef, helveticaFont.BuildDictionary());
+        }
 
-        // ZapfDingbats for checkbox appearances
-        var zadbFontResource = new PdfFontResource(Standard14.ZapfDingbats, "ZaDb");
-        var zadbFontRef = registry.Reserve();
-        registry.SetValue(zadbFontRef, zadbFontResource.BuildDictionary());
+        // Under a claim every font a content stream takes a glyph from is embedded (ISO 19005-2,
+        // 6.2.11.4.1; ISO 14289-1, 7.21.4.1). The button marks are then paths and an empty value
+        // selects no font (#671). The same holds where the caller gave a form font. Otherwise the
+        // file keeps its bytes.
+        var embeddedOnly = claim != PdfConformance.None || formFont is not null;
+
+        // ZapfDingbats for the button marks, without a claim and a form font only.
+        PdfIndirectReference? zadbFontRef = null;
+        if (!embeddedOnly)
+        {
+            var zadbFontResource = new PdfFontResource(Standard14.ZapfDingbats, "ZaDb");
+            zadbFontRef = registry.Reserve();
+            registry.SetValue(zadbFontRef, zadbFontResource.BuildDictionary());
+        }
 
         // Accumulate field refs for /AcroForm /Fields
         var fieldRefs = new List<PdfIndirectReference>(fields.Count);
@@ -98,10 +119,10 @@ internal static class AcroFormBuilder
 
                         PdfIndirectReference widgetRef = field switch
                         {
-                            PdfFormField.TextField tf => BuildTextField(tf, registry, helvFontRef, pageRef),
+                            PdfFormField.TextField tf => BuildTextField(tf, registry, helvFontRef, pageRef, embeddedOnly, textFont),
                             PdfFormField.CheckBoxField cb => BuildCheckBoxField(cb, registry, helvFontRef, zadbFontRef, pageRef),
-                            PdfFormField.ChoiceField ch => BuildChoiceField(ch, registry, helvFontRef, pageRef),
-                            PdfFormField.PushButtonField pb => BuildPushButtonField(pb, registry, helvFontRef, pageRef, claim),
+                            PdfFormField.ChoiceField ch => BuildChoiceField(ch, registry, helvFontRef, pageRef, embeddedOnly, textFont),
+                            PdfFormField.PushButtonField pb => BuildPushButtonField(pb, registry, helvFontRef, pageRef, claim, embeddedOnly, textFont),
                             _ => throw new InvalidOperationException("Unknown field type"),
                         };
 
@@ -117,8 +138,9 @@ internal static class AcroFormBuilder
 
         // Build /AcroForm /DR /Font dict
         var drFontDict = new PdfDictionary()
-            .Set(new PdfName("Helv"), helvFontRef)
-            .Set(new PdfName("ZaDb"), zadbFontRef);
+            .Set(new PdfName("Helv"), helvFontRef);
+        if (zadbFontRef is not null)
+            drFontDict.Set(new PdfName("ZaDb"), zadbFontRef);
 
         var drDict = new PdfDictionary()
             .Set(PdfName.Font, drFontDict);
@@ -139,7 +161,7 @@ internal static class AcroFormBuilder
     /// the words that name it, or null. A field the builder refuses for another reason is left to
     /// the builder, so that refusal keeps its exception.
     /// </summary>
-    internal static (string What, double Value)? OverLimit(PdfFormField field)
+    internal static (string What, double Value)? OverLimit(PdfFormField field, FormFont? textFont)
     {
         if (!double.IsFinite(field.Options.FontSize))
             return null;
@@ -167,10 +189,13 @@ internal static class AcroFormBuilder
                 var size = field.Options.FontSize;
                 var (text, drawn) = field switch
                 {
-                    PdfFormField.TextField t => (t.Value, TextSize(size, t.Value, width, height, TextInset)),
-                    PdfFormField.ChoiceField c => Choice(c, size, width, height),
+                    PdfFormField.TextField t => (t.Value, TextSize(size, t.Value, width, height, TextInset, textFont)),
+                    PdfFormField.ChoiceField c => Choice(c, size, width, height, textFont),
+                    // Under a claim an empty caption selects no font, so no size is drawn (#671).
                     PdfFormField.PushButtonField b =>
-                        (b.Caption, TextSize(size, b.Caption, width, height, CaptionInset)),
+                        (b.Caption, string.IsNullOrEmpty(b.Caption)
+                            ? 0
+                            : TextSize(size, b.Caption, width, height, CaptionInset, textFont)),
                     _ => (null, CheckSize(size, width, height)),
                 };
                 if (text is not null && !IsDrawable(text))
@@ -184,11 +209,12 @@ internal static class AcroFormBuilder
         }
     }
 
-    private static (string?, double) Choice(PdfFormField.ChoiceField field, double size, double w, double h)
+    private static (string?, double) Choice(
+        PdfFormField.ChoiceField field, double size, double w, double h, FormFont? textFont)
     {
         var shown = field.Selected ?? (field.ChoiceOptions.Count > 0 ? field.ChoiceOptions[0] : null)
             ?? string.Empty;
-        return (shown, TextSize(size, shown, w, h, TextInset));
+        return (shown, TextSize(size, shown, w, h, TextInset, textFont));
     }
 
     private static bool IsDrawable(string value)
@@ -223,7 +249,9 @@ internal static class AcroFormBuilder
         PdfFormField.TextField field,
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
-        PdfIndirectReference? pageRef)
+        PdfIndirectReference? pageRef,
+        bool embeddedOnly,
+        FormFont? textFont)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -232,9 +260,10 @@ internal static class AcroFormBuilder
         double sz = opts.FontSize;
 
         // Build appearance stream
+        var drawsText = !embeddedOnly || field.Value.Length > 0;
         var apContent = BuildTextAppearanceContent(
-            field.Value, TextSize(sz, field.Value, w, h, TextInset), w, h);
-        var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
+            field.Value, TextSize(sz, field.Value, w, h, TextInset, textFont), w, h, drawsText);
+        var apStream = BuildTextFormXObjectStream(apContent, w, h, helvFontRef, drawsText);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
 
@@ -278,7 +307,7 @@ internal static class AcroFormBuilder
         PdfFormField.CheckBoxField field,
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
-        PdfIndirectReference zadbFontRef,
+        PdfIndirectReference? zadbFontRef,
         PdfIndirectReference? pageRef)
     {
         var opts = field.Options;
@@ -287,9 +316,11 @@ internal static class AcroFormBuilder
         double h = Math.Abs(rect.Height);
         double sz = opts.FontSize;
 
-        // /Yes appearance: ZapfDingbats char 0x34 (decimal 52) = '4' which renders as ✔
-        var yesContent = BuildCheckAppearanceContent(CheckSize(sz, w, h), w, h);
-        var yesStream = BuildFormXObjectStreamWithZaDb(yesContent, w, h, zadbFontRef);
+        // /Yes appearance: ZapfDingbats char 0x34 (decimal 52) = '4' which renders as ✔, or under a
+        // claim a path of that mark.
+        var yesStream = zadbFontRef is null
+            ? BuildFormXObjectStreamNoFont(BuildCheckMarkPathContent(CheckSize(sz, w, h), w, h), w, h)
+            : BuildFormXObjectStreamWithZaDb(BuildCheckAppearanceContent(CheckSize(sz, w, h), w, h), w, h, zadbFontRef);
         var yesRef = registry.Reserve();
         registry.SetValue(yesRef, yesStream);
 
@@ -344,7 +375,9 @@ internal static class AcroFormBuilder
         PdfFormField.ChoiceField field,
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
-        PdfIndirectReference? pageRef)
+        PdfIndirectReference? pageRef,
+        bool embeddedOnly,
+        FormFont? textFont)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -358,8 +391,9 @@ internal static class AcroFormBuilder
 
         // Build appearance stream (same as text field — shows selected value)
         var shown = selectedValue ?? string.Empty;
-        var apContent = BuildTextAppearanceContent(shown, TextSize(sz, shown, w, h, TextInset), w, h);
-        var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
+        var drawsText = !embeddedOnly || shown.Length > 0;
+        var apContent = BuildTextAppearanceContent(shown, TextSize(sz, shown, w, h, TextInset, textFont), w, h, drawsText);
+        var apStream = BuildTextFormXObjectStream(apContent, w, h, helvFontRef, drawsText);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
 
@@ -410,7 +444,7 @@ internal static class AcroFormBuilder
         RadioOption[] options,
         PdfConformance claim,
         PdfObjectRegistry registry,
-        PdfIndirectReference zadbFontRef,
+        PdfIndirectReference? zadbFontRef,
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap)
     {
         var opts = field.Options;
@@ -448,9 +482,11 @@ internal static class AcroFormBuilder
             double w = Math.Abs(rect.Width);
             double h = Math.Abs(rect.Height);
 
-            // On-state appearance: filled radio dot using ZapfDingbats 'l' (lowercase L = bullet).
-            var onContent = BuildRadioOnAppearanceContent(opts.FontSize, w, h);
-            var onStream = BuildFormXObjectStreamWithZaDb(onContent, w, h, zadbFontRef);
+            // On-state appearance: filled radio dot using ZapfDingbats 'l' (lowercase L = bullet), or
+            // under a claim a path of that dot.
+            var onStream = zadbFontRef is null
+                ? BuildFormXObjectStreamNoFont(BuildRadioDotPathContent(opts.FontSize, w, h), w, h)
+                : BuildFormXObjectStreamWithZaDb(BuildRadioOnAppearanceContent(opts.FontSize, w, h), w, h, zadbFontRef);
             var onApRef = registry.Reserve();
             registry.SetValue(onApRef, onStream);
 
@@ -507,9 +543,15 @@ internal static class AcroFormBuilder
             .Set(new PdfName("FT"), new PdfName("Btn"))
             .Set(new PdfName("T"), TextString(field.Name))
             .Set(new PdfName("Ff"), new PdfInteger(ff))
-            .Set(new PdfName("V"), new PdfName(valueName))
-            .Set(new PdfName("DA"), new PdfLiteralString("/ZaDb 0 Tf 0 g"u8.ToArray()))
-            .Set(new PdfName("Kids"), kidsArray);
+            .Set(new PdfName("V"), new PdfName(valueName));
+
+        // DA is an entry of fields that contain variable text, and the string includes at least a Tf
+        // operator (ISO 32000-2, 12.7.4.3). A radio group shows no text, so without ZapfDingbats it
+        // has no DA, as a check box has none.
+        if (zadbFontRef is not null)
+            fieldDict.Set(new PdfName("DA"), new PdfLiteralString("/ZaDb 0 Tf 0 g"u8.ToArray()));
+
+        fieldDict.Set(new PdfName("Kids"), kidsArray);
 
         if (numbered)
             fieldDict.Set(new PdfName("Opt"), new PdfArray(options.Select(o => (PdfObject)TextString(o.ExportValue))));
@@ -536,7 +578,9 @@ internal static class AcroFormBuilder
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
         PdfIndirectReference? pageRef,
-        PdfConformance claim)
+        PdfConformance claim,
+        bool embeddedOnly,
+        FormFont? textFont)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -545,9 +589,10 @@ internal static class AcroFormBuilder
         double sz = opts.FontSize;
 
         // Appearance: grey background + border + centred caption text.
+        var drawsText = !embeddedOnly || field.Caption.Length > 0;
         var apContent = BuildPushButtonAppearanceContent(
-            field.Caption, TextSize(sz, field.Caption, w, h, CaptionInset), w, h);
-        var apStream = BuildFormXObjectStream(apContent, w, h, helvFontRef);
+            field.Caption, TextSize(sz, field.Caption, w, h, CaptionInset, textFont), w, h, drawsText);
+        var apStream = BuildTextFormXObjectStream(apContent, w, h, helvFontRef, drawsText);
         var apRef = registry.Reserve();
         registry.SetValue(apRef, apStream);
 
@@ -609,10 +654,7 @@ internal static class AcroFormBuilder
     private static byte[] BuildRadioOnAppearanceContent(double fontSize, double w, double h)
     {
         var sz = RadioSize(fontSize, w, h);
-        var baselineY = (h - sz) / 2.0;
-        if (baselineY < 1.0) baselineY = 1.0;
-        var x = (w - sz * 0.6) / 2.0;
-        if (x < 1.0) x = 1.0;
+        var (x, baselineY) = MarkOrigin(sz, w, h);
 
         var sb = new StringBuilder();
         sb.Append("q\n");
@@ -630,7 +672,8 @@ internal static class AcroFormBuilder
     /// Builds the normal-state appearance content for a push button widget.
     /// Draws a grey background, a black border, and the caption centred using Helvetica.
     /// </summary>
-    private static byte[] BuildPushButtonAppearanceContent(string caption, double fontSize, double w, double h)
+    private static byte[] BuildPushButtonAppearanceContent(
+        string caption, double fontSize, double w, double h, bool drawsText)
     {
         var baselineY = (h - fontSize) / 2.0;
         if (baselineY < 1.0) baselineY = 1.0;
@@ -645,14 +688,18 @@ internal static class AcroFormBuilder
         sb.Append("1 w\n");
         sb.Append($"{Num(0.5)} {Num(0.5)} {Num(w - 1)} {Num(h - 1)} re S\n");
         // Caption text
-        sb.Append("BT\n");
-        sb.Append($"/Helv {Num(fontSize)} Tf\n");
-        sb.Append("0 g\n");
-        sb.Append($"{Num(4.0)} {Num(baselineY)} Td\n");
-        sb.Append('(');
-        sb.Append(EscapePdfString(caption));
-        sb.Append(") Tj\n");
-        sb.Append("ET\n");
+        if (drawsText)
+        {
+            sb.Append("BT\n");
+            sb.Append($"/Helv {Num(fontSize)} Tf\n");
+            sb.Append("0 g\n");
+            sb.Append($"{Num(4.0)} {Num(baselineY)} Td\n");
+            sb.Append('(');
+            sb.Append(EscapePdfString(caption));
+            sb.Append(") Tj\n");
+            sb.Append("ET\n");
+        }
+
         sb.Append("Q\n");
         return Encoding.Latin1.GetBytes(sb.ToString());
     }
@@ -661,7 +708,8 @@ internal static class AcroFormBuilder
     /// Builds the content-stream bytes for a text or choice field appearance.
     /// Draws an optional background, border, then the value text.
     /// </summary>
-    private static byte[] BuildTextAppearanceContent(string value, double fontSize, double w, double h)
+    private static byte[] BuildTextAppearanceContent(
+        string value, double fontSize, double w, double h, bool drawsText)
     {
         // Baseline: roughly 1/5 from bottom inside the field
         var baselineY = (h - fontSize) / 2.0;
@@ -678,14 +726,18 @@ internal static class AcroFormBuilder
         // Text
         sb.Append("/Tx BMC\n");
         sb.Append("q\n");
-        sb.Append("BT\n");
-        sb.Append($"/Helv {Num(fontSize)} Tf\n");
-        sb.Append("0 g\n");
-        sb.Append($"{Num(2.0)} {Num(baselineY)} Td\n");
-        sb.Append('(');
-        sb.Append(EscapePdfString(value));
-        sb.Append(") Tj\n");
-        sb.Append("ET\n");
+        if (drawsText)
+        {
+            sb.Append("BT\n");
+            sb.Append($"/Helv {Num(fontSize)} Tf\n");
+            sb.Append("0 g\n");
+            sb.Append($"{Num(2.0)} {Num(baselineY)} Td\n");
+            sb.Append('(');
+            sb.Append(EscapePdfString(value));
+            sb.Append(") Tj\n");
+            sb.Append("ET\n");
+        }
+
         sb.Append("Q\n");
         sb.Append("EMC\n");
         sb.Append("Q\n");
@@ -697,10 +749,7 @@ internal static class AcroFormBuilder
     /// </summary>
     private static byte[] BuildCheckAppearanceContent(double fontSize, double w, double h)
     {
-        var baselineY = (h - fontSize) / 2.0;
-        if (baselineY < 1.0) baselineY = 1.0;
-        var x = (w - fontSize * 0.6) / 2.0;
-        if (x < 1.0) x = 1.0;
+        var (x, baselineY) = MarkOrigin(fontSize, w, h);
 
         var sb = new StringBuilder();
         sb.Append("q\n");
@@ -713,6 +762,76 @@ internal static class AcroFormBuilder
         sb.Append("Q\n");
         return Encoding.Latin1.GetBytes(sb.ToString());
     }
+
+    private static double RadioSize(double fontSize, double w, double h) =>
+        fontSize > 0 && !IsWrittenAsZero(fontSize) ? fontSize : Math.Min(w, h) * 0.8;
+
+    // The point at which a button mark of the given size starts, as the text position of its glyph.
+    private static (double X, double BaselineY) MarkOrigin(double size, double w, double h)
+    {
+        var baselineY = (h - size) / 2.0;
+        if (baselineY < 1.0) baselineY = 1.0;
+        var x = (w - size * 0.6) / 2.0;
+        if (x < 1.0) x = 1.0;
+        return (x, baselineY);
+    }
+
+    // The check mark as a path, from the same origin and about the same extent as the ZapfDingbats
+    // character 4 (a20, width 846/1000) has at this size. Each corner is in units of the size.
+    private static readonly (double X, double Y)[] CheckMarkCorners =
+    [
+        (0.035, 0.345), (0.180, 0.430), (0.310, 0.225), (0.770, 0.690), (0.815, 0.645), (0.335, 0.000),
+    ];
+
+    private static byte[] BuildCheckMarkPathContent(double size, double w, double h)
+    {
+        var (x, y) = MarkOrigin(size, w, h);
+
+        var sb = new StringBuilder();
+        sb.Append("q\n");
+        sb.Append("0 g\n");
+        for (var i = 0; i < CheckMarkCorners.Length; i++)
+        {
+            var (cx, cy) = CheckMarkCorners[i];
+            sb.Append($"{Num(x + cx * size)} {Num(y + cy * size)} {(i == 0 ? "m" : "l")}\n");
+        }
+
+        sb.Append("h\n");
+        sb.Append("f\n");
+        sb.Append("Q\n");
+        return Encoding.Latin1.GetBytes(sb.ToString());
+    }
+
+    // The radio dot as four Bezier curves, placed and sized as the ZapfDingbats character l
+    // (a71, width 791/1000) is at this size.
+    private static byte[] BuildRadioDotPathContent(double fontSize, double w, double h)
+    {
+        var size = RadioSize(fontSize, w, h);
+        var (x, y) = MarkOrigin(size, w, h);
+        var cx = x + 0.396 * size;
+        var cy = y + 0.347 * size;
+        var r = 0.361 * size;
+        var k = r * 0.5523; // the control distance of a quarter circle
+
+        var sb = new StringBuilder();
+        sb.Append("q\n");
+        sb.Append("0 g\n");
+        sb.Append($"{Num(cx + r)} {Num(cy)} m\n");
+        sb.Append($"{Num(cx + r)} {Num(cy + k)} {Num(cx + k)} {Num(cy + r)} {Num(cx)} {Num(cy + r)} c\n");
+        sb.Append($"{Num(cx - k)} {Num(cy + r)} {Num(cx - r)} {Num(cy + k)} {Num(cx - r)} {Num(cy)} c\n");
+        sb.Append($"{Num(cx - r)} {Num(cy - k)} {Num(cx - k)} {Num(cy - r)} {Num(cx)} {Num(cy - r)} c\n");
+        sb.Append($"{Num(cx + k)} {Num(cy - r)} {Num(cx + r)} {Num(cy - k)} {Num(cx + r)} {Num(cy)} c\n");
+        sb.Append("f\n");
+        sb.Append("Q\n");
+        return Encoding.Latin1.GetBytes(sb.ToString());
+    }
+
+    // A stream that shows no text takes no font (#671).
+    private static PdfStream BuildTextFormXObjectStream(
+        byte[] content, double w, double h, PdfIndirectReference helvFontRef, bool drawsText) =>
+        drawsText
+            ? BuildFormXObjectStream(content, w, h, helvFontRef)
+            : BuildFormXObjectStreamNoFont(content, w, h);
 
     /// <summary>
     /// Builds a Form XObject stream with /Helv in its /Resources /Font.
@@ -755,7 +874,8 @@ internal static class AcroFormBuilder
     }
 
     /// <summary>
-    /// Builds a Form XObject stream with no font resources (checkbox /Off — empty).
+    /// Builds a Form XObject stream with no font resources: an off state, and under a claim a button
+    /// mark drawn as a path or an appearance that shows no text.
     /// </summary>
     private static PdfStream BuildFormXObjectStreamNoFont(byte[] content, double w, double h)
     {
@@ -779,13 +899,49 @@ internal static class AcroFormBuilder
 
     private static bool IsDrawnAsSpace(char c) => c is < ' ' or (>= '\u007F' and <= '\u009F');
 
+    /// <summary>
+    /// What the appearance of a field that takes text shows, or <see langword="null"/> for a check
+    /// box and a radio group. An empty string is a field with nothing to show.
+    /// </summary>
+    internal static (string What, string Name, string Text)? DrawnText(PdfFormField field) => field switch
+    {
+        PdfFormField.TextField text => ("The text field", text.Name, text.Value),
+        PdfFormField.ChoiceField choice => (
+            "The choice field",
+            choice.Name,
+            choice.Selected ?? (choice.ChoiceOptions.Count > 0 ? choice.ChoiceOptions[0] : null) ?? string.Empty),
+        PdfFormField.PushButtonField push => ("The push button", push.Name, push.Caption),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The first character of <paramref name="text"/> whose glyph <paramref name="font"/> does not have, and
+    /// the character that glyph was looked up for. A character outside WinAnsiEncoding is left to the refusal of
+    /// <see cref="EscapePdfString"/>.
+    /// </summary>
+    internal static (char Written, char LookedUp)? MissingGlyph(string text, FormFont font)
+    {
+        foreach (var c in text)
+        {
+            var drawn = IsDrawnAsSpace(c) ? ' ' : c;
+            if (WinAnsiEncoding.TryGetByte(drawn, out _) && !font.Has(drawn))
+                return (c, FormFont.GlyphCharacter(drawn));
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether <see cref="EscapePdfString"/> would refuse a character of <paramref name="text"/>.</summary>
+    internal static bool IsOutsideWinAnsi(string text) =>
+        text.Any(c => !IsDrawnAsSpace(c) && !WinAnsiEncoding.TryGetByte(c, out _));
+
     // The written token decides: 0.0004 is written as 0, which marks nothing (ISO 32000-2, 9.3.1).
     private static bool IsWrittenAsZero(double size) => Num(size) is "0" or "-0";
 
     // The size a text appearance is drawn at (#781). A size written as zero is taken from the
     // height, and is smaller where the text would not fit the width. A field with no area keeps the
     // size as given. /DA keeps the size as given in every case.
-    private static double TextSize(double size, string text, double w, double h, double inset)
+    private static double TextSize(double size, string text, double w, double h, double inset, FormFont? textFont)
     {
         if (!(w > 0 && h > 0)) return size;
         if (!IsWrittenAsZero(size)) return Math.Abs(size);
@@ -796,14 +952,11 @@ internal static class AcroFormBuilder
             for (var i = 0; i < span.Length; i++)
                 span[i] = IsDrawnAsSpace(source[i]) ? ' ' : source[i];
         });
-        var unitsPerPoint = Standard14Metrics.MeasureString(Standard14.Helvetica, drawn, 1);
+        var unitsPerPoint = textFont?.Measure(drawn) ?? Standard14Metrics.MeasureString(Standard14.Helvetica, drawn, 1);
         var auto = h * 0.7;
         if (unitsPerPoint > 0) auto = Math.Min(auto, (w - 2 * inset) / unitsPerPoint);
         return Math.Clamp(auto, 4, 12);
     }
-
-    private static double RadioSize(double size, double w, double h) =>
-        size > 0 && !IsWrittenAsZero(size) ? size : Math.Min(w, h) * 0.8;
 
     private static double CheckSize(double size, double w, double h)
     {
@@ -897,9 +1050,9 @@ internal static class AcroFormBuilder
                         sb.Append((char)b); // 0x80-0x9F punctuation maps to its WinAnsi byte
                     else
                         throw new ArgumentException(
-                            $"Character U+{(int)c:X4} ('{c}') is outside WinAnsiEncoding and " +
-                            "cannot be rendered by the Standard-14 Helvetica appearance font. " +
-                            "Use an embedded font for this field value.",
+                            $"Character U+{(int)c:X4} ('{c}') is outside WinAnsiEncoding, and " +
+                            "a form field's appearance is drawn in that encoding, with or without " +
+                            "PdfDocument.SetFormFont. Use text within WinAnsiEncoding, in a new document.",
                             nameof(value));
                     break;
             }

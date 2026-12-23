@@ -146,12 +146,8 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(WidgetsOf(kind).Count(), CountDirectObjr(p));
         Assert.All(p.Widgets(), w => Assert.True(w.Dict!.Has("StructParent")));
 
-        // Tagged, the file fails the set of the gap rows: the font rules (6.2.11.4.1-1, 7.21.4.1-1) stay, and no
-        // structure rule of 6.7 fails under 2a.
-        var expected = ExpectedFailures(claim, kind);
-        var actual = Failed(claim, bytes);
-        Assert.Equal(expected, actual);
-        Assert.DoesNotContain(actual, f => f.StartsWith("6.7", StringComparison.Ordinal));
+        // Tagged, the file fails no rule, the structure rules of 6.7 under 2a among them.
+        Assert.Empty(Failed(claim, bytes));
     }
 
     [Fact]

@@ -28,7 +28,8 @@ public sealed class StructureKidPinTests
 
     private static PdfDocument New(PdfConformance claim = PdfConformance.None, bool tagged = true)
     {
-        var d = new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId, Conformance = claim, Tagged = tagged };
+        var d = TestFormFont.WhenClaimed(
+            new PdfDocument { Timestamp = Pinned, DocumentId = PinnedId, Conformance = claim, Tagged = tagged });
         d.Info.Title = "R1 pin";
         if (claim is PdfConformance.PdfUA1 or PdfConformance.PdfA2a)
             d.Language = "en-US";

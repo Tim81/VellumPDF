@@ -24,32 +24,11 @@ public sealed partial class ConformanceAuditG6Tests
         return data;
     }
 
-    /// <summary>The rules veraPDF 1.30.4 fails for a one-field file today, from the gap rows of the docs table.</summary>
-    private static string[] ExpectedFailures(PdfConformance claim, Kind kind)
-    {
-        var failed = new List<string>();
-        if (claim == PdfConformance.PdfUA1)
-        {
-            // The fixture is tagged, so 7.18 passes (#777); untagged, it would not be saved.
-            failed.Add("7.21.4.1-1");
-            if (UsesZapfDingbats(kind))
-                failed.Add("7.21.7-1");
-        }
-        else
-        {
-            failed.Add("6.2.11.4.1-1");
-            if (claim != PdfConformance.PdfA2b && UsesZapfDingbats(kind))
-                failed.Add("6.2.11.7.2-1");
-        }
-
-        return [.. failed.Order(StringComparer.Ordinal)];
-    }
-
     // ── The oracles over every claimed fixture ──────────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(OracleFixtures))]
-    public void Iso19005_2_PinsTodayTheFormFileFailsExactlyTheRulesTheGapRowsName(PdfConformance claim, string kindName)
+    public void Iso19005_2_AOneFieldFormFileFailsNoRule(PdfConformance claim, string kindName)
     {
         var kind = Enum.Parse<Kind>(kindName);
         var bytes = FileBytes(claim, kind);
@@ -57,63 +36,27 @@ public sealed partial class ConformanceAuditG6Tests
         // The construct: one widget (two for the radio group) of the kind, with an AcroForm.
         Assert.Equal(kind == Kind.Radio ? 2 : 1, Parsed(claim, kind).Widgets().Count);
 
-        // Every rule the clauses of the annotation and form rows have (6.3.1 to 6.3.3, 6.4.1, 6.4.2,
-        // 6.5.1, 6.5.2; 7.18.3) passes, and what fails is the rows marked as gaps.
-        Assert.Equal(ExpectedFailures(claim, kind), Failed(claim, bytes));
+        // The rules of the annotation, form and font rows pass. The UA-1 fixture is tagged, so 7.18
+        // passes (#777).
+        Assert.Empty(Failed(claim, bytes));
     }
 
     [Theory]
-    [MemberData(nameof(PdfAClaimData))]
-    public void Iso19005_2_6_2_11_4_1_PinsTodayEveryFormFieldFailsTheEmbeddedFontRule(PdfConformance claim)
-    {
-        // The #671 measurement, widened: under 2b and 2a as well as 2u, whatever the characters of the field.
-        foreach (var kind in new[] { Kind.Text, Kind.Combo })
-            Assert.Contains("6.2.11.4.1-1", Failed(claim, FileBytes(claim, kind)));
-    }
-
-    [Theory(Skip = "Gap #671: the field's /DR font and every appearance use the unembedded Helvetica or ZapfDingbats (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
     [MemberData(nameof(OracleClaimData))]
     public void Iso19005_2_6_2_11_4_1_AFormFieldUsesAnEmbeddedFontOrTheSaveRefusesIt(PdfConformance claim)
     {
-        // One file holds every kind, so the Helvetica path and the ZapfDingbats path are both checked, on the bytes saved here.
-        byte[] bytes;
-        try
-        {
-            bytes = Save(FormDocument(claim, AllKinds));
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
-
-        Assert.DoesNotContain(Failed(claim, bytes), f => f is "6.2.11.4.1-1" or "7.21.4.1-1");
+        // One file holds every kind, and every rule passes on it with the form font.
+        Assert.Empty(Failed(claim, Save(FormDocument(claim, AllKinds))));
     }
 
-    [Theory(Skip = "Gap #671: the check box and radio button appearances use ZapfDingbats, which has no ToUnicode map and no embedded program (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7; veraPDF 6.2.11.7.2-1, 7.21.7-1); the font is the Standard 14 class of #711.")]
+    [Theory]
     [InlineData(PdfConformance.PdfA2u)]
     [InlineData(PdfConformance.PdfA2a)]
     [InlineData(PdfConformance.PdfUA1)]
     public void Iso19005_2_6_2_11_7_2_AFormFileHasAToUnicodeMapForTheFontsItDrawsWith(PdfConformance claim)
     {
-        byte[] bytes;
-        try
-        {
-            bytes = FileBytes(claim, Kind.CheckOn);
-        }
-        catch (InvalidOperationException)
-        {
-            return; // a refusal meets the clause
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
+        var failed = Failed(claim, FileBytes(claim, AllKinds));
 
-        var failed = Failed(claim, bytes);
         Assert.DoesNotContain(failed, f => f is "6.2.11.7.2-1" or "7.21.7-1");
     }
 
@@ -369,11 +312,14 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: the appearances set DeviceGray and DeviceRGB colours, and use only these operators of ISO 32000-1.
         var used = p.Widgets().SelectMany(w => NormalAppearances(p, w.Dict!).Values).SelectMany(Operators).ToHashSet();
-        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "f", "S", "w", "BMC", "EMC"];
+        string[] allowed = ["q", "Q", "BT", "ET", "Tf", "Td", "Tj", "g", "rg", "RG", "re", "m", "l", "c", "h", "f", "S", "w", "BMC", "EMC"];
         Assert.Empty(used.Except(allowed));
         Assert.Contains("rg", used);
         Assert.Contains("RG", used);
         Assert.Contains("g", used);
+        // The button marks are paths under these claims (#671).
+        Assert.Contains("m", used);
+        Assert.Contains("c", used);
 
         // 6.2.4.3: the file has an output intent with an ICC profile, and veraPDF reports no 6.2.2, 6.2.4 or 6.2.9 rule.
         var intent = p.Dict(p.Arr(p.Catalog["OutputIntents"])[0]);

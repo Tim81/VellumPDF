@@ -12,8 +12,9 @@ namespace VellumPdf.Kernel.Tests;
 /// (#772, #775, #783) and the radio flag changes (#773). The population is every Add kind with and
 /// without a value, a radio group with a selection, and a choice field with a valid selection or with
 /// options and none, under a fixed <see cref="PdfDocument.Timestamp"/> and
-/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as the SHA-256 of the saved
-/// file, taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
+/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as a SHA-256, of the saved file or,
+/// for a cell under a claim, of the normalised file (<c>CatalogGoldenTests.NormalisedSha256</c>). They were
+/// first taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
 /// packet header fix (#742), which shortens each file by 3 bytes and shifts the offsets after it. A radio
 /// group with no selection and a choice field with neither options nor selection are not in the population: their bytes
 /// change on purpose (#773, #775). The cells that hold every drawn character were
@@ -85,6 +86,12 @@ public sealed class FormFieldByteIdentityTests
         ["radio-size-0"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 0 }),
         ["radio-size-minus-12"] = (d, p, _) =>
             d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = -12 }),
+        // Without a claim the marks stay ZapfDingbats characters and an empty appearance keeps its
+        // font (#671). Recorded on the commit before that change.
+        ["check-on-size-24"] = (d, p, _) => d.AddCheckBox(p, "c", Box(700), true, new() { FontSize = 24 }),
+        ["radio-size-30"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 30 }),
+        ["push-empty-caption"] = (d, p, _) => d.AddPushButton(p, "b", Box(700), ""),
+        ["choice-no-options"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), []),
         ["ua1-tagged-alt"] = (d, p, _) =>
         {
             Claimed(d, p, PdfConformance.PdfUA1);
@@ -145,6 +152,7 @@ public sealed class FormFieldByteIdentityTests
         d.Conformance = claim;
         d.Language = "en-US";
         d.Info.Title = "Form";
+        d.SetFormFont(TestFormFont.Bytes);
         if (claim != PdfConformance.PdfUA1)
             d.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
     }
@@ -211,7 +219,10 @@ public sealed class FormFieldByteIdentityTests
         Cells[cell](doc, p, q);
         using var ms = new MemoryStream();
         doc.Save(ms);
-        return Convert.ToHexString(SHA256.HashData(ms.ToArray()));
+        // A claimed cell holds the form font, compressed, and the compressed bytes depend on the runtime's compressor.
+        return doc.Conformance == PdfConformance.None
+            ? Convert.ToHexString(SHA256.HashData(ms.ToArray()))
+            : CatalogGoldenTests.NormalisedSha256(ms.ToArray());
     }
 
     public static TheoryData<string> CellNames()

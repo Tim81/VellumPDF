@@ -115,8 +115,8 @@ public sealed class TrueTypeFontEmbedder
         return (head, hhea, maxp, name, os2, post, hmtx);
     }
 
-    // What is checked for a format-12-only font, beyond the tables ParseOtherTables reads (each of
-    // which must be present and long enough): for glyf outlines, every glyph's loca range lies
+    // What is checked for a format-12-only font, and for the program of a form font (#671), beyond the tables
+    // ParseOtherTables reads (each of which must be present and long enough): for glyf outlines, every glyph's loca range lies
     // inside the glyf table (GlyfSubsetter reads exactly this, for each glyph it keeps); for CFF
     // outlines, the CFF table parses; and no composite glyph names a component at or past numGlyphs
     // and no composite glyph reaches itself through its components. Not checked: the contents of
@@ -260,6 +260,29 @@ public sealed class TrueTypeFontEmbedder
         _unicodeToGid.TryGetValue(codePoint, out var cachedGid)
             ? cachedGid
             : NoBreakSpaces.ResolveGlyph(codePoint, _cmap.GetGlyphId);
+
+    // What a simple TrueType font for a form needs of the program (#671).
+    internal bool HasTrueTypeOutlines =>
+        !_sfnt.IsCff && _sfnt.HasTable(new Tag("glyf")) && _sfnt.HasTable(new Tag("loca"));
+
+    internal bool HasWindowsUnicodeCmap => CmapTable.HasWindowsBmp(_sfnt);
+
+    internal bool TryGetWindowsGlyph(int codePoint, out ushort gid) => _cmap.TryGetSixteenBitGlyphId(codePoint, out gid);
+
+    internal uint FsType => _os2.FsType;
+
+    internal int UnitsPerEm => _head.UnitsPerEm;
+
+    // Nonsymbolic (bit 6), with FixedPitch (bit 1) and Italic (bit 7) as the post table says.
+    internal int NonsymbolicFlags => 32 | (_post.IsFixedPitch ? 1 : 0) | (_post.ItalicAngle != 0 ? 64 : 0);
+
+    internal bool ForbidsEmbedding => _os2.IsRestrictedLicense || _os2.AllowsBitmapsOnly;
+
+    internal int NumGlyphs => _maxp.NumGlyphs;
+
+    // For a program that is embedded whole and drawn from: every loca range runs forwards inside glyf, and each
+    // composite names glyphs that exist, without a cycle.
+    internal void RequireSoundOutlines() => ValidateOutlines(_sfnt);
 
     /// <summary>Advance width in PDF units (1/1000 pt) at 1-pt font size.</summary>
     public int GetAdvanceWidth(ushort gid)

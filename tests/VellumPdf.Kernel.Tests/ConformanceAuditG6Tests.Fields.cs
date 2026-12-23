@@ -157,16 +157,23 @@ public sealed partial class ConformanceAuditG6Tests
 
         // The construct: DR holds a Font dictionary with the two names the appearances use.
         var fonts = p.Dict(p.Dict(acro["DR"])["Font"]);
-        Assert.Equal(["Helv", "ZaDb"], fonts.Entries.Select(e => e.Key).Order().ToArray());
-        Assert.Equal("Helvetica", p.Dict(fonts["Helv"]).Name("BaseFont"));
-        Assert.Equal("ZapfDingbats", p.Dict(fonts["ZaDb"]).Name("BaseFont"));
+        // Under a claim the button marks are paths, and ZapfDingbats is not there (#671).
+        var claimed = claim != PdfConformance.None;
+        string[] names = claimed ? ["Helv"] : ["Helv", "ZaDb"];
+        Assert.Equal(names, fonts.Entries.Select(e => e.Key).Order().ToArray());
+        // Under a claim Helv is the form font, which is embedded.
+        Assert.Equal(claimed ? "LiberationSans" : "Helvetica", p.Dict(fonts["Helv"]).Name("BaseFont"));
+        if (!claimed)
+            Assert.Equal("ZapfDingbats", p.Dict(fonts["ZaDb"]).Name("BaseFont"));
 
         // Every font name a DA selects is in DR (12.7.3.3), and so is every font the appearance streams select.
         var daStrings = new List<byte[]>();
         // Every field dictionary's DA, a radio group's (on the parent, which is not a widget) included.
         daStrings.AddRange(p.Objects.Select(o => o.Dict?["DA"]).OfType<Scan.PStr>().Select(s => s.Bytes));
-        // The text field's, the two choice fields' and the radio parent's, then the form's own.
-        Assert.Equal(4, daStrings.Count);
+        // The text field's, the two choice fields' and, without a claim, the radio parent's; then the form's own.
+        Assert.Equal(claimed ? 3 : 4, daStrings.Count);
+        // Under a claim the radio group shows no text and has no DA (#671).
+        Assert.Equal(!claimed, p.FieldNamed("radio").Dict!.Has("DA"));
         daStrings.Add(Assert.IsType<Scan.PStr>(acro["DA"]).Bytes);
         foreach (var da in daStrings)
         {

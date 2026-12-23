@@ -28,7 +28,7 @@ internal static class ForeignPageDocuments
         d.Info.Title = "t";
         if (tagged || claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
             d.Tagged = true;
-        return d;
+        return TestFormFont.WhenClaimed(d);
     }
 
     /// <summary>The lending document. It has six pages, so that another document's object numbers name objects in it.</summary>

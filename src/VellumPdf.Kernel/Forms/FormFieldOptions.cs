@@ -81,7 +81,7 @@ public sealed class FormFieldOptions
     /// button's caption is not copied into it.</para>
     /// <para>Under a <see cref="PdfConformance.PdfUA1"/> claim a widget also has to be referenced from a
     /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), or the save is
-    /// refused. The file still fails ISO 14289-1, 7.21, because the field's fonts are not embedded. Set
+    /// refused. A field that shows text also needs <see cref="PdfDocument.SetFormFont"/>. Set
     /// <see cref="PdfDocument.Language"/> as well.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value is refused.</exception>
