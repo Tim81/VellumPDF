@@ -62,7 +62,7 @@
       "number": 26,
       "track": "kernel",
       "title": "v2.11 — Font completeness",
-      "description": "Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; a real /StemV; and enforcing the fsType embedding permission the library currently parses and ignores.",
+      "description": "Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; and a real /StemV.",
       "released": false
     },
     {
