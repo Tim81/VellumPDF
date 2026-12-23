@@ -333,6 +333,8 @@ public sealed class TaggedLinkRefusalTests
     [Theory]
     [InlineData("paragraph")]
     [InlineData("cell")]
+    [InlineData("cut word")]
+    [InlineData("cut word, justified")]
     public void ARefusedBlankLinkLeavesNoMarkedContentOpen(string where)
     {
         using var pdf = new PdfDocument { Conformance = PdfConformance.PdfUA1, Language = "en-US" };
@@ -348,9 +350,18 @@ public sealed class TaggedLinkRefusalTests
             table.AddRow().AddCell(new Cell([new("\u00A0", style)]));
             renderer = new TableRenderer(table);
         }
-        else
+        else if (where == "paragraph")
         {
             renderer = new ParagraphRenderer(new Paragraph([new("\u00A0", style)]));
+        }
+        else
+        {
+            // A word of no-break spaces wider than the box, so that its Span is open when the link is refused.
+            var word = new Paragraph([new(new string('\u00A0', 200), style)])
+            {
+                Alignment = where == "cut word" ? HorizontalAlignment.Left : HorizontalAlignment.Justify,
+            };
+            renderer = new ParagraphRenderer(word);
         }
 
         renderer.Layout(new LayoutContext(box));

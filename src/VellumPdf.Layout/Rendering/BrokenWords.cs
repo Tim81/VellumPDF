@@ -34,6 +34,7 @@ internal sealed class BrokenWords
 
     private string? _opening;
     private bool _closing;
+    private bool _open;
 
     /// <summary>
     /// Finds the cut words that lie wholly in the lines <paramref name="first"/> up to
@@ -126,13 +127,22 @@ internal sealed class BrokenWords
         if (_opening is null) return;
         canvas.BeginSpanMarkedContent(actualText: _opening);
         _opening = null;
+        _open = true;
     }
 
     /// <summary>Comes after the line's last string: closes the sequence that ends there.</summary>
     internal void EndLine(PdfCanvas canvas)
     {
         if (!_closing) return;
-        canvas.EndMarkedContent();
+        Close(canvas);
         _closing = false;
+    }
+
+    /// <summary>Closes the sequence that is open, if one is, for a draw that stops inside a word.</summary>
+    internal void Close(PdfCanvas canvas)
+    {
+        if (!_open) return;
+        canvas.EndMarkedContent();
+        _open = false;
     }
 }
