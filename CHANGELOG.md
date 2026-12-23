@@ -3019,17 +3019,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
   14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
   space in its own string. This covers paragraphs, headings, list items and their text markers,
-  captions, note blocks, contents and index entries. **Deliberate output change:** the content
-  streams of tagged files. Lines, pages and positions are unchanged, and so is an untagged file.
-  Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space. A
-  word cut over two lines gets no space at the cut. Table cells and `Preformatted` lines are not
-  changed yet. An added space stands in the word's own string when the font of the word's last
-  character has a space glyph. Otherwise it is a string of the first font of the style that has one,
-  and where none has one it is not written. Under PDF/A-2a, a word whose space starts the next
-  string is still open (#588): in a table cell built from runs, where a run starts with the space,
-  or inside a line after a word in a fallback font. The space is in the character stream there, as
-  ISO 32000-1, 14.8.2.5 asks, but not at the end of the word's string, as ISO 19005-2, 6.7.3.2 asks.
-  A no-break space that starts the next string stays there too.
+  captions, note blocks, contents and index entries, and table cells. **Deliberate output change:**
+  the content streams of tagged files. Lines, pages and positions are unchanged, and so is an
+  untagged file. Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get
+  no space. A word cut over two lines gets no space at the cut. `Preformatted` lines are not changed
+  yet. An added space stands in the word's own string when the font of the word's last character has
+  a space glyph. Otherwise it is a string of the first font of the style that has one, and where
+  none has one it is not written. Under PDF/A-2a, a word whose space starts the next string is still
+  open (#588): in a table cell built from runs, where a run starts with the space, or inside a line
+  after a word in a fallback font. The space is in the character stream there, as ISO 32000-1,
+  14.8.2.5 asks, but not at the end of the word's string, as ISO 19005-2, 6.7.3.2 asks. A no-break
+  space that starts the next string stays there too.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it

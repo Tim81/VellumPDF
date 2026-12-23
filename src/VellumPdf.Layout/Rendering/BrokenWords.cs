@@ -184,10 +184,13 @@ internal sealed class BrokenWords
 
     /// <summary>
     /// Shows one string of the line, cut where a word's sequence opens or closes. The text position
-    /// moves as for the whole string, so nothing is placed anew.
+    /// moves as for the whole string, so nothing is placed anew. <paramref name="addedSpace"/> goes
+    /// with the part that ends the string, as <see cref="TextEmitter.Show(DrawContext, PdfCanvas,
+    /// TextStyle, string, ref TextEmitter.SelectedFont?, bool)"/> takes it.
     /// </summary>
     internal void Show(
-        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref TextEmitter.SelectedFont? font)
+        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref TextEmitter.SelectedFont? font,
+        bool addedSpace)
     {
         var from = 0;
         while (_line is not null && _next < _line.Count)
@@ -198,7 +201,12 @@ internal sealed class BrokenWords
             // one that holds its last.
             if (actualText is null ? cut > text.Length : cut >= text.Length) break;
             cut = Math.Max(cut, from);
-            if (cut > from) TextEmitter.Show(ctx, canvas, style, text[from..cut], ref font);
+            if (cut > from)
+            {
+                TextEmitter.Show(
+                    ctx, canvas, style, text[from..cut], ref font, addedSpace && cut == text.Length);
+            }
+
             from = cut;
             if (actualText is null) canvas.EndMarkedContent();
             else canvas.BeginSpanMarkedContent(actualText: actualText);
@@ -206,7 +214,7 @@ internal sealed class BrokenWords
         }
 
         if (from < text.Length)
-            TextEmitter.Show(ctx, canvas, style, from == 0 ? text : text[from..], ref font);
+            TextEmitter.Show(ctx, canvas, style, from == 0 ? text : text[from..], ref font, addedSpace);
         _offset += text.Length;
     }
 }

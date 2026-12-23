@@ -966,10 +966,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     private static void ShowPiece(
         DrawContext ctx, PdfCanvas canvas, BrokenWords? words, TextStyle style, string text,
-        ref TextEmitter.SelectedFont? font)
+        ref TextEmitter.SelectedFont? font, bool addedSpace)
     {
-        if (words is null) TextEmitter.Show(ctx, canvas, style, text, ref font);
-        else words.Show(ctx, canvas, style, text, ref font);
+        if (words is null) TextEmitter.Show(ctx, canvas, style, text, ref font, addedSpace);
+        else words.Show(ctx, canvas, style, text, ref font, addedSpace);
     }
 
     private BrokenWords? FindBrokenWords() => BrokenWords.Find(

@@ -288,6 +288,20 @@ public sealed partial class WordSpaceTests
         Assert.Equal([5, 2, 5, 2, 5, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSpaceAfterAFallbackWordStandsInItsStringAtTheEndOfACellLine(bool runs)
+    {
+        var bytes = Render(PdfConformance.None, true, 400, (d, s) =>
+        {
+            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
+            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103", style)]) : new Cell("20\u2103", style)));
+        });
+
+        Assert.Equal(["20", "\u2103 "], Strings(bytes));
+    }
+
     // A fallback font with no space keeps the word, and the space is a string of the primary.
     [Fact]
     public void AFallbackWordWhoseFontHasNoSpaceGetsItFromTheChain()
