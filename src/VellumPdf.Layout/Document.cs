@@ -1640,7 +1640,7 @@ public sealed class Document : IDisposable
     /// the limit. A paragraph or list that a renderer of yours lays out, a
     /// <see cref="ParagraphRenderer"/> with a start line other than 0 and a
     /// <see cref="ListRenderer"/> with a start item other than 0 always get this version's split, and
-    /// so can be refused where 2.3.3 saved them.</para>
+    /// so can be refused where 2.3.3 saved them. So does a piece that a <c>Layout</c> returned.</para>
     /// <para>A <see cref="ListRenderer"/> that a renderer of yours lays out is laid out as it was
     /// before the fixes of #476 and #685, whatever context your renderer passes it, and so is every
     /// list of a document that holds a renderer of yours; see

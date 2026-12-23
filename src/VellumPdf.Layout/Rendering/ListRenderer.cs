@@ -73,7 +73,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // instead: a start item counts entries of this version's split. Removed in 3.0 (#688).
     internal long LinesAt(LayoutContext context)
     {
-        if (_startItem != 0 || _partialContentOverrideAtStart is not null) return 0;
+        // A piece keeps the entries of the layout that made it, so none is built for it here.
+        if (_isPiece || _startItem != 0 || _partialContentOverrideAtStart is not null) return 0;
 
         var laid = ListLayoutRun.Current is { AllAsTwin: true } && !_unclamped ? Unclamped() : this;
         var area = context.Area.Deflate(_list.Margins);
@@ -84,14 +85,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     }
 
     internal ListRenderer? SplitAs233Copy() =>
-        _startItem != 0 || _partialContentOverrideAtStart is not null
+        _isPiece || _startItem != 0 || _partialContentOverrideAtStart is not null
             ? null
             : new ListRenderer(_list)
             {
                 _unclamped = true,
                 _splitAs233 = true,
                 _origin = Origin,
-                _handoff = TwinPlacement.Limit,
+                // What this list would report: why the document lays every list out as its twin, where
+                // it does, and else the limit.
+                _handoff = ListLayoutRun.Current is { AllAsTwin: true } run ? AllListsFor(run) : TwinPlacement.Limit,
                 _unplaceable = UnplaceableThisSave(),
             };
 

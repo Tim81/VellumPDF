@@ -1329,10 +1329,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   element keeps this version's split: the second layout is made only for a text of more than 50,000
   lines that is refused with the first.
   - Saved again: what 2.3.3 saved and this version refused at the limit.
-  - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, as
-    before this change, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
+  - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
   - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
-    yours lays out, or that starts at a line or item other than 0, where only 2.3.3's split fits.
+    yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
+    returned, where only 2.3.3's split fits.
     The message is unchanged.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked

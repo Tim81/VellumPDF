@@ -2023,8 +2023,18 @@ public sealed partial class DocumentRenderer
     // first piece places nothing, so it is not laid out twice. Where the copy is refused too, the
     // renderer given is placed and raises its own refusal. A renderer of a caller's is not looked
     // into. A 2.x compatibility device, removed in 3.0 (#688).
-    private IRenderer SplitWithinTheLimit(IRenderer renderer, bool keepTogether, bool lineCounts)
+    internal IRenderer SplitWithinTheLimit(IRenderer renderer, bool keepTogether, bool lineCounts)
     {
+        // Nothing is built, wrapped, measured or bound for an element that cannot reach the limit.
+        // Every line holds a character or a line break, or is an entry's empty line, and
+        // ContinuationBoundOf counts those from the element as it stands, a page reference at the
+        // longest label it is allowed.
+        if (renderer is not (ParagraphRenderer or HeadingRenderer or ListRenderer)
+            || ContinuationBoundOf(renderer) <= ContinuationLimit)
+        {
+            return renderer;
+        }
+
         var area = _measuring ? _measureArea : ContentArea;
         var lines = renderer switch
         {

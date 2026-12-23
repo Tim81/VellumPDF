@@ -374,4 +374,162 @@ public sealed class ContinuationSplitVerdictTests
         Assert.Equal(20, new ParagraphRenderer(Runs(RunPairs())).SplitAs233Copy()!.LineCountAt(26));
         Assert.Equal(15, new ParagraphRenderer(Runs(RunPairs())).LineCountAt(26));
     }
+
+    // ── An element that cannot reach the limit, and a piece ──────────────────────────────────────
+
+    private static DocumentRenderer Limited(int limit) =>
+        new(NewPdf(), new PdfRectangle(0, 0, 220, 220), new EdgeInsets(10)) { ContinuationLimit = limit };
+
+    // The bound of a list of one item of 30 characters is 32: two, and one for each character.
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(32, 0)]
+    [InlineData(31, 1)]
+    public void AListIsBuiltAheadOfItsLayoutOnlyAboveTheBound(int limit, int builds)
+    {
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add(new string('a', 30), Style);
+        var renderer = new ListRenderer(list);
+        var before = ListRenderer.BuildCalls;
+
+        Assert.Same(renderer, Limited(limit).SplitWithinTheLimit(renderer, false, false));
+
+        Assert.Equal(builds, ListRenderer.BuildCalls - before);
+    }
+
+    [Theory]
+    [InlineData(32, 0)]
+    [InlineData(31, 1)]
+    public void AParagraphIsWrappedAheadOfItsLayoutOnlyAboveTheBound(int limit, int wraps)
+    {
+        var renderer = new ParagraphRenderer(Plain(new string('a', 30)));
+
+        Assert.Same(renderer, Limited(limit).SplitWithinTheLimit(renderer, false, false));
+
+        Assert.Equal(wraps, renderer.WrapCalls);
+    }
+
+    private static LayoutContext Box(double width, double height, bool nested = false) =>
+        new(new LayoutBox(10, 10, width, height)) { DrawNestedListLevels = nested };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AParagraphPieceAndAHeadingPieceGetNoCopy(bool heading)
+    {
+        IRenderer whole = heading
+            ? new HeadingRenderer(new Heading(Pairs(), Style) { Margins = EdgeInsets.Zero })
+            : new ParagraphRenderer(Plain(Pairs()));
+        var result = whole.Layout(Box(25, 36));
+        Assert.Equal(LayoutResult.Outcome.Partial, result.Status);
+
+        foreach (var piece in new[] { result.SplitRenderer!, result.OverflowRenderer! })
+        {
+            if (piece is HeadingRenderer h)
+            {
+                Assert.Equal(0, h.LinesAt(25, false));
+                Assert.Null(h.SplitAs233Copy());
+            }
+            else
+            {
+                var p = (ParagraphRenderer)piece;
+                Assert.Equal(0, p.LinesAt(25, false));
+                Assert.Null(p.SplitAs233Copy());
+            }
+        }
+    }
+
+    [Fact]
+    public void AListPieceGetsNoCopy()
+    {
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add(Pairs(), Style);
+        var result = new ListRenderer(list).Layout(Box(65, 36));
+        Assert.Equal(LayoutResult.Outcome.Partial, result.Status);
+
+        foreach (var piece in new[] { (ListRenderer)result.SplitRenderer!, (ListRenderer)result.OverflowRenderer! })
+        {
+            var before = ListRenderer.BuildCalls;
+            Assert.Equal(0, piece.LinesAt(Box(65, 36)));
+            Assert.Null(piece.SplitAs233Copy());
+            Assert.Equal(before, ListRenderer.BuildCalls);
+        }
+    }
+
+    // A piece keeps the entries of the layout that made it, also above the limit's bound: a child
+    // added since does not appear in it.
+    [Fact]
+    public void AListPieceTheCallerAdds_keepsItsEntries()
+    {
+        var first = new ListItem("one", Style);
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add(first).Add("two", Style).Add("three", Style);
+        var piece = new ListRenderer(list).Layout(Box(65, 24)).SplitRenderer!;
+        first.AddChild(new ListItem("late", Style));
+
+        var outcome = Render(65, 1, r => r.Add(piece), height: 220);
+
+        Assert.Null(outcome.Error);
+        Assert.Contains("two", outcome.Shown);
+        Assert.DoesNotContain("late", outcome.Shown);
+    }
+
+    // Its lines are those of the width it was laid out at.
+    [Fact]
+    public void AListPieceTheCallerAdds_keepsItsWidth()
+    {
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add("aaaa bbbb cccc dddd", Style).Add("two", Style);
+        var piece = new ListRenderer(list).Layout(Box(60, 48)).SplitRenderer!;
+
+        var outcome = Render(200, 1, r => r.Add(piece), height: 220);
+
+        Assert.Null(outcome.Error);
+        Assert.DoesNotContain("aaaa bbbb cccc dddd", outcome.Shown);
+    }
+
+    [Fact]
+    public void AListPieceLaidOutWithTheOtherNestedSetting_isRefusedAsBefore()
+    {
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add(Pairs(), Style);
+        var piece = new ListRenderer(list).Layout(Box(65, 36, nested: true)).SplitRenderer!;
+
+        var outcome = Render(65, 1, r => r.Add(piece));
+
+        Assert.Contains("DrawNestedListLevels", Assert.IsType<InvalidOperationException>(outcome.Error).Message);
+    }
+
+    // A link in a text placed with 2.3.3's split is described by that split's words. DejaVu at
+    // 10pt: two pairs do not fit 27pt, three words of 2.3.3's do.
+    [Fact]
+    public void ALinkInATextSplitAs233_isDescribedByItsText()
+    {
+        var document = NewPdf();
+        document.Conformance = PdfConformance.PdfUA1;
+        document.Tagged = true;
+        document.Language = "en-US";
+        document.Info.Title = "links";
+        var style = new TextStyle
+        {
+            FontRef = document.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+            FontSize = 10,
+            Leading = 12,
+            LinkUri = "https://example.org/",
+        };
+        var renderer = new DocumentRenderer(document, new PdfRectangle(0, 0, 47, 33), new EdgeInsets(10))
+        {
+            ContinuationLimit = 25,
+        };
+        renderer.Add(new ParagraphRenderer(new Paragraph(Pairs(), style) { Margins = EdgeInsets.Zero }));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.True(renderer.SplitProbes > 0, "the paragraph is split as 2.3.3 split it");
+        Assert.Equal(20, PageCount(pdf));
+        var read = new TaggedLinkSupport(pdf);
+        var text = string.Join(" ", Enumerable.Repeat("a", 60));
+        Assert.NotEmpty(read.Annotations());
+        Assert.All(read.Annotations(), a => Assert.Equal(text, read.Contents(a)));
+    }
 }

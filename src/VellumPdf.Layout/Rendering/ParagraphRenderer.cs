@@ -314,6 +314,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _atPlaces = _atPlaces,
             _bound = _bound,
             SplitAs233 = SplitAs233,
+            _isPiece = true,
             _lineEnds = _lineEnds,
             _runAnchors = _runAnchors,
             _wrappedRuns = _wrappedRuns,
@@ -334,6 +335,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _atPlaces = _atPlaces,
             _bound = _bound,
             SplitAs233 = SplitAs233,
+            _isPiece = true,
             _lineEnds = _lineEnds,
             _runAnchors = _runAnchors,
             _wrappedRuns = _wrappedRuns,
@@ -418,16 +420,20 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     private double _wrapWidth = double.NaN;
 
+    // True on a piece a split returned. A piece holds some of the lines of its split, so it gets
+    // no copy: the copy would lay the whole paragraph out again.
+    private bool _isPiece;
+
     // The lines the document's placement of this renderer can take, or 0 where it gets no copy: a
-    // start line counts lines of this version's split.
+    // start line counts lines of this version's split, and so do the lines of a piece.
     internal int LinesAt(double boxWidth, bool atPlaces)
     {
-        if (_startLine != 0) return 0;
+        if (_startLine != 0 || _isPiece) return 0;
         BindForCount(atPlaces);
         return LineCountAt(boxWidth);
     }
 
-    internal ParagraphRenderer? SplitAs233Copy() => _startLine != 0 ? null : new ParagraphRenderer(_para)
+    internal ParagraphRenderer? SplitAs233Copy() => _startLine != 0 || _isPiece ? null : new ParagraphRenderer(_para)
     {
         SplitAs233 = true,
         _wrapWidth = _wrapWidth,
@@ -1134,7 +1140,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // in it of the run's first word character. A run that yields no word has none of its own, so
     // its mark waits for the next word character of any run; a mark nothing follows is the end.
     private static List<(string Text, TextStyle? Style, TokenKind Kind)> Tokenise(
-        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, List<RunMark>? marks = null, bool as233 = false)
+        IReadOnlyList<TextRun> runs, bool tabbed, out int nullStyleRuns, bool as233, List<RunMark>? marks = null)
     {
         nullStyleRuns = 0;
         List<TextRun>? pending = null;
@@ -1249,7 +1255,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             if (run.IsReference && run.Style is { } style && refused(style)) return true;
         }
 
-        foreach (var token in Tokenise(runs, tabbed: false, out _))
+        foreach (var token in Tokenise(runs, tabbed: false, out _, as233: false))
         {
             if (token.Kind is TokenKind.WordStart or TokenKind.WordContinue && refused(token.Style!)) return true;
         }
@@ -1294,7 +1300,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var lines = new List<LineFragment[]>();
         var ends = new List<LineEnd>();
 
-        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, anchors?.Marks, as233);
+        var tokens = Tokenise(runs, tabbed, out nullStyleRuns, as233, anchors?.Marks);
         anchors?.Begin(tokens.Count);
 
         if (tokens.Count == 0)
