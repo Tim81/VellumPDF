@@ -1,4 +1,6 @@
 #nullable enable
+VellumPdf.Layout.Elements.ListStyle.OrderedUpperAlpha = 4 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.OrderedUpperRoman = 5 -> VellumPdf.Layout.Elements.ListStyle
 VellumPdf.Layout.Document.DocumentId.get -> byte[]?
 VellumPdf.Layout.Document.DocumentId.set -> void
 VellumPdf.Layout.Document.Timestamp.get -> System.DateTimeOffset?

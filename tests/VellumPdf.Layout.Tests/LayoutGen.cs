@@ -237,7 +237,7 @@ internal static class LayoutGen
     /// field fills directly in <see cref="ValidDoc"/> above rather than being drawn from its own
     /// generator — the word <see cref="ParagraphText"/> repeats three times. Every generated list
     /// item holds it too, and all three are coupled to this constant, at different lengths.
-    /// Measured at forty items across all four <see cref="ListStyle"/> values, at the generator's
+    /// Measured at forty items across the four styles of <see cref="Bullets"/>, at the generator's
     /// narrowest content box of 280pt: a cell stops drawing its word whole at six characters, a
     /// list item at nineteen, and the paragraph's own line at twenty-one. The cell is the binding
     /// one, which is why the constant sits at five, and the earlier claim that a list item never
