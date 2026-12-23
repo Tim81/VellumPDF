@@ -438,3 +438,4 @@ VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path, VellumPdf.Images
 VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream) -> void
 VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.ImageLoadOptions! options) -> void
 VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.LayoutDiagnosticCode.FontEmbeddingRestricted = 606 -> VellumPdf.Layout.LayoutDiagnosticCode

@@ -284,8 +284,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; whether a font permits embedding is not
-    checked.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -1408,6 +1407,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `fsType` is set, in a table of version 2 or later, the file now holds every glyph and the font's
   name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
   the bit set grew from 74,881 to 387,099 bytes.
+- **A restricted or bitmap-only font is reported under a PDF/A or PDF/UA claim (#267).**
+  `LayoutDiagnosticCode.FontEmbeddingRestricted` (606) is an error for a font a page uses whose OS/2
+  `fsType` states Restricted License embedding (bits 0 to 3 equal to 2) or bitmap-only embedding (bit
+  0x0200, version 2 or later). The font is still embedded, and `StrictDiagnostics` refuses the save.
+  The new `EmbeddedFontHandle.EmbeddingRestrictions` gives the same facts, to Kernel callers too. A
+  later major version refuses such a font under a claim.
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
