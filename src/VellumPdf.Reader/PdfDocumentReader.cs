@@ -517,9 +517,9 @@ public sealed partial class PdfDocumentReader : IDisposable
         // B3 keeps only a catalog: a dictionary whose own /Type is /Catalog. TryParseCatalogScan (#610)
         // decides that by recognising the member without building it, and builds only a member that
         // is one, so a member that is not a dictionary, is malformed, or is a dictionary of another
-        // type costs no allocation in proportion to its size, whatever it nests (75 KB per failing
-        // member and 1.2 GB for a 117 KB file on v2.3.3; a nested value at every level of a
-        // dictionary was built once per level).
+        // type costs no allocation in proportion to its size, whatever it nests (on v2.3.3, 75 KB per
+        // member nested past 256 levels and 1.2 GB for a 117 KB file of members that all point at a
+        // run of `[`; a nested value at every level of a dictionary was built once per level).
         // The scan reads no string value (only /Type, a name) and the dictionary it returns is
         // tested for /Type and dropped, so this site has no end-of-line flag to set (#511).
         var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
@@ -1134,7 +1134,8 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         var absoluteOffset = first + relOffset;
 
-        // A member parse takes no resolver, so what it does depends on the body and the offset alone.
+        // A member is read with no resolver, from the body and the header's offsets this entry holds,
+        // and from its own offset. So a failure remembered here is one the same read would meet again.
         if (cached.MemberFailures is { } failures && failures.TryGetValue(absoluteOffset, out var failed))
             throw new InvalidDataException(failed.Message, failed.Inner);
 

@@ -43,9 +43,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
-  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
-  `AddSignatureFieldReference` yet.
+  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
+  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+
+- **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
+  writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
+  group has one, on the field that holds the buttons; a push button's caption is not copied into it.
+  A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
+  white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
+  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
+  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
@@ -1293,7 +1301,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   accepted, and the save then threw and left the document unusable. The call now throws
   `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
   **Attention:** an option list that holds a null at the call is refused even if the caller replaced
-  the null before saving, which used to save.
+  the null before saving, which used to save. The same holds for the options of a radio group, a
+  `default` `RadioOption` included. `Off` and a repeated export value are reported first, and two
+  null export values count as repeated (`ArgumentException`).
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -1392,7 +1402,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or item the anchor names.
 
 - **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
-  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF could fail the PDF/UA-1 column
   check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
   out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
   **Deliberate output change:** in every tagged document, with or without a claim, a table with such
@@ -1478,6 +1488,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
+
+- **A form field or structure element on another document's page no longer damages that document
+  (#851).** A field added with a page of another document put its widget's object number into that
+  page's `/Annots` when the field's document was saved, so a later save of the other document
+  referred to an object it did not hold, or to an unrelated one. A tagged document also wrote its own
+  parent-tree key to the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  the other's page. The field is still accepted and is on no page of its own document. A structure
+  element with an `Mcid` of 0 or more on a page the document does not hold was written without
+  `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
+  `InvalidOperationException` before writing. The message names the element, says whether its page
+  belongs to another document or to none, why that is refused and what to change. That includes
+  content a built-in renderer draws through a `DrawContext` built on such a page, for instance to
+  measure it: pass a scratch document as the context's `document`. An element without
+  an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
@@ -2303,9 +2327,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   language escape sequence (ISO 32000-2, 7.9.2.2.2), so do not pass it. A lone surrogate is
   written as U+FFFD, where it used to be written alone. Strings with only printable ASCII, U+00A1
   to U+00FF except U+00AD, or U+0000 to U+0017, that do not start with a byte order mark, and
-  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream still
-  draws each character as a WinAnsiEncoding byte, so U+0080 is drawn as the euro sign. The XML
-  documentation now says all this and lists the exceptions `Save`, `SaveAsync` and
+  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream
+  draws WinAnsiEncoding bytes; what it draws for a control character, U+0080 among them, is in the
+  entry for #782. The XML documentation lists the exceptions `Save`, `SaveAsync` and
   `PrepareForSigning` raise for a drawn value outside WinAnsiEncoding.
 
 - **An embedded font's ToUnicode map ends every line with a line feed on every operating system
@@ -2590,8 +2614,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
-  - A `/Length` that names another generation than its object's header, where the cross-reference
-    table gives none, is resolved on every request, and the body behind it is decoded each time.
 - **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
   third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
   in a file with more than 65,536 objects in its object stream the index of each later object
@@ -2599,6 +2621,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
   now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
   its object stream keeps the 2-byte field.
+  **Deliberate output change:** the cross-reference stream of a file with more than 65,536 objects
+  in its object stream.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
@@ -2715,19 +2739,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
-- **After a first parse failure, refusing a damaged object, member or object stream costs a few
-  kilobytes at most on uncompressed data, down from about 75 KB (#617).** An array or dictionary that did not parse was built up to the point of failure and
-  then abandoned by an exception that passed through every nesting level, on every request that was
-  not answered from a kept result. Objects at different offsets of one long run of `[`, in an object
-  stream or outside one, each paid that. Once a parse in a document has failed, the reader checks
-  an array or a dictionary before building it wherever it resolves a plain object, an object-stream
-  member, or an object stream's dictionary and header, and throws once. The first failing value costs
-  what it did. For 1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now
-  allocates 1,504 on average, the first included; for 1,000 object-stream members at different
-  offsets of one run, 75,031 and now 1,376. Values, `null` answers, exception types, messages and
-  diagnostics are unchanged. A damaged header of an object stream costs about 3 KB, and about 70 KB
-  in a Flate stream, most of it the decoder's 64 KiB read buffer. Content-stream operands and the
-  cross-reference parsers are unchanged.
+- **After a first parse failure, the reader refuses an array or dictionary that does not parse
+  without building it (#617).** Such a value was built up to the point of failure and then
+  abandoned by an exception that passed through every nesting level, on every request that was not
+  answered from a kept result. A value nested past 256 levels cost about 75 KB that way. Members at
+  different offsets of one long run of `[`, and separate objects that each hold such a run, each
+  paid that. Once a parse in a document has failed, the reader checks an array or a dictionary
+  before building it wherever it resolves a plain object, an object-stream member, or an object
+  stream's dictionary and header, and throws once. The first failing value costs what it did. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,504
+  on average, the first included; for 1,000 object-stream members at different offsets of one run,
+  75,031 and now 1,376. A damaged object-stream header of 300 `[` costs about 3 KB, and about
+  70 KB in a Flate stream, most of it the decoder's 64 KiB read buffer. The body of an object
+  stream, the header pairs read before the fault, and a value whose fault comes after its array or
+  dictionary still cost what they hold. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
 
   A document in which nothing fails to parse is read once, as before. After a failure, a value that
   does parse is read twice. A refusal is still one exception for each failing value, and the time to
@@ -2741,7 +2767,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   hold exactly one object. A stream that does not pass reads as before, and one whose members are
   separated is not checked. Where the offsets split what used to be read as one number, as in
   `12345` with members at 0 and 2, the first member is now 12.
-
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
