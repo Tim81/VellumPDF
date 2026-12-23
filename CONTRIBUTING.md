@@ -94,6 +94,11 @@ dotnet test  VellumPdf.slnx -c Release
 Every pull request must pass **all** of the following gates before merge. Run
 them locally before pushing to avoid round-trips.
 
+In CI the `build` job runs as two legs, `net10.0` and `net11.0`, each on its own runner (#915).
+Each leg builds the whole solution, tests its own framework, and applies the oracle floors and the
+coverage gate to that run. The clean-room check, the vulnerable-package scan and the package checks
+run in the `net10.0` leg. The format check and the AOT smoke test are separate jobs.
+
 ### 1. Warnings-as-errors
 
 The repository sets `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` in
@@ -162,11 +167,10 @@ last. `ci.yml`'s Test step sets `ORACLE_INVOCATION_LOG`, which makes
 successful, non-probe call to a per-process, per-target-framework file named
 `<base>.<tfm>.<pid>`. An identity probe and a launch that never started are both
 excluded, so neither can pad a tool's count without the tool having actually
-validated anything. A step after Test concatenates each target framework's
-files, sums a count per tool, and fails the build if any tool falls below a
-floor pinned next to that count under either `net10.0` or `net11.0`; a
-framework with no log files at all fails too. The env var is unset locally, so
-this is a no-op outside CI.
+validated anything. A step after Test concatenates the files of the leg's target
+framework, sums a count per tool, and fails the leg if any tool falls below the
+floor pinned next to that count; a leg with no log files at all fails too. The
+env var is unset locally, so this is a no-op outside CI.
 
 A tool that runs and answers is not the same as a tool that discriminated.
 `qpdf --show-linearization` exits 0 and prints no `WARNING` for both a
@@ -200,7 +204,7 @@ code runs faster. The gate counts a line as covered when its `hits` attribute is
 reads no other count, so the cap does not change which lines it counts as covered.
 
 Without `--results-directory-layout per-module` the gate cannot attribute a report: every test
-project now runs once per target framework, and coverlet.MTP names a report only by its write
+project runs once per target framework (in CI, one framework per leg), and coverlet.MTP names a report only by its write
 timestamp, so the flat layout puts the net10.0 and net11.0 reports of one project in the same
 directory, where two that finish in the same millisecond could overwrite each other. Per-module
 writes

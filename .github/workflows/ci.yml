@@ -20,13 +20,24 @@ jobs:
     # noble-only, and GitHub moves `ubuntu-latest` to a new release on its own schedule, which
     # would break all of them at once with no commit to blame (#230).
     runs-on: ubuntu-24.04
+    # One leg per target framework, each on its own runner (#915). A leg installs the oracles, builds
+    # the whole solution, tests its own framework and applies the oracle floors and the coverage gate
+    # to what it ran. A step that gives the same answer for either framework runs in the net10.0 leg.
+    strategy:
+      # A failing leg does not cancel the other, so one run reports both frameworks.
+      fail-fast: false
+      matrix:
+        tfm: [net10.0, net11.0]
     # A hung test (a real one, or a DoesNotHang-named guard whose own assertion turned out not to
     # bound it) would otherwise run to GitHub's 360-minute default and burn the runner quietly
     # instead of failing loudly. 90 rests on the 23 runs measured in #801: the build job took up
     # to 60.3 minutes, the Test step up to 49.7, and the poppler install up to 13.2. It is a
     # stopgap while #801 cuts the job's time; set the limit again there, not here.
+    # TO SET BEFORE MERGE (#915): those figures are for one job that tested both frameworks. Set this
+    # limit and this comment from the leg times that the pull request for the split measures.
     timeout-minutes: 90
     env:
+      TEST_TFM: ${{ matrix.tfm }}
       # Every pinned oracle version in one place, referenced by both the install steps and the
       # version-assert step below, so bumping one means editing one line rather than two.
       VERAPDF_TAG: v1.30.4
@@ -65,6 +76,8 @@ jobs:
       - run: dotnet --version
 
       - name: Clean-room check
+        # One leg: it reads the tree and the commit messages, not a built framework.
+        if: matrix.tfm == 'net10.0'
         shell: pwsh
         run: ./eng/clean-room-check.ps1
 
@@ -72,6 +85,8 @@ jobs:
         run: dotnet restore VellumPdf.slnx
 
       - name: Check for vulnerable packages
+        # One leg: the report lists the packages of both target frameworks.
+        if: matrix.tfm == 'net10.0'
         shell: bash
         run: |
           set -euo pipefail
@@ -279,11 +294,11 @@ jobs:
           # runners are ephemeral and would not carry one over on their own (#228 review). The
           # coverage directory gets the same treatment for the same reason: a stale report left
           # over from an earlier run on a reused runner could otherwise be counted alongside this
-          # run's own fourteen (seven test projects, two target frameworks), hiding a report this
-          # run genuinely failed to produce.
+          # leg's own seven (one per test project), hiding a report this leg genuinely failed to
+          # produce. --framework is read by `dotnet test` itself and selects the leg's framework.
           rm -f "${{ runner.temp }}/oracle-invocations".*
           rm -rf "${{ runner.temp }}/coverage"
-          dotnet test VellumPdf.slnx -c Release --no-build --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet --coverlet-single-hit
+          dotnet test VellumPdf.slnx -c Release --no-build --framework "$TEST_TFM" --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet --coverlet-single-hit
 
       - name: Assert oracle invocation floors
         # #227 made a missing oracle tool fail loudly instead of passing vacuously; it says nothing
@@ -298,10 +313,8 @@ jobs:
         # launch — an identity probe (ExternalTool.CheckIdentity) and a launch that never started
         # are both excluded, so neither can pad a tool's count without the tool having actually
         # validated anything; this step concatenates each target framework's files and sums a count
-        # per tool, per framework. Every test project runs on both net10.0 and net11.0, so a
-        # framework whose runs logged nothing is a framework whose oracles never engaged: the loop
-        # below walks an explicit framework list, and a framework with no log files counts zero
-        # and fails, rather than passing because the other framework's files were found.
+        # per tool. Each leg counts the logs of its own framework against the floors, which are
+        # figures for one framework; a leg whose runs logged nothing fails.
         # python3 is folded into python's count: both ZxingDecodeOracleTests and
         # GifPillowOracleTests fall back from "python" to "python3" and log whichever name
         # actually launched, so each pair is one oracle under two possible names, not two oracles.
@@ -344,7 +357,7 @@ jobs:
           )
 
           failed=0
-          for tfm in net10.0 net11.0; do
+          for tfm in "$TEST_TFM"; do
             files=("$log_prefix.$tfm".*)
             if [ ${#files[@]} -eq 0 ]; then
               echo "::error::No oracle invocation log files found matching $log_prefix.$tfm.*: the $tfm test runs logged nothing"
@@ -378,21 +391,17 @@ jobs:
 
           cov_dir = os.path.join(os.environ["RUNNER_TEMP"], "coverage")
 
-          # Every test project runs once per target framework, and the Test step passes
-          # `--results-directory-layout per-module`, which writes each run's report under
+          # The Test step runs every test project once, on this leg's target framework (#915), and
+          # passes `--results-directory-layout per-module`, which writes each run's report under
           # <cov_dir>/<project>/<tfm>_<arch>/. That layout is what makes a report attributable:
-          # coverlet.MTP
-          # names a report only by the millisecond it was written, so the flat layout gives no way
-          # to say
-          # which project or framework produced a file, and two runs finishing in the same
-          # millisecond would
-          # overwrite each other. The checks below therefore walk the EXPECTED set of (project,
-          # tfm) pairs and
-          # require exactly one report in each directory, rather than discovering whatever happens
-          # to be on
-          # disk, so a run that never wrote its report is a failure by name instead of a smaller
-          # input.
-          TFMS = ("net10.0", "net11.0")
+          # coverlet.MTP names a report only by the millisecond it was written, so the flat layout
+          # gives no way to say which project or framework produced a file, and two runs finishing
+          # in the same millisecond would overwrite each other. The checks below therefore walk the
+          # EXPECTED set of projects and require exactly one report in each directory, rather than
+          # discovering whatever happens to be on disk, so a run that never wrote its report is a
+          # failure by name instead of a smaller input. A report of the other framework is a failure
+          # too: it means the Test step did not select one.
+          TFM = os.environ["TEST_TFM"]
 
           # coverlet.testconfig.json scopes instrumentation to these eight (#200; #229 under
           # the old coverlet.collector runsettings). Cobertura's <package name> is the compiled
@@ -466,7 +475,7 @@ jobs:
           # below
           # give the 2026-11-18 measurement), so these floors carry over unchanged rather than
           # re-baselined
-          # lower. They apply to each target framework's merge and to the merge across both.
+          # lower. They apply to each leg's merge of its reports.
           MIN_VALID_LINES = {
               # Comments give the valid lines measured on 2026-11-18 (Windows, Release, net10.0 and
               # net11.0 alike unless noted); the gate's own output is the current measurement.
@@ -492,13 +501,12 @@ jobs:
           errors = []
           expected_reports = {}
           for project in EXPECTED_BY_PROJECT:
-              for tfm in TFMS:
-                  found = sorted(glob.glob(os.path.join(cov_dir, project, tfm + "_*", "coverage.cobertura.*.xml")))
-                  if len(found) != 1:
-                      errors.append(f"{project} {tfm}: found {len(found)} coverage reports under "
-                                    f"{os.path.join(cov_dir, project, tfm + '_*')}, expected exactly 1.")
-                  else:
-                      expected_reports[(project, tfm)] = found[0]
+              found = sorted(glob.glob(os.path.join(cov_dir, project, TFM + "_*", "coverage.cobertura.*.xml")))
+              if len(found) != 1:
+                  errors.append(f"{project} {TFM}: found {len(found)} coverage reports under "
+                                f"{os.path.join(cov_dir, project, TFM + '_*')}, expected exactly 1.")
+              else:
+                  expected_reports[project] = found[0]
 
           # Anything outside the expected directories is a failure too. It is also what a Test step
           # that
@@ -508,7 +516,7 @@ jobs:
           stray = sorted(set(all_reports) - set(expected_reports.values()))
           for f in stray:
               errors.append(f"Unexpected coverage report {os.path.relpath(f, cov_dir)}: it is not the single "
-                            "report of any expected (test project, target framework) pair.")
+                            f"{TFM} report of any expected test project.")
           if errors:
               for e in errors:
                   print("::error::" + e)
@@ -559,25 +567,9 @@ jobs:
               return lines, packages
 
 
-          # A hand-written source file is one physical file in both target frameworks, so a line
-          # keeps one
-          # key across them. A generated file is not: the System.Text.Json source generator writes
-          # VellumPdf.Cli's CliJsonContext.*.g.cs under obj/Release/<tfm>/, a different path per
-          # framework, and its output differs in size (a 2026-11-18 local run measured
-          # vellum-preflight at
-          # 3092 valid lines under net10.0 and 2640 under net11.0, against 4971 merged; every other
-          # assembly's count was identical in all three). The merge therefore counts those
-          # generated lines
-          # once per framework, so vellum-preflight's merged denominator (4971) is larger than
-          # either
-          # framework's own, and its merged rate falls between the two (84.0% net10.0, 81.3%
-          # net11.0,
-          # 83.0% merged, same run). The combined figure was 91.3% merged against 91.7% for each
-          # framework. The generated code is counted twice, not lost, which is why the
-          # per-framework and
-          # merged valid-line counts are both printed below.
-          per_tfm = {tfm: {} for tfm in TFMS}
-          for (project, tfm), path in sorted(expected_reports.items()):
+          # A line is covered if any of the leg's reports covered it.
+          merged = {}
+          for project, path in sorted(expected_reports.items()):
               lines, packages = read_report(path)
               fc = sum(1 for v in lines.values() if v)
               fv = len(lines)
@@ -592,36 +584,30 @@ jobs:
               # actionable instead of an arithmetic side effect.
               if not expected:
                   if fv != 0:
-                      errors.append(f"{project} {tfm}: expected an empty report, found {fv} valid lines. "
+                      errors.append(f"{project} {TFM}: expected an empty report, found {fv} valid lines. "
                                     "VellumPdf.TestSupport is excluded from instrumentation, so something "
                                     "has changed in coverlet.testconfig.json.")
               else:
                   if fv == 0:
-                      errors.append(f"{project} {tfm}: the report is empty (covered=0, valid=0). Only "
+                      errors.append(f"{project} {TFM}: the report is empty (covered=0, valid=0). Only "
                                     "VellumPdf.TestSupport.Tests may be.")
                   missing = expected - packages
                   if missing:
-                      errors.append(f"{project} {tfm}: no coverage data for {', '.join(sorted(missing))}. "
+                      errors.append(f"{project} {TFM}: no coverage data for {', '.join(sorted(missing))}. "
                                     "The report is missing those packages or was truncated.")
                   unexpected = packages - EXPECTED_ASSEMBLIES
                   if unexpected:
                       display = sorted(a if a else "(unnamed package)" for a in unexpected)
-                      errors.append(f"{project} {tfm}: unexpected assemblies in coverage data: "
+                      errors.append(f"{project} {TFM}: unexpected assemblies in coverage data: "
                                     f"{', '.join(display)}. Add them to EXPECTED_ASSEMBLIES if this is a new "
                                     "shipping package, or fix coverlet.testconfig.json if a test assembly "
                                     "is leaking through the include filter.")
               for key, v in lines.items():
-                  per_tfm[tfm][key] = per_tfm[tfm].get(key, False) or v
+                  merged[key] = merged.get(key, False) or v
           if errors:
               for e in errors:
                   print("::error::" + e)
               sys.exit(1)
-
-          merged = {}
-          for tfm in TFMS:
-              for key, v in per_tfm[tfm].items():
-                  merged[key] = merged.get(key, False) or v
-
 
           def by_assembly(lines):
               out = {}
@@ -632,7 +618,7 @@ jobs:
 
 
           def check(label, lines):
-              """Per-assembly checks on one merge (one target framework's, or both)."""
+              """Per-assembly checks on the leg's merged reports."""
               found = frozenset(asm for asm, _, _ in lines)
               problems = []
               missing = EXPECTED_ASSEMBLIES - found
@@ -660,47 +646,17 @@ jobs:
               return problems
 
 
-          problems = []
-          for tfm in TFMS:
-              problems += check(tfm, per_tfm[tfm])
-          problems += check("merged across target frameworks", merged)
-
-          # Valid lines per assembly, side by side. Merged equals each framework's count when both
-          # build the
-          # same source files; a difference is a file that exists under one framework only, or a
-          # path that
-          # one framework spells differently, and is worth reading rather than rounding away.
-          print("Valid lines per assembly:")
-          stats = {tfm: by_assembly(per_tfm[tfm]) for tfm in TFMS}
-          mstats = by_assembly(merged)
-          for asm in sorted(mstats):
-              cells = "  ".join(f"{tfm}={stats[tfm].get(asm, (0, 0))[1]}" for tfm in TFMS)
-              print(f"  {asm}: {cells}  merged={mstats[asm][1]}")
-
-          # The threshold also applies to each framework on its own, so a drop confined to one
-          # framework is not masked by the merge, which counts a line covered if either framework
-          # covered it. Every figure is printed and every failure collected before the single exit
-          # below, so one run reports both frameworks and the merge instead of stopping at the
-          # first.
-          for tfm in TFMS:
-              tc = sum(1 for v in per_tfm[tfm].values() if v)
-              tpct = tc / len(per_tfm[tfm]) * 100 if per_tfm[tfm] else 0
-              print(f"{tfm}: {tpct:.1f}% over {len(per_tfm[tfm])} unique lines (threshold: {THRESHOLD}%)")
-              if tpct < THRESHOLD:
-                  problems.append(f"{tfm} line coverage {tpct:.1f}% is below the required threshold "
-                                  f"of {THRESHOLD}%.")
+          problems = check(TFM, merged)
 
           total_valid = len(merged)
           total_covered = sum(1 for v in merged.values() if v)
-          combined = total_covered / total_valid if total_valid else 0
-          pct = combined * 100
-          print(f"Combined (merged) line coverage: {pct:.1f}% over {total_valid} unique lines "
-                f"(threshold: {THRESHOLD}%)")
+          pct = total_covered / total_valid * 100 if total_valid else 0
+          print(f"{TFM} line coverage: {pct:.1f}% over {total_valid} unique lines (threshold: {THRESHOLD}%)")
           if total_valid < MIN_TOTAL_LINES:
-              problems.append(f"Merged coverage covers only {total_valid} lines, below the "
-                              f"{MIN_TOTAL_LINES}-line minimum expected across all reports.")
+              problems.append(f"{TFM} coverage covers only {total_valid} lines, below the "
+                              f"{MIN_TOTAL_LINES}-line minimum expected across the leg's reports.")
           if pct < THRESHOLD:
-              problems.append(f"Merged line coverage {pct:.1f}% is below the required threshold "
+              problems.append(f"{TFM} line coverage {pct:.1f}% is below the required threshold "
                               f"of {THRESHOLD}%.")
 
           if problems:
@@ -711,6 +667,8 @@ jobs:
           EOF
 
       - name: Pack
+        # One leg: the build above is whole, so this leg packs both target frameworks.
+        if: matrix.tfm == 'net10.0'
         run: dotnet pack VellumPdf.slnx -c Release --no-build -o ${{ runner.temp }}/packages
 
       - name: Check Pkcs per target framework
@@ -718,6 +676,8 @@ jobs:
         # tool rewrote both entries to one version, the net10.0 group would silently take the 11.0
         # package and its System.Formats.Asn1 11 dependency, so this reads the packed Signing nuspec
         # and requires 10.x in the net10.0 group and 11.x in the net11.0 group.
+        # One leg: it reads the package the Pack step wrote.
+        if: matrix.tfm == 'net10.0'
         shell: bash
         run: |
           set -euo pipefail
