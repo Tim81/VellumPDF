@@ -67,6 +67,10 @@ public sealed class PdfStructElem
     /// writes U+FFFD in its place. A well-formed value keeps its bytes.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
     /// refuse it.</para>
+    /// <para><b>A blank value does not describe a form field.</b> Under <see cref="PdfConformance.PdfUA1"/> the save throws
+    /// <see cref="InvalidOperationException"/> for a widget on a page whose field has no <c>FormFieldOptions.Description</c>
+    /// and whose <c>Form</c> element has an <c>AltText</c> that is <see langword="null"/>, empty or only white space
+    /// (ISO 14289-1, 7.18.1). Set it and save again.</para>
     /// </remarks>
     public string? AltText { get; set; }
 
@@ -436,6 +440,10 @@ public sealed class PdfStructElem
     /// reason above: a <c>Form</c> element has one child, the object reference. <b>Do not pass</b> a <c>Form</c> element built only
     /// with <see cref="Mcid"/> or <see cref="AddChild"/> to a document that claims a PDF/A level or PDF/UA-1 either:
     /// <c>Save</c> writes it today, and a later major refuses it.</para>
+    /// <para><b>Under PDF/UA-1 a form field has to be referenced and described.</b> <c>Save</c>, <c>SaveAsync</c> and
+    /// <c>PrepareForSigning</c> throw <see cref="InvalidOperationException"/> for a widget on a page that no <c>Form</c> element
+    /// references, or that has neither <see cref="VellumPdf.Forms.FormFieldOptions.Description"/> nor this element's
+    /// <see cref="AltText"/> (ISO 14289-1, 7.18.1 and 7.18.4).</para>
     /// <para><b>A signature field has no handle yet.</b> The signature widget is written only by <c>PrepareForSigning</c> and
     /// <c>Sign</c>, under a name the library reserves, so no name can be passed for it; do not pass <c>Signature1</c>.</para>
     /// </remarks>
@@ -870,7 +878,7 @@ internal sealed class PdfStructureTree
     /// below them. A cycle is raised here when content kids are on it or an element met twice has one below it, and by
     /// <c>Build</c> otherwise. In a tree without content kids, such a leaf is all that is refused here.
     /// </remarks>
-    internal void RefuseUnresolvable(StructureChecks checks)
+    internal IReadOnlyDictionary<(string Name, string? Export), PdfStructElem> RefuseUnresolvable(StructureChecks checks)
     {
         LastCheckWalkSteps = 0;
         var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
@@ -880,7 +888,7 @@ internal sealed class PdfStructureTree
         // Who claims a page and an MCID, and whether that claim came through the content-kid members.
         var claims = new Dictionary<(PdfPage Page, int Mcid), (PdfStructElem Element, bool Added)>();
         var links = new HashSet<(PdfPage Page, PdfLinkAnnotation Link)>();
-        var fields = new HashSet<(string Name, string? Export)>();
+        var fields = new Dictionary<(string Name, string? Export), PdfStructElem>();
         // Elements without a content kid that the walk met again; what hangs below them is looked at once, after the walk.
         var shared = new List<PdfStructElem>();
 
@@ -972,7 +980,7 @@ internal sealed class PdfStructureTree
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references {describe}, which {problem}" +
                                         (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
-                                if (!fields.Add((kid.FieldName!, kid.ExportValue)))
+                                if (!fields.TryAdd((kid.FieldName!, kid.ExportValue), node))
                                     throw new InvalidOperationException(
                                         $"The widget of {describe} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
                                         "but a widget has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
@@ -1010,7 +1018,7 @@ internal sealed class PdfStructureTree
 
         // A tree without content kids is left to Build from here on.
         if (!seen.Any(e => e.HasContentKids))
-            return;
+            return fields;
 
         // A cycle whose repeated element has no content kid is not met by the check above.
         var hasCycle = RefuseCycleThroughContentKids();
@@ -1027,6 +1035,8 @@ internal sealed class PdfStructureTree
                 "Its kids would be written twice, and each annotation and each MCID has one parent in the parent tree. " +
                 "Use a separate element in each place." + UnfixableTail);
         }
+
+        return fields;
     }
 
     // The first element with content kids below one of the shared elements. The visited set is one for all of them, so

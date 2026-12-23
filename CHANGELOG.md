@@ -42,8 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
-  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 field on a page also
+  needs a `Description` or its `Form` element an `AltText`, and the save refuses it without one (#777,
+  below). A text field still fails 7.21.4.1-1
   (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
   ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
 
@@ -54,6 +55,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
   also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
+
+- **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
+  `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
+  that no `Form` element references, or that has neither `FormFieldOptions.Description` nor that
+  element's `AltText` (ISO 14289-1, 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or
+  only touches it is exempt. The message names the field and the page and says what to set. Nothing is
+  written. On the same document you can register the element, set its `AltText` or set `Conformance` to
+  `None`; a `Description` is set when the field is added, so it needs a new document.
+  - **Attention:** every form field inside the page box that was saved under this claim before needs a
+    `Form` element and a description now. Those files failed 7.18. Other claims, and no claim, are unchanged.
+  - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
+    signature widget and the document time-stamp widget of PAdES B-LTA sit on the box's lower-left
+    corner. They were at 0 0 and failed 7.18.
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the

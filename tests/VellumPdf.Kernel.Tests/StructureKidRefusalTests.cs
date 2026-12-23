@@ -751,4 +751,27 @@ public sealed class StructureKidRefusalTests
         // each reference would be fields * fields / 2.
         Assert.InRange(d.LastStructureCheckSteps, fields, (3L * fields) + 16);
     }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(2000)]
+    public void TheStructureCheckFindsEachButtonOfOneGroupInConstantTime(int buttons)
+    {
+        var d = NewDoc();
+        var page = d.AddPage();
+        d.AddRadioButtonGroup(
+            "g", [.. Enumerable.Range(0, buttons).Select(i => new RadioOption(page, Box(100 + (i % 600)), "b" + i))]);
+        for (var i = 0; i < buttons; i++)
+        {
+            var own = new PdfStructElem("Form");
+            own.AddFormFieldReference("g", "b" + i);
+            d.RegisterStructElem(own);
+        }
+
+        d.RefuseUnresolvableStructure();
+
+        // One insert for each button, made once, and for each reference one lookup of the field and one of the button.
+        // A scan of the group for each reference would not be counted, and a table built for each would be buttons squared.
+        Assert.InRange(d.LastStructureCheckSteps, 3L * buttons, (3L * buttons) + 16);
+    }
 }
