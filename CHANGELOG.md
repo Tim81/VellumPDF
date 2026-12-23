@@ -1309,7 +1309,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   accepted, and the save then threw and left the document unusable. The call now throws
   `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
   **Attention:** an option list that holds a null at the call is refused even if the caller replaced
-  the null before saving, which used to save.
+  the null before saving, which used to save. The same holds for the options of a radio group, a
+  `default` `RadioOption` included. `Off` and a repeated export value are reported first, and two
+  null export values count as repeated (`ArgumentException`).
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -1408,7 +1410,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or item the anchor names.
 
 - **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
-  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF could fail the PDF/UA-1 column
   check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
   out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
   **Deliberate output change:** in every tagged document, with or without a claim, a table with such
@@ -1494,6 +1496,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
+
+- **A form field or structure element on another document's page no longer damages that document
+  (#851).** A field added with a page of another document put its widget's object number into that
+  page's `/Annots` when the field's document was saved, so a later save of the other document
+  referred to an object it did not hold, or to an unrelated one. A tagged document also wrote its own
+  parent-tree key to the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  the other's page. The field is still accepted and is on no page of its own document. A structure
+  element with an `Mcid` of 0 or more on a page the document does not hold was written without
+  `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
+  `InvalidOperationException` before writing. The message names the element, says whether its page
+  belongs to another document or to none, why that is refused and what to change. That includes
+  content a built-in renderer draws through a `DrawContext` built on such a page, for instance to
+  measure it: pass a scratch document as the context's `document`. An element without
+  an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
@@ -2319,9 +2335,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   language escape sequence (ISO 32000-2, 7.9.2.2.2), so do not pass it. A lone surrogate is
   written as U+FFFD, where it used to be written alone. Strings with only printable ASCII, U+00A1
   to U+00FF except U+00AD, or U+0000 to U+0017, that do not start with a byte order mark, and
-  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream still
-  draws each character as a WinAnsiEncoding byte, so U+0080 is drawn as the euro sign. The XML
-  documentation now says all this and lists the exceptions `Save`, `SaveAsync` and
+  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream
+  draws WinAnsiEncoding bytes; what it draws for a control character, U+0080 among them, is in the
+  entry for #782. The XML documentation lists the exceptions `Save`, `SaveAsync` and
   `PrepareForSigning` raise for a drawn value outside WinAnsiEncoding.
 
 - **An embedded font's ToUnicode map ends every line with a line feed on every operating system
@@ -2613,6 +2629,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
   now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
   its object stream keeps the 2-byte field.
+  **Deliberate output change:** the cross-reference stream of a file with more than 65,536 objects
+  in its object stream.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
