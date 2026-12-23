@@ -1632,10 +1632,10 @@ public sealed class Document : IDisposable
     /// never gets smaller reaches that limit; <see cref="IRenderer.Layout"/> has the rule. The save
     /// then throws <see cref="InvalidOperationException"/> naming the limit. Split a long element
     /// yourself.
-    /// <para><b>A very long text can be split into words as 2.3.3 split it.</b> Where a paragraph,
-    /// heading or list that you add to the document would be refused at the limit, and ends within
-    /// it with a word also ending at U+202F, at U+2007 and at the end of a run, the document places it
-    /// that way. A paragraph or list that a renderer of yours lays out, a
+    /// <para><b>A very long text can be split into words as 2.3.3 split it.</b> A paragraph, heading
+    /// or list that you add to the document, and that would be refused at the limit, is placed with
+    /// a word also ending at U+202F, at U+2007 and at the end of a run, where it then stays within
+    /// the limit. A paragraph or list that a renderer of yours lays out, a
     /// <see cref="ParagraphRenderer"/> with a start line other than 0 and a
     /// <see cref="ListRenderer"/> with a start item other than 0 always get this version's split, and
     /// so can be refused where 2.3.3 saved them.</para>
