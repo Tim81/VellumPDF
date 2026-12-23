@@ -1069,8 +1069,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// see the constructor.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A style of an item sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1 or
-    /// the layout in progress holds no element or run with that anchor; see
+    /// A style of an item sets <see cref="TextStyle.LinkAnchor"/>, and the layout in progress holds
+    /// no element or run with that anchor, or, under PDF/UA-1, a tagged link has no description; see
     /// <see cref="ParagraphRenderer.Draw"/>. An item style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>
@@ -1170,6 +1170,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // (otherwise the bullet/number would repeat at the top of every page).
             var isContinuation = i == _startItem && _partialContentOverrideAtStart is not null;
             var content = isContinuation ? _partialContentOverrideAtStart! : baseContent;
+            marker.DescribedBy = baseContent;
 
             // Re-layout to get the occupied heights at the current y position, offering the height
             // Layout offered. Bottom - y is the same height up to a rounding step, and one step is

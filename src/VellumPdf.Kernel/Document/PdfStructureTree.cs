@@ -135,6 +135,66 @@ public sealed class PdfStructElem
     /// </summary>
     public int? TableColSpan { get; set; }
 
+    private PdfRectangle? _boundingBox;
+
+    /// <summary>
+    /// The element's bounding box in default user space. Written as
+    /// <c>/A &lt;&lt; /O /Layout /BBox [left bottom right top] &gt;&gt;</c> (ISO 32000-1, 14.8.5.4.3,
+    /// Table 344; ISO 32000-2, Table 379). Null, the default, writes none.
+    /// </summary>
+    /// <remarks>
+    /// <b>A box with a number that is not finite, with its left edge right of its right edge, or with
+    /// its bottom edge above its top edge is refused</b> by the setter with
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed.
+    /// Table 344 gives the four numbers as left, bottom, right and top, and a PDF number is written in
+    /// decimal digits (ISO 32000-2, 7.3.3), so NaN and infinity cannot be written. A box of no width or
+    /// height is accepted.
+    /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
+    /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
+    /// a single rectangle. Nothing checks this.</para>
+    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38. The setter takes it and it is
+    /// written, but it lies outside the real range of ISO 19005-2, 6.1.13, so a PDF/A file that holds it
+    /// fails validation.</para>
+    /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart, and VellumPdf.Barcodes on
+    /// that of a barcode, except under a transform from <c>PdfCanvas.Concat</c>. The library does not
+    /// work out a box for an element you register yourself, so set it on your own
+    /// <c>Figure</c>: ISO 32000-1 requires it for a figure that appears in its entirety on one page.
+    /// From a Layout rectangle, <c>DrawContext.ToPdfRect</c> gives <c>(x, y, w, h)</c>, and the box is
+    /// <c>new PdfRectangle(x, y, x + w, y + h)</c>. Numbers you draw under a transform of your own are
+    /// not default user space; transform them first.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The box is refused, as the remarks give.</exception>
+    public PdfRectangle? BoundingBox
+    {
+        get => _boundingBox;
+        set
+        {
+            if (value is not null)
+                RefuseBadBox(value);
+            _boundingBox = value;
+        }
+    }
+
+    private static void RefuseBadBox(PdfRectangle box)
+    {
+        string? fault = null;
+        if (!double.IsFinite(box.LlX) || !double.IsFinite(box.LlY) || !double.IsFinite(box.UrX) || !double.IsFinite(box.UrY))
+            fault = "holds a number that is not finite. A PDF number is written in decimal digits (ISO 32000-2, " +
+                "7.3.3), and NaN or infinity cannot be written that way. Give four finite numbers";
+        else if (box.LlX > box.UrX)
+            fault = "has its left edge right of its right edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
+                "right, top. Give the four numbers in that order";
+        else if (box.LlY > box.UrY)
+            fault = "has its bottom edge above its top edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
+                "right, top. Give the four numbers in that order";
+
+        if (fault is not null)
+            throw new ArgumentException(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The BoundingBox [{box.LlX} {box.LlY} {box.UrX} {box.UrY}] {fault}, or set null to write no box."),
+                "value");
+    }
+
     // The nine names of ISO 32000-1 Table 347, which ISO 32000-2 Table 382 keeps. Ordinal and
     // case-sensitive.
     private static readonly HashSet<string> ListNumberingNames = new(StringComparer.Ordinal)
@@ -1186,10 +1246,11 @@ internal sealed class PdfStructureTree
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349) and
-    // the List owner's (14.8.5.5 Table 347), or null when the element has neither. One dictionary is
-    // written directly and two as an array, Table first (14.7.5.1: /A holds an attribute object or an
-    // array of them). No revision numbers are written, so each is 0 (14.7.5.3).
+    // The /A entry of an element: the Table owner's dictionary (ISO 32000-1 14.8.5.7 Table 349), the
+    // List owner's (14.8.5.5 Table 347) and the Layout owner's (14.8.5.4.3 Table 344), or null when
+    // the element has none. One dictionary is written directly and more as an array, in that order
+    // (14.7.5.1: /A holds an attribute object or an array of them). No revision numbers are written,
+    // so each is 0 (14.7.5.3).
     //
     // Table: ISO 14289-1:2014 clause 7.5 requires a table header to be tagged according to Table 337
     // and Table 349, which is where /Scope, /RowSpan and /ColSpan come from. The two spans are
@@ -1220,9 +1281,19 @@ internal sealed class PdfStructureTree
                 .Set(new PdfName("ListNumbering"), new PdfName(numbering));
         }
 
-        if (table is not null && list is not null)
-            return new PdfArray([table, list]);
-        return table ?? list;
+        PdfDictionary? layout = null;
+        if (elem.BoundingBox is { } box)
+        {
+            layout = new PdfDictionary()
+                .Set(new PdfName("O"), new PdfName("Layout"))
+                .Set(new PdfName("BBox"), box.ToArray());
+        }
+
+        // One owner or none needs no array.
+        var owners = (table is null ? 0 : 1) + (list is null ? 0 : 1) + (layout is null ? 0 : 1);
+        if (owners < 2)
+            return table ?? list ?? layout;
+        return new PdfArray([.. new PdfObject?[] { table, list, layout }.OfType<PdfObject>()]);
     }
 
 

@@ -123,20 +123,42 @@ public sealed partial class PdfCanvas
     // For the layout channel, which reads the tally by difference.
     internal NotdefGlyphTally? NotdefTally => _notdef;
 
+    // The q depth, and the depth at which the outermost cm still in force was written, or -1.
+    private int _stateDepth;
+    private int _transformDepth = -1;
+
+    // True while a matrix written by Concat applies, so a position in the operands is not one in
+    // default user space. Content set on the page by another route is not seen.
+    internal bool HasTransform => _transformDepth >= 0;
+
     /// <summary>Creates a content stream builder targeting the given page.</summary>
     public PdfCanvas(PdfPage page) => _page = page;
 
     // ── Graphics state ──────────────────────────────────────────────────────
 
     /// <summary>Pushes the current graphics state onto the stack. Emits <c>q</c>.</summary>
-    public PdfCanvas SaveState() { WriteOp("q"u8); return this; }
+    public PdfCanvas SaveState() { WriteOp("q"u8); _stateDepth++; return this; }
     /// <summary>Pops the graphics state off the stack, restoring the previous state. Emits <c>Q</c>.</summary>
-    public PdfCanvas RestoreState() { WriteOp("Q"u8); return this; }
+    public PdfCanvas RestoreState()
+    {
+        WriteOp("Q"u8);
+        if (_stateDepth > 0)
+        {
+            if (_transformDepth == _stateDepth) _transformDepth = -1;
+            _stateDepth--;
+        }
+
+        return this;
+    }
 
     /// <summary>Concatenates the matrix [a b c d e f] onto the current transformation matrix. Emits <c>cm</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas Concat(double a, double b, double c, double d, double e, double f)
-    { WriteOpAscii($"{N(a)} {N(b)} {N(c)} {N(d)} {N(e)} {N(f)} cm"); return this; }
+    {
+        WriteOpAscii($"{N(a)} {N(b)} {N(c)} {N(d)} {N(e)} {N(f)} cm");
+        if (_transformDepth < 0) _transformDepth = _stateDepth;
+        return this;
+    }
 
     /// <summary>Sets the line width for stroking. Emits <c>w</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>

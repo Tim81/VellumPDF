@@ -16,6 +16,7 @@ namespace VellumPdf.Layout.Tests;
 /// the chain and the 40 levels (nested off and on), under both claims. They were recorded again for
 /// #753, because the second-level bullet U+25E6 is outside the Latin set and the DejaVu descriptor
 /// is now Symbolic. The save reads the diagnostics for none of them: strict mode is off.
+/// The four image outcomes were recorded again for #587: the Figure of an image now carries a BBox.
 /// </summary>
 public sealed class ClaimReportBaseOutcomes
 {
@@ -57,10 +58,10 @@ public sealed class ClaimReportBaseOutcomes
         { "anchored paragraph with a language that is not a tag", PdfConformance.PdfUA1, true, "saved 73623D13462B893D42ECC192536C5AE8699D5082729ED668039205BB11B58660" },
         { "anchored paragraph with a language that is not a tag", PdfConformance.PdfA2a, false, "saved 71EEBD64E82620FCE5BD49C07D9E243307677D1B93615101525C035A92EF19C1" },
         { "anchored paragraph with a language that is not a tag", PdfConformance.PdfA2a, true, "saved 71EEBD64E82620FCE5BD49C07D9E243307677D1B93615101525C035A92EF19C1" },
-        { "image with alternate text and a subject, no document language", PdfConformance.PdfUA1, false, "saved 6458DA15C2CD99BE3D7929CEDFBEFA992F164D56F552A9C986B9BF04382C3374" },
-        { "image with alternate text and a subject, no document language", PdfConformance.PdfUA1, true, "saved 6458DA15C2CD99BE3D7929CEDFBEFA992F164D56F552A9C986B9BF04382C3374" },
-        { "image with alternate text and a subject, no document language", PdfConformance.PdfA2a, false, "saved A5BA8208D387B4C4924FAD1439C1BC74263B20BD2860BEDEB9F2709E56A999E2" },
-        { "image with alternate text and a subject, no document language", PdfConformance.PdfA2a, true, "saved A5BA8208D387B4C4924FAD1439C1BC74263B20BD2860BEDEB9F2709E56A999E2" },
+        { "image with alternate text and a subject, no document language", PdfConformance.PdfUA1, false, "saved 3689342E08DF0166B927E1AE042F8CA1239CE6C69693E51D00F4B6C117E5B053" },
+        { "image with alternate text and a subject, no document language", PdfConformance.PdfUA1, true, "saved 3689342E08DF0166B927E1AE042F8CA1239CE6C69693E51D00F4B6C117E5B053" },
+        { "image with alternate text and a subject, no document language", PdfConformance.PdfA2a, false, "saved F669068E6C11F0CE1B03808413887313F918BCF498D98C9C51DB9AE1A480F7B7" },
+        { "image with alternate text and a subject, no document language", PdfConformance.PdfA2a, true, "saved F669068E6C11F0CE1B03808413887313F918BCF498D98C9C51DB9AE1A480F7B7" },
     };
 
     [Theory]
