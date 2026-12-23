@@ -317,7 +317,8 @@ public sealed class Document : IDisposable
     /// (see <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by
     /// the save while it is drawn, after which the document cannot be saved again, because it has no
     /// description (ISO 14289-1, 7.18.5); one that lies wholly outside the page, or only touches its
-    /// edge, is exempt (7.18.1) and is not refused.</para>
+    /// edge, is exempt (7.18.1) and is not refused. Nor is a string table cell's: it is left out and
+    /// reported as a band's is.</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
     /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
