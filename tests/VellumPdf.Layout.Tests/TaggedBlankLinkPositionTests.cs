@@ -124,7 +124,11 @@ public sealed class TaggedBlankLinkPositionTests
         var refused = Assert.Throws<InvalidOperationException>(() => Save(font => OneCell(
             new Cell(Blank) { Style = new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = " " } }, x)));
 
-        Assert.StartsWith("Table row 0, cell 0: the link to the anchor \" \"", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("LinkAnchor the name of an anchor", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Table row 0, cell 0: the link to the anchor \" \" has no text to describe it and its LinkAnchor is blank, " +
+            "and under a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot " +
+            "be saved again; build a new one that gives LinkAnchor the name of an anchor that an element of the " +
+            "document holds.",
+            refused.Message);
     }
 }

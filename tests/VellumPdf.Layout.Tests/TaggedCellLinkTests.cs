@@ -331,9 +331,11 @@ public sealed class TaggedCellLinkTests
             d.Add(table);
         }));
 
-        Assert.StartsWith(
-            "Table row 2, cell 1: the link to the URI \" \" has no text to describe it", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("This document cannot be saved again", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Table row 2, cell 1: the link to the URI \" \" has no text to describe it and its LinkUri is blank, and " +
+            "under a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot be " +
+            "saved again; build a new one that gives the link text or a LinkUri that is not blank, or that has no claim.",
+            refused.Message);
     }
 
     // The released versions wrote no link for a string cell, so such a file still saves.
@@ -493,8 +495,10 @@ public sealed class TaggedCellLinkTests
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.LinkNotWritten);
     }
 
-    [Fact]
-    public void ALinkOfARowCutOverSeveralPagesIsReadOnce()
+    [Theory]
+    [InlineData("runs")]
+    [InlineData("string")]
+    public void ALinkOfARowCutOverSeveralPagesIsReadOnce(string kind)
     {
         CellLinks.Descriptions = 0;
         var (_, read) = Save(
@@ -502,7 +506,7 @@ public sealed class TaggedCellLinkTests
             {
                 var table = Table(100);
                 var text = string.Join(' ', Enumerable.Repeat("word", 120));
-                table.AddRow().AddCell(new Cell([new(text, s.Uri(U))]));
+                table.AddRow().AddCell(kind == "runs" ? new Cell([new(text, s.Uri(U))]) : new Cell(text) { Style = s.Uri(U) });
                 d.Add(table);
             },
             height: 120);
