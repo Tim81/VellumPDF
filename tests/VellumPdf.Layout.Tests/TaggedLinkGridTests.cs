@@ -101,9 +101,6 @@ public sealed class TaggedLinkGridTests
         ["a link over a page break has one annotation a page, each with the whole description"] = new(
             (d, s) => d.Add(P(R(string.Join(' ', Enumerable.Repeat("word", 150)), s.Uri(U)))),
             [string.Join(' ', Enumerable.Repeat("word", 150)), string.Join(' ', Enumerable.Repeat("word", 150))], [12, 3]),
-        ["a table cell run with an anchor is still refused"] = new(
-            (d, s) => { d.Add(Target(s)); var table = new TableElement(); table.AddRow().AddCell(new Cell([R("cell", s.Anchor("t"))])); d.Add(table); },
-            Throws: typeof(InvalidOperationException)),
         ["a table of contents is still refused"] = new(
             (d, s) => { d.Add(new TableOfContents()); d.Add(new Heading("head", s.Plain) { Level = 0 }); },
             Throws: typeof(InvalidOperationException)),

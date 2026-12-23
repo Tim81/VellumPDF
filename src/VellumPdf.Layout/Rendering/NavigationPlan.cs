@@ -254,11 +254,12 @@ internal sealed class NavigationPlan
     }
 
     // The places whose links are written as Link elements under PDF/UA-1: a paragraph, a heading,
-    // a list, a note block, an anchored block and any caption. A table cell, a running band, a
-    // table of contents and an index are not among them.
+    // a list, a table cell, a note block, an anchored block and any caption. A running band, a table
+    // of contents and an index are not among them.
     private static bool TagsLinksAt(ElementSite site) =>
         site.Caption || site.Kind is LayoutElementKind.Paragraph or LayoutElementKind.Heading
-            or LayoutElementKind.List or LayoutElementKind.NoteBlock or LayoutElementKind.AnchoredBlock;
+            or LayoutElementKind.List or LayoutElementKind.Table or LayoutElementKind.NoteBlock
+            or LayoutElementKind.AnchoredBlock;
 
     // Whether a blank link at this site is refused before layout. Below the second level of a list
     // nothing is drawn unless the document asks for it, so nothing there writes an annotation.
@@ -832,6 +833,9 @@ internal sealed class NavigationPlan
 
         // The rows the table draws again on every page, which only the elements decide.
         var repeated = TableRenderer.RepeatedHeaderRows(rows);
+        // A cell that gets no column is never drawn, so a blank link in it refuses nothing.
+        var reached = _underUa ? CellLinks.DrawnCells(rows) : null;
+        var outer = _mayNotDraw;
         for (var r = 0; r < rows.Count; r++)
         {
             var cells = rows[r].Cells;
@@ -840,6 +844,8 @@ internal sealed class NavigationPlan
                 var cell = cells[c];
                 if (cell is null) continue;
                 var site = new ElementSite(LayoutElementKind.Table, index, Row: r, Cell: c);
+
+                _mayNotDraw = outer || (reached is not null && c >= reached[r]);
 
                 // The cell's own style is read whether it styles a string or, in a run cell,
                 // nothing, and so is each run's.
@@ -857,11 +863,19 @@ internal sealed class NavigationPlan
                 {
                     // A string cell draws in its own style, else the table's, else the default.
                     var style = cell.Style ?? table.DefaultCellStyle;
+                    if (_underUa && ChecksLinksAt(site) && style is not null && ParagraphRenderer.IsLinked(style)
+                        && cell.LaidOutContent is { } text)
+                    {
+                        RefuseUndescribedLink([new TextRun(text, style)], site);
+                    }
+
                     if (style is { HasChain: true })
                         NoteChain(style, cell.Content, FallbackTextRule.Cell, new FallbackSite(site));
                 }
             }
         }
+
+        _mayNotDraw = outer;
     }
 
     // The style of an item is checked whatever its text. An item with a null text has no runs, and

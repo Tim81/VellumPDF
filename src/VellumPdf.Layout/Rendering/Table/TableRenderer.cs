@@ -2204,11 +2204,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         return span;
     }
 
-    // The link of a string cell's style over one drawn line, cut to the cell like a run's. Where
-    // the document has no page to put it on, or the rectangle would be written with a value that is
-    // not finite, nothing is written and nothing is reported. Under a PDF/UA-1 claim a URI link is
-    // not written, because it would be untagged, and the drop is reported. Both are removed in 3.0
-    // (#688), which refuses what they drop where the cell is built.
+    // The link of a string cell's style over one drawn line, cut to the cell like a run's, where it is
+    // not a tagged one (CellLinks). Where the document has no page to put it on, or the rectangle
+    // would be written with a value that is not finite, nothing is written and nothing is reported.
+    // That is removed in 3.0 (#688), which refuses what it drops where the cell is built.
     private static void LinkCellLine(
         DrawContext ctx, TextStyle style, double x, double width, double lineTop, double lineHeight,
         double cellX, double cellY, double colW, double h)
@@ -2221,20 +2220,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var bottom = Math.Min(lineTop + lineHeight, cellY + h);
         if (!(right > left) || !(bottom > top)) return;
 
-        if (style.LinkAnchor is null && ctx.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
-        {
-            ctx.Diagnostics?.Report(
-                LayoutDiagnosticCode.LinkNotWritten, 0, LinkNotWrittenMessage, 1, perElement: true);
-            return;
-        }
-
         ctx.TryAddLinkAnnotation(
             new LayoutBox(left, top, right - left, bottom - top), style.LinkUri, style.LinkAnchor, LinkOwner.Cell);
     }
 
     internal const string LinkNotWrittenMessage =
-        "A link in the style of a table cell or running band was not written, because the document claims " +
-        "PDF/UA-1 and the link would be untagged.";
+        "A link in the style of a running band was not written, because the document claims PDF/UA-1 and the " +
+        "link would be untagged.";
 
     private static bool SameColor(ColorRgb a, ColorRgb b) => a.R == b.R && a.G == b.G && a.B == b.B;
 
@@ -2328,11 +2320,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // Tagged PDF: TH (header) or TD (data), containing a P with the MCID.
         // Structure: TR → TH/TD → P
+        // With tagged links the paragraph's marked content is opened and closed stretch by stretch,
+        // as the lines are drawn (CellLinks).
+        var tags = CellLinks.Tags(ctx);
+        var links = CellLinks.For(ctx, cell, cs, HonoursBreaks(rowIndex, cellIndex), cellX, cellY, colW, h);
         int mcid = -1;
-        if (ctx.Tagged)
+        if (ctx.Tagged && links is null)
             mcid = ctx.Canvas.BeginMarkedContent("P");
 
-        var canvas = ctx.Canvas.BeginText();
+        var canvas = links is null ? ctx.Canvas.BeginText() : ctx.Canvas;
 
         // A cell of runs opens with the style of its first text; the string cell's own style
         // otherwise.
@@ -2400,14 +2396,19 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             };
 
             var pdfTextY = ctx.ToPdfY(innerBox.Y + baselineSize + lineIdx * lineHeight);
+            // With tagged links a line with nothing to show opens no sequence, so it writes no
+            // text operator either: one outside a text object is not allowed.
+            if (links is not null && line.Length == 0) continue;
+
             if (fragments is null || fragments.Length == 0)
             {
+                links?.Show(line, openStyle, 0, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight);
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 TextEmitter.Show(ctx, canvas, openStyle, line, ref cellFont);
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
-                if (runLines is null && line.Length > 0)
+                if (!tags && runLines is null && line.Length > 0)
                     LinkCellLine(ctx, cs, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight,
                         cellX, cellY, colW, h);
                 continue;
@@ -2427,11 +2428,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     currentColor = fragment.Style.Color;
                 }
 
+                var fragmentW = fragment.Style.MeasureString(fragment.Text);
+                links?.Show(fragment.Text, fragment.Style, fragment.Segment, x, fragmentW, lineTop, lineHeight);
                 canvas.SetTextMatrix(1, 0, 0, 1, x, pdfTextY);
                 TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
 
-                var fragmentW = fragment.Style.MeasureString(fragment.Text);
-                if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)
+                if (!tags && (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null))
                 {
                     var left = Math.Max(x, cellX);
                     var right = Math.Min(x + fragmentW, cellX + colW);
@@ -2451,6 +2453,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
                 x += fragmentW;
             }
+        }
+
+        if (links is not null)
+        {
+            links.Finish();
+            trElem?.AddChild(NewCellElement(cell, row, rowSpan, colSpan, links.Element));
+            return;
         }
 
         canvas.EndText();

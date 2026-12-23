@@ -1,0 +1,298 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using VellumPdf.Document;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using VellumPdf.Layout.Rendering.Table;
+using static VellumPdf.Layout.Tests.FontReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>A link in a table cell under PDF/UA-1 (ISO 32000-1, 14.8.4.4.2; ISO 14289-1, 7.18).</summary>
+public sealed class TaggedCellLinkTests
+{
+    private const string U = "https://example.com/a";
+
+    private sealed record Styles(TextStyle Plain)
+    {
+        internal TextStyle Uri(string uri) => new() { FontRef = Plain.FontRef, FontSize = Plain.FontSize, LinkUri = uri };
+
+        internal TextStyle Anchor(string name) => new() { FontRef = Plain.FontRef, FontSize = Plain.FontSize, LinkAnchor = name };
+    }
+
+    private static TableElement Table(params double[] widths)
+    {
+        var table = new TableElement();
+        table.SetColumnWidths(widths);
+        return table;
+    }
+
+    private static (byte[] Bytes, TaggedLinkSupport Read) Save(Action<Document, Styles> build, double height = 300)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.PageSize = new PdfRectangle(0, 0, 360, height);
+        doc.Margins = new EdgeInsets(20);
+        build(doc, new Styles(new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 }));
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return (ms.ToArray(), new TaggedLinkSupport(ms.ToArray()));
+    }
+
+    private static void Refused(Action<Document, Styles> build) =>
+        Assert.Contains("Nothing has been laid out", Assert.Throws<InvalidOperationException>(() => Save(build)).Message);
+
+    private static string[] Contents(TaggedLinkSupport read) =>
+        [.. read.Annotations().Select(a => read.Contents(a)!)];
+
+    // Every annotation has one Link element, which names it.
+    private static void EveryAnnotationHasItsLink(TaggedLinkSupport read) =>
+        Assert.Equal(
+            read.Annotations().Select(a => $"obj:{a}").Order(),
+            read.LinkElements().SelectMany(l => read.Kids(l).Where(k => k.StartsWith("obj:", StringComparison.Ordinal))).Order());
+
+    [Fact]
+    public void ALinkedRunStandsInTheCellsParagraphBetweenTheTextAroundIt()
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(300);
+            table.AddRow().AddCell(new Cell([new("a ", s.Plain), new("link", s.Uri(U)), new(" z", s.Plain)]));
+            d.Add(table);
+        });
+
+        var link = Assert.Single(read.LinkElements());
+        Assert.Equal(["mcid", "obj:" + Assert.Single(read.Annotations())], read.Kids(link));
+        var paragraph = Assert.Single(read.Elements("P"), p => read.Kids(p).Contains("Link"));
+        Assert.Equal(["mcid", "Link", "mcid"], read.Kids(paragraph));
+        var cell = Assert.Single(read.Elements("TD"));
+        Assert.Equal(["P"], read.Kids(cell));
+        Assert.Equal(["link"], Contents(read));
+    }
+
+    [Theory]
+    [InlineData("cell style")]
+    [InlineData("default style")]
+    public void ALinkedStringCellIsOneLinkOverItsLines(string where)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = where == "cell style" ? Table(80) : new TableElement { DefaultCellStyle = s.Uri(U) };
+            if (where == "default style") table.SetColumnWidths(80);
+            table.AddRow().AddCell(new Cell("a cell of several\n\nwrapped lines") { Style = where == "cell style" ? s.Uri(U) : null });
+            d.Add(table);
+        });
+
+        Assert.Equal(["a cell of several wrapped lines"], Contents(read));
+        Assert.True(read.Quads(read.Annotations()[0]) > 1);
+        EveryAnnotationHasItsLink(read);
+        var paragraph = Assert.Single(read.Elements("P"), p => read.Kids(p).Contains("Link"));
+        Assert.Equal(["Link"], read.Kids(paragraph));
+    }
+
+    [Fact]
+    public void ALinkedStringCellCanGoToAnAnchor()
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            d.Add(new Paragraph("target", s.Plain) { Anchor = "t" });
+            var table = Table(200);
+            table.AddRow().AddCell(new Cell("go there") { Style = s.Anchor("t") });
+            table.AddRow().AddCell(new Cell([new("or ", s.Plain), new("here", s.Anchor("t"))]));
+            d.Add(table);
+        });
+
+        Assert.Equal(["go there", "here"], Contents(read));
+        EveryAnnotationHasItsLink(read);
+    }
+
+    // White space and pieces of no width inside a link stay inside it, as in a paragraph.
+    [Theory]
+    [InlineData(" ", null)]
+    [InlineData("\u00A0", null)]
+    [InlineData("\u200B", null)]
+    [InlineData("\u0301", U)]
+    public void APieceInTheMiddleOfACellLinkStaysInItsSequence(string middle, string? uri)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(300);
+            table.AddRow().AddCell(new Cell(
+                [new("cafe", s.Uri(U)), new(middle, uri is null ? s.Plain : s.Uri(uri)), new("s", s.Uri(U))]));
+            d.Add(table);
+        });
+
+        var link = Assert.Single(read.LinkElements());
+        Assert.Equal(["mcid", "obj:" + Assert.Single(read.Annotations())], read.Kids(link));
+        Assert.Equal(["Link"], read.Kids(Assert.Single(read.Elements("P"))));
+    }
+
+    [Fact]
+    public void TwoCellsOfOneTargetAreTwoLinks()
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(100, 100);
+            table.AddRow().AddCell(new Cell("one") { Style = s.Uri(U) }).AddCell(new Cell([new("two", s.Uri(U))]));
+            d.Add(table);
+        });
+
+        Assert.Equal(["one", "two"], Contents(read));
+        EveryAnnotationHasItsLink(read);
+    }
+
+    [Theory]
+    [InlineData("row span")]
+    [InlineData("column span")]
+    public void ASpanningCellHasOneLink(string span)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(100, 100);
+            var linked = new Cell([new("spanning", s.Uri(U))])
+            {
+                RowSpan = span == "row span" ? 2 : 1,
+                ColSpan = span == "column span" ? 2 : 1,
+            };
+            var first = table.AddRow().AddCell(linked);
+            if (span == "row span")
+            {
+                first.AddCell("a");
+                table.AddRow().AddCell("b");
+            }
+
+            d.Add(table);
+        });
+
+        Assert.Equal(["spanning"], Contents(read));
+        EveryAnnotationHasItsLink(read);
+    }
+
+    [Theory]
+    [InlineData("runs")]
+    [InlineData("string")]
+    public void ALinkInARowCutBetweenPagesHasALinkOnEachPage(string kind)
+    {
+        var text = string.Join(' ', Enumerable.Repeat("word", 120));
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(120);
+            table.AddRow().AddCell(kind == "runs" ? new Cell([new(text, s.Uri(U))]) : new Cell(text) { Style = s.Uri(U) });
+            d.Add(table);
+        }, height: 200);
+
+        Assert.True(read.Annotations().Count >= 2);
+        Assert.All(Contents(read), c => Assert.Equal(text, c));
+        EveryAnnotationHasItsLink(read);
+    }
+
+    [Fact]
+    public void ALinkInARepeatedHeaderRowHasALinkOnEachPage()
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(120);
+            table.AddHeaderRow().AddCell(new Cell([new("head", s.Uri(U))]));
+            for (var i = 0; i < 30; i++) table.AddRow().AddCell("row");
+            d.Add(table);
+        }, height: 200);
+
+        Assert.True(read.Annotations().Count >= 2);
+        Assert.All(Contents(read), c => Assert.Equal("head", c));
+        EveryAnnotationHasItsLink(read);
+    }
+
+    // Text that lies wholly outside its cell has no area to click: it stays in the paragraph and no
+    // link is written. Text cut by the cell's edge is clickable inside the cell.
+    [Theory]
+    [InlineData("outside", -500, 4, 0)]
+    [InlineData("cut at the left", -10, 4, 1)]
+    [InlineData("cut at the top", 4, -8, 1)]
+    public void ALinkIsClippedToItsCell(string where, double left, double top, int links)
+    {
+        _ = where;
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(100);
+            table.AddRow().AddCell(new Cell([new("linked words", s.Uri(U))]) { Padding = new EdgeInsets(top, 4, 4, left) });
+            d.Add(table);
+        });
+
+        Assert.Equal(links, read.Annotations().Count);
+        Assert.Equal(links, read.LinkElements().Count);
+        EveryAnnotationHasItsLink(read);
+    }
+
+    // A cell that a span pushes past the last column is not drawn, so its link is nobody's.
+    [Theory]
+    [InlineData("runs")]
+    [InlineData("string")]
+    public void ABlankLinkInASurplusCellIsNotRefused(string kind)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(100, 100);
+            table.AddRow().AddCell(new Cell("tall") { RowSpan = 2 }).AddCell("a");
+            var blank = kind == "runs" ? new Cell([new("\u00A0", s.Uri(" "))]) : new Cell("\u00A0") { Style = s.Uri(" ") };
+            table.AddRow().AddCell("b").AddCell(blank);
+            d.Add(table);
+        });
+
+        Assert.Empty(read.Annotations());
+    }
+
+    [Theory]
+    [InlineData("runs")]
+    [InlineData("string")]
+    [InlineData("default style")]
+    public void ABlankLinkWithABlankUriInACellIsRefusedBeforeLayout(string kind) =>
+        Refused((d, s) =>
+        {
+            var table = kind == "default style" ? new TableElement { DefaultCellStyle = s.Uri(" ") } : Table(100);
+            table.AddRow().AddCell(kind switch
+            {
+                "runs" => new Cell([new("\u00A0", s.Uri(" "))]),
+                "string" => new Cell("\u00A0") { Style = s.Uri(" ") },
+                _ => new Cell("\u00A0"),
+            });
+            d.Add(table);
+        });
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\u2003")]
+    public void ACellThatDrawsNoLinkedWordHasNoLink(string content)
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            var table = Table(100);
+            table.AddRow().AddCell(new Cell(content) { Style = s.Uri(U) });
+            d.Add(table);
+        });
+
+        Assert.Empty(read.Annotations());
+    }
+
+    // The walk before layout does not see a table a custom renderer holds; the draw refuses the name.
+    [Fact]
+    public void AnUnknownNameInACellIsRefusedWhenItIsDrawn()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Save((d, s) =>
+        {
+            var table = Table(100);
+            table.AddRow().AddCell(new Cell([new("go", s.Anchor("nowhere"))]));
+            d.Add(new Hider(new TableRenderer(table)));
+        }));
+
+        Assert.Contains("A link in a table cell", error.Message);
+    }
+
+    private sealed class Hider(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
+
+        public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+}
