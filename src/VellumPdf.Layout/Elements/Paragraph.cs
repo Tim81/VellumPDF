@@ -29,7 +29,7 @@ namespace VellumPdf.Layout.Elements;
 /// so it does not separate its neighbours. A run ending in a carriage return and the next starting
 /// with a line feed are two line breaks, because each run's line breaks are read on their own.
 /// A very long paragraph can be split as 2.3.3 split it, which draws a space at the end of a run and
-/// lets a line wrap at U+202F and U+2007; see <see cref="Document.Add(Rendering.IRenderer)"/>.
+/// lets a line wrap at U+202F and U+2007; see <see cref="Document.Add(IRenderer)"/>.
 /// </para>
 /// <para><b>A word wider than its line is cut at the character that does not fit.</b> When the context says so
 /// (<see cref="VellumPdf.Layout.Core.LayoutContext.BreakLongWordsAtPlaces"/>, which
