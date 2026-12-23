@@ -349,9 +349,9 @@ public sealed class PdfALimitTests
 
         page.ContentBytes = "q Q"u8.ToArray();
 
-        Assert.Equal(default, page.ContentLimits);
+        Assert.Equal(default(ContentLimits), page.ContentLimits);
         Assert.Null(page.LongestMarkedContentTag);
-        Assert.Equal(default, page.PropertyListExtremes);
+        Assert.Equal(default(PropertyListExtremes), page.PropertyListExtremes);
 
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
