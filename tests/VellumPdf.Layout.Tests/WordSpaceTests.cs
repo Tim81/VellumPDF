@@ -8,6 +8,7 @@ using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.TestSupport;
+using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -45,6 +46,47 @@ public sealed partial class WordSpaceTests
         add(doc, new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 });
         return Save(doc);
     }
+
+    private const string MatrixText = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu";
+
+    private static Document Wrapped(PdfConformance claim)
+    {
+        var doc = NewDocument(claim);
+        doc.Info.Title = "Word spaces";
+        doc.Language = "en-US";
+        doc.PageSize = new PdfRectangle(0, 0, 110, 400);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
+        doc.Add(new Paragraph(MatrixText, style) { Alignment = HorizontalAlignment.Justify });
+        return doc;
+    }
+
+    // Every save call writes the space where the claim makes the file tagged, and no other writes it.
+    // The content of an encrypted file is not read here: it is built before it is encrypted.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task AWrappedParagraph_endsItsWordsWithSpacesInATaggedFileOnly(
+        PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(Wrapped, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            var text = string.Concat(Strings(outcome.Bytes));
+            if (claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
+            {
+                Assert.Equal(MatrixText + " ", text);
+            }
+            else
+            {
+                Assert.Equal(MatrixText.Replace(" ", ""), text.Replace(" ", ""));
+                Assert.True(text.Length < MatrixText.Length, text);
+            }
+        });
 
     private static TextStyle Bigger(TextStyle s) => new() { FontRef = s.FontRef, FontSize = 14 };
 
