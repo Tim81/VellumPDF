@@ -102,7 +102,8 @@ public sealed class FormFontTests
                 Assert.False(Holds(p, "BaseFont", "Helvetica"));
             // A button mark is a ZapfDingbats character only with neither a claim nor a form font.
             Assert.Equal(!claimed && !font, Holds(p, "BaseFont", "ZapfDingbats"));
-        });
+        },
+        builderRefusal: claim != PdfConformance.None && !font && ShowsText(kind) ? typeof(InvalidOperationException) : null);
 
     // ── The font that is written ────────────────────────────────────────────────────────────
 

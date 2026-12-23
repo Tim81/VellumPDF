@@ -776,7 +776,10 @@ public sealed class PdfALimitTests
                 Assert.Equal(expected, outcome.Refusal?.GetType());
                 if (expected is not null)
                     Assert.Equal(0, outcome.BytesWritten);
-            });
+            },
+            builderRefusal: SaveMatrix.ExpectedRefusal(claim, call, settings) is null && PdfAClaimsUnderTest.Contains(claim)
+                ? typeof(InvalidOperationException)
+                : null);
 
     [Fact]
     public void AForeignPageLeafIsReportedBeforeAPageSizeOverTheLimit()

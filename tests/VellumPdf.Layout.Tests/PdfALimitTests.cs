@@ -141,5 +141,9 @@ public sealed class PdfALimitTests
             Assert.Equal(expected, outcome.Refusal?.GetType());
             if (expected is not null)
                 Assert.Equal(0, outcome.BytesWritten);
-        });
+        },
+        builderRefusal: SaveMatrix.ExpectedRefusal(claim, call, settings) is null
+            && claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a
+                ? typeof(InvalidOperationException)
+                : null);
 }
