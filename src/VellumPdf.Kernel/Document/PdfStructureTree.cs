@@ -157,9 +157,8 @@ public sealed class PdfStructElem
     /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
     /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
     /// a single rectangle. Nothing checks this.</para>
-    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38. The setter takes it and it is
-    /// written, but it lies outside the real range of ISO 19005-2, 6.1.13, so a PDF/A file that holds it
-    /// fails validation.</para>
+    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38, the real range of ISO 19005-2,
+    /// 6.1.13. Without a PDF/A claim it is written; do not rely on that.</para>
     /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart, and VellumPdf.Barcodes on
     /// that of a barcode, except under a transform from <c>PdfCanvas.Concat</c>. The library does not
     /// work out a box for an element you register yourself, so set it on your own
@@ -169,6 +168,13 @@ public sealed class PdfStructElem
     /// not default user space; transform them first.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The box is refused, as the remarks give.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="PdfDocument.Save(System.IO.Stream)"/>,
+    /// <see cref="PdfDocument.SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/> or
+    /// <see cref="PdfDocument.PrepareForSigning(SignaturePlaceholderOptions)"/>, not from this property, when a tagged
+    /// document with a PDF/A-2 claim holds the element in its structure tree and a number of the box has a magnitude
+    /// above 3.403 × 10^38.
+    /// </exception>
     public PdfRectangle? BoundingBox
     {
         get => _boundingBox;

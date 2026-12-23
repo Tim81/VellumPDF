@@ -482,6 +482,64 @@ public sealed class PdfALimitTests
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, ms.ToArray()), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("LlX", -Over, 0, 1, 1, "-3.40300000000001E+38")]
+    [InlineData("LlY", 0, -Over, 1, 1, "-3.40300000000001E+38")]
+    [InlineData("UrX", 0, 0, Over, 1, "3.40300000000001E+38")]
+    [InlineData("UrY", 0, 0, 1, Over, "3.40300000000001E+38")]
+    public void EachEdgeOfABoundingBoxOfANestedElementIsJudged(
+        string edge, double llx, double lly, double urx, double ury, string shown)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.Tagged = true;
+        doc.AddPage();
+        var section = new PdfStructElem("Sect");
+        section.AddChild(new PdfStructElem("Figure") { AltText = "A figure", BoundingBox = new PdfRectangle(llx, lly, urx, ury) });
+        doc.RegisterStructElem(section);
+        using var ms = new MemoryStream();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+
+        Assert.StartsWith($"The Figure structure element has a BoundingBox with {edge} = {shown}. ", refusal.Message);
+        Assert.Equal(0, ms.Length);
+    }
+
+    [Fact]
+    public void ABoundingBoxRefusalNamesThePageOfItsElement()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.Tagged = true;
+        doc.AddPage();
+        var page = doc.AddPage();
+        doc.RegisterStructElem(new PdfStructElem("Figure")
+        {
+            AltText = "A figure",
+            BoundingBox = new PdfRectangle(0, 0, Over, 1),
+            Page = page,
+        });
+        using var ms = new MemoryStream();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+
+        Assert.StartsWith("The Figure structure element on page 2 has a BoundingBox with UrX = ", refusal.Message);
+    }
+
+    [Fact]
+    public void AnUntaggedDocumentIsNotRefusedForABoundingBoxItDoesNotWrite()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddPage();
+        // An element is registered only while the document is tagged, so the tree holds it after Tagged is cleared.
+        doc.Tagged = true;
+        doc.RegisterStructElem(new PdfStructElem("Figure") { AltText = "A figure", BoundingBox = new PdfRectangle(0, 0, Over, 1) });
+        doc.Tagged = false;
+        using var ms = new MemoryStream();
+
+        doc.Save(ms);
+
+        Assert.DoesNotContain("/BBox", System.Text.Encoding.Latin1.GetString(ms.ToArray()));
+    }
+
     // ── A font name given to SetFont stays on the page ──────────────────────────────────────
 
     private static readonly string LongName = new('n', 128);

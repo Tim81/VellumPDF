@@ -36,8 +36,9 @@ public sealed class FormFieldOptions
     /// allows no larger real and the file would not comply. Nothing is written by that
     /// refusal.</para>
     /// <para>After a save refuses the size, build a new <see cref="PdfDocument"/> with the value corrected: no member
-    /// changes the size of a field already added, so the old document refuses again or reports that it has already been
-    /// written.</para>
+    /// changes the size of a field already added. A document refused for the PDF/A-2 limit can also be saved as it is
+    /// once <see cref="PdfDocument.Conformance"/> is <see cref="PdfConformance.None"/>. One refused for a size that is not
+    /// finite refuses again or reports that it has already been written.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="PdfDocument.Save(System.IO.Stream)"/>,

@@ -1832,7 +1832,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
     /// the names in its content. It does not remove a font name given to <c>SetFont</c>, and a
     /// gradient or opacity value can stay on the page. For those, and for a page, link, outline entry
-    /// or form field, build a new document, or clear <see cref="Conformance"/>.</para>
+    /// or form field, build a new document, or clear <see cref="Conformance"/>. A
+    /// <see cref="PdfStructElem.BoundingBox"/> can be set again on the same document.</para>
     /// <para><b>A form field that is not tagged and described is refused under <see cref="PdfConformance.PdfUA1"/>.</b> Each widget on
     /// a page has to be referenced by a <c>Form</c> element and have a description, as <see cref="AddTextField"/> says (ISO 14289-1,
     /// 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or only touches it is exempt. Nothing is written. On the
@@ -2394,7 +2395,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
     /// the names in its content. It does not remove a font name given to <c>SetFont</c>, and a
     /// gradient or opacity value can stay on the page. For those, and for a page, link, outline entry
-    /// or form field, build a new document, or clear <see cref="Conformance"/>.</para>
+    /// or form field, build a new document, or clear <see cref="Conformance"/>. A
+    /// <see cref="PdfStructElem.BoundingBox"/> can be set again on the same document.</para>
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
