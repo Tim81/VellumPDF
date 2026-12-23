@@ -2024,7 +2024,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             CountRowSpansInTrs(trRows);
             if (ctx!.Diagnostics is { Conformance: VellumPdf.Document.PdfConformance.PdfUA1 } sink)
-                TableGridCheck.Report(sink, trRows, _colWidths.Length, CutHeaderRow(dataStartRow));
+                TableGridCheck.Report(
+                    sink, trRows, _colWidths.Length, row => CutHeaderOver(row, dataStartRow));
         }
 
         // Register the complete Table struct elem tree with the document.
@@ -2032,9 +2033,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             ctx!.RegisterStructElemTree(tableElem);
     }
 
-    // The first repeated header row holding a RowSpan that reached data rows of an earlier page, or
-    // -1. Those rows are laid out without it here.
-    private int CutHeaderRow(int dataStartRow)
+    // The first repeated header row holding a RowSpan that reached data rows of an earlier page and
+    // still covers the given row, or -1. That row is laid out without it here.
+    private int CutHeaderOver(int row, int dataStartRow)
     {
         var headers = Facts.HeaderRows;
         if (!_continuation || headers.Count == 0) return -1;
@@ -2042,7 +2043,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var firstDataRow = headers[^1] + 1;
         foreach (var header in headers)
             foreach (var cell in _table.Rows[header].Cells)
-                if (cell.RowSpan > 1 && dataStartRow > firstDataRow && (long)header + cell.RowSpan > dataStartRow)
+                if (cell.RowSpan > 1 && dataStartRow > firstDataRow && row >= dataStartRow
+                    && (long)header + cell.RowSpan > row)
                     return header;
         return -1;
     }

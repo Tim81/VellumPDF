@@ -160,6 +160,80 @@ public sealed class IrregularTableReportTests
         }
     }
 
+    // A header cell's RowSpan, one-cell rows under it, the last of them two columns wide so that it
+    // is full on a later page, and one row below the span that is short by itself.
+    private static string[] ShortBelowTheSpan(int span, int shortRow) =>
+        [$"H{span}*1 1*1", .. Enumerable.Range(1, 7).Select(i =>
+            i == span - 1 ? "1*2" : i < span || i == shortRow ? "1*1" : "1*1 1*1")];
+
+    private static List<LayoutDiagnostic> Reports(double height, string[] rows)
+    {
+        var (document, _) = Build(PdfConformance.PdfUA1, height, rows);
+        using var _d = document;
+        using var ms = new MemoryStream();
+        document.Save(ms);
+        return [.. document.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.IrregularTable)];
+    }
+
+    [Theory]
+    [InlineData(5, 6, 96)]
+    [InlineData(5, 6, 108)]
+    [InlineData(4, 4, 78)]
+    [InlineData(4, 4, 90)]
+    public void ARowShortBelowTheCutSpan_isNotLaidToTheHeader(int span, int shortRow, double height)
+    {
+        var reports = Reports(height, ShortBelowTheSpan(span, shortRow));
+
+        var named = Assert.Single(
+            reports, d => d.Message.Contains($"row {shortRow} fills", StringComparison.Ordinal));
+        Assert.Equal(
+            $"Page {named.PageNumber}: table row {shortRow} fills 1 column(s) and row 0 fills 2. " + Validator +
+            " under its rule 7.2-43." + Even,
+            named.Message);
+    }
+
+    [Theory]
+    [InlineData(5, 6, 96)]
+    [InlineData(5, 6, 108)]
+    [InlineData(4, 4, 78)]
+    [InlineData(4, 4, 90)]
+    [InlineData(5, 0, 80)]
+    public void FollowingTheMessages_leavesNoItem(int span, int shortRow, double height)
+    {
+        var rows = shortRow == 0 ? CutHeaderRows : ShortBelowTheSpan(span, shortRow);
+
+        for (var round = 0; round < 8; round++)
+        {
+            var reports = Reports(height, rows);
+            if (reports.Count == 0) return;
+            foreach (var report in reports)
+            {
+                // "Remove it" for the cut header, a cell more for a short row.
+                if (report.Message.Contains("page break cut", StringComparison.Ordinal))
+                    rows[0] = "H1*1 1*1";
+                else
+                    rows[int.Parse(Regex.Match(report.Message, @"table row (\d+) fills").Groups[1].Value)] += " 1*1";
+            }
+        }
+        Assert.Fail("the messages did not lead to a regular table");
+    }
+
+    [Fact]
+    public void WithTwoCutHeaders_theOneThatHoldsTheRowIsNamed()
+    {
+        // Row 0's span ends at row 4, which is full on its own; row 1's reaches row 6. Row 5 is
+        // short only because of the second.
+        string[] rows =
+            ["H5*1 1*1 1*1", "H1*1 6*1", "1*1", "1*1", "1*1 1*1 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1 1*1"];
+
+        var report = Assert.Single(Reports(96, rows), d => d.PageNumber == 2);
+
+        Assert.StartsWith(
+            "Page 2: a page break cut the RowSpan of a header cell in table row 1. ", report.Message,
+            StringComparison.Ordinal);
+        Assert.Contains("row 5 fills 2 of 3 column(s)", report.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(PdfConformance.None)]
     [InlineData(PdfConformance.PdfA2a)]

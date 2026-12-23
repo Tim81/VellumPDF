@@ -19,7 +19,8 @@ namespace VellumPdf.Layout.Rendering.Table;
 internal static class TableGridCheck
 {
     public static void Report(
-        LayoutDiagnosticSink sink, List<(PdfStructElem Tr, int Row)> rows, int columns, int cutHeaderRow)
+        LayoutDiagnosticSink sink, List<(PdfStructElem Tr, int Row)> rows, int columns,
+        Func<int, int> cutHeaderOver)
     {
         // For each column, the index of the first row in the tree that it is free in, and the table
         // row of the cell that holds it until then.
@@ -75,8 +76,8 @@ internal static class TableGridCheck
 
         if (narrower is not { } n)
             return;
-        else if (cutHeaderRow >= 0)
-            ReportCutHeader(sink, cutHeaderRow, n.Row, n.Filled, first);
+        else if (cutHeaderOver(n.Row) is var header && header >= 0)
+            ReportCutHeader(sink, header, n.Row, n.Filled, first);
         else
             ReportRagged(sink, rows[0].Row, first, n.Row, n.Filled, wider: false);
     }

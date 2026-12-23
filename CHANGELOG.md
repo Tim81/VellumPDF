@@ -639,8 +639,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A PDF/UA-1 claim now reports a table that is not a regular grid (#900).**
   `LayoutDiagnosticCode.IrregularTable` (303) names a `TableElement` page whose `Table` element
   veraPDF 1.30.4 refuses under its rule 7.2-15, 7.2-42 or 7.2-43: a cell that overlaps another, or
-  rows that fill different numbers of columns, including where a page break cuts the `RowSpan` of a
-  header cell (#877). The message names the row and the rule and says what to change. The text of
+  rows that fill different numbers of columns, including where a page break inside the `RowSpan` of
+  a header cell leaves a row on the later page with fewer filled columns (#877). The message names the row and the rule and says what to change. The text of
   ISO 14289-1 has no rule for this, so the item is a warning with no `Clause`, `StrictDiagnostics`
   saves the file, and the bytes are unchanged. A table gets one item per page with a fault, naming
   one fault. A structure tree you build yourself is not checked.

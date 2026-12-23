@@ -187,8 +187,8 @@ public enum LayoutDiagnosticCode
     /// another. The rows of one page are compared with each other, and each page's <c>Table</c>
     /// element by itself.
     /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
-    /// cell is reported here too: the cells of the covered rows stand under the wrong header on the
-    /// later page.</para>
+    /// cell is reported here when a row on the later page then fills fewer columns than the first
+    /// row there: the cells of the covered rows stand under the wrong header on that page.</para>
     /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
     /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
     /// </remarks>
