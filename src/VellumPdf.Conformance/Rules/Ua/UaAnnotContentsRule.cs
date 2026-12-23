@@ -34,6 +34,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// The rule now resolves the struct-element /Alt via the B5 ParentTree index (Batch B5) and no
 /// longer skips struct-bound annotations. 7.18.1-2 is fully Implemented.
 /// </para>
+/// <para>A <c>/Contents</c> or <c>/Alt</c> that holds only a byte order mark is empty.</para>
 /// <para>
 /// This rule does NOT duplicate 7.18.5-2 (the Link-specific Contents requirement). Both rules
 /// fire independently when a Link annotation lacks /Contents — consistent with veraPDF 1.30.2
@@ -80,7 +81,7 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                     continue;
 
                 // Check the annotation's own /Contents and /Alt first (fast path, no tree lookup).
-                if (HasNonEmptyString(context, annot, _contents) || HasNonEmptyString(context, annot, _alt))
+                if (TextEntry.HasText(context, annot, _contents) || TextEntry.HasText(context, annot, _alt))
                     continue;
 
                 // Resolve the DIRECT enclosing structure element's /Alt via the ParentTree index.
@@ -92,7 +93,7 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                 if (context.Resolve(annot.Get(_structParent)) is PdfInteger spInt)
                 {
                     var parentNode = tree.StructParentOf(spInt.Value);
-                    if (parentNode is not null && HasNonEmptyString(context, parentNode.Dict, _alt))
+                    if (parentNode is not null && TextEntry.HasText(context, parentNode.Dict, _alt))
                         continue; // struct element provides the /Alt — requirement satisfied
                 }
 
@@ -105,16 +106,5 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                     + "description in /Contents or /Alt (ISO 14289-1:2014, 7.18.1, testNumber 2).");
             }
         }
-    }
-
-    private static bool HasNonEmptyString(PreflightContext context, PdfDictionary dict, PdfName key)
-    {
-        var raw = context.Resolve(dict.Get(key));
-        return raw switch
-        {
-            PdfLiteralString s => s.Bytes.Length > 0,
-            PdfHexString s => s.Bytes.Length > 0,
-            _ => false,
-        };
     }
 }
