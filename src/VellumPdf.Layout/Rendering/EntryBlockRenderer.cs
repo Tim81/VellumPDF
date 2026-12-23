@@ -91,7 +91,11 @@ internal abstract class EntryBlockRenderer : IRenderer, IPageBreakSource, ISpace
 
             var childArea = new LayoutBox(area.X, area.Y + used, area.Width, area.Height - used);
             var answer = entries[i].Layout(
-                new LayoutContext(childArea) { BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces });
+                new LayoutContext(childArea)
+                {
+                    BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
+                    FitExactHeights = context.FitExactHeights,
+                });
 
             // An entry that comes back split does not fit whole, as one that comes back with
             // nothing does not.

@@ -131,7 +131,7 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         // nominal edge at this diameter. Shrinking the chart to absorb either figure is left to
         // the caller's own margin.
         var totalHeight = _placementDiameter + _chart.Margins.Vertical;
-        if (ctx.Area.Height < totalHeight) return LayoutResult.Nothing();
+        if (ctx.Area.Height + ctx.FitSlack < totalHeight) return LayoutResult.Nothing();
 
         _occupied = ctx.Area.WithHeight(totalHeight);
         return LayoutResult.Full(_occupied);
