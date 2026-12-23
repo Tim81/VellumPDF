@@ -128,7 +128,8 @@ public sealed class TaggedLinkGridTests
 
         if (row.Throws is not null)
         {
-            Assert.Throws(row.Throws, () => doc.Save(ms));
+            var refusal = Assert.Throws(row.Throws, () => doc.Save(ms));
+            Assert.Contains("Nothing has been laid out", refusal.Message, StringComparison.Ordinal);
             return;
         }
 

@@ -379,6 +379,24 @@ public sealed class AnchorLinkTests
     }
 
     [Fact]
+    public void ACellLinkInARendererTheWalkCannotSee_isStillRefusedUnderPdfUa1()
+    {
+        var table = new Elements.Table.TableElement();
+        table.AddRow().AddCell(new Elements.Table.Cell([new TextRun("x", Go)]));
+        var doc = ShortPage();
+        doc.Conformance = PdfConformance.PdfUA1;
+        doc.Tagged = true;
+        doc.Language = "en-US";
+        doc.Info.Title = "t";
+        doc.Add(new Hider(new Rendering.Table.TableRenderer(table)));
+        AddTarget(doc);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Contains("A link in a table cell to the anchor", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ALinkThroughAContextOfYourOwn_isJudgedByTheKernelDocumentAtItsSave()
     {
         var pdf = new PdfDocument();
