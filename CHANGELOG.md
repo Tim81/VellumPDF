@@ -411,6 +411,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+  draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
+  `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
+  **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
+  these markers. Such a list can then take a different number of pages, and one near the limit of
+  50,000 page continuations can be refused.
+
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
   2.3 does. With it set, such a word is cut after the last `/`, `\` or `-` that leaves the line no
@@ -621,12 +628,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
-- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because cells
-  spanning down from earlier rows leave its row no column (#487).** The item is listed for a cell
-  that holds text or has a background of its own, and names the row and the cell. It has error
-  severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the cell out.
-  Without strict mode the file's bytes are unchanged. A row that no page draws for another reason
-  is not listed.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
+  no column (#487).** The XML documentation of the code states the rule under which a row loses no
+  cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
+  It has error severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the
+  cell out. Without strict mode the file's bytes are unchanged. A row that no page draws for
+  another reason is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -1311,6 +1318,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
   deliberate change to the appearance stream of a value or caption that holds one; `/V` and
   `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
+- **A field rectangle given by its other two corners shows its appearance (#780).** The `Add*` form
+  methods wrote a `BBox` of negative width or height for such a rectangle, and the value, caption
+  or mark lay outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
+  - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
+    swapped. This fix changes no byte for a rectangle given as lower left and upper right.
+- **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
+  size as given, so the text did not show. A size written as 0 now draws at a size taken from the
+  rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
+  size as given. A radio button already chose a size for a size at or below zero and still does.
+  - **Deliberate output change:** the appearance of a text field, choice field, push button or check
+    box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
+    size that is written as 0, with or without an area.
+- **A push button under a PDF/A claim has an appearance subdictionary (#776).** ISO 19005-2, 6.3.3
+  requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
+  `Off` of `/N`, and `/AS` names it.
+  - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
+    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+
+- **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
+  Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
+  where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
+  logos, and the bands of a page-label range.
+
+  **Attention, output change:** a tagged PDF/UA-1 file that draws a band has other bytes than
+  before, 39 more bytes of content for each of these artifacts. Files under another claim or none,
+  and UA-1 files with no band, keep their content streams. The other artifacts Layout writes
+  (leaders, table borders, note-block boxes and so on) stay bare, and a header that a custom
+  renderer draws is not typed. No public member is added.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -2560,6 +2595,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
+- **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
+  third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
+  in a file with more than 65,536 objects in its object stream the index of each later object
+  restarted at 0. `qpdf --check` (12.4.2) reported nothing on such a file, while poppler's
+  `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
+  now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
+  its object stream keeps the 2-byte field.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
