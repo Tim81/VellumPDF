@@ -122,12 +122,13 @@ public sealed class RunsHeadingListItemGoldenTests
     [Fact]
     public void Headings_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("D37D7EE3CC60A7BFF481531854C560A2694BC3EBF2BD8C70A686D2A590A5A862", Hash(Headings()));
+        // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+        Pin("FE92E91417E5F5520FD2185E911BF19A1DB1F068ADB29F14E41F5F51EA9C4C42", Hash(Headings()));
 
     [Fact]
     public void PagedHeadings_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("C6D356C7E36613FD61407BB7BA9C0A049645EED54C2B28084FAA67E21CF55A3B", Hash(PagedHeadings()));
+        Pin("5340EE319206A15C41157BC378A7F7E061B474B8A9B4CFA8428CB1B09B8E5A04", Hash(PagedHeadings()));
 
     // The embedded-font pins include the font program change that followed them: FontBBox from the
     // head table rounded outward, no cmap table in a glyf program used with a CIDFont, and /Length1
@@ -136,7 +137,7 @@ public sealed class RunsHeadingListItemGoldenTests
     [Fact]
     public void EmbeddedHeadings_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("958A922F6B761A039DB673E2FA2A676086C8DE5B0A89F6641BEE5EA19111DB7B", Hash(EmbeddedHeadings(), fold: true));
+        Pin("36D9A588F169FA6333DBDA1665F38A6784E177B0EC0ACC601F7A327CBCCB9BA1", Hash(EmbeddedHeadings(), fold: true));
 
     // One input of this document moved on purpose: the nested marker of the unordered lists is the
     // en dash where it was a question mark (#545). Items below the second level are not drawn with
@@ -145,13 +146,13 @@ public sealed class RunsHeadingListItemGoldenTests
     [Fact]
     public void Lists_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("8E4A1883847A6B41DDB774270668DDE91C015210EC889FDCEBDB822172D96019", Hash(Lists()));
+        Pin("4C54181117EFD98E3EF9513B686863CA0C9F6A45697E114E31C8D8D51140EE86", Hash(Lists()));
 
     // Includes the same font program change as EmbeddedHeadings_pinTheBytes above.
     [Fact]
     public void EmbeddedLists_pinTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("FBE01C67056D1B487E7D7933118238D4434B9426C549A2CF682FB2B8B25CC0F0", Hash(EmbeddedLists(), fold: true));
+        Pin("387179F77BF19F24358432DA0D38629D063BB47B19C8DCB482E5A3B02672A885", Hash(EmbeddedLists(), fold: true));
 
     [Fact]
     public void NullTextItemAtTheTop_stillThrowsNamingText()

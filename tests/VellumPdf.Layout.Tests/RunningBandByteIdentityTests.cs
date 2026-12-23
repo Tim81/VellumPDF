@@ -94,7 +94,8 @@ public sealed class RunningBandByteIdentityTests
     public void Tagged_and_untagged_documents()
     {
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("EC09BD98954555816E5BD7C9F047C069F29907425DDB253BEFF89AB76C828DE1 pages=3 cuts=[]", Run(Banded("{page}/{pages}", "{page}", 3, tagged: true)));
+        // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+        Pin("72E1BD795EF564C7E2FC25A5A5830BEA34C67EA36DEB6E574D09DBD77068A9F5 pages=3 cuts=[]", Run(Banded("{page}/{pages}", "{page}", 3, tagged: true)));
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         Pin("59F7D38A81C53EE7B71A73BBAE5C7F347F95BE6D315FF9C72C264F37CAD4D5A5 pages=3 cuts=[]", Run(Banded("{page}/{pages}", "{page}", 3, tagged: false)));
     }

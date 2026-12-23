@@ -71,8 +71,10 @@ public sealed partial class ConformanceAuditG2Tests
 
         // The construct: the right-aligned numbers are their own show strings, placed by Tm, and
         // no tab character or glyph 0 reaches the font.
-        Assert.Equal(["Chapter one ", "12", "Chapter two ", "134", "Chapter one ", "12 ", "x y"], strings.Select(s
-            => s.Text).ToArray());
+        // A tagged file also ends the last word of each line with a space (#588).
+        var end = claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1 ? " " : "";
+        Assert.Equal(["Chapter one ", "12" + end, "Chapter two ", "134" + end, "Chapter one ", "12 ", "x y" + end],
+            strings.Select(s => s.Text).ToArray());
         Assert.All(strings, s => Assert.DoesNotContain('\t', s.Text));
         Assert.DoesNotContain(0, strings.SelectMany(s => Codes(s.Shown.Codes)));
         var map = ParseToUnicode(Assert.Single(EmbeddedFonts(pdf)).ToUnicodeBytes);
@@ -139,7 +141,7 @@ public sealed partial class ConformanceAuditG2Tests
         // it is a word of its own, and a tab with no stop to its right is a space of its own.
         Assert.EndsWith(" ", strings[0], StringComparison.Ordinal);
         Assert.EndsWith(" ", strings[2], StringComparison.Ordinal);
-        Assert.Equal("x y", strings[^1]);
+        Assert.Equal("x y ", strings[^1]);
     }
 
     // ── Preformatted (#662) ──────────────────────────────────────────────────────────────────
@@ -324,7 +326,7 @@ public sealed partial class ConformanceAuditG2Tests
         // The characters of the show strings, in order, are the characters of the runs: a space is
         // written where the runs have one, in the string that holds it, and none is added where a
         // run ends inside a word, so a consumer that reads the Unicode stream finds the same words.
-        Assert.Equal(expected, string.Concat(strings));
+        Assert.Equal(expected + " ", string.Concat(strings));
         if (first.EndsWith(' ') || second.StartsWith(' '))
             Assert.Contains(strings, s => s.EndsWith(' ') || s.StartsWith(' '));
         else
@@ -340,7 +342,7 @@ public sealed partial class ConformanceAuditG2Tests
         // break: the space is the last character of the first string, never lost between the two.
         var (_, strings) = Runs(PdfConformance.PdfA2a, ("one two ", 11), ("three", 16), (" four", 11));
 
-        Assert.Equal("one two three four", string.Concat(strings));
+        Assert.Equal("one two three four ", string.Concat(strings));
         // The break after "two" and the break after "three" are each the last character of the string
         // before it (the writer moves a space at the start of a run to the end of the one before).
         Assert.EndsWith(" ", strings[0], StringComparison.Ordinal);

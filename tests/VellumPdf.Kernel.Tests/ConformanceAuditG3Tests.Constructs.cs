@@ -39,7 +39,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.DoesNotContain(div.Kids, k => k.Kind == "MCID");
         Assert.Equal("Document", div.Parent!.Type);
         Assert.All(div.Children, c => Assert.Single(c.Kids));
-        Assert.Equal(["First note paragraph.", "", "Third note paragraph."],
+        Assert.Equal(["First note paragraph. ", "", "Third note paragraph. "],
             div.Children.Select(c => TextOfElem(pdf, scan, c)));
 
         // 14.8.4.2: a Div is a grouping element, so it holds no content item itself and is a Div in every
@@ -108,7 +108,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a paragraph and a heading of the empty string, then a paragraph of one letter.
         var leaves = Leaves(structure);
         Assert.Equal(["P", "H1", "P"], leaves.Select(e => e.Type));
-        Assert.Equal(["", "", "x"], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "", "x "], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin of the output, not a clause: the first two sequences paint nothing, so a P and an H1 stand
         // for no content (the shape of #589 for an empty cell). 14.6.3 allows an empty marked-content
@@ -160,9 +160,9 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a heading of one run and a heading of three runs (plain, bold, link).
         var h1 = Assert.Single(structure.OfType("H1"));
         var h2 = Assert.Single(structure.OfType("H2"));
-        Assert.Equal("Chapter one", TextOfElem(pdf, scan, h1));
+        Assert.Equal("Chapter one ", TextOfElem(pdf, scan, h1));
         var tagged = claim == PdfConformance.PdfUA1;
-        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link", TextOfElem(pdf, scan, h2));
+        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link ", TextOfElem(pdf, scan, h2));
 
         // 14289-1 7.4: heading tags for headings. One Hn holding one MCID, whatever the number of runs; the
         // runs are show strings (three fonts' worth of operators) in one sequence. Under PDF/UA-1 the
@@ -172,7 +172,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal("H2", seq.Tag);
         Assert.Equal(tagged ? 2 : 3, seq.Ops.Count(o => o == "Tj"));
         if (tagged)
-            Assert.Equal("and a link", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
+            Assert.Equal("and a link ", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
         Assert.Equal(["Document", "Document"], [h1.Parent!.Type, h2.Parent!.Type]);
         // The first heading is H1 and the next is H2, so numbered headings descend without skipping (7.4.2;
         // veraPDF 7.4.2-1 passes). A weakly structured document: no H is written (7.4.4).
@@ -358,11 +358,11 @@ public sealed partial class ConformanceAuditG3Tests
         var item = list.Children[0];
         var body = Assert.Single(item.Children[1].Children);
         Assert.Equal("P", body.Type);
-        Assert.Equal("Item with bold and a link", TextOfElem(pdf, scan, body));
+        Assert.Equal("Item with bold and a link ", TextOfElem(pdf, scan, body));
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == body.Page && s.Mcid == body.Mcids.Single());
         Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
         var label = Assert.Single(item.Children[0].Children);
-        Assert.Equal("•", TextOfElem(pdf, scan, label));
+        Assert.Equal("• ", TextOfElem(pdf, scan, label));
         Assert.Equal("P", label.Type);
     }
 
@@ -557,7 +557,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
         // a cell "x", and a Preformatted block of the empty string.
         var leaves = Leaves(structure);
-        Assert.Equal(["", "\u2022", "", "\u2022", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
         // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).
