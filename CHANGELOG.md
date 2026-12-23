@@ -1310,7 +1310,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot that no longer matches the live milestones, weekly and on demand, never on a pull
   request. The table follows the 2026-11-19 renumbering: v2.4 is hardening and navigable
   documents, v2.5 is accessible documents, extraction and Reader graduation, and the former v2.5
-  to v2.13 are v2.6 to v2.14.
+  to v2.13 are v2.6 to v2.14. The separate Layout track is gone: the open work of the Layout A to G
+  milestones moved to the version milestones, so the table is one 2.x line, now through v2.15
+  (Layout composition), followed by the editing milestones.
 - **The package READMEs link to the docs by absolute URL.** The roadmap block's links to
   `docs/pdf20-conformance.md`, the Reader guide and the Layout guide were `../../docs/...`, which
   rendered with an empty href on the nuget.org page for Reader 2.3.3 (observed in review); they now
@@ -1323,10 +1325,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   milestone, a release or neither. Changed: `docs/architecture.md`, `docs/layout-guide.md`,
   `docs/reader-guide.md`, the Layout and Reader READMEs (capability tables: PDF/A-1 and PDF/A-4
   are v2.6, the ISO/TS extensions v2.7, Reader graduation v2.5, signature verification v2.14,
-  tables of contents, indexes and widow and orphan control v2.4, table header semantics v2.5),
+  widow and orphan control v2.4, table header semantics v2.5),
   and comments in `PdfReadPage.cs`, `PdfReaderDiagnostic.cs` and `PdfImageColorSpace.cs`. The
   Reader README and `docs/architecture.md` now say that image extraction and text extraction from
-  simple fonts shipped in 2.3.2, and `docs/architecture.md` says the Layout track runs A to G.
+  simple fonts shipped in 2.3.2.
   Released CHANGELOG sections are unchanged.
 
 - **Layout places every element through one loop, and a renderer can report where it landed
@@ -3155,6 +3157,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
+  kept from one save to the next could keep the grid and the row heights of the earlier one. After
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. The exception is a table of header rows alone that gets a data row: the
+  row becomes part of the repeated header, so the table is laid out again, as before. 2.3.3 laid the
+  table out in every call. A cell added to the continued row itself is refused with
+  `InvalidOperationException` when the row has a free column for it, where it threw
+  `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
+  listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
+  room, and the save then says why it refuses the table. A cell added to a repeated header
+  row after the first page that gets no column is now listed as `SurplusCell`. A
+  `SetColumnWidths(null)` is refused as before and now leaves the widths in place.
 
 - **A list over many pages no longer visits all its entries again on every page (#890).** Each
   page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of

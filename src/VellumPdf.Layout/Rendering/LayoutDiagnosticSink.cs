@@ -111,6 +111,10 @@ internal sealed class LayoutDiagnosticSink
     /// <summary>The number of occurrences dropped past the cap.</summary>
     internal int Dropped => _dropped;
 
+    /// <summary>True when the current element already has an item for this code and subject.</summary>
+    internal bool Lists(LayoutDiagnosticCode code, long subject) =>
+        _byKey?.ContainsKey(new Key(code, (int)CurrentKind, CurrentIndex ?? -1, subject)) == true;
+
     internal void Report(
         LayoutDiagnosticCode code,
         long subject,
