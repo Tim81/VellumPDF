@@ -200,8 +200,10 @@ internal static class TextEmitter
     }
 
     // The text as a message quotes it: cut after 40 code units, never inside a surrogate pair.
+    // Without the space a tagged line's last string ends in, which the caller did not write.
     private static string Quoted(string text)
     {
+        text = text.TrimEnd(' ');
         if (text.Length <= 40) return text;
         var length = char.IsHighSurrogate(text[39]) ? 39 : 40;
         return string.Concat(text.AsSpan(0, length), "...");

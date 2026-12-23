@@ -170,8 +170,9 @@ public sealed class Document : IDisposable
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
     /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading
-    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the drawn string of
-    /// a <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut after 40.</para>
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the drawn
+    /// string of a <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut
+    /// after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
