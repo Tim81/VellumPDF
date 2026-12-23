@@ -82,8 +82,8 @@ public sealed class TableElement
     private List<Row>? _sharedRows;
 
     /// <summary>
-    /// What changes when a row is added, a cell is added to a row or the column widths are set through
-    /// this library's methods.
+    /// What changes when a row is added, a cell is added to a row or the column widths are set to
+    /// other values through this library's methods.
     /// A list changed behind <see cref="Rows"/> or <see cref="Row.Cells"/> is seen only as far as
     /// it changes the number of rows, or the cells of a row another table had first.
     /// </summary>
@@ -400,7 +400,8 @@ public sealed class TableElement
     /// null array is refused only after the existing widths are cleared, so they are lost. The
     /// entries follow the rules on <see cref="ColWidths"/>; none is refused here, and a set whose
     /// sum overflows to infinity is accepted, with every explicit column written at width 0; see
-    /// <see cref="ColWidths"/>.
+    /// <see cref="ColWidths"/>. The array is copied, and setting the widths the table already has
+    /// is no change to the table.
     /// <para>Widths set while a row is being continued over pages are used after that row; see
     /// <see cref="AddRow(bool)"/>.</para>
     /// </remarks>
@@ -410,9 +411,16 @@ public sealed class TableElement
     /// </exception>
     public TableElement SetColumnWidths(params double[] widths)
     {
+        // Equal widths are not counted: a renderer that sets them before every layout would
+        // otherwise make each page of a continued row read the table as changed. Equals, so that
+        // NaN is equal to NaN.
+        var same = widths is not null && widths.Length == _colWidths.Count;
+        for (var i = 0; same && i < _colWidths.Count; i++)
+            same = _colWidths[i].Equals(widths![i]);
+
         _colWidths.Clear();
-        _colWidths.AddRange(widths);
-        _version.Value++;
+        _colWidths.AddRange(widths!);
+        if (!same) _version.Value++;
         return this;
     }
 

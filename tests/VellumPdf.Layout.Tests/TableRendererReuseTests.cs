@@ -292,6 +292,55 @@ public sealed class TableRendererReuseTests
         Assert.Equal(Run(changing: false), Run(changing: true));
     }
 
+    // Widths that equal the ones the table has are no change: a continued row is followed by the
+    // next rows on the page it ends, as without the call. The word counts move that page's end.
+    [Fact]
+    public void EqualColumnWidthsSetOnEveryPage_changeNothing()
+    {
+        for (var count = 55; count <= 80; count += 5)
+        {
+            string Run(bool setting)
+            {
+                var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100);
+                table.AddRow().AddCell(Words(count));
+                for (var i = 0; i < 3; i++) table.AddRow().AddCell($"short{i}");
+                Action change = setting ? () => table.SetColumnWidths(100) : () => { };
+                return Save(new ChangedOnEveryPage(new TableRenderer(table), change, new int[1], first: true));
+            }
+
+            var without = Run(setting: false);
+            Assert.DoesNotContain(' ', without);   // a hash, not a refusal
+            Assert.Equal(without, Run(setting: true));
+        }
+    }
+
+    [Fact]
+    public void OnlyOtherColumnWidths_countAsAChange()
+    {
+        double[] widths = [100, double.NaN];
+        var table = new TableElement().SetColumnWidths(widths);
+        var stamp = table.RowStamp;
+
+        table.SetColumnWidths(100, double.NaN);
+        Assert.Equal(stamp, table.RowStamp);
+
+        // The table holds a copy, as before: a change of the caller's array reaches it only when the
+        // array is passed again, and then counts.
+        widths[0] = 101;
+        Assert.Equal(100, table.ColWidths[0]);
+        Assert.Equal(stamp, table.RowStamp);
+        table.SetColumnWidths(widths);
+        Assert.NotEqual(stamp, table.RowStamp);
+
+        stamp = table.RowStamp;
+        table.SetColumnWidths(101);
+        Assert.NotEqual(stamp, table.RowStamp);
+
+        stamp = table.RowStamp;
+        table.SetColumnWidths();
+        Assert.NotEqual(stamp, table.RowStamp);
+    }
+
     // Runs the change before each later page is laid out, up to a number of times.
     private static Document CutRowDocument(
         TableElement table, Action change, int times, double pageHeight = 120)
