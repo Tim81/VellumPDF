@@ -100,6 +100,14 @@ internal sealed class BrokenWords
         {
             if (piece.Placed && closes > 0) { done = true; break; }
             var space = piece.Text.IndexOf(' ');
+            // The space after a linked word often belongs to the text that follows it, which
+            // the word's sequence cannot reach into. The word then closes before it.
+            if (space == 0 && closes > 0 && (piece.Style.Replacement is not null || !SameLink(style!, piece.Style)))
+            {
+                done = true;
+                break;
+            }
+
             var take = space >= 0 ? space + 1 : piece.Text.Length;
             if (!Take(word, ref style, piece.Style, piece.Text.AsSpan(0, take)))
                 return;
@@ -126,10 +134,13 @@ internal sealed class BrokenWords
     {
         if (style.Replacement is not null) return false;
         first ??= style;
-        if (first.LinkUri != style.LinkUri || first.LinkAnchor != style.LinkAnchor) return false;
+        if (!SameLink(first, style)) return false;
         word.Append(text);
         return true;
     }
+
+    private static bool SameLink(TextStyle a, TextStyle b) =>
+        a.LinkUri == b.LinkUri && a.LinkAnchor == b.LinkAnchor;
 
     // Whether the word can be written as a replacement: the characters TextRun.ActualText refuses
     // are left to the glyphs, as before.

@@ -50,6 +50,16 @@ public sealed partial class WordSpaceTests
         Assert.Contains("/Span{[", Marked(bytes), StringComparison.Ordinal);
     }
 
+    // A linked word takes the sequence without the space that the unlinked text after it holds.
+    [Fact]
+    public void ALinkedCutWord_closesBeforeTheUnlinkedSpace()
+    {
+        var bytes = Render(PdfConformance.None, true, 100, (d, s) => d.Add(new Paragraph(
+            [new TextRun(Long, s.WithLinkUri("https://example.com/")), new TextRun(" b", s)])));
+
+        Assert.Equal([Span(Long)], Replacements(bytes));
+    }
+
     [Fact]
     public void AWordCutOverPages_writesNoSpan()
     {
