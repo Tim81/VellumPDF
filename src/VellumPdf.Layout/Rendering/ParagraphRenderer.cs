@@ -601,6 +601,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         // The words cut over lines of this piece, each in one Span sequence, in a tagged file.
         var words = ctx.Tagged ? FindBrokenWords(links is not null) : null;
+        if (links is not null) links.Words = words;
 
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
         int mcid = -1;
