@@ -1,0 +1,300 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text;
+using VellumPdf.Document;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using VellumPdf.TestSupport;
+using static VellumPdf.Layout.Tests.FontReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>
+/// <see cref="TextRun.ActualText"/> is written as a <c>Span</c> sequence round the strings of its
+/// run (#602; ISO 32000-1, 14.9.4; ISO 19005-2, 6.2.11.7.3).
+/// </summary>
+public sealed partial class WordSpaceTests
+{
+    private const string Symbol = "\uF000";
+
+    // The BDC line of every sequence that carries ActualText, in content order.
+    private static List<string> Replacements(byte[] pdf) =>
+        [.. PdfTestUtil.DecompressAllFlatStreams(pdf).Split('\n').Select(l => l.TrimEnd('\r'))
+            .Where(l => l.Contains("/ActualText", StringComparison.Ordinal) && l.EndsWith(" BDC", StringComparison.Ordinal))];
+
+    private static string Span(string text) => $"/Span <</ActualText ({text})>> BDC";
+
+    private static TextRun Replaced(string text, TextStyle style, string actualText) =>
+        new(text, style) { ActualText = actualText };
+
+    [Theory]
+    [InlineData(PdfConformance.None, false)]
+    [InlineData(PdfConformance.None, true)]
+    [InlineData(PdfConformance.PdfA2u, false)]
+    [InlineData(PdfConformance.PdfA2u, true)]
+    public void ARunWithActualText_isASpanThatEndsInTheSpaceItIsShownWith(PdfConformance claim, bool tagged)
+    {
+        var bytes = Render(claim, tagged, 400, (d, s) =>
+            d.Add(new Paragraph([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)])));
+
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
+        Assert.Equal([Symbol + " ", "rises"], Strings(bytes));
+    }
+
+    [Theory]
+    [InlineData(false, "Lilith")]
+    [InlineData(true, "Lilith ")]
+    public void TheLastRunOfAParagraph_takesTheWordEndSpaceOfATaggedFileOnly(bool tagged, string expected)
+    {
+        var bytes = Render(PdfConformance.None, tagged, 400, (d, s) =>
+            d.Add(new Paragraph([new TextRun("see ", s), Replaced(Symbol, s, "Lilith")])));
+
+        Assert.Equal([Span(expected)], Replacements(bytes));
+    }
+
+    [Fact]
+    public void ARunWithActualText_joinsNeitherNeighbour()
+    {
+        var bytes = Render(PdfConformance.None, false, 400, (d, s) =>
+            d.Add(new Paragraph([new TextRun("a", s), Replaced("b", s, "B"), new TextRun("c", s)])));
+
+        Assert.Equal("[a]/Span{[b]}[c]", Marked(bytes));
+    }
+
+    // Two words of one run, and so two strings on a justified line, share one sequence.
+    [Theory]
+    [InlineData(HorizontalAlignment.Left)]
+    [InlineData(HorizontalAlignment.Justify)]
+    public void TheWordsOfOneRun_shareOneSequence(HorizontalAlignment alignment)
+    {
+        var bytes = Render(PdfConformance.None, false, 130, (d, s) =>
+            d.Add(new Paragraph([Replaced("one two", s, "12"), new TextRun(" three four five six seven", s)])
+            {
+                Alignment = alignment,
+            }));
+
+        Assert.Equal([Span("12 ")], Replacements(bytes));
+    }
+
+    // Four lines, two to a page: the replacement is written once, on the first page.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARunSplitOverPages_writesItsReplacementOnce(bool tagged)
+    {
+        using var doc = NewDocument(PdfConformance.None);
+        doc.Tagged = tagged;
+        doc.PageSize = new PdfRectangle(0, 0, 70, 66);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
+        doc.Add(new Paragraph([Replaced("aaaa bbbb cccc dddd", style, "X")]));
+
+        var bytes = Save(doc);
+
+        Assert.Equal([Span(tagged ? "X " : "X"), Span(string.Empty)], Replacements(bytes));
+    }
+
+    [Fact]
+    public void ACellOfRuns_writesTheSequence()
+    {
+        var bytes = Render(PdfConformance.None, true, 400, (d, s) =>
+        {
+            var table = new TableElement();
+            table.AddRow().AddCell(new Cell([new TextRun("see ", s), Replaced(Symbol, s, "Lilith")]));
+            d.Add(table);
+        });
+
+        Assert.Equal([Span("Lilith")], Replacements(bytes));
+    }
+
+    [Fact]
+    public void AHeading_givesTheReplacementToItsBookmarkAndItsContentsLine()
+    {
+        var bytes = Render(PdfConformance.None, false, 400, (d, s) =>
+        {
+            d.Add(new TableOfContents { EntryStyle = s });
+            d.Add(new Heading([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)]) { Level = 0 });
+        });
+
+        // The contents line and the heading each draw the glyph inside its own sequence.
+        Assert.Equal([Span("Lilith "), Span("Lilith ")], Replacements(bytes));
+        Assert.Contains("/Title (Lilith rises)", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALinkDescription_readsTheReplacement()
+    {
+        var bytes = Render(PdfConformance.PdfUA1, false, 400, (d, s) =>
+        {
+            var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/" };
+            d.Add(new Paragraph([new TextRun("see ", s), Replaced(Symbol, link, "Lilith"), new TextRun(" today", link)]));
+        });
+
+        Assert.Contains("(Lilith today)",
+            PdfTestUtil.DecompressAllFlatStreams(bytes) + Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        RequireVeraPdf();
+        Assert.Empty(FailedRules(VeraPdf("ua1", bytes)));
+    }
+
+    // A zone is cut as a whole run: without ActualText the second run would be cut after "def".
+    [Fact]
+    public void AZone_dropsARunWithActualTextThatDoesNotFit_andKeepsNoPieceOfIt()
+    {
+        var courier = NoteBlockSupport.Courier10;
+        using var doc = new Document { PageSize = new PdfRectangle(0, 0, 300, 300), Margins = new EdgeInsets(20) };
+        doc.Header = new RunningBand(
+            new BandZone([new TextRun("abc", courier), Replaced("defg", courier, "Q")]),
+            BandZone.Empty,
+            new BandZone(new string('R', 36), courier));
+        doc.Add(new Paragraph("body", courier));
+
+        var bytes = Save(doc);
+
+        var shown = ShowLines(bytes);
+        Assert.Contains("(abc) Tj", shown);
+        Assert.DoesNotContain(shown, l => l.Contains("de", StringComparison.Ordinal));
+        Assert.Empty(Replacements(bytes));
+    }
+
+    [Fact]
+    public void AZoneRunThatFits_isWrittenWithItsReplacement()
+    {
+        var courier = NoteBlockSupport.Courier10;
+        using var doc = new Document { PageSize = new PdfRectangle(0, 0, 300, 300), Margins = new EdgeInsets(20) };
+        doc.Header = new RunningBand(new BandZone([Replaced("defg", courier, "Q")]), BandZone.Empty, BandZone.Empty);
+        doc.Add(new Paragraph("body", courier));
+
+        Assert.Equal([Span("Q")], Replacements(Save(doc)));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    [InlineData(PdfConformance.PdfA2u, "2u")]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    public void AFallbackChain_acceptsAPrivateUseCharacterThatHasActualText(PdfConformance claim, string flavour)
+    {
+        var bytes = Render(claim, false, 400, (d, s) =>
+        {
+            var chain = new TextStyle
+            {
+                FontRef = s.FontRef,
+                FontSize = 10,
+                FallbackFonts = [d.UseTrueTypeFont(DejaVuBytes)],
+            };
+            d.Add(new Paragraph([Replaced(Symbol, chain, "Lilith"), new TextRun(" rises", s)]));
+        });
+
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
+        RequireVeraPdf();
+        Assert.Empty(FailedRules(VeraPdf(flavour, bytes)));
+    }
+
+    [Fact]
+    public void Pdftotext_readsTheReplacementInPlaceOfTheSymbol()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+            d.Add(new Paragraph([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)])));
+
+        // Asserted before the tool is asked: the file holds the symbol and the replacement.
+        Assert.Equal([Symbol + " ", "rises"], Strings(bytes));
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
+
+        using var dir = new TempDir();
+        var path = dir.Path("actual.pdf");
+        File.WriteAllBytes(path, bytes);
+        if (!ExternalTool.TryRun("pdftotext", ["-enc", "UTF-8", path, "-"], out var exit, out var text, out var stderr, out var timedOut))
+            OracleGate.Unavailable("pdftotext");
+        Assert.False(timedOut);
+        Assert.True(exit == 0, stderr);
+        Assert.Contains("Lilith rises", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Symbol, text, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string, string> RefusedActualTexts => new()
+    {
+        {
+            "x", "",
+            "TextRun.ActualText is empty, which would take the run out of the text a reader extracts. " +
+            "Pass the replacement, or leave ActualText null."
+        },
+        {
+            "x", new string('a', 16_382),
+            "TextRun.ActualText has 16382 UTF-16 code units; at most 16381 are accepted. PDF/A-2 limits a " +
+            "string to 32767 bytes (ISO 19005-2, 6.1.13). Shorten it, or split the run."
+        },
+        {
+            "x", "a\uF000",
+            "TextRun.ActualText holds U+F000 at index 1, a private-use character, which has no meaning a " +
+            "reader knows and so replaces nothing (ISO 19005-2, 6.2.11.7.3 asks ActualText for such a " +
+            "character). Remove it."
+        },
+        {
+            "x", "\U000F0000",
+            "TextRun.ActualText holds U+F0000 at index 0, a private-use character, which has no meaning a " +
+            "reader knows and so replaces nothing (ISO 19005-2, 6.2.11.7.3 asks ActualText for such a " +
+            "character). Remove it."
+        },
+        {
+            "x", "a\uFEFF",
+            "TextRun.ActualText holds U+FEFF at index 1, a byte order mark or its reverse, which is not text. " +
+            "Remove it."
+        },
+        {
+            "x", "a\u001B",
+            "TextRun.ActualText holds U+001B at index 1, a control character other than tab, line feed and " +
+            "carriage return. Remove it."
+        },
+        {
+            "x", "\uD800",
+            "TextRun.ActualText holds U+D800 at index 0, an unpaired surrogate, which is not a character. " +
+            "Remove it."
+        },
+        {
+            " \n", "a",
+            "TextRun.ActualText is set on a run whose Text draws no character, so no text on the page can " +
+            "carry it. Give the run its text, or leave ActualText null."
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(RefusedActualTexts), DisableDiscoveryEnumeration = true)]
+    public void ActualText_refusesWhatItCannotStandFor(string text, string actualText, string message)
+    {
+        var refused = Assert.Throws<ArgumentException>(
+            () => new TextRun(text, new TextStyle()) { ActualText = actualText });
+
+        Assert.Equal(message + " (Parameter 'ActualText')", refused.Message);
+    }
+
+    [Theory]
+    [InlineData("tab\tline\nfeed\r")]
+    [InlineData("\U0001F600")]
+    [InlineData(null)]
+    public void ActualText_acceptsTextAndNull(string? actualText) =>
+        Assert.Equal(actualText, new TextRun("x", new TextStyle()) { ActualText = actualText }.ActualText);
+
+    // The style a run with ActualText is drawn in carries what the caller's style carries. A
+    // property added to TextStyle is found by reflection and must be copied by WithReplacement.
+    [Fact]
+    public void TheStyleOfAReplacedRun_copiesEverySettableProperty()
+    {
+        using var doc = NewDocument(PdfConformance.None);
+        var source = new TextStyle
+        {
+            FontRef = doc.UseTrueTypeFont(DejaVuBytes),
+            FallbackFonts = [doc.UseTrueTypeFont(DejaVuBytes)],
+            FontSize = 17.5,
+            Leading = 21,
+            Color = new ColorRgb(0.1, 0.2, 0.3),
+            LinkUri = "https://example.com/",
+        };
+
+        var copy = source.WithReplacement("x");
+
+        foreach (var property in typeof(TextStyle).GetProperties().Where(p => p.SetMethod is { IsPublic: true }))
+            Assert.True(Equals(property.GetValue(source), property.GetValue(copy)), $"{property.Name} was not copied");
+        Assert.NotSame(source, copy);
+    }
+}

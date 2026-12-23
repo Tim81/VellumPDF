@@ -32,8 +32,8 @@ public sealed class PreformattedPrivateUseTests
 
     private static string Expected(int scalar, int index, int line) =>
         $"Preformatted element 0 holds U+{scalar:X4} at index {index} of its text (line {line}), and the document claims PDF/A-2a. "
-        + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and the library writes none. "
-        + "Remove the character, or set Document.Conformance to PdfA2u or None.";
+        + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and a Preformatted block cannot give one. "
+        + "Put the character in a TextRun of a Paragraph with ActualText set, remove it, or set Document.Conformance to PdfA2u or None.";
 
     // ── The three ranges, first and last of each. DejaVu Sans has no glyph for the supplementary
     // ones, so those also show that the check runs before the glyph check. ────────────────────
