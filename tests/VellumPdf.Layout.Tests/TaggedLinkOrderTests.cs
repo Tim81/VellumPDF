@@ -88,12 +88,9 @@ public sealed class TaggedLinkOrderTests
         Assert.Equal(2, links.Count);
         Assert.Equal(2, read.Annotations().Count);
         Assert.All(links, l => Assert.Equal(["mcid", "obj"], read.Kids(l).Select(k => k.Split(':')[0])));
-        var parents = Parents(read);
-        Assert.Equal(2, parents.Count);
-
-        // A piece that no link of its page stands before is the paragraph's own, ahead of the Link.
-        Assert.Equal(["Link"], parents[0]);
-        Assert.Equal(before.EndsWith('\n') ? ["mcid", "Link"] : ["Link"], parents[1]);
+        // The paragraph is one P over both pages (#285). A piece that no link of its page stands
+        // before is the paragraph's own, ahead of that page's Link.
+        Assert.Equal(before.EndsWith('\n') ? ["Link", "mcid", "Link"] : ["Link", "Link"], Assert.Single(Parents(read)));
     }
 
     // A soft hyphen is drawn here with the width of its glyph, so it is visible text too.

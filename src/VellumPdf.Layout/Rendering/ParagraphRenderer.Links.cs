@@ -15,7 +15,7 @@ public sealed partial class ParagraphRenderer
 
     // The writer of this piece's tagged links, or null when the piece is drawn as it is without
     // them: no PDF/UA-1 claim, an untagged context, no page of the document, or no linked text here.
-    private TaggedLinks? TaggedLinksFor(DrawContext ctx)
+    private TaggedLinks? TaggedLinksFor(DrawContext ctx, PdfStructElem? continued)
     {
         if (!ctx.Tagged || !ctx.DrawsOnOwnPage || ctx.Conformance != PdfConformance.PdfUA1)
             return null;
@@ -41,7 +41,8 @@ public sealed partial class ParagraphRenderer
 
         // A marker stands in the item's Lbl, outside the paragraph that carries the item's
         // language, so its link takes the language itself (ISO 14289-1, 7.2).
-        return new TaggedLinks(ctx, StructType, DescribedBy?.ElementLanguage ?? ElementLanguage);
+        return new TaggedLinks(
+            ctx, StructType, DescribedBy?.ElementLanguage ?? ElementLanguage, continued: continued);
     }
 
     // The link of a list marker is described by the item's text with the same target, and by the

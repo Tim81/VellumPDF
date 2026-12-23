@@ -18,6 +18,10 @@ namespace VellumPdf.Layout.Rendering;
 /// A list draws two levels, and every level when <see cref="Document.DrawNestedListLevels"/> is
 /// on and the document lays the list out with the new layout; see
 /// <see cref="LayoutContext.DrawNestedListLevels"/> and <see cref="ListItem.Children"/>.
+/// <para><b>In a tagged document the pieces of a split list are one <c>L</c></b>, and an item that a
+/// page end cuts is one <c>LI</c> with one <c>LBody</c>. A piece joins them, and a tagged save
+/// refuses what was drawn, by the rules <see cref="ParagraphRenderer"/> states for the pieces of a
+/// paragraph.</para>
 /// </remarks>
 public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, IDeferredRefusal, ISpaceAfterSource
 {
@@ -182,6 +186,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // True on a piece a split returns. A piece continues the entries of the layout that made it, so
     // it never builds its own.
     private bool _isPiece;
+
+    // The elements this piece shares with the other pieces of its list in a tagged document, and
+    // its place among them. Null until the list is split.
+    private SplitListTags? _tags;
+    private int _pieceNumber;
 
     // Pagination window
     private readonly int _startItem;
@@ -622,6 +631,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         twin._handoff = IsCalledByDocument(context) && context.IsAddressedByDocument(this)
             ? placement
             : TwinPlacement.Held;
+
+        // A piece laid out as its twin still shares its list's elements.
+        (twin._tags, twin._pieceNumber) = (_tags, _pieceNumber);
         return twin.Layout(context);
     }
 
@@ -850,8 +862,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 _offered = offered;
                 _tops = tops;
                 _runAnchors = runAnchors;
+                var tags = _tags ?? new SplitListTags();
                 var overflow = new ListRenderer(_list, i)
                 {
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber + 1,
                     _resumed = true,
                     _origin = Origin,
                     _built = built,
@@ -874,6 +889,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _fromFirstEntry = _fromFirstEntry,
                     _unplaceable = _unplaceable,
                     _endItem = i,
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber,
                     _moveSites = moveSites,
                     _occupied = _occupied,
                     _caption = _caption,
@@ -909,8 +926,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
                 // The overflow for item i carries the content's OverflowRenderer.
                 var contentOverflow = (ParagraphRenderer)contentResult.OverflowRenderer!;
+
+                var tags = _tags ?? new SplitListTags();
                 var overflowList = new ListRenderer(_list, i, contentOverflow)
                 {
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber + 1,
                     _resumed = true,
                     _origin = Origin,
                     _built = built,
@@ -934,6 +955,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _fromFirstEntry = _fromFirstEntry,
                     _unplaceable = _unplaceable,
                     _endItem = i + 1,
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber,
                     _moveSites = moveSites,
                     _occupied = _occupied,
                     _caption = _caption,
@@ -1187,16 +1210,21 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // Tagged PDF: build L → LI → (Lbl + LBody → P) hierarchy.
         // Each ParagraphRenderer draws tagged content using ParentStructElem so the
         // struct elems nest correctly instead of registering at the document root.
+        // A list that a page end splits is one L, and an item it splits is one LI and one LBody
+        // (#285). A piece drawn out of turn starts elements of its own.
         PdfStructElem? listElem = null;
+        SplitTags? listTags = null;
+        PdfStructElem? continued = null;
         if (ctx.Tagged)
         {
-            listElem = new PdfStructElem("L");
+            listTags = SplitTags.For(_tags?.List, ctx);
+            continued = listTags?.Continued(ctx, null, _pieceNumber);
+            listElem = continued ?? new PdfStructElem("L");
 
             // ISO 14289-1, 7.6 requires ListNumbering on the L of an ordered list, and only a
             // PDF/UA-1 claim makes the omission a breach, so every other save keeps its bytes (#515;
-            // writing it in every tagged save is a 3.0 change). Each page piece is an L of its own
-            // and carries it, because the attribute is not inherited by a sibling L (14.8.5.3).
-            if (ctx.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
+            // writing it in every tagged save is a 3.0 change).
+            if (continued is null && ctx.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
                 listElem.ListNumbering = ListNumberingOf(_list.Style);
         }
 
@@ -1250,9 +1278,15 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
             if (ctx.Tagged && listElem is not null)
             {
+                // The parts of an item that a page end cuts share its elements, where the list's
+                // own element is shared.
+                var cut = isContinuation || contentResult.Status == LayoutResult.Outcome.Partial;
+                var shared = cut && listTags is not null ? _tags : null;
+                var resumed = isContinuation && continued is not null && shared?.Entry == i;
+
                 // LI groups the label and body for one list item.
-                var liElem = new PdfStructElem("LI");
-                listElem.AddChild(liElem);
+                var liElem = resumed ? shared!.Item! : new PdfStructElem("LI");
+                if (!resumed) listElem.AddChild(liElem);
 
                 // Lbl: the marker (bullet or number) — omitted on a continuation, and for a marker
                 // that is not drawn as text.
@@ -1265,10 +1299,20 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 }
 
                 // LBody: the item content paragraph
-                var lbodyElem = new PdfStructElem("LBody");
-                liElem.AddChild(lbodyElem);
+                var lbodyElem = resumed ? shared!.Body! : new PdfStructElem("LBody");
+                if (!resumed)
+                {
+                    liElem.AddChild(lbodyElem);
+                    shared?.Cut(i, liElem, lbodyElem);
+                }
+
                 content.StructType = "P";
                 content.ParentStructElem = lbodyElem;
+
+                // The entries are shared by every placement of this renderer, so the holder is set
+                // for this draw only.
+                content.Tags = shared?.Paragraph;
+                content.PieceNumber = shared?.Paragraph.Next ?? 0;
 
                 if (!isContinuation)
                     DrawMarker(marker, ctx);
@@ -1282,6 +1326,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 }
                 content.StructType = "P";
                 content.ParentStructElem = null;
+                content.Tags = null;
             }
             else
             {
@@ -1294,7 +1339,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         }
 
         if (listElem is not null)
-            ctx.RegisterStructElemTree(listElem);
+        {
+            if (continued is null) ctx.RegisterStructElemTree(listElem);
+            listTags?.Drew(ctx, null, listElem, _pieceNumber);
+        }
 
         // An entry reaches this count only at the top of a page that cannot hold both its marker
         // and its text, or in the list laid out as it was before entries moved. A twin that a

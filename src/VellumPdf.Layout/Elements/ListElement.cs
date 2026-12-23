@@ -130,9 +130,8 @@ public enum ListStyle
 /// <see cref="Indent"/> apply to each level in the same way, with that start as the left edge a
 /// clamped text keeps clear of, and a clamped entry of any level is counted by
 /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. A tagged document gives every item of
-/// every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that page,
-/// so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the text of
-/// its parent. Everything a list laid out with every level decides (its size, which entries fit a
+/// every level a <c>LI</c> of its own under the <c>L</c> of the list, and not under an <c>L</c>
+/// inside the text of its parent. Everything a list laid out with every level decides (its size, which entries fit a
 /// page, anchors, pagination) sees every level. A list laid out as it was before the fixes below
 /// draws two levels whatever the setting, refuses nothing below them for itself, and reports the
 /// items it leaves out as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. The refusals
@@ -190,7 +189,10 @@ public enum ListStyle
 /// <see cref="ListStyle.UnorderedDisc"/>, <see cref="ListStyle.UnorderedCircle"/>,
 /// <see cref="ListStyle.UnorderedSquare"/> and <see cref="ListStyle.UnorderedNone"/> write <c>Disc</c>,
 /// <c>Circle</c>, <c>Square</c> and <c>None</c>.
-/// Each page piece of a split list is an <c>L</c> of its own and carries it. An
+/// A list that a page end splits is one <c>L</c> and carries it once, and an item that it splits is one
+/// <c>LI</c> with one <c>LBody</c>, where each piece is drawn once, after the piece before it, on a page of
+/// the same document; a piece drawn any other way, or back on an earlier page of the split, starts
+/// elements of its own. An
 /// <see cref="ListStyle.Unordered"/> list and a style the enumeration does not name write no attribute, and
 /// neither does any list under another claim or none. ISO 32000-1, 14.8.5.5 makes it optional in the PDF 1.7
 /// files of PDF/A-2a, 2b and 2u. A file with no claim is PDF 2.0, where ISO 32000-2, 14.8.5.5 reads a list
@@ -431,9 +433,8 @@ public sealed class ListElement
     /// <para>The caption is laid out at the content width of the list, inside its margins, and is
     /// drawn above the first item. A list that splits across pages shows it once, with the first
     /// part, and the caption is not left at the bottom of a page without the first item. In a
-    /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
-    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a
-    /// caption.</para>
+    /// tagged document it is the first child of the list's <c>L</c> element, ahead of the <c>LI</c>
+    /// elements.</para>
     /// <para><b>The save refuses a list whose caption leaves an empty page room for only part of
     /// its first entry, or for none.</b> It throws <see cref="InvalidOperationException"/> as the
     /// remarks of <see cref="Elements.Caption"/> give. Below other content the list moves to the next page. A list without a caption

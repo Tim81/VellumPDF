@@ -281,8 +281,8 @@ public sealed class NoteBlockTests
     }
 
     /// <summary>
-    /// A block over three pages is one structure element holding the paragraph pieces of every page,
-    /// not one element for each page.
+    /// A block over three pages is one structure element, not one for each page, and the paragraph
+    /// that runs over them is one P in it (#285), with a marked-content reference for each later page.
     /// </summary>
     [Fact]
     public void ABlockOverThreePagesIsOneStructureElement()
@@ -295,7 +295,8 @@ public sealed class NoteBlockTests
         var pdf = Save(doc);
 
         Assert.Equal(3, PageContents(pdf).Count);
-        Assert.Equal("Document(Div(P,P,P))", StructTree(pdf));
+        Assert.Equal("Document(Div(P))", StructTree(pdf));
+        Assert.Equal(2, Regex.Matches(Encoding.Latin1.GetString(pdf), "/Type /MCR").Count);
     }
 
     /// <summary>An untagged document writes no structure for the block.</summary>
@@ -574,11 +575,11 @@ public sealed class NoteBlockTests
     // ── What the paragraphs inside keep ──────────────────────────────────────
 
     /// <summary>
-    /// A paragraph's language is written on each piece of it, also when it is split over pages: three
-    /// pieces of the first paragraph, one of the second.
+    /// A paragraph's language is written on its element, once also when it is split over pages
+    /// (#285): three pages of the first paragraph, one of the second.
     /// </summary>
     [Fact]
-    public void AParagraphsLanguageIsWrittenOnEachPieceOfIt()
+    public void ASplitParagraphsLanguageIsWrittenOnceOnItsElement()
     {
         using var doc = NewDoc(300, 200);
         doc.Tagged = true;
@@ -591,8 +592,8 @@ public sealed class NoteBlockTests
         var text = Encoding.Latin1.GetString(pdf);
 
         Assert.Equal(3, PageContents(pdf).Count);
-        Assert.Equal("Document(Div(P,P,P,P))", StructTree(pdf));
-        Assert.Equal(3, LangCount(text, "nl-NL"));
+        Assert.Equal("Document(Div(P,P))", StructTree(pdf));
+        Assert.Equal(1, LangCount(text, "nl-NL"));
         Assert.Equal(1, LangCount(text, "fr-FR"));
     }
 

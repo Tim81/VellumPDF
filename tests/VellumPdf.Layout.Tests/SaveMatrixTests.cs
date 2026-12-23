@@ -118,4 +118,31 @@ public sealed class SaveMatrixTests
             Assert.Equal(ua ? 2 : 0, Regex.Count(content, "/Artifact <</Type /Pagination /Subtype /Header>> BDC\n"));
             Assert.Equal(ua ? 1 : 0, Regex.Count(content, "/Artifact <</Type /Pagination /Subtype /Footer>> BDC\n"));
         }, compareSigningWithPlain: true);
+
+    private static Document Splitting(PdfConformance claim)
+    {
+        var doc = Plain(claim);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes) };
+        doc.Add(new Paragraph(string.Join('\n', Enumerable.Range(1, 80).Select(i => "line" + i)), style));
+        return doc;
+    }
+
+    // Whichever call writes the file, a tagged one holds one P for the paragraph that splits, beside
+    // the P of the paragraph before it (#285). The objects of an encrypted file are not read here.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task ASplitParagraph_isOneElement(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(Splitting, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            var objects = Encoding.Latin1.GetString(outcome.Bytes) + PdfTestUtil.DecompressAllFlatStreams(outcome.Bytes);
+            var tagged = claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1;
+            Assert.Equal(tagged ? 2 : 0, Regex.Count(objects, @"/S /P\b"));
+        });
 }
