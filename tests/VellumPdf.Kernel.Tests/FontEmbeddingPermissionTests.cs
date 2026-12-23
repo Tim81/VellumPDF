@@ -29,7 +29,7 @@ public sealed class FontEmbeddingPermissionTests
 
     /// <summary>The font with the OS/2 version and fsType given. A version of 2 or later needs a
     /// table of at least 90 bytes, so a shorter one is padded to the 96 bytes of version 4.</summary>
-    private static byte[] WithOs2(byte[] font, int version, int fsType)
+    internal static byte[] WithOs2(byte[] font, int version, int fsType)
     {
         var os2 = EmbeddedFontFixtures.Table(font, "OS/2");
         if (version >= 2 && os2.Length < 96) Array.Resize(ref os2, 96);
