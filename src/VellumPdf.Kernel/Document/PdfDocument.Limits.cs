@@ -30,9 +30,13 @@ public sealed partial class PdfDocument
     /// document's.</summary>
     internal int LastLinkCheckSteps { get; private set; }
 
+    /// <summary>How many pages the last save read from the page list while it checked links.</summary>
+    internal long LastLinkCheckPagesVisited { get; private set; }
+
     private void RefuseLimits()
     {
         LastLinkCheckSteps = 0;
+        LastLinkCheckPagesVisited = 0;
         if (!PdfALimits.Applies(Conformance))
             return;
 
@@ -43,7 +47,9 @@ public sealed partial class PdfDocument
             if (page.MediaBox is { } box)
                 RefusePageBoundary(box, $"Page {number}", LimitRetryNote ?? PageStays);
             RefusePageContent(page, number);
+            var visited = _pages.Visits;
             RefuseLinks(page, number);
+            LastLinkCheckPagesVisited += _pages.Visits - visited;
         }
 
         foreach (var entry in _outlineEntries)

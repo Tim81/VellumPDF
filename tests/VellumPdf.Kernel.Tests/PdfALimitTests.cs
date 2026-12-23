@@ -518,6 +518,7 @@ public sealed class PdfALimitTests
         doc.Save(Stream.Null);
 
         Assert.Equal(10, doc.LastLinkCheckSteps);
+        Assert.Equal(0, doc.LastLinkCheckPagesVisited);
     }
 
     // ── A value that was refused before keeps its exception ─────────────────────────────────
