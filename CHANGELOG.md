@@ -50,8 +50,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
   writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
   group has one, on the field that holds the buttons; a push button's caption is not copied into it.
-  A field without a description keeps its bytes. A value with nothing visible (empty, or only white
-  space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
+  A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
+  white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
   also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
 
