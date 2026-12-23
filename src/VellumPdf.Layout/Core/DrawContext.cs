@@ -295,6 +295,12 @@ public sealed class DrawContext
     internal PdfPage? Page => _page;
 
     /// <summary>
+    /// Whether the page drawn to is one of the document's. Another page takes none of the
+    /// document's marked content, and nothing drawn on it is saved with the document.
+    /// </summary>
+    internal bool DrawsOnOwnPage => _page is not null && ReferenceEquals(_page.Owner, _document);
+
+    /// <summary>
     /// Writes one tagged link on this page: an annotation over <paramref name="boxes"/>, described
     /// by <paramref name="contents"/>, and the object reference that puts it in
     /// <paramref name="link"/> (ISO 32000-1, 14.8.4.4.2). The rectangle is the bounds of the

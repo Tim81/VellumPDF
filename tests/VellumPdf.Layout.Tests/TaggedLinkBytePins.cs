@@ -12,7 +12,7 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// The bytes that tagging links under PDF/UA-1 (#550) leaves alone: a document with links under no
 /// claim, a tagged document and each PDF/A claim, and a PDF/UA-1 document without a link. The hashes
-/// were computed before the change.
+/// are those of the output before links were tagged.
 /// </summary>
 public sealed class TaggedLinkBytePins
 {

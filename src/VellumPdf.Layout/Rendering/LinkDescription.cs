@@ -7,7 +7,7 @@ namespace VellumPdf.Layout.Rendering;
 
 /// <summary>
 /// Internal: the /Contents of a tagged link. Every description of a link is made by
-/// <see cref="Of"/>, so another source of one is added there.
+/// <see cref="Of"/>. A new source of descriptions belongs there.
 /// </summary>
 internal static class LinkDescription
 {

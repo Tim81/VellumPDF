@@ -13,8 +13,8 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// A Layout document under a PDF/UA-1 claim, with a link, a heading, a list and a second page,
 /// writes the same bytes after the Kernel gained the content-kid members of
-/// <see cref="PdfStructElem"/> (#604, #569). The hash was recorded again for #550, which tags the
-/// link with those members.
+/// <see cref="PdfStructElem"/> (#604, #569). The hash is of the file with the link tagged through
+/// those members (#550).
 /// </summary>
 public sealed class StructureKidByteIdentityTests
 {

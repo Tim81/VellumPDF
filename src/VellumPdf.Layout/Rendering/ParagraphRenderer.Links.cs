@@ -14,10 +14,10 @@ public sealed partial class ParagraphRenderer
     private static bool IsLinked(TextStyle style) => style.LinkUri is not null || style.LinkAnchor is not null;
 
     // The writer of this piece's tagged links, or null when the piece is drawn as it is without
-    // them: no PDF/UA-1 claim, an untagged context, one with no page, or no linked text here.
+    // them: no PDF/UA-1 claim, an untagged context, no page of the document, or no linked text here.
     private TaggedLinks? TaggedLinksFor(DrawContext ctx)
     {
-        if (!ctx.Tagged || ctx.Page is null || ctx.Conformance != PdfConformance.PdfUA1)
+        if (!ctx.Tagged || !ctx.DrawsOnOwnPage || ctx.Conformance != PdfConformance.PdfUA1)
             return null;
 
         LineFragment? first = null;

@@ -1,0 +1,168 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using VellumPdf.Canvas;
+using VellumPdf.Document;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
+using static VellumPdf.Layout.Tests.FontReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>
+/// What a PDF/UA-1 claim refuses of a link with no text and a blank LinkUri, and when; and what it
+/// leaves alone.
+/// </summary>
+public sealed class TaggedLinkRefusalTests
+{
+    private const string BeforeLayout = "Nothing has been laid out";
+
+    private static TextStyle Linked(Document doc, string? uri) =>
+        new() { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
+
+    private static byte[] Save(Document doc)
+    {
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return ms.ToArray();
+    }
+
+    // A page that is not one of the document's takes no marked content of its structure, and
+    // nothing drawn on it reaches the file, so a link drawn there stops no save.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APageThatIsNotOneOfTheDocuments_isDrawnOnWithoutTaggingItsLinks(bool anotherDocuments)
+    {
+        byte[] Make(string? uri)
+        {
+            using var pdf = new PdfDocument
+            {
+                Conformance = PdfConformance.PdfUA1,
+                Language = "en-US",
+                Timestamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            };
+            pdf.Info.Title = "t";
+            var style = new TextStyle { FontRef = pdf.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
+            var size = new PdfRectangle(0, 0, 300, 400);
+            pdf.AddPage(size);
+            using var other = new PdfDocument();
+            var scratch = anotherDocuments ? other.AddPage(size) : new PdfPage(size);
+            var box = new LayoutBox(0, 0, 300, 400);
+            var renderer = new ParagraphRenderer(new Paragraph("measured", style));
+            renderer.Layout(new LayoutContext(box));
+            renderer.Draw(new DrawContext(new PdfCanvas(scratch), box, new RendererContext(scratch, pdf), pdf, scratch));
+            using var ms = new MemoryStream();
+            pdf.Save(ms);
+            return ms.ToArray();
+        }
+
+        Assert.Equal(
+            PlacementLoopSupport.NormalisedSha256(Make(null)),
+            PlacementLoopSupport.NormalisedSha256(Make("https://example.com/a")));
+    }
+
+    private static ListItem ThirdLevel(ListItem third) =>
+        new ListItem("first").AddChild(new ListItem("second").AddChild(third));
+
+    // Below the second level nothing is drawn unless the document says so, and what is not drawn
+    // writes no annotation.
+    [Theory]
+    [InlineData(false, "text")]
+    [InlineData(false, "runs")]
+    [InlineData(true, "text")]
+    [InlineData(true, "runs")]
+    public void ABlankLinkBelowTheSecondLevel_isRefusedOnlyWhereItIsDrawn(bool drawn, string kind)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.DrawNestedListLevels = drawn;
+        var blank = Linked(doc, " ");
+        var third = kind == "text" ? new ListItem("\u00A0", blank) : new ListItem([new TextRun("\u00A0", blank)]);
+        doc.Add(new ListElement { DefaultStyle = Linked(doc, null) }.Add(ThirdLevel(third)));
+
+        if (!drawn)
+        {
+            Save(doc);
+            return;
+        }
+
+        Assert.Contains(BeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    [Theory]
+    [InlineData("empty item", " ")]
+    [InlineData("empty item", "")]
+    [InlineData("no-break space item", " ")]
+    [InlineData("empty runs under a linked item style", "")]
+    [InlineData("an empty item under the list's linked style", " ")]
+    [InlineData("an empty nested item", " ")]
+    [InlineData("an empty third-level item", " ")]
+    [InlineData("paragraph", " ")]
+    [InlineData("heading", " ")]
+    [InlineData("caption", " ")]
+    [InlineData("note", " ")]
+    [InlineData("anchored", " ")]
+    public void ABlankLinkWithABlankUri_isRefusedBeforeLayoutAndTheDocumentStaysUsable(string where, string uri)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, uri);
+        var plain = Linked(doc, null);
+        const string Space = "\u00A0";
+        // A caption takes no text that is white space alone, so each block holds a word besides.
+        TextRun[] Runs() => [new(Space, blank), new(" x", plain)];
+        switch (where)
+        {
+            case "empty item": doc.Add(new ListElement().Add(new ListItem("", blank))); break;
+            case "no-break space item": doc.Add(new ListElement().Add(new ListItem(Space, blank))); break;
+            case "empty runs under a linked item style":
+                doc.Add(new ListElement().Add(new ListItem([new TextRun("", plain)]) { Style = blank }));
+                break;
+            case "an empty item under the list's linked style":
+                doc.Add(new ListElement { DefaultStyle = blank }.Add(new ListItem("")).Add(new ListItem("x")));
+                break;
+            case "an empty nested item":
+                doc.Add(new ListElement().Add(new ListItem("first").AddChild(new ListItem("", blank))));
+                break;
+            case "an empty third-level item":
+                doc.DrawNestedListLevels = true;
+                doc.Add(new ListElement().Add(ThirdLevel(new ListItem("", blank))));
+                break;
+            case "paragraph": doc.Add(new Paragraph(Runs())); break;
+            case "heading": doc.Add(new Heading(Runs()) { Level = 0 }); break;
+            case "caption": doc.Add(new ListElement { Caption = new Caption(Runs()) }.Add(new ListItem("x"))); break;
+            case "note": doc.Add(new NoteBlock().Add(new Paragraph(Runs()))); break;
+            case "anchored": doc.Add(new AnchoredBlock(150).Add(new Paragraph(Runs()))); break;
+        }
+
+        Assert.Contains(BeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        doc.Conformance = PdfConformance.None;
+        Save(doc);
+    }
+
+    // A renderer built to start partway draws nothing before its start.
+    [Theory]
+    [InlineData("list")]
+    [InlineData("paragraph")]
+    public void ABlankLinkBeforeTheStartOfARenderer_isNotRefused(string kind)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, " ");
+        var plain = Linked(doc, null);
+        doc.Add(kind == "list"
+            ? new ListRenderer(new ListElement().Add(new ListItem("\u00A0", blank)).Add(new ListItem("x", plain)), 1)
+            : new ParagraphRenderer(new Paragraph([new("\u00A0", blank), new("\nx", plain)]), 1));
+
+        Save(doc);
+    }
+
+    // A run with no style has its own refusal, which stays the one raised.
+    [Fact]
+    public void ARunWithNoStyleBehindABlankLink_keepsItsRefusal()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Add(new Paragraph([new TextRun("\u00A0", Linked(doc, "")), new TextRun("x", null!)]));
+
+        Assert.Throws<ArgumentNullException>(() => Save(doc));
+    }
+}

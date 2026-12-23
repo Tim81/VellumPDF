@@ -321,12 +321,12 @@ public sealed class TextStyle
     /// cell's style links a string cell only; a cell built from runs is linked by the runs' own
     /// styles, as <see cref="VellumPdf.Layout.Elements.Table.Cell"/> says. In a list item the
     /// marker is linked as well as the text.</para>
-    /// <para><b>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
-    /// anchored block is tagged.</b> The linked text is held in a <c>Link</c> element inside the
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
+    /// anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
     /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
-    /// or anchor name when that text is blank. A link that wraps is one annotation whose
-    /// <c>/QuadPoints</c> give its pieces; <b>a viewer that ignores <c>/QuadPoints</c> makes the
+    /// or anchor name when that text is blank. A link that wraps is one annotation on each of its
+    /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores <c>/QuadPoints</c> makes the
     /// whole bounding rectangle clickable</b>, text between the pieces included.</para>
     /// <para>A link in a cell run is written untagged and without an alternate description,
     /// whatever the conformance, and no exception reports it; so is a link in a paragraph, heading
@@ -350,11 +350,13 @@ public sealed class TextStyle
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, when <see cref="Document.StrictDiagnostics"/> is set and a cell or band
-    /// link is left out under a PDF/UA-1 claim, for a style that also sets
-    /// <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for a tagged link whose drawn text is
-    /// blank while the URI is empty or only white space, which leaves it no description. The
-    /// document cannot be saved again, except when the style is refused before any layout runs.
+    /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a
+    /// cell or band link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
+    /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for a
+    /// tagged link whose drawn text is blank while the URI is empty or only white space, which leaves
+    /// it no description. Such a link is refused wherever it would land, outside the page included.
+    /// Give it text or a URI that is not blank, or remove it. The document cannot be saved again,
+    /// except when the style is refused before any layout runs.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
