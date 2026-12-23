@@ -18,6 +18,29 @@ internal sealed class TaggedLinkSupport
             _objects[int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture)] = m.Groups["body"].Value;
     }
 
+    // Every stream of the file, inflated where it is compressed.
+    internal static string Streams(byte[] pdf)
+    {
+        var all = new StringBuilder();
+        foreach (Match m in Regex.Matches(
+            Encoding.Latin1.GetString(pdf), @"(?<!end)stream\r?\n(?<data>.*?)\r?\nendstream", RegexOptions.Singleline))
+        {
+            var data = Encoding.Latin1.GetBytes(m.Groups["data"].Value);
+            if (data.Length > 1 && data[0] == 0x78)
+            {
+                using var inflate = new System.IO.Compression.ZLibStream(
+                    new MemoryStream(data), System.IO.Compression.CompressionMode.Decompress);
+                using var plain = new MemoryStream();
+                inflate.CopyTo(plain);
+                data = plain.ToArray();
+            }
+
+            all.Append(Encoding.Latin1.GetString(data)).Append('\n');
+        }
+
+        return all.ToString();
+    }
+
     internal string this[int number] => _objects[number];
 
     internal int RootNumber() => _objects.Single(o => o.Value.Contains("/Type /StructTreeRoot", StringComparison.Ordinal)).Key;

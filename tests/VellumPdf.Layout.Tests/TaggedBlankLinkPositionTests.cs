@@ -55,6 +55,8 @@ public sealed class TaggedBlankLinkPositionTests
         var read = new TaggedLinkSupport(bytes);
         var annotation = Assert.Single(read.Annotations());
         Assert.Null(read.Contents(annotation));
+        Assert.Contains("/URI ( )", read[annotation], StringComparison.Ordinal);
+        Assert.DoesNotContain("/StructParent", read[annotation], StringComparison.Ordinal);
         Assert.Empty(read.LinkElements());
         Assert.DoesNotContain(FailedRules(VeraPdf("ua1", bytes)), r => r.StartsWith("7.18", StringComparison.Ordinal));
     }
@@ -90,16 +92,39 @@ public sealed class TaggedBlankLinkPositionTests
             return new At(Text(new TextRun(Blank, Link(font)), new TextRun(Blank, Link(font, 12))), x);
         });
 
+    private static IRenderer OneCell(Cell cell, double x)
+    {
+        var table = new TableElement();
+        table.SetColumnWidths(100);
+        table.AddRow().AddCell(cell);
+        return new At(new TableRenderer(table), x);
+    }
+
+    [Fact]
+    public void ABlankLinkInACellOfRunsOffThePageIsSaved() =>
+        SavedUntagged(Save(font => OneCell(new Cell([new(Blank, Link(font))]), -200)));
+
+    // A string cell's is left out wherever it lies.
     [Theory]
-    [InlineData("runs")]
-    [InlineData("string")]
-    public void ABlankLinkInACellOffThePageIsSaved(string kind) =>
-        SavedUntagged(Save(font =>
-        {
-            var table = new TableElement();
-            table.SetColumnWidths(100);
-            table.AddRow().AddCell(
-                kind == "runs" ? new Cell([new(Blank, Link(font))]) : new Cell(Blank) { Style = Link(font) });
-            return new At(new TableRenderer(table), -200);
-        }));
+    [InlineData(-200)]
+    [InlineData(20)]
+    public void ABlankLinkInAStringCellIsNotWritten(double x)
+    {
+        var bytes = Save(font => OneCell(new Cell(Blank) { Style = Link(font) }, x));
+
+        Assert.Empty(new TaggedLinkSupport(bytes).Annotations());
+    }
+
+    // Only a link to a URI is exempt: one to an anchor has no untagged form to be written as.
+    [Theory]
+    [InlineData(-200)]
+    [InlineData(20)]
+    public void ABlankAnchorInACellIsRefusedOnAndOffThePage(double x)
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => Save(font => OneCell(
+            new Cell(Blank) { Style = new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = " " } }, x)));
+
+        Assert.StartsWith("Table row 0, cell 0: the link to the anchor \" \"", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("LinkAnchor the name of an anchor", refused.Message, StringComparison.Ordinal);
+    }
 }

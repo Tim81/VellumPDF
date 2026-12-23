@@ -178,6 +178,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         /// <summary>One entry per cell of the row; null for a cell past the last column.</summary>
         public List<string>?[] Cells { get; } = cells;
+
+        /// <summary>
+        /// The tagged links of each cell of a cut row, read when the first of its slices is drawn, so
+        /// that a long link is not described again on every page.
+        /// </summary>
+        public CellLinks.Described?[] Links { get; } = new CellLinks.Described?[cells.Length];
     }
 
     /// <summary>
@@ -2207,12 +2213,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     }
 
     // The link of a string cell's style over one drawn line, cut to the cell like a run's, where it is
-    // not a tagged one (CellLinks). Where the document has no page to put it on, or the rectangle
+    // not a tagged one (CellLinks). An unwritten one is a link with nothing to describe it under a
+    // PDF/UA-1 claim: it is reported instead. Where the document has no page to put it on, or the rectangle
     // would be written with a value that is not finite, nothing is written and nothing is reported.
     // That is removed in 3.0 (#688), which refuses what it drops where the cell is built.
     private static void LinkCellLine(
         DrawContext ctx, TextStyle style, double x, double width, double lineTop, double lineHeight,
-        double cellX, double cellY, double colW, double h)
+        double cellX, double cellY, double colW, double h, bool unwritten)
     {
         if (style.LinkUri is null && style.LinkAnchor is null) return;
 
@@ -2222,6 +2229,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var bottom = Math.Min(lineTop + lineHeight, cellY + h);
         if (!(right > left) || !(bottom > top)) return;
 
+        if (unwritten)
+        {
+            ctx.Diagnostics?.Report(
+                LayoutDiagnosticCode.LinkNotWritten, 0, BlankCellLinkNotWrittenMessage, 1, perElement: true);
+            return;
+        }
+
         ctx.TryAddLinkAnnotation(
             new LayoutBox(left, top, right - left, bottom - top), style.LinkUri, style.LinkAnchor, LinkOwner.Cell);
     }
@@ -2229,6 +2243,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     internal const string LinkNotWrittenMessage =
         "A link in the style of a running band was not written, because the document claims PDF/UA-1 and the " +
         "link would be untagged.";
+
+    internal const string BlankCellLinkNotWrittenMessage =
+        "A link in the style of a table cell was not written, because the cell's text and its LinkUri are both " +
+        "blank, so nothing describes the link, which a PDF/UA-1 claim requires (ISO 14289-1, 7.18.5). Give the " +
+        "cell text, or the style a LinkUri that is not blank.";
 
     private static bool SameColor(ColorRgb a, ColorRgb b) => a.R == b.R && a.G == b.G && a.B == b.B;
 
@@ -2325,7 +2344,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // With tagged links the paragraph's marked content is opened and closed stretch by stretch,
         // as the lines are drawn (CellLinks).
         var tags = CellLinks.Tags(ctx);
-        var links = CellLinks.For(ctx, cell, cs, HonoursBreaks(rowIndex, cellIndex), cellX, cellY, colW, h);
+        var described = !tags ? null
+            : slice is null ? CellLinks.Describe(cell, cs, HonoursBreaks(rowIndex, cellIndex))
+            : slice.Source.Links[cellIndex] ??= CellLinks.Describe(cell, cs, HonoursBreaks(rowIndex, cellIndex));
+        var links = described is null ? null
+            : CellLinks.For(ctx, described, cell.Language, (rowIndex, cellIndex), cellX, cellY, colW, h);
         int mcid = -1;
         if (ctx.Tagged && links is null)
             mcid = ctx.Canvas.BeginMarkedContent("P");
@@ -2410,9 +2433,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
                 // A string cell is a link through its own style, over the line it drew. A cell
                 // built from runs links through its runs, so its style's link is not drawn here.
-                if (!tags && runLines is null && line.Length > 0)
+                var unwritten = described is { Unwritten: true };
+                if ((!tags || unwritten) && runLines is null && line.Length > 0)
                     LinkCellLine(ctx, cs, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight,
-                        cellX, cellY, colW, h);
+                        cellX, cellY, colW, h, unwritten);
                 continue;
             }
 

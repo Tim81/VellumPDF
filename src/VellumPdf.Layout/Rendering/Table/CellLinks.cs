@@ -8,8 +8,9 @@ using VellumPdf.Layout.Elements.Table;
 namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>
-/// Internal: the tagged links of one table cell as one page draws it. Made for each draw, so that
-/// nothing about a cell's links is kept when the table changes.
+/// Internal: the tagged links of one table cell as one page draws it. Made for each draw. What the
+/// links of a cell are (<see cref="Described"/>) is read at each draw too, except for a cut row, which
+/// keeps it with its lines.
 /// </summary>
 internal sealed class CellLinks
 {
@@ -19,11 +20,21 @@ internal sealed class CellLinks
     private readonly double _cellX, _cellY, _cellRight, _cellBottom;
     private double _boxedLine = double.NaN;
 
+    /// <summary>
+    /// The links of a cell: <paramref name="Runs"/> by run segment for a cell of runs,
+    /// <paramref name="Whole"/> for a string cell. <paramref name="Unwritten"/> is true for a string
+    /// cell whose link to a URI has nothing to describe it, which is left out and reported.
+    /// </summary>
+    internal sealed record Described(LinkSpan?[]? Runs, LinkSpan? Whole, bool Unwritten = false);
+
+    private static readonly Described NoLink = new(null, null);
+
     private CellLinks(
-        DrawContext ctx, string? language, LinkSpan?[]? runs, LinkSpan? whole, double cellX, double cellY, double colW, double h)
+        DrawContext ctx, string? language, Described links, (int Row, int Cell) at,
+        double cellX, double cellY, double colW, double h)
     {
-        _writer = new TaggedLinks(ctx, "P", language, LinkOwner.Cell);
-        (_runs, _whole) = (runs, whole);
+        _writer = new TaggedLinks(ctx, "P", language, LinkOwner.Cell, at);
+        (_runs, _whole) = (links.Runs, links.Whole);
         (_cellX, _cellY, _cellRight, _cellBottom) = (cellX, cellY, cellX + colW, cellY + h);
     }
 
@@ -35,33 +46,39 @@ internal sealed class CellLinks
         ctx.Tagged && ctx.DrawsOnOwnPage && ctx.Conformance == PdfConformance.PdfUA1;
 
     /// <summary>
-    /// Null when the cell is drawn without tagged links: no PDF/UA-1 claim, an untagged context, no
-    /// page of the document, or no linked text in the cell.
+    /// The links of <paramref name="cell"/>, for a cell that is drawn where <see cref="Tags"/> is true.
     /// </summary>
-    internal static CellLinks? For(
-        DrawContext ctx, Cell cell, TextStyle cellStyle, bool honourBreaks,
-        double cellX, double cellY, double colW, double h)
+    internal static Described Describe(Cell cell, TextStyle cellStyle, bool honourBreaks)
     {
-        if (!Tags(ctx)) return null;
-
         // A cell built from runs links through its runs, so its style's link is not one.
         if (cell.RunText is { } runText)
-        {
-            return runText.Links(honourBreaks) is { } runs
-                ? new CellLinks(ctx, cell.Language, runs, null, cellX, cellY, colW, h)
-                : null;
-        }
+            return new Described(runText.Links(honourBreaks), null);
 
-        if (!ParagraphRenderer.IsLinked(cellStyle)) return null;
+        if (!ParagraphRenderer.IsLinked(cellStyle)) return NoLink;
 
         var text = cell.LaidOutContent;
         if (!honourBreaks) text = LayoutText.RemoveControlSpaces(text);
-        if (text.All(LayoutText.IsWordSeparator)) return null;
+        if (text.All(LayoutText.IsWordSeparator)) return NoLink;
 
         var whole = new LinkSpan(cellStyle.LinkUri, cellStyle.LinkAnchor);
         whole.Contents = LinkDescription.Of(text, whole.Target);
-        return new CellLinks(ctx, cell.Language, null, whole, cellX, cellY, colW, h);
+
+        // A released version wrote no link for a string cell, so a blank one stays a file that saves:
+        // the link is left out and reported (#550). An anchor link is new in 2.4 and is refused.
+        return whole.Contents is null && whole.Uri is not null
+            ? new Described(null, null, Unwritten: true)
+            : new Described(null, whole);
     }
+
+    /// <summary>
+    /// Null when the cell has no tagged link. <paramref name="at"/> names the cell in a refusal.
+    /// </summary>
+    internal static CellLinks? For(
+        DrawContext ctx, Described links, string? language, (int Row, int Cell) at,
+        double cellX, double cellY, double colW, double h) =>
+        links.Runs is null && links.Whole is null
+            ? null
+            : new CellLinks(ctx, language, links, at, cellX, cellY, colW, h);
 
     /// <summary>The cell's paragraph, which holds its marked content and its Link elements.</summary>
     internal PdfStructElem Element => _writer.Element;

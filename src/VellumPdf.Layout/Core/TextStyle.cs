@@ -311,7 +311,8 @@ public sealed class TextStyle
     /// report nothing. In a document whose <c>Conformance</c> is PDF/UA-1 a band link would be
     /// untagged, so it is left out, the text is drawn, and the save reports
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten"/>, which
-    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. A context with no page, and
+    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. A string cell whose text and
+    /// URI are both blank is left out and reported in the same way under that claim. A context with no page, and
     /// a rectangle that would be written with a value that is not finite, write no string cell or band
     /// link without that claim and report nothing. A link in a paragraph, heading or list item is
     /// written whatever the conformance, and a context with no page makes it throw
@@ -330,8 +331,8 @@ public sealed class TextStyle
     /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
     /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
-    /// included. A table cell's annotation and its <c>Link</c> cover what is inside the cell; linked
-    /// text that lies wholly outside it gets neither.</para>
+    /// included. A table cell's annotation and its <c>Link</c> cover what is inside the cell; a link
+    /// that lies wholly outside its cell gets neither.</para>
     /// <para>Without a PDF/UA-1 claim a link is written untagged and without an alternate
     /// description, and no exception reports it. A link whose rectangle misses the page or only
     /// touches it is exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it. On a
@@ -353,13 +354,15 @@ public sealed class TextStyle
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a
-    /// band link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
+    /// link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
     /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
     /// a tagged link that has no description (ISO 14289-1, 7.18.5): its drawn text is blank, or for a
     /// list marker the item's text is, and the URI is empty or only white space and control
-    /// characters. It is refused while it is drawn, and the document cannot be saved again. Give it
-    /// text or a URI that is not blank, or remove it. Such a link that lies wholly outside the page,
-    /// or only touches its edge, is not refused (ISO 14289-1, 7.18.1).
+    /// characters. It is refused while it is drawn,
+    /// and the document cannot be saved again. Give it text or a URI that is not blank, or remove it.
+    /// Such a link that lies wholly outside the page,
+    /// or only touches its edge, is not refused (ISO 14289-1, 7.18.1). Nor is a string
+    /// cell's whose text and URI are both blank: it is left out and reported.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

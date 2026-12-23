@@ -574,16 +574,18 @@ public enum LayoutDiagnosticCode
     LanguageNotATag = 605,
 
     /// <summary>
-    /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a running band was not written, because
-    /// the document's conformance is PDF/UA-1, where an untagged link breaks ISO 14289-1, 7.18.5.
-    /// <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was drawn on.
+    /// A link in a <see cref="Core.TextStyle.LinkUri"/> was not written, because the document's
+    /// conformance is PDF/UA-1 and the link would break ISO 14289-1, 7.18.5: it is a running band's,
+    /// which would be untagged, or a string table cell's whose text and URI are both blank, which
+    /// nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
+    /// drawn on, or the number of lines of the cells.
     /// </summary>
     /// <remarks>
-    /// The text is drawn, and only the link is left out, as it was before bands wrote links. It is
-    /// reported once per band kind. <b>Strict mode refuses it.</b> A link in a paragraph, heading,
-    /// list item or table cell is written whatever the conformance, and is not reported here.
-    /// <b>Do not pass</b> a link to a band of a PDF/UA-1 document; a later major version refuses it
-    /// where the style is set.
+    /// The text is drawn, and only the link is left out, as it was before bands and cells wrote links.
+    /// It is reported once per band kind and once per table. <b>Strict mode refuses it.</b> Any other
+    /// link in a paragraph, heading, list item or table cell is written, or refused, and is not
+    /// reported here. <b>Do not pass</b> a link to a band of a PDF/UA-1 document; a later major
+    /// version refuses it where the style is set.
     /// </remarks>
     LinkNotWritten = 701,
 
