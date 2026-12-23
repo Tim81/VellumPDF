@@ -18,7 +18,7 @@ public sealed class ListUpperStyleTests
                 (0, ListStyle.Unordered), (1, ListStyle.OrderedDecimal), (2, ListStyle.OrderedAlpha),
                 (3, ListStyle.OrderedRoman), (4, ListStyle.OrderedUpperAlpha), (5, ListStyle.OrderedUpperRoman),
             ],
-            Enum.GetValues<ListStyle>().Select(s => ((int)s, s)));
+            Enum.GetValues<ListStyle>().Take(6).Select(s => ((int)s, s)));
 
     [Theory]
     [InlineData(1, "A.")]

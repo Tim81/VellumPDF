@@ -70,7 +70,7 @@ internal sealed class UaEmbeddedFileRule : IConformanceRule
 
             // Both /F and /UF must be present and non-empty (resolved through any indirect reference,
             // matching veraPDF — a filespec whose /F or /UF is an indirect string is still conformant).
-            if (!HasNonEmptyString(context.Resolve(filespec.Get(_f))) || !HasNonEmptyString(context.Resolve(filespec.Get(_uf))))
+            if (!TextEntry.HasText(context, filespec, _f) || !TextEntry.HasText(context, filespec, _uf))
             {
                 context.Report(
                     RuleId, Clause, PreflightSeverity.Error,
@@ -81,13 +81,6 @@ internal sealed class UaEmbeddedFileRule : IConformanceRule
             }
         }
     }
-
-    private static bool HasNonEmptyString(PdfObject? obj) => obj switch
-    {
-        PdfLiteralString s => s.Bytes.Length > 0,
-        PdfHexString s => s.Bytes.Length > 0,
-        _ => false,
-    };
 
     private void CollectTyped(PdfObject? value, int depth, List<PdfDictionary> filespecs, HashSet<PdfDictionary> seen)
     {
