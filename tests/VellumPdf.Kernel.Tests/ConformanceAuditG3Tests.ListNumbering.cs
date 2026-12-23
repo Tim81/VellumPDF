@@ -22,10 +22,10 @@ namespace VellumPdf.Kernel.Tests;
 public sealed partial class ConformanceAuditG3Tests
 {
     // The L elements of the "ordered-lists" fixture, in document order: decimal, alpha, roman,
-    // unordered, captioned roman, empty alpha, nested decimal, then the two pieces of the split decimal list.
+    // unordered, captioned roman, empty alpha, nested decimal, then the split decimal list.
     private static readonly string?[] ListNumberingOfOrderedListsFixture =
     [
-        "Decimal", "LowerAlpha", "LowerRoman", null, "LowerRoman", "LowerAlpha", "Decimal", "Decimal", "Decimal",
+        "Decimal", "LowerAlpha", "LowerRoman", null, "LowerRoman", "LowerAlpha", "Decimal", "Decimal",
     ];
 
     private static string? ListNumberingOf(Pdf pdf, Elem l)
@@ -44,10 +44,10 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(G3Fixtures.File("ordered-lists", PdfConformance.PdfUA1));
         var (_, structure) = Read(pdf);
 
-        // The construct: nine L elements, the last two the pieces of one list the page end splits.
+        // The construct: eight L elements, the last a list the page end splits.
         var lists = structure.OfType("L").ToList();
         Assert.Equal(ListNumberingOfOrderedListsFixture.Length, lists.Count);
-        Assert.Equal(2, lists[^2..].Count(l => l.Children.Count == 1));
+        Assert.Single(lists[^1].Children);
 
         Assert.Equal(ListNumberingOfOrderedListsFixture, lists.Select(l => ListNumberingOf(pdf, l)));
 

@@ -21,8 +21,7 @@ namespace VellumPdf.Layout.Rendering;
 /// negative start line makes <see cref="Draw"/> throw.
 /// <para><b>In a tagged document the pieces of a split are one structure element</b>, with marked
 /// content on each page, where each piece is drawn once, after the piece before it, on a page of
-/// the same document. A piece drawn any other way starts an element of its own. A list item's
-/// paragraph is tagged for each page.</para>
+/// the same document. A piece drawn any other way starts an element of its own.</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {
@@ -458,7 +457,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     // among them (#285). Null for a paragraph that was not split.
     internal SplitTags? Tags { get; set; }
 
-    internal int PieceNumber { get; init; }
+    internal int PieceNumber { get; set; }
 
     /// <summary>
     /// How each wrapped line ended, once <see cref="Layout"/> has run; null before.

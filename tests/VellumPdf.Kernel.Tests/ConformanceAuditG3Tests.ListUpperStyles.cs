@@ -38,8 +38,9 @@ public sealed partial class ConformanceAuditG3Tests
         var lists = structure.OfType("L").ToList();
         var values = lists.Select(l => ListNumberingOf(pdf, l)).ToList();
 
-        // The construct: one L for the alpha list and two or more pieces of the Roman one.
-        Assert.True(lists.Count >= 3, "the Roman list splits");
+        // The construct: one L for the alpha list and one for the Roman one, which splits.
+        Assert.Equal(2, lists.Count);
+        Assert.True(pdf.Reader.PageCount > 1, "the Roman list splits");
         if (claim == PdfConformance.PdfUA1)
         {
             Assert.Equal("UpperAlpha", values[0]);

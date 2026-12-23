@@ -21,6 +21,9 @@ internal sealed class SplitTags
     private PdfCanvas? _canvas;
     private int _next;
 
+    // The number of the piece that follows the one drawn last.
+    internal int Next => _next;
+
     /// <summary>
     /// The holder the piece joins, or null when it is drawn as it is without one: untagged, or
     /// onto a page that is not the document's, which takes none of its marked content.

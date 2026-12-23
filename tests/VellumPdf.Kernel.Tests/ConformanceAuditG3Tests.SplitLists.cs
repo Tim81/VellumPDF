@@ -9,6 +9,7 @@ using VellumPdf.Layout;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Rendering;
+using VellumPdf.TestSupport;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG3Support;
 using LayoutDocument = VellumPdf.Layout.Document;

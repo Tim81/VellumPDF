@@ -190,7 +190,9 @@ public enum ListStyle
 /// <see cref="ListStyle.UnorderedDisc"/>, <see cref="ListStyle.UnorderedCircle"/>,
 /// <see cref="ListStyle.UnorderedSquare"/> and <see cref="ListStyle.UnorderedNone"/> write <c>Disc</c>,
 /// <c>Circle</c>, <c>Square</c> and <c>None</c>.
-/// Each page piece of a split list is an <c>L</c> of its own and carries it. An
+/// A list that a page end splits is one <c>L</c> and carries it once, and an item that it splits is one
+/// <c>LI</c> with one <c>LBody</c>, where each piece is drawn once, after the piece before it, on a page of
+/// the same document; a piece drawn any other way starts elements of its own. An
 /// <see cref="ListStyle.Unordered"/> list and a style the enumeration does not name write no attribute, and
 /// neither does any list under another claim or none. ISO 32000-1, 14.8.5.5 makes it optional in the PDF 1.7
 /// files of PDF/A-2a, 2b and 2u. A file with no claim is PDF 2.0, where ISO 32000-2, 14.8.5.5 reads a list
