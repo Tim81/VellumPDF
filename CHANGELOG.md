@@ -290,8 +290,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; whether a font permits embedding is not
-    checked.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -1457,6 +1456,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The painted page is the same: the cell keeps its height, and a reader of the structure is told it
   covers fewer rows.
 
+- **A figure in a tagged file carries its bounding box (#587).** ISO 32000-1, Table 344, requires
+  `BBox` for a figure that appears in its entirety on one page, and Layout wrote none.
+  **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
+  `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
+  takes in its printed text, down to the foot of the font's bounding box. A stroked pie's box takes
+  in the stroke and the miter tips of its narrow wedges. A figure drawn
+  under a transform from your own `PdfCanvas.Concat` call gets none. Tables get none yet. The new
+  `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
+  is not finite and a box with its edges the wrong way round with `ArgumentException`.
+
 - **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
   ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
   the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
@@ -1500,6 +1509,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
   the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
   reaches, as for any font embedded whole (#753).
+- **A restricted or bitmap-only font is reported under a PDF/A or PDF/UA claim (#267).**
+  `LayoutDiagnosticCode.FontEmbeddingRestricted` (606) is an error for a font a page uses whose OS/2
+  `fsType` states Restricted License embedding (bits 0 to 3 equal to 2) or bitmap-only embedding (bit
+  0x0200, version 2 or later). The font is still embedded, and `StrictDiagnostics` refuses the save.
+  The new `EmbeddedFontHandle.EmbeddingRestrictions` gives the same facts, to Kernel callers too. A
+  later major version refuses such a font under a claim.
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name

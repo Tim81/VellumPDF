@@ -107,9 +107,11 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
-    /// document's own settings alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
-    /// follow all the others, and
-    /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
+    /// document's own settings alone decide, are reported before the layout starts. Once the pages are
+    /// drawn come the <see cref="LayoutDiagnosticCode.BandTruncated"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> items, which the save finds when
+    /// it writes the fonts. <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
     /// <see cref="LayoutDiagnosticCode.NullTextRunStyle"/> (a run with a null style that yields no
     /// word), <see cref="LayoutDiagnosticCode.UnencodableCharacter"/> (a character written as
@@ -141,6 +143,8 @@ public sealed class Document : IDisposable
     /// <c>dc:title</c>, or with no language declared for some text),
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> (a <c>Language</c> that is not a language
     /// tag, under PDF/A-2a or PDF/UA-1),
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> (a font a page uses that states
+    /// Restricted License or bitmap-only embedding, under a claim),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
@@ -167,8 +171,9 @@ public sealed class Document : IDisposable
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
-    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading
-    /// and the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, each cut after 40.</para>
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item and the font name of a
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -1056,6 +1061,12 @@ public sealed class Document : IDisposable
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
     /// 'CFF '.". <b>Do not pass</b> a CFF2 font and expect it to embed.</para>
+    /// <para><b>Do not pass</b> a font whose OS/2 <c>fsType</c> states Restricted License or
+    /// bitmap-only embedding without a licence that permits the embedding
+    /// (<see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/>). It is embedded; under a
+    /// claim the save reports <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> when a
+    /// page uses it, which <see cref="StrictDiagnostics"/> refuses, and a later major version
+    /// refuses it under a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="fontData"/> is <see langword="null"/>. <c>ParamName</c> is <c>source</c>.

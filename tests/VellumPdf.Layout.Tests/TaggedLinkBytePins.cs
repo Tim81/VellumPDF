@@ -12,8 +12,9 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// The bytes that tagging links under PDF/UA-1 (#550) leaves alone: a document with links under no
 /// claim, a tagged document and each PDF/A claim, and a PDF/UA-1 document without a link. The hashes
-/// are those of the output before links were tagged, except where #588 recorded them again: tagged
-/// files now end the last word of a line with a space.
+/// are those of the output before links were tagged, except where #588 recorded them again (a tagged
+/// file now ends the last word of a line with a space) and #285 (a paragraph that splits is one
+/// element).
 /// </summary>
 public sealed class TaggedLinkBytePins
 {
@@ -120,7 +121,7 @@ public sealed class TaggedLinkBytePins
         ["anchored"] = "none 75EF81BB12813569;tagged 625663184B00C736;2a 3E5B66FB630C9A16;2b 6D0BC898F66DC22B;2u EE49B4C2053B99F5;ua1-nolink D152FC117118E057;",
         ["pageref"] = "none E7AC16ABEFA06CB5;tagged C3C85414159DD53F;2a 6D037FEF2420E04F;2b CF7447855FE875F1;2u 17DCCA5C44E988E9;ua1-nolink 852DE49DEA574154;",
         ["tabs"] = "none 4F99D06D2FEB070F;tagged FDD8D4C793F8B7A5;2a B461F21E18506720;2b 627C5F7E6DBFDB15;2u 1328441A11FE0055;ua1-nolink E984DD7B1772EEA1;",
-        ["pages"] = "none 34E5A9E625CEA200;tagged 3112D99E3DE571EC;2a 25230716A6C7051B;2b 9C739281DA9B6D97;2u F4A1386946AE656C;ua1-nolink B53980AE0E3822D7;",
+        ["pages"] = "none 34E5A9E625CEA200;tagged D3712858142EA34C;2a 69BF369DC23F6D8B;2b 9C739281DA9B6D97;2u F4A1386946AE656C;ua1-nolink 670E9D8878CFE668;",
         ["footer"] = "none 3AEA02B8848420D0;tagged D12B0852BF190BDE;2a 639FE7825F6B9DAC;2b 84AA4EC2E1A03B84;2u 9BC9E3FC082C14E3;ua1-nolink 716D48BD31E1212F;",
     };
 }

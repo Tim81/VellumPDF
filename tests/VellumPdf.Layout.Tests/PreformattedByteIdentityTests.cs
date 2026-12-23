@@ -66,5 +66,6 @@ public sealed class PreformattedByteIdentityTests
     public void TaggedDocumentWithoutTheElement_pinsTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-        Pin("0603A515D44DA99FC81312F47920305F59E86688415E15982C38822C5644DB15 pages=6", Hash(Build(tagged: true)));
+        // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+        Pin("82E36F2C73696045F76FB3871D00D42BA55A32F6D7F32FEE4A6166B709E29670 pages=6", Hash(Build(tagged: true)));
 }
