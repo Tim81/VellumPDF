@@ -1176,8 +1176,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A `Link` takes the `Language` of its element, which veraPDF 7.2-24 asks for when the document
   sets no `Language`. The report of a missing language (604) counts a text that is only a page,
   heading or caption reference.
-  Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
-  links are unchanged. Files under no claim and under PDF/A keep their bytes.
+  Running bands, the table of contents and the index are unchanged; the next entry says what happens to
+  the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
+- **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
+  **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
+  before anything is written, for a document that 2.3.4 saved and that did not meet ISO 14289-1,
+  7.18.5. This covers a link from `PdfDocument.RegisterLinkAnnotation` that no registered `Link` element
+  references with `AddLinkReference`, and a link in a table cell run. A link with `Hidden` set, or
+  whose rectangle misses the page or only touches it, is exempt (7.18.1) and saves as before. The message
+  names the page and the rectangle and says what to do. A link that has `Contents` can be referenced and
+  the document saved again; `Contents` is set when a link is created, so a link without it needs a new
+  document. A custom renderer's `DrawContext.AddUriLinkAnnotation` is not refused: under this claim
+  it now adds a `Link` element at the root of the structure tree and writes the URI, cleaned, as the
+  annotation's `/Contents`. That element comes before one the renderer registers afterwards. A blank
+  URI leaves no description and is refused.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation
   floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and

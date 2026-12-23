@@ -880,6 +880,7 @@ internal sealed class PdfStructureTree
         // Who claims a page and an MCID, and whether that claim came through the content-kid members.
         var claims = new Dictionary<(PdfPage Page, int Mcid), (PdfStructElem Element, bool Added)>();
         var links = new HashSet<(PdfPage Page, PdfLinkAnnotation Link)>();
+        ReferencedLinks = links;
         var fields = new HashSet<(string Name, string? Export)>();
         // Elements without a content kid that the walk met again; what hangs below them is looked at once, after the walk.
         var shared = new List<PdfStructElem>();
@@ -1059,6 +1060,12 @@ internal sealed class PdfStructureTree
 
     internal long LastCheckWalkSteps { get; private set; }
 
+    /// <summary>
+    /// The links the elements of this tree reference, with their pages, as the last <see cref="RefuseUnresolvable"/>
+    /// found them.
+    /// </summary>
+    internal HashSet<(PdfPage Page, PdfLinkAnnotation Link)> ReferencedLinks { get; private set; } = [];
+
     internal const string FieldNotFound = "names no field of this document.";
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
@@ -1171,7 +1178,7 @@ internal sealed class PdfStructureTree
         return checks.PageNumber(page);
     }
 
-    private static string Rectangle(PdfRectangle r) => string.Create(
+    internal static string Rectangle(PdfRectangle r) => string.Create(
         System.Globalization.CultureInfo.InvariantCulture, $"[{r.LlX:0.####} {r.LlY:0.####} {r.UrX:0.####} {r.UrY:0.####}]");
 
     // ── Helpers ──────────────────────────────────────────────────────────────

@@ -2232,6 +2232,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             new LayoutBox(left, top, right - left, bottom - top), style.LinkUri, style.LinkAnchor, LinkOwner.Cell);
     }
 
+    private const string UntaggedCellLinkRemedy =
+        "The link is in a table cell, where this library does not tag one yet. Remove it from the cell, or remove the " +
+        "claim, and build the document again.";
+
     internal const string LinkNotWrittenMessage =
         "A link in the style of a table cell or running band was not written, because the document claims " +
         "PDF/UA-1 and the link would be untagged.";
@@ -2444,7 +2448,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     {
                         var box = new LayoutBox(left, top, right - left, bottom - top);
                         if (fragment.Style.LinkUri is { } uri)
-                            ctx.AddUriLinkAnnotation(box, uri);
+                            ctx.AddUntaggedUriLinkAnnotation(box, uri, UntaggedCellLinkRemedy);
                         else
                             ctx.AddAnchorLinkAnnotation(box, fragment.Style.LinkAnchor!, LinkOwner.Cell);
                     }

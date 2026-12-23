@@ -316,7 +316,9 @@ public sealed class Document : IDisposable
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>), and a
     /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
     /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
-    /// <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by the
+    /// <see cref="TextStyle.LinkUri"/>). A link in a table cell run is refused by the save, because it
+    /// would be untagged. A custom renderer's link is tagged
+    /// (<see cref="Core.DrawContext.AddUriLinkAnnotation"/>). A tagged link with no text and a blank URI is refused by the
     /// save while it is drawn, after which the document cannot be saved again, because it has no
     /// description (ISO 14289-1, 7.18.5).</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one

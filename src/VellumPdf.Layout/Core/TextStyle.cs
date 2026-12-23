@@ -331,10 +331,12 @@ public sealed class TextStyle
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
     /// included.</para>
     /// <para>A link in a cell run is written untagged and without an alternate description,
-    /// whatever the conformance, and no exception reports it; so is a link in a paragraph, heading
-    /// or list item of a document that does not claim PDF/UA-1. In a PDF/UA-1 document an untagged
-    /// link breaks ISO 14289-1, 7.18.5 (#550). A link whose rectangle lies wholly outside the
-    /// page's crop box is exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it. On a
+    /// and so is a link in a paragraph, heading or list item of a document that does not claim
+    /// PDF/UA-1. <b>A link in a cell run is refused under PDF/UA-1</b>, because an untagged link
+    /// breaks ISO 14289-1, 7.18.5 (#550): the save throws <see cref="InvalidOperationException"/>;
+    /// build a new document without the link or without the claim. A link whose rectangle misses
+    /// the page or only touches it is exempt: clause 7.18.1 lifts the requirements of clause 7.18
+    /// for it, and it is written untagged. On a
     /// justified line, in a standard-14 or an embedded face, the link's rectangle starts where the linked text's first glyph is drawn and ends
     /// where the text that follows it on the line starts, spaces stretched included, or, when the
     /// linked text closes the line, where its last glyph ends. A space that closes the linked run

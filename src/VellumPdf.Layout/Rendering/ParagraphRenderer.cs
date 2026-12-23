@@ -719,7 +719,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     else if (frag.Text.Length > 0)
                     {
                         if (frag.Style.LinkUri is not null)
-                            ctx.AddUriLinkAnnotation(new LayoutBox(curX, lineLayoutTop, drawnWidth, leading), frag.Style.LinkUri);
+                            ctx.AddUntaggedUriLinkAnnotation(new LayoutBox(curX, lineLayoutTop, drawnWidth, leading), frag.Style.LinkUri);
                         else if (frag.Style.LinkAnchor is not null)
                             ctx.AddAnchorLinkAnnotation(new LayoutBox(curX, lineLayoutTop, drawnWidth, leading), frag.Style.LinkAnchor);
                     }
@@ -800,7 +800,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
             var box = new LayoutBox(spans[i].Start, lineTop, spans[i].End - spans[i].Start, lineHeight);
             if (fragments[i].Style.LinkUri is { } uri)
-                ctx.AddUriLinkAnnotation(box, uri);
+                ctx.AddUntaggedUriLinkAnnotation(box, uri);
             else
                 ctx.AddAnchorLinkAnnotation(box, fragments[i].Style.LinkAnchor!);
         }
