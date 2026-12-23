@@ -144,12 +144,12 @@ public sealed class TableSurplusCellTests
     {
         using var doc = NewDocument();
         var table = Table("2*1 1*1", "1*1 1*1");
-        table.AddRow().AddCell(new Cell([new TextRun("anchored", TextStyle.Default) { Anchor = "here" }]));
+        table.AddRow().AddCell(new Cell([new TextRun("end", TextStyle.Default) { Anchor = "here" }]));
         doc.Add(table);
 
         var shown = Shown(Save(doc));
 
-        Assert.Contains("anchored", shown);
+        Assert.Contains("end", shown);
         Assert.Equal(NoColumn(1, 1), Assert.Single(doc.Diagnostics).Message);
     }
 
