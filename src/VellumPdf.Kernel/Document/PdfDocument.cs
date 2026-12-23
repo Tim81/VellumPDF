@@ -350,13 +350,15 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// A variable font (one with an <c>fvar</c> table) is accepted. When its outlines are glyf, or
-    /// CFF that this library can subset, it is drawn as its default instance: the embedded program
-    /// leaves out its variation tables, so no other instance can be drawn. A CFF font that cannot
-    /// be subset (CID-keyed, or with a <c>CFF </c> table that does not parse) is embedded whole and
-    /// keeps its variation tables. A variable font whose outlines are in a <c>CFF2</c> table has
-    /// no <c>CFF </c> table: this call accepts it, and the save throws
+    /// CFF that this library subsets, it is drawn as its default instance: the embedded program
+    /// leaves out its variation tables, so no other instance can be drawn. A CFF font that is not
+    /// subset (CID-keyed, with a <c>CFF </c> table that does not parse, or one that forbids
+    /// subsetting) is embedded whole and keeps its variation tables. A variable font whose
+    /// outlines are in a <c>CFF2</c> table has no <c>CFF </c> table: this call accepts it, and the save throws
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
     /// 'CFF '.". <b>Do not pass</b> a CFF2 font and expect it to embed.
+    /// <para>A font whose OS/2 <c>fsType</c> forbids subsetting is embedded whole; see
+    /// <see cref="TrueTypeFontEmbedder.BuildFontFileStream"/>.</para>
     /// </remarks>
     /// <exception cref="NotSupportedException">
     /// The font's <c>cmap</c> has no Unicode subtable this library reads (format 0, 4 or 6, or
@@ -552,8 +554,8 @@ public sealed class PdfDocument : IDisposable
         foreach (var handle in _embeddedFonts)
         {
             var name = handle.PostScriptName;
-            // The six-letter tag and the plus sign are 7 bytes; a CFF program the subsetter cannot reduce is
-            // written whole and without them. The tag is looked up only when it decides the length.
+            // The six-letter tag and the plus sign are 7 bytes; a program written whole has neither.
+            // The tag is looked up only when it decides the length.
             var prefix = NameRules.WrittenBytes(name).Length is > NameRules.MaxPdfABytes - 7 and <= NameRules.MaxPdfABytes
                 && !handle.Embedder.WritesSubsetTag()
                 ? 0
@@ -1128,6 +1130,9 @@ public sealed class PdfDocument : IDisposable
     /// the document cannot be saved again.</para>
     /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
     /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
+    /// references the field. A later major refuses such a page.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1163,6 +1168,9 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
     /// not to pass, the refusal of a period, and the rule for the rectangle are those of
     /// <see cref="AddTextField"/>.
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
+    /// references the field. A later major refuses such a page.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1207,6 +1215,9 @@ public sealed class PdfDocument : IDisposable
     /// list and reads it again at the save without repeating these checks, so a null added later
     /// makes the save throw <see cref="NullReferenceException"/> and leaves the document
     /// unusable.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
+    /// references the field. A later major refuses such a page.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/>, or an element of <paramref name="options"/>, is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, or <paramref name="selected"/> is not one of <paramref name="options"/> (<c>ParamName</c> <c>selected</c>).</exception>
@@ -1300,6 +1311,9 @@ public sealed class PdfDocument : IDisposable
     /// value turns both buttons on in a group without <c>/Opt</c>. With the selected button removed,
     /// a group with <c>/Opt</c> is written with no button on, and a group without it keeps a
     /// <c>/V</c> that names no button.</para>
+    /// <para><b>Do not pass</b> a button whose <see cref="RadioOption.Page"/> is a page of another document, or one built with the
+    /// <see cref="PdfPage"/> constructor: that button is then on no page of this document, and nothing reports that unless the
+    /// document is tagged and a structure element references the button. A later major refuses such a page.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
@@ -1365,6 +1379,9 @@ public sealed class PdfDocument : IDisposable
     /// rectangle are those of <see cref="AddTextField"/>.
     /// <para>Under PDF/A-2b, 2u and 2a, <c>/AP /N</c> is a subdictionary whose one state, <c>Off</c>, is the appearance,
     /// and <c>/AS</c> names it (ISO 19005-2, 6.3.3). Otherwise <c>/N</c> is the appearance stream itself.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
+    /// references the field. A later major refuses such a page.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="caption"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1583,6 +1600,12 @@ public sealed class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
+    /// <para><b>A marked-content identifier on a page the document does not hold is refused the same way.</b> For a tagged
+    /// document, a structure element with an <see cref="PdfStructElem.Mcid"/> of 0 or more whose
+    /// <see cref="PdfStructElem.Page"/> is set to a page that is not one of the document's pages makes this call throw before anything is written,
+    /// because the element's <c>/Pg</c> names the page its identifier is on (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2)
+    /// and that page is not in the file, so the file would not comply. Set the property to one of the document's pages, or
+    /// <see cref="PdfStructElem.Mcid"/> to -1 if the element has no marked content, and save again.</para>
     /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
     /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
     /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
@@ -1737,7 +1760,7 @@ public sealed class PdfDocument : IDisposable
             // Set values (subset is built here — all glyphs have been registered by Draw)
             if (subsetTags is not null) emb.ChooseSubsetTag(subsetTags, handle.FontHash);
             registry.SetValue(fontFileRef, emb.BuildFontFileStream());
-            if (subsetTags is not null && emb.CarriesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
+            if (subsetTags is not null && emb.ReservesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
             registry.SetValue(descriptorRef, emb.BuildFontDescriptor(fontFileRef));
             registry.SetValue(cidFontRef, emb.BuildCidFontDictionary(descriptorRef));
 
@@ -1981,7 +2004,8 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="PdfLinkAnnotation.DestName"/> no <see cref="AddNamedDestination"/> call added and
     /// for a <see cref="AddPageLabelRange"/> range that starts at or after the page count, as
     /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
-    /// structure kid the document cannot resolve, with the limit on what can be fixed that <see cref="Save(System.IO.Stream)"/> gives. Serialisation
+    /// structure kid the document cannot resolve, with the limit on what can be fixed that <see cref="Save(System.IO.Stream)"/> gives, and for a
+    /// structure element with an <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold. Serialisation
     /// runs on a thread-pool thread, so the exception is rethrown here when the wrapping task is
     /// awaited.
     /// </exception>
@@ -2128,7 +2152,8 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
-    /// describes, including which of them can be fixed on the same document.
+    /// describes, including which of them can be fixed on the same document, and for a structure element with an
+    /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
@@ -2262,7 +2287,7 @@ public sealed class PdfDocument : IDisposable
             var type0Ref = registry.Reserve();
             if (subsetTags is not null) emb.ChooseSubsetTag(subsetTags, handle.FontHash);
             registry.SetValue(fontFileRef, emb.BuildFontFileStream());
-            if (subsetTags is not null && emb.CarriesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
+            if (subsetTags is not null && emb.ReservesSubsetTag) subsetTags.Add(emb.SubsetTagInUse);
             registry.SetValue(descriptorRef, emb.BuildFontDescriptor(fontFileRef));
             registry.SetValue(cidFontRef, emb.BuildCidFontDictionary(descriptorRef));
             registry.SetValue(toUnicodeRef, emb.BuildToUnicodeCMap(Conformance));

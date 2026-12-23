@@ -90,10 +90,15 @@ public sealed class DrawContext
     /// surface later, from the first member that uses it; see the exception tags. The document
     /// constructs this type itself and never passes null; construct one yourself only to test a
     /// renderer.
-    /// <para>A <paramref name="page"/> from a different document is accepted. A link annotation
-    /// registered on it is left out of the saved file, so a box the save would otherwise refuse is
-    /// written nowhere and raises nothing. An outline entry is written anyway, with a null
-    /// destination page.</para>
+    /// <para>A <paramref name="page"/> from a different document, or one built with the
+    /// <see cref="PdfPage"/> constructor, is accepted here. A link annotation registered on it is left
+    /// out of the saved file, so a box the save would otherwise refuse is written nowhere and raises
+    /// nothing. <see cref="AddOutlineEntry(string, int, double)"/> throws
+    /// <see cref="ArgumentException"/> for it.</para>
+    /// <para><b>A tagged save refuses content a built-in renderer drew on such a page.</b> The renderer
+    /// registers its structure element on <paramref name="document"/> with that page, which the file
+    /// does not hold, and the save throws <see cref="InvalidOperationException"/>. To measure on a
+    /// throwaway page, pass a scratch document as <paramref name="document"/> too.</para>
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this constructor.</para>
     /// </remarks>
@@ -101,6 +106,10 @@ public sealed class DrawContext
     /// Raised later, not from this constructor: by a renderer that draws on a null
     /// <paramref name="canvas"/>, or by a member of this type that uses a null
     /// <paramref name="rendererContext"/> or <paramref name="document"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised later, not from this constructor, by a tagged save of <paramref name="document"/> after
+    /// a built-in renderer drew on a <paramref name="page"/> that is not one of its pages.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     /// Raised later, not from this constructor, when <paramref name="page"/> is null and
@@ -449,6 +458,9 @@ public sealed class DrawContext
     /// Sets <paramref name="elem"/>.Page and hands the element to the document, which keeps it only
     /// when <see cref="Tagged"/> is true and otherwise discards it. A null
     /// <paramref name="elem"/> throws from this call whether or not the document is tagged.
+    /// <para><b>Do not</b> call this on a context built with a page of another document. The call accepts it, and a tagged
+    /// document's save then refuses an element with an <see cref="PdfStructElem.Mcid"/> of 0 or more, as
+    /// <see cref="PdfStructElem.Page"/> describes.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when <paramref name="elem"/> is <see langword="null"/>, or when this
@@ -496,6 +508,8 @@ public sealed class DrawContext
     /// When <see cref="Tagged"/> is false this returns without writing, so a null
     /// <paramref name="elem"/> is accepted. When tagged, a null <paramref name="elem"/> throws
     /// from this call.
+    /// <para><b>Do not</b> call this on a context built with a page of another document. <see cref="PdfStructElem.Page"/>
+    /// describes what a tagged document's save refuses for such a page.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when the document is tagged and <paramref name="elem"/> is

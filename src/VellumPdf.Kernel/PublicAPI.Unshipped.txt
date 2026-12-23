@@ -60,3 +60,5 @@ VellumPdf.Canvas.PdfCanvas.BeginMarkedContent(string! tag, string? lang = null, 
 VellumPdf.Canvas.PdfCanvas.BeginSpanMarkedContent(string? lang = null, string? actualText = null) -> VellumPdf.Canvas.PdfCanvas!
 VellumPdf.Document.PdfStructElem.BoundingBox.get -> VellumPdf.Document.PdfRectangle?
 VellumPdf.Document.PdfStructElem.BoundingBox.set -> void
+VellumPdf.Forms.FormFieldOptions.Description.get -> string?
+VellumPdf.Forms.FormFieldOptions.Description.init -> void
