@@ -42,5 +42,6 @@ public sealed class StructureKidByteIdentityTests
         Assert.True(Expected == actual, $"computed {actual}");
     }
 
-    private const string Expected = "26DEF3E93BEFF976855B6696A75058A4E0045006CEEB3245ECE9F3C11D6B1FDE";
+    // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+    private const string Expected = "9FD6C6BAE8C6C692543AB2346DCFB989BD6C41938835725F7B1E76873291B726";
 }

@@ -1,0 +1,433 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using VellumPdf.Document;
+using VellumPdf.Fonts;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using VellumPdf.Layout.Rendering;
+using VellumPdf.TestSupport;
+using VellumPdf.TestSupport.Matrix;
+using static VellumPdf.Layout.Tests.FontReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>
+/// The show string that ends a word ends in a space in a tagged document (#588), and a cut inside a
+/// word gets none (ISO 32000-1, 14.8.2.5; ISO 19005-2, 6.7.3.2).
+/// </summary>
+public sealed partial class WordSpaceTests
+{
+    // The text of every show operator, in content order, read back through ToUnicode.
+    private static List<string> Strings(byte[] pdf)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in BfcharLines(pdf))
+        {
+            var pair = Entry().Match(line);
+            if (pair.Success) map[pair.Groups[1].Value] = char.ConvertFromUtf32(int.Parse(pair.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+        }
+
+        return [.. ShowLines(pdf).Select(l => l[0] == '('
+            ? l[1..^4]
+            : string.Concat(Enumerable.Range(0, (l.Length - 5) / 4).Select(i => map[l.Substring(1 + i * 4, 4)])))];
+    }
+
+    [GeneratedRegex("^<([0-9A-F]{4})> <([0-9A-F]{4,8})>$")]
+    private static partial Regex Entry();
+
+    private static byte[] Render(PdfConformance claim, bool tagged, double width, Action<Document, TextStyle> add)
+    {
+        using var doc = NewDocument(claim);
+        if (tagged) doc.Tagged = true;
+        doc.PageSize = new PdfRectangle(0, 0, width, 400);
+        doc.Margins = new EdgeInsets(20);
+        add(doc, new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 });
+        return Save(doc);
+    }
+
+    private const string MatrixText = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu";
+
+    private static Document Wrapped(PdfConformance claim)
+    {
+        var doc = NewDocument(claim);
+        doc.Info.Title = "Word spaces";
+        doc.Language = "en-US";
+        doc.PageSize = new PdfRectangle(0, 0, 110, 400);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
+        doc.Add(new Paragraph(MatrixText, style) { Alignment = HorizontalAlignment.Justify });
+        return doc;
+    }
+
+    // Every save call writes the space when the claim tags the file, and only then.
+    // The content of an encrypted file is not read here: it is built before it is encrypted.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task AWrappedParagraph_endsItsWordsWithSpacesInATaggedFileOnly(
+        PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(Wrapped, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            var text = string.Concat(Strings(outcome.Bytes));
+            if (claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
+            {
+                Assert.Equal(MatrixText + " ", text);
+            }
+            else
+            {
+                Assert.Equal(MatrixText.Replace(" ", ""), text.Replace(" ", ""));
+                Assert.True(text.Length < MatrixText.Length, text);
+            }
+        });
+
+    private static TextStyle Bigger(TextStyle s) => new() { FontRef = s.FontRef, FontSize = 14 };
+
+    private static readonly Dictionary<string, (double Width, Action<Document, TextStyle> Add, string[] Plain, string[] Tagged)> Rows = new(StringComparer.Ordinal)
+    {
+        ["soft wrap"] = (110,
+            (d, s) => d.Add(new Paragraph("alpha beta gamma delta epsilon", s)),
+            ["alpha beta", "gamma delta", "epsilon"],
+            ["alpha beta ", "gamma delta ", "epsilon "]),
+        ["line breaks"] = (400,
+            (d, s) => d.Add(new Paragraph("alpha beta\ngamma delta\n\nlast", s)),
+            ["alpha beta", "gamma delta", "last"],
+            ["alpha beta ", "gamma delta ", "last "]),
+        ["break after a space"] = (400,
+            (d, s) => d.Add(new Paragraph("alpha \ngamma", s)),
+            ["alpha", "gamma"],
+            ["alpha ", "gamma "]),
+        ["one word"] = (400,
+            (d, s) => d.Add(new Paragraph("alpha", s)),
+            ["alpha"],
+            ["alpha "]),
+        ["justified"] = (110,
+            (d, s) => d.Add(new Paragraph("alpha beta gamma delta epsilon", s) { Alignment = HorizontalAlignment.Justify }),
+            ["alpha", " ", "beta", "gamma", " ", "delta", "epsilon"],
+            ["alpha ", "beta ", "gamma ", "delta ", "epsilon "]),
+        ["justified, two sizes"] = (130,
+            (d, s) => d.Add(new Paragraph([new TextRun("one two ", s), new TextRun("three", Bigger(s)), new TextRun(" four five six seven", s)]) { Alignment = HorizontalAlignment.Justify }),
+            ["one", " ", "two", " ", "three", "four", " ", "five", " ", "six", "seven"],
+            ["one ", "two ", "three ", "four ", "five ", "six ", "seven "]),
+        ["style change after a word"] = (400,
+            (d, s) => d.Add(new Paragraph([new TextRun("one two ", s), new TextRun("three", Bigger(s))])),
+            ["one two ", "three"],
+            ["one two ", "three "]),
+        ["style change inside a word"] = (400,
+            (d, s) => d.Add(new Paragraph([new TextRun("fo", s), new TextRun("ur", Bigger(s)), new TextRun(".", s)])),
+            ["fo", "ur", "."],
+            ["fo", "ur", ". "]),
+        ["tab"] = (400,
+            (d, s) => d.Add(new Paragraph("alpha\tbeta gamma\nnext", s) { TabStops = [new TabStop(150)] }),
+            ["alpha ", "beta gamma", "next"],
+            ["alpha ", "beta gamma ", "next "]),
+        ["tab at a line end"] = (400,
+            (d, s) => d.Add(new Paragraph("alpha\t\nnext", s) { TabStops = [new TabStop(150)] }),
+            ["alpha ", "next"],
+            ["alpha ", "next "]),
+        ["leader"] = (200,
+            (d, s) => d.Add(new Paragraph("title\t12", s) { TabStops = [new TabStop(150, TabAlignment.Right, TabLeader.Dots)] }),
+            ["title ", "12"],
+            ["title ", "12 "]),
+        ["cut word"] = (90,
+            (d, s) => d.Add(new Paragraph("supercalifragilisticexpialidocious next", s)),
+            ["supercalif", "ragilistice", "xpialidoci", "ous", "next"],
+            ["supercalif", "ragilistice", "xpialidoci", "ous ", "next "]),
+        ["cut at places"] = (90,
+            (d, s) => { d.BreakLongWordsAtPlaces = true; d.Add(new Paragraph("aaaaaaaa/bbbbbbbb/cccccccc next", s)); },
+            ["aaaaaaaa", "/", "bbbbbbb", "b/", "cccccccc", "next"],
+            ["aaaaaaaa", "/", "bbbbbbb", "b/", "cccccccc ", "next "]),
+        ["heading"] = (110,
+            (d, s) => d.Add(new Heading("alpha beta gamma delta", s) { Level = 0 }),
+            ["alpha beta", "gamma delta"],
+            ["alpha beta ", "gamma delta "]),
+        ["note"] = (110,
+            (d, s) => d.Add(new NoteBlock().Add(new Paragraph("alpha beta gamma delta", s))),
+            ["alpha beta", "gamma delta"],
+            ["alpha beta ", "gamma delta "]),
+        ["list marker"] = (130,
+            (d, s) => { var l = new ListElement(ListStyle.OrderedDecimal); l.Add(new ListItem("alpha beta gamma delta", s)); d.Add(l); },
+            ["1.", "alpha beta", "gamma delta"],
+            ["1. ", "alpha beta ", "gamma delta "]),
+        ["list caption"] = (400,
+            (d, s) => { var l = new ListElement { Caption = new Caption([new TextRun("fruit of the day", s)]) }; l.Add(new ListItem("apple", s)); d.Add(l); },
+            ["fruit of the day", "•", "apple"],
+            ["fruit of the day ", "• ", "apple "]),
+    };
+
+    public static TheoryData<string> Grid => [.. Rows.Keys];
+
+    [Theory]
+    [MemberData(nameof(Grid))]
+    public void AShowStringThatEndsAWordEndsInASpaceWhenTagged(string row)
+    {
+        var (width, add, plain, tagged) = Rows[row];
+        foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u })
+            Assert.Equal(plain, Strings(Render(claim, false, width, add)));
+
+        foreach (var claim in new[] { PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u })
+            Assert.Equal(tagged, Strings(Render(claim, true, width, add)));
+        foreach (var claim in new[] { PdfConformance.PdfA2a, PdfConformance.PdfUA1 })
+            Assert.Equal(tagged, Strings(Render(claim, false, width, add)));
+    }
+
+    [Fact]
+    public void EveryLineOfAParagraphThatSplitsOverPagesEndsInASpace()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 110, (d, s) => d.Add(new Paragraph(string.Join(' ', Enumerable.Repeat("alpha beta", 40)), s)));
+
+        Assert.Equal(Enumerable.Repeat("alpha beta ", 40), Strings(bytes));
+    }
+
+    // A Standard 14 font writes literal strings, one to each entry here.
+    private static List<string> Standard14Strings(double width, bool tagged, Action<Document> add) =>
+        Strings(Render(PdfConformance.None, tagged, width, (d, _) => add(d)));
+
+    [Fact]
+    public void AContentsEntryEndsInASpace()
+    {
+        var strings = Standard14Strings(400, true, d =>
+        {
+            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 };
+            d.Add(new TableOfContents { EntryStyle = style });
+            d.Add(new Heading("chapter one", style) { Level = 0 });
+        });
+
+        Assert.Equal(["chapter one ", "1 ", "chapter one "], strings);
+    }
+
+    [Fact]
+    public void AnIndexEntryEndsInASpace()
+    {
+        void Add(Document d)
+        {
+            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 };
+            d.Add(new IndexElement { EntryStyle = style }.Add("alpha", "a"));
+            d.Add(new Paragraph("target", style) { Anchor = "a" });
+        }
+
+        Assert.Equal(["alpha, ", "1", "target"], Standard14Strings(400, false, Add));
+        Assert.Equal(["alpha, ", "1 ", "target "], Standard14Strings(400, true, Add));
+    }
+
+    // A justified line of a Standard 14 font is drawn with Tw, one string to a line.
+    [Fact]
+    public void AJustifiedStandard14LineEndsInASpace()
+    {
+        static void Add(Document d) => d.Add(new Paragraph("alpha beta gamma delta epsilon",
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 })
+        { Alignment = HorizontalAlignment.Justify });
+
+        var plain = Standard14Strings(110, false, Add);
+
+        Assert.True(plain.Count > 1, "the paragraph does not wrap");
+        Assert.All(plain, l => Assert.False(l.EndsWith(' '), l));
+        Assert.Equal(plain.Select(l => l + " "), Standard14Strings(110, true, Add));
+    }
+
+    // A chain whose primary has no space glyph writes each space as a string of the fallback font,
+    // at a line end as inside a line.
+    [Fact]
+    public void AChainWritesTheSpaceFromTheFontThatHasIt()
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.None, true, 110, (d, s) => d.Add(new Paragraph("alpha beta gamma delta",
+            new TextStyle { FontRef = d.UseTrueTypeFont(nospace), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+
+        Assert.Equal(["alpha", " ", "beta", " ", "gamma", " ", "delta", " "], Strings(bytes));
+    }
+
+    // Helvetica has a space and no U+2103, which DejaVu Sans has with a space. The space added after a
+    // word that ends in the fallback font stands in that word's string: at a soft line end, and at the
+    // end of the element. Helvetica is written as literal strings, so one ToUnicode map is read.
+    [Theory]
+    [InlineData(70, "20\u2103 30\u2103", new[] { "20", "\u2103 ", "30", "\u2103 " })]
+    [InlineData(400, "20\u2103", new[] { "20", "\u2103 " })]
+    public void TheSpaceAfterAWordThatEndsInAFallbackFontStandsInItsString(double width, string text, string[] expected)
+    {
+        var bytes = Render(PdfConformance.None, true, width, (d, s) => d.Add(new Paragraph(text,
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+
+        Assert.Equal(expected, Strings(bytes));
+    }
+
+    // In a justified line each word is placed by its own matrix. The words are five glyphs of
+    // Liberation Mono and one of DejaVu Sans, so the glyph counts tell the strings apart.
+    [Fact]
+    public void TheSpaceAfterAFallbackWordStandsInItsStringInAJustifiedLine()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 140, (d, s) => d.Add(new Paragraph(
+            "wwwww\u2103 aaaaa\u2103 bbbbb\u2103",
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })
+        { Alignment = HorizontalAlignment.Justify }));
+
+        Assert.Equal([5, 2, 5, 2, 5, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
+    }
+
+    // A fallback font with no space keeps the word, and the space is a string of the primary.
+    [Fact]
+    public void AFallbackWordWhoseFontHasNoSpaceGetsItFromTheChain()
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.None, true, 400, (d, _) => d.Add(new Paragraph("20\u2103",
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [d.UseTrueTypeFont(nospace)] })));
+
+        var strings = Strings(bytes);
+        Assert.Equal(["20", "\u2103", " "], strings);
+    }
+
+    // The words are two glyphs of Liberation Mono and one of DejaVu Sans, so the glyph counts tell the
+    // strings apart.
+    [Fact(Skip = "Gap #588: inside a line, the space after a word that ends in a fallback font is shown in the "
+        + "primary font, where its width is the one the line was laid out with.")]
+    public void TheSpaceAfterAFallbackWordInsideALineStandsInItsString()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+
+        Assert.Equal([2, 2, 2, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
+    }
+
+    // Counted rather than timed: an untagged paragraph adds no string, and a tagged one adds one for
+    // each of its lines. Save lays out and draws on the calling thread.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 3)]
+    public void OnlyATaggedFileBuildsAStringForTheSpace(bool tagged, int expected)
+    {
+        var before = ParagraphRenderer.WordSpacesAdded;
+        _ = Render(PdfConformance.None, tagged, 400, (d, s) => d.Add(new Paragraph("alpha beta\ngamma delta\nlast", s)));
+
+        Assert.Equal(expected, ParagraphRenderer.WordSpacesAdded - before);
+    }
+
+    // A justified line builds one string for each word: two lines of two words and one of one.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 5)]
+    public void OnlyATaggedFileBuildsStringsForTheWordsOfAJustifiedLine(bool tagged, int expected)
+    {
+        var before = ParagraphRenderer.WordSpacesAdded;
+        _ = Render(PdfConformance.None, tagged, 100, (d, s) =>
+            d.Add(new Paragraph("aaaa aaaa aaaa aaaa aaaa", s) { Alignment = HorizontalAlignment.Justify }));
+
+        Assert.Equal(expected, ParagraphRenderer.WordSpacesAdded - before);
+    }
+
+    [Fact(Skip = "Gap #588: a table cell keeps a space in the run that holds it, so a word whose space starts "
+        + "the next run has none in its string.")]
+    public void TheSpaceAtARunBoundaryOfACellStandsInTheWordsString()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            var table = new TableElement { DefaultCellStyle = s }.SetColumnWidths(200);
+            table.AddRow().AddCell(new Cell([new TextRun("alpha", s), new TextRun(" beta", new TextStyle { FontRef = s.FontRef, FontSize = 12 })]));
+            d.Add(table);
+        });
+
+        Assert.Equal(["alpha ", "beta "], Strings(bytes));
+    }
+
+    // Without a space glyph anywhere the space would be glyph 0 (ISO 19005-2, 6.2.11.8).
+    [Fact]
+    public void AFontWithoutASpaceGlyphGetsNoSpace()
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, _) => d.Add(new Paragraph("alphabeta\ngamma",
+            new TextStyle { FontRef = d.UseTrueTypeFont(nospace), FontSize = 10 })));
+
+        Assert.Equal(["alphabeta", "gamma"], Strings(bytes));
+        RequireVeraPdf();
+        Assert.Empty(FailedRules(VeraPdf("2a", bytes)));
+    }
+
+    // The space that ends a word stands in the word's own sequence: inside Link for a linked word,
+    // also where unlinked text follows, and in the paragraph's sequence otherwise. The link's
+    // description has the words and no space at its end.
+    [Theory]
+    [InlineData(100, HorizontalAlignment.Left, "/P{[see ]}/Link{[the ][linked ][words here ]}/P{[after it ]}")]
+    [InlineData(100, HorizontalAlignment.Justify, "/P{[see ]}/Link{[the ][linked ][words ][here ]}/P{[after it ]}")]
+    [InlineData(130, HorizontalAlignment.Left, "/P{[see ]}/Link{[the linked ][words here ]}/P{[after ][it ]}")]
+    [InlineData(400, HorizontalAlignment.Left, "/P{[see ]}/Link{[the linked words here ]}/P{[after it ]}")]
+    public void TheSpaceAfterALinkedWordStandsInTheLinkSequence(double width, HorizontalAlignment alignment, string expected)
+    {
+        var bytes = Render(PdfConformance.PdfUA1, false, width, (d, s) =>
+        {
+            var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/" };
+            d.Add(new Paragraph([new TextRun("see ", s), new TextRun("the linked words here", link), new TextRun(" after it", s)]) { Alignment = alignment });
+        });
+
+        Assert.Equal(expected, Marked(bytes));
+        Assert.Contains("(the linked words here)", PdfTestUtil.DecompressAllFlatStreams(bytes) + System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        RequireVeraPdf();
+        Assert.Empty(FailedRules(VeraPdf("ua1", bytes)));
+    }
+
+    private static void RequireVeraPdf()
+    {
+        if (!ExternalTool.TryRun("verapdf", ["--version"], out _, out _, out _, out _))
+            OracleGate.Unavailable("verapdf");
+    }
+
+    private static string Marked(byte[] pdf)
+    {
+        var strings = new Queue<string>(Strings(pdf));
+        var text = new System.Text.StringBuilder();
+        foreach (var line in PdfTestUtil.DecompressAllFlatStreams(pdf).Split('\n').Select(l => l.TrimEnd('\r')))
+        {
+            if (line.EndsWith(" BDC", StringComparison.Ordinal)) text.Append(line[..line.IndexOf(' ')]).Append('{');
+            else if (line == "EMC") text.Append('}');
+            else if (line.EndsWith(" Tj", StringComparison.Ordinal)) text.Append('[').Append(strings.Dequeue()).Append(']');
+        }
+
+        return text.ToString();
+    }
+
+    // The font with U+0020 taken out of its Unicode cmap subtables.
+    internal static byte[] WithoutSpace(byte[] font)
+    {
+        var bytes = (byte[])font.Clone();
+        ushort U16(int at) => BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(at));
+        uint U32(int at) => BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at));
+        void Put16(int at, int v) => BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(at), (ushort)v);
+        void Put32(int at, uint v) => BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(at), v);
+        var cmap = 0;
+        for (var i = 0; i < U16(4); i++)
+            if (U32(12 + i * 16) == 0x636D6170) cmap = (int)U32(12 + i * 16 + 8);
+        var done = new HashSet<int>();
+        for (var i = 0; i < U16(cmap + 2); i++)
+        {
+            var at = cmap + (int)U32(cmap + 4 + i * 8 + 4);
+            if (!done.Add(at)) continue;
+            if (U16(at) == 4)
+            {
+                var segments = U16(at + 6) / 2;
+                for (var s = 0; s < segments; s++)
+                {
+                    var start = at + 16 + segments * 2 + s * 2;
+                    if (U16(start) == 0x20 && U16(at + 14 + s * 2) > 0x20 && U16(at + 16 + segments * 6 + s * 2) == 0) Put16(start, 0x21);
+                }
+            }
+            else if (U16(at) == 12)
+            {
+                for (var g = 0; g < U32(at + 12); g++)
+                {
+                    var group = at + 16 + g * 12;
+                    if (U32(group) == 0x20 && U32(group + 4) > 0x20) { Put32(group, 0x21); Put32(group + 8, U32(group + 8) + 1); }
+                }
+            }
+        }
+
+        return bytes;
+    }
+}
