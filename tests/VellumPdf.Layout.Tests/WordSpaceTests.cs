@@ -89,7 +89,7 @@ public sealed partial class WordSpaceTests
             else
             {
                 Assert.Equal((MatrixText + "onetwoxy").Replace(" ", ""), text.Replace(" ", ""));
-                Assert.True(text.Length < MatrixText.Length, text);
+                Assert.EndsWith("lambda muone twox y", text, StringComparison.Ordinal);
             }
         });
 
@@ -244,6 +244,70 @@ public sealed partial class WordSpaceTests
         var strings = Strings(bytes);
         Assert.True(strings.Count > 3, string.Join('|', strings));
         Assert.Equal(line + " ", string.Concat(strings));
+    }
+
+    // A cut after a forced line break: the marks of a later part count from its first line.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutAfterALineBreakInACellGetsNoSpaceAtACut(bool runs)
+    {
+        const string Text = "alpha\nsupercalifragilisticexpialidocious next";
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+            d.Add(Table(s, 60, runs ? new Cell([new TextRun(Text, s)]) : new Cell(Text))));
+
+        Assert.Equal("alpha supercalifragilisticexpialidocious next ", string.Concat(Strings(bytes)));
+    }
+
+    // The word is cut on the second page too, where the first line drawn is not the cell's first.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutInARowThatSplitsOverPagesGetsNoSpaceAtACut(bool runs)
+    {
+        var text = string.Concat(Enumerable.Repeat("alpha ", 20)) + string.Concat(Enumerable.Repeat("abcdefghij", 20));
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+            d.Add(Table(s, 60, runs ? new Cell([new TextRun(text, s)]) : new Cell(text))));
+
+        Assert.Equal(text + " ", string.Concat(Strings(bytes)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutAtAHyphenInACellGetsNoSpaceAtACut(bool runs)
+    {
+        const string Text = "well-known-and-long-compound next";
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            d.BreakLongWordsAtPlaces = true;
+            d.Add(Table(s, 60, runs ? new Cell([new TextRun(Text, s)]) : new Cell(Text)));
+        });
+
+        Assert.Equal(Text + " ", string.Concat(Strings(bytes)));
+    }
+
+    // The link box ends where the word ends, tagged or not.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLinkBoxOfACellDoesNotHoldTheAddedSpace(bool runs)
+    {
+        string[] Boxes(bool tagged)
+        {
+            var bytes = Render(PdfConformance.None, tagged, 400, (d, s) =>
+            {
+                var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/a" };
+                d.Add(Table(s, 150, runs ? new Cell([new TextRun("see ", s), new TextRun("page", link)]) : new Cell("page") { Style = link }));
+            });
+            Assert.Equal(tagged, Strings(bytes)[^1] == "page ");
+            var objects = System.Text.Encoding.Latin1.GetString(bytes) + PdfTestUtil.DecompressAllFlatStreams(bytes);
+            return [.. Regex.Matches(objects, @"/Rect ?\[[^\]]*\]").Select(m => m.Value)];
+        }
+
+        var plain = Boxes(false);
+        Assert.Single(plain);
+        Assert.Equal(plain, Boxes(true));
     }
 
     [Fact]
