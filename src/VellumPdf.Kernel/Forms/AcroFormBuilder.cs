@@ -954,9 +954,9 @@ internal static class AcroFormBuilder
                         sb.Append((char)b); // 0x80-0x9F punctuation maps to its WinAnsi byte
                     else
                         throw new ArgumentException(
-                            $"Character U+{(int)c:X4} ('{c}') is outside WinAnsiEncoding and " +
-                            "cannot be rendered by the Standard-14 Helvetica appearance font. " +
-                            "Use an embedded font for this field value.",
+                            $"Character U+{(int)c:X4} ('{c}') is outside WinAnsiEncoding, and " +
+                            "a form field's appearance is drawn in that encoding, with or without " +
+                            "PdfDocument.SetFormFont. Use text within WinAnsiEncoding, in a new document.",
                             nameof(value));
                     break;
             }
