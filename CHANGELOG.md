@@ -1720,6 +1720,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
 
+- **Preflight counts a text that is only a byte order mark as empty (#889).** It accepted such a
+  value for the `/Alt` of a Figure or Formula, the `/Contents` or structure `/Alt` of an annotation,
+  the `/Name` of an optional content configuration, and the `/F` and `/UF` of an embedded file under
+  PDF/UA-1. It reports them now, as veraPDF does. The library writes such a value for an empty
+  `AltText`.
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The
   private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO

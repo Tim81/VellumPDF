@@ -141,10 +141,14 @@ internal sealed class OptionalContentRule : IConformanceRule
     }
 
     private static string? ConfigName(PreflightContext context, PdfDictionary config)
-        => context.Resolve(config.Get(_name)) switch
+    {
+        if (!TextEntry.HasText(context, config, _name))
+            return null;
+        return context.Resolve(config.Get(_name)) switch
         {
-            PdfLiteralString s when s.Bytes.Length > 0 => Convert.ToHexString(s.Bytes.Span),
-            PdfHexString s when s.Bytes.Length > 0 => Convert.ToHexString(s.Bytes.Span),
+            PdfLiteralString s => Convert.ToHexString(s.Bytes.Span),
+            PdfHexString s => Convert.ToHexString(s.Bytes.Span),
             _ => null,
         };
+    }
 }
