@@ -46,10 +46,6 @@ public sealed partial class DocumentRenderer
             _pageSize.Width - (mirrored ? _margins.Left : _margins.Right));
     }
 
-    // A rule lies inside the band: its centre is half its width from the band's edge, so a zoned band's
-    // reserved height holds it. A string band's height is not checked against its rule, which can be
-    // wider than the band. The state is saved because a stroke colour and a line width otherwise stay
-    // set for what the page draws next.
     // The artifact that holds a band's own drawing. ISO 14289-1, 7.8 has a running header or footer say which it
     // is; under every other claim the artifact stays bare, so those files keep their bytes.
     private static void BeginBandArtifact(DrawContext ctx, PdfCanvas canvas, RunningBandKind kind)
@@ -65,6 +61,10 @@ public sealed partial class DocumentRenderer
         }
     }
 
+    // A rule lies inside the band: its centre is half its width from the band's edge, so a zoned band's
+    // reserved height holds it. A string band's height is not checked against its rule, which can be
+    // wider than the band. The state is saved because a stroke colour and a line width otherwise stay
+    // set for what the page draws next.
     private void DrawBandRule(
         DrawContext ctx, PdfCanvas canvas, BandRule rule, int pageNumber, double bandY, double bandHeight,
         RunningBandKind? ownArtifact)
