@@ -317,8 +317,8 @@ public sealed class Document : IDisposable
     /// (see <see cref="TextStyle.LinkUri"/>). A custom renderer's link is tagged
     /// (<see cref="Core.DrawContext.AddUriLinkAnnotation"/>). A tagged link with no text and a blank URI is refused by
     /// the save while it is drawn, after which the document cannot be saved again, because it has no
-    /// description (ISO 14289-1, 7.18.5); one that lies wholly outside the page, or only touches its
-    /// edge, is exempt (7.18.1) and is not refused. Nor is the link of a string table cell
+    /// description (ISO 14289-1, 7.18.5); one that lies wholly outside the page is exempt
+    /// (7.18.1) and is not refused, and the library counts one that only touches the edge as outside. Nor is the link of a string table cell
     /// whose text and URI are both blank: that link is left out, and each line the cell draws counts in
     /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/>.</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
@@ -2208,7 +2208,9 @@ public sealed class Document : IDisposable
     /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
     /// any layout, so the document stays saveable; for a tagged link with no description on the page under
     /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>), while it is drawn, so the
-    /// document cannot be saved again; and when an anchor's element or line was never
+    /// document cannot be saved again; for a custom renderer's link with a blank URI on the page
+    /// under PDF/UA-1 (see <see cref="Core.DrawContext.AddUriLinkAnnotation"/>), after the layout, so the document cannot be saved
+    /// again; and when an anchor's element or line was never
     /// drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
@@ -2368,7 +2370,8 @@ public sealed class Document : IDisposable
     /// The document has already been written, or has no pages, or an element's input cannot be laid
     /// out, or <see cref="Encrypt"/> is combined with a PDF/A <see cref="Conformance"/>, or with
     /// PDF/UA-1 when the settings leave out <see cref="PdfPermissions.Extract"/>, or a registered
-    /// font lacks a table the save needs, or a link to an anchor or a page reference is refused, or
+    /// font lacks a table the save needs, or a link to an anchor or a page reference is refused, or,
+    /// under PDF/UA-1, a link has no description (see <see cref="Save(System.IO.Stream)"/>), or
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an error
     /// item. None of these touches the file at the path; see the remarks.
     /// </exception>

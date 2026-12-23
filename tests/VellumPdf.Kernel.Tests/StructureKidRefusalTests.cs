@@ -590,7 +590,7 @@ public sealed class StructureKidRefusalTests
     }
 
     [Fact]
-    public void AReferencedLinkWithContentsIsAcceptedAndAnUnreferencedOneKeepsTodaysBehaviour()
+    public void AReferencedLinkWithContentsIsAccepted_andAnUnreferencedOneIsRefusedUnderPdfUa1Only()
     {
         Save(LinkUnder(PdfConformance.PdfUA1, "Example"));
         // PDF/UA-1 refuses the unreferenced one (#745).

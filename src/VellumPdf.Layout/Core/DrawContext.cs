@@ -210,10 +210,12 @@ public sealed class DrawContext
     /// tree, and <paramref name="uri"/>, cleaned of control characters and extra white space, is the
     /// annotation's <c>/Contents</c>. The element stands in the tree where this call is made, so
     /// before an element the renderer registers afterwards. Text drawn under the link is not moved
-    /// into it. Nothing is added for a box that misses the page or only touches it, which clause
-    /// 7.18.1 exempts, or on a page of another document.</para>
-    /// <para><b>A blank URI is refused under PDF/UA-1</b>: a null, empty or white-space
-    /// <paramref name="uri"/> leaves no description, and the save throws
+    /// into it. Nothing is added for a box that misses the page, which clause 7.18.1 exempts
+    /// (the library counts a box that only touches the edge as outside), or on a page of another document. The
+    /// <c>Link</c> element has no language of its own, so set the document's <c>Language</c>: ISO 14289-1, 7.2
+    /// requires the natural language of the description to be determinable.</para>
+    /// <para><b>A blank URI is refused under PDF/UA-1</b>: a <paramref name="uri"/> that is null, empty, or only white
+    /// space and control characters leaves no description, and, when the box is on the page, the save throws
     /// <see cref="InvalidOperationException"/> for it. Build a new document with a URI that is not
     /// blank.</para>
     /// <para>A non-finite coordinate in <paramref name="box"/> is accepted here, and so are finite
@@ -239,7 +241,7 @@ public sealed class DrawContext
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
     /// save overloads, not from this call, under PDF/UA-1 when <paramref name="uri"/> is null,
-    /// empty or white space and the box is on the page.
+    /// empty, or only white space and control characters, and the box is on the page.
     /// </exception>
     public void AddUriLinkAnnotation(LayoutBox box, string uri)
     {
@@ -256,8 +258,9 @@ public sealed class DrawContext
             Uri = uri,
             Contents = contents,
             UntaggedRemedy = judged && contents is null
-                ? "AddUriLinkAnnotation was given a blank URI, so the link has no description. Pass a URI that is not " +
-                  "blank, or remove the claim, and build the document again."
+                ? "AddUriLinkAnnotation was given a URI that is null, empty, or only white space and control characters, " +
+                  "so the link has no description. Pass a URI with other characters, or remove the claim, and build " +
+                  "the document again."
                 : null,
         };
         _document.RegisterLinkAnnotation(_page, annot);
@@ -270,7 +273,7 @@ public sealed class DrawContext
 
     /// <summary>
     /// The link the built-in renderers write where they do not tag one: the annotation alone. Under PDF/UA-1 the save
-    /// refuses it.
+    /// refuses it unless ISO 14289-1, 7.18.1 exempts it.
     /// </summary>
     internal void AddUntaggedUriLinkAnnotation(LayoutBox box, string uri)
     {

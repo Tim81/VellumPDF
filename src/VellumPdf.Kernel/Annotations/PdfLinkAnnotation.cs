@@ -122,7 +122,7 @@ public sealed class PdfLinkAnnotation
     /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. Under
     /// that claim a link that no structure element references is refused too, with or without this entry, unless ISO
     /// 14289-1, 7.18.1 exempts it (<see cref="PdfDocument.Save(System.IO.Stream)"/>). Without the claim the entry is written
-    /// when set and nothing is refused.
+    /// when set, and a missing one is not refused.
     /// The accessor is <see langword="init"/>-only, so a link that was created without a description cannot be given
     /// one. Create the link again with <c>Contents</c> set, in a new document where the old one holds it.</para>
     /// </remarks>

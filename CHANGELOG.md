@@ -1178,7 +1178,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LinkUri` are both blank, is refused with
   `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text
   or a `LinkUri` that is not blank, or remove it. Such a link that lies
-  wholly outside the page, or only touches its edge, is exempt (ISO 14289-1, 7.18.1) and saves as
+  wholly outside the page is exempt (ISO 14289-1, 7.18.1), and one that only touches its edge counts as outside; it saves as
   an untagged annotation. A run of only spaces, no-break spaces aside, is no link and is not refused.
   A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when
   the document sets no `Language`. The report of a missing language (604) counts a text that is only
@@ -1190,7 +1190,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the
   file. This covers a link from `PdfDocument.RegisterLinkAnnotation` that no registered `Link` element
   references with `AddLinkReference`. A link with `Hidden` set, or
-  whose rectangle misses the page or only touches it, is exempt (7.18.1) and saves as before. The message
+  whose rectangle misses the page, is exempt (7.18.1) and saves as before; a rectangle that only touches the page
+  counts as missing it, which is the library's reading of the clause. The message
   names the page and the rectangle and says what to do. A link that has `Contents` can be referenced and
   the document saved again; `Contents` is set when a link is created, so a link without it needs a new
   document. A custom renderer's `DrawContext.AddUriLinkAnnotation` is not refused: under this claim

@@ -74,7 +74,7 @@ public sealed class UaLinkRefusalTests
         var d = With(link);
 
         Assert.Equal(
-            $"{What}, has no Link structure element.{Claim}, so the saved file would not comply. Register a PdfStructElem " +
+            $"{What}, is not referenced by a Link element in the structure tree.{Claim}, so the saved file would not comply. Register a PdfStructElem " +
             "of type Link with RegisterStructElem, call AddLinkReference with the page and the link on it, and save again. " +
             "Or set Conformance to None. Nothing was written, so the document can be saved after the change.",
             Refusal(path, d));
@@ -94,22 +94,44 @@ public sealed class UaLinkRefusalTests
     [InlineData("  ")]
     public void AnUnreferencedLinkWithoutContentsIsToldThatItCannotBeTagged(string? contents)
     {
+        var d = With(Link(contents: contents));
         Assert.Equal(
-            $"{What}, has no Link structure element and no Contents.{Claim}, with an alternate description in Contents, so " +
-            "the saved file would not comply. Contents is set when the link is created, so this link cannot be tagged now: " +
-            "create a new document, set Contents on the link and reference it with AddLinkReference, or set Conformance to " +
-            "None. Nothing was written.",
-            Refusal("Save", With(Link(contents: contents))));
+            $"{What}, is not referenced by a Link element in the structure tree and has no Contents.{Claim}, with an " +
+            "alternate description in Contents, so the saved file would not comply. Contents is set when the link is " +
+            "created, so this link cannot be tagged now. Set Conformance to None and save this document again, or create " +
+            "a new document, set Contents on the link and reference it with AddLinkReference. Nothing was written.",
+            Refusal("Save", d));
+        AssertSavesWithoutTheClaim(d);
     }
 
     [Fact]
     public void AnUnreferencedLinkRegisteredTwiceIsToldThatItCannotBeReferenced()
     {
+        var d = With(Link(), registrations: 2);
         Assert.Equal(
-            $"{What}, is registered more than once on that page and has no Link structure element.{Claim}, and a link " +
-            "registered twice cannot be referenced: a registration cannot be undone. Create a new document that registers " +
-            "it once and references it with AddLinkReference, or set Conformance to None. Nothing was written.",
-            Refusal("Save", With(Link(), registrations: 2)));
+            $"{What}, is registered more than once on that page and is not referenced by a Link element in the structure " +
+            $"tree.{Claim}, and a link registered twice cannot be referenced: a registration cannot be undone. Set " +
+            "Conformance to None and save this document again, or create a new document that registers the link once, " +
+            "with Contents set, and references it with AddLinkReference. Nothing was written.",
+            Refusal("Save", d));
+        AssertSavesWithoutTheClaim(d);
+    }
+
+    // What both messages offer for the same document.
+    private static void AssertSavesWithoutTheClaim(PdfDocument d)
+    {
+        d.Conformance = PdfConformance.None;
+        using var ms = new MemoryStream();
+        d.Save(ms);
+        Assert.NotEqual(0, ms.Length);
+    }
+
+    // The check compares the five decimals the file gets, so the message prints them.
+    [Fact]
+    public void TheRectangleIsPrintedWithFiveDecimals()
+    {
+        var d = With(new PdfLinkAnnotation { Rect = new PdfRectangle(72.00001, 700, 272, 720), Uri = "https://example.com/" });
+        Assert.Contains("rectangle [72.00001 700 272 720]", Refusal("Save", d), StringComparison.Ordinal);
     }
 
     [Fact]
