@@ -343,7 +343,8 @@ public sealed partial class ConformanceAuditG3Tests
         var context = new DrawContext(canvas, new LayoutBox(0, 0, 200, 100), new RendererContext(page, document),
             document, which == "none" ? null! : page);
 
-        // A piece that joined would throw here for the last two: AddMarkedContent takes no such page.
+        // A piece that joined would throw here for the first two: AddMarkedContent takes no such
+        // page. The third would be refused by the save with another message.
         overflow.Draw(context);
         canvas.Finish();
 
@@ -358,6 +359,52 @@ public sealed partial class ConformanceAuditG3Tests
         var owner = which == "detached" ? "no document." : "another document.";
         Assert.StartsWith("The P structure element with Mcid 0 has a Page that belongs to " + owner,
             refusal.Message, StringComparison.Ordinal);
+    }
+
+    // The element stands where its first part was drawn, also with another drawn between the parts.
+    // A Document draws none there; a caller drawing pieces by hand can.
+    [Fact]
+    public void AnElementDrawnBetweenTheParts_followsTheWholeElement()
+    {
+        var (split, overflow) = TwoPieces();
+        var (between, _) = TwoPieces();
+        using var document = TaggedKernel();
+        DrawOn(document, split);
+        DrawOn(document, between);
+        DrawOn(document, overflow);
+
+        using var pdf = new Pdf(Save(document));
+        var (scan, structure) = Read(pdf);
+        Assert.Equal(["0,2", "1"], structure.Document.Children.Select(c => string.Join(',', SequencesOf(scan, c).Select(s => s.Page))));
+        MatchContentToStructure(pdf, scan, structure);
+    }
+
+    // A piece joins on the page of the piece before with its canvas, and after a restart on a page
+    // that only the element before the restart was on.
+    [Theory]
+    [InlineData("split A, overflow A", new[] { 2 })]
+    [InlineData("split A, overflow B, split B, overflow A", new[] { 2, 2 })]
+    public void APieceOnACanvasThatGoesOn_joins(string order, int[] expected)
+    {
+        var (split, overflow) = TwoPieces();
+        using var document = TaggedKernel();
+        var pages = new Dictionary<string, (PdfPage Page, PdfCanvas Canvas)>();
+        foreach (var name in new[] { "A", "B" })
+        {
+            var page = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+            pages[name] = (page, new PdfCanvas(page));
+        }
+
+        foreach (var step in order.Split(", "))
+        {
+            var (page, canvas) = pages[step[^1..]];
+            (step.StartsWith("split", StringComparison.Ordinal) ? split : overflow).Draw(new DrawContext(
+                canvas, new LayoutBox(0, 0, 200, 100), new RendererContext(page, document), document, page));
+        }
+
+        foreach (var (_, canvas) in pages.Values)
+            canvas.Finish();
+        Assert.Equal(expected, ItemsPerElement(document));
     }
 
     // Two canvases on one page both count from MCID 0, which the save refuses, as for two elements.

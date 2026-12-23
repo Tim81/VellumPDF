@@ -22,9 +22,11 @@ namespace VellumPdf.Layout.Rendering;
 /// <para><b>In a tagged document the pieces of a split are one structure element</b>, with marked
 /// content on each page, where each piece is drawn once, after the piece before it, on a page of
 /// the same document. A piece drawn any other way starts an element of its own, as does one drawn
-/// back on an earlier page of the split. On a second canvas of the same page, or on a page the
-/// document does not hold, a tagged save then throws <see cref="InvalidOperationException"/>; see
-/// <see cref="DrawContext"/>. A list item's paragraph is tagged for each page.</para>
+/// back on an earlier page of the split. A tagged save throws
+/// <see cref="InvalidOperationException"/> where a second canvas drew tagged content on one page,
+/// because each canvas counts its marked content from 0, and where a page is not one of the
+/// document's (see <see cref="DrawContext"/>). A list item's paragraph is tagged for each
+/// page.</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {
