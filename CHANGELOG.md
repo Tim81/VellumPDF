@@ -1611,13 +1611,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The painted page is the same: the cell keeps its height, and a reader of the structure is told it
   covers fewer rows.
 
-- **A figure in a tagged file carries its bounding box (#587).** ISO 32000-1, Table 344, requires
-  `BBox` for a figure that appears in its entirety on one page, and Layout wrote none.
+- **A figure and a table in a tagged file carry their bounding box (#587).** ISO 32000-1, Table 344,
+  requires `BBox` for a figure or table that appears in its entirety on one page, and Layout wrote none.
   **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
   `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
   takes in its printed text, down to the foot of the font's bounding box. A stroked pie's box takes
   in the stroke and the miter tips of its narrow wedges. A figure drawn
-  under a transform from your own `PdfCanvas.Concat` call gets none. Tables get none yet. The new
+  under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. Each page's
+  `Table` element takes the box of the cells that page draws and of its caption, without borders and
+  backgrounds. The box grows where a cell line's advance width, or the height of the font bounding
+  box of a cell or caption line, reaches past them, fallback fonts included. Ink leaning past an
+  advance width, the width of Symbol or ZapfDingbats text (measured as 0, #470) and the width of a
+  caption line are not counted. The new
   `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
   is not finite and a box with its edges the wrong way round with `ArgumentException`.
 

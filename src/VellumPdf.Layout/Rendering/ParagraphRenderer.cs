@@ -216,6 +216,33 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         return found;
     }
 
+    // How far the font bounding boxes of the lines this renderer draws reach above and below the box
+    // it occupies. A line's baseline is its largest font size below the line's top, so a descender of
+    // 0.225 em passes a last line whose leading is 1.2 em (#587).
+    internal (double Above, double Below) FontBoxOverhang()
+    {
+        var above = 0.0;
+        var below = 0.0;
+        if (_lines is null) return (above, below);
+
+        var height = (_endLine - _startLine) * _lineHeight;
+        for (var i = _startLine; i < _endLine; i++)
+        {
+            var fragments = _lines[i];
+            if (fragments.Length == 0) continue;
+            var top = (i - _startLine) * _lineHeight;
+            var baseline = top + fragments.Max(f => f.Style.FontSize);
+            foreach (var fragment in fragments)
+            {
+                var (ascent, descent) = BandFontExtent.Of(fragment.Style, fragment.Text);
+                above = Math.Max(above, ascent * fragment.Style.FontSize - baseline);
+                below = Math.Max(below, baseline + descent * fragment.Style.FontSize - height);
+            }
+        }
+
+        return (above, below);
+    }
+
     /// <summary>The first line this renderer places.</summary>
     internal int StartLine => _startLine;
 

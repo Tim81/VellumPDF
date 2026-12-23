@@ -218,7 +218,7 @@ oracle (the first-heading pin runs veraPDF UA-1 on its own file). pdftotext and 
 back for the bands.
 
 68 rows: 35 compliant, 17 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
-for one construct is counted as a gap, and so is a row marked fixed: five of the 17. Four gaps have issues
+for one construct is counted as a gap, and so is a row marked fixed: six of the 17. Four gaps have issues
 from this audit (#759, #760, #766, and #767, which splits #474); the others cite the issue that already tracks them.
 Behaviour that no clause requires
 is in the second table and is not counted. The seven rows under "PdfCanvas property lists (#605)" below are not in
@@ -287,7 +287,7 @@ logo and a rule (#735). TBL stands for both table features, and "all" for every 
 | ISO 32000-2 Annex C, Table C.1 | Nested objects may be a problem for a processor that recurses | DEEP | not applicable: ISO 32000-2 Table C.1 is a consideration and not a requirement, and ISO 32000-1 Table C.1 lists q/Q nesting (28) and no limit on structure elements, so no clause bounds the tree depth (tested at 20,000 levels, no other depth measured in the test) | none |
 | ISO 19005-2 5, 6.7 | Levels B and U do not require 6.7: an untagged file has no structure tree, no marked content and no StructParents | all (untagged) | compliant: no claim, 2b and 2u files carry none of them, and veraPDF 2b and 2u and qpdf accept them | `Iso32000_1_14_8_1_AnUntaggedFileHasNoStructureNoMarkedContentAndNoStructParents`, `Iso19005_2_6_7_AnUntaggedFileUnderALevelBOrULevelIsAcceptedByVeraPdfAndQpdf` |
 | ISO 32000-2 14.8.6 | In a PDF 2.0 file an element with no NS entry is in the PDF 1.7 namespace; Namespaces and NS are needed only for other namespaces | all (no claim, tagged) | compliant: every type written is a PDF 1.7 standard type, and no Namespaces or NS is written | `Iso32000_1_14_8_1_TaggedWithNoClaimWritesTheSameTreeAndMarkInfoAsALevelAFile` |
-| ISO 32000-1 14.8.5.4.3, Table 344; ISO 32000-2 Table 379 | BBox is required on a table or figure that appears in its entirety on a single page (ISO 32000-2 makes it optional, with a should for content that does not reflow) | TBL-H, TBL-R | gap #587: no table carries a Layout attribute object, so no BBox is written for a table (figures: see the G4 row for BBox) | `Iso14289_1_7_5_ATableOnOnePageCarriesNoBBox`, `Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox` (skipped) |
+| ISO 32000-1 14.8.5.4.3, Table 344; ISO 32000-2 Table 379 | BBox is required on a table or figure that appears in its entirety on a single page (ISO 32000-2 makes it optional, with a should for content that does not reflow) | TBL-H, TBL-R | fixed (#587): each page's Table carries a Layout BBox of the cells and caption that page draws, without borders and backgrounds; a piece of a split table has one because its element lies on one page, and when #285 joins the pieces into one element over several pages that element gets none. A table drawn under a caller's `PdfCanvas.Concat` transform carries none. Ink past a line's advance width, the width of Symbol or ZapfDingbats text (#470) and the width of a caption line are not counted (figures: see the G4 row for BBox) | `Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox`, `TheBoxIsTheUnionOfTheCells`, `ASplitTableHasOneBoxForEachPage` |
 | ISO 14289-1 7.7; Matterhorn 17-001, 17-002 | A mathematical expression is a Formula with Alt | all | not applicable: no Formula is written (`git grep -n 'PdfStructElem("' HEAD -- src` finds Div, Figure, L, LI, Lbl, LBody, P, Table, TR, TH and TD, and Hn through StructType) | `Iso32000_1_14_8_4_EveryTypeWrittenIsAStandardTypeAndNoRoleMapIsWritten` |
 | ISO 14289-1 7.10; Matterhorn 20-001 to 20-003 | An optional content configuration has a Name and no AS | all | not applicable: `git grep -n OCProperties HEAD -- src/VellumPdf.Kernel src/VellumPdf.Layout src/VellumPdf.Barcodes src/VellumPdf.Signing` finds nothing, so no optional content is written | none |
 | ISO 32000-1 14.8.2.2.3 | A hyphen added at a line end is a soft hyphen, distinct from a hard hyphen | all | not applicable: Layout has no hyphenation (`git grep -n -i 'hyphen' HEAD -- src/VellumPdf.Layout` finds 24 lines: two README lines that list it as planned, and XML docs and comments about breaking after a hyphen already in the text, which say no hyphen is added at a break) | none |
@@ -343,7 +343,6 @@ Not done in this audit:
   without spans. `TaggedTable_rowSpanShapes_veraPdf_reportsCompliant` runs tables with row spans through veraPDF.
 - Form XObjects and annotation appearance streams are page content (ISO 32000-1 14.8.2.1), and the reader does not
   descend into them; no fixture here writes one.
-- A table that splits was not probed for BBox (#587 states its own open point for a multi-page table).
 - Figures (images, charts, barcodes), their BBox (#587) and their alternative text (#583) belong to G4; the logo of a band is the only
   image in these fixtures and is an artifact.
 - A link in a band, a note-block paragraph or a list marker was not run (G1 holds the link rows).

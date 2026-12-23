@@ -1913,6 +1913,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <summary>Draws cell backgrounds, borders and text (repeating header rows) and builds the tagged Table struct tree when tagging is enabled.</summary>
     /// <remarks>
     /// See <see cref="IRenderer.Draw"/>.
+    /// <para><b>In a tagged document each page's Table element carries a
+    /// <see cref="PdfStructElem.BoundingBox"/>:</b> the cells the page draws and the caption, without
+    /// borders and backgrounds, made larger where a cell line's advance width, or the font bounding box
+    /// of a cell or caption line above or below, reaches past them. The font bounding boxes are those of
+    /// the style's font and of its <see cref="TextStyle.FallbackFonts"/> that draw the line. It is not
+    /// set while a transform from <c>PdfCanvas.Concat</c> applies to the canvas.</para>
+    /// <para><b>Some ink can pass the box.</b> Ink that leans past a line's advance width is not counted.
+    /// Text in Symbol or ZapfDingbats measures 0 wide (#470), so only its start is. The width of a
+    /// caption line is not counted, so a character wider than the table passes it.</para>
     /// <para><b>Calling this method before <see cref="Layout"/> draws nothing when the table has no
     /// repeatable header, and throws <see cref="IndexOutOfRangeException"/> when it has one.</b>
     /// A repeatable header is a leading run of header rows followed by a row that is not a header.
@@ -2003,6 +2012,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (ctx is { Tagged: true })
             tableElem = new PdfStructElem("Table");
 
+        // What this page's Table element draws, for its BBox; null when no element is written.
+        var extent = tableElem is not null ? new TableExtent() : null;
+
         // A caption placed before the rows is the first thing drawn, and the first child of Table.
         var captionBefore = _table.CaptionPlacement == CaptionPlacement.Before;
         if (ctx is not null && captionBefore)
@@ -2052,7 +2064,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 // A repeated header row loses the same cells on every page: listed on the first.
                 // A cell added to a header row after the first page can be left without a column
                 // here and on no page where the table is read again, so it is listed once.
-                reportSurplus: !_continuation || changed, surplusOnce: _continuation);
+                reportSurplus: !_continuation || changed, surplusOnce: _continuation, extent: extent);
             if (trElem is not null && trElem.Children.Count > 0)
             {
                 tableElem!.AddChild(trElem);
@@ -2067,7 +2079,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             if (rowY >= _occupied.Bottom - 0.001) break;
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
-            DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report);
+            DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report, extent: extent);
             if (trElem is not null && trElem.Children.Count > 0)
             {
                 tableElem!.AddChild(trElem);
@@ -2090,7 +2102,26 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // Register the complete Table struct elem tree with the document.
         if (tableElem is not null)
+        {
+            SetBoundingBox(ctx!, tableElem, extent!);
             ctx!.RegisterStructElemTree(tableElem);
+        }
+    }
+
+    // The one place that decides a Table's BBox (#587). Each page writes its own Table element today, so
+    // each element lies on one page and takes the box of what that page draws. #285 makes the pieces one
+    // element over several pages: the piece that joins an element then sets BoundingBox to null, because
+    // ISO 32000-1, Table 344 gives the attribute to an element that lies on a single page.
+    private void SetBoundingBox(DrawContext ctx, PdfStructElem table, TableExtent extent)
+    {
+        if (_caption is { } caption)
+        {
+            var (above, below) = caption.Overhang;
+            var box = caption.Box;
+            extent.Add(box.X, box.Y - above, box.X + box.Width, box.Bottom + below);
+        }
+
+        table.BoundingBox = extent.Box(ctx);
     }
 
     // The first repeated header row holding a RowSpan that covers the given data row of a later
@@ -2144,7 +2175,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
         PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null,
-        bool reportSurplus = true, bool surplusOnce = false)
+        bool reportSurplus = true, bool surplusOnce = false, TableExtent? extent = null)
     {
         var x = startX;
         var col = 0;
@@ -2213,7 +2244,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 // Normal single-row cell — draw immediately
                 DrawCell(ctx, cell, row, col, colXPositions[col], rowY, colW, h, style, trElem,
-                    rowSpan, colSpan, rowIdx, cellIdx - 1, slice, report);
+                    rowSpan, colSpan, rowIdx, cellIdx - 1, slice, report, extent);
             }
             else
             {
@@ -2224,7 +2255,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     totalSpanH += HeightOf(sr);
 
                 DrawCell(ctx, cell, row, col, colXPositions[col], rowY, colW, totalSpanH, style,
-                    trElem, rowSpan, colSpan, rowIdx, cellIdx - 1, null, report);
+                    trElem, rowSpan, colSpan, rowIdx, cellIdx - 1, null, report, extent);
 
                 for (var sr = rowIdx + 1; sr < rowIdx + rowSpan; sr++)
                     for (var sc = col; sc < col + colSpan; sc++)
@@ -2375,7 +2406,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private void DrawCell(DrawContext ctx, Cell cell, Row row, int colIdx,
         double cellX, double cellY, double colW, double h,
         TextStyle style, PdfStructElem? trElem, int rowSpan, int colSpan,
-        int rowIndex, int cellIndex, RowSlice? slice, PlacementSink? report = null)
+        int rowIndex, int cellIndex, RowSlice? slice, PlacementSink? report = null, TableExtent? extent = null)
     {
         var cs = cell.Style ?? style;
         if (report is not null)
@@ -2383,6 +2414,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             ReportCellAnchors(report, cell, cs, cellX, cellY, colW, rowIndex, cellIndex, slice);
             return;
         }
+
+        extent?.Add(cellX, cellY, cellX + colW, cellY + h);
 
         // Background fill (decorative — wrapped as /Artifact when tagged)
         var bg = cell.Background ?? row.Background;
@@ -2565,13 +2598,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             };
 
             words?.StartLine(at);
-            var pdfTextY = ctx.ToPdfY(innerBox.Y + baselineSize + lineIdx * lineHeight);
+            var baselineY = innerBox.Y + baselineSize + lineIdx * lineHeight;
+            var pdfTextY = ctx.ToPdfY(baselineY);
             // With tagged links a line with nothing to show opens no sequence, so it writes no
             // text operator either: one outside a text object is not allowed.
             if (links is not null && line.Length == 0) continue;
 
             if (fragments is null || fragments.Length == 0)
             {
+                if (line.Length > 0) extent?.AddText(innerBox.X + txOffset, lineW, baselineY, openStyle, line);
                 links?.Show(line, openStyle, 0, innerBox.X + txOffset, lineW, innerBox.Y + lineIdx * lineHeight, lineHeight);
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 var shownLine = endsWord ? ParagraphRenderer.WithWordSpace(line, openStyle) : line;
@@ -2608,6 +2643,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 }
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
+                extent?.AddText(x, fragmentW, baselineY, fragment.Style, fragment.Text);
                 links?.Show(fragment.Text, fragment.Style, fragment.Segment, x, fragmentW, lineTop, lineHeight);
 
                 var next = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
