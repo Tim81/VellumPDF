@@ -1219,8 +1219,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var liElem = new PdfStructElem("LI");
                 listElem.AddChild(liElem);
 
-                // Lbl: the marker (bullet or number) — omitted on a continuation.
-                if (!isContinuation)
+                // Lbl: the marker (bullet or number) — omitted on a continuation, and for a marker
+                // that is not drawn as text.
+                if (!isContinuation && marker.Shape is null)
                 {
                     var lblElem = new PdfStructElem("Lbl");
                     liElem.AddChild(lblElem);
@@ -1552,10 +1553,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     [ThreadStatic]
     internal static int BuildCalls;
 
-    // The Table 347 value of a list style whose labels are numbers or letters, and null for a style
-    // whose labels are bullets: one L holds every level, and the bullet differs by level while
-    // Table 347's default None is true of all of them. A value ListStyle does not name draws the
-    // bullet, so it is null too.
+    // The Table 347 value of a list style, and null for Unordered: one L holds every level, and its
+    // bullet differs by level while Table 347's default None is true of all of them. The styles that
+    // name a value draw it at every level, so one value holds for the whole L. A value ListStyle does
+    // not name draws the bullet, so it is null too.
     internal static string? ListNumberingOf(ListStyle style) => style switch
     {
         ListStyle.OrderedDecimal => "Decimal",
@@ -1563,6 +1564,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         ListStyle.OrderedRoman => "LowerRoman",
         ListStyle.OrderedUpperAlpha => "UpperAlpha",
         ListStyle.OrderedUpperRoman => "UpperRoman",
+        ListStyle.UnorderedDisc => "Disc",
+        ListStyle.UnorderedCircle => "Circle",
+        ListStyle.UnorderedSquare => "Square",
+        ListStyle.UnorderedNone => "None",
         _ => null,
     };
 
@@ -1587,6 +1592,30 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             if (CanEncode(style.FontRef, marker[0])) return marker;
         return row[0];
     }
+
+    // The shape a marker of this list takes in place of text: none for UnorderedNone, and a path for
+    // a shape style whose character the font that would draw it does not have. Null draws the text.
+    internal static ListMarkerShape? MarkerShape(ListStyle list, TextStyle style, string marker) => list switch
+    {
+        ListStyle.UnorderedNone => ListMarkerShape.None,
+        ListStyle.UnorderedDisc when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Disc,
+        ListStyle.UnorderedCircle when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Circle,
+        ListStyle.UnorderedSquare when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Square,
+        _ => null,
+    };
+
+    // With a fallback chain the emitter draws a character in the first font of the chain that
+    // covers it, and in the primary when none does.
+    private static bool DrawsGlyph(TextStyle style, char c) =>
+        CanEncode(style.HasChain ? FontPieces.FirstFont(style, c.ToString()) : style.FontRef, c);
+
+    // The width the gutter rules give a marker. A path takes the advance of the Helvetica bullet.
+    private static double MarkerWidth(TextStyle style, string marker, ListMarkerShape? shape) => shape switch
+    {
+        null => style.MeasureString(marker),
+        ListMarkerShape.None => 0,
+        _ => ParagraphRenderer.ShapeAdvance * style.FontSize,
+    };
 
     // Whether the font draws the character as itself. PdfCanvas.ShowText writes every Standard 14
     // font through WinAnsiEncoding, and the character it cannot write is drawn as '?' and recorded
@@ -1666,11 +1695,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private bool Has233Baseline(LayoutContext context) =>
         _list.Caption is null && !context.BreakLongWordsAtPlaces;
 
-    private ParagraphRenderer EntryParagraph(Paragraph paragraph, string? language = null) =>
+    private ParagraphRenderer EntryParagraph(
+        Paragraph paragraph, string? language = null, ListMarkerShape? shape = null) =>
         new(paragraph)
         {
             ElementLanguage = language,
             RunOwner = "A list item",
+            Shape = shape,
             SplitAs233 = _splitAs233,
             DecidesItsSplit = false,
         };
@@ -1699,7 +1730,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             var itemStyle = item.Style ?? defaultStyle;
             var contentRuns = PageReferences.Effective(item.ContentRuns(itemStyle), ref reads);
             var markerText = _list.FormatMarker(i + 1);
-            var markerWidth = itemStyle.MeasureString(markerText);
+            var markerShape = MarkerShape(_list.Style, itemStyle, markerText);
+            var markerWidth = MarkerWidth(itemStyle, markerText, markerShape);
 
             // The marker paragraph has zero margins and the content paragraph is indented by
             // _list.Indent, so a marker wider than the indent overprints the item text -- at
@@ -1764,7 +1796,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = EdgeInsets.Zero,
                 Alignment = HorizontalAlignment.Left,
             };
-            var markerRenderer = EntryParagraph(markerPara);
+            var markerRenderer = EntryParagraph(markerPara, shape: markerShape);
 
             // Content paragraph: indented by the (possibly widened) gutter from the left edge.
             var contentPara = new Paragraph(contentRuns)
@@ -1821,7 +1853,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     // numbers, measuring a width against a position. This needs a marker wider than the
                     // indent: at Helvetica 12pt and the default indent, the upper Roman VIII. of an
                     // eighth child, since nested ordered markers restart at 1 per parent.
-                    var childMarkerWidth = childStyle.MeasureString(childMarker);
+                    var childShape = MarkerShape(_list.Style, childStyle, childMarker);
+                    var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
                     var childGutter = Math.Max(indent * 2, indent + childMarkerWidth);
                     var childWidest = WidestWord(childRuns);
                     if (areaWidth - childGutter < childWidest)
@@ -1856,7 +1889,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     };
 
                     result.Add(new Entry(
-                        EntryParagraph(childMarkerPara),
+                        EntryParagraph(childMarkerPara, shape: childShape),
                         EntryParagraph(childContentPara, child.Language),
                         child,
                         childClamped,
@@ -1949,7 +1982,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // width against a position. This needs a marker wider than the indent: at Helvetica 12pt and
         // the default indent, the upper Roman VIII. of an eighth child, since nested ordered
         // markers restart at 1 per parent.
-        var childMarkerWidth = childStyle.MeasureString(childMarker);
+        var childShape = MarkerShape(_list.Style, childStyle, childMarker);
+        var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
         var childGutter = WidenedGutter(level, indent, childMarkerWidth);
         var childWidest = WidestWord(childRuns);
         if (areaWidth - childGutter < childWidest)
@@ -1986,7 +2020,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         };
 
         return new Entry(
-            EntryParagraph(childMarkerPara),
+            EntryParagraph(childMarkerPara, shape: childShape),
             EntryParagraph(childContentPara, child.Language),
             child,
             childClamped,

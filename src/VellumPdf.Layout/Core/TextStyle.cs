@@ -320,7 +320,8 @@ public sealed class TextStyle
     /// <para>The style of a cell built from runs does not style those runs, so this property on a
     /// cell's style links a string cell only; a cell built from runs is linked by the runs' own
     /// styles, as <see cref="VellumPdf.Layout.Elements.Table.Cell"/> says. In a list item the
-    /// marker is linked as well as the text.</para>
+    /// marker is linked as well as the text, except a marker drawn as a path, and
+    /// <see cref="VellumPdf.Layout.Elements.ListStyle.UnorderedNone"/> has no marker to link.</para>
     /// <para>A link in a paragraph, heading, list item or cell run is written untagged and without
     /// an alternate description, whatever the conformance, and no exception reports it. In a
     /// document whose <c>Conformance</c> is PDF/UA-1, the link breaks ISO 14289-1, 7.18.5 (#550). A
@@ -388,7 +389,7 @@ public sealed class TextStyle
     /// from its constructor, with <see cref="ArgumentException"/>.</para>
     /// <para>The link is written as a named destination, <c>/Dest (name)</c>, and not as a GoTo
     /// action, because ISO 32000-1, 12.6.4.2 prefers the direct form. It covers the text the way a
-    /// <see cref="LinkUri"/> does, in a paragraph, a heading, a list item (the marker included), a
+    /// <see cref="LinkUri"/> does, in a paragraph, a heading, a list item (the marker included, with the exceptions <see cref="LinkUri"/> names), a
     /// string cell, a run of a cell built from runs, and a running band.</para>
     /// <para>The name is held as written; see the <c>Anchor</c> property of the element for what a
     /// name may contain. A name is not checked here.</para>

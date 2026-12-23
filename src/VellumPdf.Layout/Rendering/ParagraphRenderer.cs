@@ -460,10 +460,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // Wraps once, at the width of the first Layout call, and keeps the lines for every later call
     // and for the pieces a split returns. A call that needs the other split wraps again.
-
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_lines), nameof(_lineEnds))]
     private void EnsureWrapped(double width, bool as233)
     {
+        // A list marker drawn as a shape is one line with no text to wrap.
+        if (Shape is not null)
+        {
+            if (_lines is null || _lineEnds is null) (_lines, _lineEnds) = ([[]], [LineEnd.Hard]);
+            return;
+        }
+
         if (_lines is not null && _lineEnds is not null && _wrappedAs233 != as233)
         {
             _lines = null;
@@ -515,6 +521,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     private void TakeLineHeight()
     {
         _lineHeight = 0;
+        if (Shape is not null)
+        {
+            var style = _para.Runs[0].Style;
+            LayoutValidation.ValidateStyle(style, RunOwner);
+            _lineHeight = style.EffectiveLeading;
+        }
+
         foreach (var line in _lines!)
             foreach (var frag in line)
             {
@@ -612,6 +625,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 "A tab stop lies beyond the width the paragraph was laid out at, so it was treated as absent.",
                 _tabStopsBeyond,
                 perElement: true);
+        }
+
+        if (Shape is { } shape)
+        {
+            DrawShape(ctx, shape);
+            return;
         }
 
         var area = _occupied;
@@ -1068,6 +1087,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // ── Word-wrap ─────────────────────────────────────────────────────────────
 
+    // 2.3.3 read the narrow no-break space and the figure space as word separators too.
+    private static bool SeparatesWords(char c, bool as233) =>
+        as233 ? c != '\u00A0' && char.IsWhiteSpace(c) : LayoutText.IsWordSeparator(c);
+
     /// <summary>
     /// Replaces whitespace characters that are word-split points with a plain ASCII space
     /// so that word splitting via <c>Split(' ')</c> handles them uniformly.
@@ -1084,10 +1107,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <see langword="true"/> (tab, thin space, en/em space, …) are mapped to <c>' '</c>.
     /// </para>
     /// </summary>
-    // 2.3.3 read the narrow no-break space and the figure space as word separators too.
-    private static bool SeparatesWords(char c, bool as233) =>
-        as233 ? c != '\u00A0' && char.IsWhiteSpace(c) : LayoutText.IsWordSeparator(c);
-
     private static string NormaliseWhitespace(string s, bool as233)
     {
         // Fast path: if there is nothing but regular printable chars and plain spaces, return as-is.
