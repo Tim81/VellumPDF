@@ -98,6 +98,8 @@ public sealed class Row
     /// drawn by that table's next save. In a row that a cell
     /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
     /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
+    /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="cell"/> is <see langword="null"/>.
@@ -118,6 +120,8 @@ public sealed class Row
     /// empty cell. In a row that a cell
     /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
     /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
+    /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
     /// </remarks>
     /// <inheritdoc cref="Paragraph.Add(string, TextStyle)" path="/exception[@cref='T:System.ArgumentException']"/>
     public Row AddCell(string text) => AddCell(new Cell(text));
