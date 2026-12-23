@@ -52,7 +52,18 @@ internal sealed class FormFont
 
         // A glyph the program does not hold whole would be shown as nothing under a claim that says it is defined
         // (ISO 14289-1, 7.21.4.1).
-        _embedder.RequireSoundOutlines();
+        try
+        {
+            _embedder.RequireSoundOutlines();
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new InvalidDataException(
+                $"The form font is damaged: {ex.Message} It is embedded whole, so the file could refer to glyphs that " +
+                "it does not define, which a PDF/UA-1 or PDF/A claim does not allow (ISO 14289-1, 7.21.4.1; " +
+                "ISO 19005-2, 6.2.11.4.1). Pass an undamaged font. The form font set before, if any, stays in place.",
+                ex);
+        }
 
         if (!_embedder.HasWindowsUnicodeCmap)
         {

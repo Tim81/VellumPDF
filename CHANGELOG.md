@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   font that draws text field values, choice field options and push button captions. The program is
   written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
   typed later; with Liberation Sans that adds about 200 KB. The method refuses a font with CFF
-  outlines, without a Windows Unicode `cmap` subtable or with a damaged `glyf` or `loca` table. The
+  outlines, without a Windows Unicode `cmap` subtable, whose `loca` ranges do not fit `glyf` or whose
+  composite glyphs name a missing glyph or form a cycle; the contents of a glyph are not read. The
   save refuses a shown character the font has no glyph for, under a claim a font whose `fsType`
   forbids embedding, and under PDF/A a font whose PostScript name cannot be written. With a form
   font a character outside WinAnsiEncoding is refused before anything is written, and the message

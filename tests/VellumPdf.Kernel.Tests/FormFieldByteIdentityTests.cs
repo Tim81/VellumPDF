@@ -12,8 +12,9 @@ namespace VellumPdf.Kernel.Tests;
 /// (#772, #775, #783) and the radio flag changes (#773). The population is every Add kind with and
 /// without a value, a radio group with a selection, and a choice field with a valid selection or with
 /// options and none, under a fixed <see cref="PdfDocument.Timestamp"/> and
-/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as the SHA-256 of the saved
-/// file, taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
+/// <see cref="PdfDocument.DocumentId"/>. Each cell is recorded below as a SHA-256, of the saved file or,
+/// for a cell under a claim, of the normalised file (<c>CatalogGoldenTests.NormalisedSha256</c>). They were
+/// first taken on commit c99ee72c, before any of the four changes. They were re-recorded after the XMP
 /// packet header fix (#742), which shortens each file by 3 bytes and shifts the offsets after it. A radio
 /// group with no selection and a choice field with neither options nor selection are not in the population: their bytes
 /// change on purpose (#773, #775). The cells that hold every drawn character were

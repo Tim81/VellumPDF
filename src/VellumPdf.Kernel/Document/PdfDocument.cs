@@ -615,7 +615,7 @@ public sealed class PdfDocument : IDisposable
             throw new ArgumentException(
                 $"{what} '{Shorten(name)}' {lacks} {why} Call PdfDocument.SetFormFont with a font that has {needed}, " +
                 "which replaces this one. No member changes what a field already added shows, so another text takes a " +
-                "new document. Nothing was written, so the document can be saved after the change.",
+                "new document. Nothing was written, so the document can be changed and saved again.",
                 "value");
         }
     }
@@ -1373,7 +1373,10 @@ public sealed class PdfDocument : IDisposable
     /// too.</para>
     /// <para>Under a claim, a field that no page shows counts too: one off its page or with no area.
     /// A field on a page of another document is not refused for a missing form font. With a form font
-    /// the font is written, and its <c>fsType</c> and name are checked as for any field.</para>
+    /// the font is written, and its <c>fsType</c>, its name and its glyphs are checked as for any field.</para>
+    /// <para>Of the outlines, this call checks that each <c>loca</c> range runs forwards inside <c>glyf</c> and that
+    /// each composite glyph names glyphs that exist, without a cycle. It does not read the contents of a glyph, so a
+    /// glyph cut short inside a sound range is accepted.</para>
     /// <para>A second call replaces the first; a call that is refused leaves the first font in place.
     /// The font is written only when the document has a text field, a choice field or a push button.
     /// With a form font the button marks are drawn as paths, with or without a claim. A font size
@@ -1395,7 +1398,8 @@ public sealed class PdfDocument : IDisposable
     /// null character.</exception>
     /// <exception cref="InvalidDataException">The font is malformed: among other things, a <c>loca</c> range
     /// that runs backwards or past <c>glyf</c>, a <c>loca</c> table that is too short, or a composite glyph
-    /// that names a missing glyph or itself.</exception>
+    /// that names a missing glyph or itself. For these outline faults the message says to pass an undamaged
+    /// font.</exception>
     /// <exception cref="NotSupportedException">The font's <c>cmap</c> has no subtable this library reads, as for
     /// <see cref="UseTrueTypeFont"/>.</exception>
     /// <exception cref="InvalidOperationException">The document has already been written, or a required table is missing.</exception>
@@ -2026,7 +2030,8 @@ public sealed class PdfDocument : IDisposable
     /// added, so using it needs a new document.</para>
     /// </exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
-    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded.</exception>
+    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
+    /// field on a page of another document.</exception>
     /// <exception cref="ArgumentException">The form font has no glyph for a shown character (<c>ParamName</c>
     /// <c>value</c>), or under PDF/A its name cannot be written (<c>ParamName</c> <c>fontData</c>).</exception>
     public void Save(Stream destination)
@@ -2433,7 +2438,8 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="destination"/> receives it and decides.
     /// </exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
-    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded.</exception>
+    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
+    /// field on a page of another document.</exception>
     /// <exception cref="ArgumentException">The form font has no glyph for a shown character (<c>ParamName</c>
     /// <c>value</c>), or under PDF/A its name cannot be written (<c>ParamName</c> <c>fontData</c>).</exception>
     public async Task SaveAsync(Stream destination, CancellationToken cancellationToken = default)
@@ -2577,7 +2583,8 @@ public sealed class PdfDocument : IDisposable
     /// needs neither.
     /// </exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
-    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded.</exception>
+    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
+    /// field on a page of another document.</exception>
     /// <exception cref="ArgumentException">The form font has no glyph for a shown character (<c>ParamName</c>
     /// <c>value</c>), or under PDF/A its name cannot be written (<c>ParamName</c> <c>fontData</c>).</exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)

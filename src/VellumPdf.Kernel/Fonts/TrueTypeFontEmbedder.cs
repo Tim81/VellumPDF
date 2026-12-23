@@ -110,8 +110,8 @@ public sealed class TrueTypeFontEmbedder
         return (head, hhea, maxp, name, os2, post, hmtx);
     }
 
-    // What is checked for a format-12-only font, beyond the tables ParseOtherTables reads (each of
-    // which must be present and long enough): for glyf outlines, every glyph's loca range lies
+    // What is checked for a format-12-only font, and for the program of a form font (#671), beyond the tables
+    // ParseOtherTables reads (each of which must be present and long enough): for glyf outlines, every glyph's loca range lies
     // inside the glyf table (GlyfSubsetter reads exactly this, for each glyph it keeps); for CFF
     // outlines, the CFF table parses; and no composite glyph names a component at or past numGlyphs
     // and no composite glyph reaches itself through its components. Not checked: the contents of

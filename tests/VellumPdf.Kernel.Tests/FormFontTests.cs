@@ -478,7 +478,8 @@ public sealed class FormFontTests
         Assert.StartsWith(
             "The text field 'f' shows U+0042, and the form font 'LiberationSans' has no glyph for it. " + why +
             " Call PdfDocument.SetFormFont with a font that has the character, which replaces this one. No member " +
-            "changes what a field already added shows, so another text takes a new document." + End,
+            "changes what a field already added shows, so another text takes a new document. Nothing was written, so " +
+            "the document can be changed and saved again.",
             message,
             StringComparison.Ordinal);
 
@@ -545,7 +546,14 @@ public sealed class FormFontTests
             _ => Changed("loca", loca => loca[..(loca.Length / 2)]),
         };
 
-        Assert.Throws<InvalidDataException>(() => Bare(PdfConformance.None).SetFormFont(font));
+        var e = Assert.Throws<InvalidDataException>(() => Bare(PdfConformance.None).SetFormFont(font));
+
+        var cause = Assert.IsType<InvalidDataException>(e.InnerException).Message;
+        Assert.Equal(
+            $"The form font is damaged: {cause} It is embedded whole, so the file could refer to glyphs that it does " +
+            "not define, which a PDF/UA-1 or PDF/A claim does not allow (ISO 14289-1, 7.21.4.1; ISO 19005-2, " +
+            "6.2.11.4.1). Pass an undamaged font. The form font set before, if any, stays in place.",
+            e.Message);
     }
 
     // ── Set Conformance to None, as a message offers, works on the refused document ─────────
@@ -599,6 +607,30 @@ public sealed class FormFontTests
 
         doc.Conformance = PdfConformance.None;
         Assert.NotEmpty(Save(doc));
+    }
+
+    // A field that cannot be written at all keeps its own exception, whatever is wrong with the form font.
+    [Theory]
+    [InlineData("fsType")]
+    [InlineData("name")]
+    [InlineData("glyph")]
+    public void AFieldThatCannotBeWrittenIsReportedBeforeTheFormFont(string fault)
+    {
+        var font = fault switch
+        {
+            "fsType" => WithOs2(0x0002),
+            "name" => WithPostScriptName(new string('A', 128)),
+            _ => NoB(Liberation),
+        };
+        var doc = Bare(PdfConformance.PdfA2b);
+        doc.AddTextField(doc.AddPage(), "f", Box(700), "AB", new FormFieldOptions { FontSize = double.NaN });
+        doc.SetFormFont(font);
+        using var ms = new MemoryStream();
+
+        var refusal = Record.Exception(() => doc.Save(ms));
+
+        Assert.Contains("NaN", refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ms.Length);
     }
 
     // ── A field on a page of another document ───────────────────────────────────────────────
