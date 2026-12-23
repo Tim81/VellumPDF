@@ -30,7 +30,8 @@ public sealed partial class ConformanceAuditG6Tests
         var failed = new List<string>();
         if (claim == PdfConformance.PdfUA1)
         {
-            failed.AddRange(["7.18.1-3", "7.18.4-1", "7.21.4.1-1"]);
+            // The fixture is tagged, so 7.18 passes (#777); untagged, it would not be saved.
+            failed.Add("7.21.4.1-1");
             if (UsesZapfDingbats(kind))
                 failed.Add("7.21.7-1");
         }
@@ -135,29 +136,6 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal("S", signed.Page(0).Dict!.Name("Tabs"));
     }
 
-    [Fact]
-    public void Iso14289_1_7_18_PinsTodayAWidgetHasNoAlternativeDescriptionAndIsNotInTheStructureTree()
-    {
-        var p = Parsed(PdfConformance.PdfUA1, AllKinds);
-
-        // The construct: a tagged file with a structure tree root, and eight widgets.
-        Assert.True(p.Catalog.Has("StructTreeRoot"));
-        Assert.Equal(8, p.Widgets().Count);
-
-        // 7.18.1: a form field has TU, or its widgets have an alternative description in the structure element, and
-        // a Contents entry would do too. Neither is written. 7.18.4: a widget is nested in a Form element, which holds
-        // an object reference and needs a StructParent on the widget. None is written.
-        foreach (var w in p.Widgets())
-        {
-            Assert.False(w.Dict!.Has("TU"));
-            Assert.False(w.Dict.Has("Contents"));
-            Assert.False(w.Dict.Has("StructParent"));
-        }
-
-        Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("Type") == "OBJR");
-        Assert.DoesNotContain(p.Objects, o => o.Dict?.Name("S") == "Form");
-    }
-
     /// <summary>The structure elements of type Form that hold an object reference to <paramref name="widget"/>, directly or in an array.</summary>
     private static List<Scan.Obj> FormElementsHolding(Scan.Parsed p, Scan.Obj widget)
     {
@@ -170,7 +148,7 @@ public sealed partial class ConformanceAuditG6Tests
         })];
     }
 
-    [Fact(Skip = "Gap #777: a form field under a PDF/UA-1 claim is written with no TU and no structure element with an alternative description (ISO 14289-1, 7.18.1; veraPDF 7.18.1-3; Matterhorn 28-005).")]
+    [Fact]
     public void Iso14289_1_7_18_1_AFormFieldHasAnAlternativeDescription()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
@@ -184,7 +162,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.True(hasTu || hasAlt, "no TU, and no Form element with an Alt holds the widget");
     }
 
-    [Fact(Skip = "Gap #777: a widget under a PDF/UA-1 claim is in no structure element: it has no StructParent and no Form element holds an object reference to it (ISO 14289-1, 7.18.1, 7.18.3 and 7.18.4; veraPDF 7.18.4-1; Matterhorn 28-010).")]
+    [Fact]
     public void Iso14289_1_7_18_4_AWidgetIsNestedInAFormElementThatHoldsOneObjectReference()
     {
         var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v"), PdfConformance.PdfUA1);
