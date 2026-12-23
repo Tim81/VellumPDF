@@ -162,7 +162,9 @@ internal static class FallbackChecks
                 throw new InvalidOperationException(
                     $"{site} holds U+{scalar:X4} at index {at.ToString(CultureInfo.InvariantCulture)} of its text in a style with a fallback chain, and the document claims {ClaimName(claim)}. "
                     + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and this text has none. "
-                    + "Put the character in a TextRun with ActualText set, remove it, or set Document.Conformance to PdfA2u or None.");
+                    + "An index term, a list marker and a running band given as a string hold no run: remove the character "
+                    + "there, or give the band a zone of runs. Elsewhere, put it in a TextRun with ActualText set, remove "
+                    + "it, or set Document.Conformance to PdfA2u or None.");
 
             if (FontPieces.IsUncovered(style, scalar))
                 throw new InvalidOperationException(

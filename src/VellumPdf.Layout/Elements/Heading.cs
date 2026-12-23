@@ -32,8 +32,8 @@ public sealed class Heading
     /// as stored, as <see cref="Paragraph.Text"/> is. The bookmark title is that string, so the
     /// runs <c>De </c>, <c>Save</c> and <c>-methode</c> give <c>De Save-methode</c>. Nothing is
     /// added at a run boundary and nothing is collapsed, whatever is drawn there. A run with
-    /// <see cref="TextRun.ActualText"/> gives the bookmark that value in place of its text; this
-    /// property keeps the text.</para>
+    /// <see cref="TextRun.ActualText"/> gives the bookmark, and a band's <c>{chapter}</c>, that
+    /// value in place of its text; this property keeps the text.</para>
     /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
     /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
     /// be part of, and the save succeeds, unless a running band prints the title in an embedded
@@ -476,8 +476,8 @@ public sealed class Heading
 
     private static TextStyle DefaultStyle() => new() { FontSize = 14 };
 
-    // The text a reader reads: each run's ActualText where it has one. The outline takes it; a
-    // place that draws the title (a table of contents line, {chapter}) shows Text.
+    // The text a reader reads: each run's ActualText where it has one. The outline and a band's
+    // {chapter} take it. A table of contents line and a reference draw Text and carry the values.
     internal string SpokenText => _runs.Exists(r => r.ActualText is not null)
         ? string.Concat(_runs.Select(r => r.ActualText ?? r.Text))
         : Text;

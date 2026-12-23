@@ -325,7 +325,8 @@ public sealed class TextStyle
     /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
     /// anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
-    /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
+    /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, a run's
+    /// <see cref="Elements.TextRun.ActualText"/> read in its place, or the URI
     /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
     /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces

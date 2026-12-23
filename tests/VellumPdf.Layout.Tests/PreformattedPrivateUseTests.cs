@@ -12,7 +12,7 @@ using static VellumPdf.Layout.Tests.FontReportSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>A private-use character in a <see cref="Preformatted"/> under PDF/A-2a, where ISO
-/// 19005-2, 6.2.11.7.3 asks for an ActualText the library does not write (#785).</summary>
+/// 19005-2, 6.2.11.7.3 asks for an ActualText a block cannot carry (#785).</summary>
 public sealed class PreformattedPrivateUseTests
 {
     // DejaVu Sans maps U+EF00, so under 2a only the private-use clause refuses it.

@@ -103,9 +103,10 @@ var glyph = new TextRun("\uF000", style) { ActualText = "Lilith" };
 doc.Add(new Paragraph([glyph, new TextRun(" rises tonight.", style)]));
 ```
 
-The page draws the character; text extraction returns "Lilith". PDF/A-2a requires the entry for
+The page draws the character; a reader that honours `/ActualText` extracts "Lilith". `ExtractText`
+of `VellumPdf.Reader` does not yet: it reads neither `/ActualText` nor Type0 fonts (#98). PDF/A-2a requires the entry for
 every private-use character (ISO 19005-2, 6.2.11.7.3). In Layout, `TextRun.ActualText` is the one
-place to set it: a table cell given as a string and a `Preformatted` block cannot carry one, so use a run. See the
+place to set it: a table cell given as a string and a `Preformatted` block cannot carry one, so use a cell of runs, or a run in a paragraph. See the
 member's remarks for the values it refuses.
 
 In a tagged document Layout writes such an entry itself for a word too wide for its line, cut over

@@ -2355,8 +2355,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         var runLines = wrappedLines as CellRunLines;
         var stringLines = wrappedLines as CellStringLines;
-        var spans = runLines is not null && cell.RunText is { Replaces: true } ? new ActualTextSpans() : null;
-        if (spans is not null) CellRunText.NoteReplacements(runLines!);
+        // Asked of the lines, so that a reference's label with ActualText counts too.
+        var spans = runLines is { Replaces: true } ? new ActualTextSpans() : null;
         var words = ctx.Tagged
             ? BrokenWords.Find(
                 firstLine, firstLine + lineCount,
@@ -2461,13 +2461,12 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 {
                     if (fragment.Style.Replacement is { } replacement)
                     {
-                        // The value ends in the space the run's last string is shown with.
-                        var space = replacement.LastShown.EndsWith(' ')
-                            || (ctx.Tagged && replacement.ClosesLine
-                                && !(runLines!.CutAfter(replacement.LastLine))
-                                && ParagraphRenderer.WithWordSpace(replacement.LastShown, replacement.LastStyle!).Length
-                                    > replacement.LastShown.Length);
-                        spans.Enter(canvas, replacement, replacement.FirstLine >= firstLine, space);
+                        // The value ends in the space the run's last string is shown with, and needs
+                        // no glyph for it.
+                        var shownAt = runLines!.Shown(replacement);
+                        var space = shownAt.LastShown.EndsWith(' ')
+                            || (ctx.Tagged && shownAt.ClosesLine && !runLines.CutAfter(shownAt.Last));
+                        spans.Enter(canvas, replacement, shownAt.First >= firstLine, space);
                     }
                     else
                     {
