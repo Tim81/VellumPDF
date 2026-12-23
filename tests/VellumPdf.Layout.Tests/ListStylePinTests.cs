@@ -28,11 +28,11 @@ public sealed class ListStylePinTests
     [InlineData(ListStyle.OrderedRoman, PdfConformance.PdfA2a, "161CE5D72AA1717381A8C603251DED2913FD0A695C2A8F5C060FEA98B323718E")]
     [InlineData(ListStyle.OrderedRoman, PdfConformance.PdfUA1, "41683E4D2624CAD2F5F6ED06EF68257ED2FEA0C6EC9624042087D88CE9361ABE")]
     [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.None, "935F1F1ECCF7AF66401074014C4B3F9A14F9C9F07EF1FBBDC0D4B27C4DE23064")]
-    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.PdfA2a, "38C48B279E5412A9CAE9F6DB50B75950F3D65022FA7B243E2C0C021503587FF4")]
-    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.PdfUA1, "87904D9025359DC45BE52BA3F17F13BB7484EAB5B11D3164C1CABFF1B5074D56")]
+    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.PdfA2a, "PIN-588-NOT-COMPUTED")]
+    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.PdfUA1, "PIN-588-NOT-COMPUTED")]
     [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.None, "CB45F84FBDF2613E118F6D59D5E2A8DF9F236A84E532DC7BEF59EAFF694D143F")]
-    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.PdfA2a, "59D6638A3171D9E328292E6C7A3882155740981179A81B4C8AC9D1D98AB05883")]
-    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.PdfUA1, "0A276D19A9403F721A557A853C567E98194FCF53C6C4282C718BC916023AEB40")]
+    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.PdfA2a, "PIN-588-NOT-COMPUTED")]
+    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.PdfUA1, "PIN-588-NOT-COMPUTED")]
     public void TheUnorderedAndOrderedStylesKeepTheirBytes(ListStyle style, PdfConformance claim, string expected) =>
         Assert.Equal(expected, PlacementLoopSupport.NormalisedSha256(Saved(style, claim), foldToUnicodeLineEnds: true));
 
