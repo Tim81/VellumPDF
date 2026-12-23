@@ -86,6 +86,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // one it replaces, because the pieces an earlier layout returned still hold it.
     private sealed class Built(
         long save,
+        bool atPlaces,
         List<Entry> items,
         int indentClamped,
         int clampSkipped,
@@ -94,6 +95,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         int levelsNotDrawn = 0,
         Exception? deepRefusal = null)
     {
+        // The value of LayoutContext.BreakLongWordsAtPlaces the entries are bound to.
+        internal bool AtPlaces { get; } = atPlaces;
+
         // The value of LayoutContext.DrawNestedListLevels the entries were built under, which every
         // later layout of this build, and of the pieces that share it, must carry.
         internal bool Nested { get; } = nested;
@@ -326,9 +330,6 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         _list = list;
         _startItem = startItem;
     }
-
-    // The items before this one are not drawn by this renderer.
-    internal int StartItem => _startItem;
 
     // Explicit, because the renderer is a public class and an implicit member would be public API.
     // The mode belongs to the element, so a renderer added through Document.Add(IRenderer) honours
@@ -636,7 +637,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // entries of the layout that made it.
         if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
             || (_built.Reads is { } reads && !reads.IsCurrent())))
-            _built = BuildItems(area.Width, context.DrawNestedListLevels);
+            _built = BuildItems(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces);
 
         var built = _built!;
         if (built.Nested != context.DrawNestedListLevels)
@@ -647,13 +648,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 + "to one setting. Lay the list out under contexts that carry one value.");
         var items = built.Items;
 
-        // Every entry wraps under the value this layout carries, whatever asks for its line count
-        // before it is laid out. An entry that an earlier layout bound to the other value refuses.
-        foreach (var entry in items)
-        {
-            entry.Marker.Bind(context.BreakLongWordsAtPlaces);
-            entry.Content.Bind(context.BreakLongWordsAtPlaces);
-        }
+        // BuildItems bound every entry to one value, so a layout that carries the other one is
+        // refused at the first entry, whichever entries it goes on to read.
+        if (built.AtPlaces != context.BreakLongWordsAtPlaces && items.Count > 0)
+            items[0].Marker.Bind(context.BreakLongWordsAtPlaces);
         _moveSites = 0;
         _runAnchors = null;
 
@@ -1208,8 +1206,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var liElem = new PdfStructElem("LI");
                 listElem.AddChild(liElem);
 
-                // Lbl: the marker (bullet or number) — omitted on a continuation.
-                if (!isContinuation)
+                // Lbl: the marker (bullet or number) — omitted on a continuation, and for a marker
+                // that is not drawn as text.
+                if (!isContinuation && marker.Shape is null)
                 {
                     var lblElem = new PdfStructElem("Lbl");
                     liElem.AddChild(lblElem);
@@ -1541,10 +1540,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     [ThreadStatic]
     internal static int BuildCalls;
 
-    // The Table 347 value of a list style whose labels are numbers or letters, and null for a style
-    // whose labels are bullets: one L holds every level, and the bullet differs by level while
-    // Table 347's default None is true of all of them. A value ListStyle does not name draws the
-    // bullet, so it is null too.
+    // The Table 347 value of a list style, and null for Unordered: one L holds every level, and its
+    // bullet differs by level while Table 347's default None is true of all of them. The styles that
+    // name a value draw it at every level, so one value holds for the whole L. A value ListStyle does
+    // not name draws the bullet, so it is null too.
     internal static string? ListNumberingOf(ListStyle style) => style switch
     {
         ListStyle.OrderedDecimal => "Decimal",
@@ -1552,6 +1551,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         ListStyle.OrderedRoman => "LowerRoman",
         ListStyle.OrderedUpperAlpha => "UpperAlpha",
         ListStyle.OrderedUpperRoman => "UpperRoman",
+        ListStyle.UnorderedDisc => "Disc",
+        ListStyle.UnorderedCircle => "Circle",
+        ListStyle.UnorderedSquare => "Square",
+        ListStyle.UnorderedNone => "None",
         _ => null,
     };
 
@@ -1576,6 +1579,30 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             if (CanEncode(style.FontRef, marker[0])) return marker;
         return row[0];
     }
+
+    // The shape a marker of this list takes in place of text: none for UnorderedNone, and a path for
+    // a shape style whose character the font that would draw it does not have. Null draws the text.
+    internal static ListMarkerShape? MarkerShape(ListStyle list, TextStyle style, string marker) => list switch
+    {
+        ListStyle.UnorderedNone => ListMarkerShape.None,
+        ListStyle.UnorderedDisc when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Disc,
+        ListStyle.UnorderedCircle when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Circle,
+        ListStyle.UnorderedSquare when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Square,
+        _ => null,
+    };
+
+    // With a fallback chain the emitter draws a character in the first font of the chain that
+    // covers it, and in the primary when none does.
+    private static bool DrawsGlyph(TextStyle style, char c) =>
+        CanEncode(style.HasChain ? FontPieces.FirstFont(style, c.ToString()) : style.FontRef, c);
+
+    // The width the gutter rules give a marker. A path takes the advance of the Helvetica bullet.
+    private static double MarkerWidth(TextStyle style, string marker, ListMarkerShape? shape) => shape switch
+    {
+        null => style.MeasureString(marker),
+        ListMarkerShape.None => 0,
+        _ => ParagraphRenderer.ShapeAdvance * style.FontSize,
+    };
 
     // Whether the font draws the character as itself. PdfCanvas.ShowText writes every Standard 14
     // font through WinAnsiEncoding, and the character it cannot write is drawn as '?' and recorded
@@ -1608,7 +1635,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
-    private Built BuildItems(double areaWidth, bool nested)
+    private Built BuildItems(double areaWidth, bool nested, bool atPlaces)
     {
         BuildCalls++;
         var result = new List<Entry>();
@@ -1632,7 +1659,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             var itemStyle = item.Style ?? defaultStyle;
             var contentRuns = PageReferences.Effective(item.ContentRuns(itemStyle), ref reads);
             var markerText = _list.FormatMarker(i + 1);
-            var markerWidth = itemStyle.MeasureString(markerText);
+            var markerShape = MarkerShape(_list.Style, itemStyle, markerText);
+            var markerWidth = MarkerWidth(itemStyle, markerText, markerShape);
 
             // The marker paragraph has zero margins and the content paragraph is indented by
             // _list.Indent, so a marker wider than the indent overprints the item text -- at
@@ -1697,7 +1725,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = EdgeInsets.Zero,
                 Alignment = HorizontalAlignment.Left,
             };
-            var markerRenderer = new ParagraphRenderer(markerPara) { RunOwner = "A list item" };
+            var markerRenderer = new ParagraphRenderer(markerPara) { RunOwner = "A list item", Shape = markerShape };
 
             // Content paragraph: indented by the (possibly widened) gutter from the left edge.
             var contentPara = new Paragraph(contentRuns)
@@ -1754,7 +1782,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     // numbers, measuring a width against a position. This needs a marker wider than the
                     // indent: at Helvetica 12pt and the default indent, the upper Roman VIII. of an
                     // eighth child, since nested ordered markers restart at 1 per parent.
-                    var childMarkerWidth = childStyle.MeasureString(childMarker);
+                    var childShape = MarkerShape(_list.Style, childStyle, childMarker);
+                    var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
                     var childGutter = Math.Max(indent * 2, indent + childMarkerWidth);
                     var childWidest = WidestWord(childRuns);
                     if (areaWidth - childGutter < childWidest)
@@ -1789,7 +1818,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     };
 
                     result.Add(new Entry(
-                        new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
+                        new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item", Shape = childShape },
                         new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
                         child,
                         childClamped,
@@ -1799,8 +1828,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             }
         }
 
+        // Every entry wraps under the value of the layout that built it, whatever asks for its line
+        // count before it is laid out.
+        foreach (var entry in result)
+        {
+            entry.Marker.Bind(atPlaces);
+            entry.Content.Bind(atPlaces);
+        }
+
         return new Built(
-            ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads, nested,
+            ListLayoutRun.CurrentSave, atPlaces, result, indentClamped, clampSkipped, reads, nested,
             every ? 0 : levelsNotDrawn, deepRefusal);
     }
 
@@ -1882,7 +1919,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // width against a position. This needs a marker wider than the indent: at Helvetica 12pt and
         // the default indent, the upper Roman VIII. of an eighth child, since nested ordered
         // markers restart at 1 per parent.
-        var childMarkerWidth = childStyle.MeasureString(childMarker);
+        var childShape = MarkerShape(_list.Style, childStyle, childMarker);
+        var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
         var childGutter = WidenedGutter(level, indent, childMarkerWidth);
         var childWidest = WidestWord(childRuns);
         if (areaWidth - childGutter < childWidest)
@@ -1919,7 +1957,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         };
 
         return new Entry(
-            new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
+            new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item", Shape = childShape },
             new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
             child,
             childClamped,

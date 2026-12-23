@@ -9,8 +9,8 @@ using LayoutDocument = VellumPdf.Layout.Document;
 
 namespace VellumPdf.Layout.Tests;
 
-// The bytes of the four list styles that shipped before the uppercase ones (#302): a nested list that
-// a page end splits, with no claim, under PDF/A-2a and under PDF/UA-1.
+// The bytes of the unordered and the ordered list styles, recorded before a later change to the list
+// styles (#302): a nested list that a page end splits, with no claim, under PDF/A-2a and under PDF/UA-1.
 public sealed class ListStylePinTests
 {
     [Theory]
@@ -27,7 +27,13 @@ public sealed class ListStylePinTests
     [InlineData(ListStyle.OrderedRoman, PdfConformance.None, "AD68E53CF4A4E8F6970F9A43CF7DD96823DCB09B909DF8CFC4440EA79745B189")]
     [InlineData(ListStyle.OrderedRoman, PdfConformance.PdfA2a, "161CE5D72AA1717381A8C603251DED2913FD0A695C2A8F5C060FEA98B323718E")]
     [InlineData(ListStyle.OrderedRoman, PdfConformance.PdfUA1, "41683E4D2624CAD2F5F6ED06EF68257ED2FEA0C6EC9624042087D88CE9361ABE")]
-    public void TheStylesThatShippedBeforeKeepTheirBytes(ListStyle style, PdfConformance claim, string expected) =>
+    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.None, "935F1F1ECCF7AF66401074014C4B3F9A14F9C9F07EF1FBBDC0D4B27C4DE23064")]
+    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.PdfA2a, "PIN-588-NOT-COMPUTED")]
+    [InlineData(ListStyle.OrderedUpperAlpha, PdfConformance.PdfUA1, "PIN-588-NOT-COMPUTED")]
+    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.None, "CB45F84FBDF2613E118F6D59D5E2A8DF9F236A84E532DC7BEF59EAFF694D143F")]
+    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.PdfA2a, "PIN-588-NOT-COMPUTED")]
+    [InlineData(ListStyle.OrderedUpperRoman, PdfConformance.PdfUA1, "PIN-588-NOT-COMPUTED")]
+    public void TheUnorderedAndOrderedStylesKeepTheirBytes(ListStyle style, PdfConformance claim, string expected) =>
         Assert.Equal(expected, PlacementLoopSupport.NormalisedSha256(Saved(style, claim), foldToUnicodeLineEnds: true));
 
     private static byte[] Saved(ListStyle style, PdfConformance claim)
