@@ -1330,6 +1330,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Deliberate output change:** the appearance of a text field, choice field, push button or check
     box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
     size that is written as 0, with or without an area.
+- **A push button under a PDF/A claim has an appearance subdictionary (#776).** ISO 19005-2, 6.3.3
+  requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
+  `Off` of `/N`, and `/AS` names it.
+  - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
+    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+
 - **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
   Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
   where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
