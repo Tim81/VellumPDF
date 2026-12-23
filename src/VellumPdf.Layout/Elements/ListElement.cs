@@ -9,6 +9,8 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// A value this enumeration does not name is stored. <see cref="ListElement.FormatMarker"/> then
 /// emits the bullet.
+/// <para><b>Do not pass</b> a value this enumeration does not name: it draws a bullet today, and a
+/// later version can give it a meaning, as happened to 4 and 5.</para>
 /// </remarks>
 public enum ListStyle
 {
@@ -32,10 +34,26 @@ public enum ListStyle
 
     /// <summary>Ordered list numbered with lowercase Roman numerals (i., ii., iii.).</summary>
     /// <remarks>
+    /// Above 3999 the m repeats: 4000 is mmmm.
     /// Zero and negative indices are formatted as decimal numbers in the current culture; see
     /// <see cref="ListElement.FormatMarker"/>.
     /// </remarks>
     OrderedRoman,
+
+    /// <summary>Ordered list numbered with uppercase letters (A., B., C.).</summary>
+    /// <remarks>
+    /// The sequence of <see cref="OrderedAlpha"/> in upper case: after Z. comes AA. Zero and negative
+    /// indices give a marker that is only the full stop.
+    /// </remarks>
+    OrderedUpperAlpha,
+
+    /// <summary>Ordered list numbered with uppercase Roman numerals (I., II., III.).</summary>
+    /// <remarks>
+    /// Above 3999 the M repeats: 4000 is MMMM.
+    /// Zero and negative indices are formatted as decimal numbers in the current culture; see
+    /// <see cref="ListElement.FormatMarker"/>.
+    /// </remarks>
+    OrderedUpperRoman,
 }
 
 /// <summary>
@@ -122,7 +140,9 @@ public enum ListStyle
 /// <para><b>Under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> the <c>L</c> of an ordered list
 /// carries <c>ListNumbering</c>.</b> ISO 14289-1, 7.6 requires it, and the value follows
 /// <see cref="Style"/>: <c>Decimal</c> for <see cref="ListStyle.OrderedDecimal"/>, <c>LowerAlpha</c> for
-/// <see cref="ListStyle.OrderedAlpha"/> and <c>LowerRoman</c> for <see cref="ListStyle.OrderedRoman"/>.
+/// <see cref="ListStyle.OrderedAlpha"/>, <c>LowerRoman</c> for <see cref="ListStyle.OrderedRoman"/>,
+/// <c>UpperAlpha</c> for <see cref="ListStyle.OrderedUpperAlpha"/> and <c>UpperRoman</c> for
+/// <see cref="ListStyle.OrderedUpperRoman"/>.
 /// Each page piece of a split list is an <c>L</c> of its own and carries it. An
 /// <see cref="ListStyle.Unordered"/> list and a style the enumeration does not name write no attribute, and
 /// neither does any list under another claim or none. ISO 32000-1, 14.8.5.5 makes it optional in the PDF 1.7
@@ -132,8 +152,9 @@ public enum ListStyle
 /// caller that draws with <see cref="Rendering.ListRenderer"/> on a
 /// <see cref="VellumPdf.Document.PdfDocument"/> sets its <c>Conformance</c> first.
 /// <b>Do not change</b> the claim after drawing.
-/// ISO 32000-1 takes the alphabet of <c>LowerAlpha</c> from the <c>Lang</c> in effect, while the labels of
-/// <see cref="ListStyle.OrderedAlpha"/> are always a to z.
+/// ISO 32000-1 takes the alphabet of <c>LowerAlpha</c> and <c>UpperAlpha</c> from the <c>Lang</c> in effect,
+/// while the labels of <see cref="ListStyle.OrderedAlpha"/> and <see cref="ListStyle.OrderedUpperAlpha"/> are
+/// always the letters a to z and A to Z.
 /// <b>Do not rely</b> on that attribute to describe the labels of a list in a language whose alphabet is
 /// not a to z.</para>
 /// <para><b>Attention</b>: an item whose text holds only white space is laid out at the leading of
@@ -520,9 +541,9 @@ public sealed class ListElement
     /// ordered children as well, restarting the sequence at 1 under each parent.
     /// </summary>
     /// <remarks>
-    /// Zero and negative are not refused. For those, Decimal and Roman give the number in the
-    /// current culture followed by a full stop, so <c>-1</c> gives <c>-1.</c> under <c>en-US</c>
-    /// and a U+2212 minus sign under <c>sv-SE</c>, and Alpha gives the full stop alone. Unordered,
+    /// Zero and negative are not refused. For those, Decimal and both Roman styles give the number in
+    /// the current culture followed by a full stop, so <c>-1</c> gives <c>-1.</c> under <c>en-US</c>
+    /// and a U+2212 minus sign under <c>sv-SE</c>, and both Alpha styles give the full stop alone. Unordered,
     /// and a style <see cref="ListStyle"/> does not name, give the bullet for every index.
     /// <para>Do not pass an index below 1. A later major version will refuse one.</para>
     /// </remarks>
@@ -532,6 +553,8 @@ public sealed class ListElement
         ListStyle.OrderedDecimal => $"{index}.",
         ListStyle.OrderedAlpha => $"{ToBijectiveAlpha(index)}.",
         ListStyle.OrderedRoman => $"{ToRoman(index)}.",
+        ListStyle.OrderedUpperAlpha => $"{ToBijectiveAlpha(index).ToUpperInvariant()}.",
+        ListStyle.OrderedUpperRoman => $"{ToRoman(index).ToUpperInvariant()}.",
         _ => "•",
     };
 

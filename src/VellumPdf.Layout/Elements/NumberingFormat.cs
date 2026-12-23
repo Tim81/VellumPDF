@@ -33,7 +33,7 @@ public enum NumberingFormat
     /// <summary>Upper-case letters in bijective base 26: A to Z, then AA, AB, to AZ, BA.</summary>
     /// <remarks>
     /// The value 27 is <c>AA</c> and 28 is <c>AB</c>, as in the markers of
-    /// <see cref="ListStyle.OrderedAlpha"/>. The page labels of
+    /// <see cref="ListStyle.OrderedUpperAlpha"/>. The page labels of
     /// <see cref="VellumPdf.Document.PdfPageLabelStyle"/> repeat the letter instead (27 is
     /// <c>AA</c>, 28 is <c>BB</c>), so the two differ from 28 on.
     /// </remarks>
