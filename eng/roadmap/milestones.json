@@ -89,7 +89,7 @@
       "number": 54,
       "track": "kernel",
       "title": "v2.15 — Layout composition",
-      "description": "Layout building blocks no earlier 2.x milestone covers: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import. Taken over from the Layout A, E and F milestones on 2026-12-14.",
+      "description": "Layout building blocks: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import.",
       "released": false
     },
     {

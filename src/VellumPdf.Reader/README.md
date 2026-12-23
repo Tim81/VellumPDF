@@ -118,7 +118,7 @@ published release.
 | **2.12 — Tagged PDF 2.0 writer** | Structure namespaces, the PdfStructElem surface PDF/UA-2 needs, structure destinations, and the ISO/TS 32005 containment matrix as generated data. |
 | **2.13 — PDF/UA-2 and WTPDF** | The ua2, wt1a and wt1r rule sets, consuming the containment matrix from v2.12. |
 | **2.14 — Signature verification** | Verifying signatures, not just producing them: integrity, coverage, chain building, revocation and PAdES level detection. Independent of the editing line. |
-| **2.15 — Layout composition** | Layout building blocks no earlier 2.x milestone covers: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import. Taken over from the Layout A, E and F milestones on 2026-12-14. |
+| **2.15 — Layout composition** | Layout building blocks: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import. |
 
 **Editing existing documents.** The only breaking milestone is 3.0.
 
