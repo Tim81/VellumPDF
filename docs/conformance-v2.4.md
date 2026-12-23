@@ -191,12 +191,12 @@ Not done in this audit:
 - The Layout elements other than paragraph, heading, list item and table cell were not run through the U+FEFF fixture. Every one that draws embedded-font text reaches the same Kernel writer, but that is read from the source, not measured.
 
 ISO 19005-2 rows read in the standard on 2026-11-29: 6.7.3.2 is a shall for scripts that use spaces. A word that ends
-a show string needs one or more spaces at the end of that string unless a punctuation character follows it immediately,
-and a word may span show strings. The rows for #588 keep their verdict. 6.2.11.7.3 is a shall at level A only, for a
-private use character in any rendering mode, and asks for ActualText on that character or on a sequence that contains
-it. The row for #602 keeps its verdict. 6.2.11.4.1, read in the standard on 2026-12-22, limits
-embedding to font programs that are legally embeddable for unlimited, universal rendering, says that a special
-agreement does not make one so, and says nothing about fsType or a subsetting permission.
+a show string needs one or more spaces at the end of that string unless a punctuation character follows it
+immediately, and a word may span show strings. 6.2.11.7.3 is a shall at level A only, for a private use character in
+any rendering mode, and asks for ActualText on that character or on a sequence that contains it. The row for #602
+keeps its verdict. 6.2.11.4.1, read in the standard on 2026-12-22, limits embedding to font programs that are legally
+embeddable for unlimited, universal rendering, says that a special agreement does not make one so, and says nothing
+about fsType or a subsetting permission.
 
 ## G3 Structure and artifacts
 
