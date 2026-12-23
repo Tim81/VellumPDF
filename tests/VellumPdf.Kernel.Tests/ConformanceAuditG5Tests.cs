@@ -1683,18 +1683,22 @@ public sealed partial class ConformanceAuditG5Tests
             File.WriteAllBytes(paths[^1], bytes);
         }
 
-        ExternalTool.TryRun("verapdf", ["--flavour", "ua1", .. paths],
-            out var exit, out var report, out var stderr, out var timedOut, timeoutMs: 300_000);
-        Assert.False(timedOut, $"veraPDF timed out.\nstderr:\n{stderr}");
-        Assert.True(exit is 0 or 1, $"veraPDF exited {exit}\n{report}\n{stderr}");
-
         var result = new Dictionary<string, HashSet<string>>();
-        foreach (var job in report.Split("<job>").Skip(1))
+        // In batches: verapdf.bat runs under cmd.exe, whose command line ends at 8191 characters.
+        foreach (var batch in paths.Chunk(24))
         {
-            Assert.Contains("isCompliant=", job, StringComparison.Ordinal);
-            var name = Regex.Match(job, @"([^\\/<>]+)\.pdf</name>").Groups[1].Value;
-            result.Add(name, [.. Regex.Matches(job, "<rule specification=\"[^\"]+\" clause=\"([^\"]+)\" testNumber=\"(\\d+)\" status=\"failed\"")
-                .Select(m => $"{m.Groups[1].Value}-{m.Groups[2].Value}")]);
+            ExternalTool.TryRun("verapdf", ["--flavour", "ua1", .. batch],
+                out var exit, out var report, out var stderr, out var timedOut, timeoutMs: 300_000);
+            Assert.False(timedOut, $"veraPDF timed out.\nstderr:\n{stderr}");
+            Assert.True(exit is 0 or 1, $"veraPDF exited {exit}\n{report}\n{stderr}");
+
+            foreach (var job in report.Split("<job>").Skip(1))
+            {
+                Assert.Contains("isCompliant=", job, StringComparison.Ordinal);
+                var name = Regex.Match(job, @"([^\\/<>]+)\.pdf</name>").Groups[1].Value;
+                result.Add(name, [.. Regex.Matches(job, "<rule specification=\"[^\"]+\" clause=\"([^\"]+)\" testNumber=\"(\\d+)\" status=\"failed\"")
+                    .Select(m => $"{m.Groups[1].Value}-{m.Groups[2].Value}")]);
+            }
         }
 
         Assert.Equal(paths.Count, result.Count);
