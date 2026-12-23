@@ -135,7 +135,7 @@ public sealed class UaEmptyTextTests
         {
             var report = VeraPdf.Report(path, pdfA ? "2b" : "ua1");
             Assert.Contains(
-                pdfA ? "profileName=\"PDF/A-2B validation profile\"" : "profileName=\"PDF/UA-1 validation profile\"",
+                pdfA ? "profileName=\"PDF/A-2b validation profile\"" : "profileName=\"PDF/UA-1 validation profile\"",
                 report,
                 StringComparison.Ordinal);
             var veraFails = report.Contains(
