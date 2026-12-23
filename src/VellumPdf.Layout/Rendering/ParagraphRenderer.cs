@@ -37,9 +37,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool AtPlaces => _atPlaces;
 
+    /// <summary>
+    /// The calls of <see cref="Bind"/> this thread made, which a test reads to see that a list
+    /// does not bind all its entries again for each page.
+    /// </summary>
+    [ThreadStatic]
+    internal static int BindCalls;
+
     // Fixes the value on first use and refuses the other afterwards.
     internal void Bind(bool value)
     {
+        BindCalls++;
         if (!_bound)
         {
             (_atPlaces, _bound) = (value, true);
@@ -343,6 +351,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_lines), nameof(_lineEnds))]
     private void EnsureWrapped(double width)
     {
+        // A list marker drawn as a shape is one line with no text to wrap.
+        if (Shape is not null)
+        {
+            if (_lines is null || _lineEnds is null) (_lines, _lineEnds) = ([[]], [LineEnd.Hard]);
+            return;
+        }
+
         if (_lines is not null && _lineEnds is not null)
         {
             if (_reads is null || _reads.IsCurrent()) return;
@@ -386,6 +401,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     private void TakeLineHeight()
     {
         _lineHeight = 0;
+        if (Shape is not null)
+        {
+            var style = _para.Runs[0].Style;
+            LayoutValidation.ValidateStyle(style, RunOwner);
+            _lineHeight = style.EffectiveLeading;
+        }
+
         foreach (var line in _lines!)
             foreach (var frag in line)
             {
@@ -483,6 +505,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 "A tab stop lies beyond the width the paragraph was laid out at, so it was treated as absent.",
                 _tabStopsBeyond,
                 perElement: true);
+        }
+
+        if (Shape is { } shape)
+        {
+            DrawShape(ctx, shape);
+            return;
         }
 
         var area = _occupied;
