@@ -97,6 +97,36 @@ public sealed class PdfALimitTests
             () => doc.Save(new MemoryStream())).Message, StringComparison.Ordinal);
     }
 
+    private sealed class LongTag : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area);
+
+        public void Draw(DrawContext context)
+        {
+            context.Canvas.BeginMarkedContent(new string('t', 128));
+            context.Canvas.EndMarkedContent();
+        }
+    }
+
+    // The refusals for names come after the layout too.
+    [Fact]
+    public void ANameRefusalAfterTheLayoutNamesThePageAndSaysTheDocumentCannotBeSavedAgain()
+    {
+        using var doc = WithPage(PdfConformance.PdfA2b, 595, 842);
+        doc.Add(new PageBreak());
+        doc.Add(new LongTag());
+
+        var refusal = Assert.Throws<ArgumentException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(
+            "Page 2 has the marked-content tag 'tttttttttttttttttttttttttttttttttttttttt...' of 128 bytes. The " +
+            "document claims PDF/A-2b, and ISO 19005-2, 6.1.13 allows no name longer than 127 bytes, so the saved " +
+            "file would not comply. Draw the page again on a new PdfCanvas with a shorter tag, or set Conformance " +
+            "to None. This Document cannot be saved again, so build a new one with the corrected value. " +
+            "(Parameter 'tag')",
+            refusal.Message);
+    }
+
     public static TheoryData<PdfConformance, SaveCall, SaveSettings> Cells() => SaveMatrix.LayoutCells();
 
     [Theory]

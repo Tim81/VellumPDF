@@ -359,6 +359,71 @@ public sealed class PdfALimitTests
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, file), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
+    // The names, strings and artifact boxes the save also refuses. A value on a page is put on the
+    // second one.
+    [Theory]
+    [InlineData("tag", "tag",
+        "Page 2 has the marked-content tag 'tttttttttttttttttttttttttttttttttttttttt...' of 128 bytes. The document "
+        + "claims PDF/A-2b, and ISO 19005-2, 6.1.13 allows no name longer than 127 bytes, so the saved file would "
+        + "not comply. Draw the page again on a new PdfCanvas with a shorter tag, or set Conformance to None.")]
+    [InlineData("actual-text", "actualText",
+        "Page 2 has a marked-content property list whose actualText string is 32768 bytes. The document claims "
+        + "PDF/A-2b, and ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes, so the saved file would not "
+        + "comply. Draw the page again on a new PdfCanvas with a shorter value, or set Conformance to None.")]
+    [InlineData("bbox", "bbox",
+        "Page 2 has an artifact BBox with a number of magnitude 3.40300000000001E+38. The document claims PDF/A-2b, "
+        + "and ISO 19005-2, 6.1.13 allows no real number larger in magnitude than 3.403E+38, so the saved file would "
+        + "not comply. Draw the page again on a new PdfCanvas with a smaller box, or set Conformance to None.")]
+    [InlineData("scope", "value",
+        "The table header scope 'SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS...' of a structure element is 128 bytes. "
+        + "The document claims PDF/A-2b, and ISO 19005-2, 6.1.13 allows no name longer than 127 bytes, so the saved "
+        + "file would not comply. Set a shorter TableHeaderScope, or set Conformance to None.")]
+    [InlineData("font", "handle",
+        "The PostScript name 'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP...' of the embedded font TT1 is 128 bytes, and "
+        + "ISO 19005-2, 6.1.13 allows no name longer than 127. The document claims PDF/A-2b, so the saved file would "
+        + "not comply. A font stays in the document once it is added: in a new document, use a font whose name table "
+        + "gives a PostScript name that is printable ASCII and at most 63 characters, or set Conformance to None.")]
+    public void ANameStringOrBoxRefusalSaysWhatWhyAndWhatToDo(string kind, string parameter, string message)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddPage();
+        var page = doc.AddPage();
+        var canvas = new PdfCanvas(page);
+        switch (kind)
+        {
+            case "tag":
+                canvas.BeginMarkedContent(new string('t', 128));
+                canvas.EndMarkedContent();
+                break;
+            case "actual-text":
+                canvas.BeginMarkedContent("Span", actualText: new string('e', 32768));
+                canvas.EndMarkedContent();
+                break;
+            case "bbox":
+                canvas.BeginArtifactMarkedContent(null, bbox: new PdfRectangle(0, 0, Over, 1));
+                canvas.EndMarkedContent();
+                break;
+            case "scope":
+                doc.Tagged = true;
+                doc.RegisterStructElem(new PdfStructElem("TH") { TableHeaderScope = new string('S', 128) });
+                break;
+            default:
+                var name = ConformanceAuditG5Tests.PostScriptNameTable(new string('P', 121));
+                doc.UseTrueTypeFont(EmbeddedFontFixtures.WithTables(
+                    EmbeddedFontFixtures.Load("DejaVuSans.ttf"),
+                    add: new Dictionary<string, byte[]> { ["name"] = name }));
+                break;
+        }
+
+        canvas.Finish();
+        using var ms = new MemoryStream();
+
+        var refusal = Assert.Throws<ArgumentException>(() => doc.Save(ms));
+
+        Assert.Equal($"{message} (Parameter '{parameter}')", refusal.Message);
+        Assert.Equal(0, ms.Length);
+    }
+
     // ── A font name given to SetFont stays on the page ──────────────────────────────────────
 
     private static readonly string LongName = new('n', 128);
