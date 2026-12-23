@@ -30,7 +30,7 @@ namespace VellumPdf.Kernel.Tests;
 /// content and the parent tree are then walked and matched by code of the test's own
 /// (<c>ConformanceAuditG3Support</c>), which shares no code with the writer. That code does not read
 /// form XObjects or appearance streams, which no fixture writes. A PDF/UA-1 save refuses a link no <c>Link</c>
-/// element references (#745), so the UA-1 <c>main</c> fixture holds no link in a table cell.
+/// element references (#745); every link of the <c>main</c> fixture is referenced.
 /// veraPDF has no rule for Pagination artifacts, ListNumbering or the parent-child pairs of
 /// ISO/TS 32005, so the tests assert the written keys and operands directly and use the oracles as a
 /// second reading.

@@ -226,15 +226,17 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_ALinkInATableCellUnderUa1IsRefusedBecauseItWouldBeUntagged()
+    public void Iso14289_1_7_18_5_ALinkInATableCellUnderUa1IsTaggedWithContents()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" }));
 
-        var failure = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("7.18.5", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("table cell", failure.Message, StringComparison.Ordinal);
+        using var pdf = new Pdf(bytes);
+        var link = Assert.Single(AnnotationsOf(pdf));
+        Assert.NotNull(link.Dict.Get(N("Contents")));
+        Assert.NotNull(link.Dict.Get(N("StructParent")));
+        Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
     // ── ISO 14289-1, 7.18.3 and 7.17 ────────────────────────────────────────────────────────
@@ -309,15 +311,20 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_ALinkToAnAnchorInATableCellIsRefusedUnderUa1BecauseItWouldBeUntagged()
+    public void Iso14289_1_7_18_5_ALinkToAnAnchorInATableCellUnderUa1IsTaggedWithContents()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         doc.Add(new Paragraph("target", new TextStyle { FontRef = font, FontSize = 11 }) { Anchor = "target" });
         doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "target" }));
 
-        var failure = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("7.18.5", failure.Message, StringComparison.Ordinal);
+        var bytes = Save(doc);
+
+        using var pdf = new Pdf(bytes);
+        var link = Assert.Single(AnnotationsOf(pdf));
+        Assert.NotNull(link.Dict.Get(N("Contents")));
+        Assert.NotNull(link.Dict.Get(N("StructParent")));
+        Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
     private static TableElement CellHolding(TextStyle link)

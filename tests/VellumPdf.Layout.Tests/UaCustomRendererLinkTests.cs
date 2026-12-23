@@ -117,7 +117,7 @@ public sealed class UaCustomRendererLinkTests
     }
 
     [Fact]
-    public void UnderPdfUa1_aLinkInATableCellRunIsRefusedBySave()
+    public void UnderPdfUa1_aLinkInATableCellRunIsTaggedAndSaves()
     {
         using var doc = New(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes);
@@ -125,8 +125,9 @@ public sealed class UaCustomRendererLinkTests
         table.AddRow().AddCell(new Cell([new TextRun("go", new TextStyle { FontRef = font, FontSize = 11, LinkUri = Uri })]));
         doc.Add(table);
 
-        var message = Assert.Throws<InvalidOperationException>(() => Save(doc)).Message;
-        Assert.Contains($"The link to the URI '{Uri}' on page 1,", message, StringComparison.Ordinal);
-        Assert.Contains("The link is in a table cell", message, StringComparison.Ordinal);
+        var file = new TaggedLinkSupport(Save(doc));
+        var annotation = Assert.Single(file.Annotations());
+        Assert.Equal("go", file.Contents(annotation));
+        Assert.Contains("obj:" + annotation, file.Kids(Assert.Single(file.LinkElements())));
     }
 }

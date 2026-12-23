@@ -433,8 +433,8 @@ public sealed class Cell
     /// <see cref="TextStyle.LinkAnchor"/>, or as a page reference. The annotation covers the width
     /// the run's text is drawn at on each line it is on, as tall as the line, and is cut to the
     /// cell's box. A run that draws no glyph, or whose text measures zero wide, as Symbol text
-    /// does, gets none. <b>The links of a cell are not tagged</b>, whatever the document's
-    /// conformance, and no exception reports it. A <see cref="TextStyle.LinkUri"/> or
+    /// does, gets none. In a tagged PDF/UA-1 document each link is a <c>Link</c> element in the
+    /// cell's paragraph; without that claim the links of a cell are not tagged. A <see cref="TextStyle.LinkUri"/> or
     /// <see cref="TextStyle.LinkAnchor"/> on <see cref="Style"/> does not link a cell built from
     /// runs: that style styles none of its runs, as <see cref="Style"/> says. A run's link reaches
     /// the file through a context with a page, and throws <see cref="ArgumentNullException"/>

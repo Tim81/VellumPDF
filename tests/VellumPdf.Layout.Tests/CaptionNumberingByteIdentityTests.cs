@@ -213,7 +213,8 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-heading-table-cell|PdfA2b"] = "8604EADC68161D0C5A035DECFBCBDA979B47EF9B365D3FFA940F3E9FE201C55A",
         ["ref-heading-table-cell|PdfA2u"] = "A2584D94C6DB7D04E8228092EE287BCAD10DBCCBF242BD29B44D0DD54FC35944",
         ["ref-heading-table-cell|PdfA2a"] = "F16B82BC90E412A61918802B70FB266C666F244AE111690F689720CCE554C1CA",
-        ["ref-heading-table-cell|PdfUA1"] = "7DD0AE81F41E4DA7686C6B494BA7FFE0B92A17AD25F1748C359B07003ADD3E56",
+        // #550: re-recorded; the reference now saves as a tagged link.
+        ["ref-heading-table-cell|PdfUA1"] = "A817D79F48A238AF80D8BE45FC58673ADB44FE8608C3A9040779D6BDA13A2C9B",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-list-item|None"] = "5701931CDC9D23C1E9B2A0F62838552F19AC479317073A915ECAF4A6F4E9A999",
         ["ref-heading-list-item|PdfA2b"] = "C64234A9C4406341FDF73B4CB69318250B95EF2FD402EC50C9F9D9D679D90129",
@@ -398,7 +399,7 @@ public sealed class CaptionNumberingByteIdentityTests
     // detached worktree, before the caption reference existed, with the population's reference documents.
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
     // #550: re-recorded; the references of the PDF/UA-1 cells now save as tagged links.
-    private const string NumberedWithoutChapterLevelRecorded = "E31778E28103B89CAB617108D25934A33AD79BAF5064045DA31E43FA0945DA86";
+    private const string NumberedWithoutChapterLevelRecorded = "A3ED2D65C98C264724386A55E07D017F841A6EFF9CE9EC8DC272BE1059949B2B";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for
