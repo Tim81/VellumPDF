@@ -2091,9 +2091,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     }
 
     // The one place that decides a Table's BBox (#587). Each page writes its own Table element today, so
-    // each element lies on one page and takes the box of what that page draws. #285 makes the pieces one
-    // element over several pages: the piece that joins an element then sets BoundingBox to null, because
-    // ISO 32000-1, Table 344 gives the attribute to an element that lies on a single page.
+    // each element lies on one page and takes the box of what that page draws. Once the pieces of a table are
+    // one element over several pages, the piece that joins it sets BoundingBox to null, because ISO 32000-1,
+    // Table 344 gives the attribute to an element that lies on a single page.
     private void SetBoundingBox(DrawContext ctx, PdfStructElem table, TableExtent extent)
     {
         if (_caption is { } caption)
