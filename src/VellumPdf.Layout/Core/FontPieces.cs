@@ -15,12 +15,19 @@ internal struct FontPieces
 {
     private readonly TextStyle _style;
     private readonly string _text;
+    private readonly bool _spaceJoins;
     private int _position;
 
-    internal FontPieces(TextStyle style, string text)
+    /// <param name="style">The style whose chain cuts the text.</param>
+    /// <param name="text">The text to cut.</param>
+    /// <param name="spaceJoins">True when the last character is a space added after a word: it then
+    /// stands in the piece before it if that piece's font covers it, although an earlier font of the
+    /// chain does too.</param>
+    internal FontPieces(TextStyle style, string text, bool spaceJoins = false)
     {
         _style = style;
         _text = text;
+        _spaceJoins = spaceJoins;
     }
 
     /// <summary>The font of the current piece.</summary>
@@ -68,6 +75,12 @@ internal struct FontPieces
                 units = 1;
             }
 
+            if (_spaceJoins && owner != int.MinValue && c == ' ' && _position == _text.Length - 1 && CoversSpace(owner))
+            {
+                _position++;
+                break;
+            }
+
             var index = scalar < 0 ? -1 : IndexOfCover(_style, scalar, c);
 
             // -1 is a scalar the primary covers, -2 one no font covers: both are the primary's.
@@ -83,6 +96,10 @@ internal struct FontPieces
         Font = owner < 0 ? _style.FontRef : new FontReference(_style.FallbackFontArray[owner]);
         return true;
     }
+
+    // Whether the font of a piece, -1 for the primary or an index into the chain, has a space glyph.
+    private readonly bool CoversSpace(int owner) =>
+        owner < 0 ? PrimaryCovers(_style, ' ', ' ') : _style.FallbackFontArray[owner].Covers(' ');
 
     // The first font that covers the scalar: -1 for the primary, an index into the chain, or -2 when
     // none does. A scalar the primary covers costs one lookup and no read of its glyph id.
