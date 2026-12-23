@@ -166,8 +166,10 @@ public enum LayoutDiagnosticCode
     /// free columns, and no <see cref="Elements.Table.Cell.ColSpan"/> cell of that row or an
     /// earlier one runs into a span from above. A free column is one that no
     /// <see cref="Elements.Table.Cell.RowSpan"/> from an earlier row covers.</para>
-    /// <para><b>Do not pass</b> a row that breaks this rule. A later major version refuses a cell
-    /// that gets no column.</para>
+    /// <para><b>Do not pass</b> a row that breaks this rule. Today a cell that gets no column is
+    /// not drawn and is listed as above, and a <see cref="Elements.Table.Cell.ColSpan"/> cell that
+    /// runs into a span from above is drawn over that cell, which is not listed. A later major
+    /// version refuses a cell that gets no column.</para>
     /// </remarks>
     SurplusCell = 302,
 
