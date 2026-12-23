@@ -106,7 +106,8 @@ public sealed class ForeignPageTests
                 lenders.Add(lender);
                 foreach (var kind in Docs.FieldKinds)
                     Docs.AddField(d, kind, own, page);
-                return d;
+                // The two buttons on the document's own page, which PDF/UA-1 asks to be tagged (#777).
+                return FormTagging.ForUa1(d, ("radioForeignFirst", "2"), ("radioForeignLast", "1"));
             },
             claim,
             call,
@@ -144,6 +145,9 @@ public sealed class ForeignPageTests
         var own = d.AddPage();
         var (lender, page) = Docs.Lender(claim);
         Docs.AddField(d, kind, own, page);
+        // A group with a button on the document's own page needs it tagged under PDF/UA-1 (#777).
+        if (kind is "radioForeignFirst" or "radioForeignLast")
+            FormTagging.ForUa1(d, (kind, kind == "radioForeignFirst" ? "2" : "1"));
 
         var first = lenderSavedFirst ? Docs.Write(lender) : null;
         Docs.Write(d, path);

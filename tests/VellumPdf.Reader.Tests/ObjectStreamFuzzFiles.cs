@@ -62,7 +62,8 @@ internal static class ObjectStreamFuzzFiles
         int Generation() => random.Next(5) == 0 ? random.Next(3) : 0;
         string Reference() => $"{Number()} {Generation()} R";
 
-        // Offsets that lead to each object's header: its own, and those in the padding before it.
+        // Offsets that lead to each object's header: its own, those in the padding before it, and one
+        // inside its number, where the header reads as a different object.
         var starts = new List<(int Offset, int Number)>();
         for (var i = 0; i < Objects; i++)
         {
@@ -75,6 +76,8 @@ internal static class ObjectStreamFuzzFiles
                 if (padding[..k] is not "%" and not "%c")
                     starts.Add((at + k, number));
             }
+
+            starts.Add((at + padding.Length + 1, number));
 
             var generation = Generation();
             var value = random.Next(12) switch

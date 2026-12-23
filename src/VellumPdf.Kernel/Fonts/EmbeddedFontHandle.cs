@@ -29,6 +29,19 @@ public sealed class EmbeddedFontHandle
     /// <summary>PDF resource name assigned to this font (e.g. "TT1").</summary>
     public string ResourceName => Embedder.ResourceName;
 
+    /// <summary>What the font's OS/2 <c>fsType</c> field restricts, read when the font was
+    /// embedded.</summary>
+    /// <remarks>
+    /// <b>Only a strict save through <c>VellumPdf.Layout.Document</c>, under a conformance claim,
+    /// refuses a font for a value here.</b> See <see cref="FontEmbeddingRestrictions"/> for which
+    /// values, and for what the library does with each one.
+    /// <para><b>Do not pass</b> a font with <see cref="FontEmbeddingRestrictions.RestrictedLicense"/>
+    /// or <see cref="FontEmbeddingRestrictions.BitmapOnly"/> to a document without a licence that
+    /// permits the embedding. It is embedded today, and a later major version refuses it under a
+    /// conformance claim.</para>
+    /// </remarks>
+    public FontEmbeddingRestrictions EmbeddingRestrictions => Embedder.EmbeddingRestrictions;
+
     /// <summary>The font's PostScript name without a subset tag, for reports that name the
     /// font.</summary>
     internal string PostScriptName => Embedder.PostScriptName;

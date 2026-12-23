@@ -212,7 +212,11 @@ internal sealed class NoteBlockRenderer : IRenderer, IPageBreakSource, IKeepSour
             }
 
             var childArea = new LayoutBox(left, area.Y + used, width, Room(area.Height, used, reserve));
-            var answer = renderer.Layout(new LayoutContext(childArea) { BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces });
+            var answer = renderer.Layout(new LayoutContext(childArea)
+            {
+                BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
+                FitExactHeights = context.FitExactHeights,
+            });
 
             if (answer.Status == LayoutResult.Outcome.Full)
             {
