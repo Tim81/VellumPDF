@@ -67,6 +67,10 @@ public sealed class PdfStructElem
     /// writes U+FFFD in its place. A well-formed value keeps its bytes.
     /// <para><b>Do not pass</b> a lone surrogate. It is substituted today, and version 3.0 will
     /// refuse it.</para>
+    /// <para><b>A blank value does not describe a form field.</b> Under <see cref="PdfConformance.PdfUA1"/> the save throws
+    /// <see cref="InvalidOperationException"/> for a widget on a page whose field has no <c>FormFieldOptions.Description</c>
+    /// and whose <c>Form</c> element has an <c>AltText</c> that is <see langword="null"/>, empty or only white space
+    /// (ISO 14289-1, 7.18.1). Set it and save again.</para>
     /// </remarks>
     public string? AltText { get; set; }
 

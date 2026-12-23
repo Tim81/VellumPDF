@@ -58,7 +58,7 @@ public sealed class FormFieldRefusalTests
         }
     }
 
-    private static void Reference(PdfDocument doc, Kind kind, string? altText)
+    private static PdfStructElem Reference(PdfDocument doc, Kind kind, string? altText)
     {
         var form = new PdfStructElem("Form") { AltText = altText };
         if (kind == Kind.Radio)
@@ -66,6 +66,7 @@ public sealed class FormFieldRefusalTests
         else
             form.AddFormFieldReference(NameOf(kind));
         doc.RegisterStructElem(form);
+        return form;
     }
 
     private static PdfDocument One(Kind kind, FormFieldOptions? options = null, PdfConformance claim = PdfConformance.PdfUA1)
@@ -103,7 +104,9 @@ public sealed class FormFieldRefusalTests
 
     private const string Claim = " The document claims PDF/UA-1, and ISO 14289-1, ";
 
-    private const string End = " Or set Conformance to None. Nothing was written, so the document can be saved after the change.";
+    private const string Else = ", or set Conformance to None. Nothing was written, so the document can be saved after either change.";
+
+    private const string Added = " FormFieldOptions.Description is set when the field is added, so using it needs a new document.";
 
     [Theory]
     [MemberData(nameof(KindNumbers))]
@@ -116,7 +119,7 @@ public sealed class FormFieldRefusalTests
             "7.18.4 requires a widget annotation to be nested in a Form tag, and 7.18.1 requires an annotation without " +
             "Contents to have an alternative description, which a screen reader uses to name the field, so the saved file " +
             "would not comply. Register a PdfStructElem of type Form with RegisterStructElem and call " + Call(kind) +
-            " on it, and set AltText on that element or FormFieldOptions.Description when adding the field." + End,
+            " on it, and set AltText on that element" + Else + Added,
             Refusal(One(kind)));
     }
 
@@ -129,7 +132,7 @@ public sealed class FormFieldRefusalTests
         Assert.Equal(
             What(kind) + " has no Form structure element." + Claim +
             "7.18.4 requires a widget annotation to be nested in a Form tag, so the saved file would not comply. Register a " +
-            "PdfStructElem of type Form with RegisterStructElem and call " + Call(kind) + " on it." + End,
+            "PdfStructElem of type Form with RegisterStructElem and call " + Call(kind) + " on it" + Else,
             Refusal(One(kind, Described())));
     }
 
@@ -147,7 +150,7 @@ public sealed class FormFieldRefusalTests
                 What(kind) + " has no description." + Claim +
                 "7.18.1 requires an annotation without Contents to have an alternative description, which a screen reader " +
                 "uses to name the field, so the saved file would not comply. Set AltText on the Form element that " +
-                "references it (a blank one does not count), or set FormFieldOptions.Description when adding the field." + End,
+                "references it (a blank one does not count)" + Else + Added,
                 Refusal(doc));
         }
     }
@@ -197,6 +200,96 @@ public sealed class FormFieldRefusalTests
         Reference(fresh, kind, "Family name");
 
         Assert.Equal(Save(fresh), Save(refused));
+    }
+
+    // What the three messages offer for the refused document itself, followed on it.
+    [Theory]
+    [InlineData("register", true, false)]
+    [InlineData("register and describe", false, false)]
+    [InlineData("describe", false, true)]
+    [InlineData("claim", false, false)]
+    [InlineData("claim", true, false)]
+    [InlineData("claim", false, true)]
+    public void TheRemedyInTheMessageWorksOnTheRefusedDocument(string remedy, bool described, bool tagged)
+    {
+        foreach (var kind in AllKinds)
+        {
+            var doc = One(kind, described ? Described() : null);
+            PdfStructElem? form = tagged ? Reference(doc, kind, null) : null;
+            _ = Refusal(doc);
+
+            if (remedy == "claim")
+                doc.Conformance = PdfConformance.None;
+            else if (remedy == "describe")
+                form!.AltText = "Family name";
+            else
+                _ = Reference(doc, kind, remedy == "register" ? null : "Family name");
+
+            Assert.NotEmpty(Save(doc));
+        }
+    }
+
+    // The field builder refuses what a caller added to the list after the call. Under PDF/UA-1 the new button has no element,
+    // so the builder is asked before anything is written; with no claim it is asked while the file is written.
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1)]
+    [InlineData(PdfConformance.None)]
+    public void AListCorrectedAfterARefusalSavesOrANewDocumentDoes(PdfConformance claim)
+    {
+        var doc = NewDocument(claim);
+        var page = doc.AddPage();
+        List<RadioOption> buttons = [new RadioOption(page, Box(700), "A")];
+        doc.AddRadioButtonGroup("radio", buttons, "A", Described());
+        _ = Reference(doc, Kind.Radio, null);
+        buttons.Add(new RadioOption(page, Box(660), ""));
+        using var ms = new MemoryStream();
+        _ = Assert.Throws<ArgumentException>(() => doc.Save(ms));
+        buttons.RemoveAt(1);
+
+        if (claim == PdfConformance.PdfUA1)
+        {
+            Assert.NotEmpty(Save(doc));
+            return;
+        }
+
+        var again = Assert.Throws<InvalidOperationException>(() => Save(doc));
+        Assert.Contains("already been written", again.Message);
+        var fresh = NewDocument(claim);
+        fresh.AddRadioButtonGroup("radio", [new RadioOption(fresh.AddPage(), Box(700), "A")], "A", Described());
+        Assert.NotEmpty(Save(fresh));
+    }
+
+    // A page box may give any two opposite corners (ISO 32000-1, 7.9.5).
+    [Theory]
+    [InlineData(595, 842, 0, 0)]
+    [InlineData(0, 842, 595, 0)]
+    [InlineData(595, 0, 0, 842)]
+    public void APageBoxWithSwappedCornersIsReadAsTheSameBox(double llx, double lly, double urx, double ury)
+    {
+        var box = new PdfRectangle(llx, lly, urx, ury);
+        var inside = NewDocument(PdfConformance.PdfUA1);
+        Add(inside, inside.AddPage(box), Kind.Text, new PdfRectangle(100, 100, 200, 120));
+        var outside = NewDocument(PdfConformance.PdfUA1);
+        Add(outside, outside.AddPage(box), Kind.Text, new PdfRectangle(600, 100, 700, 120));
+
+        _ = Refusal(inside);
+        Assert.NotEmpty(Save(outside));
+    }
+
+    [Theory]
+    [InlineData(600, 800, -10, -10, -10, -10)]
+    [InlineData(-10, 800, 600, -10, -10, -10)]
+    [InlineData(600, 800, 10, 10, 0, 0)]
+    public void TheSignatureWidgetStaysOffAPageBoxWithSwappedCorners(
+        double llx, double lly, double urx, double ury, double x, double y)
+    {
+        var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.AddPage(new PdfRectangle(llx, lly, urx, ury));
+
+        var bytes = doc.PrepareForSigning(new SignaturePlaceholderOptions { SigningTime = Pinned });
+
+        var p = Scan.Parse(bytes);
+        Assert.Equal([x, y, x, y], p.Nums(p.Widgets().Single().Dict!["Rect"]));
     }
 
     [Fact]
