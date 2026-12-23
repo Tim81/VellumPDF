@@ -197,7 +197,7 @@ public sealed class TaggedLinkOrderTests
         Assert.Equal(
             "The link to the URI \" \" has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim " +
             "every link carries a description (ISO 14289-1, 7.18.5). This document cannot be saved again; build a new " +
-            "one that gives the link text or a LinkUri, or that has no claim.",
+            "one that gives the link text or a LinkUri that is not blank, or that has no claim.",
             error.Message);
     }
 

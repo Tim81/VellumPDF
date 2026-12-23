@@ -578,14 +578,15 @@ public enum LayoutDiagnosticCode
     /// conformance is PDF/UA-1 and the link would break ISO 14289-1, 7.18.5: it is a running band's,
     /// which would be untagged, or a string table cell's where the cell's text and the URI are both blank (empty, or only
     /// white space and control characters), which nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
-    /// drawn on, or the number of lines of the cells.
+    /// drawn on, or the number of lines the cells draw. A cell that draws no line, one whose text is
+    /// empty or only ordinary spaces, tabs and line breaks, reports nothing.
     /// </summary>
     /// <remarks>
     /// The text is drawn, and only the link is left out, as it was before bands and cells wrote links.
-    /// It is reported once per band kind and once per table. <b>Strict mode refuses it.</b> Any other
-    /// link in a paragraph, heading, list item or table cell is written, or refused, and is not
-    /// reported here. <b>Do not pass</b> a link to a band of a PDF/UA-1 document; a later major
-    /// version refuses it where the style is set.
+    /// It is reported once per band kind and once per table. <b>Strict mode refuses it.</b> No other link
+    /// of a paragraph, heading, list item or table cell is reported here. <b>Do not pass</b> a link to a
+    /// band of a PDF/UA-1 document; a later major version refuses it where the style is set. <b>Do not
+    /// pass</b> a link with nothing to describe it to a string cell either.
     /// </remarks>
     LinkNotWritten = 701,
 

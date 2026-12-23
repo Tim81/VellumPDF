@@ -218,7 +218,7 @@ public sealed class AnchorLinkTests
     [InlineData(2, "List 0 (item 0, child 0, below the second level)")]
     [InlineData(3, "row 0, cell 0")]
     [InlineData(4, "Table 0")]
-    public void AStyleTheLayoutDoesNotDraw_isRefusedForAnUnknownName_andForPdfUa1_andSavesForAKnownOne(int where, string site)
+    public void AStyleTheLayoutDoesNotDraw_isRefusedForAnUnknownName_andSavesForAKnownOne_underPdfUa1Too(int where, string site)
     {
         var unknown = Hold(where, Style(anchor: "missing"));
         var ex = Assert.Throws<InvalidOperationException>(() => Save(unknown));
