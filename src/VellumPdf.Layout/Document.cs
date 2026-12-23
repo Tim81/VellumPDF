@@ -723,6 +723,22 @@ public sealed class Document : IDisposable
     public bool DrawNestedListLevels { get; set; }
 
     /// <summary>
+    /// When true, content that rounding puts no more than 0.000000001 pt over the room left is
+    /// placed there. Off by default, which can move the last line of a block that fills its room to
+    /// the next page, as 2.3 does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Setting this can change page breaks, and so page counts.</b> A line that stays on its
+    /// page moves what follows it. The setting adds no refusal of its own. A table allows 0.001 pt
+    /// with either value. 3.0 is planned to fit such content always.
+    /// <para>The value is put on every <see cref="LayoutContext"/> the document hands to a
+    /// renderer. <b>Do not rely on a renderer of yours to have it</b> unless it passes the value on:
+    /// a context made with <c>new LayoutContext(area)</c> has it false, so a built-in renderer laid
+    /// out under one does not use it.</para>
+    /// </remarks>
+    public bool FitExactHeights { get; set; }
+
+    /// <summary>
     /// How the document numbers its headings automatically. <see langword="null"/>, the default,
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
@@ -2013,6 +2029,7 @@ public sealed class Document : IDisposable
             MirrorMargins = MirrorMargins,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             HeadingNumbering = HeadingNumbering,
             CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,

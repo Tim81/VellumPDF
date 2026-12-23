@@ -411,6 +411,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **`Document.FitExactHeights` keeps content that fills its room exactly on the page (#847).**
+  Heights are doubles, so seven lines with a leading of a seventh of the content height can
+  compute as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a
+  height up to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks,
+  list items, note blocks, anchored blocks, tables of contents, indexes, pie charts, line
+  separators, images and barcodes. Off by default, and a document that leaves it off is laid out
+  as before. Turning it on can change page breaks and page counts. Tables allow 0.001 pt with
+  either value. The setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea`
+  copies; a renderer of yours that builds its own context has to pass it on. 3.0 is planned to fit
+  such content always.
+
 - **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.

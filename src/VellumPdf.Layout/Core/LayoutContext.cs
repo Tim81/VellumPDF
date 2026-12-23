@@ -129,6 +129,25 @@ public sealed class LayoutContext
     public bool DrawNestedListLevels { get; init; }
 
     /// <summary>
+    /// Whether content that rounding puts no more than 0.000000001 pt over the room left is placed
+    /// there. False unless the document sets
+    /// <see cref="VellumPdf.Layout.Document.FitExactHeights"/> or you set this.
+    /// </summary>
+    /// <remarks>
+    /// Nothing is refused. <see cref="WithArea"/> copies it.
+    /// <para><b>A renderer of yours that lays a built-in renderer out should pass the value on.</b>
+    /// A context made with <c>new LayoutContext(area)</c> has it false.</para>
+    /// </remarks>
+    public bool FitExactHeights { get; init; }
+
+    // Far above what the sums and quotients of page-sized doubles lose (about 1e-12), and far
+    // below the last decimal a PDF coordinate is written with (1e-5).
+    private const double ExactFitTolerance = 1e-9;
+
+    // What a height test adds to the room. Zero leaves every comparison as it was.
+    internal double FitSlack => FitExactHeights ? ExactFitTolerance : 0;
+
+    /// <summary>
     /// The content area of the page a <see cref="LayoutResult.Outcome.Nothing"/> answer is retried
     /// on, which is what the document offers that retry. Null on a context built through the
     /// public constructor.
@@ -236,6 +255,7 @@ public sealed class LayoutContext
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             Session = ModeFor(parent) == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, ModeFor(parent), Session),
         };
 
@@ -247,10 +267,12 @@ public sealed class LayoutContext
     /// laid out <see cref="ContinuationMode.Undecided"/> and then kept is the new layout, and one
     /// that the document redid with the twin is the twin.
     /// </summary>
-    internal static LayoutContext Addressed(LayoutBox area, IRenderer child, ContinuationMode mode, bool breakLongWordsAtPlaces = false) =>
+    internal static LayoutContext Addressed(
+        LayoutBox area, IRenderer child, ContinuationMode mode, bool breakLongWordsAtPlaces = false, bool fitExactHeights = false) =>
         new(area)
         {
             BreakLongWordsAtPlaces = breakLongWordsAtPlaces,
+            FitExactHeights = fitExactHeights,
             Session = mode == ContinuationMode.Twin ? null : ContinuationSession.ViewFor(child, mode, null),
         };
 
@@ -276,8 +298,8 @@ public sealed class LayoutContext
 
     /// <summary>Returns a copy of this context with the available area replaced.</summary>
     /// <remarks>
-    /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/> and <see
-    /// cref="DrawNestedListLevels"/>
+    /// Nothing is refused. <see cref="BreakLongWordsAtPlaces"/>, <see
+    /// cref="DrawNestedListLevels"/> and <see cref="FitExactHeights"/>
     /// are copied, so a renderer of yours that derives the context of a built-in renderer it lays
     /// out with this passes the values on, on any thread. <see cref="ContentTop"/> is copied
     /// unchanged, and so is the content area
@@ -297,5 +319,6 @@ public sealed class LayoutContext
             FreshPageArea = FreshPageArea,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
         };
 }

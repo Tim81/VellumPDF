@@ -554,7 +554,8 @@ public sealed partial class DocumentRenderer
         // started cannot be retried, one refused before it can. The preformatted elements are
         // checked here for the same reason; the walk below, over the added elements, finds the
         // plan-dependent ones.
-        PreformattedChecks.Run(_renderers, _pdf.Conformance, contentArea);
+        PreformattedChecks.Run(
+            _renderers, _pdf.Conformance, contentArea, new LayoutContext(contentArea) { FitExactHeights = FitExactHeights }.FitSlack);
 
         // Tab stops are checked here, with the content width every top-level paragraph is laid out
         // in, so the refusal leaves the document saveable once the page or margins are changed.
@@ -1018,6 +1019,9 @@ public sealed partial class DocumentRenderer
     /// <see cref="Document.DrawNestedListLevels"/>; a renderer built directly draws two levels.
     /// </summary>
     internal bool DrawNestedListLevels { get; set; }
+
+    // See Document.FitExactHeights.
+    internal bool FitExactHeights { get; set; }
 
     /// <summary>The numbering of the document's headings; null numbers none.</summary>
     internal HeadingNumbering? HeadingNumbering { get; set; }
@@ -1522,6 +1526,7 @@ public sealed partial class DocumentRenderer
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             Session = session,
         });
     }
@@ -2018,7 +2023,8 @@ public sealed partial class DocumentRenderer
         {
             var area = PlaceArea;
             block.SetPage(new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height), area);
-            block.Layout(new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces });
+            block.Layout(
+                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights });
         }
 
         _placedOnPage = true;
