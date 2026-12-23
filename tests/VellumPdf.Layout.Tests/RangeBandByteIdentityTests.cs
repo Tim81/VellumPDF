@@ -28,8 +28,9 @@ public sealed class RangeBandByteIdentityTests
     // those items, except for 19 documents with the strict switch on, which are refused in both and
     // are now refused for the token, before the layout, instead of for a cut band after it.
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-    // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
-    private const string CorpusDigest = "D8FFE6F0DED40D2341BA574C7B330417CD3CB83F6BD3B25ABEA6C798171015A7";
+    // #303: re-recorded; the corpus's PDF/UA-1 band artifacts now have a property list. With that switched
+    // off, this build gave the digest it replaces.
+    private const string CorpusDigest = "D3F5E8E4D55CA1D00B79F6BDCD066E1CCAC4F6000687100ABF42F44EE3638684";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()

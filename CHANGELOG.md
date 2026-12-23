@@ -1335,6 +1335,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Deliberate output change:** the appearance of a text field, choice field, push button or check
     box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
     size that is written as 0, with or without an area.
+- **A push button under a PDF/A claim has an appearance subdictionary (#776).** ISO 19005-2, 6.3.3
+  requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
+  `Off` of `/N`, and `/AS` names it.
+  - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
+    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+
+- **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
+  Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
+  where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
+  logos, and the bands of a page-label range.
+
+  **Attention, output change:** a tagged PDF/UA-1 file that draws a band has other bytes than
+  before, 39 more bytes of content for each of these artifacts. Files under another claim or none,
+  and UA-1 files with no band, keep their content streams. The other artifacts Layout writes
+  (leaders, table borders, note-block boxes and so on) stay bare, and a header that a custom
+  renderer draws is not typed. No public member is added.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -1467,6 +1483,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
+
+- **A form field or structure element on another document's page no longer damages that document
+  (#851).** A field added with a page of another document put its widget's object number into that
+  page's `/Annots` when the field's document was saved, so a later save of the other document
+  referred to an object it did not hold, or to an unrelated one. A tagged document also wrote its own
+  parent-tree key to the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  the other's page. The field is still accepted and is on no page of its own document. A structure
+  element with an `Mcid` of 0 or more on a page the document does not hold was written without
+  `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
+  `InvalidOperationException` before writing. The message names the element, says whether its page
+  belongs to another document or to none, why that is refused and what to change. That includes
+  content a built-in renderer draws through a `DrawContext` built on such a page, for instance to
+  measure it: pass a scratch document as the context's `document`. An element without
+  an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
@@ -1703,6 +1733,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
   type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
   D7) say so.
+- **Preflight reads the description of a form field as veraPDF does (#881).** Rule
+  `ISO14289-1:7.18.1-3` reported the widgets of a radio group whose `/TU` is on the field. It also
+  accepted an `/Alt` or `/TU` that is empty (a byte order mark alone included) or is not a string,
+  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`. A widget with neither is still
+  asked for a description, which veraPDF does not do.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
@@ -2574,6 +2609,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
+- **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
+  third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
+  in a file with more than 65,536 objects in its object stream the index of each later object
+  restarted at 0. `qpdf --check` (12.4.2) reported nothing on such a file, while poppler's
+  `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
+  now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
+  its object stream keeps the 2-byte field.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers

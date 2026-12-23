@@ -11,7 +11,8 @@ namespace VellumPdf.Kernel.Tests;
 /// Pins the bytes of tagged documents that use none of the content-kid members of
 /// <see cref="PdfStructElem"/> (#604, #569). The hashes were recorded on the commit before those
 /// members existed, so a difference means a document that does not use them came out differently. The signed file's hash
-/// was recorded again after #829 changed the form of the signature date.
+/// was recorded again after #829 changed the form of the signature date, and that of
+/// <c>form-pdfa2a</c> after #776 changed the appearance dictionary of its push button.
 /// Each is the SHA-256 of the file after <see cref="CatalogGoldenTests.NormalisedSha256"/>, which
 /// drops what depends on the runtime's compressor and on byte offsets and keeps every object
 /// number, every dictionary key and every ParentTree entry.
@@ -176,15 +177,15 @@ public sealed class StructureKidPinTests
         ["paragraph"] = (Paragraph, false, "AD625BB5FCEF0099F7BC3FE1E7F8258A40B471BC34619398E10986F25E302D0E"),
         ["table"] = (Table, false, "A574BC47C3C0A17394D6E730DE24A74E4645EDB52E7099B184D3EDD98AABAF15"),
         ["list"] = (List, false, "768B1C1AD0CC1E1293C12207516176B27B7442FA97F3BE29A355EF5BFE1677B5"),
-        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
-        ["figure-pdfa2a"] = (Figure, false, "4346F16BF70D6FDB305D840E7DF010D39A6BC84D5747B465483CCEBD94AEE9EB"),
+        ["figure-pdfa2a"] = (Figure, false, "ECDDBBF1F1D589B9BE0AF93BBC9E85DFD2EA71A7EE1E32E8CB2F468594C225F7"),
         ["heading"] = (Heading, false, "744A878739B5C64F15FA683DA4231AF6B31E9AFD47D94AE6186326AC954F3B70"),
-        ["link-ua1"] = (TaggedPageWithLink, false, "FAABF29AF39313C308D0C3D5AFF6C35522BB76CEBF3CBEC3EBBC68EE1F049752"),
-        ["form-pdfa2a"] = (PdfA2aForm, false, "05EB62D863E5E922F3D14D38438A66518CD9EB555AC5C506539323BB93BEFB8A"),
+        ["link-ua1"] = (TaggedPageWithLink, false, "8755FDAADFC010FBB19B530C86717A39818BB744940DBE704F728F69C01D3811"),
+        // Recorded again after #776: the push button's /AP /N is a subdictionary with the state /Off, and the widget has /AS /Off.
+        ["form-pdfa2a"] = (PdfA2aForm, false, "7F404AA139F7BFEE82747FD07119792CDC497A0AECD7ECD23B2F8BC40B6BB0E1"),
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),
         ["group-page-no-leaf"] = (GroupWithPageAndNoLeaf, false, "76F7C272FDF48EAF48913F10EDF50F2CBEF06F51A5AA78B99B2B177B14576D33"),
         ["mcid-ignores-children"] = (McidIgnoresChildren, false, "B5E938E5E1588152BDFFBB222D9B1AACF2D4C3F5D356C28C38CFF15E197E3B66"),
-        ["signed-ua1"] = (Signed, true, "388E4CD7CF82A2418936667BDC4C5CD12D012A315862E637BD9005ADD684775F"),
+        ["signed-ua1"] = (Signed, true, "831198B8E93E8BCB2A6B4A5122ABA29822135123C6D980AB899011A72614D557"),
     };
 
     public static TheoryData<string> Names => [.. Pins.Keys];
