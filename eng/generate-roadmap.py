@@ -41,7 +41,7 @@ FILES = ["README.md"] + [
 # The package READMEs are shown on nuget.org, which renders a repository-relative link with an
 # empty href, so they link to the docs by absolute URL. The root README is read in the repository.
 DOCS_URL = "https://github.com/Tim81/VellumPDF/blob/main/docs/"
-TRACKS = ("kernel", "layout", "editing")
+TRACKS = ("kernel", "editing")
 
 
 def load():
@@ -50,7 +50,7 @@ def load():
 
 
 def label(title):
-    # "v2.4 — Name" -> "2.4 — Name"; "Layout A — Name" is unchanged.
+    # "v2.4 — Name" -> "2.4 — Name"; a title without the "v" is unchanged.
     return re.sub(r"^v(?=\d)", "", title)
 
 
@@ -73,16 +73,9 @@ def render(snap, docs_prefix):
         f"These are scopes, not commitments — the milestones carry no due dates. {snap['latestRelease']} is the latest",
         "published release.",
         "",
-        f"Scope past {snap['parallelFrom']} runs as **two parallel tracks**, because auditing the layout engine turned up more",
-        "work than the PDF 2.0 conformance gap did. Both ship from the same version numbers.",
-        "",
-        "**Kernel and conformance**",
+        "**The 2.x line**",
         "",
         *table(by["kernel"]),
-        "",
-        "**Layout**",
-        "",
-        *table(by["layout"]),
         "",
         "**Editing existing documents.** The only breaking milestone is 3.0.",
         "",

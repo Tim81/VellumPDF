@@ -1,6 +1,5 @@
 {
   "latestRelease": "2.3.4",
-  "parallelFrom": "2.5",
   "milestones": [
     {
       "number": 16,
@@ -62,7 +61,7 @@
       "number": 26,
       "track": "kernel",
       "title": "v2.11 — Font completeness",
-      "description": "Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; a real /StemV; and enforcing the fsType embedding permission the library currently parses and ignores.",
+      "description": "Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; and a real /StemV.",
       "released": false
     },
     {
@@ -87,52 +86,10 @@
       "released": false
     },
     {
-      "number": 30,
-      "track": "layout",
-      "title": "Layout A — Foundations",
-      "description": "The structural blockers in the layout engine: no containment model (sections with their own bands, numbering and page size) and table cells that hold strings, not elements. Plus the API shape everything later inherits, since retrofitting it gets more expensive with each issue: a unit type, named styles and renderer extensibility. Everything else in the Layout track depends on these.",
-      "released": false
-    },
-    {
-      "number": 31,
-      "track": "layout",
-      "title": "Layout B — Accessibility structure",
-      "description": "The PDF/UA-2 element set, and the layout behaviour that makes it usable: lists of figures and tables and the full index range (#599), captions as a real containment relationship, footnotes and endnotes, automatic numbering counters, and internal links as PDF 2.0 structure destinations (#600). The table of contents, the index, leaders and internal links ship in v2.4; table header semantics in v2.5.",
-      "released": false
-    },
-    {
-      "number": 32,
-      "track": "layout",
-      "title": "Layout C — Forms and semantics",
-      "description": "Form elements that place their own widgets and carry the labels PDF/UA-2 requires, and build-time accessibility diagnostics with a strict mode (#304), on the general diagnostics channel that v2.4 adds (#607).",
-      "released": false
-    },
-    {
-      "number": 33,
-      "track": "layout",
-      "title": "Layout D — Typography",
-      "description": "Text decoration and scripts, optional paragraph-optimal line breaking, hyphenation and floats, per-cell borders and vertical alignment, plus inline content: images in a line of text, and convenience image loading.",
-      "released": false
-    },
-    {
-      "number": 34,
-      "track": "layout",
-      "title": "Layout E — Composition",
-      "description": "Composite elements and document templates, fit modes, anchored elements and rotation, page backgrounds and borders, running bands that hold more than one string, and prepress bleed and printer marks.",
-      "released": false
-    },
-    {
-      "number": 35,
-      "track": "layout",
-      "title": "Layout F — Advanced layout",
-      "description": "Multi-column flow, nested and richer tables, a chart family, streaming generation for very large documents, and the SVG import epic, which lands on the v2.9 and v2.10 graphics work.",
-      "released": false
-    },
-    {
-      "number": 36,
-      "track": "layout",
-      "title": "Layout G — International text",
-      "description": "Unicode bidi and RTL, vertical writing and CJK line breaking, culture-aware formatting, and the complex-script shaping epic.",
+      "number": 54,
+      "track": "kernel",
+      "title": "v2.15 — Layout composition",
+      "description": "Layout building blocks no earlier 2.x milestone covers: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import. Taken over from the Layout A, E and F milestones on 2026-12-14.",
       "released": false
     },
     {

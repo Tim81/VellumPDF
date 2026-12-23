@@ -56,17 +56,18 @@ a guard test keeps the two copies byte-identical.
 | CMYK / ICC output intents via `Document.UseCmykOutputIntent`/`SetPdfAOutputIntent` | ✅ Supported | delegates to Kernel; veraPDF-proven |
 | Encryption via `Document.Encrypt` | ✅ Supported | ISO 32000-2 §7.6 (delegates to Kernel) |
 | Barcode symbols as a Layout element | ❌ Not yet (only an `IRenderer` extension seam exists) | no tracked milestone |
-| Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | Layout C |
+| Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | v2.5 (#300, #304) |
 | PDF/A-1 and PDF/A-4 | ⏳ Planned | v2.6 (#218, #222) |
-| PDF/UA-2 element set, captions, lists of figures and tables (#293, #295, #599) | ⏳ Planned | Layout B |
+| Captions on tables, lists and images (#295) | ⏳ Planned | v2.4 |
+| PDF/UA-2 element set, lists of figures and tables (#293, #599) | ⏳ Planned | v2.12 |
 | Tables of contents and indexes (#294) | ⏳ Planned | v2.4 |
 | Table header semantics (#296) | ⏳ Planned | v2.5 |
-| Footnotes and endnotes | ⏳ Planned | Layout B |
-| Floats and hyphenation | ⏳ Planned | Layout D |
-| Multi-column flow | ⏳ Planned | Layout F |
-| Additional chart types beyond pie | ⏳ Planned | Layout F |
-| SVG import | ⏳ Planned | Layout F (epic) |
-| Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | Layout G (epic) |
+| Footnotes and endnotes | ⏳ Planned | v2.12 (#297) |
+| Floats and hyphenation | ⏳ Planned | v2.11 (#308) |
+| Multi-column flow | ⏳ Planned | v2.15 (#316) |
+| Additional chart types beyond pie | ⏳ Planned | v2.15 (#318) |
+| SVG import | ⏳ Planned | v2.15 (#324, epic) |
+| Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | v2.11 (#320; #323, epic) |
 <!-- capability-table:layout:end -->
 
 ---
