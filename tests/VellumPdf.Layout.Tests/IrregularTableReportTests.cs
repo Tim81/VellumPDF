@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements.Table;
+using VellumPdf.Layout.Rendering.Table;
 using VellumPdf.TestSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -42,11 +43,15 @@ public sealed class IrregularTableReportTests
         "and the two are drawn over each other. " + Validator + " under its rule 7.2-15. " +
         "Lower the ColSpan, or move the cell.";
 
-    private const string CutHeader =
-        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The cells of the rows it " +
-        "covered move into its column on this page and stand under the wrong header, and row 3 fills 1 of " +
-        "2 column(s). " + Validator + " under its rule 7.2-43. End the RowSpan on the page it starts on, " +
-        "or remove it.";
+    private static string CutHeader(int filled, int columns) =>
+        "Page 2: a page break cut the RowSpan of a header cell in table row 0. The rows it covered are " +
+        "laid out on this page without it, so any cell to its right moves left, out of its column, and row " +
+        $"3 fills only {filled} of {columns} column(s). " + Validator +
+        " under its rule 7.2-43. End the RowSpan on the page it starts on, or remove it.";
+
+    // A header row with a cell that spans five rows, four rows under it and three full ones.
+    private static string[] Cut(string header, string covered) =>
+        [header, covered, covered, covered, covered, "1*1 1*1 1*1", "1*1 1*1 1*1", "1*1 1*1 1*1"];
 
     // "rows*columns" for each cell; a row starting with H is a header row.
     private static (Document Document, TableElement Table) Build(
@@ -92,7 +97,12 @@ public sealed class IrregularTableReportTests
         { "short then long row", 400, ["1*1 1*1", "1*1", "1*1 1*1 1*1"], LongRowSecond, 1 },
         { "short row then overlap", 400, ["1*1 1*1 1*1", "1*1", "1*1 2*1 1*1", "1*2", "1*1 1*1 1*1"], LaterOverlap, 1 },
         { "row with no cell of its own", 400, ["2*2", "", "1*1 1*1"], null, 0 },
-        { "cut header span", 80, CutHeaderRows, CutHeader, 2 },
+        { "cut header span", 80, CutHeaderRows, CutHeader(1, 2), 2 },
+        { "cut header in the first column", 80, Cut("H5*1 1*1 1*1", "1*1 1*1"), CutHeader(2, 3), 2 },
+        { "cut header in a middle column", 80, Cut("H1*1 5*1 1*1", "1*1 1*1"), CutHeader(2, 3), 2 },
+        { "cut header in the last column", 80, Cut("H1*1 1*1 5*1", "1*1 1*1"), CutHeader(2, 3), 2 },
+        { "cut header two columns wide", 80, Cut("H5*2 1*1", "1*1"), CutHeader(1, 3), 2 },
+        { "two cut headers side by side", 80, Cut("H5*1 5*1 1*1", "1*1"), CutHeader(1, 3), 2 },
     };
 
     [Theory]
@@ -129,6 +139,17 @@ public sealed class IrregularTableReportTests
     {
         _ = name;
         _ = page;
+        var failed = FailedRules(height, rows);
+
+        if (message is null)
+            Assert.Empty(failed);
+        else
+            Assert.Contains(Regex.Match(message, @"rule (7\.2-\d+)").Groups[1].Value, failed);
+    }
+
+    // The veraPDF rules the file of these rows fails under PDF/UA-1.
+    private static string[] FailedRules(double height, string[] rows)
+    {
         var (document, _) = Build(PdfConformance.PdfUA1, height, rows);
         using var _d = document;
         var path = Path.Combine(Path.GetTempPath(), $"irregular-{Guid.NewGuid():N}.pdf");
@@ -144,15 +165,11 @@ public sealed class IrregularTableReportTests
             Assert.False(timedOut, "veraPDF timed out");
             Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{stderr}");
 
-            var failed = Regex.Matches(report, @"<rule\b[^>]*\bstatus=""failed""[^>]*>")
+            Assert.Contains("validationReport", report, StringComparison.Ordinal);
+            return Regex.Matches(report, @"<rule\b[^>]*\bstatus=""failed""[^>]*>")
                 .Select(m => Regex.Match(m.Value, @"clause=""([^""]*)""").Groups[1].Value + "-" +
                     Regex.Match(m.Value, @"testNumber=""([^""]*)""").Groups[1].Value)
                 .ToArray();
-            Assert.Contains("validationReport", report, StringComparison.Ordinal);
-            if (message is null)
-                Assert.Empty(failed);
-            else
-                Assert.Contains(Regex.Match(message, @"rule (7\.2-\d+)").Groups[1].Value, failed);
         }
         finally
         {
@@ -193,29 +210,109 @@ public sealed class IrregularTableReportTests
     }
 
     [Theory]
-    [InlineData(5, 6, 96)]
-    [InlineData(5, 6, 108)]
-    [InlineData(4, 4, 78)]
-    [InlineData(4, 4, 90)]
-    [InlineData(5, 0, 80)]
-    public void FollowingTheMessages_leavesNoItem(int span, int shortRow, double height)
+    [InlineData(5, 6, 96, false)]
+    [InlineData(5, 6, 108, false)]
+    [InlineData(4, 4, 78, false)]
+    [InlineData(4, 4, 90, false)]
+    [InlineData(5, 0, 80, false)]
+    [InlineData(5, 6, 96, true)]
+    [InlineData(4, 4, 78, true)]
+    [InlineData(5, 0, 80, true)]
+    public void FollowingTheMessages_leavesNoItemAndVeraPdfPasses(
+        int span, int shortRow, double height, bool endTheSpan)
     {
         var rows = shortRow == 0 ? CutHeaderRows : ShortBelowTheSpan(span, shortRow);
 
         for (var round = 0; round < 8; round++)
         {
             var reports = Reports(height, rows);
-            if (reports.Count == 0) return;
+            if (reports.Count == 0)
+            {
+                Assert.Empty(FailedRules(height, rows));
+                return;
+            }
+
             foreach (var report in reports)
             {
-                // "Remove it" for the cut header, a cell more for a short row.
-                if (report.Message.Contains("page break cut", StringComparison.Ordinal))
-                    rows[0] = "H1*1 1*1";
+                // For a cut header, "End the RowSpan on the page it starts on" (the rows above the
+                // named one are on that page) or "remove it"; a cell more for a short row.
+                var cut = Regex.Match(report.Message, @"and row (\d+) fills only");
+                if (cut.Success)
+                    rows[0] = $"H{(endTheSpan ? int.Parse(cut.Groups[1].Value) : 1)}*1 1*1";
                 else
                     rows[int.Parse(Regex.Match(report.Message, @"table row (\d+) fills").Groups[1].Value)] += " 1*1";
             }
         }
         Assert.Fail("the messages did not lead to a regular table");
+    }
+
+    // A header row short by itself inside the span, on a page that also has rows the span covered:
+    // the header row is named, and not as a cut.
+    [Theory]
+    [InlineData(80)]
+    [InlineData(96)]
+    public void AShortHeaderRowInsideACutSpan_isNotLaidToTheCut(double height)
+    {
+        string[] rows =
+        [
+            "H5*1 1*1 1*1", "H1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1 1*1", "1*1 1*1 1*1", "1*1 1*1 1*1",
+        ];
+
+        var report = Assert.Single(Reports(height, rows), d => d.PageNumber == 2);
+
+        Assert.Equal(
+            "Page 2: table row 1 fills 2 column(s) and row 0 fills 3. " + Validator + " under its rule 7.2-43." +
+            Even,
+            report.Message);
+    }
+
+    // Two tables that one element of a caller's renderer draws one under the other.
+    private sealed class TwoTables(TableRenderer first, TableRenderer second) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            var area = context.Area;
+            var above = first.Layout(context).OccupiedArea!.Value;
+            var below = second.Layout(context.WithArea(
+                new LayoutBox(area.X, above.Bottom, area.Width, area.Bottom - above.Bottom))).OccupiedArea!.Value;
+            return LayoutResult.Full(new LayoutBox(area.X, area.Y, area.Width, below.Bottom - area.Y));
+        }
+
+        public void Draw(DrawContext context)
+        {
+            first.Draw(context);
+            second.Draw(context);
+        }
+    }
+
+    [Fact]
+    public void TwoTablesInOneElement_areReportedEach()
+    {
+        using var both = new Document
+        {
+            PageSize = new PdfRectangle(0, 0, 300, 400),
+            Margins = new EdgeInsets(10),
+            Conformance = PdfConformance.PdfUA1,
+            Tagged = true,
+            Language = "en-US",
+        };
+        both.Info.Title = "Tables";
+        var style = new TextStyle { FontRef = both.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 9 };
+        var one = new TableElement { DefaultCellStyle = style };
+        one.AddRow().AddCell("c").AddCell("c");
+        one.AddRow().AddCell("c");
+        var two = new TableElement { DefaultCellStyle = style };
+        two.AddRow().AddCell("c").AddCell("c").AddCell("c");
+        two.AddRow().AddCell("c");
+        both.Add((IRenderer)new TwoTables(new TableRenderer(one), new TableRenderer(two)));
+        using var ms = new MemoryStream();
+        both.Save(ms);
+
+        var reports = both.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.IrregularTable).ToList();
+        Assert.Equal(2, reports.Count);
+        Assert.All(reports, d => Assert.Equal(1, d.Count));
+        Assert.Contains("row 0 fills 2", reports[0].Message, StringComparison.Ordinal);
+        Assert.Contains("row 0 fills 3", reports[1].Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -228,10 +325,12 @@ public sealed class IrregularTableReportTests
 
         var report = Assert.Single(Reports(96, rows), d => d.PageNumber == 2);
 
-        Assert.StartsWith(
-            "Page 2: a page break cut the RowSpan of a header cell in table row 1. ", report.Message,
-            StringComparison.Ordinal);
-        Assert.Contains("row 5 fills 2 of 3 column(s)", report.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Page 2: a page break cut the RowSpan of a header cell in table row 1. The rows it covered are " +
+            "laid out on this page without it, so any cell to its right moves left, out of its column, and row " +
+            "5 fills only 2 of 3 column(s). " + Validator + " under its rule 7.2-43. End the RowSpan on the " +
+            "page it starts on, or remove it.",
+            report.Message);
     }
 
     [Theory]

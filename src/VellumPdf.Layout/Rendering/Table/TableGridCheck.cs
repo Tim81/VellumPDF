@@ -19,7 +19,7 @@ namespace VellumPdf.Layout.Rendering.Table;
 internal static class TableGridCheck
 {
     public static void Report(
-        LayoutDiagnosticSink sink, List<(PdfStructElem Tr, int Row)> rows, int columns,
+        LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows, int columns,
         Func<int, int> cutHeaderOver)
     {
         // For each column, the index of the first row in the tree that it is free in, and the table
@@ -47,7 +47,7 @@ internal static class TableGridCheck
                     if (column == until.Count) { until.Add(0); owner.Add(0); }
                     if (until[column] > i && !wider)
                     {
-                        ReportOverlap(sink, row, c, owner[column]);
+                        ReportOverlap(sink, table, row, c, owner[column]);
                         return;
                     }
                     until[column] = i + (cell.TableRowSpan ?? 1);
@@ -67,7 +67,7 @@ internal static class TableGridCheck
             if (i == 0) first = width;
             if (wider)
             {
-                ReportRagged(sink, rows[0].Row, first, row, filled, wider: true);
+                ReportRagged(sink, table, rows[0].Row, first, row, filled, wider: true);
                 return;
             }
 
@@ -77,21 +77,21 @@ internal static class TableGridCheck
         if (narrower is not { } n)
             return;
         else if (cutHeaderOver(n.Row) is var header && header >= 0)
-            ReportCutHeader(sink, header, n.Row, n.Filled, first);
+            ReportCutHeader(sink, table, header, n.Row, n.Filled, first);
         else
-            ReportRagged(sink, rows[0].Row, first, n.Row, n.Filled, wider: false);
+            ReportRagged(sink, table, rows[0].Row, first, n.Row, n.Filled, wider: false);
     }
 
-    private static void ReportOverlap(LayoutDiagnosticSink sink, int row, int cell, int from) =>
-        Add(sink, string.Create(
+    private static void ReportOverlap(LayoutDiagnosticSink sink, object table, int row, int cell, int from) =>
+        Add(sink, table, string.Create(
             CultureInfo.InvariantCulture,
             $"Page {sink.CurrentPage}: in table row {row}, cell {cell} has a ColSpan that runs into the cell a " +
             $"RowSpan holds from row {from}, and the two are drawn over each other. The validator " +
             $"veraPDF refuses the file under its rule 7.2-15. Lower the ColSpan, or move the cell."));
 
     private static void ReportRagged(
-        LayoutDiagnosticSink sink, int firstRow, int first, int row, int filled, bool wider) =>
-        Add(sink, string.Create(
+        LayoutDiagnosticSink sink, object table, int firstRow, int first, int row, int filled, bool wider) =>
+        Add(sink, table, string.Create(
             CultureInfo.InvariantCulture,
             $"Page {sink.CurrentPage}: table row {row} fills {filled} column(s) and row {firstRow} fills {first}. " +
             $"The validator veraPDF refuses the file under its rule " +
@@ -99,15 +99,19 @@ internal static class TableGridCheck
             $"cell where it has nothing to say."));
 
     private static void ReportCutHeader(
-        LayoutDiagnosticSink sink, int header, int row, int filled, int first) =>
-        Add(sink, string.Create(
+        LayoutDiagnosticSink sink, object table, int header, int row, int filled, int first) =>
+        Add(sink, table, string.Create(
             CultureInfo.InvariantCulture,
             $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
-            $"cells of the rows it covered move into its column on this page and stand under the wrong header, " +
-            $"and row {row} fills {filled} of {first} column(s). The validator veraPDF " +
+            $"rows it covered are laid out on this page without it, so any cell to its right moves left, out of " +
+            $"its column, and row {row} fills only {filled} of {first} column(s). The validator veraPDF " +
             $"refuses the file under its rule 7.2-43. End the RowSpan on the page it starts on, or remove it."));
 
-    private static void Add(LayoutDiagnosticSink sink, string message) =>
+    // One item for each table and page: an element of a caller's renderer can hold several tables.
+    private static void Add(LayoutDiagnosticSink sink, object table, string message) =>
         sink.Report(
-            LayoutDiagnosticCode.IrregularTable, sink.CurrentPage ?? 0, message, perElement: true);
+            LayoutDiagnosticCode.IrregularTable,
+            ((long)(sink.CurrentPage ?? 0) << 32) | (uint)sink.TableOrdinal(table),
+            message,
+            perElement: true);
 }
