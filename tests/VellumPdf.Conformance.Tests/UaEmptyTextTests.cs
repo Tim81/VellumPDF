@@ -82,12 +82,49 @@ public sealed class UaEmptyTextTests
             case "F" or "UF":
                 editor.AddEmbeddedFile(entry, replacement);
                 break;
+            case "annotation alt":
+                editor.Link().Set(PdfName.Contents, PdfNull.Instance).Set(key, replacement);
+                break;
             default:
                 editor.Link().Set(key, replacement);
                 break;
         }
 
         AssertBothAnswer(editor.Append(), Rule(entry), described);
+    }
+
+    // Neither is the mark the rules strip: a little-endian mark, and the mark a second time, are
+    // bytes after it.
+    [Theory]
+    [InlineData("figure alt", "UTF-16LE byte order mark")]
+    [InlineData("figure alt", "byte order mark twice")]
+    [InlineData("link contents", "UTF-16LE byte order mark")]
+    [InlineData("link contents", "byte order mark twice")]
+    [InlineData("configuration name UA", "hex text")]
+    [InlineData("configuration name 2b", "hex text")]
+    public void OtherBytesAreText(string entry, string value) => Edited(entry, value, described: true);
+
+    // veraPDF does not take an annotation's own /Alt for a description, so only a value that
+    // neither takes can be asked of both.
+    [Theory]
+    [InlineData("byte order mark")]
+    [InlineData("UTF-8 byte order mark")]
+    public void AnAnnotationsOwnAltThatIsOnlyAMark(string value) => Edited("annotation alt", value, described: false);
+
+    // Two names that are the same lone mark break both tests of 6.9. An empty string is not
+    // compared.
+    [Theory]
+    [InlineData("byte order mark", true)]
+    [InlineData("UTF-8 byte order mark", true)]
+    [InlineData("text", true)]
+    [InlineData("empty", false)]
+    public void TwoConfigurationsOfOneName(string value, bool reported)
+    {
+        var editor = new Editor(Written());
+        editor.AddOptionalContent(editor.Value(value), editor.Value(value));
+        var bytes = editor.Append();
+
+        AssertBothAnswer(bytes, ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !reported);
     }
 
     [Theory]
@@ -227,10 +264,15 @@ public sealed class UaEmptyTextTests
 
         internal PdfDictionary Link() => Change("Subtype", "Link");
 
-        internal void AddOptionalContent(PdfObject name) =>
-            Change("Type", "Catalog").Set(new PdfName("OCProperties"), new PdfDictionary()
+        internal void AddOptionalContent(PdfObject name, PdfObject? second = null)
+        {
+            var properties = new PdfDictionary()
                 .Set(new PdfName("OCGs"), new PdfArray([]))
-                .Set(new PdfName("D"), new PdfDictionary().Set(new PdfName("Name"), name)));
+                .Set(new PdfName("D"), new PdfDictionary().Set(new PdfName("Name"), name));
+            if (second is not null)
+                properties.Set(new PdfName("Configs"), new PdfArray([new PdfDictionary().Set(new PdfName("Name"), second)]));
+            Change("Type", "Catalog").Set(new PdfName("OCProperties"), properties);
+        }
 
         // A file specification in the EmbeddedFiles name tree; the named entry takes the value.
         internal void AddEmbeddedFile(string entry, PdfObject value)
@@ -257,6 +299,9 @@ public sealed class UaEmptyTextTests
                 "space" => Literal(0x20),
                 "byte order mark and space" => Literal(0xFE, 0xFF, 0x00, 0x20),
                 "indirect text" => Add(Literal("Description"u8.ToArray())),
+                "hex text" => new PdfHexString("Description"u8.ToArray()),
+                "UTF-16LE byte order mark" => Literal(0xFF, 0xFE),
+                "byte order mark twice" => Literal(0xFE, 0xFF, 0xFE, 0xFF),
                 "byte order mark" => Literal(0xFE, 0xFF),
                 "UTF-8 byte order mark" => Literal(0xEF, 0xBB, 0xBF),
                 "indirect byte order mark" => Add(Literal(0xFE, 0xFF)),
