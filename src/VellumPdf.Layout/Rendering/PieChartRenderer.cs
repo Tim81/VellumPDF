@@ -274,7 +274,7 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
                 {
                     Mcid = mcid,
                     AltText = _chart.AltText ?? BuildAltText(total),
-                    BoundingBox = ctx.FigureBox(
+                    BoundingBox = ctx.ElementBox(
                         left - outside, y - outside,
                         left + _placementDiameter + outside, y + _placementDiameter + outside),
                 });

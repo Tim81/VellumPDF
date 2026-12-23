@@ -262,11 +262,11 @@ public sealed class FigureBoundingBoxTests
         using var doc = Doc();
         var draw = new DrawContext(
             new PdfCanvas(page), new LayoutBox(0, 0, 300, 400), new RendererContext(page, pdf), pdf, page);
-        Assert.Null(draw.FigureBox(0, 0, double.PositiveInfinity, 1));
-        Assert.Null(draw.FigureBox(double.NaN, 0, 1, 1));
-        Assert.Null(draw.FigureBox(0, double.NegativeInfinity, 1, 1));
-        Assert.Null(draw.FigureBox(0, 0, 1, double.NaN));
-        Assert.NotNull(draw.FigureBox(0, 0, 1, 1));
+        Assert.Null(draw.ElementBox(0, 0, double.PositiveInfinity, 1));
+        Assert.Null(draw.ElementBox(double.NaN, 0, 1, 1));
+        Assert.Null(draw.ElementBox(0, double.NegativeInfinity, 1, 1));
+        Assert.Null(draw.ElementBox(0, 0, 1, double.NaN));
+        Assert.NotNull(draw.ElementBox(0, 0, 1, 1));
     }
 
     // Pins recorded on main (7bd6177e), before the box was written.

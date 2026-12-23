@@ -338,7 +338,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             {
                 Mcid = mcid,
                 AltText = _img.AltText ?? "Figure",
-                BoundingBox = ctx.FigureBox(left, y, left + _w, y + _h),
+                BoundingBox = ctx.ElementBox(left, y, left + _w, y + _h),
             };
             // A caption makes the Figure and the Caption the two children of one Div (ISO 32000-2,
             // Table 372: a Caption is the first or last child of its parent; ISO/TS 32005 Table 5

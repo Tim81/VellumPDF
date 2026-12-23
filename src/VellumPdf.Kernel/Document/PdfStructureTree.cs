@@ -148,8 +148,9 @@ public sealed class PdfStructElem
     /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
     /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
     /// a single rectangle. Nothing checks this.</para>
-    /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart, and VellumPdf.Barcodes on
-    /// that of a barcode, except under a transform from <c>PdfCanvas.Concat</c>. The library does not
+    /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart and on each page's
+    /// <c>Table</c>, and VellumPdf.Barcodes on the <c>Figure</c> of a barcode, except under a transform
+    /// from <c>PdfCanvas.Concat</c>. The library does not
     /// work out a box for an element you register yourself, so set it on your own
     /// <c>Figure</c>: ISO 32000-1 requires it for a figure that appears in its entirety on one page.
     /// From a Layout rectangle, <c>DrawContext.ToPdfRect</c> gives <c>(x, y, w, h)</c>, and the box is

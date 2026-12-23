@@ -101,7 +101,7 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
                     AltText = string.IsNullOrWhiteSpace(_barcode.AltText)
                         ? DefaultAltText(_barcode)
                         : _barcode.AltText,
-                    BoundingBox = ctx.FigureBox(left, bottom, right, y + (size.Height - _barcode.Margins.Vertical)),
+                    BoundingBox = ctx.ElementBox(left, bottom, right, y + (size.Height - _barcode.Margins.Vertical)),
                 });
         }
     }
