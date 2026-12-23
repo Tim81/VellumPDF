@@ -965,8 +965,9 @@ internal sealed class PdfStructureTree
                         case StructKidKind.Link:
                             {
                                 var number = RefuseForeignPage(checks, node, kid.Page!, "a reference to a link annotation");
-                                var registrations = checks.Registrations(kid.Page!, kid.Link!);
-                                string Where() => $"on page {number}, rectangle {Rectangle(kid.Link!.Rect)}";
+                                var link = kid.Link!;
+                                var registrations = checks.Registrations(kid.Page!, link);
+                                string Where() => $"on page {number}, rectangle {Rectangle(link.Rect)}";
                                 if (registrations == 0)
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references a link {Where()}, which is not registered on that page. " +
@@ -975,11 +976,11 @@ internal sealed class PdfStructureTree
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references a link {Where()}, which is registered more than once on that page, " +
                                         "so two annotations would answer to one reference. A registration cannot be undone." + UnfixableTail);
-                                if (!links.Add((kid.Page!, kid.Link)))
+                                if (!links.Add((kid.Page!, link)))
                                     throw new InvalidOperationException(
                                         $"The link {Where()} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
                                         "but an annotation has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
-                                if (checks.Claim == PdfConformance.PdfUA1 && string.IsNullOrWhiteSpace(kid.Link.Contents))
+                                if (checks.Claim == PdfConformance.PdfUA1 && string.IsNullOrWhiteSpace(link.Contents))
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references a link {Where()} that has no Contents. " +
                                         "ISO 14289-1, 7.18.5 requires a link to have an alternate description in its Contents entry under PDF/UA-1. " +
