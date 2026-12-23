@@ -134,13 +134,13 @@ public sealed class OutlineBookmarkTests
             .ToArray();
         var root = objects.Single(o => o.Body.Contains("/Type /Outlines", StringComparison.Ordinal)).Number;
         // Outline items in heading order: the objects that hold a title and a destination.
-        var parents = objects.Where(o => o.Body.Contains("/Dest ", StringComparison.Ordinal) && o.Body.Contains("/Title ", StringComparison.Ordinal))
-            .Select(o => System.Text.RegularExpressions.Regex.Match(o.Body, @"/Parent (\d+) 0 R").Groups[1].Value)
+        var items = objects.Where(o => o.Body.Contains("/Dest ", StringComparison.Ordinal) && o.Body.Contains("/Title ", StringComparison.Ordinal))
+            .Select(o => (o.Number, Parent: System.Text.RegularExpressions.Regex.Match(o.Body, @"/Parent (\d+) 0 R").Groups[1].Value))
             .ToArray();
 
-        Assert.Equal(2, parents.Length);
-        Assert.Equal(root, parents[0]);
-        Assert.Equal(nested, parents[1] != root);
+        Assert.Equal(2, items.Length);
+        Assert.Equal(root, items[0].Parent);
+        Assert.Equal(nested ? items[0].Number : root, items[1].Parent);
     }
 
     [Fact]
