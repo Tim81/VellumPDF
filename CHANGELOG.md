@@ -1327,8 +1327,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   size as given, so the text did not show. A size written as 0 now draws at a size taken from the
   rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
   size as given. A radio button already chose a size for a size at or below zero and still does.
-  - **Deliberate output change:** the appearance of a field with a non-zero area and a size written
-    as 0 or below, except a radio button's at a size of 0 or below on an ordered rectangle.
+  - **Deliberate output change:** the appearance of a text field, choice field, push button or check
+    box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
+    size that is written as 0, with or without an area.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
