@@ -425,4 +425,25 @@ public sealed class PdfALimitTests
                 if (expected is not null)
                     Assert.Equal(0, outcome.BytesWritten);
             });
+
+    [Fact]
+    public void AForeignPageLeafIsReportedBeforeAPageSizeOverTheLimit()
+    {
+        foreach (var path in ForeignPageDocuments.Paths)
+        {
+            var d = ForeignPageDocuments.New(PdfConformance.PdfA2b, tagged: true);
+            d.AddPage(new PdfRectangle(0, 0, 20000, 842));
+            var (lender, lent) = ForeignPageDocuments.Lender(PdfConformance.PdfA2b, tagged: true);
+            var leaf = new PdfStructElem("P") { Page = lent, Mcid = 0 };
+            d.RegisterStructElem(leaf);
+
+            var both = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(d, path));
+            Assert.Contains("does not hold", both.Message, StringComparison.Ordinal);
+
+            leaf.Mcid = -1;
+            var limit = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(d, path));
+            Assert.Contains("6.1.13", limit.Message, StringComparison.Ordinal);
+            GC.KeepAlive(lender);
+        }
+    }
 }

@@ -37,8 +37,6 @@ public sealed partial class ConformanceAuditG6Tests
         else
         {
             failed.Add("6.2.11.4.1-1");
-            if (kind == Kind.Push)
-                failed.Add("6.3.3-3");
             if (claim != PdfConformance.PdfA2b && UsesZapfDingbats(kind))
                 failed.Add("6.2.11.7.2-1");
         }
@@ -58,7 +56,7 @@ public sealed partial class ConformanceAuditG6Tests
         // The construct: one widget (two for the radio group) of the kind, with an AcroForm.
         Assert.Equal(kind == Kind.Radio ? 2 : 1, Parsed(claim, kind).Widgets().Count);
 
-        // Every rule the clauses of the annotation and form rows have (6.3.1 to 6.3.3 except 6.3.3-3, 6.4.1, 6.4.2,
+        // Every rule the clauses of the annotation and form rows have (6.3.1 to 6.3.3, 6.4.1, 6.4.2,
         // 6.5.1, 6.5.2; 7.18.3) passes, and what fails is the rows marked as gaps.
         Assert.Equal(ExpectedFailures(claim, kind), Failed(claim, bytes));
     }
