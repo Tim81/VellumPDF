@@ -187,7 +187,7 @@ public sealed class TaggedLinkOrderTests
         Assert.All(read.Annotations(), a => Assert.Equal("Figure 3", read.Contents(a)));
     }
 
-    // A wrapper keeps the paragraph from the walk before layout, so the refusal is the draw's.
+    // A blank link is refused while it is drawn, here inside a renderer of the caller's.
     [Fact]
     public void ARefusalAfterLayoutNamesTheLinkAndSaysThatTheDocumentIsSpent()
     {

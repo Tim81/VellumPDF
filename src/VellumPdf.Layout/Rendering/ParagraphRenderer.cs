@@ -37,9 +37,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool AtPlaces => _atPlaces;
 
+    /// <summary>
+    /// The calls of <see cref="Bind"/> this thread made, which a test reads to see that a list
+    /// does not bind all its entries again for each page.
+    /// </summary>
+    [ThreadStatic]
+    internal static int BindCalls;
+
     // Fixes the value on first use and refuses the other afterwards.
     internal void Bind(bool value)
     {
+        BindCalls++;
         if (!_bound)
         {
             (_atPlaces, _bound) = (value, true);
@@ -662,6 +670,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
             // Layout-space top of this text line for link annotation rects.
             var lineLayoutTop = area.Y + (lineIdx - _startLine) * leading;
+            links?.Line(lineLayoutTop, leading);
 
             // Check if ANY fragment on this line uses an embedded font.
             var hasEmbedded = fragments.Any(f => f.Style.FontRef.IsEmbedded);
@@ -695,7 +704,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // A fragment with no text exists only to carry a leader.
                     if (frag.Text.Length > 0)
                     {
-                        links?.Enter(frag, frag.Width);
+                        links?.Enter(frag, frag.Width, curX);
                         TextEmitter.SelectFont(ctx, canvas, frag.Style, frag.Text, ref currentFont);
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
@@ -858,7 +867,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var owner = owners[t];
             if (owner != open)
             {
-                links?.Enter(fragments[owner], fragments[owner].Width);
+                links?.Enter(fragments[owner], fragments[owner].Width, curX);
                 if (open >= 0)
                     spans[open] = spans[open] with { End = curX };
                 spans[owner] = new FragmentSpan(curX, curX, true);

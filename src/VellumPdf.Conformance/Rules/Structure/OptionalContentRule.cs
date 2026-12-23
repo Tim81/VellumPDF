@@ -62,7 +62,7 @@ internal sealed class OptionalContentRule : IConformanceRule
     private void CheckConfig(PreflightContext context, PdfDictionary config)
     {
         // §6.9-1: each configuration dictionary shall contain a Name key with a non-empty string value.
-        if (ConfigName(context, config) is null)
+        if (!TextEntry.HasText(context, config, _name))
             context.Report(
                 RuleId, Clause, PreflightSeverity.Error,
                 "An optional content configuration dictionary lacks a non-empty /Name string, which "
@@ -140,6 +140,9 @@ internal sealed class OptionalContentRule : IConformanceRule
                 CollectOrderRefs(context, array[i], into, depth + 1);
     }
 
+    // The string value, which §6.9-2 compares. A lone byte order mark is such a value, although
+    // §6.9-1 finds no text in it, so two of them are still the same name. An empty string is not
+    // compared.
     private static string? ConfigName(PreflightContext context, PdfDictionary config)
         => context.Resolve(config.Get(_name)) switch
         {

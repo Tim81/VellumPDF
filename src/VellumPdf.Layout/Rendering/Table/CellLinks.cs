@@ -87,7 +87,8 @@ internal sealed class CellLinks
         // cell's top edge have the same top.
         var newLine = boxed && lineTop != _boxedLine;
         var fragment = new LineFragment(text, style, width) { Link = span, StartX = newLine ? x : null };
-        _writer.Enter(fragment, area ? width : 0);
+        _writer.Line(top, bottom - top);
+        _writer.Enter(fragment, area ? right - left : 0, left);
         if (!boxed) return;
 
         _boxedLine = lineTop;
