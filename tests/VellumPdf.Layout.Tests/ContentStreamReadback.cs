@@ -258,7 +258,7 @@ internal static partial class ContentStreamReadback
         var result = new List<TextPlacement>();
         double size = 0, x = 0, y = 0;
 
-        foreach (Match m in TextEvent().Matches(decompressed))
+        foreach (Match m in TextEvent().Matches(PdfTestUtil.WithoutLineEndSpaces(decompressed)))
         {
             if (m.Groups["size"].Success)
             {

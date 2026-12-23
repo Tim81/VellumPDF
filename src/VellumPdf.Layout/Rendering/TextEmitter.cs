@@ -135,9 +135,12 @@ internal static class TextEmitter
     /// <paramref name="current"/>, with no change of the text matrix between pieces. Under a
     /// claim, a piece is checked before it is written, so a refused character never reaches the
     /// canvas. A style with no chain shows what the overload without a context shows.
+    /// With <paramref name="addedSpace"/> the last character is a space added after a word, which is
+    /// shown in the word's last font when that font has it, in the same string as the word.
     /// </summary>
     internal static void Show(
-        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current)
+        DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref SelectedFont? current,
+        bool addedSpace = false)
     {
         if (!style.HasChain)
         {
@@ -147,7 +150,7 @@ internal static class TextEmitter
 
         GuardStyle(ctx, style);
         var claim = ctx.Conformance;
-        var pieces = new FontPieces(style, text);
+        var pieces = new FontPieces(style, text, addedSpace);
         while (pieces.MoveNext())
         {
             if (claim != PdfConformance.None)

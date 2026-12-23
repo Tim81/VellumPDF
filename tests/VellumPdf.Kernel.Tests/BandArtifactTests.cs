@@ -176,15 +176,17 @@ public sealed class BandArtifactTests
     }
 
     // Recorded before the bands were typed.
+    // #588: the tagged rows re-recorded; a tagged file ends the last word of a line with a space.
     [Theory]
     [InlineData(PdfConformance.None, false, "81A212587F31A1C7F474EEC823223BBC920AA40501D40861C5C6DDF7447716F0")]
-    [InlineData(PdfConformance.None, true, "DEB5CC1356BD47EBE0B9D219579E6B1321DE3C37499619A62F0BDE37758E4DFB")]
-    [InlineData(PdfConformance.PdfA2b, true, "DEB5CC1356BD47EBE0B9D219579E6B1321DE3C37499619A62F0BDE37758E4DFB")]
-    [InlineData(PdfConformance.PdfA2u, true, "DEB5CC1356BD47EBE0B9D219579E6B1321DE3C37499619A62F0BDE37758E4DFB")]
-    [InlineData(PdfConformance.PdfA2a, true, "DEB5CC1356BD47EBE0B9D219579E6B1321DE3C37499619A62F0BDE37758E4DFB")]
+    [InlineData(PdfConformance.None, true, "A4D66291CD32D15175BFAF0F6C87DBE29700406411E8C2BFD6835515DE422382")]
+    [InlineData(PdfConformance.PdfA2b, true, "A4D66291CD32D15175BFAF0F6C87DBE29700406411E8C2BFD6835515DE422382")]
+    [InlineData(PdfConformance.PdfA2u, true, "A4D66291CD32D15175BFAF0F6C87DBE29700406411E8C2BFD6835515DE422382")]
+    [InlineData(PdfConformance.PdfA2a, true, "A4D66291CD32D15175BFAF0F6C87DBE29700406411E8C2BFD6835515DE422382")]
     public void WithoutAPdfUaClaimABandedDocumentKeepsItsBytes(PdfConformance claim, bool tagged, string expected) =>
         Assert.Equal(expected, ContentHash(ManyPages(claim, tagged)));
 
+    // #588: re-recorded for the space that ends the last word of a line.
     [Fact]
     public void UnderPdfUa1ADocumentWithNoBandKeepsItsBytes()
     {
@@ -196,7 +198,7 @@ public sealed class BandArtifactTests
         table.AddRow().AddCell("cell");
         doc.Add(table);
 
-        Assert.Equal("409F481B39606C842ADEB59B377B9C02971973B8B91903BF5D130F9D7576AD7A", ContentHash(Save(doc)));
+        Assert.Equal("92793F1ABECEF9397331EA156FA46A5E6BD9FF7FFF32126D34ADA3D34F24503E", ContentHash(Save(doc)));
     }
 
     // ── Oracles ────────────────────────────────────────────────────────────────────────────────

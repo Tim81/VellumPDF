@@ -44,9 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 field on a page also
   needs a `Description` or its `Form` element an `AltText`, and the save refuses it without one (#777,
-  below). A text field still fails 7.21.4.1-1
-  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
-  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+  below). A field that shows text still fails 7.21.4.1-1
+  (unembedded Helvetica), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
 
 - **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
   writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
@@ -54,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
   white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
-  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
+  also needs a `Form` element that references it, and such a file still fails 7.21 where a field shows text (#671).
 
 - **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
   `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
@@ -1310,7 +1309,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot that no longer matches the live milestones, weekly and on demand, never on a pull
   request. The table follows the 2026-11-19 renumbering: v2.4 is hardening and navigable
   documents, v2.5 is accessible documents, extraction and Reader graduation, and the former v2.5
-  to v2.13 are v2.6 to v2.14.
+  to v2.13 are v2.6 to v2.14. The separate Layout track is gone: the open work of the Layout A to G
+  milestones moved to the version milestones, so the table is one 2.x line, now through v2.15
+  (Layout composition), followed by the editing milestones.
 - **The package READMEs link to the docs by absolute URL.** The roadmap block's links to
   `docs/pdf20-conformance.md`, the Reader guide and the Layout guide were `../../docs/...`, which
   rendered with an empty href on the nuget.org page for Reader 2.3.3 (observed in review); they now
@@ -1323,10 +1324,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   milestone, a release or neither. Changed: `docs/architecture.md`, `docs/layout-guide.md`,
   `docs/reader-guide.md`, the Layout and Reader READMEs (capability tables: PDF/A-1 and PDF/A-4
   are v2.6, the ISO/TS extensions v2.7, Reader graduation v2.5, signature verification v2.14,
-  tables of contents, indexes and widow and orphan control v2.4, table header semantics v2.5),
+  widow and orphan control v2.4, table header semantics v2.5),
   and comments in `PdfReadPage.cs`, `PdfReaderDiagnostic.cs` and `PdfImageColorSpace.cs`. The
   Reader README and `docs/architecture.md` now say that image extraction and text extraction from
-  simple fonts shipped in 2.3.2, and `docs/architecture.md` says the Layout track runs A to G.
+  simple fonts shipped in 2.3.2.
   Released CHANGELOG sections are unchanged.
 
 - **Layout places every element through one loop, and a renderer can report where it landed
@@ -1360,6 +1361,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
     returned, where only 2.3.3's split fits.
     The message is unchanged.
+
+- **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
+  rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
+  ZapfDingbats and `/DR` has no `ZaDb` entry. A radio group has no `/DA`, as a check box has none:
+  the string is for variable text and has to select a font (ISO 32000-1, 12.7.3.3). A text field
+  with an empty value, a choice field with no options or whose shown option is the empty string,
+  and a push button with an empty caption get an appearance with no font operator. A field that
+  shows text still uses Helvetica, which is not embedded, so such a file fails ISO 19005-2,
+  6.2.11.4.1 and ISO 14289-1, 7.21.4.1 as before.
+  - **Deliberate output change:** every file under a claim that has a text field, check box, radio
+    group, choice field or push button, one with only filled text fields too. The ZapfDingbats
+    object is gone, so the objects written after it have a number one lower. A file without a
+    claim is written as before.
 
 - **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
   warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
@@ -1429,7 +1443,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
   `Off` of `/N`, and `/AS` names it.
   - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
-    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+    PDF/UA-1 they are written as before. A form file in which a field shows text
+    still fails 6.2.11.4.1 (#671).
 
 - **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
   Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
@@ -3060,6 +3075,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Open Instellingen . Daarna astro logie en ( vet ).`. **Attention:** a caller that split one word
   across runs and relied on the inserted space now gets the words joined. To keep a space, put it in
   the text of one of the runs.
+- **In a tagged document, the last word of a line has a space after it in the text (#588).** The
+  space at a line end, a line break or the end of an element was missing from the show string, so a
+  reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
+  14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
+  space in its own string. This covers paragraphs, headings, list items and their text markers,
+  captions, note blocks, contents and index entries. **Deliberate output change:** tagged files that
+  hold such text, that is files with `Tagged = true` or a PDF/A-2a or PDF/UA-1 claim. A file whose
+  text is all in table cells, `Preformatted` lines or artifacts does not change. A stored hash or a
+  byte comparison of a file that changes has to be recorded again. The content streams change, and
+  where an added space is drawn in a fallback font, that font's subset, widths and ToUnicode map can
+  change too. `ExtractText` of `VellumPdf.Reader` returns the added space for text in a Standard 14
+  font, also at the end of a line. Lines, pages and positions are unchanged, and so is an untagged
+  file. Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space.
+  A word cut over two lines gets no space at the cut. Table cells and `Preformatted` lines are not
+  changed yet. An added space stands in the word's own string when the font of the word's last
+  character has a space glyph. Otherwise it is a string of the first font of the style that has one,
+  and where none has one it is not written. Under PDF/A-2a, a word whose space starts the next
+  string is still open (#588): in a table cell built from runs, where a run starts with the space,
+  inside a line after a word in a fallback font, or after a word in a font without a space glyph.
+  The space is in the character stream there, as ISO 32000-1, 14.8.2.5 asks, but not at the end of
+  the word's string, as ISO 19005-2, 6.7.3.2 asks. A no-break space that starts the next string
+  stays there too.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
@@ -3145,6 +3182,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
+  kept from one save to the next could keep the grid and the row heights of the earlier one. After
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. The exception is a table of header rows alone that gets a data row: the
+  row becomes part of the repeated header, so the table is laid out again, as before. 2.3.3 laid the
+  table out in every call. A cell added to the continued row itself is refused with
+  `InvalidOperationException` when the row has a free column for it, where it threw
+  `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
+  listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
+  room, and the save then says why it refuses the table. A cell added to a repeated header
+  row after the first page that gets no column is now listed as `SurplusCell`. A
+  `SetColumnWidths(null)` is refused as before and now leaves the widths in place.
 
 - **A list over many pages no longer visits all its entries again on every page (#890).** Each
   page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
