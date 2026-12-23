@@ -66,7 +66,9 @@ public static class SigningExtensions
     /// the document stays usable. The same holds, before anything is written, for a structure kid the document
     /// cannot resolve, as <see cref="PdfDocument.PrepareForSigning"/> describes, which also says which of them can be fixed on the same document. It is also thrown, after the document is built, when the CMS
     /// signature or a timestamp token is longer than the reserved <c>/Contents</c> space; under a
-    /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so.
+    /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so. Under
+    /// a PDF/A-2 claim it is also thrown, before anything is written, for a value over a limit of
+    /// ISO 19005-2, 6.1.13, as <see cref="PdfDocument.PrepareForSigning"/> describes.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The reserve computed from <paramref name="settings"/> is negative or above 536,870,894 bytes,

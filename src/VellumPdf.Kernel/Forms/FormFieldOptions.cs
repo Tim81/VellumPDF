@@ -31,9 +31,13 @@ public sealed class FormFieldOptions
     /// and there a zero means auto size (ISO 32000-2, 12.7.4.3).</para>
     /// <para><b>Do not pass</b> a negative size. It is accepted today; a later major version will
     /// reject it.</para>
-    /// <para>A refused save leaves the document unusable. The validation runs after
-    /// <see cref="PdfDocument.Save(System.IO.Stream)"/> marks the document written, so there is
-    /// no fixing this value and calling <see cref="PdfDocument.Save(System.IO.Stream)"/> again;
+    /// <para><b>Under a PDF/A-2 claim a size of magnitude above 3.403 × 10^38 is refused</b>, by
+    /// the same calls with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13
+    /// allows no larger real and the file would not comply. Nothing is written by that
+    /// refusal.</para>
+    /// <para>A save refused for a non-finite size leaves the document unusable. The validation runs
+    /// after <see cref="PdfDocument.Save(System.IO.Stream)"/> marks the document written, so there
+    /// is no fixing this value and calling <see cref="PdfDocument.Save(System.IO.Stream)"/> again;
     /// a second call reports that the document has already been written. Correct the value on a
     /// new <see cref="PdfDocument"/> instead.</para>
     /// </remarks>
@@ -41,7 +45,8 @@ public sealed class FormFieldOptions
     /// Raised from <see cref="PdfDocument.Save(System.IO.Stream)"/>,
     /// <see cref="PdfDocument.SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/>,
     /// or <see cref="PdfDocument.PrepareForSigning(SignaturePlaceholderOptions)"/>, whichever
-    /// call serialises the field, rather than from this property, when the size is not finite.
+    /// call serialises the field, rather than from this property, when the size is not finite, or,
+    /// under a PDF/A-2 claim, when its magnitude exceeds 3.403 × 10^38.
     /// </exception>
     public double FontSize { get; init; } = 12;
 
