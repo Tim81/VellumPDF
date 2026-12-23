@@ -112,6 +112,9 @@ public sealed class TextStyle
     /// written as glyph 0, or the style selects a Standard 14 font under a conformance claim; see
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public FontReference FontRef { get; init; } = Standard14.Helvetica;
 
