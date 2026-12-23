@@ -213,20 +213,6 @@ public sealed partial class ConformanceAuditG2Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_AParagraphLineBreakHasNoSpaceInItsShowStringAsIssue588Describes()
-    {
-        // A paragraph's explicit line break has the same shape: "alpha beta" and "gamma delta" are two show
-        // strings, so the stream reads "betagamma". #588's Scope says a line ended by an explicit line
-        // feed gets no space, which conflicts with its comment on Preformatted and with 14.8.2.5.
-        var strings = TaggedStrings((d, s) => d.Add(new Paragraph("alpha beta" + Lf + "gamma delta", s)));
-
-        Assert.Equal(["alpha beta", "gamma delta"], strings);
-    }
-
-    [Fact(Skip = "Gap #588: a paragraph's explicit line break ends a show string without a space, so a tagged " +
-        "file's character stream reads 'betagamma' across it; 14.8.2.5 asks for the separator that " +
-        "plain text would have. #588's Scope sentence about lines ended by an explicit line feed " +
-        "conflicts with this.")]
     public void Iso19005_2_6_7_3_2_AParagraphLineBreakHasASpaceInItsShowString()
     {
         var strings = TaggedStrings((d, s) => d.Add(new Paragraph("alpha beta" + Lf + "gamma delta", s)));
@@ -374,36 +360,13 @@ public sealed partial class ConformanceAuditG2Tests
     [Theory]
     [InlineData(PdfConformance.PdfA2a)]
     [InlineData(PdfConformance.PdfUA1)]
-    public void Iso19005_2_6_7_3_2_TheLastShowStringOfAWrappedLineHasNoSpaceAndTheLinesJoinWithoutOne(
-        PdfConformance claim)
-    {
-        // The state issue #588 describes, pinned: a line that wraps at a space ends in the word and the
-        // next begins with the next word, so the Unicode stream across the break has no space. Inside
-        // each line the spaces are written.
-        var (bytes, lines) = WrappedParagraph(claim);
-
-        Assert.True(lines.Count >= 3);
-        Assert.All(lines, l => Assert.DoesNotMatch("\\s$", l));
-        Assert.All(lines, l => Assert.Contains(' ', l));
-        Assert.NotEqual(Wrapped, string.Concat(lines));
-        Assert.Equal(Wrapped.Replace(" ", "", StringComparison.Ordinal), string.Concat(lines).Replace(" ", "",
-            StringComparison.Ordinal));
-        // poppler reads the break as a line end, so it gets the words right by the layout it measures,
-        // not by a character in the stream.
-        Assert.Equal(Wrapped, PopplerText(bytes).Trim());
-    }
-
-    [Theory(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, so " +
-        "the Unicode stream of a tagged file reads 'alphabeta' across the break; 14.8.2.5 and 19005-2" +
-        " 6.7.3.2 need the space in that show string.")]
-    [InlineData(PdfConformance.PdfA2a)]
-    [InlineData(PdfConformance.PdfUA1)]
     public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndHasASpaceInItsShowString(PdfConformance claim)
     {
         var (_, lines) = WrappedParagraph(claim);
 
-        Assert.Equal(Wrapped, string.Concat(lines).TrimEnd());
-        Assert.All(lines.Take(lines.Count - 1), l => Assert.EndsWith(" ", l, StringComparison.Ordinal));
+        Assert.True(lines.Count >= 3);
+        Assert.Equal(Wrapped + " ", string.Concat(lines));
+        Assert.All(lines, l => Assert.EndsWith(" ", l, StringComparison.Ordinal));
     }
 
     // ── Glyph 0 and unembedded fonts as Layout reports them (#657, #591) ─────────────────────

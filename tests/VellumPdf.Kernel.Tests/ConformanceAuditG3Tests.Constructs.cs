@@ -139,22 +139,6 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphJoinsTheNextLineWithoutASpace()
-    {
-        // The construct: a heading, a list item and a note-block paragraph of words "wordN" that wrap over lines.
-        foreach (var name in WrappingFixtures)
-        {
-            var texts = WordsText(name);
-            Assert.NotEmpty(texts);
-
-            // The pin of #588: the last show string of each wrapped line has no trailing space, so the
-            // words of two lines read as one, which 14.8.2.5 and ISO 19005-2 6.7.3.2 do not allow.
-            Assert.Contains(texts, t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
-        }
-    }
-
-    [Fact(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, in a " +
-        "heading, a list item and a note-block paragraph as in a paragraph.")]
     public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString()
     {
         foreach (var name in WrappingFixtures)
