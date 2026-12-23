@@ -162,8 +162,8 @@ def refreshed(snap):
     new["latestRelease"] = latest
     known = {m["number"] for m in new["milestones"]}
     for n, s in lm.items():
-        # Patch milestones, Backlog and old closed minors are deliberately not shown, so only an
-        # open milestone can be a missing row.
+        # Patch milestones, Backlog, the closed Layout A to G milestones and old closed minors are
+        # deliberately not shown, so only an open milestone can be a missing row.
         if n not in known and s["state"] == "open" and s["title"] != "Backlog":
             problems.append(f"open milestone {n} '{s['title']}' is not in the snapshot; add it with a track")
     return new, problems

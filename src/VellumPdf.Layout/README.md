@@ -40,8 +40,9 @@ Quick start and examples: <https://github.com/Tim81/VellumPDF#quick-start>
 
 ## Capabilities
 
-Built from `src/VellumPdf.Layout/PublicAPI.Shipped.txt` and the test suite, not from the roadmap
-prose — a row is only marked Supported where a test or a public member proves it. See the
+Built from the public API files (`src/VellumPdf.Layout/PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`, so features not yet released are included) and the test suite, not from
+the roadmap prose — a row is only marked Supported where a test or a public member proves it. See the
 [Layout guide](https://github.com/Tim81/VellumPDF/blob/main/docs/layout-guide.md) for the narrative
 walkthrough this table summarizes.
 
@@ -64,13 +65,13 @@ walkthrough this table summarizes.
 | Document metadata, XMP packet, document ID | ✅ Supported | — |
 | CMYK / ICC output intents via `Document.UseCmykOutputIntent`/`SetPdfAOutputIntent` | ✅ Supported | delegates to Kernel; veraPDF-proven |
 | Encryption via `Document.Encrypt` | ✅ Supported | ISO 32000-2 §7.6 (delegates to Kernel) |
+| Captions on tables, lists and images | ✅ Supported | — |
+| Tables of contents and indexes | ✅ Supported | — |
 | Barcode symbols as a Layout element | ❌ Not yet (only an `IRenderer` extension seam exists) | no tracked milestone |
 | Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | v2.5 (#300, #304) |
 | PDF/A-1 and PDF/A-4 | ⏳ Planned | v2.6 (#218, #222) |
-| Captions on tables, lists and images (#295) | ⏳ Planned | v2.4 |
-| PDF/UA-2 element set, lists of figures and tables (#293, #599) | ⏳ Planned | v2.12 |
-| Tables of contents and indexes (#294) | ⏳ Planned | v2.4 |
-| Table header semantics (#296) | ⏳ Planned | v2.5 |
+| PDF/UA-2 element set, lists of figures and tables | ⏳ Planned | v2.12 (#293, #599) |
+| Table header semantics | ⏳ Planned | v2.5 (#296) |
 | Footnotes and endnotes | ⏳ Planned | v2.12 (#297) |
 | Floats and hyphenation | ⏳ Planned | v2.11 (#308) |
 | Multi-column flow | ⏳ Planned | v2.15 (#316) |
@@ -112,8 +113,8 @@ published release.
 | **2.8 — Embedded files and associated files** | File specifications and embedded file streams, on the /Names name tree that v2.4 adds (#241); the missing annotation subtypes; and §14.13 associated files. Unblocks PDF/A-4F. |
 | **2.9 — Colour and paint** | PDF functions, the full shading model, tiling and shading patterns, and the colour spaces beyond Device* and ICCBased. |
 | **2.10 — Rendering and resources** | Transparency and blend modes, the complete ExtGState, public form XObjects, inline images, optional content, the missing content-stream operators, and the page boundary boxes. |
-| **2.11 — Font completeness** | Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; and a real /StemV. |
-| **2.12 — Tagged PDF 2.0 writer** | Structure namespaces, the PdfStructElem surface PDF/UA-2 needs, structure destinations, and the ISO/TS 32005 containment matrix as generated data. |
+| **2.11 — Font completeness** | Type 1, bare CFF, simple TrueType and Type 3 fonts (the programs and encodings ISO 32000-2 §9.6–9.9 defines that the writer cannot produce); predefined CMaps and vertical writing; kerning; and a real /StemV. In Layout: right-to-left text and complex scripts, hyphenation, floating images with text wrap, and text decoration. |
+| **2.12 — Tagged PDF 2.0 writer** | Structure namespaces, the PdfStructElem surface PDF/UA-2 needs, structure destinations, and the ISO/TS 32005 containment matrix as generated data. In Layout: the full PDF/UA-2 element set, footnotes and endnotes, lists of figures and tables, and elements in table cells. |
 | **2.13 — PDF/UA-2 and WTPDF** | The ua2, wt1a and wt1r rule sets, consuming the containment matrix from v2.12. |
 | **2.14 — Signature verification** | Verifying signatures, not just producing them: integrity, coverage, chain building, revocation and PAdES level detection. Independent of the editing line. |
 | **2.15 — Layout composition** | Layout building blocks: a unit type, a richer LayoutContext for custom renderers, composite elements and templates, multi-column flow, nested tables, a chart family, streaming generation for very large documents, and SVG import. |

@@ -238,7 +238,8 @@ Everything the paragraph above used to list as open is now tracked. Complex-scri
 is an epic in v2.11 and SVG→PDF an epic in v2.15; HTML→PDF is a Backlog epic with its dependencies
 named; the reader work leads into the v3.x editing line.
 
-Layout work is scheduled in the 2.x milestones, ordered by dependency.
+Most open Layout work is spread over the 2.x milestones. The parts that need a breaking change are
+in v3.0.
 
 v3.0 adds a ninth package, `VellumPdf.Editing`, depending on Kernel, Reader and Layout. It
 holds the round-trip document model and supplies high-level editing as extension methods over
