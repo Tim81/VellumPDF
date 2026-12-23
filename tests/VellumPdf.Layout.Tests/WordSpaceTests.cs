@@ -330,7 +330,7 @@ public sealed partial class WordSpaceTests
         var bytes = Render(PdfConformance.None, true, 400, (d, s) =>
         {
             var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] };
-            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103", style)]) : new Cell("20\u2103", style)));
+            d.Add(Table(style, 200, runs ? new Cell([new TextRun("20\u2103", style)]) : new Cell("20\u2103") { Style = style }));
         });
 
         Assert.Equal(["20", "\u2103 "], Strings(bytes));
