@@ -31,7 +31,9 @@ namespace VellumPdf.Layout.Elements.Table;
 /// repeated header rows are drawn above each slice. A tagged table gets one <c>Table</c> per
 /// page, so the cells of a cut row appear on each page it spans: a cell that holds a line on the
 /// page is a <c>TD</c>, or a <c>TH</c> in a header row, and a cell with no line on the page is an
-/// empty <c>TD</c>, also in a header row.</para>
+/// empty <c>TD</c>, also in a header row. Each of those <c>Table</c> elements carries the bounding box
+/// of what its page draws, and none under a transform from <c>PdfCanvas.Concat</c>; see
+/// <see cref="Rendering.Table.TableRenderer.Draw"/>.</para>
 /// <para>A carriage return or line feed in a cell ends a line, so it makes the row taller. A
 /// table can make some cells give up their breaks and tabs, among them cells in rows that are
 /// neither header rows nor joined by a <see cref="Cell.RowSpan"/>, and the save lists each as

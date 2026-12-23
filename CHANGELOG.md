@@ -1452,7 +1452,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in the stroke and the miter tips of its narrow wedges. A figure drawn
   under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. Each page's
   `Table` element takes the box of the cells that page draws and of its caption, without borders and
-  backgrounds; where a line of text reaches past them, its font's bounding box is taken in too. The new
+  backgrounds. The box grows where a cell line's advance width, or the height of the font bounding
+  box of a cell or caption line, reaches past them, fallback fonts included. Ink leaning past an
+  advance width, the width of Symbol or ZapfDingbats text (measured as 0, #470) and the width of a
+  caption line are not counted. The new
   `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
   is not finite and a box with its edges the wrong way round with `ArgumentException`.
 

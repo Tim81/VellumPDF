@@ -155,7 +155,8 @@ public sealed class PdfStructElem
     /// <c>Table</c>, and VellumPdf.Barcodes on the <c>Figure</c> of a barcode, except under a transform
     /// from <c>PdfCanvas.Concat</c>. The library does not
     /// work out a box for an element you register yourself, so set it on your own
-    /// <c>Figure</c>: ISO 32000-1 requires it for a figure that appears in its entirety on one page.
+    /// <c>Figure</c> or <c>Table</c>: ISO 32000-1 requires it for a figure or table that appears in its
+    /// entirety on one page.
     /// From a Layout rectangle, <c>DrawContext.ToPdfRect</c> gives <c>(x, y, w, h)</c>, and the box is
     /// <c>new PdfRectangle(x, y, x + w, y + h)</c>. Numbers you draw under a transform of your own are
     /// not default user space; transform them first.</para>
