@@ -392,6 +392,100 @@ public sealed class PdfALimitTests
         Assert.Throws<ArgumentException>(() => doc.Save(ms));
     }
 
+    [Fact]
+    public void ARefusedFontNameStaysRefusedAfterThePageIsDrawnAgain()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        DrawWithFont(page, LongName);
+        using var ms = new MemoryStream();
+        var first = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        Assert.Contains("in a new document", first.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Draw the page again", first.Message, StringComparison.Ordinal);
+
+        DrawWithFont(page, "F1");
+
+        Assert.Equal(first.Message, Assert.Throws<InvalidOperationException>(() => doc.Save(ms)).Message);
+        Assert.Equal(0, ms.Length);
+    }
+
+    [Fact]
+    public void AFontNameOf127BytesIsSavedAfterThePageIsDrawnAgain()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        DrawWithFont(page, new string('n', 127));
+        DrawWithFont(page, "F1");
+
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    // Each message that does not say "draw the page again" is followed here too: a shorter tag or string, or a
+    // smaller box, by drawing the page again, and a gradient or opacity value in a new document.
+    [Theory]
+    [InlineData("tag", "Use a shorter tag", false)]
+    [InlineData("actual-text", "Use a shorter value", false)]
+    [InlineData("bbox", "Use a smaller box", false)]
+    [InlineData("gradient", "Correct the values in a new document", true)]
+    [InlineData("opacity", "Correct the value in a new document", true)]
+    public void WhatAMessageAdvisesGivesAFileThatKeepsTheClause(string kind, string advice, bool newDocument)
+    {
+        void DrawKind(PdfPage page, bool over)
+        {
+            var canvas = new PdfCanvas(page);
+            switch (kind)
+            {
+                case "tag":
+                    canvas.BeginMarkedContent(new string('t', over ? 128 : 127));
+                    canvas.EndMarkedContent();
+                    break;
+                case "actual-text":
+                    canvas.BeginMarkedContent("Span", actualText: new string('e', over ? 32768 : 2));
+                    canvas.EndMarkedContent();
+                    break;
+                case "bbox":
+                    canvas.BeginArtifactMarkedContent(null, bbox: new PdfRectangle(0, 0, over ? Over : 1, 1));
+                    canvas.EndMarkedContent();
+                    break;
+                case "gradient":
+                    canvas.PaintAxialGradient(0, 0, over ? Over : 1, 0, KernelColor.Black, KernelColor.White);
+                    break;
+                default:
+                    canvas.SetFillAlpha(over ? Over : 0.5);
+                    break;
+            }
+
+            canvas.Finish();
+        }
+
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        DrawKind(doc.AddPage(), over: true);
+        using var ms = new MemoryStream();
+        var refusal = Assert.ThrowsAny<Exception>(() => doc.Save(ms));
+        Assert.Contains(advice, refusal.Message, StringComparison.Ordinal);
+
+        if (newDocument)
+            doc = NewDocument(PdfConformance.PdfA2b);
+        DrawKind(newDocument ? doc.AddPage() : doc.Pages[0], over: false);
+
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.MinValue)]
+    public void AFiniteNumberIsNotShownAsInfinity(double value)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        Draw(doc, c => c.MoveTo(value, 0));
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(Stream.Null));
+
+        Assert.DoesNotContain("Infinity", refusal.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"Page 1 holds the number {(value < 0 ? "-" : "")}17976931348623", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("... in the 'm' operator.", refusal.Message, StringComparison.Ordinal);
+    }
+
     // ── The side a message shows ────────────────────────────────────────────────────────────
 
     [Theory]

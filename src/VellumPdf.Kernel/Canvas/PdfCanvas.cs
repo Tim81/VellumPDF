@@ -1108,9 +1108,12 @@ public sealed partial class PdfCanvas
         if (_limits.RealOperator is null && token.Length >= PdfALimits.ShortestOverLimitToken
             && PdfALimits.TokenExceeds(token))
         {
+            // A token near the end of the double range reads back as infinity, so it is shown as
+            // written and shortened.
+            var value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
             _limits = _limits with
             {
-                Real = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture),
+                Real = double.IsFinite(value) ? PdfALimits.Show(value) : NameRules.Quote(token.ToString()),
                 RealOperator = op,
             };
         }

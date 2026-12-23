@@ -142,7 +142,7 @@ public sealed partial class PdfDocument
         if (limits.RealOperator is { } op)
         {
             throw Refusal(
-                $"Page {number} holds the number {PdfALimits.Show(limits.Real)} in the '{op}' operator.",
+                $"Page {number} holds the number {limits.Real} in the '{op}' operator.",
                 RealAllows, "Draw the page again on a new PdfCanvas with a smaller number", retry: null);
         }
 
