@@ -116,21 +116,24 @@ public sealed class FormFieldValueCharacterTests
     [Fact]
     public void Looking_for_a_line_break_allocates_nothing_that_grows_with_the_value()
     {
-        static long Allocated(char last)
+        // With the Multiline option set the value is not searched, so that save is the baseline.
+        static long Allocated(bool multiline)
         {
             var doc = NewDocument(PdfConformance.None);
-            doc.AddTextField(doc.AddPage(), "t", Box(700), new string('x', 1_000_000) + last);
+            doc.AddTextField(
+                doc.AddPage(), "t", Box(700), new string('x', 1_000_000),
+                new FormFieldOptions { Multiline = multiline });
             using var ms = new MemoryStream(8_000_000);
             var before = GC.GetAllocatedBytesForCurrentThread();
             doc.Save(ms);
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        _ = Allocated('x');
-        _ = Allocated('\n');
+        _ = Allocated(false);
+        _ = Allocated(true);
 
         // A copy of the value would be 2 MB.
-        Assert.InRange(Allocated('\n') - Allocated('x'), -500_000, 500_000);
+        Assert.InRange(Allocated(false) - Allocated(true), -500_000, 500_000);
     }
 
     // ── #782 ────────────────────────────────────────────────────────────────────────────────
