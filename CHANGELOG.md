@@ -429,6 +429,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **`Document.FitExactHeights` keeps content that fills its room exactly on the page (#847).**
+  Heights are doubles, so seven lines with a leading of a seventh of the content height can compute
+  as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a height up
+  to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks, list items
+  (also where the marker is drawn as a path), note blocks, anchored blocks, tables of contents,
+  indexes, pie charts, line separators, images and barcodes. The space after an element is tested
+  the same way, so a line separator with no thickness or an anchored block stays on a page that the
+  space fills. Inside an anchored block, a line separator with no thickness is placed after elements
+  that fill the page. Off by default, and a document that leaves it off is laid out as before.
+  Turning it on can change page breaks and page counts. Tables allow 0.001 pt with either value. The
+  setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of
+  yours that builds its own context has to pass it on. 3.0 is planned to fit such content always.
+
 - **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
   square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
@@ -1346,6 +1359,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     group, choice field or push button, one with only filled text fields too. The ZapfDingbats
     object is gone, so the objects written after it have a number one lower. A file without a
     claim is written as before.
+
+- **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
+  warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
+  saying only how many error reports were dropped. The message now gives the first of them as it
+  gives a stored item: code, clause where there is one, element, page and text. `Diagnostics` still
+  stores at most 1,000 items and does not list it.
+
+- **A strict refusal says when the document cannot be saved again.** For an error found once the
+  layout had started, the message now ends by saying so and telling the caller to correct the cause
+  in a new `Document`, or to leave the switch off, which accepts the defect. A refusal made before the
+  layout (an unknown band token or, under a claim, a missing title, a missing language, a `Language`
+  that is not a language tag, or a heading level out of order) leaves the document saveable, and its
+  message is unchanged.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
@@ -3119,6 +3145,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
+  kept from one save to the next could keep the grid and the row heights of the earlier one. After
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. The exception is a table of header rows alone that gets a data row: the
+  row becomes part of the repeated header, so the table is laid out again, as before. 2.3.3 laid the
+  table out in every call. A cell added to the continued row itself is refused with
+  `InvalidOperationException` when the row has a free column for it, where it threw
+  `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
+  listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
+  room, and the save then says why it refuses the table. A cell added to a repeated header
+  row after the first page that gets no column is now listed as `SurplusCell`. A
+  `SetColumnWidths(null)` is refused as before and now leaves the widths in place.
 
 - **A list over many pages no longer visits all its entries again on every page (#890).** Each
   page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
