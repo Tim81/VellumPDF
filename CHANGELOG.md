@@ -43,9 +43,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
-  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
-  `AddSignatureFieldReference` yet.
+  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
+  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+
+- **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
+  writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
+  group has one, on the field that holds the buttons; a push button's caption is not copied into it.
+  A field without a description keeps its bytes. A blank value, an unpaired surrogate or more than
+  16,382 characters throws `ArgumentException` from the initializer. A PDF/UA-1 widget also needs a
+  `Form` element that references it, and such a file still fails 7.21 (#671).
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the

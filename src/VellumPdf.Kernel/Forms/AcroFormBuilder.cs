@@ -178,6 +178,8 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
@@ -242,6 +244,8 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
@@ -304,6 +308,8 @@ internal static class AcroFormBuilder
 
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
+
+        SetDescription(dict, opts);
 
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
@@ -420,6 +426,7 @@ internal static class AcroFormBuilder
         if (numbered)
             fieldDict.Set(new PdfName("Opt"), new PdfArray(options.Select(o => (PdfObject)TextString(o.ExportValue))));
 
+        SetDescription(fieldDict, opts);
         registry.SetValue(fieldRef, fieldDict);
         return fieldRef;
     }
@@ -477,9 +484,19 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
+    }
+
+    // Set after the other keys, so a field without one keeps its bytes. A radio group has one, on
+    // the parent: veraPDF reports 7.18.1 for a description held on the buttons only.
+    private static void SetDescription(PdfDictionary field, FormFieldOptions options)
+    {
+        if (options.Description is { } description)
+            field.Set(new PdfName("TU"), TextString(description));
     }
 
     // ── Appearance-stream helpers ────────────────────────────────────────────

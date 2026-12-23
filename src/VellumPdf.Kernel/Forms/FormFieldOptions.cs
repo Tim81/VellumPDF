@@ -58,4 +58,49 @@ public sealed class FormFieldOptions
     /// today; version 3.0 may refuse it.</para>
     /// </remarks>
     public bool Multiline { get; init; }
+
+    /// <summary>
+    /// The alternative field name (<c>/TU</c>), used in place of the field name where the field is
+    /// identified to a user, assistive technology included (ISO 32000-2, Table 226). Default is <see langword="null"/>: no <c>/TU</c> is written.
+    /// </summary>
+    /// <remarks>
+    /// <b>A blank value, an unpaired surrogate and more than 16,382 characters are refused.</b> The
+    /// initializer throws <see cref="ArgumentException"/>.
+    /// <para>A radio button group takes one <c>/TU</c>, on the field that holds the buttons. A push
+    /// button's caption is not copied into it.</para>
+    /// <para>Under a <see cref="PdfConformance.PdfUA1"/> claim a widget also has to be referenced from a
+    /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), and the file
+    /// still fails ISO 14289-1, 7.21, because the field's fonts are not embedded.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is refused.</exception>
+    public string? Description
+    {
+        get;
+        init
+        {
+            if (value is not null)
+                RefuseUnusableDescription(value);
+            field = value;
+        }
+    }
+
+    // The longest text whose UTF-16BE form, with its mark, stays within the 32,767 bytes PDF/A-2
+    // allows a string (ISO 19005-2, 6.1.13).
+    private const int MaxDescriptionLength = 16_382;
+
+    private static void RefuseUnusableDescription(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException("A field description is blank.", nameof(value));
+        if (value.Length > MaxDescriptionLength)
+            throw new ArgumentException(
+                $"A field description has {value.Length} characters; the limit is {MaxDescriptionLength}.", nameof(value));
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                i++;
+            else if (char.IsSurrogate(value[i]))
+                throw new ArgumentException($"A field description holds an unpaired surrogate at index {i}.", nameof(value));
+        }
+    }
 }

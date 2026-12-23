@@ -1,0 +1,241 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text;
+using VellumPdf.Document;
+using VellumPdf.Forms;
+using VellumPdf.TestSupport.Matrix;
+using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
+using static VellumPdf.Kernel.Tests.ConformanceAuditG6Support;
+using Scan = VellumPdf.Kernel.Tests.AuditScanner;
+
+namespace VellumPdf.Kernel.Tests;
+
+/// <summary><see cref="FormFieldOptions.Description"/> and the <c>/TU</c> entry it writes (#777).</summary>
+public sealed class FormFieldDescriptionTests
+{
+    private const string Text = "Family name";
+
+    // Every field, with the names ConformanceAuditG6Support.AddField uses.
+    private static string NameOf(Kind kind) => kind switch
+    {
+        Kind.Text => "text",
+        Kind.CheckOn => "checkOn",
+        Kind.CheckOff => "checkOff",
+        Kind.Radio => "radio",
+        Kind.Combo => "combo",
+        Kind.List => "list",
+        Kind.Push => "push",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    private static void Add(PdfDocument doc, PdfPage page, Kind kind, double y, FormFieldOptions? options)
+    {
+        var name = NameOf(kind);
+        switch (kind)
+        {
+            case Kind.Text:
+                doc.AddTextField(page, name, Box(y), "Hello", options);
+                break;
+            case Kind.CheckOn:
+            case Kind.CheckOff:
+                doc.AddCheckBox(page, name, Box(y), kind == Kind.CheckOn, options);
+                break;
+            case Kind.Radio:
+                doc.AddRadioButtonGroup(
+                    name,
+                    [new RadioOption(page, Box(y), "A"), new RadioOption(page, Box(y - 30), "B")],
+                    "A",
+                    options);
+                break;
+            case Kind.Combo:
+                doc.AddChoiceField(page, name, Box(y), ["x", "y"], "y", true, options);
+                break;
+            case Kind.List:
+                doc.AddChoiceField(page, name, Box(y), ["x", "y"], "y", false, options);
+                break;
+            case Kind.Push:
+                doc.AddPushButton(page, name, Box(y), "Go", options);
+                break;
+        }
+    }
+
+    private static PdfDocument Document(PdfConformance claim, FormFieldOptions? options, params Kind[] kinds)
+    {
+        var doc = NewDocument(claim);
+        var page = doc.AddPage();
+        var y = 700.0;
+        foreach (var kind in kinds)
+        {
+            Add(doc, page, kind, y, options);
+            y -= 70;
+        }
+
+        return doc;
+    }
+
+    private static FormFieldOptions Described(string text = Text) => new() { Description = text };
+
+    private static string[] Keys(Scan.Obj o) => [.. o.Dict!.Entries.Select(e => e.Key)];
+
+    public static TheoryData<PdfConformance, int> ClaimsAndKinds()
+    {
+        var data = new TheoryData<PdfConformance, int>();
+        foreach (var claim in Claims)
+        {
+            foreach (var kind in AllKinds)
+                data.Add(claim, (int)kind);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ClaimsAndKinds))]
+    public void TheDescriptionIsTheLastEntryOfTheFieldDictionaryAndOfNoOther(PdfConformance claim, int kindNumber)
+    {
+        var kind = (Kind)kindNumber;
+        var described = Scan.Parse(Save(Document(claim, Described(), kind)));
+        var plain = Scan.Parse(Save(Document(claim, null, kind)));
+
+        var field = described.FieldNamed(NameOf(kind));
+        Assert.Equal(Keys(plain.FieldNamed(NameOf(kind))).Append("TU"), Keys(field));
+        Assert.Equal(Text, Decode(Assert.IsType<Scan.PStr>(field.Dict!["TU"])));
+        Assert.Single(described.Objects, o => o.Dict?["TU"] is not null);
+        Assert.DoesNotContain(plain.Objects, o => o.Dict?["TU"] is not null);
+    }
+
+    [Theory]
+    [InlineData("Größe (mm) \\ )")]
+    [InlineData("Ω € \uD83D\uDE00")]
+    [InlineData(" padded ")]
+    public void TheTextIsDecodedAsItWasPassed(string text)
+    {
+        var file = Scan.Parse(Save(Document(PdfConformance.None, Described(text), Kind.Text)));
+
+        Assert.Equal(text, Decode(Assert.IsType<Scan.PStr>(file.FieldNamed("text").Dict!["TU"])));
+    }
+
+    [Fact]
+    public void OneOptionsObjectDescribesEachFieldItIsPassedTo()
+    {
+        var file = Scan.Parse(Save(Document(PdfConformance.None, Described(), AllKinds)));
+
+        Assert.Equal(AllKinds.Length, file.Objects.Count(o => o.Dict?["TU"] is not null));
+    }
+
+    public static TheoryData<int> RefusedValues()
+    {
+        var data = new TheoryData<int>();
+        for (var i = 0; i < Refused.Length; i++)
+            data.Add(i);
+        return data;
+    }
+
+    // By index: a lone surrogate does not survive as a theory argument.
+    private static readonly string[] Refused =
+    [
+        "",
+        " ",
+        "\t\r\n",
+        "\u00A0\u3000",
+        "\uD800",
+        "a\uDC00b",
+        "ab\uD800",
+        "\uDC00\uD800",
+        new string('a', 16_383),
+    ];
+
+    [Theory]
+    [MemberData(nameof(RefusedValues))]
+    public void ABlankUnpairedOrTooLongValueIsRefusedByTheInitializer(int index)
+    {
+        var e = Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = Refused[index] });
+
+        Assert.Equal("value", e.ParamName);
+    }
+
+    [Fact]
+    public void NullIsAccepted()
+    {
+        Assert.Null(new FormFieldOptions { Description = null }.Description);
+        Assert.Null(new FormFieldOptions().Description);
+    }
+
+    // 16,382 characters in UTF-16BE with its mark is 32,766 bytes, one under the PDF/A-2 limit.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.PdfA2u)]
+    [InlineData(PdfConformance.PdfA2a)]
+    public void TheLongestDescriptionSavesUnderPdfAAndVeraPdfReportsNoStringLimit(PdfConformance claim)
+    {
+        var text = new string('Ω', 16_382);
+        var bytes = Save(Document(claim, Described(text), Kind.Text));
+
+        var field = Scan.Parse(bytes).FieldNamed("text");
+        Assert.Equal(32_766, Assert.IsType<Scan.PStr>(field.Dict!["TU"]).Bytes.Length);
+        Assert.DoesNotContain(Failed(claim, bytes), rule => rule.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    public static TheoryData<int> KindNumbers()
+    {
+        var data = new TheoryData<int>();
+        foreach (var kind in AllKinds)
+            data.Add((int)kind);
+        return data;
+    }
+
+    // What is left is the two font rules (#671). The same file without the description also fails 7.18.1-3.
+    [Theory]
+    [MemberData(nameof(KindNumbers))]
+    public void UnderPdfUa1_AReferencedWidgetWithADescriptionFailsNo718Rule(int kindNumber)
+    {
+        var kind = (Kind)kindNumber;
+        string[] fonts = UsesZapfDingbats(kind) ? ["7.21.4.1-1", "7.21.7-1"] : ["7.21.4.1-1"];
+
+        var described = Referenced(Described(), kind);
+        var file = Scan.Parse(described);
+        Assert.NotNull(file.FieldNamed(NameOf(kind)).Dict!["TU"]);
+        Assert.Contains("/OBJR", Encoding.Latin1.GetString(described));
+        Assert.DoesNotContain("/Alt ", Encoding.Latin1.GetString(described));
+
+        Assert.Equal(fonts, Failed(PdfConformance.PdfUA1, described));
+        Assert.Equal(fonts.Prepend("7.18.1-3"), Failed(PdfConformance.PdfUA1, Referenced(null, kind)));
+    }
+
+    // Each widget referenced from a Form element of its own, with no AltText.
+    private static byte[] Referenced(FormFieldOptions? options, Kind kind)
+    {
+        var doc = Document(PdfConformance.PdfUA1, options, kind);
+        foreach (var export in kind == Kind.Radio ? new string?[] { "A", "B" } : [null])
+        {
+            var form = new PdfStructElem("Form");
+            if (export is null)
+                form.AddFormFieldReference(NameOf(kind));
+            else
+                form.AddFormFieldReference(NameOf(kind), export);
+            doc.RegisterStructElem(form);
+        }
+
+        return Save(doc);
+    }
+
+    // Each save call writes the fields. An encrypted file hides the strings, so those cells are only run.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
+    public Task EverySaveCallWritesTheDescriptions(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunKernel(c => Document(c, Described(), AllKinds), claim, call, settings, outcome =>
+        {
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            var file = Scan.Parse(outcome.Bytes);
+            Assert.Equal(
+                AllKinds.Select(_ => Text),
+                file.Objects.Where(o => o.Dict?["TU"] is not null)
+                    .Select(o => Decode(Assert.IsType<Scan.PStr>(o.Dict!["TU"]))));
+        });
+}
