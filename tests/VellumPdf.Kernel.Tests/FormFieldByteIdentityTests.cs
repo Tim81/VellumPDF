@@ -17,7 +17,8 @@ namespace VellumPdf.Kernel.Tests;
 /// packet header fix (#742), which shortens each file by 3 bytes and shifts the offsets after it. A radio
 /// group with no selection and a choice field with neither options nor selection are not in the population: their bytes
 /// change on purpose (#773, #775). The cells that hold every drawn character were
-/// recorded on d85c4874, before #774 and #782.
+/// recorded on d85c4874, before #774 and #782. The cells for positive sizes, zero-area rectangles, a radio size at or
+/// below zero and the conformance claims were recorded on 641485a9, before #780 and #781.
 /// </summary>
 public sealed class FormFieldByteIdentityTests
 {
@@ -73,7 +74,53 @@ public sealed class FormFieldByteIdentityTests
             d.AddRadioButtonGroup("rg", Radios(p, q), "B");
             d.AddPushButton(q, "b", Box(500), "Go");
         },
+        ["all-kinds-size-4"] = (d, p, _) => AllKinds(d, p, new() { FontSize = 4 }),
+        ["all-kinds-size-written-0.001"] = (d, p, _) => AllKinds(d, p, new() { FontSize = 0.001 }),
+        ["all-kinds-multiline"] = (d, p, _) => AllKinds(d, p, new() { Multiline = true }),
+        ["zero-width"] = (d, p, _) => AllKinds(d, p, new(), ZeroWidth),
+        ["zero-width-size-0"] = (d, p, _) => AllKinds(d, p, new() { FontSize = 0 }, ZeroWidth),
+        ["zero-height"] = (d, p, _) => AllKinds(d, p, new(), ZeroHeight),
+        ["zero-height-size-0"] = (d, p, _) => AllKinds(d, p, new() { FontSize = 0 }, ZeroHeight),
+        ["radio-size-0"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 0 }),
+        ["radio-size-minus-12"] = (d, p, _) =>
+            d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = -12 }),
+        ["ua1-all-kinds"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfUA1),
+        ["a2b-all-but-push"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfA2b),
+        ["a2u-all-but-push"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfA2u),
+        ["a2a-all-but-push"] = (d, p, _) => Claimed(d, p, PdfConformance.PdfA2a),
     };
+
+    private static PdfRectangle ZeroWidth(double y) => new(72, y, 72, y + 20);
+
+    private static PdfRectangle ZeroHeight(double y) => new(72, y, 272, y);
+
+    private static void AllKinds(
+        PdfDocument d,
+        PdfPage p,
+        FormFieldOptions options,
+        Func<double, PdfRectangle>? box = null,
+        bool push = true)
+    {
+        box ??= Box;
+        d.AddTextField(p, "t", box(700), "hello", options);
+        d.AddCheckBox(p, "c", box(660), true, options);
+        d.AddChoiceField(p, "combo", box(620), ["x", "y"], "y", true, options);
+        d.AddChoiceField(p, "list", box(580), ["x", "y"], "y", false, options);
+        d.AddRadioButtonGroup("rg", [new RadioOption(p, box(540), "A")], "A", options);
+        if (push)
+            d.AddPushButton(p, "b", box(500), "Go", options);
+    }
+
+    // The push button is left out under PDF/A, where its appearance changes with #776.
+    private static void Claimed(PdfDocument d, PdfPage p, PdfConformance claim)
+    {
+        d.Conformance = claim;
+        d.Language = "en-US";
+        d.Info.Title = "Form";
+        if (claim != PdfConformance.PdfUA1)
+            d.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
+        AllKinds(d, p, new(), push: claim == PdfConformance.PdfUA1);
+    }
 
     private static RadioOption[] Radios(PdfPage first, PdfPage second) =>
     [
@@ -111,6 +158,19 @@ public sealed class FormFieldByteIdentityTests
         ["text-name-chars"] = "780C59BEA1F83764B8FD3D25416E2E658823908BB6CB42508F01EFC9F30AF1F9",
         ["text-value"] = "DA0B9AD85DB5525DE976BD84185BF838C5BAACDAAAF26A012435AF7A56E0DCA7",
         ["text-value-flags"] = "C22FADED1E7BE902980550F5C0996C1EAE68A2A8C18B86086198D370D62231FD",
+        ["all-kinds-size-4"] = "7FAA4B7E8983FAC77ACA6C040AB7612F66AF410B20C44B60F2E28311B6DC1B7F",
+        ["all-kinds-size-written-0.001"] = "178801BF0645F26EDCDAB3E0A3A4102F226CEB326031BB1E2270F5F252A89F11",
+        ["all-kinds-multiline"] = "22D0567F3070BD00ADE72AD91C0E934AA726B79273C6720FECBFD683AA9505B4",
+        ["zero-width"] = "50637B23BCEEA6E7E4ED05DB793071D90F285B8ADD3F530910FEB05BC36169FF",
+        ["zero-width-size-0"] = "3741C607466DE45BD5992E40895231904E715BD3512D875EEB5CC0CF388F0D4E",
+        ["zero-height"] = "CCE90575E498069155D2645F5A99D9D6F0E56391EE296F74CCD63D5078E28111",
+        ["zero-height-size-0"] = "F9022121F1B71929AE5311207ACEC26F33C4BE04BB78878DBBE68C75C1D41246",
+        ["radio-size-0"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
+        ["radio-size-minus-12"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
+        ["ua1-all-kinds"] = "0A4A1AA6D2F8A6E6FB3701392FA0B42DCAA87CB501A3791630400432561D1D3D",
+        ["a2b-all-but-push"] = "95E32BA698A5EA7E8CA355B34AF3E10E1A63C09B9B503306061E98B99B1DD18D",
+        ["a2u-all-but-push"] = "F52115405A9072541A3AE5421FACFD727F69454774CBC158A41750E6A5B2068D",
+        ["a2a-all-but-push"] = "F96B02C6DEAE09227DF2FD8E495235F50D94DEE9FEDE9A3DC424FFAD1D4C052E",
     };
 
     private static string Hash(string cell)
