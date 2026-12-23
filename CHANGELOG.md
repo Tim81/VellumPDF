@@ -44,9 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 field on a page also
   needs a `Description` or its `Form` element an `AltText`, and the save refuses it without one (#777,
-  below). A text field still fails 7.21.4.1-1
-  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
-  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+  below). A field that shows text still fails 7.21.4.1-1
+  (unembedded Helvetica), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
 
 - **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
   writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
@@ -54,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
   white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
-  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
+  also needs a `Form` element that references it, and such a file still fails 7.21 where a field shows text (#671).
 
 - **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
   `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
