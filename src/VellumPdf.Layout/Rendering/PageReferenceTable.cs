@@ -73,8 +73,8 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
 
     /// <summary>
     /// The runs a renderer lays out in place of the reference: the label, in the reference's linked
-    /// style, in one run unless <see cref="Parts"/> gives more. Replaced when the label changes, so a wrap made from it is told from one made from
-    /// the next label.
+    /// style, in one run unless <see cref="Parts"/> gives more. Replaced when the label changes, so a
+    /// wrap made from it is told from one made from the next label.
     /// </summary>
     internal IReadOnlyList<TextRun> Effective => _effective ??= Parts is null
         ? [new TextRun(Label, Run.LinkedStyle)]

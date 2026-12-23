@@ -485,7 +485,7 @@ public sealed class Heading
     internal string ResolvedBookmarkTitle => BookmarkTitle ?? Text;
 
     // The label of a heading reference with a title, in pieces: the number and its separator, then
-    // each run of the heading with its ActualText. Null when no run has one, so that label is one run.
+    // each run of the heading with its ActualText. Null when no run has one: the label is one run.
     internal IReadOnlyList<(string Text, string? ActualText)>? LabelParts(string number)
     {
         if (!_runs.Exists(r => r.ActualText is not null)) return null;
