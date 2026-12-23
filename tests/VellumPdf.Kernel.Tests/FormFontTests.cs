@@ -603,22 +603,43 @@ public sealed class FormFontTests
 
     // ── A field on a page of another document ───────────────────────────────────────────────
 
-    [Theory]
-    [InlineData(PdfConformance.PdfA2b, "none")]
-    [InlineData(PdfConformance.PdfUA1, "none")]
-    [InlineData(PdfConformance.PdfA2b, "fsType")]
-    [InlineData(PdfConformance.PdfUA1, "fsType")]
-    [InlineData(PdfConformance.PdfA2b, "name")]
-    public void AFieldOnAPageOfAnotherDocumentIsNotRefused(PdfConformance claim, string font)
+    private static PdfDocument OnAnotherDocumentsPage(PdfDocument other, PdfConformance claim, byte[]? font)
     {
-        using var other = new PdfDocument();
-        var elsewhere = other.AddPage();
         var doc = Bare(claim);
         doc.AddPage();
-        doc.AddTextField(elsewhere, "f", Box(700), "Hello");
-        if (font != "none")
-            doc.SetFormFont(font == "fsType" ? WithOs2(0x0002) : WithPostScriptName(new string('A', 128)));
+        doc.AddTextField(other.AddPage(), "f", Box(700), "Hello");
+        if (font is not null)
+            doc.SetFormFont(font);
+        return doc;
+    }
 
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void AFieldOnAPageOfAnotherDocumentNeedsNoFormFont(PdfConformance claim)
+    {
+        using var other = new PdfDocument();
+
+        Assert.NotEmpty(Save(OnAnotherDocumentsPage(other, claim, font: null)));
+    }
+
+    // The font is written for that field too, so it is held to the claim.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, "fsType", "may not be embedded")]
+    [InlineData(PdfConformance.PdfUA1, "fsType", "may not be embedded")]
+    [InlineData(PdfConformance.PdfA2b, "name", "The PostScript name")]
+    public void AFormFontForAFieldOnAPageOfAnotherDocumentIsHeldToTheClaim(PdfConformance claim, string fault, string says)
+    {
+        using var other = new PdfDocument();
+        var font = fault == "fsType" ? WithOs2(0x0002) : WithPostScriptName(new string('A', 128));
+        var doc = OnAnotherDocumentsPage(other, claim, font);
+        using var ms = new MemoryStream();
+
+        var refusal = Record.Exception(() => doc.Save(ms));
+
+        Assert.Contains(says, refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ms.Length);
+        doc.SetFormFont(Liberation);
         Assert.NotEmpty(Save(doc));
     }
 

@@ -623,7 +623,8 @@ public sealed class PdfDocument : IDisposable
     private static string CodePoint(char c) => "U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture);
 
     // A file under a claim shows form text in an embedded font only (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1).
-    // A field on another document's page is left out: no page of this file shows it. It runs before anything is
+    // A missing form font is not held against a field on another document's page, which no page of this file shows. The
+    // font's own checks hold whenever it is written, which is when any field takes text. It runs before anything is
     // written, so each way out a message offers works on this document.
     private void RefuseUnusableFormFont()
     {
@@ -633,13 +634,17 @@ public sealed class PdfDocument : IDisposable
             return;
 
         var shown = new List<(string What, string Name, string Text)>();
+        var written = false;
         foreach (var field in _formFields)
         {
-            if (!IsOnAnotherDocumentsPage(field.Page) && AcroFormBuilder.DrawnText(field) is { } drawn)
+            if (AcroFormBuilder.DrawnText(field) is not { } drawn)
+                continue;
+            written = true;
+            if (!IsOnAnotherDocumentsPage(field.Page))
                 shown.Add(drawn);
         }
 
-        if (shown.Count == 0)
+        if (!written)
             return;
 
         const string End = " Nothing was written, so the document can be saved after the change.";
@@ -1367,8 +1372,8 @@ public sealed class PdfDocument : IDisposable
     /// than 127 bytes, holds a character above U+00FF or is not valid UTF-8 is refused at the save
     /// too.</para>
     /// <para>Under a claim, a field that no page shows counts too: one off its page or with no area.
-    /// A field on a page of another document is not refused for a missing form font, its
-    /// <c>fsType</c> or its name.</para>
+    /// A field on a page of another document is not refused for a missing form font. With a form font
+    /// the font is written, and its <c>fsType</c> and name are checked as for any field.</para>
     /// <para>A second call replaces the first; a call that is refused leaves the first font in place.
     /// The font is written only when the document has a text field, a choice field or a push button.
     /// With a form font the button marks are drawn as paths, with or without a claim. A font size
@@ -1451,7 +1456,7 @@ public sealed class PdfDocument : IDisposable
     /// embedded (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1). An appearance with no character to show is
     /// written without a font operator, so an empty field needs no font. The same holds for a choice field with
     /// no options or whose shown option is empty, and a push button with an empty caption. A space is a character.
-    /// A field on a page of another document is not refused for it, as no page of this file shows it.</para>
+    /// A field on a page of another document is not refused for a missing font, as no page of this file shows it.</para>
     /// <para><b>Do not</b> count on that for a blank field that another program fills in, unless
     /// <see cref="SetFormFont"/> was called. Its <c>/DA</c> otherwise names Helvetica, and text drawn
     /// in that font leaves the file outside the same rule.</para>
