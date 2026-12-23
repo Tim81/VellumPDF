@@ -418,4 +418,63 @@ public sealed class FormFieldRefusalTests
         if (claim == PdfConformance.PdfUA1)
             Assert.DoesNotContain(Failed(claim, bytes), rule => rule.StartsWith("7.18", StringComparison.Ordinal));
     }
+
+    // ── A page the document does not hold (#851) ────────────────────────────────────────────
+
+    // Its widget is in /Fields and no page shows it, so 7.18.1 and 7.18.4, which are about annotations on a page, do not
+    // reach it. A tagged save refuses a reference to it (#569), which is why none is made here.
+    [Theory]
+    [InlineData("text", "foreign")]
+    [InlineData("check", "foreign")]
+    [InlineData("choice", "foreign")]
+    [InlineData("button", "foreign")]
+    [InlineData("radioAllForeign", "foreign")]
+    [InlineData("text", "detached")]
+    [InlineData("radioAllForeign", "detached")]
+    public void AFieldOnAPageTheDocumentDoesNotHoldSavesUntagged(string kind, string where)
+    {
+        foreach (var path in new[] { "Save", "SaveAsync", "PrepareForSigning", "Linearize", "ObjectStreams" })
+        {
+            var doc = ForeignPageDocuments.New(PdfConformance.PdfUA1);
+            var own = doc.AddPage();
+            var other = where == "foreign" ? ForeignPageDocuments.Lender().Page : new PdfPage(PageSize.A4);
+            ForeignPageDocuments.AddField(doc, kind, own, other);
+
+            var bytes = ForeignPageDocuments.Write(doc, path);
+
+            Assert.DoesNotContain(Failed(PdfConformance.PdfUA1, bytes), rule => rule.StartsWith("7.18", StringComparison.Ordinal));
+        }
+    }
+
+    // A group with one button on an own page is judged by that button alone.
+    [Theory]
+    [InlineData("radioForeignFirst", "2")]
+    [InlineData("radioForeignLast", "1")]
+    public void TheButtonOnTheDocumentsOwnPageIsJudged(string kind, string export)
+    {
+        var doc = ForeignPageDocuments.New(PdfConformance.PdfUA1);
+        ForeignPageDocuments.AddField(doc, kind, doc.AddPage(), ForeignPageDocuments.Lender().Page, "r");
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(doc));
+
+        Assert.StartsWith($"The radio button '{export}' of the form field 'r' on page 1 has no Form structure element", refusal.Message);
+    }
+
+    // With both faults the structure check speaks first, and the field once that is put right.
+    [Fact]
+    public void AForeignPageLeafIsReportedBeforeAnUntaggedField()
+    {
+        var doc = ForeignPageDocuments.New(PdfConformance.PdfUA1);
+        var page = doc.AddPage();
+        var leaf = new PdfStructElem("P") { Page = ForeignPageDocuments.Lender().Page, Mcid = 0 };
+        doc.RegisterStructElem(leaf);
+        doc.AddTextField(page, "t", new PdfRectangle(72, 600, 272, 620), "v");
+
+        var first = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(doc));
+        leaf.Mcid = -1;
+        var second = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(doc));
+
+        Assert.Contains("14.7.5.2", first.Message);
+        Assert.StartsWith("The form field 't' on page 1 has no Form structure element and no description.", second.Message);
+    }
 }

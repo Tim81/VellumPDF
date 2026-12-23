@@ -44,8 +44,7 @@ internal static class AcroFormBuilder
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         PdfFontResource helveticaFont,
         PdfConformance claim,
-        StructureAnnotationPlan? tagging = null,
-        bool attach = true)
+        StructureAnnotationPlan? tagging = null)
     {
         if (fields.Count == 0)
             return null;
@@ -80,7 +79,7 @@ internal static class AcroFormBuilder
                         foreach (var option in rg.RadioOptions)
                             read.Add(option);
                         RadioOption[] options = [.. read];
-                        var fieldRef = BuildRadioGroupField(rg, options, claim, registry, zadbFontRef, pageRefMap, attach);
+                        var fieldRef = BuildRadioGroupField(rg, options, claim, registry, zadbFontRef, pageRefMap);
                         fieldRefs.Add(fieldRef);
                         // Note: kid widgets are added to their pages inside BuildRadioGroupField.
                         if (tagging is not null && registry.Peek(fieldRef) is PdfDictionary groupDict
@@ -107,7 +106,8 @@ internal static class AcroFormBuilder
                         };
 
                         fieldRefs.Add(widgetRef);
-                        if (attach)
+                        // Only this document's pages: adding to another document's page would reach its file.
+                        if (pageRef is not null)
                             field.Page.AddAnnotation(widgetRef);
                         tagging?.TagWidget(registry, field.Name, null, widgetRef);
                         break;
@@ -326,8 +326,7 @@ internal static class AcroFormBuilder
         PdfConformance claim,
         PdfObjectRegistry registry,
         PdfIndirectReference zadbFontRef,
-        Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
-        bool attach)
+        Dictionary<PdfPage, PdfIndirectReference> pageRefMap)
     {
         var opts = field.Options;
 
@@ -412,7 +411,7 @@ internal static class AcroFormBuilder
             kidRefs.Add(kidRef);
 
             // Each kid widget annotation goes into its own page's /Annots.
-            if (attach)
+            if (kidPageRef is not null)
                 option.Page.AddAnnotation(kidRef);
         }
 
