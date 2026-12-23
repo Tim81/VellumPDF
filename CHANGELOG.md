@@ -1184,9 +1184,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inside the cell, and a string cell that links, whose link was left out under the claim before, now
   has one, so such a document that strict mode refused for it now saves. The link of a string cell
   whose text and `LinkUri` are both blank (empty, or only white space and control characters) is still
-  left out, and each line the cell draws counts in `LinkNotWritten` (701). A cell whose text is empty,
+  left out, and each line the cell draws inside itself, with a width, counts in `LinkNotWritten` (701). A cell whose text is empty,
   or only ordinary spaces, tabs and line breaks, draws no line and reports nothing, and neither does a
-  cell of only spaces whose `LinkUri` is not blank. Under
+  cell of only spaces, no-break spaces aside, whose `LinkUri` is not blank. Under
   PDF/UA-1 only, a link of text or of a cell run that covers something on the page, and whose text and
   `LinkUri` are both blank, is refused with
   `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text

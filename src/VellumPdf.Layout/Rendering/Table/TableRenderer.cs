@@ -1912,9 +1912,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <see cref="Document"/>. A style of a cell or run sets <see cref="TextStyle.LinkAnchor"/>,
     /// and the layout in progress holds no element or run with that
     /// anchor; see <see cref="ParagraphRenderer.Draw"/>. Under a PDF/UA-1 claim, a link that covers
-    /// something inside its cell and on the page and has no description (ISO 14289-1, 7.18.5) is
-    /// refused: the link of a run whose text and <see cref="TextStyle.LinkUri"/> are both blank, or a
-    /// link whose text and <see cref="TextStyle.LinkAnchor"/> are both blank. A cell style with
+    /// something inside its cell and has no description (ISO 14289-1, 7.18.5) is refused: the link of a
+    /// run whose text and <see cref="TextStyle.LinkUri"/> are both blank, where it also covers something
+    /// on the page, or a link whose text and <see cref="TextStyle.LinkAnchor"/> are both blank. A cell style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>
     /// <exception cref="ArgumentException">

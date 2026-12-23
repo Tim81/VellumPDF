@@ -400,8 +400,9 @@ public sealed class CaptionNumberingByteIdentityTests
     // (the population's own variants with and without heading numbering). Taken from main c99ee72c in a
     // detached worktree, before the caption reference existed, with the population's reference documents.
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-    // #550 and #587: re-recorded for the tagged links and the Figure BBox; without the box, main's value.
-    private const string NumberedWithoutChapterLevelRecorded = "700853AA40B27F4BE299298755C01426719946842E4C6EF466EB0CF2A6CBF05F";
+    // #550 and #587: re-recorded. The PDF/UA-1 cells hold tagged links and the figures have a BBox; main's value,
+    // which has the box and not the links, was 700853AA40B27F4BE299298755C01426719946842E4C6EF466EB0CF2A6CBF05F.
+    private const string NumberedWithoutChapterLevelRecorded = "15EF4B6A35107A2091912450EFA732DD674154735193F24CB092ED578E4C614E";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for

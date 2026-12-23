@@ -602,7 +602,7 @@ public enum LayoutDiagnosticCode
     /// conformance is PDF/UA-1 and the link would break ISO 14289-1, 7.18.5: it is a running band's,
     /// which would be untagged, or a string table cell's where the cell's text and the URI are both blank (empty, or only
     /// white space and control characters), which nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
-    /// drawn on, or the number of lines the cells draw. A cell that draws no line, one whose text is
+    /// drawn on, or the number of lines the cells draw inside themselves with a width. A cell that draws no line, one whose text is
     /// empty or only ordinary spaces, tabs and line breaks, reports nothing.
     /// </summary>
     /// <remarks>
