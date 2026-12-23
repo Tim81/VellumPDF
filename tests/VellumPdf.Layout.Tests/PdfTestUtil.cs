@@ -14,8 +14,9 @@ internal static class PdfTestUtil
     /// <paramref name="content"/> without the space that ends the last word of a line in a tagged
     /// file (#588): the one at the end of a show string that no later string on the same baseline
     /// follows. A space between two strings of one line stays. For tests about what stands where;
-    /// WordSpaceTests pins the strings themselves. Content with no MCID is not tagged and is
-    /// returned as written, so a space the text itself ends in stays. </summary>
+    /// WordSpaceTests pins the strings themselves. Content with no MCID is not tagged and is returned
+    /// as written, so a space the text itself ends in stays.
+    /// </summary>
     internal static string WithoutLineEndSpaces(string content)
     {
         if (!content.Contains("/MCID", StringComparison.Ordinal)) return content;

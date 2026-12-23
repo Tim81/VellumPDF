@@ -12,7 +12,8 @@ namespace VellumPdf.Layout.Tests;
 
 /// <summary>
 /// A word cut over two or more lines of one page is shown inside one <c>Span</c> with the whole
-/// word as <c>ActualText</c>, in a tagged document (#602; ISO 32000-1, 14.9.4). </summary>
+/// word as <c>ActualText</c>, in a tagged document (#602; ISO 32000-1, 14.9.4).
+/// </summary>
 public sealed partial class WordSpaceTests
 {
     private const string Long = "supercalifragilisticexpialidocious";

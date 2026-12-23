@@ -14,8 +14,7 @@ internal sealed class CellStringLines : List<string>
     /// <summary>True when the line ends inside a word, which goes on in the next line.</summary>
     internal bool CutAfter(int line) => _cuts?.Contains(line) ?? false;
 
-    /// <summary>Adds the lines of a word wider than the line, and marks all but the last as
-    /// cut.</summary>
+    /// <summary>Adds the lines of a word wider than the line, and marks all but the last as cut.</summary>
     internal void AddCutWord(string word, TextStyle style, double maxWidth, bool atPlaces)
     {
         var first = Count;
