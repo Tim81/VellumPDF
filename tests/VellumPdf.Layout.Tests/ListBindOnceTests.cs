@@ -64,6 +64,18 @@ public sealed class ListBindOnceTests
         Assert.Equal(Refusal(first), ex.Message);
     }
 
+    // A list with no entry binds nothing, so it takes either value, as before.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnEmptyList_takesTheOtherSetting(bool first)
+    {
+        var renderer = new ListRenderer(new ListElement(ListStyle.Unordered));
+
+        Assert.Equal(LayoutResult.Outcome.Full, renderer.Layout(Context(500, first)).Status);
+        Assert.Equal(LayoutResult.Outcome.Full, renderer.Layout(Context(500, !first)).Status);
+    }
+
     // ── Bytes, one document per claim ───────────────────────────────────────
 
     private static Document ClaimDocument(PdfConformance claim, bool atPlaces)

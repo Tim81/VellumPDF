@@ -36,7 +36,12 @@ public sealed class ListBindCountTests
             Margins = new EdgeInsets(10),
             DrawNestedListLevels = shape == "every",
         };
-        var list = new ListElement(ListStyle.Unordered) { DefaultStyle = Helvetica(10) };
+        var list = new ListElement(ListStyle.Unordered)
+        {
+            DefaultStyle = Helvetica(10),
+            // Small enough that the caption and an entry share the first page.
+            Caption = shape == "caption" ? new Caption("c", Helvetica(0.5)) { Spacing = 0 } : null,
+        };
         if (shape == "every")
         {
             for (var i = 0; i < entries / 4; i++)
@@ -79,6 +84,7 @@ public sealed class ListBindCountTests
     [InlineData("every", 12)]
     [InlineData("twin", 12)]
     [InlineData("held", 12)]
+    [InlineData("caption", 12)]
     public void TheBindCalls_growWithTheEntries(string shape, int perEntry)
     {
         var small = BindsOfASave(shape, 500);
