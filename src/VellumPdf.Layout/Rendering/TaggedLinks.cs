@@ -26,7 +26,7 @@ internal sealed class TaggedLinks(
     // A link to a URI with nothing to describe it that lies wholly off the page is exempt (ISO 14289-1,
     // 7.18.1): no Link element is made for it, its text stays in the sequence around it, and Cover
     // writes it as an untagged link. A piece of it on the page needs a Link, and the save refuses. A
-    // link to an anchor is refused wherever it lies.
+    // link to an anchor is refused on the page and off it.
     private bool IsOffPage(double x, double width, double top, double height)
     {
         var (left, bottom, w, h) = ctx.ToPdfRect(new LayoutBox(x, top, width, height));
@@ -126,13 +126,14 @@ internal sealed class TaggedLinks(
         var (what, why) = span.Uri is not null
             ? ("URI", "its LinkUri is blank")
             : ("anchor", "its LinkAnchor is blank");
+        // A blank anchor name is refused with or without the claim, so only a URI link has that way out.
         var change = span.Uri is not null
-            ? "gives the link text or a LinkUri"
+            ? "gives the link text or a LinkUri that is not blank, or that has no claim"
             : "gives LinkAnchor the name of an anchor that an element of the document holds";
         return new InvalidOperationException(
             $"{start} link to the {what} \"{span.Target}\" has no text to describe it and {why}, and under " +
             "a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot be " +
-            $"saved again; build a new one that {change}, or that has no claim.");
+            $"saved again; build a new one that {change}.");
     }
 
     private void Close()

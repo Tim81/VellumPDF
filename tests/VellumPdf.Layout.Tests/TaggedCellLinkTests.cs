@@ -285,8 +285,10 @@ public sealed class TaggedCellLinkTests
     [InlineData("string")]
     public void ABlankLinkInASurplusCellIsNotRefused(string kind)
     {
+        Document? saved = null;
         var (_, read) = Save((d, s) =>
         {
+            saved = d;
             var table = Table(100, 100);
             table.AddRow().AddCell(new Cell("tall") { RowSpan = 2 }).AddCell("a");
             var blank = kind == "runs" ? new Cell([new("\u00A0", s.Uri(" "))]) : new Cell("\u00A0") { Style = s.Uri(" ") };
@@ -295,6 +297,7 @@ public sealed class TaggedCellLinkTests
         });
 
         Assert.Empty(read.Annotations());
+        Assert.DoesNotContain(saved!.Diagnostics, x => x.Code == LayoutDiagnosticCode.LinkNotWritten);
     }
 
     [Theory]
@@ -302,8 +305,10 @@ public sealed class TaggedCellLinkTests
     [InlineData("string")]
     public void ABlankLinkInARowBeforeTheStartOfARenderer_isNotRefused(string kind)
     {
+        Document? saved = null;
         var (_, read) = Save((d, s) =>
         {
+            saved = d;
             var table = Table(100);
             table.AddRow().AddCell(kind == "runs" ? new Cell([new("\u00A0", s.Uri(" "))]) : new Cell("\u00A0") { Style = s.Uri(" ") });
             table.AddRow().AddCell("drawn");
@@ -311,6 +316,7 @@ public sealed class TaggedCellLinkTests
         });
 
         Assert.Empty(read.Annotations());
+        Assert.DoesNotContain(saved!.Diagnostics, x => x.Code == LayoutDiagnosticCode.LinkNotWritten);
     }
 
     [Fact]
@@ -320,12 +326,13 @@ public sealed class TaggedCellLinkTests
         {
             var table = Table(100, 100);
             table.AddRow().AddCell("a").AddCell("b");
-            table.AddRow().AddCell("c").AddCell(new Cell([new("\u00A0", s.Uri(" "))]));
+            table.AddRow().AddCell("c").AddCell("d");
+            table.AddRow().AddCell("e").AddCell(new Cell([new("\u00A0", s.Uri(" "))]));
             d.Add(table);
         }));
 
         Assert.StartsWith(
-            "Table row 1, cell 1: the link to the URI \" \" has no text to describe it", refused.Message, StringComparison.Ordinal);
+            "Table row 2, cell 1: the link to the URI \" \" has no text to describe it", refused.Message, StringComparison.Ordinal);
         Assert.Contains("This document cannot be saved again", refused.Message, StringComparison.Ordinal);
     }
 
@@ -335,6 +342,9 @@ public sealed class TaggedCellLinkTests
     [InlineData("default style", "", "\u00A0", 1)]
     [InlineData("cell style", "", "\u2003", 1)]
     [InlineData("cell style", "", "   ", 0)]
+    [InlineData("cell style", " ", "", 0)]
+    [InlineData("cell style", " ", "\t", 0)]
+    [InlineData("cell style", " ", "\n", 0)]
     public void ABlankLinkWithABlankUriInAStringCellIsLeftOutAndReported(string where, string uri, string content, int reports)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
@@ -346,7 +356,12 @@ public sealed class TaggedCellLinkTests
         doc.Save(ms);
 
         Assert.Empty(new TaggedLinkSupport(ms.ToArray()).Annotations());
-        Assert.Equal(reports, doc.Diagnostics.Count(d => d.Code == LayoutDiagnosticCode.LinkNotWritten));
+        var items = doc.Diagnostics.Where(d => d.Code == LayoutDiagnosticCode.LinkNotWritten).ToList();
+        Assert.Equal(reports, items.Count);
+        Assert.All(items, i => Assert.Equal(
+            "A link in the style of a table cell was not written, because the cell's text and its LinkUri are both " +
+            "blank, so nothing describes the link, which a PDF/UA-1 claim requires (ISO 14289-1, 7.18.5). Give the " +
+            "cell text, or the style a LinkUri that is not blank.", i.Message));
     }
 
     // The wrap measures a break or a tab as a space, so nothing may register them as written.
@@ -363,7 +378,7 @@ public sealed class TaggedCellLinkTests
                 d.Add(table);
             });
             return string.Concat(
-                Regex.Matches(TaggedLinkSupport.Streams(bytes), "begincmap.*?endcmap", RegexOptions.Singleline)
+                Regex.Matches(string.Join('\n', TaggedLinkSupport.Streams(bytes)), "begincmap.*?endcmap", RegexOptions.Singleline)
                     .Select(m => m.Value));
         }
 
@@ -409,5 +424,116 @@ public sealed class TaggedCellLinkTests
         public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
 
         public void Draw(DrawContext ctx) => inner.Draw(ctx);
+    }
+
+    // The table starts at (20, 280) in PDF space: a page of 360 by 300 with margins of 20.
+    private static (byte[] Bytes, Document Doc) SaveOne(PdfConformance claim, Func<TextStyle, Cell> cell, double width, string uri = U)
+    {
+        var doc = NewDocument(claim);
+        doc.PageSize = new PdfRectangle(0, 0, 360, 300);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
+        var table = new TableElement();
+        table.SetColumnWidths(width);
+        table.AddRow().AddCell(cell(style));
+        doc.Add(table);
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return (ms.ToArray(), doc);
+    }
+
+    private static Cell Linked(string kind, TextStyle style, string text, EdgeInsets padding) =>
+        kind == "runs" ? new Cell([new(text, style)]) { Padding = padding } : new Cell(text) { Style = style, Padding = padding };
+
+    // Without the claim another path writes one rectangle for each line, cut to the cell.
+    // The tagged link covers the same areas.
+    [Theory]
+    [InlineData("runs", "inside", 4, 4, 4, 4)]
+    [InlineData("string", "inside", 4, 4, 4, 4)]
+    [InlineData("runs", "left", 4, 4, 4, -10)]
+    [InlineData("string", "left", 4, 4, 4, -10)]
+    [InlineData("runs", "right", 4, 4, 4, 92)]
+    [InlineData("string", "right", 4, 4, 4, 92)]
+    [InlineData("runs", "top", -8, 4, 4, 4)]
+    [InlineData("string", "top", -8, 4, 4, 4)]
+    [InlineData("runs", "bottom", 4, 4, -8, 4)]
+    [InlineData("string", "bottom", 4, 4, -8, 4)]
+    public void TheAreasOfACellLinkAreThoseWrittenWithoutTheClaim(
+        string kind, string cut, double top, double right, double bottom, double left)
+    {
+        Cell Build(TextStyle s) => Linked(kind, s, cut == "right" ? "WWW" : "linked words that wrap over lines", new EdgeInsets(top, right, bottom, left));
+        var plain = LinkSupport.Links(SaveOne(PdfConformance.PdfA2u, Build, 100).Bytes);
+        var read = new TaggedLinkSupport(SaveOne(PdfConformance.PdfUA1, Build, 100).Bytes);
+
+        Assert.True(plain.Count > 1, "the link does not wrap");
+        double[] expected = [.. plain.SelectMany(l => new[] { l.X0, l.Y0, l.X1, l.Y0, l.X1, l.Y1, l.X0, l.Y1 })];
+        var annotation = Assert.Single(read.Annotations());
+        var quads = read.QuadPoints(annotation);
+        Assert.Equal(expected.Length, quads.Length);
+        Assert.All(expected.Zip(quads), p => Assert.Equal(p.First, p.Second, 4));
+
+        double[] box = [plain.Min(l => l.X0), plain.Min(l => l.Y0), plain.Max(l => l.X1), plain.Max(l => l.Y1)];
+        Assert.All(box.Zip(read.Rect(annotation)), p => Assert.Equal(p.First, p.Second, 4));
+
+        // The edge the case is named for is the edge of the cell.
+        if (cut == "left") Assert.Equal(20, box[0], 4);
+        if (cut == "right") Assert.Equal(120, box[2], 4);
+        if (cut == "top") Assert.Equal(280, box[3], 4);
+    }
+
+    // A run of only word separators has no link, so its blank URI is not refused either.
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("\u2003")]
+    public void ACellRunOfOnlySpacesWithABlankUriIsNeitherRefusedNorReported(string text)
+    {
+        var (bytes, doc) = SaveOne(PdfConformance.PdfUA1, s => new Cell([new(text, s)]), 100, " ");
+
+        Assert.Empty(new TaggedLinkSupport(bytes).Annotations());
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.LinkNotWritten);
+    }
+
+    [Fact]
+    public void ALinkOfARowCutOverSeveralPagesIsReadOnce()
+    {
+        CellLinks.Descriptions = 0;
+        var (_, read) = Save(
+            (d, s) =>
+            {
+                var table = Table(100);
+                var text = string.Join(' ', Enumerable.Repeat("word", 120));
+                table.AddRow().AddCell(new Cell([new(text, s.Uri(U))]));
+                d.Add(table);
+            },
+            height: 120);
+
+        Assert.True(read.Annotations().Count >= 3, "the row is not cut over three pages");
+        Assert.Equal(1, CellLinks.Descriptions);
+    }
+
+    // Strict mode saves a cell whose link is tagged, and refuses one whose link is left out.
+    [Theory]
+    [InlineData("words", "https://example.com/a", false)]
+    [InlineData("\u00A0", " ", true)]
+    public void StrictModeRefusesAStringCellOnlyWhenItsLinkIsLeftOut(string content, string uri, bool refused)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.StrictDiagnostics = true;
+        doc.Language = "en-US";
+        doc.Info.Title = "t";
+        var table = Table(100);
+        table.AddRow().AddCell(new Cell(content)
+        {
+            Style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri },
+        });
+        doc.Add(table);
+        using var ms = new MemoryStream();
+
+        var thrown = Record.Exception(() => doc.Save(ms));
+
+        if (refused)
+            Assert.Contains("LinkNotWritten", Assert.IsType<InvalidOperationException>(thrown).Message, StringComparison.Ordinal);
+        else
+            Assert.Null(thrown);
     }
 }

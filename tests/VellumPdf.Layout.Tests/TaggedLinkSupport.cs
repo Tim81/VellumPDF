@@ -19,9 +19,9 @@ internal sealed class TaggedLinkSupport
     }
 
     // Every stream of the file, inflated where it is compressed.
-    internal static string Streams(byte[] pdf)
+    internal static List<string> Streams(byte[] pdf)
     {
-        var all = new StringBuilder();
+        var all = new List<string>();
         foreach (Match m in Regex.Matches(
             Encoding.Latin1.GetString(pdf), @"(?<!end)stream\r?\n(?<data>.*?)\r?\nendstream", RegexOptions.Singleline))
         {
@@ -35,10 +35,10 @@ internal sealed class TaggedLinkSupport
                 data = plain.ToArray();
             }
 
-            all.Append(Encoding.Latin1.GetString(data)).Append('\n');
+            all.Add(Encoding.Latin1.GetString(data));
         }
 
-        return all.ToString();
+        return all;
     }
 
     internal string this[int number] => _objects[number];

@@ -767,8 +767,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `TableElement.DefaultCellStyle` do not style a run; when no run holds text the cell takes
     them, as the string cell of the empty string.
   - A run is a link through its own `LinkUri`, over the width its text is drawn at on each line
-    it is on and cut to the cell. A run cell's own `Style.LinkUri` does not link it. Links in a cell
-    are not tagged.
+    it is on and cut to the cell. A run cell's own `Style.LinkUri` does not link it. Links in a cell are
+    tagged under a PDF/UA-1 claim only (see #550).
   - A null sequence and a null run throw `ArgumentNullException`, and a run with a null style
     throws `ArgumentException`, from the constructor. So does a run that holds text and has a
     colour channel that is not finite or lies outside 0 to 1, with `ArgumentOutOfRangeException`
@@ -1171,11 +1171,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inside the cell, and a string cell that links, whose link was left out under the claim before, now
   has one, so such a document that strict mode refused for it now saves. The link of a string cell
   whose text and `LinkUri` are both blank (empty, or only white space and control characters) is still
-  left out and reported as `LinkNotWritten` (701); a cell of only ordinary spaces reports nothing, and
-  neither does a cell of only spaces whose `LinkUri` is not blank. Under
-  PDF/UA-1 only, any other link whose text and `LinkUri` are both blank is refused with
+  left out, and each line the cell draws counts in `LinkNotWritten` (701). A cell whose text is empty,
+  or only ordinary spaces, tabs and line breaks, draws no line and reports nothing, and neither does a
+  cell of only spaces whose `LinkUri` is not blank. Under
+  PDF/UA-1 only, a link of text or of a cell run that covers something on the page, and whose text and
+  `LinkUri` are both blank, is refused with
   `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text
-  or a `LinkUri` that is not blank, or remove it. Such a link that lies
+  or a `LinkUri` that is not blank, or remove it. A run of only spaces, no-break spaces aside, is no link
+  and is not refused. Such a link that lies
   wholly outside the page, or only touches its edge, is exempt (ISO 14289-1, 7.18.1) and saves as
   an untagged annotation.
   A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when

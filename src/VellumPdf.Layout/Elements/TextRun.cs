@@ -363,9 +363,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// claim. A caption has no language, so the label takes the document's.
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
-    /// the run, except as the next paragraph says:</b> any such run in a table cell under
-    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the
-    /// refusal an internal link gets there (the link would be untagged); an anchor that starts with
+    /// the run, except as the next paragraph says:</b> an anchor that starts with
     /// <c>_vellum-</c>, in every document, as for <see cref="PageReference(string, TextStyle)"/>; a
     /// document with no <see cref="Document.CaptionNumbering"/>; a run in the runs of any
     /// <see cref="Heading"/>; a <paramref name="style"/> that sets <see cref="TextStyle.LinkUri"/> or

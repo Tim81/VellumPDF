@@ -18,7 +18,6 @@ internal sealed class CellLinks
     private readonly LinkSpan?[]? _runs;
     private readonly LinkSpan? _whole;
     private readonly double _cellX, _cellY, _cellRight, _cellBottom;
-    private double _boxedLine = double.NaN;
 
     /// <summary>
     /// The links of a cell: <paramref name="Runs"/> by run segment for a cell of runs,
@@ -28,6 +27,10 @@ internal sealed class CellLinks
     internal sealed record Described(LinkSpan?[]? Runs, LinkSpan? Whole, bool Unwritten = false);
 
     private static readonly Described NoLink = new(null, null);
+
+    /// <summary>How often this thread has read the links of a cell; the tests read it.</summary>
+    [ThreadStatic]
+    internal static int Descriptions;
 
     private CellLinks(
         DrawContext ctx, string? language, Described links, (int Row, int Cell) at,
@@ -50,6 +53,8 @@ internal sealed class CellLinks
     /// </summary>
     internal static Described Describe(Cell cell, TextStyle cellStyle, bool honourBreaks)
     {
+        Descriptions++;
+
         // A cell built from runs links through its runs, so its style's link is not one.
         if (cell.RunText is { } runText)
             return new Described(runText.Links(honourBreaks), null);
@@ -100,15 +105,11 @@ internal sealed class CellLinks
         var area = !(right <= left) && !(bottom <= top);
         var boxed = area && span is not null && ParagraphRenderer.IsLinked(style) && width > 0;
 
-        // StartX starts a box of its own, which the first box of a line takes: two lines cut at the
-        // cell's top edge have the same top.
-        var newLine = boxed && lineTop != _boxedLine;
-        var fragment = new LineFragment(text, style, width) { Link = span, StartX = newLine ? x : null };
+        var fragment = new LineFragment(text, style, width) { Link = span };
         _writer.Line(top, bottom - top);
         _writer.Enter(fragment, area ? right - left : 0, left);
         if (!boxed) return;
 
-        _boxedLine = lineTop;
         _writer.Cover(fragment, left, right - left, top, bottom - top);
     }
 

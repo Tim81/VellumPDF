@@ -21,7 +21,7 @@ public sealed class TaggedLinkRefusalTests
     private static string Whole(string uri) =>
         $"The link to the URI \"{uri}\" has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim " +
         "every link carries a description (ISO 14289-1, 7.18.5). This document cannot be saved again; build a new one " +
-        "that gives the link text or a LinkUri, or that has no claim.";
+        "that gives the link text or a LinkUri that is not blank, or that has no claim.";
 
     private static TextStyle Linked(Document doc, string? uri) =>
         new() { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
@@ -358,7 +358,8 @@ public sealed class TaggedLinkRefusalTests
             new DrawContext(new PdfCanvas(page), box, new RendererContext(page, pdf), pdf, page)));
         using var ms = new MemoryStream();
         pdf.Save(ms);
-        var content = TaggedLinkSupport.Streams(ms.ToArray());
+        // The page content only: the bytes of the font program could hold these words by chance.
+        var content = string.Join('\n', TaggedLinkSupport.Streams(ms.ToArray()).Where(c => c.Contains("/MCID", StringComparison.Ordinal)));
         int Count(string operators) => System.Text.RegularExpressions.Regex.Matches(content, $@"\b({operators})\b").Count;
 
         Assert.NotEqual(0, Count("BDC"));

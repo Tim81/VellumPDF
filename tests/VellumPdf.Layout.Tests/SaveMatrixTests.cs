@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
@@ -56,10 +57,15 @@ public sealed class SaveMatrixTests
         var doc = Plain(claim);
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), LinkUri = "https://example.com/a" };
         doc.Add(new Paragraph("linked words", style));
+        var table = new TableElement();
+        table.SetColumnWidths(200);
+        table.AddRow().AddCell(new Cell("linked cell") { Style = style });
+        table.AddRow().AddCell(new Cell([new("linked run", style)]));
+        doc.Add(table);
         return doc;
     }
 
-    // Whichever call writes the file, a UA-1 one holds the Link element of its link and no other
+    // Whichever call writes the file, a UA-1 one holds the Link elements of its links and no other
     // claim does. The objects of an encrypted file are not read here.
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
@@ -75,8 +81,8 @@ public sealed class SaveMatrixTests
 
             // The objects stand in the file or, with object streams, in a compressed one.
             var objects = Encoding.Latin1.GetString(outcome.Bytes) + PdfTestUtil.DecompressAllFlatStreams(outcome.Bytes);
-            Assert.Equal(1, Regex.Count(objects, @"/Subtype /Link\b"));
-            Assert.Equal(claim == PdfConformance.PdfUA1 ? 1 : 0, Regex.Count(objects, @"/S /Link\b"));
+            Assert.Equal(3, Regex.Count(objects, @"/Subtype /Link\b"));
+            Assert.Equal(claim == PdfConformance.PdfUA1 ? 3 : 0, Regex.Count(objects, @"/S /Link\b"));
         });
 
     private static Document Banded(PdfConformance claim)

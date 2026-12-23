@@ -1886,12 +1886,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <para><b>A link in a cell is registered here.</b> A string cell whose style sets
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/> links each line it
     /// draws, and a cell built from runs links the runs whose style sets one. A string cell's link
-    /// writes nothing through a <see cref="DrawContext"/> built with no page and nothing for a
-    /// rectangle that would be written with a value that is not finite, and reports neither; a
-    /// run's link throws <see cref="ArgumentNullException"/> without a page, as a paragraph's does.
-    /// <b>Do not pass</b> a context with no page or a box that large; 3.0 refuses both. In a tagged
-    /// PDF/UA-1 document each of these links is a <c>Link</c> element in the cell's paragraph, with
-    /// one annotation for each link on each page.</para>
+    /// writes nothing through a <see cref="DrawContext"/> built with no page, and reports nothing.
+    /// Without a PDF/UA-1 claim it also writes nothing for a rectangle that would be written with a
+    /// value that is not finite, and reports nothing; under the claim that value is not dropped, and the
+    /// draw or the save throws <see cref="ArgumentException"/>. A run's link throws
+    /// <see cref="ArgumentNullException"/> without a page, as a paragraph's does. <b>Do not pass</b> a
+    /// context with no page or a box that large; 3.0 refuses both. In a tagged PDF/UA-1 document a link
+    /// that covers something inside its cell is a <c>Link</c> element in the cell's paragraph, with one
+    /// annotation for each link on each page; <see cref="TextStyle.LinkUri"/> says which blank links are
+    /// not.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// A run of a cell built from runs links, and this method is drawn through a
@@ -1908,7 +1911,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// written; a table that is laid out and not drawn is not refused for either. See
     /// <see cref="Document"/>. A style of a cell or run sets <see cref="TextStyle.LinkAnchor"/>,
     /// and the layout in progress holds no element or run with that
-    /// anchor; see <see cref="ParagraphRenderer.Draw"/>. A cell style with
+    /// anchor; see <see cref="ParagraphRenderer.Draw"/>. Under a PDF/UA-1 claim, a link that covers
+    /// something inside its cell and on the page and has no description (ISO 14289-1, 7.18.5) is
+    /// refused: the link of a run whose text and <see cref="TextStyle.LinkUri"/> are both blank, or a
+    /// link whose text and <see cref="TextStyle.LinkAnchor"/> are both blank. A cell style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>
     /// <exception cref="ArgumentException">
