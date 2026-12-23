@@ -326,8 +326,8 @@ public sealed class TextStyle
     /// anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
     /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
-    /// or anchor name when that text is blank. A list marker is described by its item's text. A link
-    /// that wraps is one annotation on each of its pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
+    /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
+    /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
     /// included.</para>
     /// <para>A link in a cell run is written untagged and without an alternate description,

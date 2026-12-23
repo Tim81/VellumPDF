@@ -864,8 +864,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var contentOverflow = (ParagraphRenderer)contentResult.OverflowRenderer!;
 
                 // Draw gives each page's part of an item an LI and an LBody of its own, so the
-                // parts of its paragraph stay elements of their own too: one shared element would
-                // stand in the first page's LBody and leave the later ones empty (#285, lists).
+                // parts of its paragraph stay elements of their own (#285, lists). Without the
+                // holder each is written as before, with an integer /K and not an array.
                 contentOverflow.Tags = null;
                 var overflowList = new ListRenderer(_list, i, contentOverflow)
                 {

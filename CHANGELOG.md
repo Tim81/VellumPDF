@@ -1324,10 +1324,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A paragraph, heading or preformatted block that splits over pages is one structure element
   (#285).** A tagged file held one `P` or `Hn` for each page the text was on, so a reader of the
-  structure saw several paragraphs where there is one. The element now holds one marked-content
-  item for each page, and stands where its first part was drawn: content drawn between the parts,
-  such as an anchored block, comes after the whole element. A paragraph of a note block that splits
-  is one `P` of the block's `Div`. A tagged file in which one of these splits has different bytes;
+  structure saw several paragraphs where there is one. The element now holds the marked content of
+  every page the text is on, and stands where its first part was drawn. A paragraph of a note block
+  that splits is one `P` of the block's `Div`. A tagged file in which one of these splits has different bytes;
   an untagged file, and a tagged file in which none splits, is unchanged. A list and a table that
   split are still tagged for each page.
 

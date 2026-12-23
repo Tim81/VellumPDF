@@ -109,7 +109,7 @@ public sealed class NoteBlockOracleTests : IDisposable
     private static void AssertTheBlockIsADiv(byte[] pdf)
     {
         var tree = StructTree(pdf);
-        Assert.Matches(@"^Document\(H1,P,Div\((P,)+P\),P,Table\(.*\)\)$", tree);
+        Assert.Matches(@"^Document\(H1,P,Div\(P,P,P\),P,Table\(.*\)\)$", tree);
         Assert.DoesNotContain("Aside", tree, StringComparison.Ordinal);
     }
 
