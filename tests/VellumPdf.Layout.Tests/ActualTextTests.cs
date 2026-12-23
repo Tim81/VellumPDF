@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport;
+using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -40,7 +42,7 @@ public sealed partial class WordSpaceTests
             d.Add(new Paragraph([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)])));
 
         Assert.Equal([Span("Lilith ")], Replacements(bytes));
-        Assert.Equal([Symbol + " ", "rises"], Strings(bytes));
+        Assert.Equal([Symbol + " ", tagged ? "rises " : "rises"], Strings(bytes));
     }
 
     [Theory]
@@ -120,7 +122,7 @@ public sealed partial class WordSpaceTests
 
         // The contents line and the heading each draw the glyph inside its own sequence.
         Assert.Equal([Span("Lilith "), Span("Lilith ")], Replacements(bytes));
-        Assert.Contains("/Title (Lilith rises)", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.Contains("Lilith rises", OutlineTitles(bytes));
     }
 
     [Fact]
@@ -179,7 +181,7 @@ public sealed partial class WordSpaceTests
         {
             var chain = new TextStyle
             {
-                FontRef = s.FontRef,
+                FontRef = d.UseTrueTypeFont(LiberationMonoBytes),
                 FontSize = 10,
                 FallbackFonts = [d.UseTrueTypeFont(DejaVuBytes)],
             };
@@ -198,7 +200,7 @@ public sealed partial class WordSpaceTests
             d.Add(new Paragraph([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)])));
 
         // Asserted before the tool is asked: the file holds the symbol and the replacement.
-        Assert.Equal([Symbol + " ", "rises"], Strings(bytes));
+        Assert.Equal([Symbol + " ", "rises "], Strings(bytes));
         Assert.Equal([Span("Lilith ")], Replacements(bytes));
 
         using var dir = new TempDir();
@@ -300,9 +302,9 @@ public sealed partial class WordSpaceTests
 
     // The reference draws the heading's title, so it carries the ActualText the heading's runs have.
     [Theory]
-    [InlineData(400)]
-    [InlineData(90)]
-    public void AHeadingReferenceWithATitle_carriesTheHeadingsActualText(double width)
+    [InlineData(400, "Lilith ")]
+    [InlineData(90, "Lilith")] // the reference's line ends after the symbol
+    public void AHeadingReferenceWithATitle_carriesTheHeadingsActualText(double width, string second)
     {
         var bytes = Render(PdfConformance.None, false, width, (d, s) =>
         {
@@ -312,7 +314,7 @@ public sealed partial class WordSpaceTests
         });
 
         // The heading and the reference each draw the glyph inside its own sequence.
-        Assert.Equal([Span("Lilith "), Span("Lilith ")], Replacements(bytes));
+        Assert.Equal([Span("Lilith "), Span(second)], Replacements(bytes));
     }
 
     // Under level A the label's private-use character has its entry, so a chain accepts it.
@@ -358,4 +360,147 @@ public sealed partial class WordSpaceTests
 
         _ = new BandZone([Replaced("p.", courier, "page"), new TextRun(" {page}", courier)]);
     }
+
+    // The outline's titles, read as HeadingNumberingTests reads them.
+    private static List<string> OutlineTitles(byte[] pdf) =>
+        [.. Regex.Matches(Encoding.Latin1.GetString(pdf), @"/Title \(([^)]*)\)")
+            .Select(m => m.Groups[1].Value.Replace("\0", "", StringComparison.Ordinal).Replace("\u00fe\u00ff", "", StringComparison.Ordinal))];
+
+    [Theory]
+    [InlineData(null, "Lilith rises")]
+    [InlineData("Chosen", "Chosen")]
+    public void TheChapterOfABand_isReadAsTheOutlineEntryIs(string? bookmarkTitle, string expected)
+    {
+        var bytes = Render(PdfConformance.None, false, 400, (d, s) =>
+        {
+            d.Header = new RunningBand("{chapter}", s) { ChapterToken = true };
+            d.Add(new Heading([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)])
+            {
+                Level = 0,
+                BookmarkTitle = bookmarkTitle,
+            });
+        });
+
+        Assert.Contains(expected, Strings(bytes));
+    }
+
+    // Before #931's review an entry with a value counted as undrawable, so the list was laid out
+    // without its third level.
+    [Fact]
+    public void AListItemWithAValueInAChain_keepsTheThirdLevelUnderLevelA()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            d.DrawNestedListLevels = true;
+            var chain = new TextStyle { FontRef = s.FontRef, FontSize = 10, FallbackFonts = [d.UseTrueTypeFont(DejaVuBytes)] };
+            var first = new ListItem("one", s);
+            var second = new ListItem([Replaced(Symbol, chain, "Lilith")]);
+            second.AddChild(new ListItem("deep", s));
+            first.AddChild(second);
+            d.Add(new ListElement { DefaultStyle = s }.Add(first));
+        });
+
+        Assert.Contains(Span("Lilith "), Replacements(bytes));
+        Assert.Contains(Strings(bytes), t => t.StartsWith("deep", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ACellCutOverPages_writesItsReplacementOnce()
+    {
+        using var doc = NewDocument(PdfConformance.None);
+        doc.PageSize = new PdfRectangle(0, 0, 120, 120);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
+        var table = new TableElement();
+        table.AddRow().AddCell(new Cell([Replaced(string.Join(' ', Enumerable.Repeat("word", 60)), style, "X")]));
+        doc.Add(table);
+
+        var written = Replacements(Save(doc));
+
+        Assert.True(written.Count >= 3, "the row is not cut over three pages");
+        Assert.Equal(Span("X"), written[0]);
+        Assert.All(written.Skip(1), w => Assert.Equal(Span(string.Empty), w));
+    }
+
+    // Six characters fit: "abc", "d", the space and "e". The space inside the replaced run is no cut.
+    [Fact]
+    public void AZone_isNotCutAtASpaceInsideARunWithActualText()
+    {
+        var courier = NoteBlockSupport.Courier10;
+        using var doc = new Document { PageSize = new PdfRectangle(0, 0, 300, 300), Margins = new EdgeInsets(20) };
+        doc.Header = new RunningBand(
+            new BandZone([new TextRun("abc", courier), Replaced("d efg", courier, "Q")]),
+            BandZone.Empty,
+            new BandZone(new string('R', 36), courier));
+        doc.Add(new Paragraph("body", courier));
+
+        var bytes = Save(doc);
+
+        Assert.Contains("(abc) Tj", ShowLines(bytes));
+        Assert.DoesNotContain("(d) Tj", ShowLines(bytes));
+        Assert.Empty(Replacements(bytes));
+    }
+
+    [Fact]
+    public void AZoneRunWithActualText_passesAFallbackChainUnderLevelA()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            var chain = new TextStyle
+            {
+                FontRef = d.UseTrueTypeFont(LiberationMonoBytes),
+                FontSize = 10,
+                FallbackFonts = [d.UseTrueTypeFont(DejaVuBytes)],
+            };
+            d.Header = new RunningBand(new BandZone([Replaced(Symbol, chain, "Q")]), BandZone.Empty, BandZone.Empty);
+            d.Add(new Paragraph("body", s));
+        });
+
+        Assert.Equal([Span("Q")], Replacements(bytes));
+    }
+
+    // LinkUri and LinkAnchor cannot both be set for a save, so the anchor needs a source of its own.
+    [Fact]
+    public void TheStyleOfAReplacedRun_keepsItsAnchorLink() =>
+        Assert.Equal("target", new TextStyle { LinkAnchor = "target" }.WithReplacement("x").LinkAnchor);
+
+    // By reading, the marker of a linked item is a link of its own that the item's text describes.
+    [Fact]
+    public void TheLinkOfAListMarker_isDescribedByTheReplacement()
+    {
+        var bytes = Render(PdfConformance.PdfUA1, false, 400, (d, s) =>
+        {
+            var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/" };
+            var list = new ListElement(ListStyle.OrderedDecimal);
+            list.Add(new ListItem([Replaced(Symbol, link, "Lilith")]));
+            d.Add(list);
+        });
+
+        var contents = Regex.Matches(System.Text.Encoding.Latin1.GetString(bytes), @"/Contents \((?<t>[^)]*)\)")
+            .Select(m => m.Groups["t"].Value).ToList();
+        Assert.NotEmpty(contents);
+        Assert.All(contents, c => Assert.Equal("Lilith", c));
+    }
+
+    private static Document ReplacedDocument(PdfConformance claim)
+    {
+        var doc = NewDocument(claim);
+        doc.Info.Title = "Replacement";
+        doc.Language = "en-US";
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
+        doc.Add(new Paragraph([Replaced(Symbol, style, "Lilith"), new TextRun(" rises", style)]));
+        return doc;
+    }
+
+    // The content of an encrypted file is not read here, only the outcome of the save.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task EverySaveCall_writesTheReplacement(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(ReplacedDocument, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is null
+                && (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) == 0)
+                Assert.Equal([Span("Lilith ")], Replacements(outcome.Bytes));
+        });
 }

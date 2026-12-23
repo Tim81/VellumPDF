@@ -111,13 +111,18 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para>The page shows <see cref="Text"/> and is measured by it. A run with a replacement is
     /// wrapped as a run with a style instance of its own, so it is not kerned with its
     /// neighbours. A run that is split over pages writes the replacement on the first and an empty
-    /// one on each later page.</para>
+    /// one on each later page. A renderer you construct to start after the run's first line writes
+    /// only empty ones, so the lines it draws add nothing to the extracted text.</para>
     /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3);
     /// without one the save reports <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>.
-    /// A heading's bookmark title is read from the replacement. Its table of contents line
-    /// and a heading reference with a title write it as the heading does.
-    /// <see cref="Heading.Text"/>, <see cref="Paragraph.Text"/> and <c>{chapter}</c> show
-    /// <see cref="Text"/>.</para>
+    /// A heading's bookmark title and a band's <c>{chapter}</c> are read from the replacement,
+    /// unless <see cref="Heading.BookmarkTitle"/> is set. Its table of contents line and a heading
+    /// reference with a title write it as the heading does. <see cref="Heading.Text"/> and
+    /// <see cref="Paragraph.Text"/> keep <see cref="Text"/>.</para>
+    /// <para><b>A link may get several annotations.</b> Where no <c>Link</c> element is written,
+    /// as in a file with no PDF/UA-1 claim and in a table cell, a replaced run is drawn apart from
+    /// the linked text round it and has an annotation of its own. The same holds for the entries of
+    /// a heading reference and of a contents line whose heading has a replaced run.</para>
     /// <para><b>A band zone refuses a replaced run that holds a token.</b> The
     /// <see cref="BandZone"/> constructor throws <see cref="ArgumentException"/> when such a run's
     /// text holds <c>{page}</c>, <c>{pages}</c>, <c>{chapter}</c> or <c>{rangepages}</c>, whether

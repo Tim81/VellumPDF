@@ -2354,8 +2354,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var currentColor = openStyle.Color;
 
         var runLines = wrappedLines as CellRunLines;
-        var spans = runLines is not null && cell.RunText is { Replaces: true } ? new ActualTextSpans() : null;
-        if (spans is not null) CellRunText.NoteReplacements(runLines!);
+        // Asked of the lines, so that a reference's label with ActualText counts too.
+        var spans = runLines is { Replaces: true } ? new ActualTextSpans() : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
         for (var lineIdx = 0; lineIdx < lineCount; lineIdx++)
@@ -2433,9 +2433,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 if (spans is not null)
                 {
                     if (fragment.Style.Replacement is { } replacement)
-                        spans.Enter(canvas, replacement, replacement.FirstLine >= firstLine, replacement.LastShown.EndsWith(' '));
+                    {
+                        var (first, lastShown) = runLines!.Shown(replacement);
+                        spans.Enter(canvas, replacement, first >= firstLine, lastShown.EndsWith(' '));
+                    }
                     else
+                    {
                         spans.Close(canvas);
+                    }
                 }
 
                 TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);

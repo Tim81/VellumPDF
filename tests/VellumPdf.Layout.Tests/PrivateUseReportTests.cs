@@ -84,8 +84,9 @@ public sealed class PrivateUseReportTests
         Assert.Equal(
             "U+F000, a character of the Private Use Area, is drawn with no ActualText in the text \"A\uF000B\". " +
             "The document claims PDF/A-2a, and ISO 19005-2:2011, 6.2.11.7.3 asks for an ActualText entry for " +
-            "such a character, so the file does not comply. Put the character in a TextRun with ActualText set, " +
-            "remove it, or claim PdfA2u or None. Version 3.0 will refuse this save.",
+            "such a character, so the file does not comply. An index term, a list marker and a running band given " +
+            "as a string hold no run: remove the character there, or give the band a zone of runs. Elsewhere, put " +
+            "it in a TextRun with ActualText set, remove it, or claim PdfA2u or None. Version 3.0 will refuse this save.",
             report.Message);
     }
 

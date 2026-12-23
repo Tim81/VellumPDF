@@ -812,7 +812,8 @@ internal static class ContentStreamUsage
         var top = mcStack.Peek();
         // DirectLang = /Lang on the innermost BDC itself.
         // InheritedLang = /Lang from any ancestor (stored on each MarkedContentSequence at push time).
-        return new TextShowMcContext(showIndex, top.Mcid, top.Lang, top.InheritedLang);
+        // A sequence with no MCID of its own belongs to the element of the sequence round it.
+        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.Lang, top.InheritedLang);
     }
 
     // Builds a SimpleContentItem from the current MC stack for §7.1-3.

@@ -18,23 +18,18 @@ internal sealed class RunReplacement(string text)
     /// <summary>The last line that shows a piece of the run.</summary>
     public int LastLine { get; private set; }
 
-    /// <summary>The last piece of the run, its style, and whether it closes its line.</summary>
+    /// <summary>The last piece of the run.</summary>
     public string LastShown { get; private set; } = string.Empty;
 
-    public TextStyle? LastStyle { get; private set; }
-
+    /// <summary>Whether that piece closes its line.</summary>
     public bool ClosesLine { get; private set; }
 
-    /// <summary>Forgets the lines read, for a caller that wraps the same run again.</summary>
-    public void Forget() => FirstLine = -1;
-
     /// <summary>Records one piece of the run, in the order the lines hold them.</summary>
-    public void Note(int line, string shown, TextStyle style, bool closesLine)
+    public void Note(int line, string shown, bool closesLine)
     {
         if (FirstLine < 0) FirstLine = line;
         LastLine = line;
         LastShown = shown;
-        LastStyle = style;
         ClosesLine = closesLine;
     }
 }
