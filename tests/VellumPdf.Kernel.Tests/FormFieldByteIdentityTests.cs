@@ -151,6 +151,7 @@ public sealed class FormFieldByteIdentityTests
         d.Conformance = claim;
         d.Language = "en-US";
         d.Info.Title = "Form";
+        d.SetFormFont(TestFormFont.Bytes);
         if (claim != PdfConformance.PdfUA1)
             d.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
     }
