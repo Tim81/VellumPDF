@@ -476,24 +476,43 @@ public sealed class TableRendererReuseTests
     public void AChangeToATableWhileARowIsContinued(string cut, string what, string? refusal)
     {
         var (table, row, header) = CutTable(cut, side: what != "cell to the cut row, free column");
-        Action change = what switch
+        void Change()
         {
-            "none" => () => { },
-            "data row" => () => table.AddRow().AddCell("added"),
-            "header row" => () => table.AddHeaderRow().AddCell("added"),
-            "header row and data row" => () =>
+            switch (what)
             {
-                table.AddHeaderRow().AddCell("added");
-                table.AddRow().AddCell("added");
-            },
-            "cell to the cut row" or "cell to the cut row, free column" => () => row.AddCell("added"),
-            "span on the cut row" => () => row.AddCell(new Cell("added") { RowSpan = 3 }),
-            "span on the row before" => () => table.Rows[0].AddCell(new Cell("added") { RowSpan = 3 }),
-            "column widths" => () => table.SetColumnWidths(101, 100),
-            "cell to a header row" => () => header!.AddCell("added"),
-            _ => () => header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", 200))),
-        };
-        var document = CutRowDocument(table, change, times: 1);
+                case "none":
+                    break;
+                case "data row":
+                    table.AddRow().AddCell("added");
+                    break;
+                case "header row":
+                    table.AddHeaderRow().AddCell("added");
+                    break;
+                case "header row and data row":
+                    table.AddHeaderRow().AddCell("added");
+                    table.AddRow().AddCell("added");
+                    break;
+                case "cell to the cut row" or "cell to the cut row, free column":
+                    row.AddCell("added");
+                    break;
+                case "span on the cut row":
+                    row.AddCell(new Cell("added") { RowSpan = 3 });
+                    break;
+                case "span on the row before":
+                    table.Rows[0].AddCell(new Cell("added") { RowSpan = 3 });
+                    break;
+                case "column widths":
+                    table.SetColumnWidths(101, 100);
+                    break;
+                case "cell to a header row":
+                    header!.AddCell("added");
+                    break;
+                default:
+                    header!.AddCell(string.Join(' ', Enumerable.Repeat("tall", 200)));
+                    break;
+            }
+        }
+        var document = CutRowDocument(table, Change, times: 1);
 
         if (refusal is not null)
         {
