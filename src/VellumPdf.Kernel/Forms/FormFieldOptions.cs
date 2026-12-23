@@ -67,8 +67,8 @@ public sealed class FormFieldOptions
     /// </summary>
     /// <remarks>
     /// <b>A value with nothing visible, U+001B, an unpaired surrogate and more than 16,382
-    /// characters are refused.</b> Nothing is visible where every character is white space, a
-    /// control or a format character, and in an empty value. The initializer throws
+    /// characters are refused.</b> White space, control and format characters count as not
+    /// visible, and an empty value has nothing visible. The initializer throws
     /// <see cref="ArgumentException"/>: such a name names nothing,
     /// U+001B starts and ends a language escape (ISO 32000-2, 7.9.2.2.2)
     /// and this member takes text only, a lone surrogate is not a character (ISO 32000-2,
@@ -147,7 +147,7 @@ public sealed class FormFieldOptions
         }
     }
 
-    // White space, controls and format characters show nothing. A lone surrogate reads here as
+    // White space, controls and format characters count as not visible. A lone surrogate reads here as
     // U+FFFD, which counts as visible, so it gets its own refusal.
     private static bool HasVisibleCharacter(string value)
     {

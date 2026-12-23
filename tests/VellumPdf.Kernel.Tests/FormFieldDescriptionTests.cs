@@ -224,6 +224,7 @@ public sealed class FormFieldDescriptionTests
     [InlineData("Family\u001Bname", 6)]
     [InlineData("Family name\u001B", 11)]
     [InlineData("\u001Bnl\u001BFamilienaam", 0)]
+    [InlineData("\u001B", 0)]
     public void TheRefusalOfAnEscapeCharacterSaysWhy(string value, int index) => Assert.Equal(
         $"FormFieldOptions.Description holds U+001B at index {index}. In a PDF text string U+001B starts and ends a " +
         "language escape (ISO 32000-2, 7.9.2.2.2), and Description takes text only. Remove it, and set the " +
@@ -313,12 +314,24 @@ public sealed class FormFieldDescriptionTests
         return Save(doc);
     }
 
+    // PDFDocEncoding where its byte and the character agree, UTF-16BE with its mark otherwise.
+    [Theory]
+    [InlineData("Family name", "46616D696C79206E616D65")]
+    [InlineData("Ω", "FEFF03A9")]
+    public void TuIsWrittenAsTheseBytes(string text, string hex)
+    {
+        var file = Scan.Parse(Save(Document(PdfConformance.None, Described(text), Kind.Text)));
+
+        Assert.Equal(hex, Convert.ToHexString(Assert.IsType<Scan.PStr>(file.FieldNamed("text").Dict!["TU"]).Bytes));
+    }
+
     // Each save call writes the fields. An encrypted file hides the strings, so those cells are only run.
     [Theory]
     [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
     public Task EverySaveCallWritesTheDescriptions(PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunKernel(c => Document(c, Described(), AllKinds), claim, call, settings, outcome =>
         {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
             if (outcome.Refusal is not null
                 || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
             {

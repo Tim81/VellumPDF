@@ -183,7 +183,7 @@ public sealed class FormFieldRefusalTests
             Assert.NotEmpty(Save(One(kind, claim: claim)));
     }
 
-    // R6: the refusal comes before anything is written or added to a page, so the retry writes the file a new document writes.
+    // The refusal comes before anything is written or added to a page, so the retry writes the file a new document writes.
     [Theory]
     [MemberData(nameof(KindNumbers))]
     public void ARefusedDocumentSavesAfterTheCorrectionAsANewOneDoes(int number)
