@@ -311,8 +311,11 @@ public sealed class TextStyle
     /// report nothing. In a document whose <c>Conformance</c> is PDF/UA-1 a band link would be
     /// untagged, so it is left out, the text is drawn, and the save reports
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten"/>, which
-    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. A string cell whose text and
-    /// URI are both blank is left out and reported in the same way under that claim. A context with no page, and
+    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. Under that claim the link of a
+    /// string cell is left out and reported in the same way when its text and URI are both blank (empty,
+    /// or only white space and control characters); a cell of only ordinary spaces draws no line and
+    /// reports nothing. With a URI that is not blank, a cell of only spaces, wide ones such as U+2003
+    /// included, gets no link and nothing reports it. A context with no page, and
     /// a rectangle that would be written with a value that is not finite, write no string cell or band
     /// link without that claim and report nothing. A link in a paragraph, heading or list item is
     /// written whatever the conformance, and a context with no page makes it throw
@@ -361,8 +364,8 @@ public sealed class TextStyle
     /// characters. It is refused while it is drawn,
     /// and the document cannot be saved again. Give it text or a URI that is not blank, or remove it.
     /// Such a link that lies wholly outside the page,
-    /// or only touches its edge, is not refused (ISO 14289-1, 7.18.1). Nor is a string
-    /// cell's whose text and URI are both blank: it is left out and reported.
+    /// or only touches its edge, is not refused (ISO 14289-1, 7.18.1). Nor is the link of
+    /// a string cell whose text and URI are both blank: the link is left out and reported.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

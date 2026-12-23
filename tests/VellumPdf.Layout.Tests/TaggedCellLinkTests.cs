@@ -331,20 +331,22 @@ public sealed class TaggedCellLinkTests
 
     // The released versions wrote no link for a string cell, so such a file still saves.
     [Theory]
-    [InlineData("cell style", " ")]
-    [InlineData("default style", "")]
-    public void ABlankLinkWithABlankUriInAStringCellIsLeftOutAndReported(string where, string uri)
+    [InlineData("cell style", " ", "\u00A0", 1)]
+    [InlineData("default style", "", "\u00A0", 1)]
+    [InlineData("cell style", "", "\u2003", 1)]
+    [InlineData("cell style", "", "   ", 0)]
+    public void ABlankLinkWithABlankUriInAStringCellIsLeftOutAndReported(string where, string uri, string content, int reports)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         var blank = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
         var table = where == "default style" ? new TableElement { DefaultCellStyle = blank } : Table(100);
-        table.AddRow().AddCell(where == "default style" ? new Cell("\u00A0") : new Cell("\u00A0") { Style = blank });
+        table.AddRow().AddCell(where == "default style" ? new Cell(content) : new Cell(content) { Style = blank });
         doc.Add(table);
         using var ms = new MemoryStream();
         doc.Save(ms);
 
         Assert.Empty(new TaggedLinkSupport(ms.ToArray()).Annotations());
-        Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.LinkNotWritten);
+        Assert.Equal(reports, doc.Diagnostics.Count(d => d.Code == LayoutDiagnosticCode.LinkNotWritten));
     }
 
     // The wrap measures a break or a tab as a space, so nothing may register them as written.
