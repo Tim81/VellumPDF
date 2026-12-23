@@ -972,16 +972,21 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         else words.Show(ctx, canvas, style, text, ref font, addedSpace);
     }
 
-    private BrokenWords? FindBrokenWords() => BrokenWords.Find(
-        _startLine, _endLine,
-        line => _lineEnds![line] == LineEnd.Forced,
-        line => Array.ConvertAll(_lines![line], f => new LinePiece(f.Text, f.Style, f.StartX is not null)),
-        line =>
-        {
-            var at = Array.FindLastIndex(_lines![line], f => f.Text.Length > 0);
-            return at >= 0 && WithWordSpace(_lines[line][at].Text, _lines[line][at].Style).Length
-                > _lines[line][at].Text.Length;
-        });
+    private BrokenWords? FindBrokenWords()
+    {
+        var lines = _lines!;
+        var ends = _lineEnds!;
+        return BrokenWords.Find(
+            _startLine, _endLine,
+            line => ends[line] == LineEnd.Forced,
+            line => Array.ConvertAll(lines[line], f => new LinePiece(f.Text, f.Style, f.StartX is not null)),
+            line =>
+            {
+                var at = Array.FindLastIndex(lines[line], f => f.Text.Length > 0);
+                return at >= 0 && WithWordSpace(lines[line][at].Text, lines[line][at].Style).Length
+                    > lines[line][at].Text.Length;
+            });
+    }
 
     // Records on each replacement the lines that show its run; false when no line holds one.
     private static bool NoteReplacements(List<LineFragment[]> lines)
