@@ -58,16 +58,16 @@ internal sealed class CellLinks
 
         var text = cell.LaidOutContent;
         if (!honourBreaks) text = LayoutText.RemoveControlSpaces(text);
-        if (text.All(LayoutText.IsWordSeparator)) return NoLink;
-
         var whole = new LinkSpan(cellStyle.LinkUri, cellStyle.LinkAnchor);
         whole.Contents = LinkDescription.Of(text, whole.Target);
 
         // A released version wrote no link for a string cell, so a blank one stays a file that saves:
-        // the link is left out and reported (#550). An anchor link is new in 2.4 and is refused.
-        return whole.Contents is null && whole.Uri is not null
-            ? new Described(null, null, Unwritten: true)
-            : new Described(null, whole);
+        // the link is left out and reported (#550). An anchor link is new in 2.4 and is refused. This is
+        // asked first, so that a cell of wide spaces is reported: it draws a line, where one of ordinary
+        // spaces draws none and reports nothing.
+        if (whole.Contents is null && whole.Uri is not null) return new Described(null, null, Unwritten: true);
+
+        return text.All(LayoutText.IsWordSeparator) ? NoLink : new Described(null, whole);
     }
 
     /// <summary>

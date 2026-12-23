@@ -576,8 +576,8 @@ public enum LayoutDiagnosticCode
     /// <summary>
     /// A link in a <see cref="Core.TextStyle.LinkUri"/> was not written, because the document's
     /// conformance is PDF/UA-1 and the link would break ISO 14289-1, 7.18.5: it is a running band's,
-    /// which would be untagged, or a string table cell's whose text and URI are both blank, which
-    /// nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
+    /// which would be untagged, or a string table cell's where the cell's text and the URI are both blank (empty, or only
+    /// white space and control characters), which nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
     /// drawn on, or the number of lines of the cells.
     /// </summary>
     /// <remarks>

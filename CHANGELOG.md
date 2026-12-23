@@ -1169,8 +1169,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
   nothing with a width gets no annotation. In a table cell the annotation and the `Link` cover what is
   inside the cell, and a string cell that links, whose link was left out under the claim before, now
-  has one, so such a document that strict mode refused for it now saves. A string cell whose text and
-  `LinkUri` are both blank still gets no link and is reported as `LinkNotWritten` (701). Under
+  has one, so such a document that strict mode refused for it now saves. The link of a string cell
+  whose text and `LinkUri` are both blank (empty, or only white space and control characters) is still
+  left out and reported as `LinkNotWritten` (701); a cell of only ordinary spaces reports nothing, and
+  neither does a cell of only spaces whose `LinkUri` is not blank. Under
   PDF/UA-1 only, any other link whose text and `LinkUri` are both blank is refused with
   `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text
   or a `LinkUri` that is not blank, or remove it. Such a link that lies
