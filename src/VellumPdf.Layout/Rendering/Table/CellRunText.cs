@@ -265,23 +265,17 @@ internal sealed class CellRunText
         }
     }
 
-    // The text of the runs first..last, with each run that has a replacement read as that replacement, as a
-    // paragraph's link is described.
+    // The text of the runs first..last as a paragraph's link reads it, replacements included.
     private string AsRead(int first, int last, bool honourBreaks)
     {
-        var text = new StringBuilder();
-        RunReplacement? previous = null;
+        var runs = new TextRun[last - first + 1];
         for (var seg = first; seg <= last; seg++)
         {
-            var by = _styles[seg].Replacement;
-            if (by is null)
-                text.Append(honourBreaks ? SegmentText(seg) : LayoutText.RemoveControlSpaces(SegmentText(seg)));
-            else if (!ReferenceEquals(by, previous))
-                text.Append(by.Text);
-            previous = by;
+            var text = SegmentText(seg);
+            runs[seg - first] = new TextRun(honourBreaks ? text : LayoutText.RemoveControlSpaces(text), _styles[seg]);
         }
 
-        return text.ToString();
+        return ParagraphRenderer.AsDescribed(runs);
     }
 
     private string SegmentText(int seg) =>

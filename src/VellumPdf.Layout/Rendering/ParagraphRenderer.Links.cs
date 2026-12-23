@@ -151,6 +151,16 @@ public sealed partial class ParagraphRenderer
         }
     }
 
+    // The text of the runs as a paragraph's link is described: the words with one space between two of
+    // them, and each run that has a replacement read as that replacement, keeping the space round it.
+    // A table cell describes its replaced links with it, so that the two cannot drift apart.
+    internal static string AsDescribed(IReadOnlyList<TextRun> runs)
+    {
+        var replaced = new List<(int Start, int End, RunReplacement By)>();
+        var text = JoinedWords(Tokenise(runs, tabbed: false, out _, as233: false), static _ => true, replaced);
+        return Replaced(text, 0, text.Length, replaced);
+    }
+
     // The text from..to with each run that has a replacement read as that replacement.
     private static string Replaced(
         string text, int from, int to, List<(int Start, int End, RunReplacement By)> replaced)
