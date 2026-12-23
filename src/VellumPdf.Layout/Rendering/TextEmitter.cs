@@ -137,7 +137,7 @@ internal static class TextEmitter
     /// canvas. A style with no chain shows what the overload without a context shows.
     /// With <paramref name="addedSpace"/> the last character is a space added after a word, which is
     /// shown in the word's last font when that font has it, in the same string as the word.
-    /// In a tagged file with <paramref name="origin"/>, a space inside the text that follows a word
+    /// In a PDF/A-2a file with <paramref name="origin"/>, a space inside the text that follows a word
     /// in a fallback font with a space glyph is shown in that word's string too, and the text
     /// matrix is then set where the text after the space starts, so nothing moves.
     /// </summary>
@@ -179,7 +179,8 @@ internal static class TextEmitter
             // would be part of it. Only a fallback font can be that piece: the primary takes every
             // space it covers.
             var end = start + length;
-            spaceTaken = origin is not null && ctx.Tagged && end < text.Length && text[end] == ' '
+            spaceTaken = origin is not null && ctx.Tagged && ctx.Conformance == PdfConformance.PdfA2a
+                && end < text.Length && text[end] == ' '
                 && pieces.Font.IsEmbedded && pieces.Font.Embedded.Covers(' ');
             if (spaceTaken)
                 piece += " ";

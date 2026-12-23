@@ -3004,10 +3004,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Preformatted` line that the wrap cuts. Every other drawn `Preformatted` line ends in a space; one
   that ends in spaces of its own is written as before. An added space stands in the word's own
   string when the font of the word's last character has a space glyph. Otherwise it is a string of
-  the first font of the style that has one, and where none has one it is not written. Inside a line,
-  a word that ends in a fallback font now holds the space after it too, and the text after it is
-  placed where it was. One case still leaves a word's string without a space: a no-break space that
-  starts the next string, as at a change of style, stays in that string.
+  the first font of the style that has one, and where none has one it is not written. Under
+  PDF/A-2a, a word whose space would start the next string has it in its own string too, in a table
+  cell built from runs and inside a line after a word in a fallback font, and the text after it is
+  placed where it was (ISO 19005-2, 6.7.3.2). Other files keep that space where it was. Under
+  PDF/A-2a two cases stay open (#588): a no-break space that starts the next string, and a word
+  whose last character's font has no space glyph.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
