@@ -1929,8 +1929,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <see cref="IRenderer.Draw"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A cell was added to a row that is being drawn from its slice after the row was wrapped, and
-    /// the row has a free column for it; see <see cref="Row.AddCell(Cell)"/>.
+    /// A cell was added to a row that a page break cuts between its lines, after the lines were laid
+    /// out and before the last page of the row was drawn, and the row has a free column for it. That
+    /// page has no lines for the cell, so the save stops instead of leaving it out; see
+    /// <see cref="Row.AddCell(Cell)"/>.
     /// <b>A cell's text colour with a non-finite channel, and a negative table border width, are
     /// refused here and not in <see cref="Layout"/>,</b> because each is checked where it is
     /// written; a table that is laid out and not drawn is not refused for either. See

@@ -3075,7 +3075,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
   listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
   room, and the save then says why it refuses the table. A cell added to a repeated header
-  row after the first page that gets no column is now listed as `SurplusCell`.
+  row after the first page that gets no column is now listed as `SurplusCell`. A
+  `SetColumnWidths(null)` is refused as before and now leaves the widths in place.
 
 - **A list over many pages no longer visits all its entries again on every page (#890).** Each
   page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of

@@ -397,7 +397,7 @@ public sealed class TableElement
     /// <summary>Sets the column widths (0 = auto) and returns this instance for chaining.</summary>
     /// <remarks>
     /// Replaces every width. Called with no arguments it clears them, so every column is auto. A
-    /// null array is refused only after the existing widths are cleared, so they are lost. The
+    /// null array is refused and the table keeps the widths it had. The
     /// entries follow the rules on <see cref="ColWidths"/>; none is refused here, and a set whose
     /// sum overflows to infinity is accepted, with every explicit column written at width 0; see
     /// <see cref="ColWidths"/>. The array is copied, and setting the widths the table already has
@@ -411,15 +411,19 @@ public sealed class TableElement
     /// </exception>
     public TableElement SetColumnWidths(params double[] widths)
     {
+        // Before anything is changed, so that a refused call leaves the table as it was. The name
+        // is the one the copy below gave when it was the check.
+        ArgumentNullException.ThrowIfNull(widths, "collection");
+
         // Equal widths are not counted: a renderer that sets them before every layout would
         // otherwise make each page of a continued row read the table as changed. Equals, so that
         // NaN is equal to NaN.
-        var same = widths is not null && widths.Length == _colWidths.Count;
+        var same = widths.Length == _colWidths.Count;
         for (var i = 0; same && i < _colWidths.Count; i++)
-            same = _colWidths[i].Equals(widths![i]);
+            same = _colWidths[i].Equals(widths[i]);
 
         _colWidths.Clear();
-        _colWidths.AddRange(widths!);
+        _colWidths.AddRange(widths);
         if (!same) _version.Value++;
         return this;
     }
@@ -485,6 +489,7 @@ public sealed class TableElement
     /// <remarks>
     /// A table whose rows are all headers has no repeatable header: each row draws once, in order,
     /// and the table splits between rows like any other.
+    /// <para>See <see cref="AddRow(bool)"/> for a row added while the table is being laid out.</para>
     /// </remarks>
     public Row AddHeaderRow()
     {

@@ -633,6 +633,104 @@ public sealed class TableRendererReuseTests
         Assert.Equal(1, item.Count);
     }
 
+    // A header cell, a RowSpan on the cut row and a new row, all added while the row is continued.
+    // The reason is the header's, taken without the span groups: the heights are older than them.
+    [Fact]
+    public void AHeaderThatFillsThePageWhileRowsAreAdded_isRefusedWithTheHeaderAsTheReason()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        var header = table.AddHeaderRow().AddCell("h");
+        var cut = table.AddRow().AddCell(Words(70)).AddCell("side");
+        table.AddRow().AddCell("later");
+        using var document = CutRowDocument(
+            table,
+            () =>
+            {
+                header.AddCell(string.Join(' ', Enumerable.Repeat("tall", 33)));
+                cut.AddCell(new Cell("span") { RowSpan = 3 });
+                table.AddRow().AddCell("added");
+            },
+            times: 1);
+        using var ms = new MemoryStream();
+
+        var e = Assert.Throws<InvalidOperationException>(() => document.Save(ms));
+
+        Assert.Contains(
+            "Table row 1, cell 0 needs 20.0pt for its vertical padding and one line, but a page leaves " +
+            "8.0pt under the 92.0pt of repeated header rows",
+            e.Message, StringComparison.Ordinal);
+    }
+
+    // Lays the table out in two columns of one page, changes it between the two, and draws both after.
+    private sealed class TwoColumns(IRenderer inner, Action change) : IRenderer
+    {
+        private readonly List<IRenderer> _pieces = [];
+
+        public LayoutResult Layout(LayoutContext context)
+        {
+            _pieces.Clear();
+            var area = context.Area;
+            var left = inner.Layout(context.WithArea(new LayoutBox(area.X, area.Y, 210, area.Height)));
+            _pieces.Add(left.SplitRenderer ?? inner);
+            if (left.OverflowRenderer is { } rest)
+            {
+                change();
+                var right = rest.Layout(context.WithArea(new LayoutBox(area.X + 240, area.Y, 210, area.Height)));
+                _pieces.Add(right.SplitRenderer ?? rest);
+            }
+            return LayoutResult.Full(area);
+        }
+
+        public void Draw(DrawContext context)
+        {
+            foreach (var piece in _pieces) piece.Draw(context);
+        }
+    }
+
+    // The heights the first column was laid out with are not those the second column measures again.
+    [Fact]
+    public void AHeaderCellAddedBetweenTwoColumns_leavesTheFirstColumnWhereItWas()
+    {
+        var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
+        var header = table.AddHeaderRow().AddCell("h");
+        table.AddRow().AddCell(Words(120)).AddCell("side");
+        table.AddRow().AddCell("later");
+        var document = NewDocument();
+        document.PageSize = new PdfRectangle(0, 0, 500, 120);
+        document.Add((IRenderer)new TwoColumns(
+            new TableRenderer(table),
+            () => header.AddCell(string.Join(' ', Enumerable.Repeat("tall", 12)))));
+
+        var words = Placements(document).SelectMany(p => p)
+            .Where(p => p.Text.StartsWith("word", StringComparison.Ordinal)).ToList();
+        var first = words.Where(p => p.X == words.Min(w => w.X)).ToList();
+
+        Assert.Equal(6, first.Count);
+        Assert.Equal(76, first.Max(p => p.Y), 0.01);
+        Assert.Equal(16, first.Min(p => p.Y), 0.01);
+    }
+
+    [Fact]
+    public void ARefusedSetColumnWidths_leavesTheTableAsItWas()
+    {
+        string Run(bool refused)
+        {
+            var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(120, 60);
+            table.AddRow().AddCell("a").AddCell("b");
+            var stamp = table.RowStamp;
+            if (refused)
+            {
+                var e = Assert.Throws<ArgumentNullException>(() => table.SetColumnWidths(null!));
+                Assert.Equal("collection", e.ParamName);
+                Assert.Equal([120.0, 60.0], table.ColWidths);
+                Assert.Equal(stamp, table.RowStamp);
+            }
+            return Save(new TableRenderer(table));
+        }
+
+        Assert.Equal(Run(refused: false), Run(refused: true));
+    }
+
     // Runs the change after the first page is laid out and before it is drawn.
     private sealed class ChangedBeforeDraw(IRenderer inner, Action change) : IRenderer
     {
