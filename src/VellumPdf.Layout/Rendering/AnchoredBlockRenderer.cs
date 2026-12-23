@@ -158,7 +158,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
             children[i] = content[i] switch
             {
                 Paragraph paragraph =>
-                    new ParagraphRenderer(paragraph) { ElementLanguage = paragraph.Language },
+                    new ParagraphRenderer(paragraph) { ElementLanguage = paragraph.Language, DecidesItsSplit = false },
                 LineSeparator separator => new LineSeparatorRenderer(separator),
                 LayoutImage image => new LayoutImageRenderer(image),
                 _ => throw new InvalidOperationException(

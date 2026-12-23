@@ -2543,6 +2543,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   one, in paragraphs, table cells and bands, and an embedded font that lacks the glyph for U+202F
   falls back to the glyph of U+00A0, then of a plain space, instead of glyph 0, the missing-glyph
   box. **Attention**: the fallback space is as wide as U+00A0, wider than a real narrow space.
+- **A long paragraph, heading or list keeps the outcome 2.3.x gave it at 50,000 page continuations
+  (#687).** #562 changed where a word ends, so a text near the limit could be refused that 2.3.x
+  saved, or saved that 2.3.x refused. Where the characters and runs of a text come to more than
+  50,000, the document now tries both splits. It keeps the new one when both stay within the limit
+  and takes 2.3.x's otherwise. A renderer of yours that holds such a paragraph or heading gets
+  2.3.x's split, and so does a list laid out as its twin, such as one with an entry that no page
+  holds. A renderer of yours that holds several smaller paragraphs keeps the new split. The refusal
+  for the limit now ends by naming the element; its type and opening words are unchanged.
 - **`ReconstructionAllocationTests` no longer fails on a stray allocation on the measuring thread
   (test-only change).** `Open_WithReconstruction_OffCostsTheSameForAnyRun` compared two single
   `GC.GetAllocatedBytesForCurrentThread` readings for exact equality and failed on CI's Linux runner

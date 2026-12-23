@@ -633,7 +633,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // entries of the layout that made it.
         if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
             || (_built.Reads is { } reads && !reads.IsCurrent())))
+        {
+            _splitAs233 = _unclamped && Has233Baseline(context) && TwoLevelLineBound() > ListLayoutRun.CurrentContinuationLimit;
             _built = BuildItems(area.Width, context.DrawNestedListLevels);
+        }
 
         var built = _built!;
         if (built.Nested != context.DrawNestedListLevels)
@@ -707,7 +710,14 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // The list lays out its new way, which can differ from its twin's, so the document
             // decides before it uses this result (#686). The bound covers both layouts.
             if (context.Session is { Mode: ContinuationMode.Undecided, Probing: false } session)
-                session.Report(this, UnitBound(area.Width, items) + (_caption is null ? 0 : 2));
+            {
+                // A text long enough to reach the limit split as 2.3.3 split it can take more
+                // lines than UnitBound counts.
+                var bound = UnitBound(area.Width, items) + (_caption is null ? 0 : 2);
+                if (Has233Baseline(context) && TwoLevelLineBound() is var lines && lines > ListLayoutRun.CurrentContinuationLimit)
+                    bound = Math.Max(bound, lines);
+                session.Report(this, bound);
+            }
         }
 
         // Walk items and accumulate height, handling overflow.
@@ -1604,6 +1614,54 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
+    // Whether the entries' words are split as 2.3.3 split them: in a twin whose text could reach
+    // the continuation limit. Removed in 3.0 (#688).
+    private bool _splitAs233;
+
+    // More lines than the entries 2.3.3 drew can take: the text and runs of two levels.
+    private long TwoLevelLineBound()
+    {
+        long bound = 0;
+        for (var i = Math.Max(0, _startItem); i < _list.Items.Count; i++)
+        {
+            var item = _list.Items[i];
+            bound += LineBoundOf(item);
+            foreach (var child in item.Children ?? [])
+                if (child is not null) bound += LineBoundOf(child);
+        }
+
+        return bound;
+
+        static long LineBoundOf(ListItem item)
+        {
+            long bound = 2;
+            if (item.OwnRuns is { } runs)
+                foreach (var run in runs) bound += run.Text.Length + 1;
+            else
+                bound += item.Text?.Length ?? 0;
+            return bound;
+        }
+    }
+
+    internal string Describe() =>
+        _list.Items.Count > 0 && _list.Items[0].Text is { } text
+            ? "the list whose first item starts " + DocumentRenderer.Quoted(text)
+            : "a list";
+
+    // A caption and a cut at places came after 2.3.3, so a list that uses one has no verdict of
+    // 2.3.3 to keep.
+    private bool Has233Baseline(LayoutContext context) =>
+        _list.Caption is null && !context.BreakLongWordsAtPlaces;
+
+    private ParagraphRenderer EntryParagraph(Paragraph paragraph, string? language = null) =>
+        new(paragraph)
+        {
+            ElementLanguage = language,
+            RunOwner = "A list item",
+            SplitAs233 = _splitAs233,
+            DecidesItsSplit = false,
+        };
+
     private Built BuildItems(double areaWidth, bool nested)
     {
         BuildCalls++;
@@ -1693,7 +1751,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = EdgeInsets.Zero,
                 Alignment = HorizontalAlignment.Left,
             };
-            var markerRenderer = new ParagraphRenderer(markerPara) { RunOwner = "A list item" };
+            var markerRenderer = EntryParagraph(markerPara);
 
             // Content paragraph: indented by the (possibly widened) gutter from the left edge.
             var contentPara = new Paragraph(contentRuns)
@@ -1701,7 +1759,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = new EdgeInsets(0, 0, 0, gutter),
                 Alignment = HorizontalAlignment.Left,
             };
-            var contentRenderer = new ParagraphRenderer(contentPara) { ElementLanguage = item.Language, RunOwner = "A list item" };
+            var contentRenderer = EntryParagraph(contentPara, item.Language);
 
             result.Add(new Entry(markerRenderer, contentRenderer, item, clamped, itemStyle, clampCounted));
 
@@ -1785,8 +1843,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     };
 
                     result.Add(new Entry(
-                        new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
-                        new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+                        EntryParagraph(childMarkerPara),
+                        EntryParagraph(childContentPara, child.Language),
                         child,
                         childClamped,
                         childStyle,
@@ -1915,8 +1973,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         };
 
         return new Entry(
-            new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
-            new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+            EntryParagraph(childMarkerPara),
+            EntryParagraph(childContentPara, child.Language),
             child,
             childClamped,
             childStyle,

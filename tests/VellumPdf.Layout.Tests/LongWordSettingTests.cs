@@ -185,7 +185,8 @@ public sealed class LongWordSettingTests
             "A single element needed more than 50000 page continuations, so its layout is not converging. "
             + "Either an overflow renderer never advances, or the element genuinely spans more pages than one "
             + "element may and should be split into several, or its height sits within a rounding error of the "
-            + "content area, so pagination refuses and accepts it by turns.",
+            + "content area, so pagination refuses and accepts it by turns. The element is the paragraph that "
+            + "starts \"aaaaa/aaaaa/aaaaa/aaaaa/aaaaa/aaaaa/aaaa...\"; correct it in a new document.",
             ex.Message);
     }
 

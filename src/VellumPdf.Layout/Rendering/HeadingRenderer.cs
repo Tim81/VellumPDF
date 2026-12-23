@@ -11,7 +11,7 @@ namespace VellumPdf.Layout.Rendering;
 /// <see cref="ParagraphRenderer"/> and additionally registers a document
 /// outline entry at the exact position where the heading lands.
 /// </summary>
-internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakSource, IKeepSource, ISpaceAfterSource
+internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakSource, IKeepSource, ISpaceAfterSource, IContinuationTwin
 {
     private readonly Heading _heading;
     private ParagraphRenderer _inner;
@@ -120,9 +120,26 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         GeneratedAnchor = generatedAnchor;
     }
 
+    internal string Describe() => _inner.Describe();
+
+    // The heading split as 2.3.3 split it, the same object on every call. Removed in 3.0 (#688).
+    private HeadingRenderer? _twin;
+
+    IRenderer IContinuationTwin.Twin() =>
+        _twin ??= new HeadingRenderer(_heading, _inner.TwinAs233(), _occupied, _numberPrefix, GeneratedAnchor);
+
     public LayoutResult Layout(LayoutContext context)
     {
-        var result = _inner.Layout(context);
+        // A heading the document addressed reports for its paragraph, which it lays out under a
+        // context of its own so that the paragraph reports nothing. Removed in 3.0 (#688).
+        var session = context.Session;
+        var reports = _inner.CouldReachTheLimit(context.BreakLongWordsAtPlaces)
+            && session is not null && ReferenceEquals(session.Called, this)
+            && session.Save == ListLayoutRun.CurrentSave;
+        var result = _inner.Layout(
+            reports ? context.Address(this, _inner, context.Area, context.AtPageTop, context.HonourLineCounts) : context);
+        if (reports && session is { Mode: ContinuationMode.Undecided, Probing: false })
+            session.Report(this, _inner.LineBound);
         if (result.OccupiedArea.HasValue)
             _occupied = result.OccupiedArea.Value;
 
