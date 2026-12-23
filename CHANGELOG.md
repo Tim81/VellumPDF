@@ -1340,9 +1340,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
   of the element of the sequence round it. Where only that structure element states the language, a
-  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2). A file from
-  any producer no longer gets these findings for such a sequence, and `IsCompliant` can turn from
-  `false` to `true`.
+  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2; ISO
+  32000-1, 14.9.2.3). A file from any producer no longer gets these findings for such a sequence,
+  and `IsCompliant` can turn from `false` to `true` (#602).
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
   cells. The findings are the same.
