@@ -143,6 +143,11 @@ public sealed class PdfStructElem
     /// Table 344; ISO 32000-2, Table 379). Null, the default, writes none.
     /// </summary>
     /// <remarks>
+    /// <b>Under a PDF/A-2 claim the save of a tagged document refuses a number of magnitude above
+    /// 3.403 × 10^38</b> with <see cref="InvalidOperationException"/>, before anything is written,
+    /// because ISO 19005-2, 6.1.13 allows no larger real and the file would not comply. The setter
+    /// accepts it.
+    /// <para/>
     /// <b>A box with a number that is not finite, with its left edge right of its right edge, or with
     /// its bottom edge above its top edge is refused</b> by the setter with
     /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed.
@@ -622,6 +627,37 @@ internal sealed class PdfStructureTree
         }
 
         return longest;
+    }
+
+    /// <summary>
+    /// The first element, in document order, whose <see cref="PdfStructElem.BoundingBox"/> holds a
+    /// number beyond the largest real of a PDF/A claim, with that number, or null.
+    /// </summary>
+    internal (PdfStructElem Element, string Name, double Value)? BoundingBoxOverLimit()
+    {
+        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        stack.Push(_documentRoot);
+        while (stack.Count > 0)
+        {
+            var elem = stack.Pop();
+            if (elem is null || !seen.Add(elem))
+                continue;
+            if (elem.BoundingBox is { } box)
+            {
+                foreach (var (name, value) in new[] { ("LlX", box.LlX), ("LlY", box.LlY), ("UrX", box.UrX), ("UrY", box.UrY) })
+                {
+                    if (PdfALimits.RealExceeds(value))
+                        return (elem, name, value);
+                }
+            }
+
+            // Pushed last to first, so that the first child is read first.
+            foreach (var child in elem.Children.Reverse())
+                stack.Push(child);
+        }
+
+        return null;
     }
 
     // IsEmpty was removed with #120: its only two callers were the Save-time gates that decided

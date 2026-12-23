@@ -65,6 +65,14 @@ public sealed partial class PdfDocument
                     RealAllows, "Use a smaller rectangle or font size", EntryStays);
             }
         }
+
+        // A structure tree is written only for a tagged document.
+        if (Tagged && _structureTree.BoundingBoxOverLimit() is { } figure)
+        {
+            throw Refusal(
+                $"The {NameRules.Quote(figure.Element.StructType)} structure element has a BoundingBox with {figure.Name} = {PdfALimits.Show(figure.Value)}.",
+                RealAllows, "Set a smaller BoundingBox", retry: null);
+        }
     }
 
     /// <summary>
