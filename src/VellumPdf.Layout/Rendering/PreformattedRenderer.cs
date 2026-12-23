@@ -58,7 +58,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     /// <summary>How many times this instance wrapped its text; the cache keeps it at one.</summary>
     internal int WrapCalls { get; private set; }
 
-    /// <summary>The structure type of each drawn piece in a tagged document.</summary>
+    /// <summary>The structure type of the block's element in a tagged document.</summary>
     internal string StructType { get; init; } = "P";
 
     /// <summary>The element this renderer draws.</summary>

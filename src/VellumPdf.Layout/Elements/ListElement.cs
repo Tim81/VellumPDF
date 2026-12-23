@@ -130,9 +130,8 @@ public enum ListStyle
 /// <see cref="Indent"/> apply to each level in the same way, with that start as the left edge a
 /// clamped text keeps clear of, and a clamped entry of any level is counted by
 /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. A tagged document gives every item of
-/// every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that page,
-/// so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the text of
-/// its parent. Everything a list laid out with every level decides (its size, which entries fit a
+/// every level a <c>LI</c> of its own under the <c>L</c> of the list, and not under an <c>L</c>
+/// inside the text of its parent. Everything a list laid out with every level decides (its size, which entries fit a
 /// page, anchors, pagination) sees every level. A list laid out as it was before the fixes below
 /// draws two levels whatever the setting, refuses nothing below them for itself, and reports the
 /// items it leaves out as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. The refusals

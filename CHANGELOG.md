@@ -378,8 +378,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
   draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
   that the document lays out with the new layout draws every level of `ListItem.Children` to
-  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list (a list
-  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
+  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list, which is
+  one `L` also when split over pages (#285), in the order the list reads. An ordered list
   marks each level with its own style and restarts at 1 under each parent. An unordered list
   cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
   level n starts n - 1 indents in and its text n indents in, or at the marker's right edge when
@@ -683,8 +683,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     U+FFFE. These refusals leave the document saveable once the named setting is changed.
   - With no claim, a character the embedded font lacks is drawn as glyph 0 and listed as
     `NotdefGlyph` (102), as for a paragraph, so `StrictDiagnostics` refuses that save.
-  - In a tagged document each drawn piece is one `P` structure element. Nothing in the character
-    stream separates two lines. Documents without the element save to the same bytes as before.
+  - In a tagged document the block is one `P` structure element, with marked content on each page it
+    is on. Nothing in the character stream separates two lines. Documents without the element save
+    to the same bytes as before.
 
 - **`Preformatted.KeepTogether` and `KeepWithNext`, a code block can stay on one page (#701).** The
   members behave as they do on `Paragraph` and `Heading`. A block that would split below the top of
@@ -738,9 +739,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new ListItem(IEnumerable<TextRun>)` build the element from runs in their own styles, as a
   `Paragraph` does, so one word of a heading can be bold and one run of a list item can be a link.
   `Heading.Runs` and `ListItem.Runs` return the runs.
-  - A tagged document gets one `Hn` structure element and one marked-content sequence per
-    heading, whatever the number of runs. `Heading.Text` is the concatenation of the run texts and
-    is the outline title unless `BookmarkTitle` is set; `Heading.Style` is the first run's style.
+  - A tagged document gets one `Hn` structure element and one marked-content sequence per heading,
+    one for each page when it splits, whatever the number of runs. `Heading.Text` is the
+    concatenation of the run texts and is the outline title unless `BookmarkTitle` is set;
+    `Heading.Style` is the first run's style.
   - A run is a link only through its own style's `LinkUri` or `LinkAnchor`, or as a
     `TextRun.PageReference`. The annotation covers that run and a space
     that opens the next run, as in a `Paragraph`. On a list item, `ListItem.Style` styles the
