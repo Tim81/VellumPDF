@@ -6,6 +6,7 @@ using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering;
 using VellumPdf.TestSupport;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 using LayoutDocument = VellumPdf.Layout.Document;
@@ -80,11 +81,11 @@ public sealed class ListMarkerShapeTests
         doc.Add(ThreeLevels(style, text));
 
         var content = Content(doc);
-        var markers = ContentStreamReadback.TextPlacements(content).Where(p => p.X is 20 or 40 or 60).ToList();
+        var markers = Regex.Matches(content, @"(?m)^1 0 0 1 (20|40|60) \S+ Tm\r?\n<([0-9A-F]{4})> Tj");
 
         Assert.DoesNotMatch(Path(), content);
-        Assert.Equal([20, 40, 60], markers.Select(m => m.X));
-        Assert.Single(markers.Select(m => m.Text).Distinct());
+        Assert.Equal(["20", "40", "60"], markers.Select(m => m.Groups[1].Value));
+        Assert.Single(markers.Select(m => m.Groups[2].Value).Distinct());
     }
 
     [Theory]
@@ -102,15 +103,13 @@ public sealed class ListMarkerShapeTests
     }
 
     // With a chain the character is drawn by the first font of the chain that covers it, so the
-    // path is for a character no font of the chain draws. Symbol covers the WinAnsi bullet by byte
-    // and draws something else, so it keeps the path for the disc.
+    // path is for a character no font of the chain draws.
     [Theory]
-    [InlineData(ListStyle.UnorderedCircle, Standard14.Helvetica, false)]
-    [InlineData(ListStyle.UnorderedSquare, Standard14.Helvetica, false)]
-    [InlineData(ListStyle.UnorderedCircle, Standard14.Symbol, false)]
-    [InlineData(ListStyle.UnorderedSquare, Standard14.ZapfDingbats, false)]
-    [InlineData(ListStyle.UnorderedDisc, Standard14.Symbol, true)]
-    public void AFallbackFontThatHasTheCharacterDrawsIt(ListStyle style, Standard14 primary, bool path)
+    [InlineData(ListStyle.UnorderedCircle, Standard14.Helvetica)]
+    [InlineData(ListStyle.UnorderedSquare, Standard14.Helvetica)]
+    [InlineData(ListStyle.UnorderedCircle, Standard14.Courier)]
+    [InlineData(ListStyle.UnorderedSquare, Standard14.TimesRoman)]
+    public void AFallbackFontThatHasTheCharacterDrawsIt(ListStyle style, Standard14 primary)
     {
         using var doc = Page();
         var text = new TextStyle
@@ -123,8 +122,23 @@ public sealed class ListMarkerShapeTests
 
         var content = Content(doc);
 
-        Assert.Equal(path, Path().IsMatch(content));
-        Assert.Equal(path ? 0 : 1, Regex.Matches(content, @"<[0-9A-F]{4}> Tj").Count);
+        Assert.DoesNotMatch(Path(), content);
+        Assert.Single(Regex.Matches(content, @"<[0-9A-F]{4}> Tj"));
+    }
+
+    [Fact]
+    public void AFallbackChainWithoutTheCharacterGetsThePath()
+    {
+        using var doc = Page();
+        var text = new TextStyle
+        {
+            FontRef = Standard14.Helvetica,
+            FontSize = 10,
+            FallbackFonts = [doc.UseTrueTypeFont(AsciiOnlyFont.Cut(DejaVuBytes))],
+        };
+        doc.Add(new ListElement(ListStyle.UnorderedCircle) { DefaultStyle = text }.Add("item", text));
+
+        Assert.Contains("0.5 w\n22.75 173 m", Content(doc), StringComparison.Ordinal);
     }
 
     // The character is read from the font the emitter would draw it in, so a font that lacks it
@@ -153,7 +167,7 @@ public sealed class ListMarkerShapeTests
     }
 
     // Empty items, nested items and page ends at many heights, in the layout that moves entries and
-    // in the one that keeps them (#688), which an entry no page holds selects. Without its markers
+    // in the one that keeps them (#688), which ListRenderer.Unclamped gives. Without its markers
     // an UnorderedNone list places what an Unordered one does.
     [Theory]
     [InlineData(false)]
@@ -190,8 +204,8 @@ public sealed class ListMarkerShapeTests
             list.Add(new ListItem("", tall));
         }
 
-        if (keptEntries) list.Add(new ListItem("big", new TextStyle { FontRef = text.FontRef, FontSize = 500 }));
-        doc.Add(list);
+        if (keptEntries) doc.Add(new ListRenderer(list).Unclamped());
+        else doc.Add(list);
         using var ms = new MemoryStream();
         doc.Save(ms);
         var bytes = ms.ToArray();
