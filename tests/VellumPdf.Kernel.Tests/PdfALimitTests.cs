@@ -16,8 +16,8 @@ using static VellumPdf.Kernel.Tests.ConformanceAuditG6Support;
 namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
-/// A real, a page side, a <c>q</c> nesting depth or a content name over a limit of ISO 19005-2, 6.1.13 is
-/// refused by the save under a PDF/A-2 claim, before anything is written (#666).
+/// A real, a page side, a <c>q</c> nesting depth or a content name over a limit of ISO 19005-2,
+/// 6.1.13 is refused by the save under a PDF/A-2 claim, before anything is written (#666).
 /// </summary>
 public sealed class PdfALimitTests
 {
@@ -291,8 +291,8 @@ public sealed class PdfALimitTests
         Assert.StartsWith($"Page 1 is 20000 by 842 units. The document claims {name}, and ISO 19005-2", refusal.Message, StringComparison.Ordinal);
     }
 
-    // Each page is drawn again on a new canvas with a plain line, or with q operators that stay within
-    // the limit, in place of the refused content, and veraPDF reads the result.
+    // Each page is drawn again on a new canvas with a plain line, or with q operators that stay
+    // within the limit, in place of the refused content, and veraPDF reads the result.
     [Theory]
     [InlineData("MoveTo", "number")]
     [InlineData("SetFontByName-size", "number")]
@@ -462,9 +462,9 @@ public sealed class PdfALimitTests
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
-    // Five more messages are followed: a shorter tag or string and a smaller box by drawing the page
-    // again, and a gradient or opacity value in a new document. The page, link, outline and field
-    // messages are not followed here.
+    // Five more messages are followed: a shorter tag or string and a smaller box by drawing the
+    // page again, and a gradient or opacity value in a new document. The page, link, outline and
+    // field messages are not followed here.
     [Theory]
     [InlineData("tag", "Draw the page again on a new PdfCanvas with a shorter tag", false)]
     [InlineData("actual-text", "Draw the page again on a new PdfCanvas with a shorter value", false)]

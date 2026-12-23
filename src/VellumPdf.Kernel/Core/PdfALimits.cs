@@ -57,7 +57,8 @@ internal static class PdfALimits
         PdfConformance claim, string what, string allows, string remedy, string? retryNote) =>
         new(Message(claim, what, allows, remedy, retryNote));
 
-    /// <summary>The text of <see cref="Refusal"/>, for a refusal of another exception type.</summary>
+    /// <summary>The text of <see cref="Refusal"/>, for a refusal of another exception
+    /// type.</summary>
     internal static string Message(
         PdfConformance claim, string what, string allows, string remedy, string? retryNote) =>
         $"{what} The document claims {ClaimName(claim)}, and ISO 19005-2, 6.1.13 allows {allows}, so the saved " +

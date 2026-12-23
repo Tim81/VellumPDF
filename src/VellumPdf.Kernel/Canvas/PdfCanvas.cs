@@ -142,8 +142,8 @@ public sealed partial class PdfCanvas
     /// deep</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no
     /// deeper nesting and the file would not comply. <b>Do not</b> nest deeper without a claim.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
-    /// PDF/A-2 claim, for <c>q</c> operators nested
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for <c>q</c> operators nested
     /// more than 28 deep (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SaveState()
     {
@@ -231,8 +231,8 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
-    /// PDF/A-2 claim, for a name longer than
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a name longer than
     /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
@@ -259,8 +259,8 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
-    /// PDF/A-2 claim, for a name longer than
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a name longer than
     /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
@@ -664,8 +664,8 @@ public sealed partial class PdfCanvas
     /// <see cref="PdfFontResource"/> is constructed.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
-    /// PDF/A-2 claim, for a resource name longer than
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a resource name longer than
     /// 127 bytes or a size beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFont(PdfFontResource font, double size)
     {
@@ -702,8 +702,8 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
-    /// PDF/A-2 claim, for a resource name longer than
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a resource name longer than
     /// 127 bytes or a size beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
@@ -1005,8 +1005,8 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
-    /// PDF/A-2 claim, for a name longer than
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a name longer than
     /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas DoXObject(string resourceName)
     {

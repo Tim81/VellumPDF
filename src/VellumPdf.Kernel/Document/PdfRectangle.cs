@@ -35,8 +35,8 @@ public sealed class PdfRectangle
     /// magnitude above 3.403 × 10^38</b> with <see cref="InvalidOperationException"/>, because ISO
     /// 19005-2, 6.1.13 allows no larger real and the file would not comply. The box of an artifact
     /// (<c>BeginArtifactMarkedContent</c> of <see cref="Canvas.PdfCanvas"/>) is refused with
-    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>bbox</c>) instead. A page boundary has a
-    /// narrower limit; see <see cref="PdfDocument.AddPage(PdfRectangle)"/>.</remarks>
+    /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>bbox</c>) instead. A page boundary has
+    /// a narrower limit; see <see cref="PdfDocument.AddPage(PdfRectangle)"/>.</remarks>
     public PdfRectangle(double llx, double lly, double urx, double ury)
     {
         LlX = llx; LlY = lly; UrX = urx; UrY = ury;

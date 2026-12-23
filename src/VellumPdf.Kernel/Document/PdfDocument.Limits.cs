@@ -33,7 +33,8 @@ public sealed partial class PdfDocument
     /// document's.</summary>
     internal int LastLinkCheckSteps { get; private set; }
 
-    /// <summary>How many pages the last save read from the page list while it checked links.</summary>
+    /// <summary>How many pages the last save read from the page list while it checked
+    /// links.</summary>
     internal long LastLinkCheckPagesVisited { get; private set; }
 
     private void RefuseLimits()
