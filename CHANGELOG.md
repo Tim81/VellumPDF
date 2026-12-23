@@ -63,7 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   written. On the same document you can register the element, set its `AltText` or set `Conformance` to
   `None`; a `Description` is set when the field is added, so it needs a new document.
   - **Attention:** every form field inside the page box that was saved under this claim before needs a
-    `Form` element now. Those files failed 7.18. Other claims, and no claim, are unchanged.
+    `Form` element and a description now. Those files failed 7.18. Other claims, and no claim, are unchanged.
   - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
     signature widget and the document time-stamp widget of PAdES B-LTA sit on the box's lower-left
     corner. They were at 0 0 and failed 7.18.
