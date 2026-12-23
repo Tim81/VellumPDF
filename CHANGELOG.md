@@ -1310,7 +1310,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot that no longer matches the live milestones, weekly and on demand, never on a pull
   request. The table follows the 2026-11-19 renumbering: v2.4 is hardening and navigable
   documents, v2.5 is accessible documents, extraction and Reader graduation, and the former v2.5
-  to v2.13 are v2.6 to v2.14.
+  to v2.13 are v2.6 to v2.14. The separate Layout track is gone: the open work of the Layout A to G
+  milestones moved to the version milestones, so the table is one 2.x line, now through v2.15
+  (Layout composition), followed by the editing milestones.
 - **The package READMEs link to the docs by absolute URL.** The roadmap block's links to
   `docs/pdf20-conformance.md`, the Reader guide and the Layout guide were `../../docs/...`, which
   rendered with an empty href on the nuget.org page for Reader 2.3.3 (observed in review); they now
@@ -1323,10 +1325,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   milestone, a release or neither. Changed: `docs/architecture.md`, `docs/layout-guide.md`,
   `docs/reader-guide.md`, the Layout and Reader READMEs (capability tables: PDF/A-1 and PDF/A-4
   are v2.6, the ISO/TS extensions v2.7, Reader graduation v2.5, signature verification v2.14,
-  tables of contents, indexes and widow and orphan control v2.4, table header semantics v2.5),
+  widow and orphan control v2.4, table header semantics v2.5),
   and comments in `PdfReadPage.cs`, `PdfReaderDiagnostic.cs` and `PdfImageColorSpace.cs`. The
   Reader README and `docs/architecture.md` now say that image extraction and text extraction from
-  simple fonts shipped in 2.3.2, and `docs/architecture.md` says the Layout track runs A to G.
+  simple fonts shipped in 2.3.2.
   Released CHANGELOG sections are unchanged.
 
 - **Layout places every element through one loop, and a renderer can report where it landed
