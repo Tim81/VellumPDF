@@ -295,7 +295,9 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
             var room = _page.Height - used;
             var area = new LayoutBox(left, top + used, _block.Width, room);
-            var answer = room > 0
+            // The elements above can fill the page to a rounding step over it (#847), and an element
+            // that takes no height still fits there.
+            var answer = room + context.FitSlack > 0
                 ? _children[i].Layout(new LayoutContext(area)
                 {
                     BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,

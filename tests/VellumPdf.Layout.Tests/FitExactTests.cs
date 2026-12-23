@@ -209,7 +209,8 @@ public sealed class FitExactTests
         }
     }
 
-    // The list's pieces are laid out again when they are drawn, with the value Layout read.
+    // The list's pieces are laid out again when they are drawn, with the value Layout read. With
+    // eight items the piece that draws seven of them is the one cut before an item.
     [Theory]
     [InlineData(7)]
     [InlineData(8)]
@@ -225,6 +226,95 @@ public sealed class FitExactTests
 
         Assert.Equal(items == 7 ? 1 : 2, PageCount(pdf));
         Assert.Equal(items, Shown(pdf));
+    }
+
+    // The other cut is inside an item, between its lines.
+    [Fact]
+    public void WithTheSwitch_aListItemCutBetweenItsLinesKeepsEveryLine()
+    {
+        using var doc = NewDocument(120.99);
+        doc.FitExactHeights = true;
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero };
+        list.Add(Lines(9), Style(ContentHeight(120.99) / 7));
+        doc.Add(list);
+
+        var pdf = Save(doc);
+
+        Assert.Equal(2, PageCount(pdf));
+        Assert.Equal(9, Shown(pdf));
+    }
+
+    // The marker is laid out again when it is drawn, in the same room as its text.
+    [Theory]
+    [InlineData(120.99, 7)]
+    [InlineData(60.5, 3)]
+    public void WithTheSwitch_theMarkerOfTheItemThatFillsThePageIsDrawn(double top, int items)
+    {
+        using var doc = NewDocument(top);
+        doc.FitExactHeights = true;
+        var list = new ListElement(ListStyle.OrderedDecimal) { Margins = EdgeInsets.Zero };
+        for (var i = 0; i < items; i++) list.Add("x", Style(ContentHeight(top) / items));
+        doc.Add(list);
+
+        var pdf = Save(doc);
+
+        Assert.Equal(1, PageCount(pdf));
+        Assert.Contains(
+            $"({items.ToString(System.Globalization.CultureInfo.InvariantCulture)}.) Tj",
+            Normalise(pdf),
+            StringComparison.Ordinal);
+    }
+
+    // Either side of the documented 0.000000001 pt. A line separator's height is tested as it is.
+    [Theory]
+    [InlineData(9e-10, true)]
+    [InlineData(1.2e-9, false)]
+    public void TheTolerance_isWhatTheDocumentationSays(double excess, bool fits)
+    {
+        Assert.Equal(fits, Run("separator", excess, fit: true) == "1");
+    }
+
+    [Theory]
+    [InlineData(false, "refused")]
+    [InlineData(true, "1")]
+    public void InAnAnchoredBlock_aHairlineFollowsElementsThatFillThePage(bool fit, string expected)
+    {
+        using var doc = NewDocument();
+        doc.FitExactHeights = fit;
+        var block = new AnchoredBlock(300) { RelativeTo = AnchorFrame.Page };
+        block.Add(new Paragraph(Lines(2), Style((PageHeight + Rounding) / 2)) { Margins = EdgeInsets.Zero });
+        block.Add(new LineSeparator { LineWidth = 0, Margins = EdgeInsets.Zero });
+        doc.Add(block);
+
+        Assert.Equal(expected, Outcome(doc));
+    }
+
+    private sealed class HeightRecorder : IRenderer
+    {
+        public List<double> Offered { get; } = [];
+
+        public LayoutResult Layout(LayoutContext context)
+        {
+            Offered.Add(context.Area.Height);
+            return LayoutResult.Full(context.Area.WithHeight(0));
+        }
+
+        public void Draw(DrawContext context)
+        {
+        }
+    }
+
+    [Fact]
+    public void WithTheSwitch_aRendererOfTheCallersIsOfferedNoNegativeHeight()
+    {
+        using var doc = NewDocument();
+        doc.FitExactHeights = true;
+        var recorder = new HeightRecorder();
+        Add(doc, "paragraph", ContentHeight(72) + Rounding);
+        doc.Add(recorder);
+
+        Assert.Equal("1", Outcome(doc));
+        Assert.Equal(0.0, Assert.Single(recorder.Offered));
     }
 
     [Fact]

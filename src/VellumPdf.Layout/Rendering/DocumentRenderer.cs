@@ -1652,11 +1652,16 @@ public sealed partial class DocumentRenderer
     // it from the expression ContentArea evaluates for Y.
     private LayoutBox OfferedArea(LayoutBox contentArea) => OfferedArea(contentArea, Cursor);
 
-    private static LayoutBox OfferedArea(LayoutBox contentArea, double cursor)
+    private LayoutBox OfferedArea(LayoutBox contentArea, double cursor)
     {
         var height = contentArea.Bottom - cursor;
         if (cursor == contentArea.Y && contentArea.Height > height)
             height = contentArea.Height;
+
+        // With the switch on (#847) what came before can end a rounding step below the content
+        // area. A renderer of a caller's is offered no negative height for that.
+        if (FitExactHeights && height < 0)
+            height = 0;
         return new LayoutBox(contentArea.X, cursor, contentArea.Width, height);
     }
 
