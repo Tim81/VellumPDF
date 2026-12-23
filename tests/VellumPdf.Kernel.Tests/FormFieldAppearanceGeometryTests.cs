@@ -296,6 +296,7 @@ public sealed class FormFieldAppearanceGeometryTests
     {
         var doc = new PdfDocument { Conformance = claim, Language = "en-US" };
         doc.Info.Title = "Forms";
+        TestFormFont.WhenClaimed(doc);
         if (claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a)
             doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB");
         var page = doc.AddPage();

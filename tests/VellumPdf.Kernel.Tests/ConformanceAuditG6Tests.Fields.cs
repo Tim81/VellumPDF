@@ -161,7 +161,8 @@ public sealed partial class ConformanceAuditG6Tests
         var claimed = claim != PdfConformance.None;
         string[] names = claimed ? ["Helv"] : ["Helv", "ZaDb"];
         Assert.Equal(names, fonts.Entries.Select(e => e.Key).Order().ToArray());
-        Assert.Equal("Helvetica", p.Dict(fonts["Helv"]).Name("BaseFont"));
+        // Under a claim Helv is the form font, which is embedded.
+        Assert.Equal(claimed ? "LiberationSans" : "Helvetica", p.Dict(fonts["Helv"]).Name("BaseFont"));
         if (!claimed)
             Assert.Equal("ZapfDingbats", p.Dict(fonts["ZaDb"]).Name("BaseFont"));
 

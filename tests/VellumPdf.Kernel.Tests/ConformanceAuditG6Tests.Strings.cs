@@ -274,9 +274,9 @@ public sealed partial class ConformanceAuditG6Tests
         var v = Assert.IsType<Scan.PStr>(Scan.Parse(valueBytes).Widgets().Single().Dict!["V"]);
         Assert.Equal(40000, v.Bytes.Length);
 
-        // veraPDF 2b: 6.1.13-2 (a real above 3.403e38) and 6.1.13-3 (a string over 32767 bytes), each with the font rule.
-        Assert.Equal(["6.1.13-2", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, sizeBytes));
-        Assert.Equal(["6.1.13-3", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, valueBytes));
+        // veraPDF 2b: 6.1.13-2 (a real above 3.403e38) and 6.1.13-3 (a string over 32767 bytes), and no other rule.
+        Assert.Equal(["6.1.13-2"], Failed(PdfConformance.PdfA2b, sizeBytes));
+        Assert.Equal(["6.1.13-3"], Failed(PdfConformance.PdfA2b, valueBytes));
     }
 
     [Fact(Skip = "Gap #666: a form font size above 3.403e38 and a field value over 32767 bytes are written under a PDF/A claim and fail 6.1.13 (veraPDF 6.1.13-2 and 6.1.13-3).")]

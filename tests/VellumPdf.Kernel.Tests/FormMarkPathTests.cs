@@ -14,7 +14,7 @@ namespace VellumPdf.Kernel.Tests;
 
 /// <summary>
 /// Under a PDF/A or PDF/UA-1 claim the button marks are paths and an appearance with nothing to show
-/// selects no font, so those files meet the font rules (#671). A field that shows text does not yet.
+/// selects no font, so those files meet the font rules (#671) without a form font.
 /// </summary>
 public sealed class FormMarkPathTests
 {

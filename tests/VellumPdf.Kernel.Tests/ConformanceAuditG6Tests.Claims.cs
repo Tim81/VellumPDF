@@ -24,21 +24,11 @@ public sealed partial class ConformanceAuditG6Tests
         return data;
     }
 
-    /// <summary>The rules veraPDF 1.30.4 fails for a one-field file today, from the gap rows of the docs table.</summary>
-    private static string[] ExpectedFailures(PdfConformance claim, Kind kind)
-    {
-        // A button mark is a path under a claim (#671). A field that shows text still uses Helvetica.
-        // The UA-1 fixture is tagged, so 7.18 passes (#777); untagged, it would not be saved.
-        if (IsMarkButton(kind))
-            return [];
-        return claim == PdfConformance.PdfUA1 ? ["7.21.4.1-1"] : ["6.2.11.4.1-1"];
-    }
-
     // ── The oracles over every claimed fixture ──────────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(OracleFixtures))]
-    public void Iso19005_2_PinsTodayTheFormFileFailsExactlyTheRulesTheGapRowsName(PdfConformance claim, string kindName)
+    public void Iso19005_2_AOneFieldFormFileFailsNoRule(PdfConformance claim, string kindName)
     {
         var kind = Enum.Parse<Kind>(kindName);
         var bytes = FileBytes(claim, kind);
@@ -46,40 +36,17 @@ public sealed partial class ConformanceAuditG6Tests
         // The construct: one widget (two for the radio group) of the kind, with an AcroForm.
         Assert.Equal(kind == Kind.Radio ? 2 : 1, Parsed(claim, kind).Widgets().Count);
 
-        // Every rule the clauses of the annotation and form rows have (6.3.1 to 6.3.3, 6.4.1, 6.4.2,
-        // 6.5.1, 6.5.2; 7.18.3) passes, and what fails is the rows marked as gaps.
-        Assert.Equal(ExpectedFailures(claim, kind), Failed(claim, bytes));
+        // The rules of the annotation, form and font rows pass. The UA-1 fixture is tagged, so 7.18
+        // passes (#777).
+        Assert.Empty(Failed(claim, bytes));
     }
 
     [Theory]
-    [MemberData(nameof(PdfAClaimData))]
-    public void Iso19005_2_6_2_11_4_1_PinsTodayEveryFormFieldFailsTheEmbeddedFontRule(PdfConformance claim)
-    {
-        // The #671 measurement, widened: under 2b and 2a as well as 2u, whatever the characters of the field.
-        foreach (var kind in new[] { Kind.Text, Kind.Combo })
-            Assert.Contains("6.2.11.4.1-1", Failed(claim, FileBytes(claim, kind)));
-    }
-
-    [Theory(Skip = "Gap #671: a field that shows text uses the unembedded Helvetica (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1; veraPDF 6.2.11.4.1-1, 7.21.4.1-1); the claim is stamped and the save does not refuse.")]
     [MemberData(nameof(OracleClaimData))]
     public void Iso19005_2_6_2_11_4_1_AFormFieldUsesAnEmbeddedFontOrTheSaveRefusesIt(PdfConformance claim)
     {
-        // One file holds every kind, on the bytes saved here.
-        byte[] bytes;
-        try
-        {
-            bytes = Save(FormDocument(claim, AllKinds));
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
-
-        Assert.DoesNotContain(Failed(claim, bytes), f => f is "6.2.11.4.1-1" or "7.21.4.1-1");
+        // One file holds every kind, and every rule passes on it with the form font.
+        Assert.Empty(Failed(claim, Save(FormDocument(claim, AllKinds))));
     }
 
     [Theory]

@@ -121,6 +121,7 @@ public sealed class RealTokenVeraPdfTests
         {
             using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2u };
             doc.Info.Title = "Form";
+            doc.SetFormFont(TestFormFont.Bytes);
             var page = doc.AddPage();
             doc.AddTextField(page, name, new PdfRectangle(0, 0, 100, 20), value);
             using var ms = new MemoryStream();

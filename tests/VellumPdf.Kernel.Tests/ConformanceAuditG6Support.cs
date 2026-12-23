@@ -65,7 +65,7 @@ internal static class ConformanceAuditG6Support
             Language = "en-US",
         };
         doc.Info.Title = "G6 audit";
-        return doc;
+        return TestFormFont.WhenClaimed(doc);
     }
 
     /// <summary>A rectangle 200 by 20 whose lower edge is <paramref name="y"/>.</summary>
@@ -310,8 +310,6 @@ internal static class ConformanceAuditG6Support
             current = p.Dict(parent);
         return current;
     }
-
-    internal static bool IsMarkButton(Kind kind) => kind is Kind.CheckOn or Kind.CheckOff or Kind.Radio;
 
     // ── The veraPDF verdict of each fixture, as the rules veraPDF 1.30.4 gives them ────────
 
