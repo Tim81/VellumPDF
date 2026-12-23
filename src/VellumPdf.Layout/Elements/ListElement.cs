@@ -12,6 +12,10 @@ namespace VellumPdf.Layout.Elements;
 /// <para><see cref="UnorderedDisc"/>, <see cref="UnorderedCircle"/> and <see cref="UnorderedSquare"/> mark
 /// every nesting level with their own shape. <see cref="Unordered"/> cycles through three characters down
 /// the levels; see <see cref="ListElement"/>.</para>
+/// <para>A tagged save writes a marker drawn as a path as an artifact, with no <c>Lbl</c> for the item. A
+/// drawn marker has no link of its own, and a character marker of a style with a
+/// <see cref="TextStyle.LinkUri"/> has one. A font that maps the character to a blank glyph shows no
+/// marker, as with <see cref="Unordered"/>.</para>
 /// <para><b>Do not pass</b> a value this enumeration does not name: it draws a bullet today, and a
 /// later version can give it a meaning, as happened to 4 to 9.</para>
 /// </remarks>

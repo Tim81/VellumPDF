@@ -1204,8 +1204,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 var liElem = new PdfStructElem("LI");
                 listElem.AddChild(liElem);
 
-                // Lbl: the marker (bullet or number) — omitted on a continuation.
-                if (!isContinuation && marker.Shape != ListMarkerShape.None)
+                // Lbl: the marker (bullet or number) — omitted on a continuation, and for a marker
+                // that is not drawn as text.
+                if (!isContinuation && marker.Shape is null)
                 {
                     var lblElem = new PdfStructElem("Lbl");
                     liElem.AddChild(lblElem);

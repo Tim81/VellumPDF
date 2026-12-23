@@ -1,6 +1,8 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
+using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -13,7 +15,7 @@ using LayoutDocument = VellumPdf.Layout.Document;
 namespace VellumPdf.Kernel.Tests;
 
 // ListNumbering and the Lbl of the unordered styles that name their marker (#302): ISO 32000-1
-// 14.8.5.5, Table 347, and ISO 14289-1 7.6.
+// 14.8.5.5, Table 347, and ISO 14289-1 7.3 and 7.6.
 public sealed partial class ConformanceAuditG3Tests
 {
     private static readonly (ListStyle Style, string Value)[] MarkerShapes =
@@ -91,16 +93,74 @@ public sealed partial class ConformanceAuditG3Tests
         PdfConformance claim, string flavour) =>
         Assert.Empty(VeraPdfFailures(flavour, PathLists(claim, cut: true, chain: true)));
 
-    [Fact]
-    public void Iso32000_1_14_9_4_APathMarkerIsInItsLblWithTheCharacterAsActualText()
-    {
-        using var pdf = new Pdf(PathLists(PdfConformance.PdfUA1, cut: true));
-        var content = pdf.Page(0);
+    // Three levels of path markers, and a first item long enough to run over a page.
+    private static byte[] ThreeLevelPaths(PdfConformance claim, ListStyle style) =>
+        Save(G3Fixtures.Probe(claim, (d, _) =>
+        {
+            d.DrawNestedListLevels = true;
+            var file = EmbeddedFontFixtures.Load("DejaVuSans.ttf");
+            var st = new TextStyle { FontRef = d.UseTrueTypeFont(AsciiOnlyFont.Cut(file)), FontSize = 11 };
+            var third = new ListItem("three", st);
+            var second = new ListItem("two", st);
+            second.AddChild(third);
+            var first = new ListItem(G3Fixtures.Words(900), st);
+            first.AddChild(second);
+            var list = new ListElement(style, [first]) { DefaultStyle = st };
+            list.Add("four", st);
+            d.Add(list);
+        }, tagged: true));
 
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(content, "/P <<[^>]*/ActualText[^>]*>> BDC").Count);
+    public static TheoryData<PdfConformance, ListStyle> PathCells()
+    {
+        var cells = new TheoryData<PdfConformance, ListStyle>();
+        PdfConformance[] claims =
+        [
+            PdfConformance.None, PdfConformance.PdfA2b, PdfConformance.PdfA2u, PdfConformance.PdfA2a,
+            PdfConformance.PdfUA1,
+        ];
+        foreach (var claim in claims)
+            foreach (var (style, _) in MarkerShapes.Where(s => s.Style != ListStyle.UnorderedNone))
+                cells.Add(claim, style);
+        return cells;
+    }
+
+    [Theory]
+    [MemberData(nameof(PathCells))]
+    public void Iso14289_1_7_3_APathMarkerIsAnArtifactAndItsItemHasNoLbl(PdfConformance claim, ListStyle style)
+    {
+        using var pdf = new Pdf(ThreeLevelPaths(claim, style));
+        var pages = Enumerable.Range(0, pdf.Reader.PageCount).Select(pdf.Page).ToList();
         var (_, structure) = Read(pdf);
-        Assert.Equal(3, structure.OfType("Lbl").Count());
-        Assert.All(structure.OfType("Lbl"), l => Assert.Equal("P", Assert.Single(l.Children).Type));
+
+        Assert.True(pages.Count > 1, "the construct: the list splits");
+        Assert.Empty(structure.OfType("Lbl"));
+        var items = structure.OfType("LI").ToList();
+        Assert.True(items.Count > 4, "the construct: the first item continues in an LI of its own");
+        Assert.All(items, i => Assert.Equal(["LBody"], i.Children.Select(c => c.Type)));
+        // One artifact per item, none for the piece that continues it.
+        Assert.Equal(4, pages.Sum(c => Regex.Matches(c, @"/Artifact BMC\nq\n[^Q]*\n[fS]\nQ\nEMC\n").Count));
+        // Every sequence with an MCID is the text of an LBody.
+        Assert.Equal(items.Count, pages.Sum(c => Regex.Matches(c, "/MCID ").Count));
+        Assert.All(pages, c => Assert.DoesNotContain("/ActualText", c, StringComparison.Ordinal));
+        Assert.DoesNotContain("/ActualText", Encoding.Latin1.GetString(pdf.Bytes), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfA2b)]
+    [InlineData(PdfConformance.PdfA2u)]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void Iso14289_1_7_6_ACharacterMarkerIsInALblWithAP(PdfConformance claim)
+    {
+        using var pdf = new Pdf(PathLists(claim, cut: false));
+        var (_, structure) = Read(pdf);
+        var labels = structure.OfType("Lbl").ToList();
+
+        Assert.Equal(3, labels.Count);
+        Assert.All(labels, l => Assert.Equal("P", Assert.Single(l.Children).Type));
+        Assert.All(labels, l => Assert.Single(Assert.Single(l.Children).Mcids));
+        Assert.DoesNotContain("/Artifact", pdf.Page(0), StringComparison.Ordinal);
     }
 
     // What the XML docs of the three shapes say about poppler.

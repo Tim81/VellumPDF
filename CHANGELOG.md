@@ -417,7 +417,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
   `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
   the character where a font of the item has it and as a path where none does, and `UnorderedNone`
-  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`.
+  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`. In a tagged
+  file a path marker is an artifact, and its item has no `Lbl`.
   **Deliberate output change:** the values 4 to 9 cast to `ListStyle` drew bullets and now name
   these six styles. Such a list can then take a different number of pages, and one near the limit
   of 50,000 page continuations can be refused.

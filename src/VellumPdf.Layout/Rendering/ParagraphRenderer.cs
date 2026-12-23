@@ -702,7 +702,20 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (ctx.Tagged && mcid >= 0)
         {
             canvas.EndMarkedContent();
-            AddStructElem(ctx, mcid);
+            var elem = new PdfStructElem(StructType) { Mcid = mcid };
+            if (ElementLanguage is not null)
+                elem.Language = ElementLanguage;
+            if (ParentStructElem is not null)
+            {
+                // Nested mode: add as child of the provided parent (table/list use case).
+                ctx.StampStructElemPage(elem);
+                ParentStructElem.AddChild(elem);
+            }
+            else
+            {
+                // Top-level mode: register at the document structure tree root.
+                ctx.RegisterStructElem(elem);
+            }
         }
 
         // Leaders follow the paragraph's own marked content, so they stay out of its structure
