@@ -574,6 +574,29 @@ public enum LayoutDiagnosticCode
     LanguageNotATag = 605,
 
     /// <summary>
+    /// Text that holds a character of the Private Use Area (U+E000 to U+F8FF, U+F0000 to U+FFFFD,
+    /// U+100000 to U+10FFFD) is drawn with no <see cref="Elements.TextRun.ActualText"/>, and the
+    /// document claims PDF/A-2a, which asks for one (ISO 19005-2, 6.2.11.7.3). One item per element
+    /// and character; <see cref="LayoutDiagnostic.Count"/> counts the strings drawn that hold it.
+    /// The message quotes the string of the first one, cut after 40.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused: the file is written, and does not comply without the entry.</b> This is
+    /// an error, so <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>,
+    /// <c>SaveAsync</c> and the signing calls. Give the character a <see cref="Elements.TextRun"/>
+    /// with <see cref="Elements.TextRun.ActualText"/>. An index term and a table cell, list item or
+    /// band given as a string take none; use runs where the element takes them.
+    /// <para>Two places refuse such text before this report: a <see cref="Elements.Preformatted"/>
+    /// block, and a style with <see cref="Core.TextStyle.FallbackFonts"/> drawing it without a
+    /// replacement. A character in a Standard 14 font is not reported here: the font is not
+    /// embedded, which <see cref="UnembeddedFont"/> says. A renderer of yours that draws on the
+    /// canvas is not read.</para>
+    /// <para><b>Do not pass</b> such a character under PDF/A-2a without a replacement; version 3.0
+    /// will refuse it.</para>
+    /// </remarks>
+    PrivateUseWithoutActualText = 607,
+
+    /// <summary>
     /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of
     /// <see cref="Elements.Table.TableElement.DefaultCellStyle"/> or of a running band was not
     /// written, because the document's conformance is PDF/UA-1, where an untagged link breaks ISO

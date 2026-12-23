@@ -112,7 +112,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// wrapped as a run with a style instance of its own, so it is not kerned with its
     /// neighbours. A run that is split over pages writes the replacement on the first and an empty
     /// one on each later page.</para>
-    /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3).
+    /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3);
+    /// without one the save reports <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>.
     /// A heading's bookmark title is read from the replacement. Its table of contents line
     /// and a heading reference with a title write it as the heading does.
     /// <see cref="Heading.Text"/>, <see cref="Paragraph.Text"/> and <c>{chapter}</c> show

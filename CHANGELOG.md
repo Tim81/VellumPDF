@@ -19,8 +19,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `{rangepages}` token. The `init` accessor refuses an empty string, a private-use or
   control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
   a run that draws no character. A run with a replacement is not kerned with its neighbours.
-  A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a,
-  and a save without a fallback chain does not report it.
+  A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a.
+- **A report of private-use text without `ActualText`: `PrivateUseWithoutActualText` (607, #602).**
+  Under PDF/A-2a, a drawn private-use character in an embedded font with no replacement is now an
+  Error diagnostic that names the character, the string and the element. The file saves as before;
+  `StrictDiagnostics` refuses it. A later major version will refuse the save.
 
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold

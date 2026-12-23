@@ -141,6 +141,7 @@ internal static class TextEmitter
     {
         if (!style.HasChain)
         {
+            ReportPrivateUse(ctx, style, text);
             Show(canvas, style, text);
             return;
         }
@@ -162,6 +163,48 @@ internal static class TextEmitter
             else
                 canvas.ShowText(piece);
         }
+    }
+
+    // ISO 19005-2:2011, 6.2.11.7.3: under level A a character of the Private Use Area needs an
+    // ActualText entry. A chain refuses one before it is written (FallbackChecks), so this reads
+    // only a style without a chain. A style with a replacement writes the entry.
+    private static void ReportPrivateUse(DrawContext ctx, TextStyle style, string text)
+    {
+        if (ctx.Conformance != PdfConformance.PdfA2a || style.Replacement is not null
+            || !style.FontRef.IsEmbedded || ctx.Diagnostics is not { } sink)
+        {
+            return;
+        }
+
+        // Every private-use character is a code unit of this range or a surrogate pair.
+        var at = text.AsSpan().IndexOfAnyInRange('\uD800', '\uF8FF');
+        if (at < 0) return;
+
+        HashSet<int>? seen = null;
+        for (var i = at; i < text.Length; i++)
+        {
+            var scalar = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])
+                ? char.ConvertToUtf32(text[i], text[++i])
+                : text[i];
+            if (!FallbackChecks.IsPrivateUse(scalar) || !(seen ??= []).Add(scalar)) continue;
+
+            sink.Report(
+                LayoutDiagnosticCode.PrivateUseWithoutActualText,
+                scalar,
+                code => string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"U+{code:X4}, a character of the Private Use Area, is drawn with no ActualText in the text \"{Quoted(text)}\". The document claims PDF/A-2a, and ISO 19005-2:2011, 6.2.11.7.3 asks for an ActualText entry for such a character, so the file does not comply. Put the character in a TextRun with ActualText set, remove it, or claim PdfA2u or None. Version 3.0 will refuse this save."),
+                perElement: true,
+                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.PrivateUseWithoutActualText, sink.Conformance));
+        }
+    }
+
+    // The text as a message quotes it: cut after 40 code units, never inside a surrogate pair.
+    private static string Quoted(string text)
+    {
+        if (text.Length <= 40) return text;
+        var length = char.IsHighSurrogate(text[39]) ? 39 : 40;
+        return string.Concat(text.AsSpan(0, length), "...");
     }
 
     /// <summary>

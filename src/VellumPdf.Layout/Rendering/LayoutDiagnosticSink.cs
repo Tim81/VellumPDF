@@ -287,6 +287,8 @@ internal sealed class LayoutDiagnosticSink
             (LayoutDiagnosticCode.MissingDocumentLanguage, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.2",
             (LayoutDiagnosticCode.LanguageNotATag, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.2",
             (LayoutDiagnosticCode.LanguageNotATag, PdfConformance.PdfA2a) => "ISO 19005-2:2011, 6.7.4",
+            (LayoutDiagnosticCode.PrivateUseWithoutActualText, PdfConformance.PdfA2a) =>
+                "ISO 19005-2:2011, 6.2.11.7.3",
             _ => null,
         };
 

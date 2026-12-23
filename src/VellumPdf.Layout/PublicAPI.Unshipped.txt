@@ -187,6 +187,7 @@ VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa = 702 -> Vel
 VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle = 603 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage = 604 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag = 605 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText = 607 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.Elements.Paragraph.SpaceAfter.get -> double
 VellumPdf.Layout.Elements.Paragraph.SpaceAfter.init -> void
 VellumPdf.Layout.Elements.Heading.SpaceAfter.get -> double
