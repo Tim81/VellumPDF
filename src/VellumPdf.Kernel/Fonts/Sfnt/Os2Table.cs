@@ -11,10 +11,21 @@ internal sealed class Os2Table
     public short TypoLineGap { get; }
     public short CapHeight { get; }
     public short XHeight { get; }
-    public uint FsType { get; }  // embedding flags (bits 1-3)
+    public uint FsType { get; }  // the embedding permissions
+    private readonly ushort _version;
 
-    private Os2Table(short asc, short desc, short gap, short cap, short x, uint fs)
+    // OpenType OS/2, fsType. Restricted License embedding "must have the value 2 (that is, only bit 1
+    // is set)" in bits 0 to 3. Versions 0 and 1 assign those four bits alone, so bits 8 and 9 are
+    // read from version 2.
+    public bool IsRestrictedLicense => (FsType & 0x000F) == 0x0002;
+
+    public bool ForbidsSubsetting => _version >= 2 && (FsType & 0x0100) != 0;
+
+    public bool AllowsBitmapsOnly => _version >= 2 && (FsType & 0x0200) != 0;
+
+    private Os2Table(ushort version, short asc, short desc, short gap, short cap, short x, uint fs)
     {
+        _version = version;
         TypoAscender = asc; TypoDescender = desc; TypoLineGap = gap;
         CapHeight = cap; XHeight = x; FsType = fs;
     }
@@ -46,6 +57,6 @@ internal sealed class Os2Table
             xHeight = 0;
         }
 
-        return new Os2Table(typoAsc, typoDesc, typoGap, capHeight, xHeight, fsType);
+        return new Os2Table(version, typoAsc, typoDesc, typoGap, capHeight, xHeight, fsType);
     }
 }
