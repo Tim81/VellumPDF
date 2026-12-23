@@ -1864,8 +1864,7 @@ public sealed class Document : IDisposable
 
     // Under a PDF/A claim a page side outside ISO 19005-2, 6.1.13 is refused here, before any
     // layout, so the document stays usable. A size or margins the layout refuses on its own are
-    // left to it, so that refusal keeps its exception. A page a renderer's caller made another size
-    // is judged by the save.
+    // left to it, so that refusal keeps its exception.
     private void RefusePageSizeLimit()
     {
         var size = _pdf.DefaultPageSize;

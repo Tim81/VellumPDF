@@ -1118,8 +1118,8 @@ public sealed partial class PdfCanvas
 
     private void JudgeName(string name, string op)
     {
-        if (_limits.Name is null && name.Length > NameRules.MaxPdfABytes
-            && NameRules.WrittenBytes(name).Length > NameRules.MaxPdfABytes)
+        // A name is written one byte per char (NameRules.WrittenBytes), so its length is its size.
+        if (_limits.Name is null && name.Length > NameRules.MaxPdfABytes)
         {
             _limits = _limits with { Name = name, NameOperator = op };
         }
