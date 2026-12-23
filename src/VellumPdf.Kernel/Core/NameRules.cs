@@ -78,10 +78,11 @@ internal static class NameRules
         return null;
     }
 
-    /// <summary>A name for a message: the null character shown, and cut after 40 characters.</summary>
+    /// <summary>A name for a message: the null character shown, and cut after 40 characters, or after 39 where the 40th is
+    /// the first half of a surrogate pair.</summary>
     internal static string Quote(string name)
     {
-        var cut = name.Length <= 40 ? name : string.Concat(name.AsSpan(0, 40), "...");
+        var cut = name.Length <= 40 ? name : string.Concat(name.AsSpan(0, char.IsHighSurrogate(name[39]) ? 39 : 40), "...");
         return cut.Replace("\0", "\\0", StringComparison.Ordinal);
     }
 }

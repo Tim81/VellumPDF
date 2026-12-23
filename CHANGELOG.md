@@ -43,9 +43,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
-  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
-  `AddSignatureFieldReference` yet.
+  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
+  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+
+- **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
+  writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
+  group has one, on the field that holds the buttons; a push button's caption is not copied into it.
+  A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
+  white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
+  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
+  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
@@ -284,8 +292,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; the fonts' embedding permissions are not
-    read.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; whether a font permits embedding is not
+    checked.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -1293,7 +1301,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   accepted, and the save then threw and left the document unusable. The call now throws
   `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
   **Attention:** an option list that holds a null at the call is refused even if the caller replaced
-  the null before saving, which used to save.
+  the null before saving, which used to save. The same holds for the options of a radio group, a
+  `default` `RadioOption` included. `Off` and a repeated export value are reported first, and two
+  null export values count as repeated (`ArgumentException`).
 - **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
   `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
   partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
@@ -1330,6 +1340,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Deliberate output change:** the appearance of a text field, choice field, push button or check
     box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
     size that is written as 0, with or without an area.
+- **A push button under a PDF/A claim has an appearance subdictionary (#776).** ISO 19005-2, 6.3.3
+  requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
+  `Off` of `/N`, and `/AS` names it.
+  - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
+    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+
+- **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
+  Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
+  where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
+  logos, and the bands of a page-label range.
+
+  **Attention, output change:** a tagged PDF/UA-1 file that draws a band has other bytes than
+  before, 39 more bytes of content for each of these artifacts. Files under another claim or none,
+  and UA-1 files with no band, keep their content streams. The other artifacts Layout writes
+  (leaders, table borders, note-block boxes and so on) stay bare, and a header that a custom
+  renderer draws is not typed. No public member is added.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -1376,7 +1402,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or item the anchor names.
 
 - **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
-  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF could fail the PDF/UA-1 column
   check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
   out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
   **Deliberate output change:** in every tagged document, with or without a claim, a table with such
@@ -1414,7 +1440,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the set. A character counts once `GetGlyphId` or a measurement that registers
   has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
   components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
-  for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, one that does not parse, or a font that forbids subsetting)
   the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
   characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
   members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
@@ -1423,6 +1449,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
   narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
   fixtures under 2b, 2u, 2a and UA-1.
+- **A font that forbids subsetting is embedded whole (#267).** When bit 0x0100 of a font's OS/2
+  `fsType` is set, in a table of version 2 or later, the file now holds every glyph and the font's
+  name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
+  the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
+  reaches, as for any font embedded whole (#753).
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
@@ -1462,6 +1493,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
+
+- **A form field or structure element on another document's page no longer damages that document
+  (#851).** A field added with a page of another document put its widget's object number into that
+  page's `/Annots` when the field's document was saved, so a later save of the other document
+  referred to an object it did not hold, or to an unrelated one. A tagged document also wrote its own
+  parent-tree key to the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  the other's page. The field is still accepted and is on no page of its own document. A structure
+  element with an `Mcid` of 0 or more on a page the document does not hold was written without
+  `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
+  `InvalidOperationException` before writing. The message names the element, says whether its page
+  belongs to another document or to none, why that is refused and what to change. That includes
+  content a built-in renderer draws through a `DrawContext` built on such a page, for instance to
+  measure it: pass a scratch document as the context's `document`. An element without
+  an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
@@ -1698,6 +1743,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
   type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
   D7) say so.
+- **Preflight reads the description of a form field as veraPDF does (#881).** Rule
+  `ISO14289-1:7.18.1-3` reported the widgets of a radio group whose `/TU` is on the field. It also
+  accepted an `/Alt` or `/TU` that is empty (a byte order mark alone included) or is not a string,
+  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`. A widget with neither is still
+  asked for a description, which veraPDF does not do.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
@@ -2282,9 +2332,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   language escape sequence (ISO 32000-2, 7.9.2.2.2), so do not pass it. A lone surrogate is
   written as U+FFFD, where it used to be written alone. Strings with only printable ASCII, U+00A1
   to U+00FF except U+00AD, or U+0000 to U+0017, that do not start with a byte order mark, and
-  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream still
-  draws each character as a WinAnsiEncoding byte, so U+0080 is drawn as the euro sign. The XML
-  documentation now says all this and lists the exceptions `Save`, `SaveAsync` and
+  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream
+  draws WinAnsiEncoding bytes; what it draws for a control character, U+0080 among them, is in the
+  entry for #782. The XML documentation lists the exceptions `Save`, `SaveAsync` and
   `PrepareForSigning` raise for a drawn value outside WinAnsiEncoding.
 
 - **An embedded font's ToUnicode map ends every line with a line feed on every operating system
@@ -2569,6 +2619,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
+- **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
+  third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
+  in a file with more than 65,536 objects in its object stream the index of each later object
+  restarted at 0. `qpdf --check` (12.4.2) reported nothing on such a file, while poppler's
+  `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
+  now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
+  its object stream keeps the 2-byte field.
+  **Deliberate output change:** the cross-reference stream of a file with more than 65,536 objects
+  in its object stream.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
@@ -2685,6 +2744,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
+- **After a first parse failure, the reader refuses an array or dictionary that does not parse
+  without building it (#617).** Such a value was built up to the point of failure and then
+  abandoned by an exception that passed through every nesting level, on every request that was not
+  answered from a kept result. A value nested past 256 levels cost about 75 KB that way. Members at
+  different offsets of one long run of `[`, and separate objects that each hold such a run, each
+  paid that. Once a parse in a document has failed, the reader checks an array or a dictionary
+  before building it wherever it resolves a plain object, an object-stream member, or an object
+  stream's dictionary and header, and throws once. The first failing value costs what it did. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,504
+  on average, the first included; for 1,000 object-stream members at different offsets of one run,
+  75,031 and now 1,376. A damaged object-stream header of 300 `[` costs about 3 KB, and about
+  70 KB in a Flate stream, most of it the decoder's 64 KiB read buffer. The body of an object
+  stream, the header pairs read before the fault, and a value whose fault comes after its array or
+  dictionary still cost what they hold. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
+
+  A document in which nothing fails to parse is read once, as before. After a failure, a value that
+  does parse is read twice. A refusal is still one exception for each failing value, and the time to
+  reach it still grows with how far into the value the fault lies.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,

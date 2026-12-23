@@ -101,12 +101,14 @@ internal static class AcroFormBuilder
                             PdfFormField.TextField tf => BuildTextField(tf, registry, helvFontRef, pageRef),
                             PdfFormField.CheckBoxField cb => BuildCheckBoxField(cb, registry, helvFontRef, zadbFontRef, pageRef),
                             PdfFormField.ChoiceField ch => BuildChoiceField(ch, registry, helvFontRef, pageRef),
-                            PdfFormField.PushButtonField pb => BuildPushButtonField(pb, registry, helvFontRef, pageRef),
+                            PdfFormField.PushButtonField pb => BuildPushButtonField(pb, registry, helvFontRef, pageRef, claim),
                             _ => throw new InvalidOperationException("Unknown field type"),
                         };
 
                         fieldRefs.Add(widgetRef);
-                        field.Page.AddAnnotation(widgetRef);
+                        // Only this document's pages: adding to another document's page would reach its file.
+                        if (pageRef is not null)
+                            field.Page.AddAnnotation(widgetRef);
                         tagging?.TagWidget(registry, field.Name, null, widgetRef);
                         break;
                     }
@@ -178,6 +180,8 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
@@ -242,6 +246,8 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
@@ -304,6 +310,8 @@ internal static class AcroFormBuilder
 
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
+
+        SetDescription(dict, opts);
 
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
@@ -403,7 +411,8 @@ internal static class AcroFormBuilder
             kidRefs.Add(kidRef);
 
             // Each kid widget annotation goes into its own page's /Annots.
-            option.Page.AddAnnotation(kidRef);
+            if (kidPageRef is not null)
+                option.Page.AddAnnotation(kidRef);
         }
 
         var kidsArray = new PdfArray(kidRefs.Cast<PdfObject>());
@@ -420,6 +429,7 @@ internal static class AcroFormBuilder
         if (numbered)
             fieldDict.Set(new PdfName("Opt"), new PdfArray(options.Select(o => (PdfObject)TextString(o.ExportValue))));
 
+        SetDescription(fieldDict, opts);
         registry.SetValue(fieldRef, fieldDict);
         return fieldRef;
     }
@@ -440,7 +450,8 @@ internal static class AcroFormBuilder
         PdfFormField.PushButtonField field,
         PdfObjectRegistry registry,
         PdfIndirectReference helvFontRef,
-        PdfIndirectReference? pageRef)
+        PdfIndirectReference? pageRef,
+        PdfConformance claim)
     {
         var opts = field.Options;
         var rect = field.Rect;
@@ -471,15 +482,37 @@ internal static class AcroFormBuilder
             .Set(new PdfName("T"), TextString(field.Name))
             .Set(new PdfName("Rect"), rect.ToArray())
             .Set(new PdfName("F"), new PdfInteger(AnnotFlagPrint))
-            .Set(new PdfName("MK"), mk)
-            .Set(new PdfName("AP"), BuildApN(apRef));
+            .Set(new PdfName("MK"), mk);
+
+        // ISO 19005-2, 6.3.3: a widget whose FT is Btn has a subdictionary as N. A push button has
+        // one appearance, held as the state Off. Without a PDF/A claim N stays the stream (#776).
+        if (claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a)
+        {
+            var off = new PdfName("Off");
+            dict.Set(new PdfName("AP"), new PdfDictionary().Set(PdfName.N, new PdfDictionary().Set(off, apRef)))
+                .Set(new PdfName("AS"), off);
+        }
+        else
+        {
+            dict.Set(new PdfName("AP"), BuildApN(apRef));
+        }
 
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
+    }
+
+    // Set after the other keys, so a field without one keeps its bytes. A radio group has one, on
+    // the parent: veraPDF reports 7.18.1 for a description held on the buttons only.
+    private static void SetDescription(PdfDictionary field, FormFieldOptions options)
+    {
+        if (options.Description is { } description)
+            field.Set(new PdfName("TU"), TextString(description));
     }
 
     // ── Appearance-stream helpers ────────────────────────────────────────────
@@ -737,7 +770,7 @@ internal static class AcroFormBuilder
 
     /// <summary>
     /// Encodes a PDF text string (ISO 32000-2 7.9.2) for the field dictionary entries <c>/T</c>,
-    /// <c>/V</c>, <c>/Opt</c> and <c>/MK /CA</c> through <see cref="PdfLiteralString.FromTextString"/>,
+    /// <c>/TU</c>, <c>/V</c>, <c>/Opt</c> and <c>/MK /CA</c> through <see cref="PdfLiteralString.FromTextString"/>,
     /// the encoder the signature dictionary and output intent strings use, so a reader decodes each
     /// character as it was passed. The document information, outline titles and page-label prefixes
     /// use <see cref="PdfLiteralString.FromUnicode"/>.

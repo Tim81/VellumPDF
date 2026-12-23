@@ -43,6 +43,47 @@ public sealed partial class PdfPreflightTests
         Assert.DoesNotContain(result.Assertions, a => a.RuleId.StartsWith("ISO19005-2:6.4.3", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(PdfConformance.PdfA2B, true)]
+    [InlineData(PdfConformance.PdfA2U, true)]
+    [InlineData(PdfConformance.PdfA2A, true)]
+    [InlineData(PdfConformance.PdfUA1, false)]
+    public void Validate_UnsignedRevocationInfo_IsAnErrorUnderThePdfAProfiles(PdfConformance profile, bool reported)
+    {
+        using var cert = CreateSigningCertificate();
+        var pdf = WithCms(SignMinimalPdf(cert), cert, signed: false, unsigned: true, out _);
+
+        var found = PdfPreflight.Validate(pdf, profile).Assertions.Where(a => a.RuleId == RevocationRuleId).ToList();
+
+        Assert.Equal(reported ? 1 : 0, found.Count);
+        Assert.All(found, a =>
+        {
+            Assert.Equal(PreflightSeverity.Error, a.Severity);
+            Assert.Equal("ISO 19005-2:2011, Annex B.1", a.Clause);
+        });
+    }
+
+    /// <summary>The disagreement recorded in <c>docs/conformance-divergences.md</c>.</summary>
+    [Fact]
+    public void Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile()
+    {
+        VeraPdf.EnsureAvailable();
+        using var cert = CreateSigningCertificate();
+        var pdf = WithCms(SignMinimalPdf(cert), cert, signed: false, unsigned: true, out _);
+        var path = Path.Combine(Path.GetTempPath(), $"vellum-revocation-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, pdf);
+        try
+        {
+            Assert.True(VeraPdf.Validate(path, "2b"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        Assert.Contains(PdfPreflight.Validate(pdf, PdfConformance.PdfA2B).Assertions, a => a.RuleId == RevocationRuleId);
+    }
+
     [Fact]
     public void Validate_BLtWithItsRevocationDataInTheDss_IsNotReported()
     {
@@ -103,6 +144,7 @@ public sealed partial class PdfPreflightTests
     [InlineData("a later attribute overruns", false)]
     [InlineData("a member that is not a sequence", false)]
     [InlineData("indefinite length", false)]
+    [InlineData("signature that is no octet string", false)]
     public void Asn1Reader_HandBuiltSignerInfos(string shape, bool reported)
     {
         var revocation = Attribute(RevocationInfoArchival, [0x30, 0x00]);
@@ -114,6 +156,10 @@ public sealed partial class PdfPreflightTests
             "inside another attribute's value" => [Signer(other)],
             "a later attribute overruns" => [Signer(revocation, [0x30, 0x7F, 0x00])],
             "a member that is not a sequence" => [Signer(revocation, [0x04, 0x00])],
+            "signature that is no octet string" =>
+            [
+                WrapSequence([0x02, 0x01, 0x01, 0x30, 0x00, 0x30, 0x00, 0x30, 0x00, 0x05, 0x00, .. Tlv(0xA1, revocation)]),
+            ],
             _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
         };
         var signedData = WrapSequence(

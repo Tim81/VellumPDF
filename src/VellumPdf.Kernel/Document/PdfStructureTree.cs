@@ -29,8 +29,16 @@ public sealed class PdfStructElem
     /// first leaf descendant. A marked-content kid on another page is written as a marked-content reference that names its own
     /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. For a kid added
     /// with <see cref="AddMarkedContent"/> or <see cref="AddLinkReference"/>, a page that belongs to no document is refused at
-    /// the call, and <c>Save</c> of a tagged document refuses a page of another document. A page used with <see cref="Mcid"/>
-    /// alone is not refused.
+    /// the call, and <c>Save</c> of a tagged document refuses a page of another document.
+    /// <para><b>An element with an <see cref="Mcid"/> of 0 or more on a page that is not one of the document's pages is
+    /// refused.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a tagged document throw
+    /// <see cref="InvalidOperationException"/> before anything is written. An <see cref="Mcid"/> numbers marked content on a page,
+    /// and the file names that page in the element's <c>/Pg</c> entry (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2); a page the
+    /// document does not hold is not in its file, so the element could not name it and the file would not comply. Set this
+    /// property to one of the document's pages, or <see cref="Mcid"/> to -1 if the element has no marked content, and save
+    /// again.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor, with an
+    /// <see cref="Mcid"/> of -1: the save accepts it, the element's <c>/Pg</c> does not name it, and a later major refuses it.</para>
     /// </remarks>
     public PdfPage? Page { get; set; }
 
@@ -44,6 +52,8 @@ public sealed class PdfStructElem
     /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
     /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>,
     /// before anything is written; set it back to -1 and save again.
+    /// <para><b>An Mcid of 0 or more on a page that is not one of the document's pages is refused</b> by the same three calls of a
+    /// tagged document; see <see cref="Page"/>.</para>
     /// </remarks>
     public int Mcid { get; set; } = -1;
 
@@ -581,7 +591,7 @@ internal sealed class PdfStructureTree
 
         // Collect distinct pages in insertion order and assign StructParents integers.
         var pageOrder = new List<PdfPage>();
-        CollectPages(_documentRoot, pageOrder, pageStructParents);
+        CollectPages(_documentRoot, pageRefMap, pageOrder, pageStructParents);
 
         // Reserve refs for all struct elems (breadth-first to get stable numbering).
         var allElems = new List<PdfStructElem>();
@@ -849,7 +859,8 @@ internal sealed class PdfStructureTree
     /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
     /// MCID claimed by two elements, an element with such kids that is reached by more than one path or is its own ancestor, an Mcid set on an
     /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
-    /// link's Contents, ISO 14289-1, 7.18.5). Every refusal is an <see cref="InvalidOperationException"/>. It names a
+    /// link's Contents, ISO 14289-1, 7.18.5). It also refuses a leaf with an Mcid of 0 or more on a page that is not one of them.
+    /// Every refusal is an <see cref="InvalidOperationException"/>. It names a
     /// structure element type, except for a cycle that no element with content kids is on; not every message names a kid.
     /// </summary>
     /// <remarks>
@@ -857,7 +868,7 @@ internal sealed class PdfStructureTree
     /// does, and keeps the elements it has seen, so a null child ends the walk's work on that branch, and <c>Build</c> raises it.
     /// Elements without content kids that it meets twice are walked once more, all with one visited set, for a content kid
     /// below them. A cycle is raised here when content kids are on it or an element met twice has one below it, and by
-    /// <c>Build</c> otherwise. A tree without content kids is refused nothing here.
+    /// <c>Build</c> otherwise. In a tree without content kids, such a leaf is all that is refused here.
     /// </remarks>
     internal void RefuseUnresolvable(StructureChecks checks)
     {
@@ -902,7 +913,11 @@ internal sealed class PdfStructureTree
                 // A legacy leaf claims its MCID too, so that a content kid colliding with it is found here. Two legacy
                 // leaves that collide are left to Build, which refuses them with its own message.
                 if (node.Page is { } leafPage && node.Mcid >= 0)
+                {
+                    if (!checks.IsOwnPage(leafPage))
+                        throw new InvalidOperationException(ForeignLeaf(node, leafPage) + FixableTail);
                     ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
+                }
             }
             else
             {
@@ -1047,13 +1062,25 @@ internal sealed class PdfStructureTree
     internal const string FieldNotFound = "names no field of this document.";
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
-    // Three refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
-    // after kids); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
+    // Four refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
+    // after kids, a leaf on a page the document does not hold); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
     // document, and the init-only Contents cannot be set on a link that exists.
-    private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again.";
+    private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again; a Layout Document has to be built again.";
 
     private const string UnfixableTail =
         " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
+
+    // An element has no name but its type; its AltText, where set, tells two of them apart.
+    private static string ForeignLeaf(PdfStructElem node, PdfPage page)
+    {
+        var alt = string.IsNullOrEmpty(node.AltText) ? "" : $" (AltText '{NameRules.Quote(node.AltText)}')";
+        var owner = page.Owner is null ? "no document" : "another document";
+        return $"The {node.StructType} structure element with Mcid {node.Mcid}{alt} has a Page that belongs to {owner}. " +
+            "An Mcid numbers marked content on a page, and the file names that page in the element's /Pg entry " +
+            "(ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2). The page is not in this document's file, so the element could not " +
+            "name it and the file would not comply. Set its Page to a page that this document's AddPage returned, or set its Mcid " +
+            "to -1 if it has no marked content.";
+    }
 
     // Refuses a cycle that runs through an element with content kids, before anything is written, and returns whether the walk
     // met any cycle. A cycle with no content kid on it or below it is left to Build, which refuses it after the header.
@@ -1265,13 +1292,15 @@ internal sealed class PdfStructureTree
 
     private void CollectPages(
         PdfStructElem root,
+        Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         List<PdfPage> pageOrder,
         Dictionary<PdfPage, int> pageStructParents)
         => PreOrder(root, guard: true, (node, _) =>
         {
             if (node is null)
                 throw new ArgumentNullException("child", "A structure element has a null child.");
-            if (node.Page is not null)
+            // A page that is not written here gets no key: the key would be stamped on another document's page.
+            if (node.Page is not null && pageRefMap.ContainsKey(node.Page))
                 KeyPage(node.Page, pageOrder, pageStructParents);
 
             // A page that holds an MCID kid is keyed where the walk enters the element that holds the kid. An
@@ -1297,8 +1326,9 @@ internal sealed class PdfStructureTree
 
     // One walk that sorts every leaf (a page and an MCID of 0 or more, under a parent, and each
     // marked-content kid of an element) into the list of its page, in the order the walk enters them. A walk per page would visit every
-    // element once per page. pageStructParents maps each page CollectPages found to its index in
-    // the page order, and every element with a page is under that walk, so the lookup cannot miss.
+    // element once per page. pageStructParents maps each page of this document that CollectPages found
+    // to its index in the page order. RefuseUnresolvable has refused a leaf on any other page before Build runs, so the lookup
+    // cannot miss.
     private List<(PdfStructElem Element, int Mcid)>[] CollectLeavesByPage(
         PdfStructElem root,
         int pageCount,
