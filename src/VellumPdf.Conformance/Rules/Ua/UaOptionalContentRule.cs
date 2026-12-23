@@ -61,7 +61,7 @@ internal sealed class UaOptionalContentRule : IConformanceRule
     private void CheckConfig(PreflightContext context, PdfDictionary config)
     {
         // §7.10-1: each configuration dictionary shall have a non-empty /Name string.
-        if (!HasNonEmptyName(context, config))
+        if (!TextEntry.HasText(context, config, _name))
             context.Report(
                 "ISO14289-1:7.10-1", Clause, PreflightSeverity.Error,
                 "An optional content configuration dictionary lacks a non-empty /Name string. "
@@ -75,16 +75,5 @@ internal sealed class UaOptionalContentRule : IConformanceRule
                 "An optional content configuration dictionary contains an /AS (automatic state) entry. "
                 + "PDF/UA-1 forbids the /AS key in OC configuration dictionaries "
                 + "(ISO 14289-1:2014, 7.10).");
-    }
-
-    private static bool HasNonEmptyName(PreflightContext context, PdfDictionary config)
-    {
-        var raw = context.Resolve(config.Get(_name));
-        return raw switch
-        {
-            PdfLiteralString s => s.Bytes.Length > 0,
-            PdfHexString s => s.Bytes.Length > 0,
-            _ => false,
-        };
     }
 }
