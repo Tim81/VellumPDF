@@ -154,11 +154,13 @@ public sealed partial class PdfDocumentReader
     }
 
     // Set once a plain object, a member or a container of this document has failed to parse, and
-    // never cleared. Parsers made from then on check an array or a dictionary before building it
-    // (#617), so a file that parses is read once. Each Remember method sets it from its exception
-    // filter, which runs before any caller's catch. A parser already under way when it is set was
-    // made without the check; what it does after a nested failure is past its array or dictionary,
-    // so one refusal at most is built and then abandoned.
+    // never cleared. From then on the four parsers that resolve objects (plain object, member, and
+    // an object stream's dictionary and header) check an array or a dictionary before building it
+    // (#617); until then a file that parses is read once. Content-stream operands and the
+    // cross-reference parsers are never set to check. Each Remember method sets the flag from its
+    // exception filter, which runs before any caller's catch. A parser already under way when it is
+    // set was made without the check; what it does after a nested failure is past its array or
+    // dictionary, so of the refusals of those four, one at most is built and then abandoned.
     private bool _parseHasFailed;
 
     // Parses the object at an uncompressed entry. Null where an earlier run has shown that the header

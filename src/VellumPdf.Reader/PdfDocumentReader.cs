@@ -1237,15 +1237,24 @@ public sealed partial class PdfDocumentReader : IDisposable
         // of that size would allocate megabytes before the header parse fails (allocation
         // amplification). Let it grow to the number of pairs actually parsed.
         var headerMem = new ReadOnlyMemory<byte>(body, 0, first);
-        var headerParser = new PdfObjectParser(headerMem);
+        var headerParser = new PdfObjectParser(headerMem) { CheapRefusal = _parseHasFailed };
         var offsetMap = new Dictionary<int, int>();
         // The offsets in header order, dropped at the first one that does not rise or leaves the body.
         List<int>? offsets = [];
+        var headerRecognitions = Work.Recognitions;
 
         for (var i = 0; i < n; i++)
         {
-            var numObj = headerParser.ParseObject();
-            var offObj = headerParser.ParseObject();
+            PdfObject numObj, offObj;
+            try
+            {
+                numObj = headerParser.ParseObject();
+                offObj = headerParser.ParseObject();
+            }
+            finally
+            {
+                Work.Recognitions = headerRecognitions + headerParser.Recognitions;
+            }
 
             if (numObj is not PdfInteger numInt || offObj is not PdfInteger offInt)
                 throw ContainerError(containerObjNum, containerEntry, $"Object stream \0n header entry {i} is not a pair of integers.");

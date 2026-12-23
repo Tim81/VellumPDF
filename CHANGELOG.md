@@ -628,12 +628,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
-- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because cells
-  spanning down from earlier rows leave its row no column (#487).** The item is listed for a cell
-  that holds text or has a background of its own, and names the row and the cell. It has error
-  severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the cell out.
-  Without strict mode the file's bytes are unchanged. A row that no page draws for another reason
-  is not listed.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
+  no column (#487).** The XML documentation of the code states the rule under which a row loses no
+  cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
+  It has error severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the
+  cell out. Without strict mode the file's bytes are unchanged. A row that no page draws for
+  another reason is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -1698,6 +1698,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
   type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
   D7) say so.
+- **Preflight reads the description of a form field as veraPDF does (#881).** Rule
+  `ISO14289-1:7.18.1-3` reported the widgets of a radio group whose `/TU` is on the field. It also
+  accepted an `/Alt` or `/TU` that is empty (a byte order mark alone included) or is not a string,
+  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`. A widget with neither is still
+  asked for a description, which veraPDF does not do.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
@@ -2687,16 +2692,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
-- **After a first parse failure, refusing a damaged object costs about 1.4 KB, down from about
-  75 KB (#617).** An array or dictionary that did not parse was built up to the point of failure and
+- **After a first parse failure, refusing a damaged object, member or object stream costs a few
+  kilobytes at most on uncompressed data, down from about 75 KB (#617).** An array or dictionary that did not parse was built up to the point of failure and
   then abandoned by an exception that passed through every nesting level, on every request that was
   not answered from a kept result. Objects at different offsets of one long run of `[`, in an object
   stream or outside one, each paid that. Once a parse in a document has failed, the reader checks
-  each later array or dictionary before building it, and throws once. The first failing value costs
+  an array or a dictionary before building it wherever it resolves a plain object, an object-stream
+  member, or an object stream's dictionary and header, and throws once. The first failing value costs
   what it did. For 1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now
   allocates 1,504 on average, the first included; for 1,000 object-stream members at different
   offsets of one run, 75,031 and now 1,376. Values, `null` answers, exception types, messages and
-  diagnostics are unchanged.
+  diagnostics are unchanged. A damaged header of an object stream costs about 3 KB, and about 70 KB
+  in a Flate stream, most of it the decoder's 64 KiB read buffer. Content-stream operands and the
+  cross-reference parsers are unchanged.
 
   A document in which nothing fails to parse is read once, as before. After a failure, a value that
   does parse is read twice. A refusal is still one exception for each failing value, and the time to
