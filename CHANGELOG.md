@@ -42,8 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
-  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 field on a page also
+  needs a `Description` or its `Form` element an `AltText`, and the save refuses it without one (#777,
+  below). A text field still fails 7.21.4.1-1
   (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
   ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
 
@@ -54,6 +55,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
   also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
+
+- **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
+  `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
+  that no `Form` element references, or that has neither `FormFieldOptions.Description` nor that
+  element's `AltText` (ISO 14289-1, 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or
+  only touches it is exempt. The message names the field and the page and says what to set. Nothing is
+  written. On the same document you can register the element, set its `AltText` or set `Conformance` to
+  `None`; a `Description` is set when the field is added, so it needs a new document.
+  - **Attention:** every form field inside the page box that was saved under this claim before needs a
+    `Form` element and a description now. Those files failed 7.18. Other claims, and no claim, are unchanged.
+  - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
+    signature widget and the document time-stamp widget of PAdES B-LTA sit on the box's lower-left
+    corner. They were at 0 0 and failed 7.18.
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
@@ -415,6 +429,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `ListRenderer`'s start item counts every level in a list laid out with the new layout.
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
+
+- **`Document.FitExactHeights` keeps content that fills its room exactly on the page (#847).**
+  Heights are doubles, so seven lines with a leading of a seventh of the content height can compute
+  as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a height up
+  to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks, list items
+  (also where the marker is drawn as a path), note blocks, anchored blocks, tables of contents,
+  indexes, pie charts, line separators, images and barcodes. The space after an element is tested
+  the same way, so a line separator with no thickness or an anchored block stays on a page that the
+  space fills. Inside an anchored block, a line separator with no thickness is placed after elements
+  that fill the page. Off by default, and a document that leaves it off is laid out as before.
+  Turning it on can change page breaks and page counts. Tables allow 0.001 pt with either value. The
+  setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of
+  yours that builds its own context has to pass it on. 3.0 is planned to fit such content always.
 
 - **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
   square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
@@ -1320,6 +1347,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
+  warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
+  saying only how many error reports were dropped. The message now gives the first of them as it
+  gives a stored item: code, clause where there is one, element, page and text. `Diagnostics` still
+  stores at most 1,000 items and does not list it.
+
+- **A strict refusal says when the document cannot be saved again.** For an error found once the
+  layout had started, the message now ends by saying so and telling the caller to correct the cause
+  in a new `Document`, or to leave the switch off, which accepts the defect. A refusal made before the
+  layout (an unknown band token or, under a claim, a missing title, a missing language, a `Language`
+  that is not a language tag, or a heading level out of order) leaves the document saveable, and its
+  message is unchanged.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of

@@ -42,7 +42,7 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
                 "Reduce ModuleSize/TargetWidth, or widen the page or reduce its margins.",
                 nameof(_barcode));
 
-        if (ctx.Area.Height < size.Height) return LayoutResult.Nothing();
+        if (ctx.Area.Height + ctx.FitSlack < size.Height) return LayoutResult.Nothing();
 
         _occupied = ctx.Area.WithHeight(size.Height);
         return LayoutResult.Full(_occupied);

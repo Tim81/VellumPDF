@@ -79,7 +79,7 @@ public sealed class UnembeddedFontReportTests
 
         Assert.Equal(
             "StrictDiagnostics refused the save: UnembeddedFont (ISO 19005-2:2011, 6.2.11.4.1) in List 1, page 1: "
-            + Message("Helvetica") + " 1 further error item(s).",
+            + Message("Helvetica") + " 1 further error item(s)." + LayoutDiagnosticsTests.Spent,
             ex.Message);
         Assert.Equal(0, ms.Length);
     }
