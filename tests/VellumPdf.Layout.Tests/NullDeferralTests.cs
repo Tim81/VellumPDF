@@ -19,6 +19,22 @@ public sealed class NullDeferralTests
     private static TextRun R(string text) => new(text, null);
 
     private static readonly (string Name, bool Saved, Func<Document> Build)[] _rows =
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SetHeaderAndSetFooter_StoreANullTemplate_AndTheSaveRefusesIt(bool header)
+    {
+        using var doc = new Document();
+
+        // The call returns: a refusal here would throw out of the test.
+        _ = header ? doc.SetHeader(null!) : doc.SetFooter(null!);
+        doc.Add("hello");
+
+        var ex = Assert.Throws<ArgumentNullException>(() => doc.Save(new MemoryStream()));
+        Assert.Equal("template", ex.ParamName);
+        Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+    }
+
     [
         ("run null style, text Hello", false, () => { var d = new Document(); d.Add(new Paragraph(new[]{R("Hello")})); return d; }),
         ("run null style, empty text", true, () => { var d = new Document(); d.Add(new Paragraph(new[]{R("")})); return d; }),
