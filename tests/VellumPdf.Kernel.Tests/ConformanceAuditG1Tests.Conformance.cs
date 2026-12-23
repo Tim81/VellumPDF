@@ -304,34 +304,11 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_AKernelLinkByNameUnderUa1FailsTheRulesOfIssue745()
-    {
-        var bytes = KernelLinkByNameUnderUa1();
-
-        // The construct is in the file: a link by name, with no Contents and no StructParent, which the
-        // Kernel gives no way to set. Layout refuses the same link; the Kernel saves it.
-        using var pdf = new Pdf(bytes);
-        var link = Assert.Single(AnnotationsOf(pdf));
-        Assert.Equal("t", DestKey(link.Dict.Get(N("Dest"))!));
-        Assert.Null(link.Dict.Get(N("Contents")));
-        Assert.Null(link.Dict.Get(N("StructParent")));
-        Assert.Equal(["7.18.1-2", "7.18.5-1", "7.18.5-2"], VeraPdfFailures("ua1", bytes).Distinct().Order());
-    }
-
-    [Fact(Skip = "#745: a Kernel link saves under a PDF/UA-1 claim untagged and without Contents; ISO 14289-1, 7.18.1 and 7.18.5")]
     public void Iso14289_1_7_18_5_AKernelLinkUnderUa1IsRefusedOrTaggedWithContents()
     {
-        byte[] bytes;
-        try
-        {
-            bytes = KernelLinkByNameUnderUa1();
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
-
-        Assert.Empty(VeraPdfFailures("ua1", bytes));
+        var failure = Assert.Throws<InvalidOperationException>(() => KernelLinkByNameUnderUa1());
+        Assert.Contains("7.18.5", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("'t'", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

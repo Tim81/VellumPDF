@@ -2544,7 +2544,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     {
                         var box = new LayoutBox(left, top, right - left, bottom - top);
                         if (fragment.Style.LinkUri is { } uri)
-                            ctx.AddUriLinkAnnotation(box, uri);
+                            ctx.AddUntaggedUriLinkAnnotation(box, uri);
                         else
                             ctx.AddAnchorLinkAnnotation(box, fragment.Style.LinkAnchor!, LinkOwner.Cell);
                     }

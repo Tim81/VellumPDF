@@ -202,12 +202,22 @@ public sealed class DrawContext
     /// <paramref name="uri"/> is not validated. Empty and <c>not a uri</c> are written into
     /// <c>/URI</c> as given, and so is an absolute URI of any scheme, such as
     /// <c>javascript:alert(1)</c>. Non-ASCII characters are percent-encoded as UTF-8, and an
-    /// unpaired surrogate becomes U+FFFD first. The link is written untagged and without an
-    /// alternate description, whatever the conformance, and no exception reports it. In a document
-    /// whose <c>Conformance</c> is PDF/UA-1, the link breaks ISO 14289-1, 7.18.5 (#550). A link
-    /// whose rectangle lies wholly outside the page's crop box is exempt: clause 7.18.1 lifts the
-    /// requirements of clause 7.18 for it. A null <paramref name="uri"/> writes a link annotation
-    /// with no action, so the area is a link that goes nowhere.
+    /// unpaired surrogate becomes U+FFFD first. A null <paramref name="uri"/> writes a link
+    /// annotation with no action, so the area is a link that goes nowhere. Without a PDF/UA-1
+    /// claim the link is written untagged and without an alternate description.
+    /// <para><b>Under PDF/UA-1 the link is tagged</b> (ISO 14289-1, 7.18.5): a <c>Link</c> element
+    /// that holds a reference to the annotation and no content is added at the root of the structure
+    /// tree, and <paramref name="uri"/>, cleaned of control characters and extra white space, is the
+    /// annotation's <c>/Contents</c>. The element stands in the tree where this call is made, so
+    /// before an element the renderer registers afterwards. Text drawn under the link is not moved
+    /// into it. Nothing is added for a box that misses the page, which clause 7.18.1 exempts
+    /// (the library counts a box that only touches the edge as outside), or on a page of another document. The
+    /// <c>Link</c> element has no language of its own, so set the document's <c>Language</c>: ISO 14289-1, 7.2
+    /// requires the natural language of the description to be determinable.</para>
+    /// <para><b>A blank URI is refused under PDF/UA-1</b>: a <paramref name="uri"/> that is null, empty, or only white
+    /// space and control characters leaves no description, and, when the box is on the page, the save throws
+    /// <see cref="InvalidOperationException"/> for it. Build a new document with a URI that is not
+    /// blank.</para>
     /// <para>A non-finite coordinate in <paramref name="box"/> is accepted here, and so are finite
     /// ones whose sum overflows. The save throws when it writes the annotation's rectangle.</para>
     /// <para>Do not pass a null or relative <paramref name="uri"/>. A later major version will
@@ -228,15 +238,51 @@ public sealed class DrawContext
     /// Raised from this call when this context was constructed with a null page and a non-null
     /// document, whether or not <paramref name="uri"/> is null. <c>ParamName</c> is <c>key</c>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
+    /// save overloads, not from this call, under PDF/UA-1 when <paramref name="uri"/> is null,
+    /// empty, or only white space and control characters, and the box is on the page.
+    /// </exception>
     public void AddUriLinkAnnotation(LayoutBox box, string uri)
     {
         var (x, y, w, h) = ToPdfRect(box);
+        var rect = new VellumPdf.Document.PdfRectangle(x, y, x + w, y + h);
+
+        // A box that 7.18.1 exempts and a page that is never written are left as they were.
+        var judged = Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && DrawsOnOwnPage
+            && !PdfDocument.IsExemptFromLinkRules(rect, PdfAnnotationFlags.Print, _page!.MediaBox);
+        var contents = judged ? LinkDescription.Of(uri, string.Empty) : null;
         var annot = new PdfLinkAnnotation
+        {
+            Rect = rect,
+            Uri = uri,
+            Contents = contents,
+            UntaggedRemedy = judged && contents is null
+                ? "AddUriLinkAnnotation was given a URI that is null, empty, or only white space and control characters, " +
+                  "so the link has no description. Pass a URI with other characters, or remove the claim, and build " +
+                  "the document again."
+                : null,
+        };
+        _document.RegisterLinkAnnotation(_page, annot);
+        if (contents is null) return;
+
+        var link = new PdfStructElem("Link");
+        link.AddLinkReference(_page!, annot);
+        _document.RegisterStructElem(link);
+    }
+
+    /// <summary>
+    /// The link the built-in renderers write where they do not tag one: the annotation alone. Under PDF/UA-1 the save
+    /// refuses it unless ISO 14289-1, 7.18.1 exempts it.
+    /// </summary>
+    internal void AddUntaggedUriLinkAnnotation(LayoutBox box, string uri)
+    {
+        var (x, y, w, h) = ToPdfRect(box);
+        _document.RegisterLinkAnnotation(_page, new PdfLinkAnnotation
         {
             Rect = new VellumPdf.Document.PdfRectangle(x, y, x + w, y + h),
             Uri = uri,
-        };
-        _document.RegisterLinkAnnotation(_page, annot);
+        });
     }
 
     /// <summary>The conformance level of the document this context draws into.</summary>
@@ -245,7 +291,7 @@ public sealed class DrawContext
 
     /// <summary>
     /// Registers a link annotation to the named destination <paramref name="name"/>, as
-    /// <see cref="AddUriLinkAnnotation"/> registers one to a URI: the same rectangle, the same
+    /// <see cref="AddUntaggedUriLinkAnnotation"/> registers one to a URI: the same rectangle, the same
     /// registration, so a context with no page throws the same <see cref="ArgumentNullException"/>.
     /// A destination is named, not given as a GoTo action, because ISO 32000-1, 12.6.4.2 prefers
     /// the direct form.

@@ -68,7 +68,8 @@ public static class SigningExtensions
     /// The same holds under PDF/UA-1 for a form field's widget that is not tagged and described (ISO 14289-1, 7.18.1
     /// and 7.18.4); the document stays usable. The same holds under a PDF/A or PDF/UA-1 claim for a form field that shows
     /// text without <see cref="PdfDocument.SetFormFont"/>, and for a form font that may not be embedded: call that method
-    /// with a font that may, or remove the claim. It is also thrown, after the document is built, when the CMS
+    /// with a font that may, or remove the claim. So is a link that no <c>Link</c> element references under PDF/UA-1
+    /// (ISO 14289-1, 7.18.5). It is also thrown, after the document is built, when the CMS
     /// signature or a timestamp token is longer than the reserved <c>/Contents</c> space; under a
     /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so. Under
     /// a PDF/A-2 claim it is also thrown, before anything is written, for a value over a limit of

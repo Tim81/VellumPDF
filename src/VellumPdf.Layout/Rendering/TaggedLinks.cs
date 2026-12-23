@@ -81,7 +81,7 @@ internal sealed class TaggedLinks(
         {
             if (span.Uri is { } uri && IsOffPage(x, width, top, height))
             {
-                ctx.AddUriLinkAnnotation(new LayoutBox(x, top, width, height), uri);
+                ctx.AddUntaggedUriLinkAnnotation(new LayoutBox(x, top, width, height), uri);
                 return;
             }
 
