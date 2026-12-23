@@ -593,7 +593,7 @@ public sealed partial class PdfDocument : IDisposable
                 if (name is not null && NameRules.PdfARefusal(name, 0, fontName: false) is { } why)
                 {
                     throw new ArgumentException(
-                        $"The resource name '{NameRules.Quote(name)}' {why}. Use a shorter name, or clear Conformance.", "resourceName");
+                        $"The resource name '{NameRules.Quote(name)}' {why}. Use a shorter name in a new document, or clear Conformance.", "resourceName");
                 }
             }
 
@@ -1631,10 +1631,12 @@ public sealed partial class PdfDocument : IDisposable
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
     /// <see cref="PdfCanvas"/> or held by a page, link, outline entry or form field; <c>q</c>
-    /// nested more than 28 deep; or a resource name over 127 bytes that a canvas wrote and no
-    /// registered image or colour space has. Page content can be drawn again on a new canvas. A
-    /// page, link, outline entry or form field cannot be changed, so for those build a new
-    /// document, or clear <see cref="Conformance"/>.</para>
+    /// nested more than 28 deep; or a resource name over 127 bytes, written by a canvas or given to
+    /// <see cref="PdfCanvas.SetFont"/>.</para>
+    /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
+    /// the names in its content. It does not remove a font name given to <c>SetFont</c>, and a
+    /// gradient or opacity value can stay on the page. For those, and for a page, link, outline entry
+    /// or form field, build a new document, or clear <see cref="Conformance"/>.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -2180,10 +2182,12 @@ public sealed partial class PdfDocument : IDisposable
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
     /// <see cref="PdfCanvas"/> or held by a page, link, outline entry or form field; <c>q</c>
-    /// nested more than 28 deep; or a resource name over 127 bytes that a canvas wrote and no
-    /// registered image or colour space has. Page content can be drawn again on a new canvas. A
-    /// page, link, outline entry or form field cannot be changed, so for those build a new
-    /// document, or clear <see cref="Conformance"/>.</para>
+    /// nested more than 28 deep; or a resource name over 127 bytes, written by a canvas or given to
+    /// <see cref="PdfCanvas.SetFont"/>.</para>
+    /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
+    /// the names in its content. It does not remove a font name given to <c>SetFont</c>, and a
+    /// gradient or opacity value can stay on the page. For those, and for a page, link, outline entry
+    /// or form field, build a new document, or clear <see cref="Conformance"/>.</para>
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {

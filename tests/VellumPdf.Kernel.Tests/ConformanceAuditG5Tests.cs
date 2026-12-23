@@ -2189,7 +2189,7 @@ public sealed partial class ConformanceAuditG5Tests
     }
 
     // A 1x1 RGB PNG; the loader does not check chunk checksums, so they are zero.
-    private static byte[] TinyPng()
+    internal static byte[] TinyPng()
     {
         using var ms = new MemoryStream();
         ms.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);

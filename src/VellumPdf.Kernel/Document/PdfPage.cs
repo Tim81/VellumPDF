@@ -59,7 +59,9 @@ public sealed class PdfPage
     /// <para>Setting it also discards what <see cref="Canvas.PdfCanvas.Finish"/> recorded about marked-content
     /// tags, property-list strings, artifact boxes, numbers, <c>q</c> nesting and resource names,
     /// so a PDF/A save does not check their limits for this page's content,
-    /// even when the bytes set are ones a canvas wrote.</para>
+    /// even when the bytes set are ones a canvas wrote. A font name given to
+    /// <see cref="Canvas.PdfCanvas.SetFont"/> stays among the page's resources and is still
+    /// checked.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {

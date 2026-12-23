@@ -291,23 +291,139 @@ public sealed class PdfALimitTests
         Assert.StartsWith($"Page 1 is 20000 by 842 units. The document claims {name}, and ISO 19005-2", refusal.Message, StringComparison.Ordinal);
     }
 
+    // The advice "draw the page again" is followed to the letter, and veraPDF reads the result.
     [Theory]
-    [InlineData("MoveTo")]
-    [InlineData("q-29")]
-    [InlineData("DoXObject-name")]
-    public void ADocumentSavesUnderTheClaimOnceThePageIsDrawnAgain(string name)
+    [InlineData("MoveTo", "number")]
+    [InlineData("SetFontByName-size", "number")]
+    [InlineData("q-29", "q")]
+    [InlineData("SetFillColorSpace-name", "cs")]
+    [InlineData("SetStrokeColorSpace-name", "CS")]
+    [InlineData("SetFontByName-name", "Tf")]
+    [InlineData("DoXObject-name", "Do")]
+    public void ADocumentSavesUnderTheClaimOnceThePageIsDrawnAgain(string name, string advice)
     {
         var doc = NewDocument(PdfConformance.PdfA2b);
-        OverTheLimit[name](doc);
+        if (name == "SetFontByName-size")
+            Draw(doc, c => c.SetFontByName("F1", Over));
+        else
+            OverTheLimit[name](doc);
         using var ms = new MemoryStream();
-        Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        Assert.Contains("Draw the page again on a new PdfCanvas", refusal.Message, StringComparison.Ordinal);
 
         var canvas = new PdfCanvas(doc.Pages[0]);
-        canvas.MoveTo(1, 1);
+        if (advice == "q")
+            canvas.SaveState().RestoreState().SaveState().RestoreState();
+        else
+            canvas.MoveTo(1, 1).LineTo(2, 2).Stroke();
         canvas.Finish();
         doc.Save(ms);
 
-        Assert.NotEqual(0, ms.Length);
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, ms.ToArray()), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    // ── A font name given to SetFont stays on the page ──────────────────────────────────────
+
+    private static readonly string LongName = new('n', 128);
+
+    private static void DrawWithFont(PdfPage page, string resourceName)
+    {
+        var canvas = new PdfCanvas(page);
+        canvas.BeginText().SetFont(new PdfFontResource(Standard14.Helvetica, resourceName), 12).EndText();
+        canvas.Finish();
+    }
+
+    [Theory]
+    [InlineData("first-drawing")]
+    [InlineData("drawn-again")]
+    [InlineData("content-set")]
+    public void AFontResourceNameOnThePageIsRefusedHoweverTheContentChanged(string how)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        DrawWithFont(page, LongName);
+        if (how == "drawn-again")
+            DrawWithFont(page, "F1");
+        if (how == "content-set")
+            page.ContentBytes = "q Q"u8.ToArray();
+        using var ms = new MemoryStream();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+
+        Assert.Equal(
+            $"Page 1 has the font resource name '{new string('n', 40)}...' of 128 bytes among its resources. The document "
+            + "claims PDF/A-2b, and ISO 19005-2, 6.1.13 allows no name longer than 127 bytes, so the saved file would "
+            + "not comply. Use a shorter resource name in a new document, or set Conformance to None. A font name stays "
+            + "on its page when the page is drawn again.",
+            refusal.Message);
+        Assert.Equal(0, ms.Length);
+
+        // The control: without the claim the file is written, and veraPDF fails the name.
+        doc.Conformance = PdfConformance.None;
+        Assert.Contains("6.1.13-4", Failed(PdfConformance.PdfA2b, Save(doc)));
+
+        var fresh = NewDocument(PdfConformance.PdfA2b);
+        DrawWithFont(fresh.AddPage(), "F1");
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(fresh)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("image")]
+    [InlineData("colour-space")]
+    public void ARegisteredResourceNameIsRefusedWithTheAdviceOfANewDocument(string kind)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        void Register(string resourceName)
+        {
+            if (kind == "image")
+                doc.RegisterImageXObject(page, Images.PngImageLoader.Load(ConformanceAuditG5Tests.TinyPng()), resourceName);
+            else
+                doc.RegisterIccBasedColorSpace(page, IccProfiles.Srgb, 3, resourceName);
+        }
+
+        Register(LongName);
+        using var ms = new MemoryStream();
+        var refusal = Assert.Throws<ArgumentException>(() => doc.Save(ms));
+        Assert.Contains("Use a shorter name in a new document, or clear Conformance.", refusal.Message, StringComparison.Ordinal);
+
+        // A second registration does not take the first away, so the same document stays refused.
+        Register("Short");
+        Assert.Throws<ArgumentException>(() => doc.Save(ms));
+    }
+
+    // ── The side a message shows ────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(0, 9e28, "9E+28")]
+    [InlineData(-5e28, 5e28, "1E+29")]
+    public void AVeryLargePageSideIsShownAsItIs(double from, double to, string shown)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddPage(new PdfRectangle(from, 0, to, 842));
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(Stream.Null));
+
+        Assert.StartsWith($"Page 1 is {shown} by 842 units.", refusal.Message, StringComparison.Ordinal);
+    }
+
+    // ── Cost: a link's destination page is asked who owns it, and no page list is searched ──
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    public void TheCheckOfALinkDoesNotGrowWithTheNumberOfPages(int pages)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        for (var i = 0; i < pages; i++)
+            doc.AddPage();
+        var last = doc.Pages[^1];
+        for (var i = 0; i < 10; i++)
+            doc.RegisterLinkAnnotation(last, DirectLink(last, Box));
+
+        doc.Save(Stream.Null);
+
+        Assert.Equal(10, doc.LastLinkCheckSteps);
     }
 
     // ── A value that was refused before keeps its exception ─────────────────────────────────

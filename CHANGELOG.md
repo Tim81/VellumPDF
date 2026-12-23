@@ -1500,7 +1500,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     opacity) or that a page, link, outline entry or form field holds;
   - a page width or height under 3 or over 14,400 units (`PdfDocument.AddPage`, `Document.PageSize`);
   - `q` nested more than 28 deep on a canvas;
-  - a resource name over 127 bytes that a canvas writes in content.
+  - a resource name over 127 bytes that a canvas writes in content, or a font name given to
+    `SetFont`, which stays on the page when the page is drawn again.
 
   Numbers are judged as written. The message names the input, the value, the limit, the claim and
   what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and

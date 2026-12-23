@@ -26,8 +26,13 @@ public sealed partial class PdfDocument
     /// </summary>
     internal string? LimitRetryNote { get; set; }
 
+    /// <summary>How often the last save asked a link's destination page whether it is one of this
+    /// document's.</summary>
+    internal int LastLinkCheckSteps { get; private set; }
+
     private void RefuseLimits()
     {
+        LastLinkCheckSteps = 0;
         if (!PdfALimits.Applies(Conformance))
             return;
 
@@ -103,25 +108,36 @@ public sealed partial class PdfDocument
             retry);
     }
 
-    // The distance between the two numbers as written. Decimal keeps 103.1 - 100.1 at 3; a
-    // coordinate too large for it is far outside the range, and double serves.
-    private static decimal WrittenSide(double from, double to)
+    // The distance between the two numbers as written. Decimal keeps 103.1 - 100.1 at 3. Far past
+    // the page limits a double serves, where decimal subtraction would overflow.
+    private static double WrittenSide(double from, double to)
     {
-        var a = PdfNumberFormat.FormatReal(from);
-        var b = PdfNumberFormat.FormatReal(to);
-        const NumberStyles style = NumberStyles.Float;
-        if (decimal.TryParse(a, style, CultureInfo.InvariantCulture, out var x)
-            && decimal.TryParse(b, style, CultureInfo.InvariantCulture, out var y))
-        {
-            return Math.Abs(y - x);
-        }
+        if (Math.Abs(from) >= 1e15 || Math.Abs(to) >= 1e15)
+            return Math.Abs(to - from);
 
-        var side = Math.Abs(double.Parse(b, CultureInfo.InvariantCulture) - double.Parse(a, CultureInfo.InvariantCulture));
-        return side >= 1e28 ? decimal.MaxValue : (decimal)side;
+        var a = decimal.Parse(PdfNumberFormat.FormatReal(from), NumberStyles.Float, CultureInfo.InvariantCulture);
+        var b = decimal.Parse(PdfNumberFormat.FormatReal(to), NumberStyles.Float, CultureInfo.InvariantCulture);
+        return double.Parse(Math.Abs(b - a).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }
 
     private void RefusePageContent(PdfPage page, string number)
     {
+        // A font given to a canvas stays among the page's resources when the page is drawn again or
+        // its content is set, so these names are judged apart from what the content holds.
+        foreach (var (resourceName, _) in page.PendingStandard14Fonts)
+        {
+            if (resourceName.Length > NameRules.MaxPdfABytes)
+            {
+                throw Refusal(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Page {number} has the font resource name '{NameRules.Quote(resourceName)}' of {resourceName.Length} bytes among its resources."),
+                    string.Create(CultureInfo.InvariantCulture, $"no name longer than {NameRules.MaxPdfABytes} bytes"),
+                    "Use a shorter resource name in a new document",
+                    " A font name stays on its page when the page is drawn again.");
+            }
+        }
+
         var limits = page.ContentLimits;
         if (limits.RealOperator is { } op)
         {
@@ -212,7 +228,7 @@ public sealed partial class PdfDocument
 
             // DestLeft and DestTop are written only for a destination page of this document.
             var direct = link.Uri is null && link.DestName is null
-                && link.DestPage is { } target && _pages.Contains(target);
+                && link.DestPage is { } target && IsLinkTargetHere(target);
             if (direct && (!double.IsFinite(link.DestLeft) || !double.IsFinite(link.DestTop)))
                 continue;
 
@@ -227,6 +243,13 @@ public sealed partial class PdfDocument
                 RefuseReal(link.DestTop, $"{what} DestTop", "Use a smaller value", EntryStays);
             }
         }
+    }
+
+    // AddPage sets the owner of each page it puts in the list, so no search of the list is needed.
+    private bool IsLinkTargetHere(PdfPage target)
+    {
+        LastLinkCheckSteps++;
+        return ReferenceEquals(target.Owner, this);
     }
 
     // `what` ends before the value: "... has DestTop".

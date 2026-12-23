@@ -28,7 +28,7 @@ public sealed class PdfFontResource
     /// <para><b>Do not pass</b> a character above U+00FF. The canvas writes it as one Latin-1 byte, so two names
     /// that differ only there are one key, and <see cref="VellumPdf.Canvas.PdfCanvas.SetFont"/> refuses the
     /// second; version 3.0 will refuse the character here.</para>
-    /// <para><b>Under a PDF/A-2 claim the save refuses a page that uses a name longer than 127
+    /// <para><b>Under a PDF/A-2 claim the save refuses a page that was given a name longer than 127
     /// bytes</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows
     /// no longer name and the file would not comply.</para>
     /// </remarks>

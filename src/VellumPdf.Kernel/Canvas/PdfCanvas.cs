@@ -644,8 +644,8 @@ public sealed partial class PdfCanvas
     /// <para><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no font to write).</para>
     /// <para><b>Under a PDF/A-2 claim the save refuses a resource name longer than 127 bytes</b>
     /// with <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13
-    /// allows no longer name and the file would not comply. <b>Do not pass</b> one without a
-    /// claim.</para>
+    /// allows no longer name and the file would not comply. The name stays on the page when the page
+    /// is drawn again. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     /// <exception cref="ArgumentException">
