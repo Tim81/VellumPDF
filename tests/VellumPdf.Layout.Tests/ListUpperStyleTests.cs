@@ -66,6 +66,26 @@ public sealed class ListUpperStyleTests
         }
     }
 
+    // Turkish and Azerbaijani give i a dotted capital; a list marker does not follow them.
+    [Theory]
+    [InlineData(ListStyle.OrderedUpperRoman, 1, "I.")]
+    [InlineData(ListStyle.OrderedUpperRoman, 9, "IX.")]
+    [InlineData(ListStyle.OrderedUpperAlpha, 9, "I.")]
+    public void TheCapitalIIsTheSameUnderTurkishCasing(ListStyle style, int index, string marker)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            Assert.Equal("\u0130", "i".ToUpper(System.Globalization.CultureInfo.CurrentCulture));
+            Assert.Equal(marker, new ListElement(style).FormatMarker(index));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+        }
+    }
+
     // Three levels, each numbered from 1 under its parent.
     [Theory]
     [InlineData(ListStyle.OrderedUpperAlpha, "A.|one|A.|child|A.|grandchild|B.|second child|B.|two")]

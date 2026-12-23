@@ -52,12 +52,23 @@ internal static class Asn1Reader
         0x06, 0x09,
         0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02
     ];
+    private const byte TagInteger = 0x02;
+    private const byte TagOctetString = 0x04;
+    // OID bytes for adbe-revocationInfoArchival (1.2.840.113583.1.1.8), ISO 32000-1, 12.8.3.3.2.
+    private static readonly byte[] RevocationInfoArchivalOid =
+    [
+        0x06, 0x09,
+        0x2A, 0x86, 0x48, 0x86, 0xF7, 0x2F, 0x01, 0x01, 0x08
+    ];
 
     /// <summary>
     /// Parses the outer ContentInfo DER to find SignedData, then extracts:
     /// <paramref name="hasCertificates"/> — true when the certificates [0] field is present
     ///   and contains at least one element.
     /// <paramref name="signerInfoCount"/> — the number of entries in the signerInfos SET.
+    /// <paramref name="hasUnsignedRevocationInfo"/> — true when any SignerInfo holds an
+    ///   adbe-revocationInfoArchival attribute among its unsigned attributes. A SignerInfo that
+    ///   does not parse counts as holding none. Attribute values are not entered.
     ///
     /// Returns false when the DER is malformed, truncated, or does not look like a CMS SignedData
     /// envelope. Callers must treat false as "indeterminate" (suppress any finding).
@@ -65,10 +76,12 @@ internal static class Asn1Reader
     internal static bool TryParse(
         ReadOnlySpan<byte> derBytes,
         out bool hasCertificates,
-        out int signerInfoCount)
+        out int signerInfoCount,
+        out bool hasUnsignedRevocationInfo)
     {
         hasCertificates = false;
         signerInfoCount = 0;
+        hasUnsignedRevocationInfo = false;
 
         // Strip trailing zero padding: the PDF /Contents hex is zero-padded to the reserved size.
         // DER encodes its own length, so we parse by the outer SEQUENCE length and ignore trailing bytes.
@@ -184,6 +197,7 @@ internal static class Asn1Reader
             signerInfoCount = CountSetElements(signerInfosValue);
             if (signerInfoCount < 0)
                 return false; // malformed
+            hasUnsignedRevocationInfo = AnyHoldsUnsignedRevocationInfo(signerInfosValue);
         }
         else
         {
@@ -194,7 +208,75 @@ internal static class Asn1Reader
         return true;
     }
 
+    // ── SignerInfo ────────────────────────────────────────────────────────────
+
+    private static bool AnyHoldsUnsignedRevocationInfo(ReadOnlySpan<byte> signerInfos)
+    {
+        var pos = 0;
+        while (pos < signerInfos.Length)
+        {
+            if (!ReadElement(signerInfos, ref pos, out var tag, out var signerInfo))
+                return false;
+            if (tag == TagSequence && HoldsUnsignedRevocationInfo(signerInfo))
+                return true;
+        }
+        return false;
+    }
+
+    // SignerInfo (RFC 2315 §9.2, RFC 5652 §5.3): version, signer identifier, digestAlgorithm,
+    // [0] signed attributes OPTIONAL, signatureAlgorithm, signature, [1] unsigned
+    // attributes OPTIONAL.
+    private static bool HoldsUnsignedRevocationInfo(ReadOnlySpan<byte> signerInfo)
+    {
+        var pos = 0;
+        if (!ReadElement(signerInfo, ref pos, out var tag, out _) || tag != TagInteger)
+            return false;
+        if (!ReadElement(signerInfo, ref pos, out _, out _))
+            return false;
+        if (!ReadElement(signerInfo, ref pos, out tag, out _) || tag != TagSequence)
+            return false;
+        if (!ReadElement(signerInfo, ref pos, out tag, out _))
+            return false;
+        if (tag == TagContextImplicit0 && !ReadElement(signerInfo, ref pos, out tag, out _))
+            return false;
+        if (tag != TagSequence)
+            return false;
+        if (!ReadElement(signerInfo, ref pos, out tag, out _) || tag != TagOctetString)
+            return false;
+        if (!ReadElement(signerInfo, ref pos, out tag, out var unsigned) || tag != TagContextImplicit1)
+            return false;
+
+        // Every attribute is read before the answer is given, so a malformed set reports nothing.
+        var found = false;
+        var at = 0;
+        while (at < unsigned.Length)
+        {
+            if (!ReadElement(unsigned, ref at, out tag, out var attribute) || tag != TagSequence)
+                return false;
+            found |= attribute.StartsWith(RevocationInfoArchivalOid);
+        }
+        return found;
+    }
+
     // ── Low-level DER primitives ──────────────────────────────────────────────
+
+    /// <summary>
+    /// Reads one TLV, returning its tag and value bytes, and advances <paramref name="pos"/>.
+    /// </summary>
+    private static bool ReadElement(
+        ReadOnlySpan<byte> buf, ref int pos, out byte tag, out ReadOnlySpan<byte> value)
+    {
+        value = default;
+        if (!ReadTag(buf, ref pos, out tag))
+            return false;
+        if (!ReadLength(buf, ref pos, out var len))
+            return false;
+        if ((long)pos + len > buf.Length)
+            return false;
+        value = buf.Slice(pos, len);
+        pos += len;
+        return true;
+    }
 
     /// <summary>Reads one tag byte and advances <paramref name="pos"/>.</summary>
     private static bool ReadTag(ReadOnlySpan<byte> buf, ref int pos, out byte tag)
