@@ -734,7 +734,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                         if (spans is not null) EnterSpan(ctx, canvas, spans, frag.Style);
-                        ShowPiece(ctx, canvas, words, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length);
+                        ShowPiece(ctx, canvas, words, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
+                            new TextEmitter.LineOrigin(curX, linePdfY));
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -966,10 +967,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     private static void ShowPiece(
         DrawContext ctx, PdfCanvas canvas, BrokenWords? words, TextStyle style, string text,
-        ref TextEmitter.SelectedFont? font, bool addedSpace)
+        ref TextEmitter.SelectedFont? font, bool addedSpace, TextEmitter.LineOrigin? origin = null)
     {
-        if (words is null) TextEmitter.Show(ctx, canvas, style, text, ref font, addedSpace);
-        else words.Show(ctx, canvas, style, text, ref font, addedSpace);
+        if (words is null) TextEmitter.Show(ctx, canvas, style, text, ref font, addedSpace, origin);
+        else words.Show(ctx, canvas, style, text, ref font, addedSpace, origin);
     }
 
     private BrokenWords? FindBrokenWords()

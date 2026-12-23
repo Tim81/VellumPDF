@@ -98,10 +98,13 @@ public sealed partial class WordSpaceTests
         Assert.Equal([Span(tagged ? "X " : "X"), Span(string.Empty)], Replacements(bytes));
     }
 
-    [Fact]
-    public void ACellOfRuns_writesTheSequence()
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void ACellOfRuns_writesTheSequence(PdfConformance claim)
     {
-        var bytes = Render(PdfConformance.None, true, 400, (d, s) =>
+        var bytes = Render(claim, true, 400, (d, s) =>
         {
             var table = new TableElement();
             table.AddRow().AddCell(new Cell([new TextRun("see ", s), Replaced(Symbol, s, "Lilith")]));
@@ -110,6 +113,48 @@ public sealed partial class WordSpaceTests
 
         // The cell's last word ends in its space, which the value then holds too.
         Assert.Equal([Span("Lilith ")], Replacements(bytes));
+    }
+
+    // A space that opens a replaced run is part of what its value stands for, so it does not move
+    // into the word before (ISO 19005-2, 6.7.3.2 stays open there).
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void TheSpaceThatOpensAReplacedRunOfACell_staysInItsSequence(PdfConformance claim)
+    {
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 200,
+            new Cell([new TextRun("see", s), Replaced(" " + Symbol, Bigger(s), " Lilith")]))));
+
+        Assert.Equal(["see", " " + Symbol + " "], Strings(bytes));
+        Assert.Equal([Span(" Lilith ")], Replacements(bytes));
+    }
+
+    // Under PDF/A-2a the space a replaced run takes from the run after it is inside its sequence,
+    // and its value ends in it. Without the claim the space stays with the next run.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, " ", "rises ", "Lilith ")]
+    [InlineData(PdfConformance.PdfUA1, "", " rises ", "Lilith")]
+    public void AReplacedRunOfACell_endsItsValueInTheSpaceItTakes(
+        PdfConformance claim, string taken, string next, string value)
+    {
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 200,
+            new Cell([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", Bigger(s))]))));
+
+        Assert.Equal([Symbol + taken, next], Strings(bytes));
+        Assert.Equal([Span(value)], Replacements(bytes));
+    }
+
+    // Text follows the run with no space, at a cut or on the same line: the value gets none.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void AReplacedRunOfACell_thatTextFollowsWithoutASpace_endsItsValueInNone(PdfConformance claim)
+    {
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 60,
+            new Cell([Replaced("aaaaaaaaaaaaaaaaaaaa", s, "Lilith"), new TextRun("bbbbbbbbbbbbbbbbbbbb", s)]))));
+
+        Assert.Equal(Span("Lilith"), Replacements(bytes)[0]);
+        Assert.All(Replacements(bytes).Skip(1), r => Assert.Equal(Span(string.Empty), r));
     }
 
     [Fact]

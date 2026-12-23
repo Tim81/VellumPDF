@@ -34,12 +34,11 @@ internal sealed class CellRunLines : List<string>
     private Dictionary<RunReplacement, ShownLines>? _replacements;
 
     /// <summary>Where the lines of one wrap show a replaced run.</summary>
-    internal readonly record struct ShownLines(int First, int Last, string LastShown, bool ClosesLine);
+    internal readonly record struct ShownLines(int First, int Last);
 
     /// <summary>
-    /// For each replacement the first line that shows it, and the last line and text that do. Read
-    /// once for a wrap and kept with its lines, not with the cell, which two documents may draw at
-    /// once.
+    /// For each replacement the first and the last line that show it. Read once for a wrap and kept
+    /// with its lines, not with the cell, which two documents may draw at once.
     /// </summary>
     internal ShownLines Shown(RunReplacement replacement)
     {
@@ -53,7 +52,7 @@ internal sealed class CellRunLines : List<string>
                 {
                     if (fragments[f].Style.Replacement is not { } by) continue;
                     var first = _replacements.TryGetValue(by, out var seen) ? seen.First : line;
-                    _replacements[by] = new(first, line, fragments[f].Text, f == fragments.Length - 1);
+                    _replacements[by] = new(first, line);
                 }
             }
         }

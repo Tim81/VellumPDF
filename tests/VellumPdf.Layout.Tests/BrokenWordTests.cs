@@ -87,6 +87,38 @@ public sealed partial class WordSpaceTests
         Assert.Equal([Span(Long + " ")], Replacements(bytes));
     }
 
+    // Under PDF/A-2a the space moves into the linked word's string, so the word's sequence holds
+    // it. Without that move it stays outside, with the text after the link.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, " ")]
+    [InlineData(PdfConformance.PdfUA1, "")]
+    public void ALinkedCutWordOfACell_holdsTheSpaceItTakes(PdfConformance claim, string taken)
+    {
+        var bytes = Render(claim, true, 400, (d, s) => d.Add(Table(s, 120,
+            new Cell([new TextRun(Long, s.WithLinkUri("https://example.com/")), new TextRun(" b", s)]))));
+
+        Assert.Equal([Span(Long + taken)], Replacements(bytes));
+    }
+
+    // The last line of the word ends in a fallback font, which takes the space before "x". The word
+    // is shown apart from "x", so the text matrix is set where "x" starts.
+    [Fact]
+    public void TheTextAfterACutWordThatEndsInAFallbackFont_staysWhereItWas()
+    {
+        var x = 0.0;
+        var bytes = Render(PdfConformance.PdfA2a, false, 100, (d, s) =>
+        {
+            var style = new TextStyle
+            {
+                FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded],
+            };
+            x = 20 + style.MeasureString("ious\u2103 ");
+            d.Add(new Paragraph(Long + "\u2103 x", style));
+        });
+
+        Assert.Equal(x, Matrices(bytes)[^1].X, 3);
+    }
+
     // A run with ActualText has its own span, and a private-use character stands for itself.
     [Theory]
     [InlineData(true)]

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using VellumPdf.Canvas;
+using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -37,7 +38,8 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     // A string shown with Tj longer than 32,767 bytes passes the implementation limit of ISO
     // 32000-1 Annex C and ISO 19005-2, 6.1.13. A line that fits the box only reaches that through
     // zero-advance glyphs, so the show is cut into runs of at most this many scalars, with no
-    // positioning between them: 4,096 scalars are at most 8,192 bytes in either encoding.
+    // positioning between them: 4,096 scalars are at most 8,192 bytes in either encoding, and
+    // under PDF/A-2a a space that follows a run goes with it.
     private const int MaxScalarsPerShow = 4096;
 
     private readonly Preformatted _element;
@@ -168,10 +170,21 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
 
         canvas.BeginText();
 
+        // Under PDF/A-2a a word has its space in its own string (ISO 19005-2, 6.7.3.2), also where
+        // the wrap or the split into runs cuts the line just before that space.
+        var keepSpaceWithWord = ctx.Tagged && ctx.Conformance == PdfConformance.PdfA2a;
         var fontSelected = false;
         for (var k = _startLine; k < _endLine; k++)
         {
             var text = _lines[k].Text;
+            var x = area.X;
+            // The line before shows this line's first space, also when it is on the page before.
+            if (keepSpaceWithWord && k > 0 && CutBeforeSpace(k - 1, style))
+            {
+                text = text[1..];
+                x += style.MeasureString(" ");
+            }
+
             if (text.Length == 0)
                 continue;
 
@@ -183,8 +196,15 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
                 fontSelected = true;
             }
 
-            canvas.SetTextMatrix(1, 0, 0, 1, area.X, Baseline(ctx, area, size, k));
-            Show(canvas, style, text);
+            canvas.SetTextMatrix(1, 0, 0, 1, x, Baseline(ctx, area, size, k));
+
+            // In a tagged file the show string that ends a line ends in a space, so that the
+            // character stream holds the line end (ISO 32000-1, 14.8.2.5). A line the wrap cut
+            // gets none, unless the cut is just before a space under PDF/A-2a. The marker is placed
+            // from the line's own text.
+            var endsWord = !_lines[k].Continued || (keepSpaceWithWord && CutBeforeSpace(k, style));
+            var shown = ctx.Tagged && endsWord ? ParagraphRenderer.WithWordSpace(text, style) : text;
+            Show(canvas, style, shown, keepSpaceWithWord);
         }
 
         canvas.EndText();
@@ -205,9 +225,15 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     private double Baseline(DrawContext ctx, LayoutBox area, double size, int line) =>
         ctx.ToPdfY(area.Y) - size - (line - _startLine) * _lineHeight;
 
+    // Whether the wrap cut line k between a word and a space, which the line's string can then take
+    // from the next line. A font without a space glyph gets none: it would be glyph 0.
+    private bool CutBeforeSpace(int k, TextStyle style) =>
+        _lines![k].Continued && k + 1 < _lines.Count && !_lines[k].Text.EndsWith(' ')
+        && _lines[k + 1].Text.StartsWith(' ') && !FontPieces.IsUncovered(style, ' ');
+
     // The runs follow one another on the text line by the advance of the glyphs shown, so no Tm
     // sits between them.
-    private static void Show(PdfCanvas canvas, TextStyle style, string text)
+    private static void Show(PdfCanvas canvas, TextStyle style, string text, bool keepSpaceWithWord)
     {
         var from = 0;
         while (from < text.Length)
@@ -219,6 +245,10 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
                 to += char.IsHighSurrogate(text[to]) && to + 1 < text.Length ? 2 : 1;
                 scalars++;
             }
+
+            // ISO 19005-2, 6.7.3.2: the split does not fall between a word and its space.
+            if (keepSpaceWithWord && to < text.Length && text[to] == ' ' && text[to - 1] != ' ')
+                to++;
 
             // Through TextEmitter so a glyph 0 is listed with its character, as a paragraph's is.
             TextEmitter.Show(canvas, style, from == 0 && to == text.Length ? text : text[from..to]);

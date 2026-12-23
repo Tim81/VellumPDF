@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Canvas;
+using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 
 namespace VellumPdf.Layout.Rendering;
@@ -185,12 +186,13 @@ internal sealed class BrokenWords
     /// <summary>
     /// Shows one string of the line, cut where a word's sequence opens or closes. The text position
     /// moves as for the whole string, so nothing is placed anew. <paramref name="addedSpace"/> goes
-    /// with the part that ends the string, as <see cref="TextEmitter.Show(DrawContext, PdfCanvas,
-    /// TextStyle, string, ref TextEmitter.SelectedFont?, bool)"/> takes it.
+    /// with the part that ends the string, and <paramref name="origin"/> is where the string starts;
+    /// both are as <see cref="TextEmitter.Show(DrawContext, PdfCanvas, TextStyle, string,
+    /// ref TextEmitter.SelectedFont?, bool, TextEmitter.LineOrigin?)"/> takes them.
     /// </summary>
     internal void Show(
         DrawContext ctx, PdfCanvas canvas, TextStyle style, string text, ref TextEmitter.SelectedFont? font,
-        bool addedSpace)
+        bool addedSpace, TextEmitter.LineOrigin? origin = null)
     {
         var from = 0;
         while (_line is not null && _next < _line.Count)
@@ -204,7 +206,16 @@ internal sealed class BrokenWords
             if (cut > from)
             {
                 TextEmitter.Show(
-                    ctx, canvas, style, text[from..cut], ref font, addedSpace && cut == text.Length);
+                    ctx, canvas, style, text[from..cut], ref font, addedSpace && cut == text.Length,
+                    At(origin, style, text, from));
+
+                // A space that ends the part may have been shown in a fallback font, which leaves
+                // the text position where that font's space ends.
+                if (cut < text.Length && text[cut - 1] == ' ' && style.HasChain && ctx.Tagged
+                    && ctx.Conformance == PdfConformance.PdfA2a && At(origin, style, text, cut) is { } after)
+                {
+                    canvas.SetTextMatrix(1, 0, 0, 1, after.X, after.Y);
+                }
             }
 
             from = cut;
@@ -214,7 +225,19 @@ internal sealed class BrokenWords
         }
 
         if (from < text.Length)
-            TextEmitter.Show(ctx, canvas, style, from == 0 ? text : text[from..], ref font, addedSpace);
+        {
+            TextEmitter.Show(
+                ctx, canvas, style, from == 0 ? text : text[from..], ref font, addedSpace,
+                At(origin, style, text, from));
+        }
+
         _offset += text.Length;
     }
+
+    // Where the part of a string that starts at from stands. Only a style with a fallback chain
+    // reads it, so no other text is measured.
+    private static TextEmitter.LineOrigin? At(TextEmitter.LineOrigin? origin, TextStyle style, string text, int from) =>
+        origin is { } start && from > 0 && style.HasChain
+            ? start with { X = start.X + style.MeasureString(text[..from]) }
+            : origin;
 }

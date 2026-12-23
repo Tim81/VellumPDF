@@ -288,12 +288,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
-  follow each other on the line without a repositioning, a word that mixes fonts is one word for the
-  line breaks, and every width is the sum of the pieces' widths, so alignment, justification, column
-  widths and link rectangles follow it. It works in paragraphs, headings, list items and markers,
-  table cells, running bands and page references. Each font writes its own ToUnicode map, so text
-  extraction returns the characters. A style with no list measures and draws as before and saves to
-  the same bytes.
+  follow each other on the line without a repositioning (except after a moved space in a PDF/A-2a
+  file, see #588), a word that mixes fonts is one word for the line breaks, and every width is the
+  sum of the pieces' widths, so alignment, justification, column widths and link rectangles follow
+  it. It works in paragraphs, headings, list items and markers, table cells, running bands and page
+  references. Each font writes its own ToUnicode map, so text extraction returns the characters. A
+  style with no list measures and draws as before and saves to the same bytes.
   - **The accessor refuses a null list (`ArgumentNullException`), a null entry and more than 64
     entries (`ArgumentException`)**, with `ParamName` `value`, and keeps a copy.
   - **The save refuses, before any layout, what the elements alone decide**, so the document can be
@@ -3032,24 +3032,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
   14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
   space in its own string. This covers paragraphs, headings, list items and their text markers,
-  captions, note blocks, contents and index entries, and table cells. **Deliberate output change:**
-  tagged files that hold such text, that is files with `Tagged = true` or a PDF/A-2a or PDF/UA-1
-  claim. A file whose text is all in `Preformatted` lines or artifacts does not change. A stored
+  captions, note blocks, contents and index entries, table cells and `Preformatted` lines.
+  **Deliberate output change:** tagged files that hold such text, that is files with `Tagged = true`
+  or a PDF/A-2a or PDF/UA-1 claim. A file whose text is all in artifacts does not change. A stored
   hash or a byte comparison of a file that changes has to be recorded again. The content streams
-  change, and where an added space is drawn in a fallback font, or in a font that had shown no space
-  before, which a run in a cell can use, that font's subset, widths and ToUnicode map can change
-  too. `ExtractText` of `VellumPdf.Reader` returns the added space for text in a Standard 14 font,
-  also at the end of a line. Lines, pages and positions are unchanged, and so is an untagged file.
-  Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space. A
-  word cut over two lines gets no space at the cut. `Preformatted` lines are not changed yet. An
-  added space stands in the word's own string when the font of the word's last character has a space
+  change, and where an added or moved space is drawn in a fallback font, or in a font that had shown
+  no space before, which a run in a cell or a `Preformatted` block can use, that font's subset,
+  widths and ToUnicode map can change too. `ExtractText` of `VellumPdf.Reader` returns the added
+  space for text in a Standard 14 font, also at the end of a line. Lines, pages and positions are
+  unchanged, and so is an untagged file. Running bands, and an `AnchoredBlock` with `IsArtifact`
+  set, are artifacts and get no space. A word cut over two lines gets no space at the cut, and a
+  `Preformatted` line that the wrap cuts inside a word gets none. A drawn `Preformatted` line that
+  is not cut ends in a space; one that ends in spaces of its own is written as before. An added
+  space stands in the word's own string when the font of the word's last character has a space
   glyph. Otherwise it is a string of the first font of the style that has one, and where none has
-  one it is not written. Under PDF/A-2a, a word whose space starts the next string is still open
-  (#588): in a table cell built from runs, where a run starts with the space, inside a line after a
-  word in a fallback font, or after a word in a font without a space glyph. The space is in the
-  character stream there, as ISO 32000-1, 14.8.2.5 asks, but not at the end of the word's string, as
-  ISO 19005-2, 6.7.3.2 asks. A no-break space, or in a table cell another wide space such as U+2003,
-  that starts the next string stays there too.
+  one it is not written. Under PDF/A-2a, a word whose space would start the next string has it in
+  its own string too: in a table cell built from runs, inside a line after a word in a fallback
+  font, and in a `Preformatted` line that the wrap, or the split into strings of 4,096 Unicode
+  scalars, cuts just before the space. The text after it is placed where it was (ISO 19005-2,
+  6.7.3.2). Other files keep that space where it was. A run of a cell that was one moved space is no
+  longer drawn: its `Tf` and colour go with it, the font resource of a page where no other text uses
+  that font, and any `UnembeddedFont` report that only its `Tf` made. Three limits remain under
+  PDF/A-2a. A word whose last character's font has no space glyph has its space in a string of
+  another font, or none. A no-break space joins two words, so we do not read it as the end of a
+  word. In a table cell a run with `ActualText` that starts with the space keeps it, because its
+  value stands for it. Another wide space, such as U+2003, that starts the next string stays there,
+  for example in a table cell (#938).
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
