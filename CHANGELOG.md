@@ -2793,8 +2793,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the next member's offset, or fails, is now read from its own bytes if the whole stream bears the
   offsets out: they are strictly increasing and inside the stream, and the bytes of every member
   hold exactly one object. A stream that does not pass reads as before, and one whose members are
-  separated is not checked. Where the offsets split what used to be read as one number, as in
-  `12345` with members at 0 and 2, the first member is now 12.
+  separated is not checked. Where the offsets split what used to be read as one number or one name,
+  as in `12345` or `/F1` with members at 0 and 2, the first member is now 12 or `/F`.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,

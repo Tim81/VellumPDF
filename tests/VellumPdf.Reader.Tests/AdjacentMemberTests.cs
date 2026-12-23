@@ -35,6 +35,7 @@ public sealed class AdjacentMemberTests
         // "1 0 R" is one object where it is a value in a dictionary.
         { "12<</A 1 0 R>>3", [0, 1, 2, 14], ["1", "2", "<</A 1 0 R >>", "3"] },
         { "12345", [0, 2], ["12", "345"] },
+        { "/F1", [0, 2], ["/F", "1"] },
         { "1%c\n23 %d (\ntrue%e\nnull5", [0, 4, 5, 12, 19, 23], ["1", "2", "3", "true", "null", "5"] },
         { "123 % tail", [0, 1, 2], ["1", "2", "3"] },
         // One member over a limit of the Reader's own stays refused and does not stop the others.
