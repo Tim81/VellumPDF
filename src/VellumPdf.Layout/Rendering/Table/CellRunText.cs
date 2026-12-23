@@ -71,10 +71,17 @@ internal sealed class CellRunText
         {
             if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
-            if (styles.Count == 0 || !ReferenceEquals(styles[^1], run.Style))
+            var style = run.Style;
+            if (run.ActualText is { } replacement && style is not null)
+            {
+                style = style.WithReplacement(replacement);
+                Replaces = true;
+            }
+
+            if (styles.Count == 0 || !ReferenceEquals(styles[^1], style))
             {
                 starts.Add(text.Length);
-                styles.Add(run.Style);
+                styles.Add(style);
             }
             text.Append(run.Text);
         }
@@ -101,6 +108,21 @@ internal sealed class CellRunText
     /// style is the cell's, and the styles of its runs are not read.
     /// </summary>
     internal bool HasText => _styles.Length > 0;
+
+    /// <summary>True when a run with text has <see cref="TextRun.ActualText"/>.</summary>
+    internal bool Replaces { get; }
+
+    /// <summary>Records on each replacement the lines of <paramref name="lines"/> that show it.</summary>
+    internal static void NoteReplacements(CellRunLines lines)
+    {
+        foreach (var line in lines.Fragments)
+            foreach (var fragment in line)
+                fragment.Style.Replacement?.Forget();
+
+        for (var i = 0; i < lines.Fragments.Count; i++)
+            foreach (var fragment in lines.Fragments[i])
+                fragment.Style.Replacement?.Note(i, fragment.Text, fragment.Style, closesLine: false);
+    }
 
     /// <summary>The text of every run, joined.</summary>
     internal string Text { get; }

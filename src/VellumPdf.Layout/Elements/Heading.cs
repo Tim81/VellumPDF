@@ -473,7 +473,34 @@ public sealed class Heading
 
     private static TextStyle DefaultStyle() => new() { FontSize = 14 };
 
+    // The text a reader reads: each run's ActualText where it has one. The outline takes it; a
+    // place that draws the title (a table of contents line, {chapter}) shows Text.
+    internal string SpokenText => _runs.Exists(r => r.ActualText is not null)
+        ? string.Concat(_runs.Select(r => r.ActualText ?? r.Text))
+        : Text;
+
     internal string ResolvedBookmarkTitle => BookmarkTitle ?? Text;
+
+    // The runs of a table of contents line's title, after the heading's number. A title read from
+    // runs keeps each run's ActualText; otherwise it is the one run it always was.
+    internal IEnumerable<TextRun> TitleRuns(string number, TextStyle style)
+    {
+        if (BookmarkTitle is not null || !_runs.Exists(r => r.ActualText is not null))
+        {
+            yield return new TextRun(number + LayoutText.ControlSpacesToSpaces(ResolvedBookmarkTitle), style);
+            yield break;
+        }
+
+        if (number.Length > 0) yield return new TextRun(number, style);
+        foreach (var run in _runs)
+        {
+            if (run.Text.Length == 0) continue;
+            yield return new TextRun(LayoutText.ControlSpacesToSpaces(run.Text), style)
+            {
+                ActualText = run.ActualText,
+            };
+        }
+    }
 
     private double _spaceAfter;
 

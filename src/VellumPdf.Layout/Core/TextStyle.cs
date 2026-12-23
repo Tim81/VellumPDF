@@ -457,8 +457,8 @@ public sealed class TextStyle
     /// 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1), a character no font of the chain covers (ISO
     /// 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or U+FFFE under PDF/A-2u, PDF/A-2a
     /// or PDF/UA-1 (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7), and a private-use character
-    /// under PDF/A-2a (ISO 19005-2, 6.2.11.7.3, which asks for <c>/ActualText</c> the library does
-    /// not write). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
+    /// under PDF/A-2a in text that has no <see cref="Elements.TextRun.ActualText"/> (ISO 19005-2,
+    /// 6.2.11.7.3). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
     /// U+10FFFD.</para>
     /// <para><b>A list item is refused before the layout only where the save reads it.</b> The save
     /// reads the lists the document holds itself: a
@@ -541,6 +541,28 @@ public sealed class TextStyle
 
     /// <summary>True when <see cref="FallbackFonts"/> holds an entry.</summary>
     internal bool HasChain => _fallbackFonts.Length != 0;
+
+    /// <summary>
+    /// The replacement of the run this copy draws; null on a style the caller made.
+    /// </summary>
+    internal RunReplacement? Replacement { get; private init; }
+
+    /// <summary>
+    /// A copy of this style for one run that carries <see cref="Elements.TextRun.ActualText"/>. It
+    /// copies every public property that can be set.
+    /// </summary>
+    internal TextStyle WithReplacement(string actualText) => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        LinkUri = LinkUri,
+        LinkAnchor = LinkAnchor,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
+        Replacement = new RunReplacement(actualText),
+    };
 
     /// <summary>
     /// A copy of this style that links to <paramref name="anchor"/>. It copies every public

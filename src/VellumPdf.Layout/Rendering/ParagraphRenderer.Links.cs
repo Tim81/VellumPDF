@@ -58,8 +58,11 @@ public sealed partial class ParagraphRenderer
                 {
                     open = new LinkSpan(fragment.Style.LinkUri, fragment.Style.LinkAnchor);
                     var link = open;
-                    var text = JoinedWords(tokens, link.HasTargetOf);
-                    open.Contents = LinkDescription.Of(text.Length > 0 ? text : JoinedWords(tokens, static _ => true), open.Target);
+                    var replaced = new List<(int Start, int End, RunReplacement By)>();
+                    var text = JoinedWords(tokens, link.HasTargetOf, replaced);
+                    if (text.Length == 0)
+                        text = JoinedWords(tokens, static _ => true, replaced);
+                    open.Contents = LinkDescription.Of(Replaced(text, 0, text.Length, replaced), open.Target);
                 }
 
                 fragment.Link = open;
@@ -77,6 +80,9 @@ public sealed partial class ParagraphRenderer
         private bool _newBox;
 
         public PdfStructElem Element { get; } = new(type);
+
+        // The sequences of replaced runs, which nest inside the ones opened here.
+        public ActualTextSpans? Spans { get; set; }
 
         // Opens the sequence the fragment is shown in. A piece of the link that is open stays in
         // it whatever its width, so that the structure reads it at its place. Elsewhere only a
@@ -154,6 +160,7 @@ public sealed partial class ParagraphRenderer
         private void Close()
         {
             if (!_open) return;
+            Spans?.Close(ctx.Canvas);
             ctx.Canvas.EndText();
             ctx.Canvas.EndMarkedContent();
             _open = false;
@@ -216,7 +223,8 @@ public sealed partial class ParagraphRenderer
                 characters += count;
             }
 
-        var text = JoinedWords(Tokenise(runs, tabbed, out _), static _ => true);
+        var replaced = new List<(int Start, int End, RunReplacement By)>();
+        var text = JoinedWords(Tokenise(runs, tabbed, out _), static _ => true, replaced);
         var at = 0;
         var passed = 0;
         foreach (var (link, start, end) in links)
@@ -234,15 +242,35 @@ public sealed partial class ParagraphRenderer
                 at++;
             }
 
-            link.Contents = LinkDescription.Of(text.AsSpan(from, at - from), link.Target);
+            link.Contents = LinkDescription.Of(Replaced(text, from, at, replaced), link.Target);
         }
     }
 
-    // The word tokens whose style passes, with a space where a word starts between two of them or
-    // a skipped piece is white space, such as a no-break space.
-    private static string JoinedWords(
-        List<(string Text, TextStyle? Style, TokenKind Kind)> tokens, Func<TextStyle, bool> take)
+    // The text from..to with each run that has a replacement read as that replacement.
+    private static string Replaced(
+        string text, int from, int to, List<(int Start, int End, RunReplacement By)> replaced)
     {
+        var result = new StringBuilder();
+        var at = from;
+        foreach (var (start, end, by) in replaced)
+        {
+            if (end <= at || start >= to) continue;
+            if (start > at) result.Append(text, at, start - at);
+            result.Append(by.Text);
+            at = Math.Min(end, to);
+        }
+
+        return result.Append(text, at, to - at).ToString();
+    }
+
+    // The word tokens whose style passes, with a space where a word starts between two of them or
+    // a skipped piece is white space, such as a no-break space. replaced is filled with the range
+    // of the result that each replaced run holds.
+    private static string JoinedWords(
+        List<(string Text, TextStyle? Style, TokenKind Kind)> tokens, Func<TextStyle, bool> take,
+        List<(int Start, int End, RunReplacement By)> replaced)
+    {
+        replaced.Clear();
         var text = new StringBuilder();
         var space = false;
         foreach (var (word, style, kind) in tokens)
@@ -255,7 +283,16 @@ public sealed partial class ParagraphRenderer
                 continue;
             }
             if (space && text.Length > 0) text.Append(' ');
+            var start = text.Length;
             text.Append(word);
+            if (style!.Replacement is { } by)
+            {
+                if (replaced.Count > 0 && ReferenceEquals(replaced[^1].By, by))
+                    replaced[^1] = (replaced[^1].Start, text.Length, by);
+                else
+                    replaced.Add((start, text.Length, by));
+            }
+
             space = false;
         }
 

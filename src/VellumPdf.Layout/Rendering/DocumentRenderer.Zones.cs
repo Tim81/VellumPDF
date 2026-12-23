@@ -242,12 +242,17 @@ public sealed partial class DocumentRenderer
             {
                 if (drawn[z][r].Length == 0) continue;
 
-                var style = zones[z].Runs[r].Style;
+                // The style of a run with ActualText says so to the check of its characters.
+                var run = zones[z].Runs[r];
+                var style = run.ActualText is { } replacement ? run.Style.WithReplacement(replacement) : run.Style;
                 canvas.BeginText();
                 TextEmitter.SelectFont(ctx, canvas, style, drawn[z][r], ref bandFont);
                 canvas.SetFillColorRgb(style.Color.R, style.Color.G, style.Color.B);
                 canvas.SetTextMatrix(1, 0, 0, 1, runX, baseline);
+                if (run.ActualText is { } actualText)
+                    canvas.BeginSpanMarkedContent(actualText: ActualTextSpans.Text(actualText, drawn[z][r].EndsWith(' ')));
                 TextEmitter.Show(ctx, canvas, style, drawn[z][r], ref bandFont);
+                if (run.ActualText is not null) canvas.EndMarkedContent();
                 canvas.EndText();
                 runX += drawnWidths[z][r];
             }
@@ -265,7 +270,8 @@ public sealed partial class DocumentRenderer
     /// space of a run of spaces and no space at the very start, as <see cref="FitToWidth"/> cuts a
     /// string band. A boundary between two runs is a cut only where a space stands. A token's value is
     /// never cut: spaces inside it are not
-    /// cut points, and a cut that cannot use a space backs off to the start of the token. When no
+    /// cut points, and a cut that cannot use a space backs off to the start of the token. A run with
+    /// <see cref="TextRun.ActualText"/> is never cut either: it is drawn whole or not at all. When no
     /// space qualifies, the cut falls at the last position that fits and is not inside a token, so a
     /// zone of one long word is cut as a string band cuts it. When nothing fits, every run is empty.
     /// The work follows the characters that fit, as in <see cref="FitToWidth"/>.
@@ -288,6 +294,7 @@ public sealed partial class DocumentRenderer
         {
             var text = texts[r];
             var style = runs[r].Style;
+            var whole = runs[r].ActualText is not null;
             var segment = 0;
             var segmentStart = 0;
             var i = 0;
@@ -305,7 +312,8 @@ public sealed partial class DocumentRenderer
                 }
 
                 var insideToken = seg.Kind >= 0;
-                if (!(insideToken && i > segmentStart))
+                var insideRun = whole && i > 0;
+                if (!(insideToken && i > segmentStart) && !insideRun)
                     (safeRun, safeAt) = (r, i);
 
                 var step = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
@@ -316,7 +324,7 @@ public sealed partial class DocumentRenderer
                     break;
                 }
 
-                if (!insideToken && step == 1 && text[i] == ' ')
+                if (!insideToken && !insideRun && step == 1 && text[i] == ' ')
                 {
                     if (!prevSpace && seen > 0)
                     {

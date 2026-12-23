@@ -110,11 +110,12 @@ internal static class FallbackChecks
     /// <summary>
     /// The characters of <paramref name="text"/> that <paramref name="claim"/> refuses in a chained
     /// style, in order: a ToUnicode value the clause forbids, a private-use character under
-    /// PDF/A-2a, and a character no font of the chain covers. Throws for the first. Nothing is
+    /// PDF/A-2a in text with no ActualText, and a character no font of the chain covers. Throws for the first. Nothing is
     /// registered with any font.
     /// </summary>
     internal static void CheckText(
-        TextStyle style, string text, int start, int length, FallbackTextRule rule, PdfConformance claim, FallbackSite site)
+        TextStyle style, string text, int start, int length, FallbackTextRule rule, PdfConformance claim, FallbackSite site,
+        bool replaced = false)
     {
         if (claim == PdfConformance.None) return;
 
@@ -157,11 +158,11 @@ internal static class FallbackChecks
                     + $"{Clause(claim, "6.2.11.7.2", "7.21.7")} does not allow a ToUnicode value of U+0000, U+FEFF or U+FFFE. "
                     + "Remove the character, or set Document.Conformance to None.");
 
-            if (claim == PdfConformance.PdfA2a && IsPrivateUse(scalar))
+            if (claim == PdfConformance.PdfA2a && IsPrivateUse(scalar) && !replaced && style.Replacement is null)
                 throw new InvalidOperationException(
                     $"{site} holds U+{scalar:X4} at index {at.ToString(CultureInfo.InvariantCulture)} of its text in a style with a fallback chain, and the document claims {ClaimName(claim)}. "
-                    + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and the library writes none. "
-                    + "Remove the character, or set Document.Conformance to PdfA2u or None.");
+                    + "ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and this text has none. "
+                    + "Put the character in a TextRun with ActualText set, remove it, or set Document.Conformance to PdfA2u or None.");
 
             if (FontPieces.IsUncovered(style, scalar))
                 throw new InvalidOperationException(

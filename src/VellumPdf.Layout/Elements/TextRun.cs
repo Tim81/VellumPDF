@@ -93,6 +93,95 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// </exception>
     public TextStyle Style { get; } = Style;
 
+    private const int MaxActualTextLength = 16_381;
+
+    private readonly string? _actualText;
+
+    /// <summary>
+    /// Text that stands for what this run draws, for a reader that extracts or speaks the text:
+    /// written as the <c>/ActualText</c> of the run (ISO 32000-1, 14.9.4). <see langword="null"/>,
+    /// the default, writes none.
+    /// </summary>
+    /// <remarks>
+    /// <b>Refused by this <c>init</c> accessor, with <see cref="ArgumentException"/>:</b> an empty
+    /// string; a private-use character (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to
+    /// U+10FFFD); a control character other than tab, line feed and carriage return; U+FEFF and
+    /// U+FFFE; an unpaired surrogate; more than 16,381 UTF-16 code units; and any value on a run
+    /// whose <see cref="Text"/> draws no character.
+    /// <para>The page shows <see cref="Text"/> and is measured by it. A run with a replacement is
+    /// wrapped as a run with a style instance of its own, so it is not kerned with its
+    /// neighbours. A run that is split over pages writes the replacement on the first and an empty
+    /// one on each later page.</para>
+    /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3).
+    /// A heading's bookmark title is read from the replacement, and its table of contents line
+    /// writes it as the heading does. <see cref="Heading.Text"/>, <see cref="Paragraph.Text"/>,
+    /// <c>{chapter}</c> and a heading reference with a title show <see cref="Text"/>.</para>
+    /// <para><b>Do not pass</b> a description of the text, such as what a symbol means in a longer
+    /// phrase: a reader reads this value in place of the run.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is one of those refused above.</exception>
+    public string? ActualText
+    {
+        get => _actualText;
+        init => _actualText = value is null ? null : CheckActualText(value, Text);
+    }
+
+    private static string CheckActualText(string value, string text)
+    {
+        if (value.Length == 0)
+        {
+            throw Refused(
+                "TextRun.ActualText is empty, which would take the run out of the text a reader extracts. " +
+                "Pass the replacement, or leave ActualText null.");
+        }
+
+        if (value.Length > MaxActualTextLength)
+        {
+            throw Refused(FormattableString.Invariant(
+                $"TextRun.ActualText has {value.Length} UTF-16 code units; at most {MaxActualTextLength} are accepted. ") +
+                "PDF/A-2 limits a string to 32767 bytes (ISO 19005-2, 6.1.13). Shorten it, or split the run.");
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            int scalar = value[i];
+            if (char.IsSurrogate(value[i]))
+            {
+                if (!char.IsHighSurrogate(value[i]) || i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    throw RefusedAt(scalar, i, "an unpaired surrogate, which is not a character");
+                scalar = char.ConvertToUtf32(value[i], value[i + 1]);
+            }
+
+            if (Rendering.FallbackChecks.IsPrivateUse(scalar))
+            {
+                throw RefusedAt(scalar, i,
+                    "a private-use character, which has no meaning a reader knows and so replaces nothing " +
+                    "(ISO 19005-2, 6.2.11.7.3 asks ActualText for such a character)");
+            }
+
+            if (scalar is 0xFEFF or 0xFFFE)
+                throw RefusedAt(scalar, i, "a byte order mark or its reverse, which is not text");
+            if (scalar <= 0xFFFF && char.IsControl((char)scalar) && scalar is not ('\t' or '\n' or '\r'))
+                throw RefusedAt(scalar, i, "a control character other than tab, line feed and carriage return");
+            if (scalar > 0xFFFF) i++;
+        }
+
+        foreach (var c in text)
+        {
+            if (c is not ('\n' or '\r') && !LayoutText.IsWordSeparator(c))
+                return value;
+        }
+
+        throw Refused(
+            "TextRun.ActualText is set on a run whose Text draws no character, so no text on the page can carry it. " +
+            "Give the run its text, or leave ActualText null.");
+    }
+
+    private static ArgumentException RefusedAt(int scalar, int index, string what) => Refused(
+        FormattableString.Invariant($"TextRun.ActualText holds U+{scalar:X4} at index {index}, {what}. Remove it."));
+
+    private static ArgumentException Refused(string message) => new(message, nameof(ActualText));
+
     /// <summary>
     /// A name for the place where this run is drawn, so a link or a page reference can point at a
     /// word inside a paragraph and not only at the element that holds it. <see langword="null"/>,

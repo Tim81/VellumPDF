@@ -401,7 +401,9 @@ internal sealed class NavigationPlan
             // A page reference's label is not known yet; its style is checked, its text is
             // checked as it is drawn.
             if (chain && run.Style.HasChain)
-                NoteChain(run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i));
+                NoteChain(
+                    run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i),
+                    replaced: run.ActualText is not null);
 
             // An item below the second level is read for its chain only by ReadDrawnLevels, which
             // passes links false, so the label of a heading reference there is read where a direct
@@ -427,12 +429,13 @@ internal sealed class NavigationPlan
     /// document's own fonts, the primary font, and under a claim the characters. A style without a
     /// chain returns at once, so a document without one reads nothing beyond the style.
     /// </summary>
-    private void NoteChain(TextStyle? style, string? text, FallbackTextRule rule, FallbackSite site)
+    private void NoteChain(
+        TextStyle? style, string? text, FallbackTextRule rule, FallbackSite site, bool replaced = false)
     {
         if (style is null || !style.HasChain) return;
         _chainChecked ??= new HashSet<TextStyle>(ReferenceEqualityComparer.Instance);
         if (_chainChecked.Add(style)) FallbackChecks.CheckStyle(style, _pdf, _claim, site);
-        if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site);
+        if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site, replaced);
     }
 
     private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index, bool chain)

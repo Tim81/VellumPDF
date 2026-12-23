@@ -1391,8 +1391,17 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             inWord = false;
         }
 
+        var replaced = false;
         foreach (var run in runs)
         {
+            // A run with ActualText is a piece of its own in the wrap, so it is one here.
+            if (replaced || run.ActualText is not null)
+            {
+                FlushPiece();
+                pieceStyle = null;
+            }
+
+            replaced = run.ActualText is not null;
             var text = run.Text;
             for (var i = 0; i < text.Length; i++)
             {
