@@ -40,12 +40,12 @@ public sealed class TaggedLinkRefusalTests
         return ms.ToArray();
     }
 
-    // A page that is not one of the document's takes no marked content of its structure, and
-    // nothing drawn on it reaches the file, so a link drawn there stops no save.
+    // A page that is not one of the document's takes no marked content of its structure, so a link
+    // drawn there is not tagged.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void APageThatIsNotOneOfTheDocuments_isDrawnOnWithoutTaggingItsLinks(bool anotherDocuments)
+    public void APageThatIsNotOneOfTheDocuments_isRefusedForALinkedParagraphAsForAPlainOne(bool anotherDocuments)
     {
         byte[] Make(string? uri)
         {
@@ -70,9 +70,11 @@ public sealed class TaggedLinkRefusalTests
             return ms.ToArray();
         }
 
-        Assert.Equal(
-            PlacementLoopSupport.NormalisedSha256(Make(null)),
-            PlacementLoopSupport.NormalisedSha256(Make("https://example.com/a")));
+        // The save refuses the paragraph's own element, which names a page that is not in the file
+        // (#851), with a link as without one. The link adds no refusal of its own.
+        var plain = Assert.Throws<InvalidOperationException>(() => Make(null)).Message;
+        Assert.Contains(anotherDocuments ? "belongs to another document" : "belongs to no document", plain);
+        Assert.Equal(plain, Assert.Throws<InvalidOperationException>(() => Make("https://example.com/a")).Message);
     }
 
     [Fact]
@@ -203,7 +205,9 @@ public sealed class TaggedLinkRefusalTests
             case "image caption":
                 doc.Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
                 {
-                    Width = 40, AltText = "picture", Caption = new Caption(Runs()),
+                    Width = 40,
+                    AltText = "picture",
+                    Caption = new Caption(Runs()),
                 });
                 break;
             case "note": doc.Add(new NoteBlock().Add(new Paragraph(Runs()))); break;
@@ -284,17 +288,17 @@ public sealed class TaggedLinkRefusalTests
 
     // A link is ended before layout only where the drawing ends it too.
     [Theory]
-    [InlineData("\u200B", null)]
-    [InlineData("", "https://example.com/a")]
-    [InlineData(" ", "https://example.com/a")]
-    public void APieceThatDoesNotEndABlankUriLink_letsItsTextDescribeTheRest(string middle, string? uri)
+    [InlineData("\u200B", null, "abc\u200B")] // a piece without a link stays inside it
+    [InlineData("", "https://example.com/a", "abc")]
+    [InlineData(" ", "https://example.com/a", "abc")]
+    public void APieceThatDoesNotEndABlankUriLink_letsItsTextDescribeTheRest(string middle, string? uri, string contents)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         var blank = Linked(doc, "");
         doc.Add(new Paragraph([new("abc", blank), new(middle, Linked(doc, uri)), new("\u00A0", blank)]));
 
         var read = new TaggedLinkSupport(Save(doc));
-        Assert.Equal("abc", read.Contents(Assert.Single(read.Annotations())));
+        Assert.Equal(contents, read.Contents(Assert.Single(read.Annotations())));
     }
 
     [Fact]

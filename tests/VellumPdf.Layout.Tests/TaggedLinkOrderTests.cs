@@ -179,7 +179,8 @@ public sealed class TaggedLinkOrderTests
     public void TheDescriptionOfAMarkerKeepsANoBreakSpaceItSkips()
     {
         var read = Save((d, s) => d.Add(new ListElement().Add(new ListItem(
-            [new("Figure", s(U)), new("\u00A0", s(null)), new("3", s(U))]) { Style = s(U) })));
+            [new("Figure", s(U)), new("\u00A0", s(null)), new("3", s(U))])
+        { Style = s(U) })));
 
         Assert.Equal(2, read.Annotations().Count);
         Assert.All(read.Annotations(), a => Assert.Equal("Figure 3", read.Contents(a)));
