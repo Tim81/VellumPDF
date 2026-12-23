@@ -1230,6 +1230,12 @@ public sealed class PdfDocument : IDisposable
     /// so U+000A, U+000B, U+000C, U+000D or U+0085 in the value sets the flag, and the field is
     /// then multi-line for editing. <paramref name="options"/> is not changed. The appearance
     /// draws the value on one line.</para>
+    /// <para><b>Under a PDF/A or PDF/UA-1 claim, a field that shows text does not conform.</b> Its
+    /// appearance uses Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO 14289-1,
+    /// 7.21.4.1), and the save does not report it. An appearance with no character to show is
+    /// written without a font operator, so an empty field conforms to that rule. The same holds for
+    /// a choice field with nothing selected and a push button with an empty caption. A space is a
+    /// character.</para>
     /// <para><b>Do not</b> pass a value with a line break without
     /// <see cref="FormFieldOptions.Multiline"/>. It is accepted today; version 3.0 may refuse
     /// it.</para>
@@ -1291,6 +1297,9 @@ public sealed class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
     /// then on no page of this document, and nothing reports that unless the document is tagged and a structure element
     /// references the field. A later major refuses such a page.</para>
+    /// <para>The mark of the <c>Yes</c> state is the ZapfDingbats check mark. Under a PDF/A or
+    /// PDF/UA-1 claim it is drawn as a path instead, because that font is not embedded, and the
+    /// form's default resources then have no <c>ZaDb</c> entry.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1442,6 +1451,9 @@ public sealed class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a button whose <see cref="RadioOption.Page"/> is a page of another document, or one built with the
     /// <see cref="PdfPage"/> constructor: that button is then on no page of this document, and nothing reports that unless the
     /// document is tagged and a structure element references the button. A later major refuses such a page.</para>
+    /// <para>The dot of a selected button is a ZapfDingbats character. Under a PDF/A or PDF/UA-1
+    /// claim it is drawn as a path instead, as the mark of <see cref="AddCheckBox"/> is, and the
+    /// group's <c>/DA</c> names no font.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
