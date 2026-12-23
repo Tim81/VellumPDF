@@ -469,6 +469,22 @@ public sealed class PdfDocument : IDisposable
         LastStructureCheckSteps = lookups.Steps;
     }
 
+    // Whether a rectangle misses the page box, or only touches it, with both as they are written. ISO 14289-1, 7.18.1
+    // exempts an annotation outside the CropBox, and the Kernel writes no CropBox, so it is the MediaBox.
+    internal static bool IsOffPage(PdfRectangle rect, PdfRectangle box)
+    {
+        static double Written(double value) =>
+            double.IsFinite(value) ? double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture) : value;
+        static (double Low, double High) Span(double one, double other) =>
+            (Math.Min(Written(one), Written(other)), Math.Max(Written(one), Written(other)));
+
+        var (left, right) = Span(rect.LlX, rect.UrX);
+        var (bottom, top) = Span(rect.LlY, rect.UrY);
+        var (boxLeft, boxRight) = Span(box.LlX, box.UrX);
+        var (boxBottom, boxTop) = Span(box.LlY, box.UrY);
+        return !(right > boxLeft && left < boxRight && top > boxBottom && bottom < boxTop);
+    }
+
     /// <summary>The entries inserted and the lookups made by the last structure check; the tests read it to assert linear growth.</summary>
     internal long LastStructureCheckSteps { get; private set; }
 

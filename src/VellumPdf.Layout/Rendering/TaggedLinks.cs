@@ -16,17 +16,32 @@ internal sealed class TaggedLinks(
     private LinkSpan? _current;
     private bool _open;
     private bool _newBox;
+    private double _lineTop, _lineHeight;
 
     public PdfStructElem Element { get; } = new(type);
+
+    // The line that Enter is called for next, in layout space.
+    public void Line(double top, double height) => (_lineTop, _lineHeight) = (top, height);
+
+    // A link with nothing to describe it that lies wholly off the page is exempt (ISO 14289-1,
+    // 7.18.1): no Link element is made for it, its text stays in the sequence around it, and Cover
+    // writes it as an untagged link. A piece of it on the page needs a Link, and the save refuses.
+    private bool IsOffPage(double x, double width, double top, double height)
+    {
+        var (left, bottom, w, h) = ctx.ToPdfRect(new LayoutBox(x, top, width, height));
+        return PdfDocument.IsOffPage(
+            new VellumPdf.Document.PdfRectangle(left, bottom, left + w, bottom + h), ctx.Page!.MediaBox);
+    }
 
     // Opens the sequence the fragment is shown in. A piece of the link that is open stays in
     // it whatever its width, so that the structure reads it at its place. Elsewhere only a
     // linked fragment with a width opens a link: there is otherwise no area to click.
-    public void Enter(LineFragment fragment, double width)
+    public void Enter(LineFragment fragment, double width, double x)
     {
         var span = fragment.Link;
         if (_open && span is not null && ReferenceEquals(span, _current)) return;
         if (!(width > 0) || !ParagraphRenderer.IsLinked(fragment.Style)) span = null;
+        if (span is { Contents: null } && IsOffPage(x, width, _lineTop, _lineHeight)) span = null;
         if (_open && ReferenceEquals(span, _current)) return;
 
         var canvas = ctx.Canvas;
@@ -61,6 +76,13 @@ internal sealed class TaggedLinks(
             return;
         }
 
+        if (span.Contents is null)
+        {
+            if (!IsOffPage(x, width, top, height)) throw Undescribed(span);
+            ctx.AddUriLinkAnnotation(new LayoutBox(x, top, width, height), span.Uri!);
+            return;
+        }
+
         // A justified line covers its fragments after it has drawn them all, so the link
         // is looked for from the last one back.
         var at = _links.Count - 1;
@@ -86,12 +108,14 @@ internal sealed class TaggedLinks(
         foreach (var (span, element, boxes) in _links)
             ctx.AddTaggedLinkAnnotation(
                 element, boxes, span.Uri, span.Anchor,
-                span.Contents ?? throw new InvalidOperationException(
-                    $"The link to the URI \"{span.Target}\" has no text to describe it and its LinkUri is blank, and under " +
-                    "a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot be " +
-                    "saved again; build a new one that gives the link text or a LinkUri, or that has no claim."),
+                span.Contents ?? throw Undescribed(span),
                 owner);
     }
+
+    private static InvalidOperationException Undescribed(LinkSpan span) => new(
+        $"The link to the URI \"{span.Target}\" has no text to describe it and its LinkUri is blank, and under " +
+        "a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot be " +
+        "saved again; build a new one that gives the link text or a LinkUri, or that has no claim.");
 
     private void Close()
     {

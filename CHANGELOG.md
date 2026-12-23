@@ -1171,8 +1171,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inside the cell, and a string cell that links, whose link was left out under the claim before, now
   has one. Under PDF/UA-1 only, a link whose text and `LinkUri` are
   both blank is refused with `InvalidOperationException` while it is drawn, and the document cannot
-  be saved again. That includes such a link wholly outside the page, although it breaks nothing in
-  7.18.5 and saved before: give it text or a `LinkUri` that is not blank, or remove it.
+  be saved again: give it text or a `LinkUri` that is not blank, or remove it. Such a link that lies
+  wholly outside the page, or only touches its edge, is exempt (ISO 14289-1, 7.18.1) and saves as
+  an untagged annotation.
   A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when
   the document sets no `Language`. The report of a missing language (604) counts a text that is only
   a page, heading or caption reference.
