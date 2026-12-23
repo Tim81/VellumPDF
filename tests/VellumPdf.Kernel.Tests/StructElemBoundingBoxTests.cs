@@ -22,10 +22,10 @@ public sealed class StructElemBoundingBoxTests
         "null to write no box.";
 
     private const string LeftRight = "has its left edge right of its right edge. ISO 32000-1, Table 344 gives a BBox " +
-        "as left, bottom, right, top. Swap the left and right values, or set null to write no box.";
+        "as left, bottom, right, top. Give the four numbers in that order, or set null to write no box.";
 
     private const string BottomTop = "has its bottom edge above its top edge. ISO 32000-1, Table 344 gives a BBox " +
-        "as left, bottom, right, top. Swap the bottom and top values, or set null to write no box.";
+        "as left, bottom, right, top. Give the four numbers in that order, or set null to write no box.";
 
     [Theory]
     [InlineData(NaN, 0.0, 20.0, 10.0, "[NaN 0 20 10] " + NotFinite)]

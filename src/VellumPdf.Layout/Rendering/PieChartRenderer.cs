@@ -129,7 +129,7 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         return LayoutResult.Full(_occupied);
     }
 
-    /// <summary>Fills each wedge, optionally stroking separators, wrapped as an artifact when tagging is enabled.</summary>
+    /// <summary>Fills each wedge, optionally stroking separators. In a tagged document the chart is a Figure, or an artifact when <c>Decorative</c> is set.</summary>
     /// <remarks>See <see cref="IRenderer.Draw"/>. In a tagged document the Figure's
     /// <see cref="PdfStructElem.BoundingBox"/> is the square around the circle, widened by half the
     /// stroke width when <see cref="PieChart.StrokeColor"/> is set. It is not set while a transform
