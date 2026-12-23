@@ -10,9 +10,9 @@ using static VellumPdf.Layout.Tests.PlacementLoopSupport;
 namespace VellumPdf.Layout.Tests;
 
 /// <summary>
-/// The files #285 leaves as they were: an untagged file with splits, a tagged file in which no
-/// paragraph, heading or preformatted block splits, and a tagged file in which only a list item
-/// splits. The digests were recorded before the change.
+/// The files #285 leaves as they were: an untagged file with splits, and a tagged file in which no
+/// paragraph, heading, preformatted block or list splits. The digests were recorded before the
+/// change.
 /// </summary>
 public sealed class SplitElementPins
 {
@@ -36,18 +36,20 @@ public sealed class SplitElementPins
                 doc.Add(new Heading(Lines(10), style) { Level = 0 });
                 doc.Add(new Preformatted(Lines(20), style));
                 doc.Add(new NoteBlock().Add(Lines(8), style).Add(Lines(8), style));
+                var split = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style };
+                split.Add(Lines(20), style).Add("after", style);
+                doc.Add(split);
                 break;
-            case "no split":
+            default:
                 doc.Add(new Paragraph(Lines(3), style));
                 doc.Add(new PageBreak());
                 doc.Add(new Heading("title", style) { Level = 0 });
                 doc.Add(new Preformatted(Lines(3), style));
                 doc.Add(new PageBreak());
                 doc.Add(new NoteBlock().Add(Lines(2), style));
-                break;
-            default:
+                doc.Add(new PageBreak());
                 var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = style };
-                list.Add(Lines(20), style);
+                list.Add("one", style).Add("two", style);
                 doc.Add(list);
                 break;
         }
@@ -63,9 +65,6 @@ public sealed class SplitElementPins
     [InlineData(PdfConformance.None, true, "no split", "RECORD")]
     [InlineData(PdfConformance.PdfA2a, true, "no split", "RECORD")]
     [InlineData(PdfConformance.PdfUA1, true, "no split", "RECORD")]
-    [InlineData(PdfConformance.None, true, "list", "RECORD")]
-    [InlineData(PdfConformance.PdfA2a, true, "list", "RECORD")]
-    [InlineData(PdfConformance.PdfUA1, true, "list", "RECORD")]
     public void TheFileIsAsItWas(PdfConformance claim, bool tagged, string content, string digest)
     {
         var actual = Digest(claim, tagged, content);
