@@ -93,6 +93,7 @@ public sealed class KeepRulesByteIdentityTests
         doc.Add(new LineSeparator());
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("1C6F7E5608305D226C24F750439613A3DCB520213551E1D21CAA805A543139DE pages=7", Hash(doc));
+        // #587: re-recorded for the Figure BBox. With that switched off, this build gave the old digest.
+        Pin("472D18981D8C7CA6B7BB1324FA0A2240F22E74F85CCC46AAC999E4F5FC3902E6 pages=7", Hash(doc));
     }
 }
