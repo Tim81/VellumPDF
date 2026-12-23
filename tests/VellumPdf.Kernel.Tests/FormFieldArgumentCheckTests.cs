@@ -57,6 +57,27 @@ public sealed class FormFieldArgumentCheckTests
         ["radio-empty-and-null-page"] = Radio(typeof(ArgumentNullException), _ => [Button(null!, "")]),
     };
 
+    [Theory]
+    [InlineData("Rect")]
+    [InlineData("ExportValue")]
+    [InlineData("Page")]
+    public void The_message_names_the_index_of_the_button_with_the_null_member(string member)
+    {
+        using var doc = NewDocument();
+        var page = doc.AddPage();
+        var bad = member switch
+        {
+            "Rect" => new RadioOption(page, null!, "C"),
+            "ExportValue" => new RadioOption(page, Box(600), null!),
+            _ => new RadioOption(null!, Box(600), "C"),
+        };
+
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => doc.AddRadioButtonGroup("F", [Button(page, "A"), Button(page, "B"), bad]));
+
+        Assert.StartsWith($"The button at index 2 has a null {member}.", ex.Message, StringComparison.Ordinal);
+    }
+
     private static void AddValid(PdfDocument doc, PdfPage page, Kind kind)
     {
         switch (kind)

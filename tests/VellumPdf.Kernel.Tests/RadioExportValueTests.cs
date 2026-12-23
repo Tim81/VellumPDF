@@ -153,6 +153,23 @@ public sealed class RadioExportValueTests
         AssertNumbered(Read(Save(doc)), [Cjk, "B", Cjk], 0);
     }
 
+    // What AddRadioButtonGroup says not to do: without /Opt both buttons carry the state /V names.
+    [Fact]
+    public void A_selected_value_repeated_after_the_call_turns_both_buttons_on_without_Opt()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        var list = new List<RadioOption> { Option(page, 0, "A"), Option(page, 1, "B") };
+        doc.AddRadioButtonGroup("r", list, "A");
+        list.Add(Option(page, 2, "A"));
+
+        var s = Read(Save(doc));
+
+        Assert.Null(s.Opt);
+        Assert.Equal("A", s.V);
+        Assert.Equal(["A", "Off", "A"], s.As);
+    }
+
     [Fact]
     public void A_selected_value_removed_after_the_call_leaves_a_numbered_group_off()
     {

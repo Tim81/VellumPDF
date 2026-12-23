@@ -221,7 +221,9 @@ back for the bands.
 for one construct is counted as a gap. Four gaps have issues
 from this audit (#759, #760, #766, and #767, which splits #474); the others cite the issue that already tracks them.
 Behaviour that no clause requires
-is in the second table and is not counted. The verdict of a gap names the issue and the skipped test that asserts the
+is in the second table and is not counted. The seven rows under "PdfCanvas property lists (#605)" below are not in
+these figures either: five read compliant, and two state what the new members refuse and the older ones do not check.
+The verdict of a gap names the issue and the skipped test that asserts the
 requirement. Each skipped test fails today for the reason in its skip text.
 
 Feature key: NOTE, `NoteBlock` as one `Div` (#721). PRE, `Preformatted` (#662). HEAD, `Heading` from runs (#654, #367).
