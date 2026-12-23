@@ -180,18 +180,15 @@ public sealed class Cell
     /// zero-based row index plus RowSpan minus one, overflows <see cref="int"/>, as
     /// <see cref="int.MaxValue"/> does from the third row on.
     /// <para><b>A cell that gets no column is not drawn.</b> In a covered row the cells are placed
-    /// left to right, in the order added, past the columns that cells above take. A cell gets no
-    /// column when those take the rest, or when a <see cref="ColSpan"/> cell of its row or an
-    /// earlier one runs into such a span, which can leave a free column unused. A cell left out
+    /// left to right, in the order added, past the columns that cells above take. A cell left out
     /// that holds text or has a background of its own is listed as
     /// <see cref="LayoutDiagnosticCode.SurplusCell"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses; otherwise the file is saved without the
-    /// cell. <b>Do not pass</b> a covered row more cells than it has free columns: a later major
-    /// version refuses them. <b>Do not pass</b> a <see cref="ColSpan"/> cell whose columns a span
-    /// from above partly takes.</para>
+    /// cell. That code states the rule under which a row loses no cell. <b>Do not pass</b> a row
+    /// that breaks it.</para>
     /// <para><b>Attention</b>: a covered row is measured as if no span above it took a column. Each
     /// cell's lines are wrapped to the width of the column its position in the row gives, and the
-    /// cell is drawn in a later one. Where those widths differ, the row can come out taller than
+    /// cell can be drawn in a later one. Where those widths differ, the row can come out taller than
     /// its text, or too short, so that the text runs over the rows below. <b>Do not pass</b>
     /// unequal widths to <see cref="TableElement.SetColumnWidths"/> and rely on the height of a
     /// covered row.</para>

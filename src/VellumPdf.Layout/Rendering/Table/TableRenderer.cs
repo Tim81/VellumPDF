@@ -2170,7 +2170,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             ((long)rowIndex << 32) | (uint)cellIndex,
             static subject => string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"Table row {(int)(subject >> 32)}, cell {(int)subject} is not drawn: it got no column. Cells spanning down from earlier rows take the columns, or a ColSpan cell of this row or an earlier one runs into such a span. Give a row no more cells than it has free columns, and no ColSpan cell over a column that a span from above takes."),
+                $"Table row {(int)(subject >> 32)}, cell {(int)subject} is not drawn: it got no column. Give a row cells whose ColSpan values add up to no more than the columns that spans from above leave free, and let no ColSpan cell of this row or an earlier one run into such a span."),
             perElement: true);
     }
 

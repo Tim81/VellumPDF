@@ -622,9 +622,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
 - **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
-  no column (#487).** Cells spanning down from earlier rows take the columns, or a `ColSpan` cell of
-  its row or an earlier one runs into such a span, which can leave a free column unused. The item is
-  listed for a cell that holds text or has a background of its own, and names the row and the cell.
+  no column (#487).** The XML documentation of the code states the rule under which a row loses no
+  cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
   It has error severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the
   cell out. Without strict mode the file's bytes are unchanged. A row that no page draws for
   another reason is not listed.

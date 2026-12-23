@@ -134,9 +134,38 @@ public sealed class TableSurplusCellTests
     }
 
     private static string NoColumn(int row, int cell) =>
-        $"Table row {row}, cell {cell} is not drawn: it got no column. Cells spanning down from earlier rows " +
-        "take the columns, or a ColSpan cell of this row or an earlier one runs into such a span. Give a row " +
-        "no more cells than it has free columns, and no ColSpan cell over a column that a span from above takes.";
+        $"Table row {row}, cell {cell} is not drawn: it got no column. Give a row cells whose ColSpan values " +
+        "add up to no more than the columns that spans from above leave free, and let no ColSpan cell of this " +
+        "row or an earlier one run into such a span.";
+
+    // Row 1 has two free columns and no ColSpan cell runs into the span. The ColSpan values of its
+    // cells add up to three in the first two cases, and to the two free columns in the others.
+    [Theory]
+    [InlineData("1*2 1*1", "1.1", false)]
+    [InlineData("1*2 1*1", "1.1", true)]
+    [InlineData("1*2", "", false)]
+    [InlineData("1*2", "", true)]
+    public void ARowLosesACellWhenItsColSpanValuesExceedItsFreeColumns(string second, string expected, bool strict)
+    {
+        using var doc = NewDocument();
+        doc.StrictDiagnostics = strict;
+        var table = Table("2*1 1*1 1*1", second);
+        doc.Add(table);
+        var lost = expected.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var messages = lost.Select(id => NoColumn(id[0] - '0', id[2] - '0')).ToList();
+
+        if (strict && lost.Length > 0)
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+            Assert.Contains(messages[0], ex.Message);
+        }
+        else
+        {
+            Assert.Equal(lost, Lost(table, Shown(Save(doc))));
+        }
+
+        Assert.Equal(messages, doc.Diagnostics.Select(d => d.Message));
+    }
 
     // The first cell of row 1 runs into the span of row 0. Row 2 then has two cells and two free
     // columns, and its second cell is still not drawn (#876).
