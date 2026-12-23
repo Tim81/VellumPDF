@@ -152,10 +152,7 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// A table cell that holds text, or has a background of its own, is not drawn, because it got
-    /// no column: cells spanning down from earlier rows
-    /// (<see cref="Elements.Table.Cell.RowSpan"/>) take the columns, or a
-    /// <see cref="Elements.Table.Cell.ColSpan"/> cell of its row or an earlier one runs into such a
-    /// span. The message names the row and the cell, counted from zero in the order they were
+    /// no column. The message names the row and the cell, counted from zero in the order they were
     /// added.
     /// </summary>
     /// <remarks>
@@ -164,9 +161,13 @@ public enum LayoutDiagnosticCode
     /// the document draws, however many pages repeat its row. A cell with empty text and no
     /// background of its own is not listed, whatever its row's
     /// <see cref="Elements.Table.Row.Background"/>. A row that no page draws is not listed either.
-    /// <b>Do not pass</b> more cells to a row than it has free columns: a later major version
-    /// refuses them. <b>Do not pass</b> a <see cref="Elements.Table.Cell.ColSpan"/> cell whose
-    /// columns a span from above partly takes.
+    /// <para><b>The rule.</b> A row loses no cell when the
+    /// <see cref="Elements.Table.Cell.ColSpan"/> values of its cells add up to no more than its
+    /// free columns, and no <see cref="Elements.Table.Cell.ColSpan"/> cell of that row or an
+    /// earlier one runs into a span from above. A free column is one that no
+    /// <see cref="Elements.Table.Cell.RowSpan"/> from an earlier row covers.</para>
+    /// <para><b>Do not pass</b> a row that breaks this rule. A later major version refuses a cell
+    /// that gets no column.</para>
     /// </remarks>
     SurplusCell = 302,
 

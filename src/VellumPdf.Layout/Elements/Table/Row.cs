@@ -100,7 +100,8 @@ public sealed class Row
     /// the columns taken from above, and a cell that gets no column is not drawn, though its text is
     /// still measured.
     /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
-    /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
+    /// text or has a background of its own; that code states the rule under which a row loses no
+    /// cell.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="cell"/> is <see langword="null"/>.
@@ -123,7 +124,8 @@ public sealed class Row
     /// the columns taken from above, and a cell that gets no column is not drawn, though its text is
     /// still measured.
     /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
-    /// text or has a background of its own; see <see cref="Cell.RowSpan"/>.
+    /// text or has a background of its own; that code states the rule under which a row loses no
+    /// cell.
     /// </remarks>
     /// <inheritdoc cref="Paragraph.Add(string, TextStyle)" path="/exception[@cref='T:System.ArgumentException']"/>
     public Row AddCell(string text) => AddCell(new Cell(text));
