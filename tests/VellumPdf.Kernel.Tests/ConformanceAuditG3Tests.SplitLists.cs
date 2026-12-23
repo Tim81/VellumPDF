@@ -285,4 +285,32 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(bodies, structure.OfType("LBody").Count());
         MatchContentToStructure(pdf, scan, structure);
     }
+
+    // Pages A, B and A again with a new canvas: Draw works, and the save refuses the MCIDs that both
+    // canvases count from 0, as it did before #285.
+    [Fact]
+    public void AListPageUsedAgainWithAnotherCanvas_isRefusedAtTheSaveOnly()
+    {
+        var box = new LayoutBox(10, 10, 180, 40);
+        var style = new TextStyle { Font = Standard14.Helvetica, FontSize = 10 };
+        var result = new ListRenderer(Numbered(style, Lines(9))).Layout(new LayoutContext(box));
+        var first = result.SplitRenderer!;
+        var rest = result.OverflowRenderer!.Layout(new LayoutContext(box));
+        var second = rest.SplitRenderer!;
+        var third = rest.OverflowRenderer!;
+        Assert.Equal(LayoutResult.Outcome.Full, third.Layout(new LayoutContext(box)).Status);
+        using var document = TaggedKernel();
+        var a = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+        var b = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+
+        foreach (var (piece, page) in new[] { (first, a), (second, b), (third, a) })
+        {
+            var canvas = new PdfCanvas(page);
+            piece.Draw(new DrawContext(canvas, box, new RendererContext(page, document), document, page));
+            canvas.Finish();
+        }
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
+        Assert.Contains("MCID 0", refusal.Message, StringComparison.Ordinal);
+    }
 }

@@ -41,6 +41,10 @@ public sealed class SplitElementPins
                 split.Add(Lines(20), style).Add("after", style);
                 doc.Add(split);
                 break;
+            case "linked":
+                var link = new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.org/" };
+                doc.Add(new Paragraph([new TextRun("before ", style), new TextRun("linked", link)]));
+                break;
             default:
                 doc.Add(new Paragraph(Lines(3), style));
                 doc.Add(new PageBreak());
@@ -66,6 +70,7 @@ public sealed class SplitElementPins
     [InlineData(PdfConformance.None, true, "no split", "RECORD")]
     [InlineData(PdfConformance.PdfA2a, true, "no split", "RECORD")]
     [InlineData(PdfConformance.PdfUA1, true, "no split", "RECORD")]
+    [InlineData(PdfConformance.PdfUA1, true, "linked", "RECORD")]
     public void TheFileIsAsItWas(PdfConformance claim, bool tagged, string content, string digest)
     {
         var actual = Digest(claim, tagged, content);

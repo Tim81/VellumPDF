@@ -159,7 +159,8 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(bytes);
         var (_, structure) = Read(pdf);
 
-        Assert.True(Assert.Single(structure.Document.Children).Dict.Get(N("Lang")) is not null);
+        Assert.True(pdf.Reader.PageCount > 1);
+        Assert.Equal("nl-NL", LangOf(Assert.Single(structure.Document.Children)));
         Passes(claim, bytes);
     }
 
@@ -177,8 +178,39 @@ public sealed partial class ConformanceAuditG3Tests
 
         var p = Assert.Single(structure.Document.Children);
         Assert.Equal("P", p.Type);
-        Assert.True(p.Children.Count >= 3, "a Link for each page");
+        Assert.True(pdf.Reader.PageCount >= 3);
         Assert.All(p.Children, c => Assert.Equal("Link", c.Type));
+        // One Link for each page, in page order.
+        Assert.Equal(Enumerable.Range(0, pdf.Reader.PageCount), p.Children.Select(c => Assert.Single(SequencesOf(scan, c)).Page));
+        MatchContentToStructure(pdf, scan, structure);
+        Passes(PdfConformance.PdfUA1, bytes);
+    }
+
+    // The pieces take two code paths into the one P where only some of them hold a link.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALinkOnOnePageOfASplitParagraph_standsInTheOneP(bool linkFirst)
+    {
+        var bytes = Small(PdfConformance.PdfUA1, (doc, font) =>
+        {
+            var linked = new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.org/" };
+            TextRun[] runs = linkFirst
+                ? [new TextRun("linked\n", linked), new TextRun(Lines(19), Body(font))]
+                : [new TextRun(Lines(19) + "\n", Body(font)), new TextRun("linked", linked)];
+            doc.Add(new Paragraph(runs));
+        });
+        using var pdf = new Pdf(bytes);
+        var (scan, structure) = Read(pdf);
+
+        var p = Assert.Single(structure.Document.Children);
+        var link = Assert.Single(p.Children);
+        Assert.Equal("Link", link.Type);
+        var last = pdf.Reader.PageCount - 1;
+        Assert.True(last >= 2);
+        var linkPage = Assert.Single(SequencesOf(scan, link)).Page;
+        Assert.Equal(linkFirst ? 0 : last, linkPage);
+        Assert.Equal(Enumerable.Range(0, last + 1), SequencesOf(scan, p).Select(s => s.Page).Append(linkPage).Distinct().Order());
         MatchContentToStructure(pdf, scan, structure);
         Passes(PdfConformance.PdfUA1, bytes);
     }
@@ -269,18 +301,40 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(elements, ItemsPerElement(second).Length);
     }
 
-    // A page of another document takes none of this one's marked content: the save still works.
-    [Fact]
-    public void APieceDrawnOnAForeignPage_doesNotJoin()
+    // Such a page takes none of this document's marked content, so the piece keeps the element of
+    // its own that it had before #285. Without a page the file saves. A page the document does not
+    // hold is refused by the save, as for a paragraph that was not split (#851, #905).
+    [Theory]
+    [InlineData("none")]
+    [InlineData("detached")]
+    [InlineData("another document's")]
+    public void APieceDrawnOnAPageTheDocumentDoesNotHold_doesNotJoin(string which)
     {
+        var size = new PdfRectangle(0, 0, 200, 100);
         var (split, overflow) = TwoPieces();
         using var document = TaggedKernel();
         using var other = TaggedKernel();
         DrawOn(document, split);
+        var page = which == "detached" ? new PdfPage(size) : other.AddPage(size);
+        var canvas = new PdfCanvas(page);
+        var context = new DrawContext(canvas, new LayoutBox(0, 0, 200, 100), new RendererContext(page, document),
+            document, which == "none" ? null! : page);
 
-        DrawOn(document, overflow, other.AddPage(new PdfRectangle(0, 0, 200, 100)));
+        // A piece that joined would throw here for the last two: AddMarkedContent takes no such page.
+        overflow.Draw(context);
+        canvas.Finish();
 
-        Assert.NotEmpty(Save(document));
+        if (which == "none")
+        {
+            using var pdf = new Pdf(Save(document));
+            Assert.Equal(2, ReadStructure(pdf).OfType("P").Count());
+            return;
+        }
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
+        var owner = which == "detached" ? "no document." : "another document.";
+        Assert.StartsWith("The P structure element with Mcid 0 has a Page that belongs to " + owner,
+            refusal.Message, StringComparison.Ordinal);
     }
 
     // Two canvases on one page both count from MCID 0, which the save refuses, as for two elements.
@@ -294,5 +348,29 @@ public sealed partial class ConformanceAuditG3Tests
         DrawOn(document, overflow, page);
 
         Assert.Throws<InvalidOperationException>(() => Save(document));
+    }
+
+    // Pages A, B and A again with a new canvas: Draw works, and the save refuses the two elements
+    // that claim MCID 0 on A, as it did before #285.
+    [Fact]
+    public void APageUsedAgainWithAnotherCanvas_startsANewElement()
+    {
+        var box = new LayoutBox(10, 10, 180, 40);
+        var whole = new ParagraphRenderer(new Paragraph(Lines(9), new TextStyle { Font = Standard14.Helvetica, FontSize = 10 }));
+        var result = whole.Layout(new LayoutContext(box));
+        var first = (ParagraphRenderer)result.SplitRenderer!;
+        var rest = ((ParagraphRenderer)result.OverflowRenderer!).Layout(new LayoutContext(box));
+        var second = (ParagraphRenderer)rest.SplitRenderer!;
+        var third = (ParagraphRenderer)rest.OverflowRenderer!;
+        Assert.Equal(LayoutResult.Outcome.Full, third.Layout(new LayoutContext(box)).Status);
+        using var document = TaggedKernel();
+        var a = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+        DrawOn(document, first, a);
+        DrawOn(document, second);
+
+        DrawOn(document, third, a);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
+        Assert.Contains("claims MCID 0 on a page that the P structure element claims it on too", refusal.Message, StringComparison.Ordinal);
     }
 }

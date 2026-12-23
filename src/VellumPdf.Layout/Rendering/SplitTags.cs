@@ -17,8 +17,8 @@ internal sealed class SplitTags
     private PdfStructElem? _element;
     private PdfStructElem? _parent;
     private object? _document;
-    private PdfPage? _page;
-    private PdfCanvas? _canvas;
+    // The canvas last used on each page the element has content on.
+    private readonly Dictionary<PdfPage, PdfCanvas> _canvases = [];
     private int _next;
 
     // The number of the piece that follows the one drawn last.
@@ -33,25 +33,27 @@ internal sealed class SplitTags
 
     /// <summary>
     /// The element that piece <paramref name="number"/> continues, or null when it has to start
-    /// one. A second canvas on the page of the piece before restarts too: both canvases count
-    /// their marked content from 0, and the save refuses that as it does for two elements.
+    /// one. A second canvas on a page the element already has content on restarts too: both
+    /// canvases count their marked content from 0, which the element would refuse from Draw, and
+    /// with two elements the save refuses it.
     /// </summary>
     internal PdfStructElem? Continued(DrawContext ctx, PdfStructElem? parent, int number) =>
         number == _next
         && ReferenceEquals(ctx.OwningDocument, _document)
         && ReferenceEquals(parent, _parent)
-        && (!ReferenceEquals(ctx.Page, _page) || ReferenceEquals(ctx.Canvas, _canvas))
+        && (!_canvases.TryGetValue(ctx.Page!, out var canvas) || ReferenceEquals(ctx.Canvas, canvas))
             ? _element
             : null;
 
     /// <summary>Records that piece <paramref name="number"/> was drawn into <paramref name="element"/>.</summary>
     internal void Drew(DrawContext ctx, PdfStructElem? parent, PdfStructElem element, int number)
     {
+        if (!ReferenceEquals(element, _element))
+            _canvases.Clear();
         _element = element;
         _parent = parent;
         _document = ctx.OwningDocument;
-        _page = ctx.Page;
-        _canvas = ctx.Canvas;
+        _canvases[ctx.Page!] = ctx.Canvas;
         _next = number + 1;
     }
 }
