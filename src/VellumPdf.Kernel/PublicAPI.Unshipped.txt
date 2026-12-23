@@ -64,3 +64,5 @@ VellumPdf.Fonts.FontEmbeddingRestrictions.BitmapOnly = 4 -> VellumPdf.Fonts.Font
 VellumPdf.Fonts.FontEmbeddingRestrictions.NoSubsetting = 2 -> VellumPdf.Fonts.FontEmbeddingRestrictions
 VellumPdf.Fonts.FontEmbeddingRestrictions.None = 0 -> VellumPdf.Fonts.FontEmbeddingRestrictions
 VellumPdf.Fonts.FontEmbeddingRestrictions.RestrictedLicense = 1 -> VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Forms.FormFieldOptions.Description.get -> string?
+VellumPdf.Forms.FormFieldOptions.Description.init -> void

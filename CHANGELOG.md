@@ -43,9 +43,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     be fixed. For the rest the structure is built again, because no member removes a kid.
 
   Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 text field still fails
-  7.18.1-3 (no `TU`) and 7.21.4.1-1 (unembedded Helvetica), and a check box or radio button also
-  fails 7.21.7-1 (ZapfDingbats has no ToUnicode map), as veraPDF 1.30.4 reports. There is no
-  `AddSignatureFieldReference` yet.
+  7.18.1-3 unless it has a `Description` or its `Form` element an `AltText`, and 7.21.4.1-1
+  (unembedded Helvetica); a check box or radio button also fails 7.21.7-1 (ZapfDingbats has no
+  ToUnicode map), as veraPDF 1.30.4 reports. There is no `AddSignatureFieldReference` yet.
+
+- **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
+  writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
+  group has one, on the field that holds the buttons; a push button's caption is not copied into it.
+  A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
+  white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
+  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
+  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
@@ -2741,6 +2749,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
+- **After a first parse failure, the reader refuses an array or dictionary that does not parse
+  without building it (#617).** Such a value was built up to the point of failure and then
+  abandoned by an exception that passed through every nesting level, on every request that was not
+  answered from a kept result. A value nested past 256 levels cost about 75 KB that way. Members at
+  different offsets of one long run of `[`, and separate objects that each hold such a run, each
+  paid that. Once a parse in a document has failed, the reader checks an array or a dictionary
+  before building it wherever it resolves a plain object, an object-stream member, or an object
+  stream's dictionary and header, and throws once. The first failing value costs what it did. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,504
+  on average, the first included; for 1,000 object-stream members at different offsets of one run,
+  75,031 and now 1,376. A damaged object-stream header of 300 `[` costs about 3 KB, and about
+  70 KB in a Flate stream, most of it the decoder's 64 KiB read buffer. The body of an object
+  stream, the header pairs read before the fault, and a value whose fault comes after its array or
+  dictionary still cost what they hold. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
+
+  A document in which nothing fails to parse is read once, as before. After a failure, a value that
+  does parse is read twice. A refusal is still one exception for each failing value, and the time to
+  reach it still grows with how far into the value the fault lies.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
