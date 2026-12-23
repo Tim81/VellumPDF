@@ -39,7 +39,9 @@ public sealed partial class ParagraphRenderer
         else if (first.Link is null)
             DescribeLinks(_lines!, _wrappedRuns!, _wrappedTabbed);
 
-        return new TaggedLinks(ctx, StructType);
+        // A marker stands in the item's Lbl, outside the paragraph that carries the item's
+        // language, so its link takes the language itself (ISO 14289-1, 7.2).
+        return new TaggedLinks(ctx, StructType, DescribedBy?.ElementLanguage);
     }
 
     // The link of a list marker is described by the item's text with the same target, and by the
@@ -67,7 +69,7 @@ public sealed partial class ParagraphRenderer
     // Draws the marked content of one piece of a paragraph that holds links: the paragraph's own
     // and, between, one sequence for each stretch of a link (ISO 32000-1, 14.8.4.4.2). Marked
     // content and text objects nest properly, so each change closes the text object too.
-    private sealed class TaggedLinks(DrawContext ctx, string type)
+    private sealed class TaggedLinks(DrawContext ctx, string type, string? linkLanguage)
     {
         private readonly List<(LinkSpan Span, PdfStructElem Element, List<LayoutBox> Boxes)> _links = [];
         private LinkSpan? _current;
@@ -76,11 +78,14 @@ public sealed partial class ParagraphRenderer
 
         public PdfStructElem Element { get; } = new(type);
 
-        // Opens the sequence the fragment is shown in. A linked fragment of no width stays in the
-        // paragraph's own: it has no area to click, so there is no link to write for it.
+        // Opens the sequence the fragment is shown in. A piece of the link that is open stays in
+        // it whatever its width, so that the structure reads it at its place. Elsewhere only a
+        // linked fragment with a width opens a link: there is otherwise no area to click.
         public void Enter(LineFragment fragment, double width)
         {
-            var span = width > 0 ? fragment.Link : null;
+            var span = fragment.Link;
+            if (_open && span is not null && ReferenceEquals(span, _current)) return;
+            if (!(width > 0) || !IsLinked(fragment.Style)) span = null;
             if (_open && ReferenceEquals(span, _current)) return;
 
             var canvas = ctx.Canvas;
@@ -91,6 +96,7 @@ public sealed partial class ParagraphRenderer
                 if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
                 {
                     var link = new PdfStructElem("Link");
+                    if (linkLanguage is not null) link.Language = linkLanguage;
                     Element.AddChild(link);
                     _links.Add((span, link, []));
                 }
@@ -108,7 +114,12 @@ public sealed partial class ParagraphRenderer
         public void Cover(LineFragment fragment, double x, double width, double top, double height)
         {
             if (fragment.StartX is not null) _newBox = true;
-            if (fragment.Text.Length == 0 || !(fragment.Width > 0) || fragment.Link is not { } span) return;
+            if (fragment.Text.Length == 0 || !(fragment.Width > 0) || !IsLinked(fragment.Style)
+                || fragment.Link is not { } span)
+            {
+                return;
+            }
+
 
             // A justified line covers its fragments after it has drawn them all, so the link
             // is looked for from the last one back.
@@ -136,8 +147,9 @@ public sealed partial class ParagraphRenderer
                 ctx.AddTaggedLinkAnnotation(
                     element, boxes, span.Uri, span.Anchor,
                     span.Contents ?? throw new InvalidOperationException(
-                        "A link has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim every link " +
-                        "carries a description (ISO 14289-1, 7.18.5). Give it text or a LinkUri, or remove the claim."));
+                        $"The link to the URI \"{span.Target}\" has no text to describe it and its LinkUri is blank, and under " +
+                        "a PDF/UA-1 claim every link carries a description (ISO 14289-1, 7.18.5). This document cannot be " +
+                        "saved again; build a new one that gives the link text or a LinkUri, or that has no claim."));
         }
 
         private void Close()
@@ -152,7 +164,9 @@ public sealed partial class ParagraphRenderer
     /// <summary>
     /// Sets <see cref="LineFragment.Link"/> on every linked fragment of <paramref name="lines"/>,
     /// the whole wrap of <paramref name="runs"/>. One link is consecutive linked text with one
-    /// target: white space without a link does not end it, and other text without a link does.
+    /// target: a piece without a link that is white space or has no width does not end it, and
+    /// other text without a link does. Such a piece between two parts of a link is given the link
+    /// too, so that it is shown inside it.
     /// </summary>
     /// <remarks>
     /// The description is read from the wrap's tokens, not from the fragments, because a line
@@ -164,6 +178,7 @@ public sealed partial class ParagraphRenderer
     {
         var links = new List<(LinkSpan Link, int Start, int End)>();
         LinkSpan? open = null;
+        List<LineFragment>? between = null;
         var characters = 0;
         foreach (var line in lines)
             foreach (var fragment in line)
@@ -175,14 +190,27 @@ public sealed partial class ParagraphRenderer
                     {
                         open = new LinkSpan(fragment.Style.LinkUri, fragment.Style.LinkAnchor);
                         links.Add((open, characters, characters));
+                        between?.Clear();
+                    }
+
+                    if (between is not null)
+                    {
+                        foreach (var piece in between)
+                            piece.Link = open;
+                        between.Clear();
                     }
 
                     fragment.Link = open;
                     links[^1] = (open, links[^1].Start, characters + count);
                 }
-                else if (!string.IsNullOrWhiteSpace(fragment.Text))
+                else if (fragment.Width > 0 && !string.IsNullOrWhiteSpace(fragment.Text))
                 {
                     open = null;
+                    between?.Clear();
+                }
+                else if (open is not null)
+                {
+                    (between ??= []).Add(fragment);
                 }
 
                 characters += count;
@@ -210,16 +238,20 @@ public sealed partial class ParagraphRenderer
         }
     }
 
-    // The word tokens whose style passes, a space between words and nothing inside one.
+    // The word tokens whose style passes, with a space where a word starts between two of them.
     private static string JoinedWords(
         List<(string Text, TextStyle? Style, TokenKind Kind)> tokens, Func<TextStyle, bool> take)
     {
         var text = new StringBuilder();
+        var space = false;
         foreach (var (word, style, kind) in tokens)
         {
-            if (kind is not (TokenKind.WordStart or TokenKind.WordContinue) || !take(style!)) continue;
-            if (kind == TokenKind.WordStart && text.Length > 0) text.Append(' ');
+            if (kind is not (TokenKind.WordStart or TokenKind.WordContinue)) continue;
+            space |= kind == TokenKind.WordStart;
+            if (!take(style!)) continue;
+            if (space && text.Length > 0) text.Append(' ');
             text.Append(word);
+            space = false;
         }
 
         return text.ToString();

@@ -152,7 +152,6 @@ public sealed class PdfLinkAnnotation
         }
     }
 
-    /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
     /// <summary>
     /// The quadrilaterals that are clickable, eight numbers each, written as <c>/QuadPoints</c>;
     /// null writes none. Internal: Layout sets it for a tagged link that covers more than one
@@ -160,6 +159,7 @@ public sealed class PdfLinkAnnotation
     /// </summary>
     internal double[]? QuadPoints { get; init; }
 
+    /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
     internal PdfDictionary BuildDictionary(PdfIndirectReference? destPageRef)
     {
         var border = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]);

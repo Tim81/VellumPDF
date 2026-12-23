@@ -69,7 +69,7 @@ claims), qpdf and poppler.
 | 14289-1 7.17 | An outline should match the reading order and level of the targets | bookmarks | gap (#736) when a level is skipped | `Iso14289_1_7_17_TheOutlineListsHeadingsInTheOrderTheyOccur` (skipped), `Iso14289_1_7_17_AnOutlineWhoseLevelsSkipIsNestedUnderTheEarlierItemOfTheLevelAbove` |
 | 14289-1 7.17 | PageLabels entries should be semantically appropriate | page labels | human-only (Matterhorn 27-001 requires no test) | none |
 | 14289-1 7.2 | The natural language of bookmark text is determinable | bookmarks under UA-1 | compliant (catalog Lang; Matterhorn 11-003) | `Iso14289_1_7_17_And7_2_ADocumentWithAnOutlineAndLabelsPassesUa1AndDeclaresItsLanguage` |
-| 14289-1 7.18.1 | Annotations are in the structure tree in reading order | links | compliant for tagged links (the Link stands between the text before and after it), gap #550 for a table cell; the reading order itself is human-only (Matterhorn 28-001) | `TheLinkStandsBetweenTheTextBeforeItAndTheTextAfterIt_inEveryContainer` |
+| 14289-1 7.18.1 | Annotations are in the structure tree in reading order | links | compliant for tagged links (the Link stands between the text before and after it), gap #550 for a table cell; the reading order itself is human-only (Matterhorn 28-001) | `TheLinkStandsBetweenTheTextBeforeItAndTheTextAfterIt_inEveryContainer`, `APieceInTheMiddleOfALink_staysInItsSequenceAtItsPlace` |
 
 ## G2 Text and fonts
 
