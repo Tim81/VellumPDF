@@ -624,19 +624,19 @@ public enum LayoutDiagnosticCode
     FontEmbeddingRestricted = 606,
 
     /// <summary>
-    /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of
-    /// <see cref="Elements.Table.TableElement.DefaultCellStyle"/> or of a running band was not
-    /// written, because the document's conformance is PDF/UA-1, where an untagged link breaks ISO
-    /// 14289-1, 7.18.5. <see cref="LayoutDiagnostic.Count"/> is the number of links not written:
-    /// the lines of the table's cells that would have carried one, or, for a band, the pages it was
-    /// drawn on.
+    /// A link in a <see cref="Core.TextStyle.LinkUri"/> was not written, because the document's
+    /// conformance is PDF/UA-1 and the link would break ISO 14289-1, 7.18.5: it is a running band's,
+    /// which would be untagged, or a string table cell's where the cell's text and the URI are both blank (empty, or only
+    /// white space and control characters), which nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
+    /// drawn on, or the number of lines the cells draw. A cell that draws no line, one whose text is
+    /// empty or only ordinary spaces, tabs and line breaks, reports nothing.
     /// </summary>
     /// <remarks>
-    /// The text is drawn, and only the link is left out, as it was before cells and bands wrote
-    /// links. It is reported once per table element and once per band kind. <b>Strict mode refuses
-    /// it.</b> A link in a paragraph, heading or list item is written whatever the conformance, and
-    /// is not reported here. <b>Do not pass</b> a link to a cell or band of a PDF/UA-1 document; a
-    /// later major version refuses it where the style is set.
+    /// The text is drawn, and only the link is left out, as it was before bands and cells wrote links.
+    /// It is reported once per band kind and once per table. <b>Strict mode refuses it.</b> No other link
+    /// of a paragraph, heading, list item or table cell is reported here. <b>Do not pass</b> a link to a
+    /// band of a PDF/UA-1 document; a later major version refuses it where the style is set. <b>Do not
+    /// pass</b> a link with nothing to describe it to a string cell either.
     /// </remarks>
     LinkNotWritten = 701,
 

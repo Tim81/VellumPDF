@@ -122,8 +122,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     of the table, list or image whose `Anchor` is `anchor`, and links to it: `Figuur 2.3`, or `2.3`
     with `includeLabel` false. It leaves out the counter's `Suffix` and `TextSeparator`, is fixed
     before the layout, and does not change with the pagination. For a reference in content the
-    document lays out with its own renderers, the save refuses it, before any layout, in a table cell under
-    PDF/UA-1, when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
+    document lays out with its own renderers, the save refuses it, before any layout, when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
     when the anchor is held by anything but a table, list or image (a paragraph in an anchored block
     is refused; an image in a block that is not an artifact is accepted), and when the element's kind has no
     counter, or the element has no caption, a caption with `Numbered` false, or a placement that
@@ -209,7 +208,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and, in content the table covers, resolves before any layout. Its
     refusals, which differ in exception and in when the save raises them, are in the same table:
-    a PDF/UA-1 claim for a reference in a table cell, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
+    a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
     an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference
     inside a heading, a style that sets a link, and what the style's fonts and fallback chain
     refuse for the label or the printed title. The table covers a reference in content
@@ -814,8 +813,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `TableElement.DefaultCellStyle` do not style a run; when no run holds text the cell takes
     them, as the string cell of the empty string.
   - A run is a link through its own `LinkUri`, over the width its text is drawn at on each line
-    it is on and cut to the cell. A run cell's own `Style.LinkUri` does not link it. Links in a cell
-    are not tagged.
+    it is on and cut to the cell. A run cell's own `Style.LinkUri` does not link it. Links in a cell are
+    tagged under a PDF/UA-1 claim only (see #550).
   - A null sequence and a null run throw `ArgumentNullException`, and a run with a null style
     throws `ArgumentException`, from the constructor. So does a run that holds text and has a
     colour channel that is not finite or lies outside 0 to 1, with `ArgumentOutOfRangeException`
@@ -1169,9 +1168,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     forward reference needs no second pass from the caller. Pagination that does not settle is
     refused once the layout has started: when the labels of a pass are those of a pass two or more
     back, or are still changing after five measuring passes.
-  - A page reference or a link to an anchor in a table cell or running band under a PDF/UA-1 claim is refused before layout, naming
-    the element, or, in a renderer of yours, where it registers: the link would be untagged.
-    PDF/A-2a and PDF/A-2u save it.
+  - A link to an anchor in a running band under a PDF/UA-1 claim is refused before layout, naming
+    the band: the link would be untagged. PDF/A-2a and PDF/A-2u save it.
   - **Attention:** once a document holds a page reference, the drawing pass is compared with the
     last measuring run, which no document did before. A renderer of yours that answers differently
     the later time, or a `Header` or `Footer` replaced while the document renders, then makes the
@@ -1205,7 +1203,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
   `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
   title is still refused; its message no longer says the line would print nothing.
-- **Under PDF/UA-1, a link in a paragraph, heading, list, caption or note is now tagged (#550).** Each
+- **Under PDF/UA-1, a link in a paragraph, heading, list, table, caption or note is now tagged (#550).** Each
   such link, in an anchored block too, is a `Link` structure element that holds its text and an object
   reference to its annotation, and the annotation has `/Contents` and `/StructParent` (ISO 14289-1,
   7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, or the URI or anchor
@@ -1215,14 +1213,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
   per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
-  nothing with a width gets no annotation. Under PDF/UA-1 only, a link whose text and `LinkUri` are
-  both blank is refused with `InvalidOperationException` while it is drawn, and the document cannot
-  be saved again. That includes such a link wholly outside the page, although it breaks nothing in
-  7.18.5 and saved before: give it text or a `LinkUri` that is not blank, or remove it.
-  A `Link` takes the `Language` of its element, which veraPDF 7.2-24 asks for when the document
-  sets no `Language`. The report of a missing language (604) counts a text that is only a page,
-  heading or caption reference.
-  Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
+  nothing with a width gets no annotation. In a table cell the annotation and the `Link` cover what is
+  inside the cell, and a string cell that links, whose link was left out under the claim before, now
+  has one, so such a document that strict mode refused for it now saves. The link of a string cell
+  whose text and `LinkUri` are both blank (empty, or only white space and control characters) is still
+  left out, and each line the cell draws counts in `LinkNotWritten` (701). A cell whose text is empty,
+  or only ordinary spaces, tabs and line breaks, draws no line and reports nothing, and neither does a
+  cell of only spaces whose `LinkUri` is not blank. Under
+  PDF/UA-1 only, a link of text or of a cell run that covers something on the page, and whose text and
+  `LinkUri` are both blank, is refused with
+  `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text
+  or a `LinkUri` that is not blank, or remove it. Such a link that lies
+  wholly outside the page, or only touches its edge, is exempt (ISO 14289-1, 7.18.1) and saves as
+  an untagged annotation. A run of only spaces, no-break spaces aside, is no link and is not refused.
+  A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when
+  the document sets no `Language`. The report of a missing language (604) counts a text that is only
+  a page, heading or caption reference.
+  Running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
   runner, builds the whole solution, tests its own framework and applies the oracle invocation
@@ -1247,11 +1254,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the cell. A running band given the style gets one per page over the text it draws, none over a
   band of only white space. Both were dropped without a word before, so a document that sets the
   style on a cell or band changes: it gains these annotations and nothing else. A cell built from
-  runs is still linked by its runs' styles only. A style set on a cell or band of a PDF/UA-1
-  document keeps its earlier output, no link, and the save now reports `LinkNotWritten` (701) once
-  per table and once per band with the count of links left out; strict mode refuses it. A context
-  built with no page, and a rectangle that would be written with a value that is not finite, write
-  no cell or band link and report nothing. A paragraph link keeps throwing `ArgumentNullException`
+  runs is still linked by its runs' styles only. In a tagged PDF/UA-1 document a string cell's link
+  is tagged (see the #550 entry above). A style set on a band of a PDF/UA-1 document keeps its
+  earlier output, no link, and the save now reports `LinkNotWritten` (701) once per band kind with
+  the count of pages; strict mode refuses it. A context
+  built with no page, and, without a PDF/UA-1 claim, a rectangle that would be written with a value
+  that is not finite, write no cell or band link and report nothing; under the claim a string cell
+  placed there throws `ArgumentException`. A paragraph link keeps throwing `ArgumentNullException`
   for a context with no page.
 
 - **The exception for an image too tall for a page now ends with a reason (#471).** For a

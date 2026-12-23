@@ -248,11 +248,12 @@ internal sealed class NavigationPlan
     }
 
     // The places whose links are written as Link elements under PDF/UA-1: a paragraph, a heading,
-    // a list, a note block, an anchored block and any caption. A table cell, a running band, a
-    // table of contents and an index are not among them.
+    // a list, a table cell, a note block, an anchored block and any caption. A running band, a table
+    // of contents and an index are not among them.
     private static bool TagsLinksAt(ElementSite site) =>
         site.Caption || site.Kind is LayoutElementKind.Paragraph or LayoutElementKind.Heading
-            or LayoutElementKind.List or LayoutElementKind.NoteBlock or LayoutElementKind.AnchoredBlock;
+            or LayoutElementKind.List or LayoutElementKind.Table or LayoutElementKind.NoteBlock
+            or LayoutElementKind.AnchoredBlock;
 
     // A style that links to an anchor. Skips a null style: an optional style left unset links
     // nothing, and a null run style is refused by the layout where it draws text.
