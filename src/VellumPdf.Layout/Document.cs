@@ -205,7 +205,8 @@ public sealed class Document : IDisposable
     /// item and how many further stored error items there were; errors dropped past the channel's
     /// limit are not in that number. When every error was dropped, because warnings filled the
     /// channel first, the message names the first error dropped as it names a stored item, says that
-    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A stream is left as it was. An existing file at the path keeps
+    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A refusal
+    /// that leaves the document unsaveable says so at the end of its message. A stream is left as it was. An existing file at the path keeps
     /// its bytes, and a file the save created is removed. <b>A refusal raised during or after the
     /// layout leaves the document unsaveable</b>, as any failure once the layout has started does.
     /// One raised before it, as <see cref="LayoutDiagnosticCode.UnknownBandToken"/> is, leaves it
@@ -2084,6 +2085,11 @@ public sealed class Document : IDisposable
         }
 
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // Said only where MarkFailedIfLaidOut marks the document: a report made before the layout,
+        // from what the bands, headings, title and languages alone decide, leaves it saveable.
+        var spent = renderer.HasStartedLayout
+            ? " The layout had started, so this document cannot be saved again: correct the cause in a new Document."
+            : string.Empty;
         // No stored item is an error where warnings filled the channel first. The sink kept the
         // first error it dropped, so that the refusal still says why.
         var dropped = first is null;
@@ -2091,7 +2097,7 @@ public sealed class Document : IDisposable
         if (first is null)
             throw new InvalidOperationException(string.Create(
                 inv,
-                $"StrictDiagnostics refused the save: {renderer.Sink.ErrorReports} error report(s) were dropped past the channel's limit of {LayoutDiagnosticSink.MaxItems} items."));
+                $"StrictDiagnostics refused the save: {renderer.Sink.ErrorReports} error report(s) were dropped past the channel's limit of {LayoutDiagnosticSink.MaxItems} items.{spent}"));
 
         var text = new System.Text.StringBuilder("StrictDiagnostics refused the save: ");
         text.Append(first.Code);
@@ -2107,6 +2113,7 @@ public sealed class Document : IDisposable
                 .Append(renderer.Sink.ErrorReports.ToString(inv)).Append('.');
         if (errors > 1)
             text.Append(' ').Append((errors - 1).ToString(inv)).Append(" further error item(s).");
+        text.Append(spent);
         throw new InvalidOperationException(text.ToString());
     }
 

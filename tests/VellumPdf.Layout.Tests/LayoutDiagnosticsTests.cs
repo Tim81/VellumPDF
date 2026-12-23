@@ -39,6 +39,10 @@ public sealed class LayoutDiagnosticsTests
         return doc;
     }
 
+    // Ends a strict refusal made once the layout had started.
+    internal const string Spent =
+        " The layout had started, so this document cannot be saved again: correct the cause in a new Document.";
+
     private const string NullStyleStrictMessage =
         "StrictDiagnostics refused the save: NullTextRunStyle in Paragraph 0, page 1: " + NullStyleMessage;
 
@@ -261,7 +265,7 @@ public sealed class LayoutDiagnosticsTests
 
         Assert.Equal(
             "StrictDiagnostics refused the save: BandTruncated in Footer, page 1: The footer band's text "
-            + "was cut to fit the content width: 20 of 25 characters drawn on the page that lost the most.",
+            + "was cut to fit the content width: 20 of 25 characters drawn on the page that lost the most." + Spent,
             ex.Message);
     }
 
@@ -533,7 +537,7 @@ public sealed class LayoutDiagnosticsTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
 
-        Assert.Equal(NullStyleStrictMessage, ex.Message);
+        Assert.Equal(NullStyleStrictMessage + Spent, ex.Message);
         Assert.Equal(0, ms.Length);
         var item = Assert.Single(doc.Diagnostics);
         Assert.Equal(LayoutDiagnosticCode.NullTextRunStyle, item.Code);
@@ -550,7 +554,7 @@ public sealed class LayoutDiagnosticsTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => doc.SaveAsync(ms, TestContext.Current.CancellationToken));
 
-        Assert.Equal(NullStyleStrictMessage, ex.Message);
+        Assert.Equal(NullStyleStrictMessage + Spent, ex.Message);
         Assert.Equal(0, ms.Length);
     }
 
@@ -568,7 +572,7 @@ public sealed class LayoutDiagnosticsTests
             using (var doc = NullStyleDoc(strict: true))
             {
                 var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(existing));
-                Assert.Equal(NullStyleStrictMessage, ex.Message);
+                Assert.Equal(NullStyleStrictMessage + Spent, ex.Message);
             }
 
             Assert.Equal(before, Sha(existing));
@@ -597,7 +601,7 @@ public sealed class LayoutDiagnosticsTests
             {
                 var ex = await Assert.ThrowsAsync<InvalidOperationException>(
                     () => doc.SaveAsync(existing, TestContext.Current.CancellationToken));
-                Assert.Equal(NullStyleStrictMessage, ex.Message);
+                Assert.Equal(NullStyleStrictMessage + Spent, ex.Message);
             }
 
             Assert.Equal(before, Sha(existing));
@@ -626,7 +630,7 @@ public sealed class LayoutDiagnosticsTests
         var ex = Assert.Throws<InvalidOperationException>(
             () => doc.Sign(ms, new PdfSignatureSettings { Certificate = cert, SignerName = "Tester" }));
 
-        Assert.Equal(NullStyleStrictMessage, ex.Message);
+        Assert.Equal(NullStyleStrictMessage + Spent, ex.Message);
         Assert.Equal(0, ms.Length);
     }
 
@@ -641,7 +645,7 @@ public sealed class LayoutDiagnosticsTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
 
-        Assert.Equal(NullStyleStrictMessage + " 2 further error item(s).", ex.Message);
+        Assert.Equal(NullStyleStrictMessage + " 2 further error item(s)." + Spent, ex.Message);
     }
 
     [Fact]
@@ -704,7 +708,7 @@ public sealed class LayoutDiagnosticsTests
         Assert.Equal(
             "StrictDiagnostics refused the save: NullGrandchild in Custom 0, page 1: e. This report was "
             + "dropped past the channel's limit of 1000 items, so Diagnostics does not list it. Error "
-            + "reports dropped in all: 4.",
+            + "reports dropped in all: 4." + Spent,
             ex.Message);
         Assert.Equal(5, doc.Diagnostics[^1].Count);
     }
@@ -735,9 +739,24 @@ public sealed class LayoutDiagnosticsTests
             Assert.Equal(
                 $"StrictDiagnostics refused the save: {named} in Custom 0, page 1: e. This report was "
                 + "dropped past the channel's limit of 1000 items, so Diagnostics does not list it. Error "
-                + "reports dropped in all: 1.",
+                + "reports dropped in all: 1." + Spent,
                 ex.Message);
         }
+    }
+
+    [Fact]
+    public void Strict_aRefusalAfterTheLayoutStartedSaysTheDocumentCannotBeSavedAgain()
+    {
+        using var doc = NewDoc();
+        doc.StrictDiagnostics = true;
+        doc.Add(new ReportingRenderer(sink => sink.Report(LayoutDiagnosticCode.NullGrandchild, 0, "e.")));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(
+            "StrictDiagnostics refused the save: NullGrandchild in Custom 0, page 1: e." + Spent, ex.Message);
+        var again = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+        Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
     }
 
     // ── Strict does not reorder an existing refusal ──────────────────────────
@@ -804,7 +823,7 @@ public sealed class LayoutDiagnosticsTests
 
         // The precondition left the document usable, so the strict refusal still comes later.
         var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
-        Assert.Equal(NullStyleStrictMessage, ex.Message);
+        Assert.Equal(NullStyleStrictMessage + Spent, ex.Message);
     }
 
     [Fact]
@@ -895,7 +914,7 @@ public sealed class LayoutDiagnosticsTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
 
-        Assert.Equal(NullStyleStrictMessage + " 999 further error item(s).", ex.Message);
+        Assert.Equal(NullStyleStrictMessage + " 999 further error item(s)." + Spent, ex.Message);
         Assert.Equal(1001, doc.Diagnostics.Count);
     }
 
