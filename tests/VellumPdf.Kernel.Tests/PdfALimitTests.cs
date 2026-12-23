@@ -291,7 +291,8 @@ public sealed class PdfALimitTests
         Assert.StartsWith($"Page 1 is 20000 by 842 units. The document claims {name}, and ISO 19005-2", refusal.Message, StringComparison.Ordinal);
     }
 
-    // The advice "draw the page again" is followed to the letter, and veraPDF reads the result.
+    // Each page is drawn again on a new canvas with a plain line, or with q operators that stay within
+    // the limit, in place of the refused content, and veraPDF reads the result.
     [Theory]
     [InlineData("MoveTo", "number")]
     [InlineData("SetFontByName-size", "number")]
@@ -320,6 +321,42 @@ public sealed class PdfALimitTests
         doc.Save(ms);
 
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, ms.ToArray()), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SettingThePageContentDropsWhatTheCanvasRecorded()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        Draw(doc, c =>
+        {
+            c.MoveTo(Over, 0);
+            for (var i = 0; i < 29; i++)
+                c.SaveState();
+            c.DoXObject(new string('x', 128));
+            c.BeginMarkedContent(new string('t', 128));
+            c.EndMarkedContent();
+            c.BeginMarkedContent("Span", actualText: new string('e', 32768));
+            c.EndMarkedContent();
+        });
+        Assert.ThrowsAny<Exception>(() => doc.Save(Stream.Null));
+
+        doc.Pages[0].ContentBytes = "q Q"u8.ToArray();
+
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    // The link is written with no destination, so its DestLeft and DestTop are not in the file.
+    [Fact]
+    public void ALinkToAPageOfAnotherDocumentIsNotRefusedForItsDestination()
+    {
+        var foreign = NewDocument(PdfConformance.None).AddPage();
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.RegisterLinkAnnotation(doc.AddPage(), DirectLink(foreign, Box, Over, Over));
+
+        var file = Save(doc);
+
+        Assert.DoesNotContain("/XYZ", Encoding.Latin1.GetString(file), StringComparison.Ordinal);
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, file), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
     // ── A font name given to SetFont stays on the page ──────────────────────────────────────
@@ -425,8 +462,9 @@ public sealed class PdfALimitTests
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(doc)), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
-    // Each message that does not say "draw the page again" is followed here too: a shorter tag or string, or a
-    // smaller box, by drawing the page again, and a gradient or opacity value in a new document.
+    // Five more messages are followed: a shorter tag or string and a smaller box by drawing the page
+    // again, and a gradient or opacity value in a new document. The page, link, outline and field
+    // messages are not followed here.
     [Theory]
     [InlineData("tag", "Draw the page again on a new PdfCanvas with a shorter tag", false)]
     [InlineData("actual-text", "Draw the page again on a new PdfCanvas with a shorter value", false)]

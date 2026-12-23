@@ -14,7 +14,8 @@ namespace VellumPdf.Kernel.Tests;
 /// A value at a limit of ISO 19005-2, 6.1.13 keeps its bytes under no claim, PDF/UA-1 and each PDF/A-2 claim
 /// (#666). Each hash covers the save, the asynchronous save, object streams, linearization and the file prepared
 /// for signing, normalised as <see cref="CatalogGoldenTests"/> does, and was recorded on commit 798e517b,
-/// before the change.
+/// before the change. The button-size pins of the three PDF/A-2 claims were recorded again on commit
+/// 80af9fa5, after #776 changed push buttons on main, where main without this change gave the same hashes.
 /// </summary>
 public sealed class PdfALimitByteIdentityTests
 {
