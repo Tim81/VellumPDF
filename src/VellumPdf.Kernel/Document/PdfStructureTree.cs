@@ -148,6 +148,9 @@ public sealed class PdfStructElem
     /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
     /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
     /// a single rectangle. Nothing checks this.</para>
+    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38. The setter takes it and it is
+    /// written, but it lies outside the real range of ISO 19005-2, 6.1.13, so a PDF/A file that holds it
+    /// fails validation.</para>
     /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart and on each page's
     /// <c>Table</c>, and VellumPdf.Barcodes on the <c>Figure</c> of a barcode, except under a transform
     /// from <c>PdfCanvas.Concat</c>. The library does not
@@ -177,10 +180,10 @@ public sealed class PdfStructElem
                 "7.3.3), and NaN or infinity cannot be written that way. Give four finite numbers";
         else if (box.LlX > box.UrX)
             fault = "has its left edge right of its right edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
-                "right, top. Swap the left and right values";
+                "right, top. Give the four numbers in that order";
         else if (box.LlY > box.UrY)
             fault = "has its bottom edge above its top edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
-                "right, top. Swap the bottom and top values";
+                "right, top. Give the four numbers in that order";
 
         if (fault is not null)
             throw new ArgumentException(
