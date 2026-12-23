@@ -202,6 +202,7 @@ public sealed class PrivateUseReportTests
                 doc.Add(new IndexElement { EntryStyle = style }.Add(Text, "a"));
                 break;
             default:
+                doc.HeadingNumbering = new HeadingNumbering();
                 doc.Add(new Heading([new TextRun(Text, style)]) { Level = 0, Anchor = "a" });
                 doc.Add(new Paragraph([TextRun.HeadingReference("a", style, includeTitle: true)]));
                 break;
