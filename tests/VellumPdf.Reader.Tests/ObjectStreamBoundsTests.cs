@@ -153,10 +153,13 @@ public sealed class ObjectStreamBoundsTests
     }
 
     [Theory]
-    [InlineData(30)] // a plain object
-    [InlineData(10)] // an object-stream member
-    [InlineData(12)] // a member of a container that does not parse
-    public void After_the_first_parse_failure_each_array_or_dictionary_is_checked(int first)
+    [InlineData(30, false)] // a plain object
+    [InlineData(10, false)] // an object-stream member
+    [InlineData(12, false)] // a member of a container that does not parse
+    [InlineData(30, true)] // with nothing remembered, the failure still counts
+    [InlineData(10, true)]
+    [InlineData(12, true)]
+    public void After_the_first_parse_failure_each_array_or_dictionary_is_checked(int first, bool memosOff)
     {
         var file = new ObjectStreamFiles();
         file.Stream(3, "/Type/ObjStm/N 1/First 5", Latin("10 0 [ >>"));
@@ -165,9 +168,10 @@ public sealed class ObjectStreamBoundsTests
         file.Rows[12] = (2, 4, 0);
         file.Obj(30, "[ >>");
         file.Obj(31, "<</A [ >>");
-        file.Obj(32, "<</B 2>>");
+        file.Obj(32, "<</B [[<</C [1]>>]]>>"); // checked once, not again at each level
         file.Obj(33, "7");
-        using var reader = Open(file.Build());
+        using var reader = PdfReader.Open(
+            file.Build(), ReaderLimits.Defaults with { DisableResolveMemos = memosOff }, password: null);
         var atOpen = reader.Work.Recognitions;
 
         Assert.EndsWith("|none", Ask(reader, first), StringComparison.Ordinal);
@@ -358,6 +362,13 @@ public sealed class ObjectStreamBoundsTests
         { "S2", 3_000 },
         { "S8", 13_000 },
         { "S15", 3_000 },
+        // Distinct object streams after a first failure. H: the header is 300 '[', 3,274 B measured
+        // (76,226 with the header's parser unchecked). HFlate: the same compressed, 70,002 B, most of
+        // it the decoder's 64 KiB read buffer (142,948 unchecked). D: the stream's own dictionary
+        // holds the run, 1,828 B.
+        { "H", 6_000 },
+        { "HFlate", 110_000 },
+        { "D", 3_000 },
     };
 
     private static (byte[] File, int From, int Count) Shape(string shape, int members) => shape switch
@@ -371,8 +382,37 @@ public sealed class ObjectStreamBoundsTests
         "S2" => (Container(new string('[', 1300), [.. Enumerable.Range(0, members)]), 10, members),
         "S8" => (PlainAt(10, _ => 0, "9 0 obj\n" + new string('[', 300) + "\nendobj\n"), 10, 10),
         "S15" => (DistinctDeep(members), 10, members),
+        "H" => (DamagedStreams(members, DamagedHeader(flate: false)), 9, members + 1),
+        "HFlate" => (DamagedStreams(members, DamagedHeader(flate: true)), 9, members + 1),
+        "D" => (DamagedStreams(members, (file, number) => file.Add($"{number} 0 obj\n<</A " + new string('[', 300) + "\nendobj\n")), 9, members + 1),
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
+
+    private static Action<ObjectStreamFiles, int> DamagedHeader(bool flate)
+    {
+        var head = new string('[', 300);
+        var body = flate ? Flate(Latin(head)) : Latin(head);
+        var filter = flate ? "/Filter/FlateDecode" : "";
+        return (file, number) => file.RawStream(
+            $"{number} 0 obj", $"/Type/ObjStm/N 1/First {head.Length}{filter}/Length {body.Length}", body);
+    }
+
+    // Object 9 does not parse and is asked first. Objects 10 onwards are each the one member of an
+    // object stream of its own that does not load.
+    private static byte[] DamagedStreams(int count, Action<ObjectStreamFiles, int> container)
+    {
+        var file = new ObjectStreamFiles();
+        file.Obj(9, "[ >>");
+        for (var i = 0; i < count; i++)
+        {
+            var number = 10 + count + i;
+            file.Rows[number] = (1, file.Position, 0);
+            container(file, number);
+            file.Rows[10 + i] = (2, number, 0);
+        }
+
+        return file.Build();
+    }
 
     private static byte[] DistinctDeep(int count)
     {
@@ -515,6 +555,42 @@ public sealed class ObjectStreamBoundsTests
         {
             return e.Message;
         }
+    }
+
+    public static TheoryData<string> HeaderFaults
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (var (value, _) in ScanModeParserTests.RefusalTexts)
+                data.Add(value);
+            // Faults that only a header can have: what is read is not a pair of usable integers.
+            foreach (var value in (string[])["1.5 0", "-1 0", "4294967297 0", "/A 0", "(a) 0", "[1] 0", "<</A 1>> 0", "10"])
+                data.Add(value);
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(HeaderFaults))]
+    public void A_damaged_header_is_refused_the_same_way_once_it_is_checked(string header)
+    {
+        var file = new ObjectStreamFiles();
+        file.Obj(20, "[ >>");
+        file.Stream(3, $"/Type/ObjStm/N 1/First {header.Length}", Latin(header));
+        file.Rows[10] = (2, 3, 0);
+        var bytes = file.Build();
+        using var asMain = Open(bytes);
+        var expected = Ask(asMain, 10);
+        using var reader = Open(bytes);
+        Assert.EndsWith("|none", Ask(reader, 20), StringComparison.Ordinal);
+        var before = reader.Work.Recognitions;
+
+        Assert.Equal(expected, Ask(reader, 10));
+
+        // The stream's dictionary, and the header where it starts with an array or a dictionary.
+        var checkedInHeader = header.StartsWith('[') || header.StartsWith("<<", StringComparison.Ordinal) ? 1 : 0;
+        Assert.Equal(before + 1 + checkedInHeader, reader.Work.Recognitions);
     }
 
     // ── guards and depth: the answer may not depend on what is remembered ──
