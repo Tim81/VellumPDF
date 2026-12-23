@@ -373,10 +373,12 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Throws<InvalidOperationException>(() => Save(document));
     }
 
-    // Pages A, B and A again with a new canvas: Draw works, and the save refuses the two elements
-    // that claim MCID 0 on A, as it did before #285.
-    [Fact]
-    public void APageUsedAgainWithAnotherCanvas_startsANewElement()
+    // Pages A, B and A again: the third piece starts an element of its own. With A's own canvas the
+    // MCIDs go on and the file saves; a new canvas counts from 0, which the save refuses as before #285.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReturnToAnEarlierPage_startsANewElement(bool sameCanvas)
     {
         var box = new LayoutBox(10, 10, 180, 40);
         var whole = new ParagraphRenderer(new Paragraph(Lines(9), new TextStyle { Font = Standard14.Helvetica, FontSize = 10 }));
@@ -388,10 +390,29 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(LayoutResult.Outcome.Full, third.Layout(new LayoutContext(box)).Status);
         using var document = TaggedKernel();
         var a = document.AddPage(new PdfRectangle(0, 0, 200, 100));
-        DrawOn(document, first, a);
-        DrawOn(document, second);
+        var b = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+        var onA = new PdfCanvas(a);
+        var onB = new PdfCanvas(b);
+        void Draw(ParagraphRenderer piece, PdfCanvas canvas, PdfPage page) => piece.Draw(
+            new DrawContext(canvas, new LayoutBox(0, 0, 200, 100), new RendererContext(page, document), document, page));
+        Draw(first, onA, a);
+        Draw(second, onB, b);
+        onB.Finish();
+        var again = onA;
+        if (!sameCanvas)
+        {
+            onA.Finish();
+            again = new PdfCanvas(a);
+        }
 
-        DrawOn(document, third, a);
+        Draw(third, again, a);
+        again.Finish();
+
+        if (sameCanvas)
+        {
+            Assert.Equal([2, 1], ItemsPerElement(document));
+            return;
+        }
 
         var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
         Assert.Contains("claims MCID 0 on a page that the P structure element claims it on too", refusal.Message, StringComparison.Ordinal);

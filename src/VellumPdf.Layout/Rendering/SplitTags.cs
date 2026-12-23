@@ -17,8 +17,11 @@ internal sealed class SplitTags
     private PdfStructElem? _element;
     private PdfStructElem? _parent;
     private object? _document;
-    // The canvas last used on each page the element has content on.
-    private readonly Dictionary<PdfPage, PdfCanvas> _canvases = [];
+    // The pages the element has content on. Only the last canvas is kept, so that the canvas of an
+    // earlier page, and its content buffer, can go when the document drops it.
+    private readonly HashSet<PdfPage> _pages = [];
+    private PdfPage? _page;
+    private PdfCanvas? _canvas;
     private int _next;
 
     /// <summary>
@@ -30,15 +33,16 @@ internal sealed class SplitTags
 
     /// <summary>
     /// The element that piece <paramref name="number"/> continues, or null when it has to start
-    /// one. A second canvas on a page the element already has content on restarts too: both
-    /// canvases count their marked content from 0, which the element would refuse from Draw, and
-    /// with two elements the save refuses it.
+    /// one. It joins on a page the element has no content on, or on the page of the piece before
+    /// with the same canvas. A return to an earlier page restarts, whatever the canvas, and so does
+    /// a second canvas: it counts its marked content from 0, which the element would refuse from
+    /// Draw, and with two elements the save refuses it.
     /// </summary>
     internal PdfStructElem? Continued(DrawContext ctx, PdfStructElem? parent, int number) =>
         number == _next
         && ReferenceEquals(ctx.OwningDocument, _document)
         && ReferenceEquals(parent, _parent)
-        && (!_canvases.TryGetValue(ctx.Page!, out var canvas) || ReferenceEquals(ctx.Canvas, canvas))
+        && (!_pages.Contains(ctx.Page!) || (ReferenceEquals(ctx.Page, _page) && ReferenceEquals(ctx.Canvas, _canvas)))
             ? _element
             : null;
 
@@ -46,11 +50,13 @@ internal sealed class SplitTags
     internal void Drew(DrawContext ctx, PdfStructElem? parent, PdfStructElem element, int number)
     {
         if (!ReferenceEquals(element, _element))
-            _canvases.Clear();
+            _pages.Clear();
         _element = element;
         _parent = parent;
         _document = ctx.OwningDocument;
-        _canvases[ctx.Page!] = ctx.Canvas;
+        _pages.Add(ctx.Page!);
+        _page = ctx.Page;
+        _canvas = ctx.Canvas;
         _next = number + 1;
     }
 }
