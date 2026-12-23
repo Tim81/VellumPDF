@@ -3021,7 +3021,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2a. A word whose last character's font has no space glyph has its space in a string of
   another font, or none. A no-break space joins two words, so we do not read it as the end of a
   word. Another wide space, such as U+2003, that starts the next string stays there, for example in
-  a table cell.
+  a table cell (#938).
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
