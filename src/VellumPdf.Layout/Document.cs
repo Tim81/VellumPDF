@@ -355,8 +355,10 @@ public sealed class Document : IDisposable
     /// document.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
     /// under a claim the save throws for a Standard 14 primary font, a character no font of the
-    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and a
-    /// private-use character under PDF/A-2a. See <see cref="TextStyle.FallbackFonts"/> for when each
+    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
+    /// PDF/A-2a, a private-use character in a run with no
+    /// <see cref="Elements.TextRun.ActualText"/>. See <see cref="TextStyle.FallbackFonts"/> for
+    /// when each
     /// is raised.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">

@@ -31,7 +31,9 @@ public sealed class Heading
     /// <para>On a heading built from runs this is the text of every run, concatenated in order and
     /// as stored, as <see cref="Paragraph.Text"/> is. The bookmark title is that string, so the
     /// runs <c>De </c>, <c>Save</c> and <c>-methode</c> give <c>De Save-methode</c>. Nothing is
-    /// added at a run boundary and nothing is collapsed, whatever is drawn there.</para>
+    /// added at a run boundary and nothing is collapsed, whatever is drawn there. A run with
+    /// <see cref="TextRun.ActualText"/> gives the bookmark that value in place of its text; this
+    /// property keeps the text.</para>
     /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
     /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
     /// be part of, and the save succeeds, unless a running band prints the title in an embedded
@@ -139,7 +141,8 @@ public sealed class Heading
     /// Override the bookmark title. When null the heading text is used.
     /// </summary>
     /// <remarks>
-    /// Null means use <see cref="Text"/>. Empty is an empty bookmark title.
+    /// Null means use <see cref="Text"/>, with the <see cref="TextRun.ActualText"/> of a run that
+    /// has one in place of its text. Empty is an empty bookmark title.
     /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
     /// UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
     /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading

@@ -32,7 +32,8 @@ internal sealed class ActualTextSpans
         _open = next;
     }
 
-    /// <summary>Closes the open sequence when it is not the one of <paramref name="next"/>.</summary>
+    /// <summary> Closes the open sequence when it is not the one of <paramref name="next"/>.
+    /// </summary>
     internal void CloseUnless(PdfCanvas canvas, RunReplacement? next)
     {
         if (!ReferenceEquals(next, _open)) Close(canvas);

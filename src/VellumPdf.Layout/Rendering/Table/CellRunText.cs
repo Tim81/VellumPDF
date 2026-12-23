@@ -112,7 +112,8 @@ internal sealed class CellRunText
     /// <summary>True when a run with text has <see cref="TextRun.ActualText"/>.</summary>
     internal bool Replaces { get; }
 
-    /// <summary>Records on each replacement the lines of <paramref name="lines"/> that show it.</summary>
+    /// <summary> Records on each replacement the lines of <paramref name="lines"/> that show
+    /// it.</summary>
     internal static void NoteReplacements(CellRunLines lines)
     {
         foreach (var line in lines.Fragments)
