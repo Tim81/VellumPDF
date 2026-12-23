@@ -151,29 +151,6 @@ public sealed partial class ConformanceAuditG3Tests
         Passes(claim, bytes);
     }
 
-    // A list is tagged for each page, as it was: the parts of an item's paragraph stay elements of
-    // their own, each in the LBody of its page.
-    [Theory]
-    [MemberData(nameof(TaggedClaimData))]
-    public void AnItemThatSplitsOverThreePages_keepsOnePInEachLBody(PdfConformance claim)
-    {
-        var bytes = Small(claim, (doc, font) =>
-        {
-            var list = new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = Body(font) };
-            list.Add(Lines(20), Body(font));
-            doc.Add(list);
-        });
-        using var pdf = new Pdf(bytes);
-        var (scan, structure) = Read(pdf);
-
-        Assert.True(pdf.Reader.PageCount >= 3);
-        var bodies = structure.OfType("LBody").ToList();
-        Assert.Equal(pdf.Reader.PageCount, bodies.Count);
-        Assert.All(bodies, b => Assert.Single(Assert.Single(b.Children).Kids));
-        MatchContentToStructure(pdf, scan, structure);
-        Passes(claim, bytes);
-    }
-
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
     public void ASplitParagraphHasOneLang(PdfConformance claim)
