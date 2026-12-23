@@ -101,6 +101,24 @@ public sealed class FontEmbeddingReportTests
         }
     }
 
+    // R7: what, the value, why with the claim and clause, and what to do.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, "PDF/A-2b", "ISO 19005-2:2011, 6.2.11.4.1")]
+    [InlineData(PdfConformance.PdfA2u, "PDF/A-2u", "ISO 19005-2:2011, 6.2.11.4.1")]
+    [InlineData(PdfConformance.PdfA2a, "PDF/A-2a", "ISO 19005-2:2011, 6.2.11.4.1")]
+    [InlineData(PdfConformance.PdfUA1, "PDF/UA-1", "ISO 14289-1:2014, 7.21.4.1")]
+    public void TheMessageSaysWhyAndWhatToDo(PdfConformance claim, string claimName, string clause)
+    {
+        var report = Assert.Single(Reports(WithText(claim, Restricted)));
+
+        Assert.Equal(
+            "The font DejaVuSans (TT1) states Restricted License embedding in its OS/2 fsType and is embedded all " +
+            $"the same. The document claims {claimName}, and {clause} allows only a font that may legally be " +
+            "embedded for unlimited, universal rendering. Use another font. If your licence permits this " +
+            "embedding, keep StrictDiagnostics off. A document that needs no claim can set Conformance to None.",
+            report.Message);
+    }
+
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
     public Task EverySaveCallReportsIt(PdfConformance claim, SaveCall call, SaveSettings settings)

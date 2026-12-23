@@ -247,11 +247,12 @@ public sealed partial class DocumentRenderer
                 : restrictions == FontEmbeddingRestrictions.RestrictedLicense
                     ? "Restricted License embedding"
                     : "bitmap-only embedding";
+            var clause = LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.FontEmbeddingRestricted, _pdf.Conformance);
             _sink.Report(
                 LayoutDiagnosticCode.FontEmbeddingRestricted,
                 i,
-                $"The font {Cut(fonts[i].PostScriptName, QuotedLanguageLimit)} ({fonts[i].ResourceName}) states {states} in its OS/2 fsType and is embedded all the same. The claim allows only a font that may legally be embedded for unlimited, universal rendering.",
-                clause: LayoutDiagnosticSink.ClauseFor(LayoutDiagnosticCode.FontEmbeddingRestricted, _pdf.Conformance));
+                $"The font {Cut(fonts[i].PostScriptName, QuotedLanguageLimit)} ({fonts[i].ResourceName}) states {states} in its OS/2 fsType and is embedded all the same. The document claims {FallbackChecks.ClaimName(_pdf.Conformance)}, and {clause} allows only a font that may legally be embedded for unlimited, universal rendering. Use another font. If your licence permits this embedding, keep StrictDiagnostics off. A document that needs no claim can set Conformance to None.",
+                clause: clause);
         }
     }
 
