@@ -143,7 +143,9 @@ public sealed partial class ConformanceAuditG3Tests
     {
         foreach (var name in WrappingFixtures)
         {
-            Assert.DoesNotContain(WordsText(name),
+            var texts = WordsText(name);
+            Assert.NotEmpty(texts);
+            Assert.DoesNotContain(texts,
                 t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
         }
     }

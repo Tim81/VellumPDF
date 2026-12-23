@@ -85,7 +85,7 @@ with a cmap reader of its own. veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed
 back. veraPDF does not see glyph 0 in an OpenType CFF font (its 6.2.11.8-1 passed a Source Sans 3 file that shows
 glyph 0 once), so the tests assert the codes in the content stream and use the oracle as a second reading.
 
-57 rows: 39 compliant, 13 gap, 5 not applicable, 0 human-only. A row that is compliant for most input and has a gap
+57 rows: 41 compliant, 11 gap, 5 not applicable, 0 human-only. A row that is compliant for most input and has a gap
 for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and all three are closed; a narrower
 case of #753 is open as #855. The other gaps cite the issue that already tracks them. Behaviour that no clause
 requires is in the second table and is not counted.
@@ -217,7 +217,7 @@ fixture runs veraPDF 2a only, the no-claim tagged file runs qpdf only, and the h
 oracle (the first-heading pin runs veraPDF UA-1 on its own file). pdftotext and `pdfinfo -struct-text` read the text
 back for the bands.
 
-68 rows: 33 compliant, 19 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
+68 rows: 34 compliant, 18 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
 for one construct is counted as a gap. Four gaps have issues
 from this audit (#759, #760, #766, and #767, which splits #474); the others cite the issue that already tracks them.
 Behaviour that no clause requires
