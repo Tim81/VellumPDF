@@ -4,8 +4,9 @@
 namespace VellumPdf.Layout.Elements.Table;
 
 /// <summary>
-/// The count of cells added to the rows of one table. A row holds this object and not the table, so
-/// that a row someone keeps does not keep its table alive.
+/// The count of changes to one table other than rows added to it: cells added to its rows and column
+/// widths set. A row holds this object and not the table, so that a row someone keeps does not keep
+/// its table alive.
 /// </summary>
 internal sealed class TableVersion
 {
