@@ -39,7 +39,9 @@ namespace VellumPdf.Canvas;
 /// 3.403 × 10^38.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
 /// <see cref="InvalidOperationException"/> before writing, because ISO 19005-2, 6.1.13 allows no
 /// larger real and the file would not comply. That covers operands, gradient coordinates and
-/// colours, and opacity. <b>Do not pass</b> such a number without a claim.</para>
+/// colours, and opacity. An artifact's <c>BBox</c> beyond that magnitude is refused by the same
+/// calls with <see cref="ArgumentException"/> (<c>ParamName</c> <c>bbox</c>) instead.
+/// <b>Do not pass</b> such a number without a claim.</para>
 /// </remarks>
 public sealed partial class PdfCanvas
 {
@@ -140,6 +142,9 @@ public sealed partial class PdfCanvas
     /// deep</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no
     /// deeper nesting and the file would not comply. <b>Do not</b> nest deeper without a claim.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for <c>q</c> operators nested
+    /// more than 28 deep (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SaveState()
     {
         WriteOp("q"u8);
@@ -226,6 +231,9 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a name longer than
+    /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
         ArgumentNullException.ThrowIfNull(resourceName);
@@ -251,6 +259,9 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a name longer than
+    /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
         ArgumentNullException.ThrowIfNull(resourceName);
@@ -653,6 +664,9 @@ public sealed partial class PdfCanvas
     /// <see cref="PdfFontResource"/> is constructed.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a resource name longer than
+    /// 127 bytes or a size beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFont(PdfFontResource font, double size)
     {
         ArgumentNullException.ThrowIfNull(font);
@@ -688,6 +702,9 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a resource name longer than
+    /// 127 bytes or a size beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
         ArgumentNullException.ThrowIfNull(resourceName);
@@ -988,6 +1005,9 @@ public sealed partial class PdfCanvas
     /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a name longer than
+    /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas DoXObject(string resourceName)
     {
         ArgumentNullException.ThrowIfNull(resourceName);

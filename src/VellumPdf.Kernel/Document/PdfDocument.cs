@@ -255,6 +255,9 @@ public sealed partial class PdfDocument : IDisposable
     public string? Language { get; set; }
 
     /// <summary>Adds a new page using <see cref="DefaultPageSize"/> and returns it.</summary>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a width or height under 3 or over 14,400 units, or a coordinate beyond
+    /// 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfPage AddPage() => AddPage(DefaultPageSize);
 
     /// <summary>Adds a new page of the given <paramref name="size"/> and returns it.</summary>
@@ -265,6 +268,9 @@ public sealed partial class PdfDocument : IDisposable
     /// accepts it. A page cannot be resized or removed, so a new size needs a new document. <b>Do
     /// not pass</b> such a size without a claim.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a width or height under 3 or over 14,400 units, or a coordinate beyond
+    /// 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfPage AddPage(PdfRectangle size)
     {
         var page = new PdfPage(size) { Owner = this };
@@ -734,6 +740,8 @@ public sealed partial class PdfDocument : IDisposable
     /// name, and 7.3.7 allows a key once, while a character above U+00FF is written as one Latin-1 byte, so two names that differ
     /// only there would be one key. <b>Under a PDF/A claim a name longer than 127 bytes is refused by
     /// the save</b> (ISO 19005-2, 6.1.13), before anything is written; see <see cref="Save(System.IO.Stream)"/>.
+    /// No member removes or replaces a registered name, so a refused one needs a new document, or
+    /// <see cref="Conformance"/> set to <see cref="PdfConformance.None"/>.
     /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
     /// the closest Latin-1 byte or <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
     /// version 3.0 will refuse them.</para>
@@ -742,6 +750,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <paramref name="resourceName"/> holds the null character, or is written as the same bytes as a
     /// different name already registered on <paramref name="page"/> (<c>ParamName</c> <c>resourceName</c>).
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from the save, not from this call, under a PDF/A-2
+    /// claim, for a name longer than 127 bytes (<c>ParamName</c> <c>resourceName</c>).</exception>
     public string RegisterImageXObject(PdfPage page, PdfImageXObject image, string resourceName)
     {
         // A null page is refused first, so a call that is wrong in both ways keeps that exception type.
@@ -1056,6 +1066,8 @@ public sealed partial class PdfDocument : IDisposable
     /// name, and 7.3.7 allows a key once, while a character above U+00FF is written as one Latin-1 byte, so two names that differ
     /// only there would be one key. <b>Under a PDF/A claim a name longer than 127 bytes is refused by
     /// the save</b> (ISO 19005-2, 6.1.13), before anything is written; see <see cref="Save(System.IO.Stream)"/>.
+    /// No member removes or replaces a registered name, so a refused one needs a new document, or
+    /// <see cref="Conformance"/> set to <see cref="PdfConformance.None"/>.
     /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
     /// the closest Latin-1 byte or <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
     /// version 3.0 will refuse them.</para>
@@ -1068,6 +1080,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentException"><paramref name="iccProfile"/> is null or empty, or <paramref name="resourceName"/> is null,
     /// holds the null character, or is written as the same bytes as a different name already registered on <paramref name="page"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="componentCount"/> is not 1, 3, or 4.</exception>
+    /// <exception cref="ArgumentException">Raised from the save, not from this call, under a PDF/A-2
+    /// claim, for a name longer than 127 bytes (<c>ParamName</c> <c>resourceName</c>).</exception>
     public string RegisterIccBasedColorSpace(PdfPage page, byte[] iccProfile, int componentCount, string resourceName)
     {
         if (iccProfile is null || iccProfile.Length == 0)
@@ -1175,6 +1189,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a coordinate, width or height of <paramref name="rect"/>, or a font size,
+    /// beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public void AddTextField(
         PdfPage page,
         string name,
@@ -1207,6 +1224,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a coordinate, width or height of <paramref name="rect"/>, or a font size,
+    /// beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public void AddCheckBox(
         PdfPage page,
         string name,
@@ -1260,6 +1280,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a coordinate, width or height of <paramref name="rect"/>, or a font size,
+    /// beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public void AddChoiceField(
         PdfPage page,
         string name,
@@ -1354,6 +1377,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of a button's rectangle is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a coordinate, width or height of a button's rectangle, or a font size,
+    /// beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -1424,6 +1450,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a
+    /// PDF/A-2 claim, for a coordinate, width or height of <paramref name="rect"/>, or a font size,
+    /// beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public void AddPushButton(
         PdfPage page,
         string name,
@@ -1650,7 +1679,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
-    /// <see cref="PdfCanvas"/> or held by a page, link, outline entry or form field; <c>q</c>
+    /// <see cref="PdfCanvas"/> in an operator, a gradient or an opacity (an artifact's <c>BBox</c>
+    /// throws <see cref="ArgumentException"/> instead, as above) or held by a page, link, outline
+    /// entry or form field; <c>q</c>
     /// nested more than 28 deep; or a resource name over 127 bytes, written by a canvas or given to
     /// <see cref="PdfCanvas.SetFont"/>.</para>
     /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
@@ -2201,7 +2232,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
-    /// <see cref="PdfCanvas"/> or held by a page, link, outline entry or form field; <c>q</c>
+    /// <see cref="PdfCanvas"/> in an operator, a gradient or an opacity (an artifact's <c>BBox</c>
+    /// throws <see cref="ArgumentException"/> instead, as above) or held by a page, link, outline
+    /// entry or form field; <c>q</c>
     /// nested more than 28 deep; or a resource name over 127 bytes, written by a canvas or given to
     /// <see cref="PdfCanvas.SetFont"/>.</para>
     /// <para>Drawing the page again on a new canvas replaces the numbers, the <c>q</c> operators and
