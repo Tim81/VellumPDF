@@ -20,6 +20,9 @@ namespace VellumPdf.Kernel.Tests;
 /// recorded on d85c4874, before #774 and #782. The cells for positive sizes, zero-area rectangles, a radio size at or
 /// below zero and the conformance claims were recorded on 641485a9, before #780 and #781. The cells for a push
 /// button under PDF/A were recorded with #776, which changed its appearance dictionary.
+/// Every cell with a claim was recorded again with #671, which draws the button marks under a claim as
+/// paths and leaves ZapfDingbats out of the form. The four cells for what #671 leaves unchanged without
+/// a claim were recorded on ece575ec, before it.
 /// </summary>
 public sealed class FormFieldByteIdentityTests
 {
@@ -85,6 +88,12 @@ public sealed class FormFieldByteIdentityTests
         ["radio-size-0"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 0 }),
         ["radio-size-minus-12"] = (d, p, _) =>
             d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = -12 }),
+        // Without a claim the marks stay ZapfDingbats characters and an empty appearance keeps its
+        // font (#671). Recorded on ece575ec, before that change.
+        ["check-on-size-24"] = (d, p, _) => d.AddCheckBox(p, "c", Box(700), true, new() { FontSize = 24 }),
+        ["radio-size-30"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 30 }),
+        ["push-empty-caption"] = (d, p, _) => d.AddPushButton(p, "b", Box(700), ""),
+        ["choice-no-options"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), []),
         ["ua1-tagged-alt"] = (d, p, _) =>
         {
             Claimed(d, p, PdfConformance.PdfUA1);
@@ -194,13 +203,17 @@ public sealed class FormFieldByteIdentityTests
         ["zero-height-size-0"] = "F9022121F1B71929AE5311207ACEC26F33C4BE04BB78878DBBE68C75C1D41246",
         ["radio-size-0"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
         ["radio-size-minus-12"] = "A83E9D1EF8880E903F1292265996FA84DC613BFF07E523BDD55C75ACDF28721B",
-        ["ua1-tagged-alt"] = "F161FFE834F1C982094DDCA81680F8E7DB7F263A3CA15E5614F772CF3781BD4C",
-        ["a2b-all-but-push"] = "95E32BA698A5EA7E8CA355B34AF3E10E1A63C09B9B503306061E98B99B1DD18D",
-        ["a2u-all-but-push"] = "F52115405A9072541A3AE5421FACFD727F69454774CBC158A41750E6A5B2068D",
-        ["a2a-all-but-push"] = "F96B02C6DEAE09227DF2FD8E495235F50D94DEE9FEDE9A3DC424FFAD1D4C052E",
-        ["a2b-push-flags"] = "65B15D592AE6A18E8FB0345F0286EF67A6E1C40FA2DFEC3A5B44B0CEE69EBD9A",
-        ["a2u-push-flags"] = "CFD17D89D19F484B53F927E11A8D11E9002A90CB2DA55EF3290938DC3DDB688A",
-        ["a2a-push-flags"] = "27F503687015FD5CB11C13CC695C8D6D89E3EC7FC7DC3ADA2FC6103D1372CC74",
+        ["ua1-tagged-alt"] = "3609094987E8F07407704299EC1CC4201BD88712A71A99E7004A1208E773D61B",
+        ["a2b-all-but-push"] = "A7EA3724901F396AC40D8281D83D88B2E78688C21D01BCABFC686F5C6FC39DEB",
+        ["a2u-all-but-push"] = "F2705514E6F21EF873B7CC057BE00F0A355E9FA2BF6E932DA07C1BF26D94572A",
+        ["a2a-all-but-push"] = "E5D3FDE7C3AACF70BD3EEDE817EA6E9F69D18690F915D50F66406824DFEBDAB5",
+        ["a2b-push-flags"] = "1BADE662D1012127A304C10880553712C6770B494BF3A86B3F4533F2385A352C",
+        ["a2u-push-flags"] = "5AF9FC34FABEDFD8636D2F18BFBCD22055898C260D10DE03717C5A3AD84C5074",
+        ["a2a-push-flags"] = "6311CC4BB344914CC577F6E2FFDA8CE42DB74BEE933C8B64C8C4FD97FF9EFD97",
+        ["check-on-size-24"] = "6E9A73727E3AB355AE2835E9F6EF315BFF8A57EF2366018A29F41D1114A283D6",
+        ["radio-size-30"] = "E5D42EF0D0E9DF51B3CFE64DDB34485097177E48A113377F5FDFC0C671632F64",
+        ["push-empty-caption"] = "457842F9C50802189C52E96A6007D7E8045704C87CE7EF4D8E3A865A5F943741",
+        ["choice-no-options"] = "200835DB984B922A479B6CBED62A2240889D9886976A1EDE5A2A5D3681B6416D",
     };
 
     private static string Hash(string cell)
