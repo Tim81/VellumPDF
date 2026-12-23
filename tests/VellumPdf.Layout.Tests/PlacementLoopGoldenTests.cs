@@ -252,7 +252,8 @@ public sealed class PlacementLoopGoldenTests
     [Fact]
     public void PdfA2uDocument_pinsBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("4377AD7E4000CC5AA047A065F458D565DC57BBD6444F33F9FC6E464BACD6EA84", NormalisedSha256(PdfA2uDocument(), foldToUnicodeLineEnds: true));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("5B77CB916A3F255559B52E7E9A168F90D3F77043320F5B5C9FD490CA06E14CE0", NormalisedSha256(PdfA2uDocument(), foldToUnicodeLineEnds: true));
 
     [Fact]
     public void PdfA2uDocument_veraPdfReportsCompliant()

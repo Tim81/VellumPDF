@@ -60,10 +60,12 @@ public sealed class PreformattedByteIdentityTests
     [Fact]
     public void UntaggedDocumentWithoutTheElement_pinsTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("0C4583D594D92A14B52EA3BECCB2CCF796E8AF5154D44D2590E71A7B503BF2B3 pages=6", Hash(Build(tagged: false)));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("F2EB3CAC77F4EC5419163006A7563AB69F99E38E6DE6EDF69D987863CAE7074C pages=6", Hash(Build(tagged: false)));
 
     [Fact]
     public void TaggedDocumentWithoutTheElement_pinsTheBytes() =>
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("ABFD9E77EE6F88B4E5D2422361C8CEC91A4B2B010E461A4B91F72F65ACF8B8C8 pages=6", Hash(Build(tagged: true)));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("158AF92B8BBD3BA8C1E69630279FFCB7F15405EE15788FCB4C0E4AF76F0D3943 pages=6", Hash(Build(tagged: true)));
 }

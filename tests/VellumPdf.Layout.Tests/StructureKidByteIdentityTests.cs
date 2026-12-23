@@ -42,5 +42,6 @@ public sealed class StructureKidByteIdentityTests
         Assert.True(Expected == actual, $"computed {actual}");
     }
 
-    private const string Expected = "AD1276C189BBB584DB91B49F5E00828C71F6CE7991FBB4608A98C9554AB12CC1";
+    // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+    private const string Expected = "0838CB4D548FE6598038AC034529534E4A4D5E30050249BBB68C8308DEF742C6";
 }

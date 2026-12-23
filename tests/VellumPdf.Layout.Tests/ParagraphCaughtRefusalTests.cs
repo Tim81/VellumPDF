@@ -85,7 +85,8 @@ public sealed class ParagraphCaughtRefusalTests
         var (sha, diagnostics) = Run(tagged: true, nullStyleRun: false);
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Assert.Equal("BDA399D49B7D29797D12B026FDB3D8C089F5F24F819ED376BFC3F365108A4723", sha);
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Assert.Equal("23396341A90846AA73736B42C202F5CEC6D6747D2B852F957F5873A6A2B76751", sha);
         Assert.Equal("", diagnostics);
     }
 

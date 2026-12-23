@@ -156,7 +156,8 @@ public sealed class NoteBlockByteIdentityTests
         var combined = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', hashes))));
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("61369E111C591AC24B56B3A9FE9DD7292C1D48A0E7D5873E1321066516356721 refused=0", combined + " refused=" + hashes.Count(h => h.StartsWith("EX", StringComparison.Ordinal)));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("04359AB6D9860B75E33BF2AB2BD5CC094E9916633888E4C8023E5252B23EB122 refused=0", combined + " refused=" + hashes.Count(h => h.StartsWith("EX", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -174,6 +175,7 @@ public sealed class NoteBlockByteIdentityTests
         doc.Add(table);
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-        Pin("A9E6AA7A5304875C7DC9EDADEC2CEAE6FF2D41979DA1F5043F1E841506463918 pages=4", Hash(doc));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("D61F4C93869760D115070BAB7B108E01E044C84081A647819DCE9FDB07A182CF pages=4", Hash(doc));
     }
 }
