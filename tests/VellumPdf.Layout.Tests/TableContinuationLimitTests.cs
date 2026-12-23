@@ -232,7 +232,9 @@ public sealed class TableContinuationLimitTests
         var wrapped = Run(Sixty, new Wrapper(new TableRenderer(TwoLineRowsWhenTheFirstRowIsUnbroken(Limit + 1)), WrapKind.PassThrough));
 
         Assert.True(IsLimitRefusal(wrapped.Error), wrapped.Error?.Message ?? "saved");
-        Assert.Equal(oneLine.Error!.Message, wrapped.Error!.Message);
+        // The refusal ends by naming the element, which here is the wrapper.
+        static string Cause(Exception error) => error.Message[..error.Message.IndexOf(" The element is ", StringComparison.Ordinal)];
+        Assert.Equal(Cause(oneLine.Error!), Cause(wrapped.Error!));
     }
 
     /// <summary>

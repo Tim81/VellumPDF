@@ -212,6 +212,7 @@ public sealed class ContinuationSplitVerdictTests
         var refused = Render(width, 28, add);
 
         Assert.Null(saved.Error);
+        if (kind != "list item") Assert.Equal(0, saved.Probes); // a list also reports for its lines
         Assert.Equal(30, saved.Pages);
         Assert.NotNull(refused.Error);
     }

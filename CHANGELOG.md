@@ -2554,7 +2554,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A long paragraph, heading or list keeps the outcome 2.3.x gave it at 50,000 page continuations
   (#687).** #562 changed where a word ends, so a text near the limit could be refused that 2.3.x
   saved, or saved that 2.3.x refused. Where the characters and runs of a text come to more than
-  50,000, the document now tries both splits. It keeps the new one when both stay within the limit
+  50,000, and the two versions would split it differently, the document now tries both. It keeps the new one when both stay within the limit
   and takes 2.3.x's otherwise. A renderer of yours that holds such a paragraph or heading gets
   2.3.x's split, and so does a list laid out as its twin, such as one with an entry that no page
   holds. A renderer of yours that holds several smaller paragraphs keeps the new split. The refusal

@@ -106,8 +106,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// built directly ignores the paragraph's <see cref="Paragraph.Language"/>.
     /// <para><b>A very long paragraph can be split into words differently.</b> This applies when the
     /// characters and runs of its text come to more than 50,000 and it has no tab stops, line minimums,
-    /// anchor or reference, and no cut at places. A word can then also end at U+202F, at U+2007 and at
-    /// the end of a run. A renderer of yours that lays it out always gets that split. Where the document
+    /// anchor or reference, and no cut at places, and it holds U+202F or U+2007 or a word that runs on
+    /// from one run into the next. A word can then also end at U+202F, at U+2007 and at the end of a run. A renderer of yours that lays it out always gets that split. Where the document
     /// lays it out, it tries both and uses that split unless both stay within 50,000 page
     /// continuations. A renderer of yours that holds several paragraphs, none above that count, splits
     /// none of them this way, and can be refused where together they reach the limit. A heading is
@@ -167,19 +167,41 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     }
 
     // Whether 2.3.3 could have laid this text out, which it could not where it uses a member that
-    // came later.
-    internal bool Has233Baseline(bool atPlaces)
+    // came later, and would have split it into other words than this version does.
+    private bool? _differsFrom233;
+
+    private bool DiffersFrom233()
     {
-        if (atPlaces || _para.TabStops is not null || _para.MinLinesBeforeBreak > 1 || _para.MinLinesAfterBreak > 1)
-            return false;
-        foreach (var run in _para.Runs)
-            if (run.IsReference || run.Anchor is not null)
-                return false;
-        return true;
+        if (_differsFrom233 is { } known) return known;
+
+        var later = _para.TabStops is not null || _para.MinLinesBeforeBreak > 1 || _para.MinLinesAfterBreak > 1;
+        foreach (var run in _para.Runs) later |= run.IsReference || run.Anchor is not null;
+
+        var open = false;
+        var differs = !later && SplitsDifferently(_para.Runs, ref open);
+        _differsFrom233 = differs;
+        return differs;
     }
 
+    // 2.3.3 also ended a word at U+202F, at U+2007 and at the end of a run, and otherwise read the
+    // words this version reads. open carries a word that the next run could continue.
+    internal static bool SplitsDifferently(IReadOnlyList<TextRun> runs, ref bool open)
+    {
+        foreach (var run in runs)
+        {
+            var text = run.Text;
+            if (text.Length == 0) continue;
+            if (HoldsNarrowOrFigureSpace(text) || (open && !LayoutText.IsWordSeparator(text[0]))) return true;
+            open = !LayoutText.IsWordSeparator(text[^1]);
+        }
+
+        return false;
+    }
+
+    internal static bool HoldsNarrowOrFigureSpace(string text) => text.AsSpan().IndexOfAny('\u202F', '\u2007') >= 0;
+
     internal bool CouldReachTheLimit(bool atPlaces) =>
-        DecidesItsSplit && LineBound > ListLayoutRun.CurrentContinuationLimit && Has233Baseline(atPlaces);
+        DecidesItsSplit && !atPlaces && LineBound > ListLayoutRun.CurrentContinuationLimit && DiffersFrom233();
 
     // The same paragraph split as 2.3.3 split it, the same object on every call.
     private ParagraphRenderer? _twin;

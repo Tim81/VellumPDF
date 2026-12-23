@@ -98,6 +98,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // later layout of this build, and of the pieces that share it, must carry.
         internal bool Nested { get; } = nested;
 
+        // See LineBoundOfTwoLevels. Removed in 3.0 (#688).
+        internal long LineBound { get; set; }
+
         // The number of items of the second level that hold children, in a list that draws two
         // levels: with the setting off, and a twin whatever the setting. The piece that starts the
         // list reports it once. Zero in a list drawn with every level.
@@ -634,8 +637,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
             || (_built.Reads is { } reads && !reads.IsCurrent())))
         {
-            _splitAs233 = _unclamped && Has233Baseline(context) && TwoLevelLineBound() > ListLayoutRun.CurrentContinuationLimit;
+            var lineBound = Has233Baseline(context) ? LineBoundOfTwoLevels() : 0;
+            _splitAs233 = _unclamped && lineBound > ListLayoutRun.CurrentContinuationLimit;
             _built = BuildItems(area.Width, context.DrawNestedListLevels);
+            _built.LineBound = lineBound;
         }
 
         var built = _built!;
@@ -714,8 +719,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 // A text long enough to reach the limit split as 2.3.3 split it can take more
                 // lines than UnitBound counts.
                 var bound = UnitBound(area.Width, items) + (_caption is null ? 0 : 2);
-                if (Has233Baseline(context) && TwoLevelLineBound() is var lines && lines > ListLayoutRun.CurrentContinuationLimit)
-                    bound = Math.Max(bound, lines);
+                if (built.LineBound > ListLayoutRun.CurrentContinuationLimit)
+                    bound = Math.Max(bound, built.LineBound);
                 session.Report(this, bound);
             }
         }
@@ -1618,28 +1623,36 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // the continuation limit. Removed in 3.0 (#688).
     private bool _splitAs233;
 
-    // More lines than the entries 2.3.3 drew can take: the text and runs of two levels.
-    private long TwoLevelLineBound()
+    // More lines than the entries 2.3.3 drew can take, from the text and runs of two levels, or 0
+    // where both versions split them alike. Walked once for the entries of a save.
+    private long LineBoundOfTwoLevels()
     {
         long bound = 0;
+        var differs = false;
         for (var i = Math.Max(0, _startItem); i < _list.Items.Count; i++)
         {
             var item = _list.Items[i];
-            bound += LineBoundOf(item);
+            Read(item);
             foreach (var child in item.Children ?? [])
-                if (child is not null) bound += LineBoundOf(child);
+                if (child is not null) Read(child);
         }
 
-        return bound;
+        return differs ? bound : 0;
 
-        static long LineBoundOf(ListItem item)
+        void Read(ListItem item)
         {
-            long bound = 2;
+            bound += 2;
             if (item.OwnRuns is { } runs)
+            {
+                var open = false;
+                differs |= ParagraphRenderer.SplitsDifferently(runs, ref open);
                 foreach (var run in runs) bound += run.Text.Length + 1;
-            else
-                bound += item.Text?.Length ?? 0;
-            return bound;
+            }
+            else if (item.Text is { } text)
+            {
+                differs |= ParagraphRenderer.HoldsNarrowOrFigureSpace(text);
+                bound += text.Length;
+            }
         }
     }
 
