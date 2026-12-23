@@ -23,7 +23,7 @@ public sealed class FigureBoundingBoxSaveTests
 {
     // The content box runs from x 40 to 260 and its top is at y 360. The image is 60 square and on the left;
     // the pie is 100 across, centred by default, with margins of 6.
-    private static readonly string[] Expected = ["40 300 100 360", "100 194 200 294"];
+    private static readonly string[] Expected = ["40 300 100 360", "99.98635 193.98635 200.01365 294.01365"];
 
     private static LayoutDocument Figures(PdfConformance claim)
     {

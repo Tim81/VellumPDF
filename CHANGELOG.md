@@ -1448,7 +1448,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   requires `BBox` for a figure or table that appears in its entirety on one page, and Layout wrote none.
   **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
   `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
-  takes in its printed text, down to the foot of the font's bounding box. A figure drawn
+  takes in its printed text, down to the foot of the font's bounding box. A stroked pie's box takes
+  in the stroke and the miter tips of its narrow wedges. A figure drawn
   under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. Each page's
   `Table` element takes the box of the cells that page draws and of its caption, without borders and
   backgrounds; where a line of text reaches past them, its font's bounding box is taken in too. The new
