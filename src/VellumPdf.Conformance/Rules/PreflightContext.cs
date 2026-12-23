@@ -28,6 +28,9 @@ internal sealed class PreflightContext
     /// <summary>The document being validated.</summary>
     public PdfDocumentReader Reader { get; }
 
+    /// <summary>Structure elements <c>UaTableHeaderRule</c> looked at; a test reads it (#879).</summary>
+    internal long TableHeaderSteps { get; set; }
+
     /// <summary>The conformance level being validated against.</summary>
     public PdfConformance Conformance { get; }
 
