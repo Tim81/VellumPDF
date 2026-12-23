@@ -685,9 +685,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var hasEmbedded = fragments.Any(f => f.Style.FontRef.IsEmbedded);
 
             // Tagged PDF asks for the space between two words to be in the text, at the end of a
-            // show string too (ISO 32000-1, 14.8.2.5; ISO 32000-2, 14.8.2.6.2). The wrap dropped the one at this line's
-            // end, unless the line ends inside a word. It is added to the string shown and to
-            // no width.
+            // show string too (ISO 32000-1, 14.8.2.5; ISO 32000-2, 14.8.2.6.2). The wrap keeps none at a line's
+            // end, and an element's last word has none after it; a line that ends inside a word
+            // needs none. It is added to the string shown and to no width.
             var wordEndAt = ctx.Tagged && _lineEnds![lineIdx] != LineEnd.Forced
                 ? Array.FindLastIndex(fragments, f => f.Text.Length > 0)
                 : -1;
