@@ -105,6 +105,10 @@ internal sealed class UaTableHeaderRule : IConformanceRule
             }
         }
 
+        // What the header cells of a table say is the same for each of its TDs, so it is read once
+        // per table (#879).
+        var tables = new Dictionary<StructureTreeNode, TableHeaders>();
+
         // ── Pass 2: Evaluate each TD. ─────────────────────────────────────────────────────────
         foreach (var tdNode in tree.AllNodes)
         {
@@ -117,15 +121,15 @@ internal sealed class UaTableHeaderRule : IConformanceRule
             if (tableNode is null)
                 continue; // TD not within a Table (structural anomaly) — skip defensively
 
-            // Collect all TH nodes within this Table.
-            var ths = CollectThs(tableNode);
+            if (!tables.TryGetValue(tableNode, out var table))
+                tables.Add(tableNode, table = ReadTableHeaders(context, tableNode));
 
             // No TH in the table → hasConnectedHeader is undefined (not false) → skip.
-            if (ths.Count == 0)
+            if (!table.HasTh)
                 continue;
 
             // If any TH in the table has a /Scope attribute → all TDs are connected.
-            if (AnyThHasScope(context, ths))
+            if (table.HasScopedTh)
                 continue;
 
             // Check the TD's own /Headers attribute.
@@ -193,26 +197,36 @@ internal sealed class UaTableHeaderRule : IConformanceRule
         return null;
     }
 
+    private readonly record struct TableHeaders(bool HasTh, bool HasScopedTh);
+
+    private static TableHeaders ReadTableHeaders(PreflightContext context, StructureTreeNode tableNode)
+    {
+        var ths = CollectThs(context, tableNode);
+        return new TableHeaders(ths.Count > 0, AnyThHasScope(context, ths));
+    }
+
     /// <summary>
     /// Recursively collects all TH nodes within a Table subtree.
     /// Stops recursing at nested Table elements so TH elements of inner tables are not included.
     /// </summary>
-    private static List<StructureTreeNode> CollectThs(StructureTreeNode tableNode)
+    private static List<StructureTreeNode> CollectThs(PreflightContext context, StructureTreeNode tableNode)
     {
         var result = new List<StructureTreeNode>();
-        CollectThsRecursive(tableNode, result, isRoot: true);
+        CollectThsRecursive(context, tableNode, result);
         return result;
     }
 
-    private static void CollectThsRecursive(StructureTreeNode node, List<StructureTreeNode> result, bool isRoot)
+    private static void CollectThsRecursive(
+        PreflightContext context, StructureTreeNode node, List<StructureTreeNode> result)
     {
         foreach (var child in node.Children)
         {
+            context.TableHeaderSteps++;
             if (child.StandardType == "TH")
                 result.Add(child);
             // Do not recurse into nested Tables — their TH elements belong to their own scope.
             if (child.StandardType != "Table")
-                CollectThsRecursive(child, result, isRoot: false);
+                CollectThsRecursive(context, child, result);
         }
     }
 
@@ -221,6 +235,7 @@ internal sealed class UaTableHeaderRule : IConformanceRule
     {
         foreach (var th in ths)
         {
+            context.TableHeaderSteps++;
             if (HasScopeAttribute(context, th))
                 return true;
         }
