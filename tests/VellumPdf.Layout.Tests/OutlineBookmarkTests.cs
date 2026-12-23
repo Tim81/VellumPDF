@@ -127,8 +127,10 @@ public sealed class OutlineBookmarkTests
 
         var pdf = SaveToString(doc);
 
+        // A body may not run past its own endobj, so that a stream object is not read as part of the
+        // dictionary after it and give that dictionary its number.
         var objects = System.Text.RegularExpressions.Regex.Matches(
-                pdf, @"^(\d+) 0 obj\n<<(.*?)\n>>\nendobj",
+                pdf, @"^(\d+) 0 obj\n<<((?:(?!endobj).)*?)\n>>\nendobj",
                 System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Singleline)
             .Select(m => (Number: m.Groups[1].Value, Body: m.Groups[2].Value))
             .ToArray();
