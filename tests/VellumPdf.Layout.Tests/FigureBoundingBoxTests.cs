@@ -195,12 +195,12 @@ public sealed class FigureBoundingBoxTests
     // Stroke 12 on two wedges. The miter at the centre reaches 6 / sin(angle / 2) while 1 / sin(angle / 2)
     // is 10 or less, that is from 11.47834 degrees: 59.37285 at 11.6 and 59.93932 at 11.49. At 11.47 the
     // join is a bevel and the rim decides, hypot(56, 6) = 56.32051. The wide wedge is 360 less the
-    // narrow one, and its miter is as long.
+    // narrow one, and its miter is as long. PieChart.Alignment defaults to Center: the centre is at x 150.
     [Theory]
-    [InlineData(11.6, "36.62715 244.62715 155.37285 363.37285")]
-    [InlineData(11.49, "36.06068 244.06068 155.93932 363.93932")]
-    [InlineData(11.47, "39.67949 247.67949 152.32051 360.32051")]
-    public void TheBoxOfAStrokedPieHoldsTheMiterOfANarrowWedge(double degrees, string expected)
+    [InlineData(11.6, 59.37285)]
+    [InlineData(11.49, 59.93932)]
+    [InlineData(11.47, 56.32051)]
+    public void TheBoxOfAStrokedPieHoldsTheMiterOfANarrowWedge(double degrees, double half)
     {
         using var doc = Doc();
         doc.Add(new PieChart
@@ -210,7 +210,12 @@ public sealed class FigureBoundingBoxTests
             StrokeColor = ColorRgb.Black,
             StrokeWidth = 12,
         });
-        Assert.Equal([expected], Boxes(Save(doc)));
+        var pdf = Save(doc);
+
+        // Each wedge starts at the centre: "cx cy m", then the line to the rim.
+        var start = Regex.Match(PreformattedSupport.PageContents(pdf)[0], @"(\S+) (\S+) m\s+\S+ \S+ l");
+        Assert.True(start.Success);
+        AssertSquareAbout(Num(start.Groups[1].Value), Num(start.Groups[2].Value), half, Boxes(pdf));
     }
 
     // One drawable slice is a circle with no radius, so there is no corner at the centre or the rim.
@@ -225,7 +230,27 @@ public sealed class FigureBoundingBoxTests
             StrokeColor = ColorRgb.Black,
             StrokeWidth = 12,
         });
-        Assert.Equal(["39.98635 247.98635 152.01365 360.01365"], Boxes(Save(doc)));
+        var pdf = Save(doc);
+
+        // The circle starts at the top and is four curves, which end on its four outermost points.
+        var ends = Regex.Matches(PreformattedSupport.PageContents(pdf)[0], @"(\S+) (\S+) c\b");
+        Assert.Equal(4, ends.Count);
+        var xs = ends.Select(m => Num(m.Groups[1].Value)).ToList();
+        var ys = ends.Select(m => Num(m.Groups[2].Value)).ToList();
+        AssertSquareAbout((xs.Min() + xs.Max()) / 2, (ys.Min() + ys.Max()) / 2, 56.01365, Boxes(pdf));
+    }
+
+    private static double Num(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
+    // The centre is read from the drawing, so a box that is shifted against it fails.
+    private static void AssertSquareAbout(double cx, double cy, double half, string[] boxes)
+    {
+        Assert.Equal(150, cx, 1e-4);
+        Assert.Equal(304, cy, 1e-4);
+        var box = Assert.Single(boxes).Split(' ').Select(Num).ToArray();
+        double[] expected = [cx - half, cy - half, cx + half, cy + half];
+        for (var i = 0; i < 4; i++)
+            Assert.Equal(expected[i], box[i], 1e-4);
     }
 
     [Fact]
