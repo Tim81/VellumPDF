@@ -411,7 +411,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
-- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+- **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
+  square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
   `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
