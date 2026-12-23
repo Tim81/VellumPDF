@@ -358,8 +358,8 @@ public sealed class Document : IDisposable
     /// warning that <see cref="StrictDiagnostics"/> saves; text extraction returns the value
     /// written. <b>Do not pass</b> U+FEFF, which is also a byte order mark, to such a
     /// document.</para>
-    /// <para>Under PDF/A-2a a private-use character that Layout draws with no
-    /// <see cref="Elements.TextRun.ActualText"/> is listed as
+    /// <para>Under PDF/A-2a a private-use character that Layout draws in an embedded font that has
+    /// a glyph for it, with no <see cref="Elements.TextRun.ActualText"/>, is listed as
     /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>, an error that
     /// <see cref="StrictDiagnostics"/> refuses.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
