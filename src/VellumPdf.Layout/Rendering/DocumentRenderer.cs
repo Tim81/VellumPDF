@@ -512,6 +512,7 @@ public sealed partial class DocumentRenderer
         LayoutCalls = 0;
         ContinuationProbes = 0;
         ContinuationProbeFaults = 0;
+        SplitProbes = 0;
         UnreportedChildReports = 0;
         _continuationVerdicts = null;
         _measureSink = null;
@@ -1809,6 +1810,12 @@ public sealed partial class DocumentRenderer
     /// </summary>
     internal int ContinuationProbeFaults { get; private set; }
 
+    /// <summary>
+    /// Layouts without drawing that <see cref="SplitWithinTheLimit"/> made in the last
+    /// <see cref="RunLayout"/>, read by tests. Removed in 3.0 (#688).
+    /// </summary>
+    internal int SplitProbes { get; private set; }
+
     // The verdict of a decision that ran probes, kept for the start it was made from: the element
     // the document placed, where on the page it starts, whether it starts at the retry after a
     // Nothing, and the continuations already counted. Both passes and every simulation of the keep
@@ -1911,9 +1918,10 @@ public sealed partial class DocumentRenderer
     // and a cancellation are not ours to absorb. At the retry site (retryFirst) the renderer is
     // first called on the retry's box with the retry's flags, and a Nothing there is a Fault: the
     // real placement refuses the element too, as the loop does for a retry that answers Nothing.
-    private ProbeOutcome ProbeContinuations(IRenderer renderer, ContinuationMode mode, bool keepTogether, bool lineCounts, int continuations, bool retryFirst)
+    private ProbeOutcome ProbeContinuations(IRenderer renderer, ContinuationMode mode, bool keepTogether, bool lineCounts, int continuations, bool retryFirst, bool forSplit = false)
     {
-        ContinuationProbes++;
+        if (forSplit) SplitProbes++;
+        else ContinuationProbes++;
         var probe = new ContinuationSession(mode, probing: true);
         var saved = (_measuring, _measureArea, _measureY, _pageIndex, _placedOnPage, _simulating, _simFirstOnly, _simFirstPage);
         var cursor = Cursor;
@@ -2014,11 +2022,61 @@ public sealed partial class DocumentRenderer
         var session = _session ??= new ContinuationSession();
         session.Reset();
         SpendPendingSpace(totalPages);
-        PlaceLoop(renderer, totalPages, keepTogether, lineCounts, session, 0);
+        PlaceLoop(SplitWithinTheLimit(renderer, keepTogether, lineCounts), totalPages, keepTogether, lineCounts, session, 0);
 
         // After the placement, from the element the caller added: a probe never reaches here, and
         // the pieces of a split are not asked.
         _pendingSpace = renderer is ISpaceAfterSource source ? source.SpaceAfter : 0;
+    }
+
+    // The renderer to place: the one given, or, for a paragraph, heading or list that reaches the
+    // continuation limit with this version's word split and not with 2.3.3's, a copy of it that
+    // splits as 2.3.3 did, so that a text 2.3.3 saved is saved. An element with no more lines than
+    // the limit cannot reach it, because every piece holds a line and at most one call before the
+    // first piece places nothing, so it is not laid out twice. Where the copy is refused too, the
+    // renderer given is placed and raises its own refusal. A renderer of a caller's is not looked
+    // into. A 2.x compatibility device, removed in 3.0 (#688).
+    internal IRenderer SplitWithinTheLimit(IRenderer renderer, bool keepTogether, bool lineCounts)
+    {
+        // Nothing is built, wrapped, measured or bound for an element that cannot reach the limit.
+        // Every line holds a character or a line break, or is an entry's empty line, and
+        // ContinuationBoundOf counts those from the element as it stands, a page reference at the
+        // longest label it is allowed.
+        if (renderer is not (ParagraphRenderer or HeadingRenderer or ListRenderer)
+            || ContinuationBoundOf(renderer) <= ContinuationLimit)
+        {
+            return renderer;
+        }
+
+        var area = _measuring ? _measureArea : ContentArea;
+        var lines = renderer switch
+        {
+            ParagraphRenderer paragraph => paragraph.LinesAt(area.Width, BreakLongWordsAtPlaces),
+            HeadingRenderer heading => heading.LinesAt(area.Width, BreakLongWordsAtPlaces),
+            ListRenderer list => list.LinesAt(new LayoutContext(area)
+            {
+                BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+                DrawNestedListLevels = DrawNestedListLevels,
+            }),
+            _ => 0L,
+        };
+        if (lines <= ContinuationLimit
+            || ProbeContinuations(renderer, ContinuationMode.Twin, keepTogether, lineCounts, 0, retryFirst: false, forSplit: true) != ProbeOutcome.Limit)
+        {
+            return renderer;
+        }
+
+        IRenderer? copy = renderer switch
+        {
+            ParagraphRenderer paragraph => paragraph.SplitAs233Copy(),
+            HeadingRenderer heading => heading.SplitAs233Copy(),
+            ListRenderer list => list.SplitAs233Copy(),
+            _ => null,
+        };
+        return copy is not null
+            && ProbeContinuations(copy, ContinuationMode.Twin, keepTogether, lineCounts, 0, retryFirst: false, forSplit: true) == ProbeOutcome.Clean
+                ? copy
+                : renderer;
     }
 
     // Places a block against the page the cursor is on. The block counts as placed on that page, so

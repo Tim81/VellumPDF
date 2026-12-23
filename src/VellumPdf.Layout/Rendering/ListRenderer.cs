@@ -65,6 +65,39 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     IRenderer IContinuationTwin.Twin() => Unclamped();
 
+    // Whether the words of the entries end where 2.3.3 ended them. Removed in 3.0 (#688).
+    private bool _splitAs233;
+
+    // An upper bound on the continuations of the placement the document is about to make, from the
+    // entries it lays out, wrapped as that layout wraps them. 0 where there is no copy to place
+    // instead: a start item counts entries of this version's split. Removed in 3.0 (#688).
+    internal long LinesAt(LayoutContext context)
+    {
+        // A piece keeps the entries of the layout that made it, so none is built for it here.
+        if (_isPiece || _startItem != 0 || _partialContentOverrideAtStart is not null) return 0;
+
+        var laid = ListLayoutRun.Current is { AllAsTwin: true } && !_unclamped ? Unclamped() : this;
+        var area = context.Area.Deflate(_list.Margins);
+        if (area.IsEmpty) return 0;
+
+        var items = laid.EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces).Items;
+        return laid.UnitBound(area.Width, items) + (_list.Caption is null ? 0 : 2);
+    }
+
+    internal ListRenderer? SplitAs233Copy() =>
+        _isPiece || _startItem != 0 || _partialContentOverrideAtStart is not null
+            ? null
+            : new ListRenderer(_list)
+            {
+                _unclamped = true,
+                _splitAs233 = true,
+                _origin = Origin,
+                // What this list would report: why the document lays every list out as its twin, where
+                // it does, and else the limit.
+                _handoff = ListLayoutRun.Current is { AllAsTwin: true } run ? AllListsFor(run) : TwinPlacement.Limit,
+                _unplaceable = UnplaceableThisSave(),
+            };
+
     Exception? IDeferredRefusal.Refusal => _built?.DeepRefusal;
 
     // One entry of the flattened list: the marker and the text paragraph of an item or a child.
@@ -418,8 +451,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// no gutter narrowed and no entry moved. That is a context from the public
     /// <see cref="LayoutContext"/> constructor, one from <see cref="LayoutContext.WithArea"/>, and
     /// the one a renderer of yours passes on or makes when it lays a <see cref="ListRenderer"/> out
-    /// from its own <see cref="IRenderer.Layout"/>. It keeps the verdict of the page-continuation
-    /// limit on the entries it reads, which the rule below names. A list that holds
+    /// from its own <see cref="IRenderer.Layout"/>. Neither fix changes the page-continuation
+    /// limit's verdict on the entries it reads, which the rule below names. A list that holds
     /// an entry no page holds is laid out that way too, so is a list the document would otherwise
     /// take past that limit, and so is every list of a document that holds a renderer of yours, a
     /// font it cannot draw, or an element after a list that can need about as many continuations
@@ -616,6 +649,18 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         "The list's caption and its first item do not fit the content height of an empty page " +
         "together.";
 
+    // The entries of the save in progress, built on the first call that needs them.
+    private Built EnsureBuilt(double areaWidth, bool nested, bool atPlaces)
+    {
+        if (_built is null || _built.Save != ListLayoutRun.CurrentSave
+            || (_built.Reads is { } reads && !reads.IsCurrent()))
+        {
+            _built = BuildItems(areaWidth, nested, atPlaces);
+        }
+
+        return _built;
+    }
+
     private LayoutResult LayOut(LayoutContext context)
     {
         var area = context.Area.Deflate(_list.Margins);
@@ -638,9 +683,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // of this save, and kept for the rest of it. A layout in another save builds them again
         // and replaces them, so nothing an earlier save placed is drawn. A piece continues the
         // entries of the layout that made it.
-        if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
-            || (_built.Reads is { } reads && !reads.IsCurrent())))
-            _built = BuildItems(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces);
+        if (!_isPiece) EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces);
 
         var built = _built!;
         if (built.Nested != context.DrawNestedListLevels)
@@ -1362,8 +1405,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// as one string, because the paragraph draws them as one piece and a surrogate pair split
     /// between them is whole there.
     /// </remarks>
-    private static double WidestWord(IReadOnlyList<TextRun> runs)
+    private static double WidestWord(IReadOnlyList<TextRun> runs, bool as233)
     {
+        // With as233, a word also ends at U+202F and U+2007, as the copy of a list that splits as
+        // 2.3.3 did wraps it, so that its gutter is 2.3.3's (#687).
+        //
         // A no-break space is not a separator here, because it is not one to the wrap this bound
         // exists to predict: ParagraphRenderer.NormaliseWhitespace excludes U+00A0, U+202F and
         // U+2007 from the whitespace it collapses (#562), so a run joined by one is a single token
@@ -1398,7 +1444,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             var text = run.Text;
             for (var i = 0; i < text.Length; i++)
             {
-                if (!NoBreakSpaces.IsNoBreakSpace(text[i]) && char.IsWhiteSpace(text[i]))
+                if ((as233 ? text[i] != '\u00A0' : !NoBreakSpaces.IsNoBreakSpace(text[i])) && char.IsWhiteSpace(text[i]))
                 {
                     EndWord();
                     continue;
@@ -1687,7 +1733,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // widest word still fits keeps the fix from introducing a hard break that today's
             // indent does not have, and where it cannot, today's indent and the overprint it
             // carries are the lesser harm.
-            var widest = WidestWord(contentRuns);
+            var widest = WidestWord(contentRuns, _splitAs233);
             if (areaWidth - gutter < widest)
             {
                 gutter = indent;
@@ -1730,7 +1776,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = EdgeInsets.Zero,
                 Alignment = HorizontalAlignment.Left,
             };
-            var markerRenderer = new ParagraphRenderer(markerPara) { RunOwner = "A list item", Shape = markerShape };
+            var markerRenderer = new ParagraphRenderer(markerPara) { SplitAs233 = _splitAs233, RunOwner = "A list item", Shape = markerShape };
 
             // Content paragraph: indented by the (possibly widened) gutter from the left edge.
             var contentPara = new Paragraph(contentRuns)
@@ -1738,7 +1784,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = new EdgeInsets(0, 0, 0, gutter),
                 Alignment = HorizontalAlignment.Left,
             };
-            var contentRenderer = new ParagraphRenderer(contentPara) { ElementLanguage = item.Language, RunOwner = "A list item" };
+            var contentRenderer = new ParagraphRenderer(contentPara) { SplitAs233 = _splitAs233, ElementLanguage = item.Language, RunOwner = "A list item" };
 
             result.Add(new Entry(markerRenderer, contentRenderer, item, clamped, itemStyle, clampCounted));
 
@@ -1790,7 +1836,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     var childShape = MarkerShape(_list.Style, childStyle, childMarker);
                     var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
                     var childGutter = Math.Max(indent * 2, indent + childMarkerWidth);
-                    var childWidest = WidestWord(childRuns);
+                    var childWidest = WidestWord(childRuns, _splitAs233);
                     if (areaWidth - childGutter < childWidest)
                         childGutter = indent * 2;
 
@@ -1823,8 +1869,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     };
 
                     result.Add(new Entry(
-                        new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item", Shape = childShape },
-                        new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+                        new ParagraphRenderer(childMarkerPara) { SplitAs233 = _splitAs233, RunOwner = "A list item", Shape = childShape },
+                        new ParagraphRenderer(childContentPara) { SplitAs233 = _splitAs233, ElementLanguage = child.Language, RunOwner = "A list item" },
                         child,
                         childClamped,
                         childStyle,
@@ -1927,7 +1973,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var childShape = MarkerShape(_list.Style, childStyle, childMarker);
         var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
         var childGutter = WidenedGutter(level, indent, childMarkerWidth);
-        var childWidest = WidestWord(childRuns);
+        var childWidest = WidestWord(childRuns, _splitAs233);
         if (areaWidth - childGutter < childWidest)
             childGutter = UnwidenedGutter(level, indent);
 
@@ -1962,8 +2008,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         };
 
         return new Entry(
-            new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item", Shape = childShape },
-            new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+            new ParagraphRenderer(childMarkerPara) { SplitAs233 = _splitAs233, RunOwner = "A list item", Shape = childShape },
+            new ParagraphRenderer(childContentPara) { SplitAs233 = _splitAs233, ElementLanguage = child.Language, RunOwner = "A list item" },
             child,
             childClamped,
             childStyle,
