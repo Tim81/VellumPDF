@@ -160,7 +160,8 @@ public sealed partial class PdfDocumentReader
     // cross-reference parsers are never set to check. Each Remember method sets the flag from its
     // exception filter, which runs before any caller's catch. A parser already under way when it is
     // set was made without the check; what it does after a nested failure is past its array or
-    // dictionary, so of the refusals of those four, one at most is built and then abandoned.
+    // dictionary. So after the first failure none of the four builds an array or a dictionary and
+    // then abandons it at its own fault; a value whose fault comes after it is still built first.
     private bool _parseHasFailed;
 
     // Parses the object at an uncompressed entry. Null where an earlier run has shown that the header

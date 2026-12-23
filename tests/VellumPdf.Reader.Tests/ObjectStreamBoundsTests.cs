@@ -170,6 +170,7 @@ public sealed class ObjectStreamBoundsTests
         file.Obj(31, "<</A [ >>");
         file.Obj(32, "<</B [[<</C [1]>>]]>>"); // checked once, not again at each level
         file.Obj(33, "7");
+        file.Obj(34, "[ >>");
         using var reader = PdfReader.Open(
             file.Build(), ReaderLimits.Defaults with { DisableResolveMemos = memosOff }, password: null);
         var atOpen = reader.Work.Recognitions;
@@ -183,6 +184,9 @@ public sealed class ObjectStreamBoundsTests
         Assert.Equal(atOpen + 2, reader.Work.Recognitions);
         Assert.Equal("int 7", Ask(reader, 33));
         Assert.Equal(atOpen + 2, reader.Work.Recognitions);
+        // Objects that parsed since the failure do not clear it.
+        Assert.EndsWith("|none", Ask(reader, 34), StringComparison.Ordinal);
+        Assert.Equal(atOpen + 3, reader.Work.Recognitions);
     }
 
     // ── entries that lead to the same bytes share one load ──
@@ -362,10 +366,10 @@ public sealed class ObjectStreamBoundsTests
         { "S2", 3_000 },
         { "S8", 13_000 },
         { "S15", 3_000 },
-        // Distinct object streams after a first failure. H: the header is 300 '[', 3,274 B measured
-        // (76,226 with the header's parser unchecked). HFlate: the same compressed, 70,002 B, most of
-        // it the decoder's 64 KiB read buffer (142,948 unchecked). D: the stream's own dictionary
-        // holds the run, 1,828 B.
+        // Distinct object streams after a first failure. H: the header is 300 '[', 3,459 B measured
+        // (about 76,000 with the header's parser unchecked). HFlate: the same compressed, 70,119 B,
+        // most of it the decoder's 64 KiB read buffer (about 143,000 unchecked). D: the stream's own
+        // dictionary holds the run, 2,011 B.
         { "H", 6_000 },
         { "HFlate", 110_000 },
         { "D", 3_000 },
@@ -457,7 +461,7 @@ public sealed class ObjectStreamBoundsTests
 
     // #617's two files, in bytes allocated per byte of input. 2.3.3 allocated 1,077 to 6,533 for the
     // shared offset and about 220 for the distinct objects. The first value that fails is built in
-    // full, about 75,000 bytes, which is most of the figure where the file is small: 118 for S1 and
+    // full, about 75,000 bytes for one nested past 256 levels as these are, which is most of the figure where the file is small: 118 for S1 and
     // 25 for S15 at 10 members.
     [Theory]
     [InlineData("S1", 10, 190)]
@@ -565,7 +569,7 @@ public sealed class ObjectStreamBoundsTests
             foreach (var (value, _) in ScanModeParserTests.RefusalTexts)
                 data.Add(value);
             // Faults that only a header can have: what is read is not a pair of usable integers.
-            foreach (var value in (string[])["1.5 0", "-1 0", "4294967297 0", "/A 0", "(a) 0", "[1] 0", "<</A 1>> 0", "10"])
+            foreach (var value in (string[])["1.5 0", "-1 0", "4294967297 0", "/A 0", "(a) 0", "[1] 0", "<</A 1>> 0", "10", "10 [ >>"])
                 data.Add(value);
             return data;
         }
@@ -588,8 +592,11 @@ public sealed class ObjectStreamBoundsTests
 
         Assert.Equal(expected, Ask(reader, 10));
 
-        // The stream's dictionary, and the header where it starts with an array or a dictionary.
-        var checkedInHeader = header.StartsWith('[') || header.StartsWith("<<", StringComparison.Ordinal) ? 1 : 0;
+        // Work.Recognitions counts the header parser's checks, not those of the stream's dictionary.
+        // The header is checked once where an array or a dictionary stands first, or second after
+        // the whole number "10".
+        var value = header.StartsWith("10 ", StringComparison.Ordinal) ? header[3..] : header;
+        var checkedInHeader = value.StartsWith('[') || value.StartsWith("<<", StringComparison.Ordinal) ? 1 : 0;
         Assert.Equal(before + checkedInHeader, reader.Work.Recognitions);
     }
 

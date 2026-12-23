@@ -517,9 +517,9 @@ public sealed partial class PdfDocumentReader : IDisposable
         // B3 keeps only a catalog: a dictionary whose own /Type is /Catalog. TryParseCatalogScan (#610)
         // decides that by recognising the member without building it, and builds only a member that
         // is one, so a member that is not a dictionary, is malformed, or is a dictionary of another
-        // type costs no allocation in proportion to its size, whatever it nests (75 KB per failing
-        // member and 1.2 GB for a 117 KB file on v2.3.3; a nested value at every level of a
-        // dictionary was built once per level).
+        // type costs no allocation in proportion to its size, whatever it nests (on v2.3.3, 75 KB per
+        // member nested past 256 levels and 1.2 GB for a 117 KB file of members that all point at a
+        // run of `[`; a nested value at every level of a dictionary was built once per level).
         // The scan reads no string value (only /Type, a name) and the dictionary it returns is
         // tested for /Type and dropped, so this site has no end-of-line flag to set (#511).
         var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
