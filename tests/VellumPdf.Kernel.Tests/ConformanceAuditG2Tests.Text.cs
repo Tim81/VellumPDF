@@ -192,26 +192,11 @@ public sealed partial class ConformanceAuditG2Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_APreformattedLineEndHasNoSpaceInItsShowStringAsIssue588Describes()
-    {
-        // The state #588's comment on Preformatted describes: one marked-content sequence holds the whole
-        // block, each line is its own show string with its own text matrix, and nothing in the character
-        // stream separates two lines, so a tagged reader reads "betagamma". poppler gets the break from
-        // glyph positions, which 14.8.2.5 note 2 says a reader does not need to guess from.
-        var strings = TaggedStrings((d, s) => d.Add(new Preformatted("alpha beta" + Lf + "gamma delta", s)));
-
-        Assert.Equal(["alpha beta", "gamma delta"], strings);
-        Assert.Equal("alpha betagamma delta", string.Concat(strings));
-    }
-
-    [Fact(Skip = "Gap #588: a Preformatted line ends without a space in its show string, so the character " +
-        "stream of a tagged file reads 'betagamma' across the line; 14.8.2.5 asks for the separator " +
-        "that plain text would have.")]
     public void Iso19005_2_6_7_3_2_APreformattedLineEndHasASpaceInItsShowString()
     {
         var strings = TaggedStrings((d, s) => d.Add(new Preformatted("alpha beta" + Lf + "gamma delta", s)));
 
-        Assert.EndsWith(" ", strings[0], StringComparison.Ordinal);
+        Assert.Equal(["alpha beta ", "gamma delta "], strings);
     }
 
     [Fact]

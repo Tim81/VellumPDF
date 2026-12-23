@@ -60,6 +60,7 @@ public sealed partial class WordSpaceTests
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
         doc.Add(new Paragraph(MatrixText, style) { Alignment = HorizontalAlignment.Justify });
         doc.Add(Table(style, 70, new Cell("one two")));
+        doc.Add(new Preformatted("x y", style));
         return doc;
     }
 
@@ -67,7 +68,7 @@ public sealed partial class WordSpaceTests
     // The content of an encrypted file is not read here: it is built before it is encrypted.
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
-    public Task AWrappedParagraphAndACell_endTheirWordsWithSpacesInATaggedFileOnly(
+    public Task AParagraphACellAndABlock_endTheirWordsWithSpacesInATaggedFileOnly(
         PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(Wrapped, claim, call, settings, outcome =>
         {
@@ -81,11 +82,11 @@ public sealed partial class WordSpaceTests
             var text = string.Concat(Strings(outcome.Bytes));
             if (claim is PdfConformance.PdfA2a or PdfConformance.PdfUA1)
             {
-                Assert.Equal(MatrixText + " one two ", text);
+                Assert.Equal(MatrixText + " one two x y ", text);
             }
             else
             {
-                Assert.Equal((MatrixText + "onetwo").Replace(" ", ""), text.Replace(" ", ""));
+                Assert.Equal((MatrixText + "onetwoxy").Replace(" ", ""), text.Replace(" ", ""));
                 Assert.True(text.Length < MatrixText.Length, text);
             }
         });
@@ -174,6 +175,10 @@ public sealed partial class WordSpaceTests
             (d, s) => d.Add(Table(s, 150, new Cell("alpha "))),
             ["alpha "],
             ["alpha "]),
+        ["preformatted"] = (400,
+            (d, s) => d.Add(new Preformatted("alpha beta\n  return x;  \n\nend", s)),
+            ["alpha beta", "  return x;  ", "end"],
+            ["alpha beta ", "  return x;  ", "end "]),
     };
 
     // One row of the given cells, each column as wide as given.
@@ -223,6 +228,19 @@ public sealed partial class WordSpaceTests
         var strings = Strings(bytes);
         Assert.True(strings.Count > 3, string.Join('|', strings));
         Assert.Equal("supercalifragilisticexpialidocious next ", string.Concat(strings));
+    }
+
+    // The wrap marks each piece but the last as continued, and only the last gets the space. The
+    // continuation mark is a path, so it shows no string.
+    [Fact]
+    public void AWrappedPreformattedLineGetsItsSpaceAfterTheLastPieceOnly()
+    {
+        var line = string.Concat(Enumerable.Repeat("abcdefghij", 6));
+        var bytes = Render(PdfConformance.PdfA2a, false, 110, (d, s) => d.Add(new Preformatted(line, s)));
+
+        var strings = Strings(bytes);
+        Assert.True(strings.Count > 3, string.Join('|', strings));
+        Assert.Equal(line + " ", string.Concat(strings));
     }
 
     [Fact]

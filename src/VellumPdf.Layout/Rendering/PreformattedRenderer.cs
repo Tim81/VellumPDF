@@ -184,7 +184,12 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             }
 
             canvas.SetTextMatrix(1, 0, 0, 1, area.X, Baseline(ctx, area, size, k));
-            Show(canvas, style, text);
+
+            // In a tagged file the show string that ends a line ends in a space (ISO 32000-1,
+            // 14.8.2.5; ISO 19005-2, 6.7.3.2). A line the wrap cut gets none, and the marker is
+            // placed from the line's own text.
+            var shown = ctx.Tagged && !_lines[k].Continued ? ParagraphRenderer.WithWordSpace(text, style) : text;
+            Show(canvas, style, shown);
         }
 
         canvas.EndText();

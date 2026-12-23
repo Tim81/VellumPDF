@@ -2944,7 +2944,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   This covers paragraphs, headings, list items and their text markers, captions, note blocks,
   contents and index entries, and table cells. **Deliberate output change:** the content streams of
   tagged files. Lines, pages and positions are unchanged, and so is an untagged file. A word cut
-  over two lines gets no space at the cut. `Preformatted` lines are not changed yet. Where the
+  over two lines gets no space at the cut, and the same holds for a `Preformatted` line that the
+  wrap cuts. Every other drawn `Preformatted` line ends in a space; one that ends in spaces of its
+  own is written as before. Where the
   style's primary font has no space glyph, the space is written from the fallback font that has one,
   as a string of its own, and where no font of the style has one, none is written.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of

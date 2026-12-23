@@ -63,8 +63,9 @@ namespace VellumPdf.Layout.Elements;
 /// tab stop does not apply: a tab is a number of spaces. No language is written for the
 /// block.</para>
 /// <para>In a tagged document each drawn piece, the part of the block on one page, is one <c>P</c>
-/// structure element. Nothing in the character stream separates two lines, so a reader that follows
-/// the structure order alone sees the lines run together.</para>
+/// structure element. The show string of each drawn line ends in a space, so that a reader of the
+/// character stream finds the line end: the text's own where the line ends in one, and otherwise one
+/// the library adds. A line the wrap cut gets none added.</para>
 /// <para><b>Do not rely on</b> columns lining up in a proportional font, after a zero-width
 /// character that forms a cluster of its own (a combining mark at the start of a line or after a
 /// tab), after a wide or non-BMP character, or in a Standard-14 font for a character

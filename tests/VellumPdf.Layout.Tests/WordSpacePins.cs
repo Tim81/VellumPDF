@@ -83,6 +83,9 @@ public sealed partial class WordSpacePins
                 runs.AddRow().AddCell(new Cell([new TextRun(Words + " ", plain), new TextRun("large words here ", large), new TextRun(Words, plain)]));
                 doc.Add(runs);
                 break;
+            case "preformatted":
+                doc.Add(new Preformatted(Words + "\n  indented line  \n\nlast " + string.Concat(Enumerable.Repeat("abcdefghij\n", 30)), plain));
+                break;
             case "pages":
                 for (var i = 0; i < 6; i++)
                     doc.Add(new Paragraph(Words + " " + Words, plain) { Alignment = i % 2 == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Justify });
@@ -130,6 +133,7 @@ public sealed partial class WordSpacePins
     [InlineData("pages")]
     [InlineData("cell")]
     [InlineData("cell-runs")]
+    [InlineData("preformatted")]
     public void TheSpaceAtTheEndOfAWordMovesNothing(string shape)
     {
         var actual = new System.Text.StringBuilder();
@@ -168,6 +172,7 @@ public sealed partial class WordSpacePins
         ["tabs"] = "none 551B07A4DA511E3F;2b 24FE239D184688C6;2u D3FDAC130DABBA00;tagged 9EC930CC869FE2A7;2a 9EC930CC869FE2A7;ua1 9EC930CC869FE2A7;",
         ["cell"] = "RECORD",
         ["cell-runs"] = "RECORD",
+        ["preformatted"] = "RECORD",
         ["pages"] = "none 9D83D999F9268458;2b C6B0B65FBE37E489;2u FC5C6DFC7C6694C6;tagged C699EC1B5FAA12D2;2a C699EC1B5FAA12D2;ua1 C699EC1B5FAA12D2;",
     };
 }
