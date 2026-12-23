@@ -1096,16 +1096,30 @@ public sealed partial class ConformanceAuditG2Tests
         return Save(doc);
     }
 
-    [Fact(Skip = "Gap #602: neither the Kernel nor Layout writes /ActualText, so a character in the private " +
-        "use area has none under PDF/A-2a (veraPDF 6.2.11.7.3-1 fails); 6.2.11.7.3 requires one.")]
+    [Fact]
     public void Iso19005_2_6_2_11_7_3_APrivateUseCharacterHasActualTextUnderLevelA()
     {
-        using var pdf = new Pdf(PrivateUse(PdfConformance.PdfA2a));
+        var bytes = PrivateUseReplaced(PdfConformance.PdfA2a);
+        using var pdf = new Pdf(bytes);
 
         // The marked-content sequence that shows the private use character carries /ActualText in its
         // property list, or its MCID is the content of a structure element that carries it.
         var actual = ActualTextOfSequenceShowing(pdf, 0xF000);
-        Assert.False(string.IsNullOrEmpty(actual));
+        Assert.Equal("Lilith", actual);
+        Assert.Empty(VeraPdfFailures("2a", bytes));
+    }
+
+    private static byte[] PrivateUseReplaced(PdfConformance claim)
+    {
+        var doc = LayoutDocument(claim);
+        var style = Style(doc, DejaVu);
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph(
+        [
+            new VellumPdf.Layout.Elements.TextRun("A", style),
+            new VellumPdf.Layout.Elements.TextRun("\uF000", style) { ActualText = "Lilith" },
+            new VellumPdf.Layout.Elements.TextRun("B", style),
+        ]));
+        return Save(doc);
     }
 
     // ── 19005-2 6.2.11.4.1 and 14289-1 7.21.4.1: embedding, Standard 14 and the Liberation program ──
