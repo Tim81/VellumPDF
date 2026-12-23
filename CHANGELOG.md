@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
+  font that draws text field values, choice field options and push button captions. The program is
+  written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
+  typed later; with Liberation Sans that adds about 200 KB. The method refuses a font with CFF
+  outlines or without a Windows Unicode `cmap` subtable. The save refuses a shown character the
+  font has no glyph for, and under a claim a font whose `fsType` forbids embedding. With a form
+  font the button marks are drawn as paths, with or without a claim. A document that does not call
+  it and claims nothing keeps its bytes.
+
 - **A structure element can hold marked content, links and form fields together (#604, #569).**
   `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
   only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
@@ -53,7 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
   white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
   longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
-  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
+  also needs a `Form` element that references it, and a field that shows text a form font (#671).
 
 - **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
   `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
@@ -1321,9 +1330,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   rules (#671).** The check mark and the radio dot are drawn as paths, so the file holds no
   ZapfDingbats and `/DR` has no `ZaDb` entry; the radio group's `/DA` is `0 g`. A text field with
   an empty value, a choice field with no options and a push button with an empty caption get
-  an appearance with no font operator. These bytes change under a claim only. A field that shows
-  text still uses Helvetica, which is not embedded, so such a file fails ISO 19005-2, 6.2.11.4.1
-  and ISO 14289-1, 7.21.4.1 as before.
+  an appearance with no font operator. These bytes change under a claim only.
+
+- **Under a PDF/A or PDF/UA-1 claim, a form field that shows text is refused without a form font
+  (#671).** Its appearance used Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO
+  14289-1, 7.21.4.1), and the save wrote the file under the claim. `Save`, `SaveAsync`,
+  `PrepareForSigning` and `Sign` now throw `InvalidOperationException` before anything is written,
+  and the message says what to do: call `PdfDocument.SetFormFont`, or remove the claim. A space is
+  shown text. A check box, a radio group, an empty text field, a choice field with no options and a
+  push button with an empty caption save as before.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
@@ -1380,7 +1395,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
   `Off` of `/N`, and `/AS` names it.
   - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
-    PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+    PDF/UA-1 they are written as before.
 
 - **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
   Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
