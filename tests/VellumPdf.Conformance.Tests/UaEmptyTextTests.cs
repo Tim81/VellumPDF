@@ -111,20 +111,21 @@ public sealed class UaEmptyTextTests
     [InlineData("UTF-8 byte order mark")]
     public void AnAnnotationsOwnAltThatIsOnlyAMark(string value) => Edited("annotation alt", value, described: false);
 
-    // Two names that are the same lone mark break both tests of 6.9. An empty string is not
-    // compared.
+    // Two names that are the same lone mark break both tests of 6.9. Preflight does not compare
+    // two empty strings, where veraPDF does: the file fails 6.9-1 in both.
     [Theory]
     [InlineData("byte order mark", true)]
     [InlineData("UTF-8 byte order mark", true)]
     [InlineData("text", true)]
     [InlineData("empty", false)]
-    public void TwoConfigurationsOfOneName(string value, bool reported)
+    public void TwoConfigurationsOfOneName(string value, bool preflightReports)
     {
         var editor = new Editor(Written());
         editor.AddOptionalContent(editor.Value(value), editor.Value(value));
         var bytes = editor.Append();
 
-        AssertBothAnswer(bytes, ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !reported);
+        AssertBothAnswer(
+            bytes, ("ISO19005-2:6.9-2-config-name-unique", "6.9", 2), described: !preflightReports, veraReports: true);
     }
 
     [Theory]
@@ -157,7 +158,8 @@ public sealed class UaEmptyTextTests
         _ => ("ISO14289-1:7.18.1-2", "7.18.1", 2),
     };
 
-    private static void AssertBothAnswer(byte[] bytes, (string Id, string Clause, int Test) rule, bool described)
+    private static void AssertBothAnswer(
+        byte[] bytes, (string Id, string Clause, int Test) rule, bool described, bool? veraReports = null)
     {
         var pdfA = rule.Id.StartsWith("ISO19005-2", StringComparison.Ordinal);
         var preflightFails = PdfPreflight.Validate(bytes, pdfA ? PdfConformance.PdfA2B : PdfConformance.PdfUA1)
@@ -178,7 +180,7 @@ public sealed class UaEmptyTextTests
             var veraFails = report.Contains(
                 $"clause=\"{rule.Clause}\" testNumber=\"{rule.Test}\" status=\"failed\"", StringComparison.Ordinal);
             // Preflight first, veraPDF second.
-            Assert.Equal((!described, !described), (preflightFails, veraFails));
+            Assert.Equal((!described, veraReports ?? !described), (preflightFails, veraFails));
         }
         finally
         {
