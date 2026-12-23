@@ -55,7 +55,7 @@ public sealed partial class PdfDocumentReader
 
     private readonly record struct PlainOutcome(string? Message, Exception? Inner, int HeaderNumber, RunCost Cost);
 
-    private sealed class ObjStmEntry(byte[] body, int first, int n, Dictionary<int, int> offsetMap)
+    private sealed partial class ObjStmEntry(byte[] body, int first, int n, Dictionary<int, int> offsetMap)
     {
         internal byte[] Body { get; } = body;
         internal int First { get; } = first;

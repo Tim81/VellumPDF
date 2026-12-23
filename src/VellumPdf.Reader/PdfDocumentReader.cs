@@ -1140,17 +1140,7 @@ public sealed partial class PdfDocumentReader : IDisposable
 
         try
         {
-            var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
-            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true, CheapRefusal = _parseHasFailed };
-            try
-            {
-                return parser.ParseObject();
-            }
-            finally
-            {
-                Work.Recognitions += parser.Recognitions;
-                Work.MemberParses += parser.RefusedCheaply ? 0 : 1;
-            }
+            return ReadMember(cached, relOffset);
         }
         catch (InvalidDataException ex) when (RememberMember(cached, absoluteOffset, ex))
         {
@@ -1249,6 +1239,8 @@ public sealed partial class PdfDocumentReader : IDisposable
         var headerMem = new ReadOnlyMemory<byte>(body, 0, first);
         var headerParser = new PdfObjectParser(headerMem);
         var offsetMap = new Dictionary<int, int>();
+        // The offsets in header order, dropped at the first one that does not rise or leaves the body.
+        List<int>? offsets = [];
 
         for (var i = 0; i < n; i++)
         {
@@ -1279,9 +1271,14 @@ public sealed partial class PdfDocumentReader : IDisposable
                 throw ContainerError(
                     containerObjNum, containerEntry,
                     $"Malformed PDF: object stream \0n header declares object {numInt.Value} more than once.");
+
+            if (offsets is not null && offInt.Value < body.Length - first && (offsets.Count == 0 || offInt.Value > offsets[^1]))
+                offsets.Add((int)offInt.Value);
+            else
+                offsets = null;
         }
 
-        return new ObjStmEntry(body, first, n, offsetMap);
+        return new ObjStmEntry(body, first, n, offsetMap) { Offsets = offsets };
     }
 
     // ── Incremental update / append ──────────────────────────────────────────
@@ -1674,6 +1671,9 @@ internal sealed class ResolveWork
 {
     /// <summary>Object-stream containers parsed and decoded.</summary>
     internal int ContainerLoads;
+
+    /// <summary>Object streams whose members were checked against the offsets (#846).</summary>
+    internal int ContainerChecks;
 
     /// <summary>Object-stream members parsed.</summary>
     internal int MemberParses;
