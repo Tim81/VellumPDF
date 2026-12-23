@@ -184,7 +184,7 @@ public sealed class FormFieldValueCharacterTests
             var page = doc.AddPage();
             doc.AddTextField(page, "t", Box(700), value);
             doc.AddPushButton(page, "p", Box(660), value);
-            return Save(doc);
+            return Save(FormTagging.ForUa1(doc, ("t", null), ("p", null)));
         }
 
         var controls = "a" + new string(Controls) + "b";
@@ -215,6 +215,7 @@ public sealed class FormFieldValueCharacterTests
     {
         var doc = NewDocument(claim);
         doc.AddTextField(doc.AddPage(), "t", Box(700), "a\nb");
+        FormTagging.ForUa1(doc, ("t", null));
 
         var p = Scan.Parse(await Write(doc, path));
 

@@ -452,11 +452,12 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     internal void RefuseUnresolvableStructure()
     {
+        _widgetElements = null;
         if (!Tagged)
             return;
         // One table of each lookup, built before the walk, so that resolving N references costs N lookups and not N scans.
         var lookups = new StructureLookups(_pages, _pageAnnotations, _formFields);
-        _structureTree.RefuseUnresolvable(new StructureChecks
+        _widgetElements = _structureTree.RefuseUnresolvable(new StructureChecks
         {
             Claim = Conformance,
             IsOwnPage = page => ReferenceEquals(page.Owner, this),
@@ -465,6 +466,113 @@ public sealed class PdfDocument : IDisposable
             FieldProblem = (name, export) => DescribeFieldReferenceProblem(lookups, name, export),
         });
         LastStructureCheckSteps = lookups.Steps;
+    }
+
+    // The Form element that references each widget, from the last structure check.
+    private IReadOnlyDictionary<(string Name, string? Export), PdfStructElem>? _widgetElements;
+
+    // ISO 14289-1, 7.18.4 puts a widget in a Form tag and 7.18.1 gives it an alternative description (#777). It runs after
+    // the other checks and before anything is written, so a refused document stays usable. The signature widget is not one
+    // of _formFields and is not judged.
+    private void RefuseUntaggedOrUnnamedWidgets()
+    {
+        if (Conformance != PdfConformance.PdfUA1)
+            return;
+
+        foreach (var field in _formFields)
+        {
+            if (field is PdfFormField.RadioGroupField group)
+            {
+                foreach (var option in group.RadioOptions)
+                    RefuseUntaggedOrUnnamed(field, option.Page, option.Rect, option.ExportValue);
+            }
+            else
+            {
+                RefuseUntaggedOrUnnamed(field, field.Page, field.Rect, null);
+            }
+        }
+    }
+
+    private void RefuseUntaggedOrUnnamed(PdfFormField field, PdfPage? page, PdfRectangle? rect, string? export)
+    {
+        // A null here comes from a list the caller changed after the call; the field builder answers for it. A widget on
+        // another document's page is in no page of this file.
+        if (page is null || rect is null || !ReferenceEquals(page.Owner, this) || IsOffPage(rect, page.MediaBox))
+            return;
+
+        var element = _widgetElements?.GetValueOrDefault((field.Name, export));
+        var described = field.Options.Description is not null || !string.IsNullOrWhiteSpace(element?.AltText);
+        if (element is not null && described)
+            return;
+
+        // A field that cannot be written at all keeps the exception it threw before this check existed: building the
+        // fields aside, with nothing added to a page, throws it.
+        AcroFormBuilder.Build(
+            _formFields, new PdfObjectRegistry(), [], new PdfFontResource(Standard14.Helvetica, "Helv"), Conformance,
+            attach: false);
+
+        throw new InvalidOperationException(DescribeUnnamedWidget(field.Name, export, _pages.IndexOf(page) + 1, element, described));
+    }
+
+    private static string DescribeUnnamedWidget(string name, string? export, int page, PdfStructElem? element, bool described)
+    {
+        var field = $"the form field '{Shorten(name)}' on page {page.ToString(CultureInfo.InvariantCulture)}";
+        var what = export is null
+            ? $"The form field '{Shorten(name)}' on page {page.ToString(CultureInfo.InvariantCulture)}"
+            : $"The radio button '{Shorten(export)}' of {field}";
+        var reference = export is null ? "AddFormFieldReference(name)" : "AddFormFieldReference(name, exportValue)";
+        const string Claim = " The document claims PDF/UA-1, and ISO 14289-1, ";
+        const string Tag = "7.18.4 requires a widget annotation to be nested in a Form tag";
+        const string Name = "7.18.1 requires an annotation without Contents to have an alternative description, " +
+            "which a screen reader uses to name the field";
+        const string End = " Or set Conformance to None. Nothing was written, so the document can be saved after the change.";
+
+        if (element is not null)
+        {
+            return $"{what} has no description.{Claim}{Name}, so the saved file would not comply. Set AltText on the Form " +
+                "element that references it (a blank one does not count), or set FormFieldOptions.Description when adding " +
+                "the field." + End;
+        }
+
+        var register = $"Register a PdfStructElem of type Form with RegisterStructElem and call {reference} on it";
+        return described
+            ? $"{what} has no Form structure element.{Claim}{Tag}, so the saved file would not comply. {register}." + End
+            : $"{what} has no Form structure element and no description.{Claim}{Tag}, and {Name}, so the saved file would " +
+                $"not comply. {register}, and set AltText on that element or FormFieldOptions.Description when adding the " +
+                "field." + End;
+    }
+
+    // At most 40 characters of a name, cut between two characters.
+    private static string Shorten(string value) =>
+        value.Length <= 40 ? value : value[..(char.IsHighSurrogate(value[39]) ? 39 : 40)] + "...";
+
+    // Whether a rectangle misses the page box, or only touches it, with both as they are written. ISO 14289-1, 7.18.1
+    // exempts an annotation outside the CropBox, and the Kernel writes no CropBox, so it is the MediaBox.
+    private static bool IsOffPage(PdfRectangle rect, PdfRectangle box)
+    {
+        static double Written(double value) =>
+            double.IsFinite(value) ? double.Parse(PdfNumberFormat.FormatReal(value), CultureInfo.InvariantCulture) : value;
+        static (double Low, double High) Span(double one, double other) =>
+            (Math.Min(Written(one), Written(other)), Math.Max(Written(one), Written(other)));
+
+        var (left, right) = Span(rect.LlX, rect.UrX);
+        var (bottom, top) = Span(rect.LlY, rect.UrY);
+        var (boxLeft, boxRight) = Span(box.LlX, box.UrX);
+        var (boxBottom, boxTop) = Span(box.LlY, box.UrY);
+        return !(right > boxLeft && left < boxRight && top > boxBottom && bottom < boxTop);
+    }
+
+    // The rectangle of the invisible signature widget: no height and no width (ISO 32000-1, 12.7.4.5). It is at 0 0, except
+    // under PDF/UA-1 on a page that has 0 0 inside its box, where a widget there would have to be tagged (14289-1, 7.18.1):
+    // it then sits on the lower-left corner of the box, which counts as outside.
+    // The document time-stamp widget takes the same rectangle.
+    internal static PdfArray SignatureWidgetRect(PdfConformance claim, PdfRectangle box)
+    {
+        if (claim != PdfConformance.PdfUA1 || IsOffPage(new PdfRectangle(0, 0, 0, 0), box))
+            return new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]);
+        var x = Math.Min(box.LlX, box.UrX);
+        var y = Math.Min(box.LlY, box.UrY);
+        return new PdfArray([new PdfReal(x), new PdfReal(y), new PdfReal(x), new PdfReal(y)]);
     }
 
     /// <summary>The entries inserted and the lookups made by the last structure check; the tests read it to assert linear growth.</summary>
@@ -484,13 +592,22 @@ public sealed class PdfDocument : IDisposable
         {
             if (exportValue is null)
                 return "is a radio group, which has one widget per button. Pass the export value of the button too.";
-            var at = group.RadioOptions.ToList().FindIndex(o => string.Equals(o.ExportValue, exportValue, StringComparison.Ordinal));
-            if (at < 0)
+            // By enumeration, as the field builder reads the list: under PDF/UA-1 every group now comes through here.
+            RadioOption? option = null;
+            foreach (var candidate in group.RadioOptions)
+            {
+                if (string.Equals(candidate.ExportValue, exportValue, StringComparison.Ordinal))
+                {
+                    option = candidate;
+                    break;
+                }
+            }
+
+            if (option is null)
                 return "has no radio button with that export value.";
-            var option = group.RadioOptions[at];
             // A field's page is not checked where the field is added, so a page of another document saves today; the
             // structure tree needs a reference to that page and cannot resolve one.
-            return ReferenceEquals(option.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
+            return ReferenceEquals(option.Value.Page.Owner, this) ? null : "is on a page that is not one of this document's pages.";
         }
 
         if (exportValue is not null)
@@ -1139,6 +1256,10 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, under a <see cref="PdfConformance.PdfUA1"/> claim when the field's widget is on a page and
+    /// no <c>Form</c> element references it (<see cref="PdfStructElem.AddFormFieldReference(string)"/>) or it has no description
+    /// (<see cref="FormFieldOptions.Description"/>, or that element's <see cref="PdfStructElem.AltText"/>): ISO 14289-1, 7.18.1 and 7.18.4.</exception>
     public void AddTextField(
         PdfPage page,
         string name,
@@ -1168,6 +1289,10 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, under a <see cref="PdfConformance.PdfUA1"/> claim when the box's widget is on a page and
+    /// no <c>Form</c> element references it (<see cref="PdfStructElem.AddFormFieldReference(string)"/>) or it has no description
+    /// (<see cref="FormFieldOptions.Description"/>, or that element's <see cref="PdfStructElem.AltText"/>): ISO 14289-1, 7.18.1 and 7.18.4.</exception>
     public void AddCheckBox(
         PdfPage page,
         string name,
@@ -1218,6 +1343,10 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, under a <see cref="PdfConformance.PdfUA1"/> claim when the field's widget is on a page and
+    /// no <c>Form</c> element references it (<see cref="PdfStructElem.AddFormFieldReference(string)"/>) or it has no description
+    /// (<see cref="FormFieldOptions.Description"/>, or that element's <see cref="PdfStructElem.AltText"/>): ISO 14289-1, 7.18.1 and 7.18.4.</exception>
     public void AddChoiceField(
         PdfPage page,
         string name,
@@ -1309,6 +1438,10 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of a button's rectangle is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, under a <see cref="PdfConformance.PdfUA1"/> claim when a button is on a page and
+    /// no <c>Form</c> element references it (<see cref="PdfStructElem.AddFormFieldReference(string)"/>) or it has no description
+    /// (<see cref="FormFieldOptions.Description"/>, or that element's <see cref="PdfStructElem.AltText"/>): ISO 14289-1, 7.18.1 and 7.18.4.</exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -1374,6 +1507,10 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, under a <see cref="PdfConformance.PdfUA1"/> claim when the button's widget is on a page and
+    /// no <c>Form</c> element references it (<see cref="PdfStructElem.AddFormFieldReference(string)"/>) or it has no description
+    /// (<see cref="FormFieldOptions.Description"/>, or that element's <see cref="PdfStructElem.AltText"/>): ISO 14289-1, 7.18.1 and 7.18.4.</exception>
     public void AddPushButton(
         PdfPage page,
         string name,
@@ -1591,6 +1728,10 @@ public sealed class PdfDocument : IDisposable
     /// except the one for a cycle that no element with such a kid is on; do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
     /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
     /// removes a kid.</para>
+    /// <para><b>A form field that is not tagged and described is refused under <see cref="PdfConformance.PdfUA1"/>.</b> Each widget on
+    /// a page has to be referenced by a <c>Form</c> element and have a description, as <see cref="AddTextField"/> says (ISO 14289-1,
+    /// 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or only touches it is exempt. Nothing is written, and the
+    /// document can be saved after the correction.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1604,6 +1745,7 @@ public sealed class PdfDocument : IDisposable
         RefuseUnresolvedNavigation();
         RefuseUnresolvableStructure();
         RefuseUnwritableNames();
+        RefuseUntaggedOrUnnamedWidgets();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -2126,7 +2268,8 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
-    /// describes, including which of them can be fixed on the same document.
+    /// describes, including which of them can be fixed on the same document. The same holds for a form field that is not tagged
+    /// and described under <see cref="PdfConformance.PdfUA1"/>. The signature widget needs neither.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
@@ -2154,6 +2297,9 @@ public sealed class PdfDocument : IDisposable
         RefuseUnresolvedNavigation();
         RefuseUnresolvableStructure();
         RefuseUnwritableNames();
+        // A page index past the last page is refused below, as it was before this check existed.
+        if (options.SignaturePage < _pages.Count)
+            RefuseUntaggedOrUnnamedWidgets();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure leaves the document usable for a retry.
@@ -2409,7 +2555,7 @@ public sealed class PdfDocument : IDisposable
             .Set(PdfName.Subtype, new PdfName("Widget"))
             .Set(new PdfName("FT"), new PdfName("Sig"))
             .Set(new PdfName("T"), new PdfLiteralString(System.Text.Encoding.Latin1.GetBytes("Signature1")))
-            .Set(new PdfName("Rect"), new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]))
+            .Set(new PdfName("Rect"), SignatureWidgetRect(Conformance, _pages[sigPageIndex].MediaBox))
             .Set(new PdfName("F"), new PdfInteger(132))
             .Set(new PdfName("P"), sigPageRef)
             .Set(new PdfName("V"), sigDictRef);

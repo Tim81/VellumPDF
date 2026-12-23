@@ -54,6 +54,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   16,382 characters throws `ArgumentException` from the initializer. A PDF/UA-1 widget also needs a
   `Form` element that references it, and such a file still fails 7.21 (#671).
 
+- **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
+  `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on a page
+  that no `Form` element references, or that has neither `FormFieldOptions.Description` nor that
+  element's `AltText` (ISO 14289-1, 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or
+  only touches it is exempt. The message names the field and the page and says what to set. Nothing is
+  written, and the document can be saved after the correction.
+  - **Attention:** every form field saved under this claim before needs a `Form` element now. Those
+    files failed 7.18. Other claims, and no claim, are unchanged.
+  - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
+    signature widget sits on the box's lower-left corner, where it was at 0 0 and failed 7.18.
+
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
   init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine

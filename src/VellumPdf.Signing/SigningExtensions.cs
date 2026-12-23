@@ -92,7 +92,7 @@ public static class SigningExtensions
 
         var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = doc.PrepareForSigning(options);
-        SignCore(unsignedBytes, effectiveSettings, output, pdfA2Claim);
+        SignCore(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance);
     }
 
     /// <summary>
@@ -133,7 +133,7 @@ public static class SigningExtensions
 
         var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = await Task.Run(() => doc.PrepareForSigning(options), cancellationToken).ConfigureAwait(false);
-        await SignCoreAsync(unsignedBytes, effectiveSettings, output, pdfA2Claim, cancellationToken).ConfigureAwait(false);
+        await SignCoreAsync(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -194,7 +194,7 @@ public static class SigningExtensions
 
         var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = doc.PrepareForSigning(options);
-        SignCore(unsignedBytes, effectiveSettings, output, pdfA2Claim);
+        SignCore(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance);
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ public static class SigningExtensions
 
         var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = await Task.Run(() => doc.PrepareForSigning(options), cancellationToken).ConfigureAwait(false);
-        await SignCoreAsync(unsignedBytes, effectiveSettings, output, pdfA2Claim, cancellationToken).ConfigureAwait(false);
+        await SignCoreAsync(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance, cancellationToken).ConfigureAwait(false);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -385,7 +385,7 @@ public static class SigningExtensions
     /// PDF to <paramref name="output"/>, applying DSS and archive-timestamp post-processing
     /// according to <see cref="PdfSignatureSettings.Level"/>.
     /// </summary>
-    private static void SignCore(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, bool pdfA2Claim)
+    private static void SignCore(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, bool pdfA2Claim, PdfConformance claim)
     {
         if (settings.Level >= PadesLevel.B_LT)
         {
@@ -401,7 +401,7 @@ public static class SigningExtensions
 
             if (settings.Level == PadesLevel.B_LTA)
             {
-                signed = ArchiveTimestampBuilder.AddArchiveTimestamp(signed, settings.TimestampClient!, pdfA2Claim: pdfA2Claim);
+                signed = ArchiveTimestampBuilder.AddArchiveTimestamp(signed, settings.TimestampClient!, pdfA2Claim: pdfA2Claim, claim: claim);
 
                 // ETSI B-LTA: add a final cumulative DSS so the archive timestamp's own TSA
                 // chain + revocation (and a /VRI for the DocTimeStamp token) are embedded.
@@ -424,7 +424,7 @@ public static class SigningExtensions
     /// calls made by <see cref="PdfCmsSigner"/>, <see cref="DssBuilder"/>, and
     /// <see cref="ArchiveTimestampBuilder"/> for PAdES B-T/B-LT/B-LTA levels.
     /// </summary>
-    private static async Task SignCoreAsync(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, bool pdfA2Claim, CancellationToken cancellationToken)
+    private static async Task SignCoreAsync(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, bool pdfA2Claim, PdfConformance claim, CancellationToken cancellationToken)
     {
         if (settings.Level >= PadesLevel.B_LT)
         {
@@ -436,7 +436,7 @@ public static class SigningExtensions
 
             if (settings.Level == PadesLevel.B_LTA)
             {
-                signed = await ArchiveTimestampBuilder.AddArchiveTimestampAsync(signed, settings.TimestampClient!, cancellationToken, pdfA2Claim: pdfA2Claim).ConfigureAwait(false);
+                signed = await ArchiveTimestampBuilder.AddArchiveTimestampAsync(signed, settings.TimestampClient!, cancellationToken, pdfA2Claim: pdfA2Claim, claim: claim).ConfigureAwait(false);
 
                 // ETSI B-LTA: add a final cumulative DSS so the archive timestamp's own TSA
                 // chain + revocation (and a /VRI for the DocTimeStamp token) are embedded.

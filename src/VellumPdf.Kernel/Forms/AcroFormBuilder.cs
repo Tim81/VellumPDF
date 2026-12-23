@@ -44,7 +44,8 @@ internal static class AcroFormBuilder
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         PdfFontResource helveticaFont,
         PdfConformance claim,
-        StructureAnnotationPlan? tagging = null)
+        StructureAnnotationPlan? tagging = null,
+        bool attach = true)
     {
         if (fields.Count == 0)
             return null;
@@ -79,7 +80,7 @@ internal static class AcroFormBuilder
                         foreach (var option in rg.RadioOptions)
                             read.Add(option);
                         RadioOption[] options = [.. read];
-                        var fieldRef = BuildRadioGroupField(rg, options, claim, registry, zadbFontRef, pageRefMap);
+                        var fieldRef = BuildRadioGroupField(rg, options, claim, registry, zadbFontRef, pageRefMap, attach);
                         fieldRefs.Add(fieldRef);
                         // Note: kid widgets are added to their pages inside BuildRadioGroupField.
                         if (tagging is not null && registry.Peek(fieldRef) is PdfDictionary groupDict
@@ -106,7 +107,8 @@ internal static class AcroFormBuilder
                         };
 
                         fieldRefs.Add(widgetRef);
-                        field.Page.AddAnnotation(widgetRef);
+                        if (attach)
+                            field.Page.AddAnnotation(widgetRef);
                         tagging?.TagWidget(registry, field.Name, null, widgetRef);
                         break;
                     }
@@ -324,7 +326,8 @@ internal static class AcroFormBuilder
         PdfConformance claim,
         PdfObjectRegistry registry,
         PdfIndirectReference zadbFontRef,
-        Dictionary<PdfPage, PdfIndirectReference> pageRefMap)
+        Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
+        bool attach)
     {
         var opts = field.Options;
 
@@ -409,7 +412,8 @@ internal static class AcroFormBuilder
             kidRefs.Add(kidRef);
 
             // Each kid widget annotation goes into its own page's /Annots.
-            option.Page.AddAnnotation(kidRef);
+            if (attach)
+                option.Page.AddAnnotation(kidRef);
         }
 
         var kidsArray = new PdfArray(kidRefs.Cast<PdfObject>());

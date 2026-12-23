@@ -168,7 +168,7 @@ public sealed class StructureKidPinTests
         d.RegisterStructElem(sect);
         d.RegisterLinkAnnotation(p1, new PdfLinkAnnotation { Rect = new PdfRectangle(72, 700, 172, 720), Uri = "https://example.com/" });
         d.AddTextField(p1, "text", new PdfRectangle(72, 600, 272, 620), "Hello");
-        return d;
+        return FormTagging.ForUa1(d, ("text", null));
     }
 
     private static readonly Dictionary<string, (Func<PdfDocument> Build, bool Sign, string Sha)> Pins = new()
@@ -183,7 +183,7 @@ public sealed class StructureKidPinTests
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),
         ["group-page-no-leaf"] = (GroupWithPageAndNoLeaf, false, "76F7C272FDF48EAF48913F10EDF50F2CBEF06F51A5AA78B99B2B177B14576D33"),
         ["mcid-ignores-children"] = (McidIgnoresChildren, false, "B5E938E5E1588152BDFFBB222D9B1AACF2D4C3F5D356C28C38CFF15E197E3B66"),
-        ["signed-ua1"] = (Signed, true, "831198B8E93E8BCB2A6B4A5122ABA29822135123C6D980AB899011A72614D557"),
+        ["signed-ua1"] = (Signed, true, "1BF5D88B3300C4B9BF7ED7FC3BE59C006C73B386ABBD83039C945865620C1C7E"),
     };
 
     public static TheoryData<string> Names => [.. Pins.Keys];

@@ -40,6 +40,10 @@ internal static class ArchiveTimestampBuilder
     /// Whether the document claims PDF/A-2. ISO 19005-2, 6.1.13 allows no string over 32767 bytes
     /// and exempts no signature /Contents, so the reserve is capped there.
     /// </param>
+    /// <param name="claim">
+    /// The document's conformance claim. Under PDF/UA-1 the widget is placed off the page box, as the signature
+    /// widget is (ISO 14289-1, 7.18.1).
+    /// </param>
     /// <returns>
     /// A new byte array containing <paramref name="ltvPdf"/> unchanged, followed by
     /// the incremental DocTimeStamp revision.
@@ -59,7 +63,8 @@ internal static class ArchiveTimestampBuilder
         byte[] ltvPdf,
         ITimestampClient timestampClient,
         int? estimatedTokenSizeBytes = null,
-        bool pdfA2Claim = false)
+        bool pdfA2Claim = false,
+        PdfConformance claim = PdfConformance.None)
     {
         ArgumentNullException.ThrowIfNull(ltvPdf);
         ArgumentNullException.ThrowIfNull(timestampClient);
@@ -72,7 +77,7 @@ internal static class ArchiveTimestampBuilder
         // reach this with someone else's file, and one with an empty user password would open and get
         // cleartext DSS objects appended to it. Check Encryption before widening the door.
         using var reader = PdfReader.Open(ltvPdf);
-        var withPlaceholders = BuildPlaceholderRevision(reader, tokenSize);
+        var withPlaceholders = BuildPlaceholderRevision(reader, tokenSize, claim);
 
         // ── Step 9: locate the /ByteRange placeholder in the NEW revision ─────
         // The existing signature(s)' /ByteRange values are already patched (real digits);
@@ -114,14 +119,15 @@ internal static class ArchiveTimestampBuilder
         ITimestampClient timestampClient,
         CancellationToken cancellationToken,
         int? estimatedTokenSizeBytes = null,
-        bool pdfA2Claim = false)
+        bool pdfA2Claim = false,
+        PdfConformance claim = PdfConformance.None)
     {
         ArgumentNullException.ThrowIfNull(ltvPdf);
         ArgumentNullException.ThrowIfNull(timestampClient);
         var tokenSize = ResolveReserve(estimatedTokenSizeBytes, pdfA2Claim);
 
         using var reader = PdfReader.Open(ltvPdf);
-        var withPlaceholders = BuildPlaceholderRevision(reader, tokenSize);
+        var withPlaceholders = BuildPlaceholderRevision(reader, tokenSize, claim);
 
         var posLt = SignaturePlaceholderPatcher.LocateContentsToken(withPlaceholders, tokenSize, out var hexLen);
         var (br0, br1, br2, br3) = SignaturePlaceholderPatcher.ComputeAndPatchByteRange(withPlaceholders, posLt, hexLen);
@@ -168,7 +174,27 @@ internal static class ArchiveTimestampBuilder
     /// <see cref="AddArchiveTimestampAsync"/>: builds the DocTimeStamp field/widget, clones the
     /// catalog and first page to reference it, and appends the placeholder incremental revision.
     /// </summary>
-    private static byte[] BuildPlaceholderRevision(PdfDocumentReader reader, int estimatedTokenSizeBytes)
+    // The page's MediaBox, which this library writes on each page. A box that cannot be read is taken as empty, which
+    // leaves the widget at 0 0.
+    private static PdfRectangle PageBox(PdfDocumentReader reader, PdfDictionary page)
+    {
+        var raw = page.Get(new PdfName("MediaBox"));
+        var box = raw is PdfIndirectReference reference ? reader.Resolve(reference) as PdfArray : raw as PdfArray;
+        if (box is null || box.Count != 4)
+            return new PdfRectangle(0, 0, 0, 0);
+
+        double Number(int index) => box[index] switch
+        {
+            PdfInteger integer => integer.Value,
+            PdfReal real => real.Value,
+            _ => 0,
+        };
+
+        return new PdfRectangle(Number(0), Number(1), Number(2), Number(3));
+    }
+
+    private static byte[] BuildPlaceholderRevision(
+        PdfDocumentReader reader, int estimatedTokenSizeBytes, PdfConformance claim)
     {
         // ── Step 1: resolve the first page object number and dict ─────────────
 
@@ -230,7 +256,7 @@ internal static class ArchiveTimestampBuilder
             .Set(PdfName.Subtype, new PdfName("Widget"))
             .Set(new PdfName("FT"), new PdfName("Sig"))
             .Set(new PdfName("T"), new PdfLiteralString(System.Text.Encoding.Latin1.GetBytes("DocTimeStamp1")))
-            .Set(new PdfName("Rect"), new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]))
+            .Set(new PdfName("Rect"), PdfDocument.SignatureWidgetRect(claim, PageBox(reader, firstPageDict)))
             .Set(new PdfName("F"), new PdfInteger(132))
             .Set(new PdfName("P"), firstPageRef)
             .Set(new PdfName("V"), new PdfIndirectReference(docTimeStampObjNum));
