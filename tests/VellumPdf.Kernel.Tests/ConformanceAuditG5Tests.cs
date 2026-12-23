@@ -241,6 +241,7 @@ public sealed partial class ConformanceAuditG5Tests
 
     private sealed class TempDir : IDisposable
     {
+        // Not CreateTempSubdirectory (mode 0700): the Docker veraPDF on CI runs as another user.
         private readonly string _root = Directory.CreateDirectory(
             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vellum-audit-g5-" + Guid.NewGuid().ToString("N"))).FullName;
 
@@ -1620,6 +1621,88 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal(rule is not null, reported);
         // No title, so 7.1-9 fails in every probe, and the rule under test is the only other one.
         Assert.Equal(rule is null ? ["7.1-9"] : ["7.1-9", rule], failures);
+    }
+
+    // A list writes text with no /Lang through a marker written as characters, through item text
+    // that declares no language, or through its caption. A marker drawn as a path and no marker are
+    // no text (#302). Each cell: the save names the List exactly when veraPDF refuses the file by
+    // 7.2-34, and reports at all exactly when it refuses it by 7.2-34 or by 7.2-33 (the title).
+    [Fact]
+    public void Iso14289_1_7_2_PdfUA1WithNoCatalogLang_namesAListExactlyWhenVeraPdfRefusesItsText()
+    {
+        var full = EmbeddedFontFixtures.Load("DejaVuSans.ttf");
+        var cells = new List<(string Name, byte[] Bytes, VellumPdf.Layout.LayoutDiagnostic? Report)>();
+        foreach (var marker in new[] { "character", "path", "none" })
+            foreach (var language in new[] { "every", "no", "top" })
+                foreach (var caption in new[] { false, true })
+                    foreach (var nested in new[] { false, true })
+                        foreach (var title in new[] { false, true })
+                        {
+                            var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1, Timestamp = Pinned, DocumentId = PinnedId };
+                            if (title) doc.Info.Title = "G5 audit";
+                            var file = marker == "path" ? AsciiOnlyFont.Cut(full) : full;
+                            var style = new TextStyle { FontRef = doc.UseTrueTypeFont(file), FontSize = 11 };
+                            var item = new ListItem("item", style) { Language = language == "no" ? null : "en" };
+                            if (nested)
+                                item.AddChild(new ListItem("child", style) { Language = language == "every" ? "en" : null });
+                            var list = new ListElement(marker == "none" ? ListStyle.UnorderedNone : ListStyle.UnorderedDisc, [item])
+                            {
+                                DefaultStyle = style,
+                                Caption = caption ? new Caption("caption", style) : null,
+                            };
+                            doc.Add(list);
+                            var bytes = Save(doc);
+                            var name = $"{marker}-{language}-{caption}-{nested}-{title}";
+                            cells.Add((name, bytes, doc.Diagnostics.SingleOrDefault(
+                                d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage)));
+                        }
+
+        var failures = VeraPdfUa1Failures(cells.Select(c => (c.Name, c.Bytes)));
+        var wrong = new List<string>();
+        foreach (var (name, _, report) in cells)
+        {
+            var content = failures[name].Contains("7.2-34");
+            var metadata = failures[name].Contains("7.2-33");
+            var named = report?.ElementKind == VellumPdf.Layout.LayoutElementKind.List;
+            if (content != named || (content || metadata) != (report is not null))
+                wrong.Add($"{name}: 7.2-34 {content}, 7.2-33 {metadata}, report {report?.ElementKind.ToString() ?? "none"}");
+        }
+
+        Assert.Empty(wrong);
+        Assert.Contains(cells, c => c.Report is null);
+    }
+
+    // One veraPDF run over many files: the failed rules of each, by the name given.
+    private static Dictionary<string, HashSet<string>> VeraPdfUa1Failures(IEnumerable<(string Name, byte[] Bytes)> files)
+    {
+        using var dir = new TempDir();
+        var paths = new List<string>();
+        foreach (var (name, bytes) in files)
+        {
+            paths.Add(dir.Path(name + ".pdf"));
+            File.WriteAllBytes(paths[^1], bytes);
+        }
+
+        var result = new Dictionary<string, HashSet<string>>();
+        // In batches: verapdf.bat runs under cmd.exe, whose command line ends at 8191 characters.
+        foreach (var batch in paths.Chunk(24))
+        {
+            ExternalTool.TryRun("verapdf", ["--flavour", "ua1", .. batch],
+                out var exit, out var report, out var stderr, out var timedOut, timeoutMs: 300_000);
+            Assert.False(timedOut, $"veraPDF timed out.\nstderr:\n{stderr}");
+            Assert.True(exit is 0 or 1, $"veraPDF exited {exit}\n{report}\n{stderr}");
+
+            foreach (var job in report.Split("<job>").Skip(1))
+            {
+                Assert.Contains("isCompliant=", job, StringComparison.Ordinal);
+                var name = Regex.Match(job, @"([^\\/<>]+)\.pdf</name>").Groups[1].Value;
+                result.Add(name, [.. Regex.Matches(job, "<rule specification=\"[^\"]+\" clause=\"([^\"]+)\" testNumber=\"(\\d+)\" status=\"failed\"")
+                    .Select(m => $"{m.Groups[1].Value}-{m.Groups[2].Value}")]);
+            }
+        }
+
+        Assert.Equal(paths.Count, result.Count);
+        return result;
     }
 
     [Fact]

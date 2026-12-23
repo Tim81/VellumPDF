@@ -80,6 +80,12 @@ internal static class FitExactSupport
             case "preformatted line":
                 doc.Add(new Preformatted("x", Style(height)) { Margins = EdgeInsets.Zero });
                 break;
+            // Helvetica has no disc, so the marker of each item is drawn as a path (#302).
+            case "list disc":
+                var discs = new ListElement(ListStyle.UnorderedDisc) { Margins = EdgeInsets.Zero };
+                for (var i = 0; i < lines; i++) discs.Add("x", style);
+                doc.Add(discs);
+                break;
             case "list":
                 var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero };
                 for (var i = 0; i < lines; i++) list.Add("x", style);

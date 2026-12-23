@@ -420,23 +420,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
 - **`Document.FitExactHeights` keeps content that fills its room exactly on the page (#847).**
-  Heights are doubles, so seven lines with a leading of a seventh of the content height can
-  compute as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a
-  height up to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks,
-  list items, note blocks, anchored blocks, tables of contents, indexes, pie charts, line
-  separators, images and barcodes. The space after an element is tested the same way, so a line
-  separator with no thickness or an anchored block stays on a page that the space fills. Off by default, and a document that leaves it off is laid out
-  as before. Turning it on can change page breaks and page counts. Tables allow 0.001 pt with
-  either value. The setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea`
-  copies; a renderer of yours that builds its own context has to pass it on. 3.0 is planned to fit
-  such content always.
+  Heights are doubles, so seven lines with a leading of a seventh of the content height can compute
+  as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a height up
+  to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks, list items
+  (also where the marker is drawn as a path), note blocks, anchored blocks, tables of contents,
+  indexes, pie charts, line separators, images and barcodes. The space after an element is tested
+  the same way, so a line separator with no thickness or an anchored block stays on a page that the
+  space fills. Off by default, and a document that leaves it off is laid out as before. Turning it
+  on can change page breaks and page counts. Tables allow 0.001 pt with either value. The setting
+  travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of yours
+  that builds its own context has to pass it on. 3.0 is planned to fit such content always.
 
-- **A list can be numbered in uppercase letters or Roman numerals (#302).** `ListStyle.OrderedUpperAlpha`
+- **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
+  square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
   draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
   `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
-  **Deliberate output change:** the values 4 and 5 cast to `ListStyle` drew bullets and now draw
-  these markers. Such a list can then take a different number of pages, and one near the limit of
-  50,000 page continuations can be refused.
+  `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
+  the character where a font of the item has it and as a path where none does, and `UnorderedNone`
+  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`. In a tagged
+  file a path marker is an artifact, and its item has no `Lbl`. A path marker takes no link from
+  `LinkUri` or `LinkAnchor`, while the item's text keeps it.
+  **Deliberate output change:** the values 4 to 9 cast to `ListStyle` drew bullets and now name
+  these six styles. Such a list can then take a different number of pages, and one near the limit
+  of 50,000 page continuations can be refused.
 
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
@@ -1117,7 +1123,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same bytes as before.
   - `TextStyle.LinkAnchor` makes the text in that style a link to the anchor of that name. The link
     is a `/Dest (name)` on the annotation, not a GoTo action. It works in a paragraph, a heading, a
-    list item (the marker too, as `LinkUri` does), a string cell, a run of a cell built from runs
+    list item (the marker too, as `LinkUri` does; #302 gives the exceptions), a string cell, a run of a cell built from runs
     and a running band. A name no element holds, a style that sets both links, and a `Preformatted`
     with the property are refused: the first two from the save before any layout (in a renderer of
     yours, where the link registers, after the layout started), the last from the constructor with
@@ -1563,7 +1569,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in ISO 32000-1:2008, 7.9.2", so the language is reported when no catalog `/Lang` is written and
   the save writes text with no language declared on itself or on an enclosing element. That is text
   by what the save writes: a paragraph, heading, list item or cell with no `Language`, a list marker
-  (a list with an item always writes one), the outline entry of every heading, the text of a running
+  written as characters (a path marker of the shape styles, and `UnorderedNone`, write none, #302),
+  the outline entry of every heading, the text of a running
   band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
   title or subject, whose `x-default` entries name no language. A document with a title and no
   `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its
@@ -1803,6 +1810,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2a or PDF/UA-1 file that draws such a character; no claim and PDF/A-2b write the same bytes
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
+
+- **Preflight counts a text that is only a byte order mark as empty (#889).** It accepted such a
+  value for the `/Alt` of a Figure or Formula, the `/Contents`, own `/Alt` or structure `/Alt` of an
+  annotation, the `/Name` of an optional content configuration, and the `/F` and `/UF` of an embedded file. It
+  reports them now, as veraPDF does under PDF/UA-1, and under PDF/A-2b for the configuration name.
+  The library writes such a value for an empty `AltText` on a Figure or Formula.
 
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The

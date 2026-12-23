@@ -20,7 +20,7 @@ public sealed class FitExactTests
 
     public static TheoryData<string> Kinds =>
     [
-        "paragraph", "heading", "preformatted", "preformatted line", "list", "note", "anchored",
+        "paragraph", "heading", "preformatted", "preformatted line", "list", "list disc", "note", "anchored",
         "pie", "separator", "image",
     ];
 
