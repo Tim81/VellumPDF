@@ -170,6 +170,58 @@ public sealed class FontEmbeddingReportTests
             () => later.SaveAsync(new MemoryStream(), TestContext.Current.CancellationToken));
     }
 
+    private const string Spent =
+        " The layout had started, so this document cannot be saved again: in a new Document, correct the cause, " +
+        "or leave StrictDiagnostics off, which accepts the defect.";
+
+    private static string Refusal(string claimName, string clause) =>
+        $"StrictDiagnostics refused the save: FontEmbeddingRestricted ({clause}) in Document: " +
+        "The font DejaVuSans (TT1) states Restricted License embedding in its OS/2 fsType and is embedded all " +
+        $"the same. The document claims {claimName}, and {clause} allows only a font that may legally be " +
+        "embedded for unlimited, universal rendering. Use another font. If your licence permits this " +
+        "embedding, keep StrictDiagnostics off. A document that needs no claim can set Conformance to None.";
+
+    // The font is judged after the drawing pass, so the refused document is spent and says so.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, "PDF/A-2b", "ISO 19005-2:2011, 6.2.11.4.1")]
+    [InlineData(PdfConformance.PdfUA1, "PDF/UA-1", "ISO 14289-1:2014, 7.21.4.1")]
+    public void TheStrictRefusalGivesTheReasonAndSaysTheDocumentCannotBeSavedAgain(
+        PdfConformance claim, string claimName, string clause)
+    {
+        using var doc = WithText(claim, Restricted);
+        doc.StrictDiagnostics = true;
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(Refusal(claimName, clause) + Spent, refusal.Message);
+        var again = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+        Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    // The report comes after everything the layout noticed, so warnings can fill the channel first.
+    [Fact]
+    public void TheStrictRefusalGivesTheReasonWhenWarningsFilledTheChannelFirst()
+    {
+        using var doc = New(PdfConformance.PdfA2b);
+        doc.StrictDiagnostics = true;
+        var restricted = Style(doc, Restricted);
+        var free = Style(doc, DejaVu);
+        doc.Add(new Paragraph("Hello", restricted));
+        var wide = new string('x', 200);
+        for (var i = 0; i < 1000; i++)
+            doc.Add(new Preformatted(wide, free));
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(
+            Refusal("PDF/A-2b", "ISO 19005-2:2011, 6.2.11.4.1") +
+            " This report was dropped past the channel's limit of 1000 items, so Diagnostics does not list it. " +
+            "Error reports dropped in all: 1." + Spent,
+            refusal.Message);
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.FontEmbeddingRestricted);
+        Assert.Equal(1000, doc.Diagnostics.Count(d => d.Code == LayoutDiagnosticCode.PreformattedLineWrapped));
+    }
+
     [Fact]
     public void StrictModeSavesWithoutAClaim()
     {
