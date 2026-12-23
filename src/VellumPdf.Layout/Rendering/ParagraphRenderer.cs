@@ -21,9 +21,10 @@ namespace VellumPdf.Layout.Rendering;
 /// negative start line makes <see cref="Draw"/> throw.
 /// <para><b>In a tagged document the pieces of a split are one structure element</b>, with marked
 /// content on each page, where each piece is drawn once, after the piece before it, on a page of
-/// the same document. A piece drawn any other way starts an element of its own. On a second
-/// canvas of the same page, or on a page the document does not hold, a tagged save then throws
-/// <see cref="InvalidOperationException"/>; see <see cref="DrawContext"/>.</para>
+/// the same document. A piece drawn any other way starts an element of its own, as does one drawn
+/// back on an earlier page of the split. On a second canvas of the same page, or on a page the
+/// document does not hold, a tagged save then throws <see cref="InvalidOperationException"/>; see
+/// <see cref="DrawContext"/>.</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {

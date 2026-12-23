@@ -1325,11 +1325,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A paragraph, heading, preformatted block or list that splits over pages is one structure element
   (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
   structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item
-  that the page end cuts is one `LI` with one `LBody` and one `P`. The element now holds the marked content of
-  every page the text is on, and stands where its first part was drawn. A paragraph of a note block that splits
-  is one `P` of the block's `Div`. A tagged file in which one of these splits has different bytes;
-  an untagged file, and a tagged file in which none splits, is unchanged. A table that splits is
-  still tagged for each page.
+  that the page end cuts is one `LI` with one `LBody` and one `P`. The element now holds the marked
+  content of every page the text is on, and stands where its first part was drawn. A paragraph of a
+  note block that splits is one `P` of the block's `Div`. A tagged file in which one of these splits
+  has different bytes; an untagged file, and a tagged file in which none splits, is unchanged. A
+  table that splits is still tagged for each page.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
