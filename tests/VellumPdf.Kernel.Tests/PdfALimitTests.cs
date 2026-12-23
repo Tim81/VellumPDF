@@ -35,13 +35,16 @@ public sealed class PdfALimitTests
         canvas.Finish();
     }
 
-    private static PdfLinkAnnotation DirectLink(PdfPage page, PdfRectangle rect, double left = 0, double top = 0) =>
-        new() { Rect = rect, DestPage = page, DestLeft = left, DestTop = top };
+    private static PdfLinkAnnotation DirectLink(
+        PdfPage page, PdfRectangle rect, double left = 0, double top = 0, string? contents = null) =>
+        new() { Rect = rect, DestPage = page, DestLeft = left, DestTop = top, Contents = contents };
 
     private static void Link(PdfDocument doc, PdfRectangle rect, double left = 0, double top = 0)
     {
         var page = doc.AddPage();
-        doc.RegisterLinkAnnotation(page, DirectLink(page, rect, left, top));
+        var link = DirectLink(page, rect, left, top, PdfALimitCases.LinkContents(doc));
+        doc.RegisterLinkAnnotation(page, link);
+        PdfALimitCases.TagLink(doc, page, link);
     }
 
     private static void Outline(PdfDocument doc, double left, double top)
@@ -50,8 +53,11 @@ public sealed class PdfALimitTests
         doc.AddOutlineEntry(new PdfOutlineEntry { Title = "Chapter", DestPage = page, DestLeft = left, DestTop = top });
     }
 
-    private static void Text(PdfDocument doc, PdfRectangle rect, double size = 12) =>
+    private static void Text(PdfDocument doc, PdfRectangle rect, double size = 12)
+    {
         doc.AddTextField(doc.AddPage(), "t", rect, "v", new FormFieldOptions { FontSize = size });
+        PdfALimitCases.TagField(doc, "t");
+    }
 
     // Each entry holds one value over a limit, from one public input.
     private static readonly IReadOnlyDictionary<string, Action<PdfDocument>> OverTheLimit =
@@ -125,19 +131,37 @@ public sealed class PdfALimitTests
             ["field-size"] = d => Text(d, Box, Over),
             ["field-size-negative"] = d => Text(d, Box, -Over),
             ["field-size-no-area"] = d => Text(d, new PdfRectangle(0, 0, 0, 0), Over),
-            ["choice-size"] = d => d.AddChoiceField(d.AddPage(), "c", Box, ["a"], fieldOptions: new FormFieldOptions { FontSize = Over }),
-            ["button-size"] = d => d.AddPushButton(d.AddPage(), "b", Box, "v", new FormFieldOptions { FontSize = Over }),
-            ["checkbox-size"] = d => d.AddCheckBox(d.AddPage(), "b", Box, true, new FormFieldOptions { FontSize = Over }),
-            ["checkbox-rect"] = d => d.AddCheckBox(d.AddPage(), "b", new PdfRectangle(0, 0, Over, 20), true),
+            ["choice-size"] = d =>
+            {
+                d.AddChoiceField(d.AddPage(), "c", Box, ["a"], fieldOptions: new FormFieldOptions { FontSize = Over });
+                PdfALimitCases.TagField(d, "c");
+            },
+            ["button-size"] = d =>
+            {
+                d.AddPushButton(d.AddPage(), "b", Box, "v", new FormFieldOptions { FontSize = Over });
+                PdfALimitCases.TagField(d, "b");
+            },
+            ["checkbox-size"] = d =>
+            {
+                d.AddCheckBox(d.AddPage(), "b", Box, true, new FormFieldOptions { FontSize = Over });
+                PdfALimitCases.TagField(d, "b");
+            },
+            ["checkbox-rect"] = d =>
+            {
+                d.AddCheckBox(d.AddPage(), "b", new PdfRectangle(0, 0, Over, 20), true);
+                PdfALimitCases.TagField(d, "b");
+            },
             ["radio-size"] = d =>
             {
                 var page = d.AddPage();
                 d.AddRadioButtonGroup("r", [new RadioOption(page, Box, "A")], "A", new FormFieldOptions { FontSize = Over });
+                PdfALimitCases.TagField(d, "r", "A");
             },
             ["radio-rect"] = d =>
             {
                 var page = d.AddPage();
                 d.AddRadioButtonGroup("r", [new RadioOption(page, Box, "A"), new RadioOption(page, new PdfRectangle(0, 0, Over, 9), "B")], "A");
+                PdfALimitCases.TagField(d, "r", "A", "B");
             },
             ["page-narrow"] = d => d.AddPage(new PdfRectangle(0, 0, 2.99999, 100)),
             ["page-flat"] = d => d.AddPage(new PdfRectangle(0, 0, 100, 2.99999)),

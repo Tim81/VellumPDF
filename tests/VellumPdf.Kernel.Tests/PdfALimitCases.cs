@@ -36,14 +36,50 @@ internal static class PdfALimitCases
     private static void Link(PdfDocument doc, PdfRectangle rect, double left, double top, string? uri = null)
     {
         var page = doc.AddPage();
-        doc.RegisterLinkAnnotation(page, new PdfLinkAnnotation
+        var link = new PdfLinkAnnotation
         {
             Rect = rect,
             Uri = uri,
             DestPage = uri is null ? page : null,
             DestLeft = left,
             DestTop = top,
-        });
+            Contents = LinkContents(doc),
+        };
+        doc.RegisterLinkAnnotation(page, link);
+        TagLink(doc, page, link);
+    }
+
+    // PDF/UA-1 refuses a link that no Link element references or that has no description, and a form
+    // field with no Form element or no description (ISO 14289-1, 7.18.1, 7.18.4 and 7.18.5). Under
+    // that claim only, the next three members add them.
+    internal static string? LinkContents(PdfDocument doc) =>
+        doc.Conformance == PdfConformance.PdfUA1 ? "A link" : null;
+
+    internal static void TagLink(PdfDocument doc, PdfPage page, PdfLinkAnnotation link)
+    {
+        if (doc.Conformance != PdfConformance.PdfUA1)
+            return;
+
+        var element = new PdfStructElem("Link");
+        element.AddLinkReference(page, link);
+        doc.RegisterStructElem(element);
+    }
+
+    /// <summary>A described <c>Form</c> element for the field, or one for each of its radio buttons.</summary>
+    internal static void TagField(PdfDocument doc, string name, params string[] exportValues)
+    {
+        if (doc.Conformance != PdfConformance.PdfUA1)
+            return;
+
+        foreach (var export in exportValues.Cast<string?>().DefaultIfEmpty())
+        {
+            var element = new PdfStructElem("Form") { AltText = name };
+            if (export is null)
+                element.AddFormFieldReference(name);
+            else
+                element.AddFormFieldReference(name, export);
+            doc.RegisterStructElem(element);
+        }
     }
 
     internal static readonly IReadOnlyDictionary<string, Action<PdfDocument>> AtTheLimit =
@@ -78,15 +114,36 @@ internal static class PdfALimitCases
                 var page = d.AddPage();
                 d.AddOutlineEntry(new PdfOutlineEntry { Title = "t", DestPage = page, DestLeft = Real, DestTop = RoundsToReal });
             },
-            ["field-rect"] = d => d.AddTextField(d.AddPage(), "t", new PdfRectangle(0, 0, Real, 20), "v"),
-            ["field-size"] = d => d.AddTextField(d.AddPage(), "t", Box, "v", new FormFieldOptions { FontSize = Real }),
-            ["choice-size"] = d => d.AddChoiceField(d.AddPage(), "c", Box, ["a"], fieldOptions: new FormFieldOptions { FontSize = Real }),
-            ["button-size"] = d => d.AddPushButton(d.AddPage(), "b", Box, "v", new FormFieldOptions { FontSize = Real }),
-            ["checkbox-size"] = d => d.AddCheckBox(d.AddPage(), "b", Box, true, new FormFieldOptions { FontSize = Real }),
+            ["field-rect"] = d =>
+            {
+                d.AddTextField(d.AddPage(), "t", new PdfRectangle(0, 0, Real, 20), "v");
+                TagField(d, "t");
+            },
+            ["field-size"] = d =>
+            {
+                d.AddTextField(d.AddPage(), "t", Box, "v", new FormFieldOptions { FontSize = Real });
+                TagField(d, "t");
+            },
+            ["choice-size"] = d =>
+            {
+                d.AddChoiceField(d.AddPage(), "c", Box, ["a"], fieldOptions: new FormFieldOptions { FontSize = Real });
+                TagField(d, "c");
+            },
+            ["button-size"] = d =>
+            {
+                d.AddPushButton(d.AddPage(), "b", Box, "v", new FormFieldOptions { FontSize = Real });
+                TagField(d, "b");
+            },
+            ["checkbox-size"] = d =>
+            {
+                d.AddCheckBox(d.AddPage(), "b", Box, true, new FormFieldOptions { FontSize = Real });
+                TagField(d, "b");
+            },
             ["radio-size"] = d =>
             {
                 var page = d.AddPage();
                 d.AddRadioButtonGroup("r", [new RadioOption(page, Box, "A")], "A", new FormFieldOptions { FontSize = Real });
+                TagField(d, "r", "A");
             },
             ["page-3"] = d => Page(d, 0, 0, 3, 3),
             ["page-14400"] = d => Page(d, 0, 0, 14400, 14400),
