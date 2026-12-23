@@ -1,0 +1,242 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Globalization;
+using VellumPdf.Annotations;
+using VellumPdf.Core;
+using VellumPdf.Forms;
+
+namespace VellumPdf.Document;
+
+// The refusals for the implementation limits of ISO 19005-2, 6.1.13 (#666). Each input is read
+// before anything is written, so a refused save leaves the document as it was. A value that the
+// writer refuses whatever the claim is (not finite, no rectangle) is skipped here, so it keeps its
+// own exception.
+public sealed partial class PdfDocument
+{
+    private const string RealAllows = "no real number larger in magnitude than 3.403E+38";
+
+    // What the document keeps once it is added, so that a corrected value needs another document.
+    private const string PageStays = " A page cannot be resized or removed, so a new size needs a new document.";
+    private const string EntryStays = " It cannot be removed, so correct the value in a new document.";
+
+    /// <summary>
+    /// Appended to a limit refusal by a caller that cannot save the document again after it, as the
+    /// layout engine cannot once it has laid out the pages.
+    /// </summary>
+    internal string? LimitRetryNote { get; set; }
+
+    private void RefuseLimits()
+    {
+        if (!PdfALimits.Applies(Conformance))
+            return;
+
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            var page = _pages[i];
+            var number = (i + 1).ToString(CultureInfo.InvariantCulture);
+            if (page.MediaBox is { } box)
+                RefusePageBoundary(box, $"Page {number}", LimitRetryNote ?? PageStays);
+            RefusePageContent(page, number);
+            RefuseLinks(page, number);
+        }
+
+        foreach (var entry in _outlineEntries)
+        {
+            var what = $"The outline entry '{NameRules.Quote(entry.Title ?? "")}' has";
+            RefuseReal(entry.DestLeft, $"{what} DestLeft", "Use a smaller value", EntryStays);
+            RefuseReal(entry.DestTop, $"{what} DestTop", "Use a smaller value", EntryStays);
+        }
+
+        foreach (var field in _formFields)
+        {
+            if (AcroFormBuilder.OverLimit(field) is { } over)
+            {
+                throw Refusal(
+                    $"The form field '{NameRules.Quote(field.Name ?? "")}' has {over.What} = {PdfALimits.Show(over.Value)}.",
+                    RealAllows, "Use a smaller rectangle or font size", EntryStays);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses, under a PDF/A claim, a page boundary with a coordinate beyond the largest real or a
+    /// side outside 3 to 14,400 units, as written. <paramref name="what"/> names the input to the
+    /// caller.
+    /// </summary>
+    internal void RefusePageBoundary(PdfRectangle box, string what, string? retry)
+    {
+        if (!PdfALimits.Applies(Conformance)
+            || !double.IsFinite(box.LlX) || !double.IsFinite(box.LlY)
+            || !double.IsFinite(box.UrX) || !double.IsFinite(box.UrY))
+        {
+            return;
+        }
+
+        foreach (var (name, value) in new[] { ("llx", box.LlX), ("lly", box.LlY), ("urx", box.UrX), ("ury", box.UrY) })
+        {
+            if (PdfALimits.RealExceeds(value))
+            {
+                throw PdfALimits.Refusal(
+                    Conformance, $"{what} has a media box with {name} = {PdfALimits.Show(value)}.", RealAllows,
+                    "Use a smaller coordinate", retry);
+            }
+        }
+
+        // A reader takes a side from the difference of two written corners, in either order.
+        var width = WrittenSide(box.LlX, box.UrX);
+        var height = WrittenSide(box.LlY, box.UrY);
+        var small = width < PdfALimits.MinPageSide || height < PdfALimits.MinPageSide;
+        var large = width > PdfALimits.MaxPageSide || height > PdfALimits.MaxPageSide;
+        if (!small && !large)
+            return;
+
+        throw PdfALimits.Refusal(
+            Conformance,
+            string.Create(CultureInfo.InvariantCulture, $"{what} is {width} by {height} units."),
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"a page side of {PdfALimits.MinPageSide} to {PdfALimits.MaxPageSide} units"),
+            small && large ? "Choose a page size within that range"
+            : large ? "Choose a smaller page size"
+            : "Choose a larger page size",
+            retry);
+    }
+
+    // The distance between the two numbers as written. Decimal keeps 103.1 - 100.1 at 3; a
+    // coordinate too large for it is far outside the range, and double serves.
+    private static decimal WrittenSide(double from, double to)
+    {
+        var a = PdfNumberFormat.FormatReal(from);
+        var b = PdfNumberFormat.FormatReal(to);
+        const NumberStyles style = NumberStyles.Float;
+        if (decimal.TryParse(a, style, CultureInfo.InvariantCulture, out var x)
+            && decimal.TryParse(b, style, CultureInfo.InvariantCulture, out var y))
+        {
+            return Math.Abs(y - x);
+        }
+
+        var side = Math.Abs(double.Parse(b, CultureInfo.InvariantCulture) - double.Parse(a, CultureInfo.InvariantCulture));
+        return side >= 1e28 ? decimal.MaxValue : (decimal)side;
+    }
+
+    private void RefusePageContent(PdfPage page, string number)
+    {
+        var limits = page.ContentLimits;
+        if (limits.RealOperator is { } op)
+        {
+            throw Refusal(
+                $"Page {number} holds the number {PdfALimits.Show(limits.Real)} in the '{op}' operator.",
+                RealAllows, "Draw the page again on a new PdfCanvas with a smaller number", retry: null);
+        }
+
+        if (limits.QDepth > PdfALimits.MaxQDepth)
+        {
+            throw Refusal(
+                string.Create(CultureInfo.InvariantCulture, $"Page {number} nests q operators {limits.QDepth} deep."),
+                string.Create(CultureInfo.InvariantCulture, $"q and Q to nest at most {PdfALimits.MaxQDepth} deep"),
+                "Draw the page again on a new PdfCanvas, calling RestoreState before the next SaveState",
+                retry: null);
+        }
+
+        if (limits.Name is { } name)
+        {
+            throw Refusal(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Page {number} has the name '{NameRules.Quote(name)}' of {NameRules.WrittenBytes(name).Length} bytes in the '{limits.NameOperator}' operator."),
+                string.Create(CultureInfo.InvariantCulture, $"no name longer than {NameRules.MaxPdfABytes} bytes"),
+                "Draw the page again on a new PdfCanvas with a shorter resource name",
+                retry: null);
+        }
+
+        // The inline resources are written whether or not the canvas was finished.
+        if (FirstOverLimit(page.ShadingResources) is { } gradient)
+        {
+            throw Refusal(
+                $"Page {number} has a gradient with the number {PdfALimits.Show(gradient)}.",
+                RealAllows, "Use smaller gradient coordinates, radii and colour components",
+                " Correct the values in a new document.");
+        }
+
+        if (FirstOverLimit(page.ExtGStateResources) is { } opacity)
+        {
+            throw Refusal(
+                $"Page {number} has an opacity of {PdfALimits.Show(opacity)}.",
+                RealAllows, "Pass an opacity from 0 to 1", " Correct the value in a new document.");
+        }
+    }
+
+    // The shadings and graphics states a canvas builds: dictionaries and arrays a few levels deep.
+    private static double? FirstOverLimit(PdfObject value)
+    {
+        switch (value)
+        {
+            case PdfReal real:
+                return PdfALimits.RealExceeds(real.Value) ? real.Value : null;
+            case PdfDictionary dictionary:
+                foreach (var entry in dictionary.Entries)
+                {
+                    if (FirstOverLimit(entry.Value) is { } over)
+                        return over;
+                }
+
+                return null;
+            case PdfArray array:
+                for (var i = 0; i < array.Count; i++)
+                {
+                    if (FirstOverLimit(array[i]) is { } over)
+                        return over;
+                }
+
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private void RefuseLinks(PdfPage page, string number)
+    {
+        if (!_pageAnnotations.TryGetValue(page, out var links))
+            return;
+
+        for (var k = 0; k < links.Count; k++)
+        {
+            var link = links[k];
+            if (link?.Rect is not { } rect
+                || !double.IsFinite(rect.LlX) || !double.IsFinite(rect.LlY)
+                || !double.IsFinite(rect.UrX) || !double.IsFinite(rect.UrY))
+            {
+                continue;
+            }
+
+            // DestLeft and DestTop are written only for a destination page of this document.
+            var direct = link.Uri is null && link.DestName is null
+                && link.DestPage is { } target && _pages.Contains(target);
+            if (direct && (!double.IsFinite(link.DestLeft) || !double.IsFinite(link.DestTop)))
+                continue;
+
+            var what = string.Create(CultureInfo.InvariantCulture, $"Link {k + 1} on page {number} has");
+            RefuseReal(rect.LlX, $"{what} Rect.LlX", "Use a smaller value", EntryStays);
+            RefuseReal(rect.LlY, $"{what} Rect.LlY", "Use a smaller value", EntryStays);
+            RefuseReal(rect.UrX, $"{what} Rect.UrX", "Use a smaller value", EntryStays);
+            RefuseReal(rect.UrY, $"{what} Rect.UrY", "Use a smaller value", EntryStays);
+            if (direct)
+            {
+                RefuseReal(link.DestLeft, $"{what} DestLeft", "Use a smaller value", EntryStays);
+                RefuseReal(link.DestTop, $"{what} DestTop", "Use a smaller value", EntryStays);
+            }
+        }
+    }
+
+    // `what` ends before the value: "... has DestTop".
+    private void RefuseReal(double value, string what, string remedy, string retry)
+    {
+        if (PdfALimits.RealExceeds(value))
+            throw Refusal($"{what} = {PdfALimits.Show(value)}.", RealAllows, remedy, retry);
+    }
+
+    // A caller that cannot save again at all (LimitRetryNote) says that instead.
+    private InvalidOperationException Refusal(string what, string allows, string remedy, string? retry) =>
+        PdfALimits.Refusal(Conformance, what, allows, remedy, LimitRetryNote ?? retry);
+}

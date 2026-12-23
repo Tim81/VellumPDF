@@ -130,6 +130,91 @@ internal static class AcroFormBuilder
             .Set(new PdfName("DA"), new PdfLiteralString("/Helv 0 Tf 0 g"u8.ToArray()));
     }
 
+    // ── What a PDF/A save judges ─────────────────────────────────────────────
+
+    /// <summary>
+    /// The first number this field would write beyond the largest real of ISO 19005-2, 6.1.13, with
+    /// the words that name it, or null. A field the builder refuses for another reason is left to
+    /// the builder, so that refusal keeps its exception.
+    /// </summary>
+    internal static (string What, double Value)? OverLimit(PdfFormField field)
+    {
+        if (!double.IsFinite(field.Options.FontSize))
+            return null;
+
+        switch (field)
+        {
+            case PdfFormField.RadioGroupField group:
+                (string, double)? first = null;
+                foreach (var option in group.RadioOptions)
+                {
+                    if (string.IsNullOrEmpty(option.ExportValue) || !IsFinite(option.Rect))
+                        return null;
+                    double w = Math.Abs(option.Rect.Width), h = Math.Abs(option.Rect.Height);
+                    first ??= OverLimit(option.Rect, w, h)
+                        ?? Size("font size", RadioSize(field.Options.FontSize, w, h), appearance: true);
+                }
+
+                return first;
+
+            default:
+                var rect = field.Rect;
+                if (!IsFinite(rect))
+                    return null;
+                double width = Math.Abs(rect.Width), height = Math.Abs(rect.Height);
+                var size = field.Options.FontSize;
+                var (text, drawn) = field switch
+                {
+                    PdfFormField.TextField t => (t.Value, TextSize(size, t.Value, width, height, TextInset)),
+                    PdfFormField.ChoiceField c => Choice(c, size, width, height),
+                    PdfFormField.PushButtonField b =>
+                        (b.Caption, TextSize(size, b.Caption, width, height, CaptionInset)),
+                    _ => (null, CheckSize(size, width, height)),
+                };
+                if (text is not null && !IsDrawable(text))
+                    return null;
+                return OverLimit(rect, width, height)
+                    // /DA holds the size of a text or choice field as given, inside a string.
+                    ?? (field is PdfFormField.TextField or PdfFormField.ChoiceField
+                        ? Size("FontSize", size, appearance: true)
+                        : null)
+                    ?? Size("font size", drawn, appearance: true);
+        }
+    }
+
+    private static (string?, double) Choice(PdfFormField.ChoiceField field, double size, double w, double h)
+    {
+        var shown = field.Selected ?? (field.ChoiceOptions.Count > 0 ? field.ChoiceOptions[0] : null)
+            ?? string.Empty;
+        return (shown, TextSize(size, shown, w, h, TextInset));
+    }
+
+    private static bool IsDrawable(string value)
+    {
+        try
+        {
+            EscapePdfString(value);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsFinite(PdfRectangle? rect) =>
+        rect is not null && double.IsFinite(rect.LlX) && double.IsFinite(rect.LlY)
+        && double.IsFinite(rect.UrX) && double.IsFinite(rect.UrY)
+        && double.IsFinite(rect.Width) && double.IsFinite(rect.Height);
+
+    private static (string, double)? OverLimit(PdfRectangle rect, double w, double h) =>
+        Size("Rect.LlX", rect.LlX) ?? Size("Rect.LlY", rect.LlY)
+        ?? Size("Rect.UrX", rect.UrX) ?? Size("Rect.UrY", rect.UrY)
+        ?? Size("rectangle width", w) ?? Size("rectangle height", h);
+
+    private static (string, double)? Size(string what, double value, bool appearance = false) =>
+        PdfALimits.RealExceeds(value, appearance) ? (what, value) : null;
+
     // ── Text field ──────────────────────────────────────────────────────────
 
     private static PdfIndirectReference BuildTextField(
@@ -490,7 +575,7 @@ internal static class AcroFormBuilder
     /// </summary>
     private static byte[] BuildRadioOnAppearanceContent(double fontSize, double w, double h)
     {
-        var sz = fontSize > 0 && !IsWrittenAsZero(fontSize) ? fontSize : Math.Min(w, h) * 0.8;
+        var sz = RadioSize(fontSize, w, h);
         var baselineY = (h - sz) / 2.0;
         if (baselineY < 1.0) baselineY = 1.0;
         var x = (w - sz * 0.6) / 2.0;
@@ -683,6 +768,9 @@ internal static class AcroFormBuilder
         if (unitsPerPoint > 0) auto = Math.Min(auto, (w - 2 * inset) / unitsPerPoint);
         return Math.Clamp(auto, 4, 12);
     }
+
+    private static double RadioSize(double size, double w, double h) =>
+        size > 0 && !IsWrittenAsZero(size) ? size : Math.Min(w, h) * 0.8;
 
     private static double CheckSize(double size, double w, double h)
     {

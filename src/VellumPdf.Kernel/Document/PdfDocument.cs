@@ -19,7 +19,7 @@ namespace VellumPdf.Document;
 /// Top-level document model. Owns pages, manages the object graph, and
 /// serialises a complete single-revision PDF file.
 /// </summary>
-public sealed class PdfDocument : IDisposable
+public sealed partial class PdfDocument : IDisposable
 {
     private readonly List<PdfPage> _pages = [];
     private readonly Dictionary<Standard14, Fonts.PdfFontResource> _fontCache = new();
@@ -258,6 +258,13 @@ public sealed class PdfDocument : IDisposable
     public PdfPage AddPage() => AddPage(DefaultPageSize);
 
     /// <summary>Adds a new page of the given <paramref name="size"/> and returns it.</summary>
+    /// <remarks>
+    /// <b>Under a PDF/A-2 claim the save refuses a page whose width or height, as written, is under
+    /// 3 or over 14,400 units</b>, with <see cref="InvalidOperationException"/>, because ISO
+    /// 19005-2, 6.1.13 allows no other page boundary and the file would not comply. This call
+    /// accepts it. A page cannot be resized or removed, so a new size needs a new document. <b>Do
+    /// not pass</b> such a size without a claim.
+    /// </remarks>
     public PdfPage AddPage(PdfRectangle size)
     {
         var page = new PdfPage(size) { Owner = this };
@@ -595,16 +602,16 @@ public sealed class PdfDocument : IDisposable
             }
 
             var values = page.PropertyListExtremes;
-            if (values.StringBytes > Canvas.PropertyListExtremes.MaxPdfAStringBytes)
+            if (values.StringBytes > PdfALimits.MaxStringBytes)
             {
                 var preview = values.StringPreview is null ? "" : $" '{values.StringPreview}'";
                 throw new ArgumentException(
                     $"The {values.StringParameter} string{preview} of a marked-content property list is {values.StringBytes} bytes, " +
-                    $"and ISO 19005-2, 6.1.13 allows no string longer than {Canvas.PropertyListExtremes.MaxPdfAStringBytes}. " +
+                    $"and ISO 19005-2, 6.1.13 allows no string longer than {PdfALimits.MaxStringBytes}. " +
                     "Use a shorter value, or clear Conformance.", values.StringParameter);
             }
 
-            if (values.BBoxMagnitude > Canvas.PropertyListExtremes.MaxPdfAReal)
+            if (values.BBoxMagnitude > PdfALimits.MaxReal)
             {
                 throw new ArgumentException(
                     string.Create(CultureInfo.InvariantCulture, $"An artifact's BBox holds a number of magnitude {values.BBoxMagnitude}, ") +
@@ -1126,6 +1133,10 @@ public sealed class PdfDocument : IDisposable
     /// <para><b>A NaN or infinite coordinate, or a width or height that is not finite, is refused</b>
     /// on any of the five. The call accepts it; the save throws <see cref="ArgumentException"/>, and
     /// the document cannot be saved again.</para>
+    /// <para><b>Under a PDF/A-2 claim a coordinate, width or height of magnitude above 3.403 ×
+    /// 10^38 is refused</b> on any of the five: the save throws
+    /// <see cref="InvalidOperationException"/> before writing, because ISO 19005-2, 6.1.13 allows
+    /// no larger real and the file would not comply.</para>
     /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
     /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
     /// </remarks>
@@ -1591,6 +1602,14 @@ public sealed class PdfDocument : IDisposable
     /// except the one for a cycle that no element with such a kid is on; do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
     /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
     /// removes a kid.</para>
+    /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
+    /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
+    /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
+    /// <see cref="PdfCanvas"/> or held by a page, link, outline entry or form field; <c>q</c>
+    /// nested more than 28 deep; or a resource name over 127 bytes that a canvas wrote and no
+    /// registered image or colour space has. Page content can be drawn again on a new canvas. A
+    /// page, link, outline entry or form field cannot be changed, so for those build a new
+    /// document, or clear <see cref="Conformance"/>.</para>
     /// </exception>
     public void Save(Stream destination)
     {
@@ -1604,6 +1623,7 @@ public sealed class PdfDocument : IDisposable
         RefuseUnresolvedNavigation();
         RefuseUnresolvableStructure();
         RefuseUnwritableNames();
+        RefuseLimits();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -1979,9 +1999,10 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="PdfLinkAnnotation.DestName"/> no <see cref="AddNamedDestination"/> call added and
     /// for a <see cref="AddPageLabelRange"/> range that starts at or after the page count, as
     /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
-    /// structure kid the document cannot resolve, with the limit on what can be fixed that <see cref="Save(System.IO.Stream)"/> gives. Serialisation
-    /// runs on a thread-pool thread, so the exception is rethrown here when the wrapping task is
-    /// awaited.
+    /// structure kid the document cannot resolve, with the limit on what can be fixed that
+    /// <see cref="Save(System.IO.Stream)"/> gives. The limits of ISO 19005-2, 6.1.13 on
+    /// <see cref="Save(System.IO.Stream)"/> apply too. Serialisation runs on a thread-pool thread,
+    /// so the exception is rethrown here when the wrapping task is awaited.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="cancellationToken"/> is cancelled before the serialisation starts or before the
@@ -2127,6 +2148,14 @@ public sealed class PdfDocument : IDisposable
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
     /// describes, including which of them can be fixed on the same document.
+    /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
+    /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
+    /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
+    /// <see cref="PdfCanvas"/> or held by a page, link, outline entry or form field; <c>q</c>
+    /// nested more than 28 deep; or a resource name over 127 bytes that a canvas wrote and no
+    /// registered image or colour space has. Page content can be drawn again on a new canvas. A
+    /// page, link, outline entry or form field cannot be changed, so for those build a new
+    /// document, or clear <see cref="Conformance"/>.</para>
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
@@ -2154,6 +2183,7 @@ public sealed class PdfDocument : IDisposable
         RefuseUnresolvedNavigation();
         RefuseUnresolvableStructure();
         RefuseUnwritableNames();
+        RefuseLimits();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure leaves the document usable for a retry.

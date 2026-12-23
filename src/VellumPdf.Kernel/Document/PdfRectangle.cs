@@ -31,7 +31,10 @@ public sealed class PdfRectangle
     /// <param name="lly">Lower-left Y coordinate.</param>
     /// <param name="urx">Upper-right X coordinate.</param>
     /// <param name="ury">Upper-right Y coordinate.</param>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see <see cref="PdfReal"/>.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a written coordinate, width or height of
+    /// magnitude above 3.403 × 10^38</b> with <see cref="InvalidOperationException"/>, because ISO
+    /// 19005-2, 6.1.13 allows no larger real and the file would not comply. A page boundary has a
+    /// narrower limit; see <see cref="PdfDocument.AddPage(PdfRectangle)"/>.</remarks>
     public PdfRectangle(double llx, double lly, double urx, double ury)
     {
         LlX = llx; LlY = lly; UrX = urx; UrY = ury;

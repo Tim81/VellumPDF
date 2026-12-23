@@ -876,7 +876,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal("340300000000000000000000000000000000000.0", Operand(3.403e38));
     }
 
-    [Fact(Skip = "Gap #666: a real above 3.403e38 is written as given under a PDF/A claim and fails 6.1.13 (veraPDF 6.1.13-2).")]
+    [Fact]
     public void Iso19005_2_6_1_13_RealsAbove3_403e38AreNotWrittenUnderAPdfAClaim()
     {
         foreach (var claim in PdfAClaims)
@@ -1081,7 +1081,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal(14400, double.Parse(((Scan.PNum)lp.Objects.Single(o => o.Dict?.Name("Type") == "Page").Dict!.Array("MediaBox")![2]!).Raw, CultureInfo.InvariantCulture));
     }
 
-    [Fact(Skip = "Gap #666: a page size outside 3 to 14400 units is written under a PDF/A claim and fails 6.1.13 (veraPDF 6.1.13-11), from Kernel AddPage and from Layout PageSize.")]
+    [Fact]
     public void Iso19005_2_6_1_13_PageBoundariesOutsideThreeToFourteenThousandFourHundredAreNotWrittenUnderAPdfAClaim()
     {
         var failures = new List<string>();
@@ -1221,7 +1221,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.InRange(max, 1, 28);
     }
 
-    [Fact(Skip = "Gap #666: PdfCanvas.SaveState nests without a bound, so a caller's 29 nested q operators are written under a PDF/A claim and fail 6.1.13 (veraPDF 6.1.13-8).")]
+    [Fact]
     public void Iso19005_2_6_1_13_QqNestingOfTwentyNineIsNotWrittenUnderAPdfAClaim()
     {
         using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2b, Timestamp = Pinned, DocumentId = PinnedId };
