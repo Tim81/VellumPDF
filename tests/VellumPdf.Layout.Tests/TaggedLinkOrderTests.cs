@@ -115,7 +115,8 @@ public sealed class TaggedLinkOrderTests
             (d, s) => d.Add(new Paragraph([new("one", s(U)), new("\u00A0", s(null)), new("z", s(null))])), 300);
 
         Assert.Equal(["Link", "mcid"], Assert.Single(Parents(read)));
-        Assert.Equal([("Link", 3), ("P", 2)], GlyphsShown(bytes));
+        // The second sequence: the no-break space, "z" and the space that ends the line (#588).
+        Assert.Equal([("Link", 3), ("P", 3)], GlyphsShown(bytes));
     }
 
     // Each marked-content sequence of the page with the number of glyphs it shows.
