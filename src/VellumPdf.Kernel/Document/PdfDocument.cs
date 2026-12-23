@@ -931,7 +931,9 @@ public sealed class PdfDocument : IDisposable
         if (entry?.DestPage is { } page && !ReferenceEquals(page.Owner, this))
         {
             throw new ArgumentException(
-                $"The destination page of the outline entry '{entry.Title}' was not returned by this document's AddPage.",
+                $"The destination page of the outline entry '{NameRules.Quote(entry.Title ?? "")}' was not returned by this document's AddPage. " +
+                "A destination names its page by an indirect reference to a page object (ISO 32000-2, 12.3.2.2), and this document's " +
+                "file holds no object for that page. Set DestPage to a page that this document's AddPage returned, and add the entry again.",
                 nameof(entry));
         }
 

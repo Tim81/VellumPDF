@@ -175,7 +175,10 @@ public sealed class PdfStructElem
             {
                 if (!ListNumberingNames.Contains(value))
                     throw new ArgumentException(
-                        $"'{value}' is not a ListNumbering value of ISO 32000-1 Table 347.", nameof(value));
+                        $"'{Core.NameRules.Quote(value)}' is not a ListNumbering value of ISO 32000-1 Table 347 that this setter takes. " +
+                        "Pass None, Disc, Circle, Square, Decimal, UpperRoman, LowerRoman, UpperAlpha or LowerAlpha, spelled exactly " +
+                        "so (ISO 32000-2, Table 382 lists them too), or null to write no attribute.",
+                        nameof(value));
                 if (!string.Equals(StructType, "L", StringComparison.Ordinal))
                     throw new InvalidOperationException(
                         $"ListNumbering belongs on an L element, not on '{StructType}' (ISO 32000-1, 14.8.5.5).");
@@ -288,7 +291,9 @@ public sealed class PdfStructElem
     {
         if (page.Owner is null)
             throw new ArgumentException(
-                "The page was built with the PdfPage constructor, so it belongs to no document. Pass a page that PdfDocument.AddPage returned.",
+                "The page was built with the PdfPage constructor, so it belongs to no document. A structure element names the page " +
+                "of its content by an indirect reference to a page object (ISO 32000-2, Table 357 and Table 358), and no file holds " +
+                "this page. Pass a page that PdfDocument.AddPage returned.",
                 nameof(page));
     }
 
@@ -340,11 +345,17 @@ public sealed class PdfStructElem
         RefuseDetachedPage(page);
         if (mcid < 0 || mcid > PdfStructureTree.MaxParentTreeIndex)
             throw new ArgumentOutOfRangeException(
-                nameof(mcid), mcid, $"An MCID must be between 0 and {PdfStructureTree.MaxParentTreeIndex}.");
+                nameof(mcid), mcid,
+                $"An MCID must be between 0 and {PdfStructureTree.MaxParentTreeIndex}. An MCID is the element's index in its page's " +
+                "array of the parent tree (ISO 32000-2, 14.7.5.4), so it is not negative, and this library limits that array to " +
+                $"{PdfStructureTree.MaxParentTreeIndex + 1} entries. Pass the MCID that BeginMarkedContent returned.");
         RefuseWhenLeaf(nameof(AddMarkedContent));
         if (!(_mcidKids ??= []).Add((page, mcid)))
             throw new ArgumentException(
-                $"This {StructType} structure element already holds MCID {mcid} on that page.", nameof(mcid));
+                $"This {StructType} structure element already holds MCID {mcid} on that page. An MCID identifies one " +
+                "marked-content sequence of its content stream (ISO 32000-2, 14.7.5.2), so a second kid would put the same " +
+                "content in the element twice. Add each sequence once.",
+                nameof(mcid));
         ContentKids().Add(StructKid.OfMarkedContent(page, mcid));
         return this;
     }
@@ -396,11 +407,15 @@ public sealed class PdfStructElem
         RefuseDetachedPage(page);
         if (StructType != "Link")
             throw new InvalidOperationException(
-                $"AddLinkReference needs a Link structure element, and this one is {StructType}.");
+                $"AddLinkReference needs a Link structure element, and this one is {Core.NameRules.Quote(StructType ?? "")}. " +
+                "ISO 32000-2, Table 368 associates a link annotation with a Link element, and this library accepts no other " +
+                "type. Call it on a new PdfStructElem(\"Link\").");
         RefuseWhenLeaf(nameof(AddLinkReference));
         if (!(_linkKids ??= []).Add((page, link)))
             throw new ArgumentException(
-                $"This {StructType} structure element already holds a reference to that link on that page.", nameof(link));
+                $"This {StructType} structure element already holds a reference to that link on that page. An annotation has " +
+                "one entry in the parent tree (ISO 32000-2, 14.7.5.4), so one reference to it is enough. Add each link once.",
+                nameof(link));
         ContentKids().Add(StructKid.OfLink(page, link));
         return this;
     }
@@ -485,14 +500,24 @@ public sealed class PdfStructElem
     {
         if (StructType != "Form")
             throw new InvalidOperationException(
-                $"AddFormFieldReference needs a Form structure element, and this one is {StructType}.");
+                $"AddFormFieldReference needs a Form structure element, and this one is {Core.NameRules.Quote(StructType ?? "")}. " +
+                "ISO 32000-2, Table 368 associates a widget annotation with a Form element, and this library accepts no other " +
+                "type. Call it on a new PdfStructElem(\"Form\").");
         RefuseWhenLeaf(nameof(AddFormFieldReference));
         if (!(_fieldKids ??= []).Add((fieldName, exportValue)))
             throw new ArgumentException(
-                $"This {StructType} structure element already holds a reference to the form field '{fieldName}'.", parameter);
+                $"This {StructType} structure element already holds a reference to {DescribeWidget(fieldName, exportValue)}. " +
+                "A widget annotation has one entry in the parent tree (ISO 32000-2, 14.7.5.4), so one reference to it is " +
+                "enough. Add each widget once.",
+                parameter);
         ContentKids().Add(StructKid.OfFormField(fieldName, exportValue));
         return this;
     }
+
+    // A form field widget as a message names it.
+    internal static string DescribeWidget(string fieldName, string? exportValue) => exportValue is null
+        ? $"the form field '{Core.NameRules.Quote(fieldName)}'"
+        : $"the radio button with export value '{Core.NameRules.Quote(exportValue)}' of the form field '{Core.NameRules.Quote(fieldName)}'";
 }
 
 /// <summary>
@@ -941,22 +966,22 @@ internal sealed class PdfStructureTree
                             {
                                 var number = RefuseForeignPage(checks, node, kid.Page!, "a reference to a link annotation");
                                 var registrations = checks.Registrations(kid.Page!, kid.Link!);
-                                var where = $"on page {number}, rectangle {Rectangle(kid.Link!.Rect)}";
+                                string Where() => $"on page {number}, rectangle {Rectangle(kid.Link!.Rect)}";
                                 if (registrations == 0)
                                     throw new InvalidOperationException(
-                                        $"The {node.StructType} structure element references a link {where}, which is not registered on that page. " +
+                                        $"The {node.StructType} structure element references a link {Where()}, which is not registered on that page. " +
                                         "Call RegisterLinkAnnotation for it with the same page." + FixableTail);
                                 if (registrations > 1)
                                     throw new InvalidOperationException(
-                                        $"The {node.StructType} structure element references a link {where}, which is registered more than once on that page, " +
+                                        $"The {node.StructType} structure element references a link {Where()}, which is registered more than once on that page, " +
                                         "so two annotations would answer to one reference. A registration cannot be undone." + UnfixableTail);
                                 if (!links.Add((kid.Page!, kid.Link)))
                                     throw new InvalidOperationException(
-                                        $"The link {where} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
+                                        $"The link {Where()} is referenced from more than one place in the structure tree (the {node.StructType} structure element is the second), " +
                                         "but an annotation has one /StructParent and its parent-tree entry names one element." + UnfixableTail);
                                 if (checks.Claim == PdfConformance.PdfUA1 && string.IsNullOrWhiteSpace(kid.Link.Contents))
                                     throw new InvalidOperationException(
-                                        $"The {node.StructType} structure element references a link {where} that has no Contents. " +
+                                        $"The {node.StructType} structure element references a link {Where()} that has no Contents. " +
                                         "ISO 14289-1, 7.18.5 requires a link to have an alternate description in its Contents entry under PDF/UA-1. " +
                                         "Contents is set when the link is created: create the PdfLinkAnnotation with Contents before registering and referencing it." + UnfixableTail);
                                 break;
@@ -964,13 +989,12 @@ internal sealed class PdfStructureTree
 
                         case StructKidKind.FormField:
                             {
-                                var describe = kid.ExportValue is null
-                                    ? $"the form field '{kid.FieldName}'"
-                                    : $"the radio button with export value '{kid.ExportValue}' of the form field '{kid.FieldName}'";
+                                var describe = PdfStructElem.DescribeWidget(kid.FieldName!, kid.ExportValue);
                                 var problem = checks.FieldProblem(kid.FieldName!, kid.ExportValue);
                                 if (problem is not null)
                                     throw new InvalidOperationException(
                                         $"The {node.StructType} structure element references {describe}, which {problem}" +
+                                        FieldAdvice(problem) +
                                         (problem == FieldNotFound ? " Call AddTextField or the method for its kind." + FixableTail : UnfixableTail));
                                 if (!fields.Add((kid.FieldName!, kid.ExportValue)))
                                     throw new InvalidOperationException(
@@ -1060,6 +1084,29 @@ internal sealed class PdfStructureTree
     internal long LastCheckWalkSteps { get; private set; }
 
     internal const string FieldNotFound = "names no field of this document.";
+
+    // Why PdfDocument.DescribeFieldReferenceProblem's answer is refused, and what to pass instead. The
+    // cases are its texts; an answer without a case here gets no sentence.
+    private static string FieldAdvice(string problem) => problem switch
+    {
+        FieldNotFound =>
+            " An object reference points at an object in the file (ISO 32000-2, Table 358), and this document has no " +
+            "widget under that name.",
+        "is a radio group, which has one widget per button. Pass the export value of the button too." =>
+            " An object reference points at one object (ISO 32000-2, Table 358). In the new structure, use " +
+            "AddFormFieldReference(fieldName, exportValue) on one Form element for each button.",
+        "has no radio button with that export value." =>
+            " An object reference points at an object in the file (ISO 32000-2, Table 358), and the group writes no " +
+            "widget for that value. In the new structure, pass the ExportValue of one of the group's RadioOption entries.",
+        "is not a radio group, so it has no export value to choose a button by." =>
+            " Only a radio group has a widget for each export value. In the new structure, use " +
+            "AddFormFieldReference(fieldName) without one.",
+        "is on a page that is not one of this document's pages." =>
+            " The object reference names the widget's page by an indirect reference (ISO 32000-2, Table 358), and that " +
+            "page is not in this file. A field cannot be moved, so build a new document and add the field to a page that " +
+            "its AddPage returned.",
+        _ => string.Empty,
+    };
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
     // Four refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
