@@ -10,11 +10,11 @@ namespace VellumPdf.Reader;
 // them, and the next member's offset is what ends one (ISO 32000-2, 7.5.7, NOTE 7).
 //
 // A member is read on from its offset, as it always was, and that answer stands unless it runs past
-// the next offset, or fails, while the bytes up to that offset hold exactly one object. A member
-// that is a bare reference, which 7.5.7 forbids, is always read on. The first
+// the next offset, or fails, while the bytes up to that offset hold exactly one object. The first
 // time that happens the whole container is checked: if the bytes of every member hold exactly one
 // object, members are read from their own bytes. A wrong offset can cut a member so that it still
 // reads, as a shorter number or name, so one member's bytes are not enough to trust the offsets.
+// A member that is a bare reference, which 7.5.7 forbids, is always read on.
 //
 // A failure answered from the member's own bytes is not a failed parse of the document: it does not
 // set _parseHasFailed. Each container loaded can have one such failure built and then left, the one

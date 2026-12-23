@@ -86,6 +86,11 @@ public sealed class AdjacentMemberTests
     [InlineData("1 x2", new[] { 0, 3 })]
     // A member that is a bare reference, which 7.5.7 forbids: it is read as before.
     [InlineData("10 0 R55", new[] { 0, 6 })]
+    // A later member that is no object, though each of its tokens lexes: a bad hex string, a "]"
+    // that would close a dictionary, a sign with no digit.
+    [InlineData("12<4G>", new[] { 0, 1, 2 })]
+    [InlineData("12<</A]", new[] { 0, 1, 2 })]
+    [InlineData("12 +", new[] { 0, 1, 3 })]
     [InlineData("99999999999999999999.5", new[] { 0, 20 })]
     public void Every_other_container_reads_on_from_the_offset_as_before(string members, int[] offsets)
     {
@@ -305,18 +310,22 @@ public sealed class AdjacentMemberTests
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_bare_reference_answers_the_same_before_and_after_the_check(bool forwards)
+    [Fact]
+    public void A_bare_reference_answers_the_same_before_and_after_the_check()
     {
         // 7.5.7 forbids the first member. The second runs on into the third and has the check made.
-        using var reader = Open(Container("1 0 R5577", [0, 5, 7]));
-        string[] expected = ["1", "55", "77"];
+        var file = Container("1 0 R5577", [0, 5, 7]);
+        using (var early = Open(file))
+        {
+            Assert.Equal("1", Read(early, 10));
+            Assert.Equal(0, early.Work.ContainerChecks);
+        }
 
-        foreach (var i in forwards ? [0, 1, 2, 0] : (int[])[2, 1, 0, 2])
-            Assert.Equal(expected[i], Read(reader, 10 + i));
-        Assert.Equal(1, reader.Work.ContainerChecks);
+        using var late = Open(file);
+        Assert.Equal("55", Read(late, 11));
+        Assert.Equal(1, late.Work.ContainerChecks);
+        Assert.Equal("1", Read(late, 10));
+        Assert.Equal("77", Read(late, 12));
     }
 
     // ── other routes to a member ──

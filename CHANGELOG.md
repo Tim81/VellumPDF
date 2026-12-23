@@ -2783,9 +2783,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   dictionary still cost what they hold. Values, `null` answers, exception types, messages and
   diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
 
-  A document in which nothing fails to parse is read once, as before. After a failure, a value that
-  does parse is read twice. Each refusal still reaches the caller as an exception, and the time to
-  reach it still grows with how far into the value the fault lies.
+  No parser is set to check a value before building it until a parse in the document has failed.
+  After a failure, a value that does parse is read twice. Each refusal still reaches the caller as
+  an exception, and the time to reach it still grows with how far into the value the fault lies.
 - **Object-stream members written with nothing between them are read as separate values (#846).**
   ISO 32000-2, 7.5.7 allows it: NOTE 7 says that earlier editions were wrong to require white
   space. The reader read on from a member's offset, so `1`, `2` and `3` written as `123` gave 123,
