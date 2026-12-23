@@ -30,12 +30,12 @@ jobs:
         tfm: [net10.0, net11.0]
     # A hung test (a real one, or a DoesNotHang-named guard whose own assertion turned out not to
     # bound it) would otherwise run to GitHub's 360-minute default and burn the runner quietly
-    # instead of failing loudly. 90 rests on the 23 runs measured in #801: the build job took up
-    # to 60.3 minutes, the Test step up to 49.7, and the poppler install up to 13.2. It is a
-    # stopgap while #801 cuts the job's time; set the limit again there, not here.
-    # TO SET BEFORE MERGE (#915): those figures are for one job that tested both frameworks. Set this
-    # limit and this comment from the leg times that the pull request for the split measures.
-    timeout-minutes: 90
+    # instead of failing loudly. The limit applies to each leg. On the pull request that split the
+    # job (#915), build (net10.0) took 16m48s with 13m34s in the Test step, and build (net11.0)
+    # 14m50s with 11m37s. That is one run. Run times vary: the undivided job took 40.7 to 60.3
+    # minutes over the 23 runs measured in #801, so 45 is set at well over twice the slower leg.
+    # Set it again from new measurements when a leg comes near it.
+    timeout-minutes: 45
     env:
       TEST_TFM: ${{ matrix.tfm }}
       # Every pinned oracle version in one place, referenced by both the install steps and the
