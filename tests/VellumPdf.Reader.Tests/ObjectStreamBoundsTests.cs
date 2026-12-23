@@ -121,7 +121,72 @@ public sealed class ObjectStreamBoundsTests
         var outcomes = AskAll(reader, 10, 100);
 
         Assert.All(outcomes, o => Assert.Equal(Nesting + "|none", o));
+        // The shared value is the first thing in the file to fail, so the throwing parser reads it.
+        Assert.Equal(0, reader.Work.Recognitions);
         Assert.Equal(1, reader.Work.MemberParses);
+    }
+
+    // ── nothing is read twice until something has failed to parse ──
+
+    [Fact]
+    public void A_file_without_damage_has_no_value_checked_before_it_is_built()
+    {
+        // Another reader's damaged file may not change what this one does.
+        using (var damaged = Open(Container("[ >>", [0])))
+            Assert.EndsWith("|none", Ask(damaged, 10), StringComparison.Ordinal);
+
+        var file = new ObjectStreamFiles();
+        file.Obj(10, "<</A [1 2]>>");
+        file.Obj(11, "[<</B 2>>]");
+        file.Stream(3, "/Type/ObjStm/N 2/First 10", Latin("20 0 21 8 <</C 3>>[4 5]"));
+        file.Rows[20] = (2, 3, 0);
+        file.Rows[21] = (2, 3, 1);
+        using var reader = Open(file.Build());
+
+        foreach (var number in (int[])[10, 11, 20, 21])
+            Assert.DoesNotContain("|", Ask(reader, number), StringComparison.Ordinal);
+
+        Assert.Equal(0, reader.Work.Recognitions);
+        Assert.Equal(1, reader.Work.ContainerLoads);
+        Assert.Equal(2, reader.Work.MemberParses);
+        Assert.True(reader.Work.PlainParses >= 2);
+    }
+
+    [Theory]
+    [InlineData(30, false)] // a plain object
+    [InlineData(10, false)] // an object-stream member
+    [InlineData(12, false)] // a member of a container that does not parse
+    [InlineData(30, true)] // with nothing remembered, the failure still counts
+    [InlineData(10, true)]
+    [InlineData(12, true)]
+    public void After_the_first_parse_failure_each_array_or_dictionary_is_checked(int first, bool memosOff)
+    {
+        var file = new ObjectStreamFiles();
+        file.Stream(3, "/Type/ObjStm/N 1/First 5", Latin("10 0 [ >>"));
+        file.Rows[10] = (2, 3, 0);
+        file.Obj(4, "<</A >>>>");
+        file.Rows[12] = (2, 4, 0);
+        file.Obj(30, "[ >>");
+        file.Obj(31, "<</A [ >>");
+        file.Obj(32, "<</B [[<</C [1]>>]]>>"); // checked once, not again at each level
+        file.Obj(33, "7");
+        file.Obj(34, "[ >>");
+        using var reader = PdfReader.Open(
+            file.Build(), ReaderLimits.Defaults with { DisableResolveMemos = memosOff }, password: null);
+        var atOpen = reader.Work.Recognitions;
+
+        Assert.EndsWith("|none", Ask(reader, first), StringComparison.Ordinal);
+        Assert.Equal(atOpen, reader.Work.Recognitions);
+
+        Assert.EndsWith("|none", Ask(reader, 31), StringComparison.Ordinal);
+        Assert.Equal(atOpen + 1, reader.Work.Recognitions);
+        Assert.Equal("dict(1)", Ask(reader, 32));
+        Assert.Equal(atOpen + 2, reader.Work.Recognitions);
+        Assert.Equal("int 7", Ask(reader, 33));
+        Assert.Equal(atOpen + 2, reader.Work.Recognitions);
+        // Objects that parsed since the failure do not clear it.
+        Assert.EndsWith("|none", Ask(reader, 34), StringComparison.Ordinal);
+        Assert.Equal(atOpen + 3, reader.Work.Recognitions);
     }
 
     // ── entries that lead to the same bytes share one load ──
@@ -293,8 +358,21 @@ public sealed class ObjectStreamBoundsTests
         { "S5a", 340_000 },
         { "S6", 2_400 },
         { "S7", 1_000 },
-        // S15, distinct failing objects, must not grow: 74,816 before, 75,143 with the record of each.
-        { "S15", 79_000 },
+        // #617: after a document's first parse failure, a value that does not parse is refused before
+        // anything is built. S2: members at distinct offsets of one run that nests too deep. S15:
+        // distinct such objects. About 1.6 times or more the figure measured; built every time, each
+        // cost about 75,000. S8, ten entries for one such object, is the first failure, built once,
+        // and nine replays: 8,108 measured, which is that one build spread over ten.
+        { "S2", 3_000 },
+        { "S8", 13_000 },
+        { "S15", 3_000 },
+        // Distinct object streams after a first failure. H: the header is 300 '[', 3,459 B measured
+        // (about 76,000 with the header's parser unchecked). HFlate: the same compressed, 70,119 B,
+        // most of it the decoder's 64 KiB read buffer (about 143,000 unchecked). D: the stream's own
+        // dictionary holds the run, 2,011 B.
+        { "H", 6_000 },
+        { "HFlate", 110_000 },
+        { "D", 3_000 },
     };
 
     private static (byte[] File, int From, int Count) Shape(string shape, int members) => shape switch
@@ -305,9 +383,40 @@ public sealed class ObjectStreamBoundsTests
             header: string.Concat(Enumerable.Range(0, 100).Select(i => $"{10 + i} 0 ")) + "x y ", count: 101), 10, 100),
         "S6" => (AliasedStreamWithoutEnd(members), 3, members),
         "S7" => (PlainAt(members, _ => 0, $"9 0 obj\n<<{_kxx}>>\nendobj\n"), 10, members),
+        "S2" => (Container(new string('[', 1300), [.. Enumerable.Range(0, members)]), 10, members),
+        "S8" => (PlainAt(10, _ => 0, "9 0 obj\n" + new string('[', 300) + "\nendobj\n"), 10, 10),
         "S15" => (DistinctDeep(members), 10, members),
+        "H" => (DamagedStreams(members, DamagedHeader(flate: false)), 9, members + 1),
+        "HFlate" => (DamagedStreams(members, DamagedHeader(flate: true)), 9, members + 1),
+        "D" => (DamagedStreams(members, (file, number) => file.Add($"{number} 0 obj\n<</A " + new string('[', 300) + "\nendobj\n")), 9, members + 1),
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
+
+    private static Action<ObjectStreamFiles, int> DamagedHeader(bool flate)
+    {
+        var head = new string('[', 300);
+        var body = flate ? Flate(Latin(head)) : Latin(head);
+        var filter = flate ? "/Filter/FlateDecode" : "";
+        return (file, number) => file.RawStream(
+            $"{number} 0 obj", $"/Type/ObjStm/N 1/First {head.Length}{filter}/Length {body.Length}", body);
+    }
+
+    // Object 9 does not parse and is asked first. Objects 10 onwards are each the one member of an
+    // object stream of its own that does not load.
+    private static byte[] DamagedStreams(int count, Action<ObjectStreamFiles, int> container)
+    {
+        var file = new ObjectStreamFiles();
+        file.Obj(9, "[ >>");
+        for (var i = 0; i < count; i++)
+        {
+            var number = 10 + count + i;
+            file.Rows[number] = (1, file.Position, 0);
+            container(file, number);
+            file.Rows[10 + i] = (2, number, 0);
+        }
+
+        return file.Build();
+    }
 
     private static byte[] DistinctDeep(int count)
     {
@@ -350,19 +459,145 @@ public sealed class ObjectStreamBoundsTests
         Assert.True(perRequest <= ceiling, $"{shape}: {perRequest} B per request, ceiling {ceiling}");
     }
 
-    // S7 has no such pin: each of its requests reports its own header mismatch, so its allocation
-    // follows the number of requests and not the size of a file whose entries compress to a few bytes.
-    [Fact]
-    public void Allocation_per_input_byte_does_not_grow_with_the_member_count()
+    // #617's two files, in bytes allocated per byte of input. 2.3.3 allocated 1,077 to 6,533 for the
+    // shared offset and about 220 for the distinct objects. The first value that fails is built in
+    // full, about 75,000 bytes for one nested past 256 levels as these are, which is most of the figure where the file is small: 118 for S1 and
+    // 25 for S15 at 10 members.
+    [Theory]
+    [InlineData("S1", 10, 190)]
+    [InlineData("S1", 100, 160)]
+    [InlineData("S1", 1000, 160)]
+    [InlineData("S15", 10, 40)]
+    [InlineData("S15", 1000, 10)]
+    public void Allocation_per_input_byte_stays_under_its_ceiling(string shape, int members, int ceiling)
     {
-        var (small, from, count) = Shape("S1", 10);
-        var (large, _, manyCount) = Shape("S1", 1000);
+        var (file, from, count) = Shape(shape, members);
 
-        var at10 = (double)Allocated(small, from, count) / small.Length;
-        var at1000 = (double)Allocated(large, from, manyCount) / large.Length;
+        var perByte = (double)Allocated(file, from, count) / file.Length;
 
-        // Without the memos the ratio is 8.
-        Assert.True(at1000 <= 2 * at10, $"{at1000:F0} B per input byte at 1,000 against {at10:F0} at 10");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{shape} at {members}: {perByte:F1} B per input byte");
+        Assert.True(perByte <= ceiling, $"{shape} at {members}: {perByte:F1} B per input byte");
+    }
+
+    // The issue's pin: the figure does not grow with the number of members. On 2.3.3 the shared
+    // offset's figure at 1,000 was 6.1 times the one at 10.
+    [Theory]
+    [InlineData("S1")]
+    [InlineData("S15")]
+    public void Allocation_per_input_byte_does_not_grow_with_the_number_of_members(string shape)
+    {
+        var (few, from, count) = Shape(shape, 10);
+        var (many, manyFrom, manyCount) = Shape(shape, 1000);
+
+        var atTen = (double)Allocated(few, from, count) / few.Length;
+        var atThousand = (double)Allocated(many, manyFrom, manyCount) / many.Length;
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"{shape}: {atTen:F1} at 10, {atThousand:F1} at 1,000");
+        Assert.True(atThousand <= 1.5 * atTen, $"{shape}: {atThousand:F1} at 1,000 against {atTen:F1} at 10");
+    }
+
+    // ── a refusal costs no parse, and says what it said ──
+
+    public static TheoryData<string, string> Refusals
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var (value, message) in ScanModeParserTests.RefusalTexts)
+            {
+                if (value.StartsWith('[') || value.StartsWith("<<", StringComparison.Ordinal))
+                    data.Add(value, message);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void A_damaged_member_or_object_is_refused_with_the_parsers_message_and_without_a_parse(
+        string value, string message)
+    {
+        // Object 20 fails first, which is what has the reader check the values after it.
+        var packed = new ObjectStreamFiles();
+        packed.Obj(20, "[ >>");
+        packed.Stream(3, "/Type/ObjStm/N 1/First 5", Latin("10 0 " + value));
+        packed.Rows[10] = (2, 3, 0);
+        using (var reader = Open(packed.Build()))
+        {
+            Assert.EndsWith("|none", Ask(reader, 20), StringComparison.Ordinal);
+            Assert.Equal(message + "|none", Ask(reader, 10));
+            Assert.Equal(0, reader.Work.MemberParses);
+        }
+
+        // The same value as a plain object, where the message's offsets count from the file's start.
+        var file = new ObjectStreamFiles();
+        file.Obj(20, "[ >>");
+        var at = file.Position;
+        file.Rows[10] = (1, at, 0);
+        file.Add("10 0 obj\n" + value);
+        var bytes = file.Build();
+        using var plain = Open(bytes);
+        Assert.EndsWith("|none", Ask(plain, 20), StringComparison.Ordinal);
+        var parses = plain.Work.PlainParses;
+        var reason = Ask(plain, 10);
+
+        // Where the value runs on to the end of the file, the file's own bytes change the reason.
+        var expected = Throwing(bytes, at);
+        Assert.Equal(expected + "|none", reason);
+        Assert.Equal(parses, plain.Work.PlainParses);
+    }
+
+    private static string Throwing(byte[] file, int at)
+    {
+        try
+        {
+            new PdfObjectParser(file, at).ParseIndirectObject();
+            return "parsed";
+        }
+        catch (InvalidDataException e)
+        {
+            return e.Message;
+        }
+    }
+
+    public static TheoryData<string> HeaderFaults
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (var (value, _) in ScanModeParserTests.RefusalTexts)
+                data.Add(value);
+            // Faults that only a header can have: what is read is not a pair of usable integers.
+            foreach (var value in (string[])["1.5 0", "-1 0", "4294967297 0", "/A 0", "(a) 0", "[1] 0", "<</A 1>> 0", "10", "10 [ >>"])
+                data.Add(value);
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(HeaderFaults))]
+    public void A_damaged_header_is_refused_the_same_way_once_it_is_checked(string header)
+    {
+        var file = new ObjectStreamFiles();
+        file.Obj(20, "[ >>");
+        file.Stream(3, $"/Type/ObjStm/N 1/First {header.Length}", Latin(header));
+        file.Rows[10] = (2, 3, 0);
+        var bytes = file.Build();
+        using var asMain = Open(bytes);
+        var expected = Ask(asMain, 10);
+        using var reader = Open(bytes);
+        Assert.EndsWith("|none", Ask(reader, 20), StringComparison.Ordinal);
+        var before = reader.Work.Recognitions;
+
+        Assert.Equal(expected, Ask(reader, 10));
+
+        // Work.Recognitions counts the header parser's checks, not those of the stream's dictionary.
+        // The header is checked once where an array or a dictionary stands first, or second after
+        // the whole number "10".
+        var value = header.StartsWith("10 ", StringComparison.Ordinal) ? header[3..] : header;
+        var checkedInHeader = value.StartsWith('[') || value.StartsWith("<<", StringComparison.Ordinal) ? 1 : 0;
+        Assert.Equal(before + checkedInHeader, reader.Work.Recognitions);
     }
 
     // ── guards and depth: the answer may not depend on what is remembered ──

@@ -292,8 +292,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; the fonts' embedding permissions are not
-    read.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; whether a font permits embedding is not
+    checked.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -1440,7 +1440,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the set. A character counts once `GetGlyphId` or a measurement that registers
   has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
   components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
-  for, which it blanks. In a program embedded whole (a CID-keyed CFF, or one that does not parse)
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, one that does not parse, or a font that forbids subsetting)
   the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
   characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
   members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
@@ -1449,6 +1449,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
   narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
   fixtures under 2b, 2u, 2a and UA-1.
+- **A font that forbids subsetting is embedded whole (#267).** When bit 0x0100 of a font's OS/2
+  `fsType` is set, in a table of version 2 or later, the file now holds every glyph and the font's
+  name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
+  the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
+  reaches, as for any font embedded whole (#753).
 
 - **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
   null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
@@ -2747,6 +2752,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
+- **After a first parse failure, the reader refuses an array or dictionary that does not parse
+  without building it (#617).** Such a value was built up to the point of failure and then
+  abandoned by an exception that passed through every nesting level, on every request that was not
+  answered from a kept result. A value nested past 256 levels cost about 75 KB that way. Members at
+  different offsets of one long run of `[`, and separate objects that each hold such a run, each
+  paid that. Once a parse in a document has failed, the reader checks an array or a dictionary
+  before building it wherever it resolves a plain object, an object-stream member, or an object
+  stream's dictionary and header, and throws once. The first failing value costs what it did. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,504
+  on average, the first included; for 1,000 object-stream members at different offsets of one run,
+  75,031 and now 1,376. A damaged object-stream header of 300 `[` costs about 3 KB, and about
+  70 KB in a Flate stream, most of it the decoder's 64 KiB read buffer. The body of an object
+  stream, the header pairs read before the fault, and a value whose fault comes after its array or
+  dictionary still cost what they hold. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
+
+  A document in which nothing fails to parse is read once, as before. After a failure, a value that
+  does parse is read twice. A refusal is still one exception for each failing value, and the time to
+  reach it still grows with how far into the value the fault lies.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
