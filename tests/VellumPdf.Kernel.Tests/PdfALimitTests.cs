@@ -438,7 +438,7 @@ public sealed class PdfALimitTests
             d.RegisterStructElem(leaf);
 
             var both = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(d, path));
-            Assert.Contains("does not hold", both.Message, StringComparison.Ordinal);
+            Assert.Contains("The page is not in this document's file", both.Message, StringComparison.Ordinal);
 
             leaf.Mcid = -1;
             var limit = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(d, path));
