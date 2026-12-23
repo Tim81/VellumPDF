@@ -144,6 +144,11 @@ public sealed class Cell
     /// is drawn only as wide as the columns left over. Measured: a five-column span with four
     /// leading columns spoken for drew <b>one column</b> wide, ending exactly at the table's
     /// right edge. A three-column span in the equivalent narrower table did the same.</para>
+    /// <para><b>Do not pass</b> a row that breaks the rule on
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/>. Today a cell that gets no column is not
+    /// drawn; with text or a background of its own it is listed under that code, and
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save. A cell whose span runs into a
+    /// span from above is drawn over that cell, which is not listed.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> rather than from this property,
