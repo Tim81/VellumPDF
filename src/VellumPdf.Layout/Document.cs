@@ -809,6 +809,12 @@ public sealed class Document : IDisposable
     /// cannot stand side by side, with <see cref="InvalidOperationException"/> naming the band
     /// before it draws anything; zones that overlap on a page are cut and reported as a string
     /// band's text is. Both are described on <see cref="RunningBand"/>.</para>
+    /// <para><b>In a tagged <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> document each artifact of
+    /// the band says which band it is</b> (ISO 14289-1, 7.8): its property list holds
+    /// <c>/Type /Pagination</c> and <c>/Subtype /Header</c>, or <c>/Subtype /Footer</c> for a footer. Under
+    /// any other claim, or none, a tagged document marks the band <c>/Artifact</c> with no property list. A header
+    /// or footer that a custom <see cref="IRenderer"/> draws gets neither from this library: mark it with
+    /// <see cref="VellumPdf.Canvas.PdfCanvas.BeginArtifactMarkedContent(VellumPdf.Canvas.PdfArtifactType?, VellumPdf.Canvas.PdfArtifactSubtype?, VellumPdf.Document.PdfRectangle?, VellumPdf.Canvas.PdfPageEdges)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the

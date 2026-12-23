@@ -1335,6 +1335,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Off` of `/N`, and `/AS` names it.
   - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
     PDF/UA-1 they are written as before. A form file still fails other PDF/A rules (#671).
+
+- **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
+  Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
+  where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
+  logos, and the bands of a page-label range.
+
+  **Attention, output change:** a tagged PDF/UA-1 file that draws a band has other bytes than
+  before, 39 more bytes of content for each of these artifacts. Files under another claim or none,
+  and UA-1 files with no band, keep their content streams. The other artifacts Layout writes
+  (leaders, table borders, note-block boxes and so on) stay bare, and a header that a custom
+  renderer draws is not typed. No public member is added.
 - **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
   requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
   `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
@@ -2579,6 +2590,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
+- **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
+  third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
+  in a file with more than 65,536 objects in its object stream the index of each later object
+  restarted at 0. `qpdf --check` (12.4.2) reported nothing on such a file, while poppler's
+  `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
+  now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
+  its object stream keeps the 2-byte field.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
