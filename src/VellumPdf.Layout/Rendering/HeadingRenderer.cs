@@ -73,9 +73,10 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     /// The title with its number, as the outline shows it unless
     /// <see cref="Heading.BookmarkTitle"/> is set. A run with <see cref="TextRun.ActualText"/> is
     /// read as that text. Without a number and without one it is the heading's text.
-    /// <c>{chapter}</c> reads the drawn title without the number (<see cref="Heading.Text"/>, or
-    /// <see cref="Heading.BookmarkTitle"/> when it is set). A table of contents line prints the
-    /// number, then that same title, with each run's <see cref="TextRun.ActualText"/> on it.
+    /// <c>{chapter}</c> reads the same title without the number (<see cref="Heading.BookmarkTitle"/>
+    /// when it is set, else the text with each run's value). A table of contents line prints the
+    /// number, then <see cref="Heading.BookmarkTitle"/>, or the drawn text with each run's
+    /// <see cref="TextRun.ActualText"/> on it.
     /// </summary>
     internal string DisplayTitle => _numberPrefix + _heading.SpokenText;
 
