@@ -1527,11 +1527,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
 
-- **Refused navigation and structure calls say why (#737).** The messages for an outline entry's
-  page, for `AddMarkedContent`, `AddLinkReference`, `AddFormFieldReference` and `ListNumbering`, for
-  a field reference that names no widget, and for a name a PDF dictionary cannot hold now give the
-  reason and what to pass instead, and cut long names after 40 characters. Exception types and the
-  call that throws are unchanged.
+- **Refused navigation and structure calls say why (#737, #740, #604, #569).** The messages for an
+  outline entry's page, for `AddNamedDestination`, `AddMarkedContent`, `AddLinkReference`,
+  `AddFormFieldReference` and `ListNumbering`, for a field reference that names no widget, for a name
+  with the null character and for two names that are one dictionary key now give the reason and what
+  to pass instead, and cut long names after 40 characters. Exception types and the call that throws
+  are unchanged.
 
 - **A form field or structure element on another document's page no longer damages that document
   (#851).** A field added with a page of another document put its widget's object number into that

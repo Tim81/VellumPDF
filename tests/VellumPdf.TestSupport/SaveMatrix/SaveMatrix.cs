@@ -122,7 +122,7 @@ public static class SaveMatrix
     [
         "PAdES B-T: one revision, the same file layout as B-B (Sign).",
         "Incremental append: there is no public call; SignLt and SignLta reach it.",
-        "EncryptWithoutExtract with Linearize or ObjectStreams: each is refused by a rule that Encrypt has a cell for.",
+        "EncryptWithoutExtract with Linearize or ObjectStreams: each is refused by a rule that another cell covers.",
     ];
 
     public static TheoryData<PdfConformance, SaveCall, SaveSettings> KernelCells() => Cells(KernelCalls, KernelSettings);
