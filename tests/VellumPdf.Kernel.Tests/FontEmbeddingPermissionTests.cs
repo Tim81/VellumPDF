@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using VellumPdf.Canvas;
