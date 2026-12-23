@@ -8,11 +8,13 @@ namespace VellumPdf.Fonts;
 /// specification reads the field.
 /// </summary>
 /// <remarks>
-/// <b>No call refuses a font for any of these.</b> A font with <see cref="NoSubsetting"/> is embedded
-/// whole. A save through <c>VellumPdf.Layout.Document</c> under a conformance claim reports
-/// <see cref="RestrictedLicense"/> and <see cref="BitmapOnly"/> for a font a page uses, with
-/// <c>LayoutDiagnosticCode.FontEmbeddingRestricted</c>; a save through
-/// <see cref="VellumPdf.Document.PdfDocument"/> reports nothing.
+/// <b>No call refuses a font for any of these by default.</b> A save through
+/// <c>VellumPdf.Layout.Document</c> with <c>StrictDiagnostics</c> on throws
+/// <c>InvalidOperationException</c> under a conformance claim when a page uses a font with
+/// <see cref="RestrictedLicense"/> or <see cref="BitmapOnly"/>. With it off, that save reports such a
+/// font with <c>LayoutDiagnosticCode.FontEmbeddingRestricted</c> and writes the file. A save through
+/// <see cref="VellumPdf.Document.PdfDocument"/> reports nothing. A font with
+/// <see cref="NoSubsetting"/> is embedded whole.
 /// <para>These say what the font file states. Whether you hold a licence that permits more is not
 /// something a font file records.</para>
 /// </remarks>

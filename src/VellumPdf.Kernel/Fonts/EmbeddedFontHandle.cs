@@ -32,8 +32,9 @@ public sealed class EmbeddedFontHandle
     /// <summary>What the font's OS/2 <c>fsType</c> field restricts, read when the font was
     /// embedded.</summary>
     /// <remarks>
-    /// <b>No call refuses a font for any value here.</b> See
-    /// <see cref="FontEmbeddingRestrictions"/> for what the library does with each one.
+    /// <b>Only a strict save through <c>VellumPdf.Layout.Document</c>, under a conformance claim,
+    /// refuses a font for a value here.</b> See <see cref="FontEmbeddingRestrictions"/> for which
+    /// values, and for what the library does with each one.
     /// <para><b>Do not pass</b> a font with <see cref="FontEmbeddingRestrictions.RestrictedLicense"/>
     /// or <see cref="FontEmbeddingRestrictions.BitmapOnly"/> to a document without a licence that
     /// permits the embedding. It is embedded today, and a later major version refuses it under a

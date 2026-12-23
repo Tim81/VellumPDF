@@ -121,6 +121,19 @@ public sealed class FontEmbeddingReportTests
             report.Message);
     }
 
+    [Fact]
+    public void TheMessageCutsTheFontNameAfterFortyCharacters()
+    {
+        var font = EmbeddedFontFixtures.WithTables(Restricted, new Dictionary<string, byte[]>
+        {
+            ["name"] = ConformanceAuditG5Tests.PostScriptNameTable(new string('P', 40) + "Q"),
+        });
+
+        var report = Assert.Single(Reports(WithText(PdfConformance.PdfA2b, font)));
+
+        Assert.StartsWith($"The font {new string('P', 40)}... (TT1) states ", report.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
     public Task EverySaveCallReportsIt(PdfConformance claim, SaveCall call, SaveSettings settings)
