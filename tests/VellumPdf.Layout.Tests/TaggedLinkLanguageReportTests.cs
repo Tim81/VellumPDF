@@ -152,4 +152,52 @@ public sealed class TaggedLinkLanguageReportTests
 
         Assert.DoesNotContain("7.2-24", failed);
     }
+
+    // An item whose only run is a reference prints a label, at both levels and with or without a
+    // language on the item: a Language is on the item's paragraph, not on its marker.
+    [Theory]
+    [MemberData(nameof(ItemHolders))]
+    public void AnItemThatIsOnlyAReference_isReportedUnlessItHasALanguageAndNoMarker(
+        string reference, bool nested, string? language, bool marker)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Language = null;
+        doc.Info.Title = "t";
+        doc.HeadingNumbering = new HeadingNumbering();
+        doc.CaptionNumbering = new CaptionNumbering { Tables = new CaptionCounter { Label = "Table" } };
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 };
+        var item = new ListItem(
+        [
+            reference switch
+            {
+                "page" => TextRun.PageReference("target", style),
+                "heading" => TextRun.HeadingReference("head", style),
+                _ => TextRun.CaptionReference("cap", style),
+            },
+        ]) { Language = language };
+        var list = new ListElement(marker ? ListStyle.Unordered : ListStyle.UnorderedNone) { DefaultStyle = style };
+        list.Add(nested ? new ListItem("", style).AddChild(item) : item);
+        doc.Add(list);
+        doc.Add(new Heading("Head", style) { Anchor = "head", Language = "en-US" });
+        doc.Add(new Paragraph("target", style) { Anchor = "target", Language = "en-US" });
+        var cap = new TableElement { Anchor = "cap", Caption = new Caption([new TextRun("cap", style)]) };
+        cap.AddRow().AddCell(new Cell("c") { Style = style, Language = "en-US" });
+        doc.Add(cap);
+        var bytes = Save(doc);
+
+        var named = doc.Diagnostics.Any(d => d.Code == LayoutDiagnosticCode.MissingDocumentLanguage && d.ElementIndex == 0);
+        Assert.Equal(marker || language is null, named);
+        if (named) Assert.Contains("7.2-34", FailedRules(VeraPdf("ua1", bytes)));
+    }
+
+    public static TheoryData<string, bool, string?, bool> ItemHolders()
+    {
+        var data = new TheoryData<string, bool, string?, bool>();
+        foreach (var reference in new[] { "page", "heading", "caption" })
+            foreach (var nested in new[] { false, true })
+                foreach (var language in new[] { null, "nl" })
+                    foreach (var marker in new[] { false, true })
+                        data.Add(reference, nested, language, marker);
+        return data;
+    }
 }

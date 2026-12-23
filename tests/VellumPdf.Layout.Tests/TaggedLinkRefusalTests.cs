@@ -389,6 +389,34 @@ public sealed class TaggedLinkRefusalTests
         Assert.Empty(new TaggedLinkSupport(Save(doc)).Annotations());
     }
 
+    // A list with no marker (#302) has no marker link: an item that draws nothing has no link at
+    // all, and a linked item has the one of its text.
+    [Theory]
+    [InlineData("", " ", 0)]
+    [InlineData("", "", 0)]
+    [InlineData("", "https://example.com/a", 0)]
+    [InlineData("item", "https://example.com/a", 1)]
+    public void AListWithNoMarkerLinksOnlyTheTextOfAnItem(string item, string uri, int links)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var link = Linked(doc, uri);
+        doc.Add(new ListElement(ListStyle.UnorderedNone) { DefaultStyle = Linked(doc, null) }.Add(new ListItem(item, link)));
+
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Equal(links, read.Annotations().Count);
+        Assert.Equal(links, read.LinkElements().Count);
+    }
+
+    [Fact]
+    public void ABlankLinkOnTheTextOfAnItemWithNoMarker_isRefused()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, " ");
+        doc.Add(new ListElement(ListStyle.UnorderedNone).Add(new ListItem("\u00A0", blank)));
+
+        Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
     // A piece of no link that holds a no-break space is a space in a marker's description.
     [Fact]
     public void AWordWithNoBreakSpacesBetweenTwoPartsOfAMarkersDescription_isASpaceInIt()

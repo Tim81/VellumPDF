@@ -422,7 +422,7 @@ public sealed class Document : IDisposable
     /// omitted from <c>/Lang</c> and XMP. A non-empty value that is not a language tag, such as
     /// <c>not a tag</c>, is written as given. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII letters or digits (0 to 9), each after a hyphen; no registry is read. PDF/A-2a and PDF/UA-1 both require one, and <b>under either the save reports a value that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which <see cref="StrictDiagnostics"/> refuses. The check runs only under a claim: a save without one is PDF 2.0, which names BCP 47, and nothing is checked.
     /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
-    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text the save writes has no language declared on itself or on an enclosing element, and <see cref="StrictDiagnostics"/> refuses the save. That text includes list markers, the outline entry of a heading, running band text and a written title or subject; see that code. A null, empty or
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text the save writes has no language declared on itself or on an enclosing element, and <see cref="StrictDiagnostics"/> refuses the save. That text includes list markers written as characters, the outline entry of a heading, running band text and a written title or subject; see that code. A null, empty or
     /// white-space value writes no <c>/Lang</c>, so it counts as not set.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
     /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
@@ -1046,10 +1046,12 @@ public sealed class Document : IDisposable
     /// <see cref="ArgumentException"/> for a value that makes a font metric non-finite, such as a
     /// <c>unitsPerEm</c> of 0. An OpenType font with CFF outlines is accepted.</para>
     /// <para>A variable font (one with an <c>fvar</c> table) is accepted. When its outlines are
-    /// glyf, or CFF that this library can subset, it is drawn as its default instance: the embedded
+    /// glyf, or CFF that this library subsets, it is drawn as its default instance: the embedded
     /// program leaves out its variation tables, so no other instance can be drawn. A CFF font that
-    /// cannot be subset (CID-keyed, or with a <c>CFF </c> table that does not parse) is embedded
-    /// whole and keeps its variation tables. A variable font whose outlines are in a <c>CFF2</c>
+    /// is not subset (CID-keyed, with a <c>CFF </c> table that does not parse, or one that forbids
+    /// subsetting) is embedded whole and keeps its variation tables. A font whose OS/2
+    /// <c>fsType</c> forbids subsetting is embedded whole whatever its outlines. A variable font
+    /// whose outlines are in a <c>CFF2</c>
     /// table has no <c>CFF </c> table: this call accepts it, and
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table

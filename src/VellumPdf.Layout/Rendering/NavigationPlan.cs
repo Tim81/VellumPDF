@@ -815,7 +815,9 @@ internal sealed class NavigationPlan
         var marker = level > 1 && list.Style == ListStyle.Unordered
             ? ListRenderer.UnorderedMarker(level, resolved)
             : list.FormatMarker(ordinal);
-        NoteChain(resolved, marker, FallbackTextRule.Paragraph, new FallbackSite(site, Marker: true));
+        // A marker drawn as a path, or not at all, puts no character in a font.
+        var text = ListRenderer.MarkerShape(list.Style, resolved, marker) is null ? marker : null;
+        NoteChain(resolved, text, FallbackTextRule.Paragraph, new FallbackSite(site, Marker: true));
     }
 
     // A name that no element holds, or that only an item the layout never draws holds, is refused
