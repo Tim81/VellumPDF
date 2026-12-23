@@ -250,6 +250,11 @@ public sealed partial class ConformanceAuditG3Tests
 
         var p = Assert.Single(Assert.Single(structure.OfType("LBody")).Children);
         Assert.Equal(["Link", "Link"], p.Children.Select(c => c.Type));
+        Assert.Equal([0, 1], p.Children.Select(c => Assert.Single(SequencesOf(scan, c)).Page));
+        // Each Link holds one annotation of its own, on the page of its text.
+        Assert.All(p.Children, c => Assert.Equal(
+            Assert.Single(SequencesOf(scan, c)).Page, Assert.Single(c.Kids, k => k.Kind == "OBJR").Page));
+        Assert.Equal(p.Children.Count, AnnotationsOf(pdf).Count);
         MatchContentToStructure(pdf, scan, structure);
         Passes(PdfConformance.PdfUA1, bytes);
     }
