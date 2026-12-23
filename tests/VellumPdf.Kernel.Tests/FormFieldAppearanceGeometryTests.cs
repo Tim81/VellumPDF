@@ -343,7 +343,11 @@ public sealed class FormFieldAppearanceGeometryTests
 
             Assert.Equal(5, streams.Count);
             Assert.All(streams, s => Assert.Equal([0, 0, 200, 20], p.Nums(s.Dict!["BBox"])));
-            Assert.All(streams, s => Assert.True(Assert.Single(FontsSelected(s)).Size > 0));
+            // Under a claim the two button marks are paths and select no font (#671).
+            var withText = streams.Where(s => FontsSelected(s).Count > 0).ToList();
+            Assert.Equal(claim == PdfConformance.None ? 5 : 3, withText.Count);
+            Assert.All(withText, s => Assert.True(Assert.Single(FontsSelected(s)).Size > 0));
+            Assert.All(streams.Except(withText), s => Assert.Contains("f", Operators(s)));
         });
 
     // ── What a renderer draws ───────────────────────────────────────────────────────────────

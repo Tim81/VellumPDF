@@ -85,6 +85,12 @@ public sealed class FormFieldByteIdentityTests
         ["radio-size-0"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 0 }),
         ["radio-size-minus-12"] = (d, p, _) =>
             d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = -12 }),
+        // Without a claim the marks stay ZapfDingbats characters and an empty appearance keeps its
+        // font (#671). Recorded on the commit before that change.
+        ["check-on-size-24"] = (d, p, _) => d.AddCheckBox(p, "c", Box(700), true, new() { FontSize = 24 }),
+        ["radio-size-30"] = (d, p, _) => d.AddRadioButtonGroup("rg", Radios(p, p), "A", new() { FontSize = 30 }),
+        ["push-empty-caption"] = (d, p, _) => d.AddPushButton(p, "b", Box(700), ""),
+        ["choice-no-options"] = (d, p, _) => d.AddChoiceField(p, "ch", Box(700), []),
         ["ua1-tagged-alt"] = (d, p, _) =>
         {
             Claimed(d, p, PdfConformance.PdfUA1);
