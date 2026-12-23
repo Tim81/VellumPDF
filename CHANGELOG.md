@@ -1515,7 +1515,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Numbers are judged as written. The message names the input, the value, the limit, the claim and
   what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
   saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
-  not read. String lengths and the number of objects are the rest of #666.
+  not read. String lengths and the number of objects are the rest of #666. The save's earlier refusals
+  of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
+  do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
   **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
