@@ -170,10 +170,10 @@ public sealed partial class ConformanceAuditG6Tests
         var daStrings = new List<byte[]>();
         // Every field dictionary's DA, a radio group's (on the parent, which is not a widget) included.
         daStrings.AddRange(p.Objects.Select(o => o.Dict?["DA"]).OfType<Scan.PStr>().Select(s => s.Bytes));
-        // The text field's, the two choice fields' and the radio parent's, then the form's own.
-        Assert.Equal(4, daStrings.Count);
-        // The radio parent's names no font under a claim: a button field has no variable text.
-        Assert.Equal(claimed ? 1 : 0, daStrings.RemoveAll(da => Encoding.Latin1.GetString(da) == "0 g"));
+        // The text field's, the two choice fields' and, without a claim, the radio parent's; then the form's own.
+        Assert.Equal(claimed ? 3 : 4, daStrings.Count);
+        // Under a claim the radio group shows no text and has no DA (#671).
+        Assert.Equal(!claimed, p.FieldNamed("radio").Dict!.Has("DA"));
         daStrings.Add(Assert.IsType<Scan.PStr>(acro["DA"]).Bytes);
         foreach (var da in daStrings)
         {

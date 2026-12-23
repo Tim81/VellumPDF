@@ -1328,18 +1328,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
-  rules (#671).** The check mark and the radio dot are drawn as paths, so the file holds no
-  ZapfDingbats and `/DR` has no `ZaDb` entry; the radio group's `/DA` is `0 g`. A text field with
-  an empty value, a choice field with no options and a push button with an empty caption get
-  an appearance with no font operator. These bytes change under a claim only.
+  rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
+  ZapfDingbats and `/DR` has no `ZaDb` entry. A radio group has no `/DA`, as a check box has none:
+  the string is for variable text and has to select a font (ISO 32000-1, 12.7.3.3). A text field
+  with an empty value, a choice field with no options or whose shown option is the empty string,
+  and a push button with an empty caption get an appearance with no font operator.
+  - **Deliberate output change:** every file under a claim that has a text field, check box, radio
+    group, choice field or push button. The ZapfDingbats object is gone, so the objects written
+    after it have other numbers. A file without a claim is written as before.
 
 - **Under a PDF/A or PDF/UA-1 claim, a form field that shows text is refused without a form font
   (#671).** Its appearance used Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO
   14289-1, 7.21.4.1), and the save wrote the file under the claim. `Save`, `SaveAsync`,
   `PrepareForSigning` and `Sign` now throw `InvalidOperationException` before anything is written,
   and the message says what to do: call `PdfDocument.SetFormFont`, or remove the claim. A space is
-  shown text. A check box, a radio group, an empty text field, a choice field with no options and a
-  push button with an empty caption save as before.
+  shown text. A check box, a radio group, an empty text field, a choice field with no options or
+  whose shown option is the empty string and a push button with an empty caption save as before.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of

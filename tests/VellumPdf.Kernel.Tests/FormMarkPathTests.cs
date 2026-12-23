@@ -77,10 +77,66 @@ public sealed class FormMarkPathTests
         var fonts = p.Dict(p.Dict(p.AcroForm()["DR"])["Font"]);
         Assert.Equal(["Helv"], fonts.Entries.Select(e => e.Key).ToArray());
         Assert.DoesNotContain(p.Objects, o => o.Dict?["BaseFont"] is Scan.PName { Text: "ZapfDingbats" });
-        Assert.Equal("0 g", Decode(Assert.IsType<Scan.PStr>(p.FieldNamed("radio").Dict!["DA"])));
+        Assert.False(p.FieldNamed("radio").Dict!.Has("DA"));
         // The caption a viewer may use to draw the mark again is left as it was.
         Assert.Equal("4", Decode(Assert.IsType<Scan.PStr>(p.Dict(p.FieldNamed("check").Dict!["MK"])["CA"])));
         Assert.Equal("l", Decode(Assert.IsType<Scan.PStr>(p.Dict(RadioButton(p).Dict!["MK"])["CA"])));
+    }
+
+    // The first point of each path in a 200 by 20 button. A size written as 0 is 0.8 of the lower
+    // side, a negative one is its magnitude for a check box and as 0 for a radio button (#781), and
+    // 30 is over the height.
+    [Theory]
+    [InlineData(0.0, "95.76 7.52 m", "107.312 7.552 m")]
+    [InlineData(0.0004, "95.76 7.52 m", "107.312 7.552 m")]
+    [InlineData(-12.0, "96.82 8.14 m", "107.312 7.552 m")]
+    [InlineData(30.0, "92.05 11.35 m", "113.71 11.41 m")]
+    public void UnderAClaim_AMarkHasTheSizeItsCharacterHad(double size, string tick, string dot) =>
+        AssertFirstPoints(Box(700), Box(660), size, tick, dot);
+
+    // A mark of 30 points in a 10 by 10 button: its origin would be left of and below the box, and
+    // is held one point inside each edge.
+    [Fact]
+    public void UnderAClaim_AMarkLargerThanItsBoxStartsFromOnePointInside() =>
+        AssertFirstPoints(new(72, 700, 82, 710), new(72, 660, 82, 670), 30, "2.05 11.35 m", "23.71 11.41 m");
+
+    private static void AssertFirstPoints(
+        PdfRectangle checkBox, PdfRectangle radioBox, double size, string tick, string dot)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        var options = new FormFieldOptions { FontSize = size };
+        doc.AddCheckBox(page, "check", checkBox, true, options);
+        doc.AddRadioButtonGroup("radio", [new RadioOption(page, radioBox, "A")], "A", options);
+        var p = Scan.Parse(Save(doc));
+
+        var check = NormalAppearances(p, p.FieldNamed("check").Dict!)["Yes"];
+        var radio = NormalAppearances(p, RadioButton(p).Dict!)["A"];
+
+        Assert.StartsWith("q\n0 g\n" + tick + "\n", Text(check), StringComparison.Ordinal);
+        Assert.StartsWith("q\n0 g\n" + dot + "\n", Text(radio), StringComparison.Ordinal);
+    }
+
+    // What counts is the string that is drawn: an empty first option shows nothing, and a space is
+    // a character.
+    [Theory]
+    [InlineData("choice", "", 0)]
+    [InlineData("choice", " ", 1)]
+    [InlineData("push", " ", 1)]
+    public void UnderAClaim_TheDrawnStringDecidesWhetherAFontIsSelected(string kind, string drawn, int fonts)
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        if (kind == "choice")
+            doc.AddChoiceField(page, "f", Box(700), [drawn, "x"]);
+        else
+            doc.AddPushButton(page, "f", Box(700), drawn);
+        var p = Scan.Parse(Save(doc));
+
+        var stream = NormalAppearances(p, p.FieldNamed("f").Dict!).Single().Value;
+
+        Assert.Equal(fonts, FontsSelected(stream).Count);
+        Assert.Equal(fonts, ShownStrings(stream).Count);
     }
 
     // ── An appearance with nothing to show ──────────────────────────────────────────────────

@@ -454,12 +454,15 @@ internal static class AcroFormBuilder
             .Set(new PdfName("FT"), new PdfName("Btn"))
             .Set(new PdfName("T"), TextString(field.Name))
             .Set(new PdfName("Ff"), new PdfInteger(ff))
-            .Set(new PdfName("V"), new PdfName(valueName))
-            // A button field has no variable text (ISO 32000-2, 12.7.4.3), so without ZapfDingbats
-            // the string names no font.
-            .Set(new PdfName("DA"), new PdfLiteralString(
-                zadbFontRef is null ? "0 g"u8.ToArray() : "/ZaDb 0 Tf 0 g"u8.ToArray()))
-            .Set(new PdfName("Kids"), kidsArray);
+            .Set(new PdfName("V"), new PdfName(valueName));
+
+        // DA is an entry of fields that contain variable text, and the string includes at least a Tf
+        // operator (ISO 32000-2, 12.7.4.3). A radio group shows no text, so without ZapfDingbats it
+        // has no DA, as a check box has none.
+        if (zadbFontRef is not null)
+            fieldDict.Set(new PdfName("DA"), new PdfLiteralString("/ZaDb 0 Tf 0 g"u8.ToArray()));
+
+        fieldDict.Set(new PdfName("Kids"), kidsArray);
 
         if (numbered)
             fieldDict.Set(new PdfName("Opt"), new PdfArray(options.Select(o => (PdfObject)TextString(o.ExportValue))));
