@@ -104,9 +104,7 @@ public sealed class CaptionNumberingOracleTests : IDisposable
         Assert.False(timedOut, "veraPDF timed out");
         Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{report}\n{stderr}");
 
-        var failed = Regex.Matches(report, @"<ruleSummary\b[^>]*\bstatus=""failed""[^>]*>")
-            .Select(m => Regex.Match(m.Value, @"clause=""([^""]*)""").Groups[1].Value + "#" + Regex.Match(m.Value, @"testNumber=""([^""]*)""").Groups[1].Value)
-            .ToArray();
+        var failed = FontReportSupport.FailedRules(report);
         Assert.Empty(failed);
         Assert.True(
             report.Contains("isCompliant=\"true\"", StringComparison.Ordinal),

@@ -99,7 +99,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             WrapCalls++;
         }
 
-        var maxLines = (int)Math.Floor(area.Height / _lineHeight);
+        var maxLines = (int)Math.Floor((area.Height + context.FitSlack) / _lineHeight);
         if (maxLines <= 0)
             return LayoutResult.Nothing();
 

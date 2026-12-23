@@ -235,13 +235,11 @@ AES-256 encryption, barcodes, xref and object streams, linearization, PAdES sign
 LTV, and AcroForm fields.
 
 Everything the paragraph above used to list as open is now tracked. Complex-script shaping
-and SVG→PDF are epics in the Layout track; HTML→PDF is a Backlog epic with its dependencies
+is an epic in v2.11 and SVG→PDF an epic in v2.15; HTML→PDF is a Backlog epic with its dependencies
 named; the reader work leads into the v3.x editing line.
 
-Scope past 2.5 runs as **two parallel tracks**: Kernel and conformance (v2.6 to v2.14), and
-Layout (A to G). Auditing the layout engine turned up more work than the PDF 2.0 conformance
-gap did, and splitting them keeps either from blocking the other. Both ship from the same
-version numbers, since the packages version in lockstep.
+Most open Layout work is spread over the 2.x milestones. The parts that need a breaking change are
+in v3.0.
 
 v3.0 adds a ninth package, `VellumPdf.Editing`, depending on Kernel, Reader and Layout. It
 holds the round-trip document model and supplies high-level editing as extension methods over

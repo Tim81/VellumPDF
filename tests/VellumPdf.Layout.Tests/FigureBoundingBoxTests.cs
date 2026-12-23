@@ -345,6 +345,7 @@ public sealed class FigureBoundingBoxTests
         Assert.Equal("5121BD59C74ED9473EA6A173D1CBEB1F97AB2D33FD432D18B69B587F3CB98BF1", Sha(Save(doc)));
     }
 
+    // #588: recorded again; the paragraph in this tagged file now ends its last word with a space.
     [Fact]
     public void ATaggedDocumentWithNoFigureKeepsItsBytes()
     {
@@ -355,7 +356,7 @@ public sealed class FigureBoundingBoxTests
         table.SetColumnWidths(100);
         table.AddRow().AddCell("Cell");
         doc.Add(table);
-        Assert.Equal("BF38819453D6C5166B8194B60F551794F90C22BA6AC6CE7E9A099B68B1DBAAF0", Sha(Save(doc)));
+        Assert.Equal("971B47E2EEC6C0B2E0657283E29288682D676580CD86A71C2DD98E658253DA30", Sha(Save(doc)));
     }
 
     private sealed class OwnFigure : IRenderer
