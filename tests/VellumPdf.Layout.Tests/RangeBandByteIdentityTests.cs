@@ -30,7 +30,8 @@ public sealed class RangeBandByteIdentityTests
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
     // #303: re-recorded; the corpus's PDF/UA-1 band artifacts now have a property list. With that switched
     // off, this build gave the digest it replaces.
-    private const string CorpusDigest = "D3F5E8E4D55CA1D00B79F6BDCD066E1CCAC4F6000687100ABF42F44EE3638684";
+    // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+    private const string CorpusDigest = "46ADD37070E853E78DA9E2BC2F84185E05A54967368F18BC7DC43EADA911C0CF";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
