@@ -1,6 +1,8 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+using System.Text;
 using VellumPdf.Document;
 
 namespace VellumPdf.Forms;
@@ -62,4 +64,110 @@ public sealed class FormFieldOptions
     /// today; version 3.0 may refuse it.</para>
     /// </remarks>
     public bool Multiline { get; init; }
+
+    /// <summary>
+    /// The alternative field name (<c>/TU</c>), used in place of the field name where the field is
+    /// identified to a user, assistive technology included (ISO 32000-2, Table 226). Default is <see langword="null"/>: no <c>/TU</c> is written.
+    /// </summary>
+    /// <remarks>
+    /// <b>A value with nothing visible, U+001B, an unpaired surrogate and more than 16,382
+    /// characters are refused.</b> White space, control and format characters count as not
+    /// visible, and an empty value has nothing visible. The initializer throws
+    /// <see cref="ArgumentException"/>: such a name names nothing,
+    /// U+001B starts and ends a language escape (ISO 32000-2, 7.9.2.2.2)
+    /// and this member takes text only, a lone surrogate is not a character (ISO 32000-2,
+    /// 7.9.2.2.1), and a longer text can pass the 32,767 bytes PDF/A-2 allows a string
+    /// (ISO 19005-2, 6.1.13), a limit that holds under every claim.
+    /// <para>A radio button group takes one <c>/TU</c>, on the field that holds the buttons. A push
+    /// button's caption is not copied into it.</para>
+    /// <para>Under a <see cref="PdfConformance.PdfUA1"/> claim a widget also has to be referenced from a
+    /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), and the file
+    /// still fails ISO 14289-1, 7.21, because the field's fonts are not embedded. Set
+    /// <see cref="PdfDocument.Language"/> as well.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is refused.</exception>
+    public string? Description
+    {
+        get;
+        init
+        {
+            if (value is not null)
+                RefuseUnusableDescription(value);
+            field = value;
+        }
+    }
+
+    // The longest text whose UTF-16BE form, with its mark, stays within the 32,767 bytes PDF/A-2
+    // allows a string (ISO 19005-2, 6.1.13).
+    private const int MaxDescriptionLength = 16_382;
+
+    private static void RefuseUnusableDescription(string value)
+    {
+        // Before the blank check, so that an escape on its own is reported as one, with its index.
+        // In a PDF text string, U+001B starts and ends a language escape (ISO 32000-2, 7.9.2.2.2).
+        var escape = value.IndexOf('\u001B');
+        if (escape >= 0)
+        {
+            throw new ArgumentException(
+                $"FormFieldOptions.Description holds U+001B at index {escape}. In a PDF text string U+001B starts and " +
+                "ends a language escape (ISO 32000-2, 7.9.2.2.2), and Description takes text only. Remove it, and " +
+                "set the language with PdfDocument.Language.",
+                nameof(value));
+        }
+
+        if (!HasVisibleCharacter(value))
+        {
+            var count = value.Length == 1 ? "1 character, not visible" : $"{value.Length} characters, none visible";
+            throw new ArgumentException(
+                $"FormFieldOptions.Description is blank ({count}). It is written as the " +
+                "field's alternative name (/TU, ISO 32000-2, 12.7.4.1), and a blank one names nothing. Pass a text that " +
+                "names the field, or leave Description null.",
+                nameof(value));
+        }
+
+        if (value.Length > MaxDescriptionLength)
+        {
+            throw new ArgumentException(
+                $"FormFieldOptions.Description has {value.Length} characters, beginning \"{Start(value)}\"; the limit is " +
+                $"{MaxDescriptionLength}. A longer one can pass the 32,767 bytes ISO 19005-2, 6.1.13 allows a string " +
+                "in a PDF/A-2 file, so the limit holds with and without that claim. Shorten the text.",
+                nameof(value));
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
+                throw new ArgumentException(
+                    $"FormFieldOptions.Description holds an unpaired surrogate, U+{(int)value[i]:X4}, at index {i}. It is " +
+                    "not a character, so the text cannot be written as a PDF text string (ISO 32000-2, 7.9.2.2.1). " +
+                    "Remove it or complete the pair.",
+                    nameof(value));
+            }
+        }
+    }
+
+    // White space, controls and format characters count as not visible. A lone surrogate reads here as
+    // U+FFFD, which counts as visible, so it gets its own refusal.
+    private static bool HasVisibleCharacter(string value)
+    {
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (!Rune.IsWhiteSpace(rune)
+                && Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.Format))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The first characters of a long value, cut between two characters.
+    private static string Start(string value) =>
+        value[..(char.IsHighSurrogate(value[39]) ? 39 : 40)] + "...";
 }

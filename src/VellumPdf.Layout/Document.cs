@@ -1049,10 +1049,12 @@ public sealed class Document : IDisposable
     /// <see cref="ArgumentException"/> for a value that makes a font metric non-finite, such as a
     /// <c>unitsPerEm</c> of 0. An OpenType font with CFF outlines is accepted.</para>
     /// <para>A variable font (one with an <c>fvar</c> table) is accepted. When its outlines are
-    /// glyf, or CFF that this library can subset, it is drawn as its default instance: the embedded
+    /// glyf, or CFF that this library subsets, it is drawn as its default instance: the embedded
     /// program leaves out its variation tables, so no other instance can be drawn. A CFF font that
-    /// cannot be subset (CID-keyed, or with a <c>CFF </c> table that does not parse) is embedded
-    /// whole and keeps its variation tables. A variable font whose outlines are in a <c>CFF2</c>
+    /// is not subset (CID-keyed, with a <c>CFF </c> table that does not parse, or one that forbids
+    /// subsetting) is embedded whole and keeps its variation tables. A font whose OS/2
+    /// <c>fsType</c> forbids subsetting is embedded whole whatever its outlines. A variable font
+    /// whose outlines are in a <c>CFF2</c>
     /// table has no <c>CFF </c> table: this call accepts it, and
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table

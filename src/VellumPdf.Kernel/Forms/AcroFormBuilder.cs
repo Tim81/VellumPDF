@@ -265,6 +265,8 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
@@ -329,6 +331,8 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
@@ -391,6 +395,8 @@ internal static class AcroFormBuilder
 
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
+
+        SetDescription(dict, opts);
 
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
@@ -508,6 +514,7 @@ internal static class AcroFormBuilder
         if (numbered)
             fieldDict.Set(new PdfName("Opt"), new PdfArray(options.Select(o => (PdfObject)TextString(o.ExportValue))));
 
+        SetDescription(fieldDict, opts);
         registry.SetValue(fieldRef, fieldDict);
         return fieldRef;
     }
@@ -578,9 +585,19 @@ internal static class AcroFormBuilder
         if (pageRef is not null)
             dict.Set(new PdfName("P"), pageRef);
 
+        SetDescription(dict, opts);
+
         var widgetRef = registry.Reserve();
         registry.SetValue(widgetRef, dict);
         return widgetRef;
+    }
+
+    // Set after the other keys, so a field without one keeps its bytes. A radio group has one, on
+    // the parent: veraPDF reports 7.18.1 for a description held on the buttons only.
+    private static void SetDescription(PdfDictionary field, FormFieldOptions options)
+    {
+        if (options.Description is { } description)
+            field.Set(new PdfName("TU"), TextString(description));
     }
 
     // ── Appearance-stream helpers ────────────────────────────────────────────
@@ -841,7 +858,7 @@ internal static class AcroFormBuilder
 
     /// <summary>
     /// Encodes a PDF text string (ISO 32000-2 7.9.2) for the field dictionary entries <c>/T</c>,
-    /// <c>/V</c>, <c>/Opt</c> and <c>/MK /CA</c> through <see cref="PdfLiteralString.FromTextString"/>,
+    /// <c>/TU</c>, <c>/V</c>, <c>/Opt</c> and <c>/MK /CA</c> through <see cref="PdfLiteralString.FromTextString"/>,
     /// the encoder the signature dictionary and output intent strings use, so a reader decodes each
     /// character as it was passed. The document information, outline titles and page-label prefixes
     /// use <see cref="PdfLiteralString.FromUnicode"/>.
