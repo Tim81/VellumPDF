@@ -317,6 +317,30 @@ public sealed class FitExactTests
         Assert.Equal(0.0, Assert.Single(recorder.Offered));
     }
 
+    private sealed class Overrunner : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) =>
+            LayoutResult.Full(context.Area.WithHeight(context.Area.Height + 100));
+
+        public void Draw(DrawContext context)
+        {
+        }
+    }
+
+    // 100 pt below the area is far more than rounding, so not even what takes no height stays.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AfterARendererThatEndsBelowItsArea_aHairlineGoesToTheNextPage(bool fit)
+    {
+        using var doc = NewDocument();
+        doc.FitExactHeights = fit;
+        doc.Add(new Overrunner());
+        doc.Add(new LineSeparator { LineWidth = 0, Margins = EdgeInsets.Zero });
+
+        Assert.Equal("2", Outcome(doc));
+    }
+
     [Fact]
     public void ARendererKeptOverTwoSaves_followsEachDocument()
     {

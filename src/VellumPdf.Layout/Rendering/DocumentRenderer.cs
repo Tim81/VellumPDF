@@ -1659,8 +1659,9 @@ public sealed partial class DocumentRenderer
             height = contentArea.Height;
 
         // With the switch on (#847) what came before can end a rounding step below the content
-        // area. A renderer of a caller's is offered no negative height for that.
-        if (FitExactHeights && height < 0)
+        // area, and that is offered as zero. Anything further below stays negative, so that what
+        // takes no height moves on, as with the switch off, where the slack is zero.
+        if (height < 0 && height >= -LayoutContext.SlackFor(FitExactHeights))
             height = 0;
         return new LayoutBox(contentArea.X, cursor, contentArea.Width, height);
     }
