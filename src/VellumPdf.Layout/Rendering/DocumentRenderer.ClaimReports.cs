@@ -164,6 +164,10 @@ public sealed partial class DocumentRenderer
 
     private static bool Has(string? text) => !string.IsNullOrWhiteSpace(text);
 
+    // A reference run has no text before the layout and prints a label all the same.
+    private static bool HasText(string text, IReadOnlyList<TextRun> runs) =>
+        Has(text) || runs.Any(r => r is { IsReference: true });
+
     private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
 
     private static bool BandHoldsText(RunningBand? band)
@@ -181,12 +185,12 @@ public sealed partial class DocumentRenderer
     // What the renderer writes that has no language, as a noun phrase, or null when it writes none.
     private static string? UndeclaredTextOf(IRenderer renderer) => renderer switch
     {
-        ParagraphRenderer p => Has(p.Paragraph.Text) && !Declares(p.ElementLanguage) ? "the text" : null,
+        ParagraphRenderer p => HasText(p.Paragraph.Text, p.Paragraph.Runs) && !Declares(p.ElementLanguage) ? "the text" : null,
         // The outline entry is written for every heading, with the heading's text or its BookmarkTitle.
         HeadingRenderer => "the bookmark title",
         ListRenderer l => ListWritesText(l.Element) ? "the item markers or text" : null,
         TableRenderer t => TableHoldsUndeclaredText(t.Element) ? "the text" : null,
-        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => Has(p.Text) && !Declares(p.Language)) ? "the text" : null,
+        NoteBlockRenderer n => n.Element.Paragraphs.Any(p => HasText(p.Text, p.Runs) && !Declares(p.Language)) ? "the text" : null,
         AnchoredBlockRenderer a => AnchoredBlockHoldsUndeclaredText(a.Element) ? "the text" : null,
         PreformattedRenderer pre => Has(pre.Element.Text) ? "the text" : null,
         // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
@@ -199,7 +203,7 @@ public sealed partial class DocumentRenderer
     // declare, and its text is still text to veraPDF; an image in it is an artifact with no text.
     private static bool AnchoredBlockHoldsUndeclaredText(AnchoredBlock block) => block.Content.Any(c => c switch
     {
-        Paragraph p => Has(p.Text) && (block.IsArtifact || !Declares(p.Language)),
+        Paragraph p => HasText(p.Text, p.Runs) && (block.IsArtifact || !Declares(p.Language)),
         LayoutImage => !block.IsArtifact,
         _ => false,
     });
@@ -207,11 +211,11 @@ public sealed partial class DocumentRenderer
     // Every item writes a marker, a Lbl whose text has no /Lang, so a list with an item writes
     // undeclared text whatever its items declare.
     private static bool ListWritesText(ListElement list) =>
-        list.Items is { } items && items.Any(i => i is not null) || list.Caption is { } caption && Has(caption.Text);
+        list.Items is { } items && items.Any(i => i is not null) || list.Caption is { } caption && HasText(caption.Text, caption.Runs);
 
     private static bool TableHoldsUndeclaredText(TableElement table)
     {
-        if (table.Caption is { } caption && Has(caption.Text)) return true;
+        if (table.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
         foreach (var row in table.Rows)
         {
             foreach (var cell in row.Cells)

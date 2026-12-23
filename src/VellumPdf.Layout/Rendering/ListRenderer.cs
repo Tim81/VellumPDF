@@ -327,9 +327,6 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         _startItem = startItem;
     }
 
-    // The items before this one are not drawn by this renderer.
-    internal int StartItem => _startItem;
-
     // Explicit, because the renderer is a public class and an implicit member would be public API.
     // The mode belongs to the element, so a renderer added through Document.Add(IRenderer) honours
     // it as well.

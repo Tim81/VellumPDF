@@ -1,0 +1,155 @@
+// Copyright © Timothy van der Ham (@Tim81)
+// SPDX-License-Identifier: Apache-2.0
+
+using VellumPdf.Document;
+using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using static VellumPdf.Layout.Tests.FontReportSupport;
+
+namespace VellumPdf.Layout.Tests;
+
+/// <summary>
+/// The language of a tagged link and of the text it prints (ISO 14289-1, 7.2): a reference prints a
+/// label, so an element that holds only one writes text.
+/// </summary>
+public sealed class TaggedLinkLanguageReportTests
+{
+    private static byte[] Save(Document doc)
+    {
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return ms.ToArray();
+    }
+
+    private static Document Build(string holder, string reference, string? language, string? title, out LayoutElementKind kind)
+    {
+        var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Language = null;
+        doc.Info.Title = title;
+        doc.HeadingNumbering = new HeadingNumbering();
+        doc.CaptionNumbering = new CaptionNumbering { Tables = new CaptionCounter { Label = "Table" } };
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 };
+        TextRun[] Runs() =>
+        [
+            reference switch
+            {
+                "page" => TextRun.PageReference("target", style),
+                "heading" => TextRun.HeadingReference("head", style),
+                _ => TextRun.CaptionReference("cap", style),
+            },
+        ];
+
+        kind = LayoutElementKind.Paragraph;
+        switch (holder)
+        {
+            case "paragraph":
+                doc.Add(new Paragraph(Runs()) { Language = language });
+                break;
+            case "note":
+                kind = LayoutElementKind.NoteBlock;
+                doc.Add(new NoteBlock().Add(new Paragraph(Runs()) { Language = language }));
+                break;
+            case "anchored":
+                kind = LayoutElementKind.AnchoredBlock;
+                doc.Add(new AnchoredBlock(100).Add(new Paragraph(Runs()) { Language = language }));
+                break;
+            case "table caption":
+                kind = LayoutElementKind.Table;
+                var table = new TableElement { Caption = new Caption(Runs()) };
+                table.AddRow().AddCell(new Cell("x") { Style = style, Language = "en-US" });
+                doc.Add(table);
+                break;
+            case "list caption":
+                kind = LayoutElementKind.List;
+                doc.Add(new ListElement { Caption = new Caption(Runs()) });
+                break;
+        }
+
+        // The targets come after, so that the holder is the first element with text.
+        if (reference == "page")
+            doc.Add(new Paragraph("target", style) { Anchor = "target", Language = "en-US" });
+        if (reference == "heading")
+            doc.Add(new Heading("Head", style) { Anchor = "head", Language = "en-US" });
+        if (reference == "caption")
+        {
+            var cap = new TableElement { Anchor = "cap", Caption = new Caption([new TextRun("cap", style)]) };
+            cap.AddRow().AddCell(new Cell("c") { Style = style, Language = "en-US" });
+            doc.Add(cap);
+        }
+
+        return doc;
+    }
+
+    public static TheoryData<string, string, bool> Holders()
+    {
+        var data = new TheoryData<string, string, bool>();
+        foreach (var holder in new[] { "paragraph", "note", "anchored", "table caption", "list caption" })
+            foreach (var reference in new[] { "page", "heading", "caption" })
+                foreach (var titled in new[] { false, true })
+                    data.Add(holder, reference, titled);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Holders))]
+    public void ATextThatIsOnlyAReference_isReportedAsTextWithNoLanguage(string holder, string reference, bool titled)
+    {
+        using var doc = Build(holder, reference, null, titled ? "t" : null, out var kind);
+        var bytes = Save(doc);
+
+        var found = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.MissingDocumentLanguage);
+        Assert.Equal((kind, 0), (found.ElementKind, found.ElementIndex));
+        Assert.Contains("7.2-34", FailedRules(VeraPdf("ua1", bytes)));
+    }
+
+    // A caption has no language of its own, so it is not among these.
+    [Theory]
+    [InlineData("paragraph")]
+    [InlineData("note")]
+    [InlineData("anchored")]
+    public void AReferenceInAnElementWithALanguage_isNotReported(string holder)
+    {
+        using var doc = Build(holder, "page", "nl", "t", out var kind);
+        Save(doc);
+
+        Assert.DoesNotContain(
+            doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.MissingDocumentLanguage && d.ElementKind == kind);
+    }
+
+    // veraPDF 7.2-24 reads the language of an annotation's Contents from the element that holds it.
+    [Theory]
+    [InlineData("paragraph")]
+    [InlineData("heading")]
+    [InlineData("list item")]
+    [InlineData("note")]
+    public void ALinkTakesTheLanguageOfItsElement(string holder)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Language = null;
+        doc.Info.Title = "t";
+        var font = doc.UseTrueTypeFont(DejaVuBytes);
+        var style = new TextStyle { FontRef = font, FontSize = 11 };
+        TextRun[] Runs() =>
+        [
+            new("see ", style),
+            new("here", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/a" }),
+            new(" and ", style),
+            new("there", new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "target" }),
+            TextRun.PageReference("target", style),
+        ];
+
+        switch (holder)
+        {
+            case "paragraph": doc.Add(new Paragraph(Runs()) { Language = "nl" }); break;
+            case "heading": doc.Add(new Heading(Runs()) { Level = 0, Language = "nl" }); break;
+            case "list item": doc.Add(new ListElement().Add(new ListItem(Runs()) { Language = "nl" })); break;
+            case "note": doc.Add(new NoteBlock().Add(new Paragraph(Runs()) { Language = "nl" })); break;
+        }
+
+        doc.Add(new Paragraph("target", style) { Anchor = "target", Language = "nl" });
+        var failed = FailedRules(VeraPdf("ua1", Save(doc)));
+
+        Assert.DoesNotContain("7.2-24", failed);
+    }
+}
