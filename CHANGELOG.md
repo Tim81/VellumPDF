@@ -1322,6 +1322,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
+  the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
+  cells. The findings are the same.
 - **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
   field name before it checked the export values, so after it refused an `Off` or repeated value, a
   corrected call with the same name was refused too. The checks now run first. The exceptions are
@@ -1815,6 +1818,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2a or PDF/UA-1 file that draws such a character; no claim and PDF/A-2b write the same bytes
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
+
+- **Preflight counts a text that is only a byte order mark as empty (#889).** It accepted such a
+  value for the `/Alt` of a Figure or Formula, the `/Contents`, own `/Alt` or structure `/Alt` of an
+  annotation, the `/Name` of an optional content configuration, and the `/F` and `/UF` of an embedded file. It
+  reports them now, as veraPDF does under PDF/UA-1, and under PDF/A-2b for the configuration name.
+  The library writes such a value for an empty `AltText` on a Figure or Formula.
 
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The
@@ -3078,6 +3087,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
   measure every row once per group. A row that two tables hold has its cell count read on every page
   of the table that took it second.
+
+- **A list over many pages no longer visits all its entries again on every page (#890).** Each
+  page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
+  a save grew much faster than the list. The entries now get the setting once, when the list builds
+  them. The change is to the time a save takes; output, refusals and diagnostics stay as they were.
+  2.4.0-preview.1 has the slower form.
 
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the

@@ -37,9 +37,17 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool AtPlaces => _atPlaces;
 
+    /// <summary>
+    /// The calls of <see cref="Bind"/> this thread made, which a test reads to see that a list
+    /// does not bind all its entries again for each page.
+    /// </summary>
+    [ThreadStatic]
+    internal static int BindCalls;
+
     // Fixes the value on first use and refuses the other afterwards.
     internal void Bind(bool value)
     {
+        BindCalls++;
         if (!_bound)
         {
             (_atPlaces, _bound) = (value, true);
