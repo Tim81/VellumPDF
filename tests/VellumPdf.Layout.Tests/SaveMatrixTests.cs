@@ -48,8 +48,13 @@ public sealed class SaveMatrixTests
     [Theory]
     [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
     public Task APlainDocument_savesOrIsRefused(PdfConformance claim, SaveCall call, SaveSettings settings) =>
-        SaveMatrix.RunLayout(Plain, claim, call, settings, outcome =>
-            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()));
+        SaveMatrix.RunLayout(
+            Plain,
+            claim,
+            call,
+            settings,
+            outcome => Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()),
+            compareSigningWithPlain: true);
 
     private static Document Linking(PdfConformance claim)
     {
@@ -77,7 +82,7 @@ public sealed class SaveMatrixTests
             var objects = Encoding.Latin1.GetString(outcome.Bytes) + PdfTestUtil.DecompressAllFlatStreams(outcome.Bytes);
             Assert.Equal(1, Regex.Count(objects, @"/Subtype /Link\b"));
             Assert.Equal(claim == PdfConformance.PdfUA1 ? 1 : 0, Regex.Count(objects, @"/S /Link\b"));
-        });
+        }, compareSigningWithPlain: true);
 
     private static Document Banded(PdfConformance claim)
     {
@@ -106,5 +111,5 @@ public sealed class SaveMatrixTests
             var ua = claim == PdfConformance.PdfUA1;
             Assert.Equal(ua ? 2 : 0, Regex.Count(content, "/Artifact <</Type /Pagination /Subtype /Header>> BDC\n"));
             Assert.Equal(ua ? 1 : 0, Regex.Count(content, "/Artifact <</Type /Pagination /Subtype /Footer>> BDC\n"));
-        });
+        }, compareSigningWithPlain: true);
 }
