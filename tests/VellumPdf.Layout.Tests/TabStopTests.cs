@@ -504,6 +504,27 @@ public sealed partial class TabStopTests
     }
 
     [Fact]
+    public void UnderPdfUa1_theLeaderStaysABareArtifact()
+    {
+        using var doc = Page(400);
+        doc.Conformance = PdfConformance.PdfUA1;
+        doc.Info.Title = "Leader";
+        doc.Language = "en-US";
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(File.ReadAllBytes(Regular)), FontSize = 12 };
+        doc.Add(new Paragraph("Inleiding\t12", style)
+        {
+            TabStops = [new TabStop(400, TabAlignment.Right, TabLeader.Dots)],
+        });
+
+        var lines = Content(doc).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+
+        // A leader is a layout element, not a running head (ISO 14289-1, 7.8): it takes no Pagination type.
+        var round = lines.IndexOf("1 J");
+        var opening = lines.FindLastIndex(round, l => l.EndsWith("BMC", StringComparison.Ordinal) || l.EndsWith("BDC", StringComparison.Ordinal));
+        Assert.Equal("/Artifact BMC", lines[opening]);
+    }
+
+    [Fact]
     public void WithoutTagging_theLeaderHasNoArtifactBrackets()
     {
         var content = Content(new Paragraph("Inleiding\t12", Helvetica())

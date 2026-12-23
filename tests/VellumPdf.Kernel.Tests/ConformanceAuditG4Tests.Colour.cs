@@ -231,8 +231,10 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.DoesNotContain(region, o => o.Name is "rg" or "cs" or "CS" or "SC" or "SCN" or "G" or "K");
         if (Tagged(claim))
         {
-            // The sequence that opens this rule's own q...Q is the artifact, and the one after it closes.
-            Assert.Equal(("BMC", "/Artifact"), (before!.Name, before.Operands[0]));
+            // The sequence that opens this rule's own q...Q is the artifact, and the one after it closes. In a
+            // UA-1 file it has a property list (14289-1 7.8).
+            var open = claim == PdfConformance.PdfUA1 ? "BDC" : "BMC";
+            Assert.Equal((open, "/Artifact"), (before!.Name, before.Operands[0]));
             Assert.Equal("EMC", after!.Name);
         }
         else
@@ -403,8 +405,8 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Contains(VeraFailures("2b", file), f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
     }
 
-    [Theory(Skip = "Gap #303: the note block's fill and border are a bare /Artifact BMC, and #303 asks for a property " +
-        "list with /Type, /Subtype and /BBox, written as BDC.")]
+    [Theory(Skip = "Gap #303: the note block's fill and border are a bare /Artifact BMC. PDF/A-2a has only a should " +
+        "(19005-2 6.7.3.1) for the Layout type, and ISO 14289-1 7.8 is about running headers and footers.")]
     [InlineData(PdfConformance.PdfA2a)]
     [InlineData(PdfConformance.PdfUA1)]
     public void Iso19005_2_6_7_3_1_TheNoteBlockArtifactCarriesATypeInItsPropertyList(PdfConformance claim)

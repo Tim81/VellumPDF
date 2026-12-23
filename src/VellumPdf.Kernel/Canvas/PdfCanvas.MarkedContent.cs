@@ -250,6 +250,17 @@ public sealed partial class PdfCanvas
         return this;
     }
 
+    // The artifact of a running band in a PDF/UA-1 file (ISO 14289-1, 7.8). Unlike the public member it does not
+    // refuse an open path: a caller's renderer may leave one open when the page's bands are drawn, and that save
+    // succeeds today.
+    internal PdfCanvas BeginPaginationArtifact(PdfArtifactSubtype subtype)
+    {
+        var op = new MemoryStream();
+        op.Write(Encoding.ASCII.GetBytes($"/Artifact <</Type /Pagination /Subtype /{subtype}>> BDC\n"));
+        WriteSequence(op, contentItem: false);
+        return this;
+    }
+
     // The token written for a box number, and the number a reader takes from it.
     private static (string Token, double Value) BoxNumber(double number, string coordinate)
     {
