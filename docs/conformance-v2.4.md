@@ -218,12 +218,12 @@ oracle (the first-heading pin runs veraPDF UA-1 on its own file). pdftotext and 
 back for the bands.
 
 68 rows: 33 compliant, 19 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
-for one construct is counted as a gap. Four gaps have issues
+for one construct is counted as a gap, and so is a row marked fixed: five of the 19. Four gaps have issues
 from this audit (#759, #760, #766, and #767, which splits #474); the others cite the issue that already tracks them.
 Behaviour that no clause requires
 is in the second table and is not counted. The seven rows under "PdfCanvas property lists (#605)" below are not in
 these figures either: five read compliant, and two state what the new members refuse and the older ones do not check.
-The verdict of a gap names the issue and the skipped test that asserts the
+The verdict of a gap that is still open names the issue and the skipped test that asserts the
 requirement. Each skipped test fails today for the reason in its skip text.
 These totals count the first table of this section, not the two after it.
 

@@ -207,7 +207,8 @@ public sealed class ListItem
     /// visits each item below the first level of a list it reports once, however many lists and
     /// second-level items reach it, so that walk is linear in the items and child links you built
     /// there. That is the walk, not the output: a list laid out with every level draws a shared item each time it is
-    /// reached, so n items that share one child with n children of its own draw more than n × n items.
+    /// reached, so n items that share one child with n children of its own draw more than n × n items, and such a list
+    /// with more than 100,000 items below its second level is refused (<see cref="Document.DrawNestedListLevels"/>).
     /// Under PDF/A-2a or PDF/UA-1 a second walk reads each item's <see cref="Language"/>, and
     /// every level of <see cref="Children"/> when <see cref="Document.DrawNestedListLevels"/> is on, including
     /// in a list the layout then draws as two levels. It keeps its

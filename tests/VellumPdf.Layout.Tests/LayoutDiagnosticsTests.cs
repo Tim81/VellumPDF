@@ -41,7 +41,7 @@ public sealed class LayoutDiagnosticsTests
 
     // Ends a strict refusal made once the layout had started.
     internal const string Spent =
-        " The layout had started, so this document cannot be saved again: correct the cause in a new Document.";
+        " The layout had started, so this document cannot be saved again: in a new Document, correct the cause, or leave StrictDiagnostics off, which accepts the defect.";
 
     private const string NullStyleStrictMessage =
         "StrictDiagnostics refused the save: NullTextRunStyle in Paragraph 0, page 1: " + NullStyleMessage;
@@ -757,6 +757,63 @@ public sealed class LayoutDiagnosticsTests
             "StrictDiagnostics refused the save: NullGrandchild in Custom 0, page 1: e." + Spent, ex.Message);
         var again = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
         Assert.StartsWith("This document cannot be saved again", again.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class FillingRenderer : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(10));
+
+        public void Draw(DrawContext ctx)
+        {
+            for (var i = 0; i < LayoutDiagnosticSink.MaxItems; i++)
+                ctx.Diagnostics!.Report(LayoutDiagnosticCode.DiagnosticsDropped, i, "w");
+        }
+    }
+
+    // The library builds the text of a character report only when it is asked for, unlike the
+    // reports above, which pass a string.
+    [Fact]
+    public void Strict_aDroppedErrorOfADrawnCharacterKeepsItsText()
+    {
+        using var doc = new Document { StrictDiagnostics = true };
+        doc.Add(new FillingRenderer());
+        doc.Add(new Paragraph("\u2605", new TextStyle { Font = Standard14.Helvetica, FontSize = 10 }));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(
+            "StrictDiagnostics refused the save: UnencodableCharacter in Paragraph 1, page 1: U+2605 is not in "
+            + "WinAnsiEncoding and is written as '?' for each UTF-16 code unit. This report was dropped past the "
+            + "channel's limit of 1000 items, so Diagnostics does not list it. Error reports dropped in all: 1."
+            + Spent,
+            ex.Message);
+    }
+
+    // The claim reports made before the layout: the message does not call the document spent, and the
+    // document saves.
+    [Theory]
+    [InlineData("title", LayoutDiagnosticCode.MissingDocumentTitle)]
+    [InlineData("language", LayoutDiagnosticCode.MissingDocumentLanguage)]
+    [InlineData("tag", LayoutDiagnosticCode.LanguageNotATag)]
+    [InlineData("heading", LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa)]
+    public void Strict_aRefusalForTheClaimBeforeTheLayoutLeavesTheDocumentSaveable(string what, LayoutDiagnosticCode code)
+    {
+        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfUA1);
+        doc.StrictDiagnostics = true;
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
+        if (what == "title") doc.Info.Title = null;
+        if (what == "language") doc.Language = null;
+        if (what == "tag") doc.Language = "not a tag";
+        if (what == "heading") doc.Add(new Heading("h", style) { Level = 1 });
+        doc.Add(new Paragraph("text", style));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(code, item.Code);
+        Assert.EndsWith(": " + item.Message, ex.Message, StringComparison.Ordinal);
+        doc.StrictDiagnostics = false;
+        doc.Save(new MemoryStream());
     }
 
     // ── Strict does not reorder an existing refusal ──────────────────────────

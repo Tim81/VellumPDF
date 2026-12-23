@@ -1326,13 +1326,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
   saying only how many error reports were dropped. The message now gives the first of them as it
   gives a stored item: code, clause where there is one, element, page and text. `Diagnostics` still
-  stops at 1,000 items and does not list it.
+  stores at most 1,000 items and does not list it.
 
 - **A strict refusal says when the document cannot be saved again.** For an error found once the
   layout had started, the message now ends by saying so and telling the caller to correct the cause
-  in a new `Document`. A refusal made before the layout (an unknown band token, or a title, language,
-  language tag or heading level that the claim refuses) leaves the document saveable, and its message
-  is unchanged.
+  in a new `Document`, or to leave the switch off, which accepts the defect. A refusal made before the
+  layout (an unknown band token or, under a claim, a missing title, a missing language, a `Language`
+  that is not a language tag, or a heading level out of order) leaves the document saveable, and its
+  message is unchanged.
 
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of

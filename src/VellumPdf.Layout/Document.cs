@@ -205,11 +205,12 @@ public sealed class Document : IDisposable
     /// item and how many further stored error items there were; errors dropped past the channel's
     /// limit are not in that number. When every error was dropped, because warnings filled the
     /// channel first, the message names the first error dropped as it names a stored item, says that
-    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A refusal
+    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A strict refusal
     /// that leaves the document unsaveable says so at the end of its message. A stream is left as it was. An existing file at the path keeps
     /// its bytes, and a file the save created is removed. <b>A refusal raised during or after the
     /// layout leaves the document unsaveable</b>, as any failure once the layout has started does.
-    /// One raised before it, as <see cref="LayoutDiagnosticCode.UnknownBandToken"/> is, leaves it
+    /// One raised before it, as those of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> and,
+    /// under a claim, <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> are, leaves it
     /// saveable once the cause is fixed. Which refusal a document with several defects gets is not
     /// part of the contract; do not rely on it.
     /// <para>A save precondition (a null or unwritable destination, a disposed document, an option
@@ -2090,12 +2091,14 @@ public sealed class Document : IDisposable
         // Said only where MarkFailedIfLaidOut marks the document: a report made before the layout,
         // from what the bands, headings, title and languages alone decide, leaves it saveable.
         var spent = renderer.HasStartedLayout
-            ? " The layout had started, so this document cannot be saved again: correct the cause in a new Document."
+            ? " The layout had started, so this document cannot be saved again: in a new Document, correct the cause, or leave StrictDiagnostics off, which accepts the defect."
             : string.Empty;
         // No stored item is an error where warnings filled the channel first. The sink kept the
         // first error it dropped, so that the refusal still says why.
         var dropped = first is null;
         first ??= renderer.Sink.FirstDroppedError;
+        // Not reached today: what AddDropped counts follows a report of the same kind, which is stored or
+        // kept. It stays so that a save with an error is never let through, and for the compiler.
         if (first is null)
             throw new InvalidOperationException(string.Create(
                 inv,
@@ -2236,8 +2239,9 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an item
     /// whose <see cref="LayoutDiagnostic.Severity"/> is
     /// <see cref="LayoutDiagnosticSeverity.Error"/>, or dropped an error report past the channel's
-    /// limit; nothing is written. The document cannot be saved again, except after an
-    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal, which comes before the layout. A style's
+    /// limit; nothing is written. The document cannot be saved again, except after a
+    /// refusal made before the layout, such as that of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> or, under
+    /// a claim, of <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>. A style's
     /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend, for a
     /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
     /// claim, for a character the chain cannot draw correctly: before any layout for

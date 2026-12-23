@@ -357,7 +357,9 @@ public sealed class TableRowCostTests
 
         var error = Record.Exception(() => PagesOf(new TableRenderer(t)));
 
-        if (refused) Assert.IsType<InvalidOperationException>(error);
+        if (refused)
+            Assert.Contains(
+                "too tall to fit on a single page", Assert.IsType<InvalidOperationException>(error).Message, StringComparison.Ordinal);
         else Assert.Null(error);
     }
 
