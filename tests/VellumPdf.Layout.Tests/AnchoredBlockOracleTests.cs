@@ -111,9 +111,7 @@ public sealed class AnchoredBlockOracleTests : IDisposable
         Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{report}\n{stderr}");
 
         // The failed rules, by clause and test number, so a failure names them.
-        var failed = Regex.Matches(report, @"<ruleSummary\b[^>]*\bstatus=""failed""[^>]*>")
-            .Select(m => Regex.Match(m.Value, @"clause=""([^""]*)""").Groups[1].Value + "#" + Regex.Match(m.Value, @"testNumber=""([^""]*)""").Groups[1].Value)
-            .ToArray();
+        var failed = FontReportSupport.FailedRules(report);
         Assert.Empty(failed);
         Assert.True(
             report.Contains("isCompliant=\"true\"", StringComparison.Ordinal),

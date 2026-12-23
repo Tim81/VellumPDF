@@ -104,7 +104,7 @@ public sealed class NotdefGlyphReportTests
 
         Assert.Equal(
             "StrictDiagnostics refused the save: NotdefGlyph (ISO 19005-2:2011, 6.2.11.8) in Paragraph 0, page 1: "
-            + MessageStar + " 1 further error item(s).",
+            + MessageStar + " 1 further error item(s)." + LayoutDiagnosticsTests.Spent,
             ex.Message);
         Assert.Equal(0, ms.Length);
     }
@@ -230,7 +230,7 @@ public sealed class NotdefGlyphReportTests
                 var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
                 Assert.Equal(
                     "StrictDiagnostics refused the save: NotdefGlyph (ISO 19005-2:2011, 6.2.11.8) in Custom 1, page 1: "
-                    + "Glyph 0 (.notdef) was drawn in font TT1 from glyph ids passed to PdfCanvas.ShowGlyphs, so the character is not known.",
+                    + "Glyph 0 (.notdef) was drawn in font TT1 from glyph ids passed to PdfCanvas.ShowGlyphs, so the character is not known." + LayoutDiagnosticsTests.Spent,
                     ex.Message);
                 continue;
             }
