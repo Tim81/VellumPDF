@@ -1154,6 +1154,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
   `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
   title is still refused; its message no longer says the line would print nothing.
+- **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
+  runner, builds the whole solution, tests its own framework and applies the oracle invocation
+  floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and
+  the package steps run in the `net10.0` leg. The floors and thresholds are unchanged. The coverage
+  gate no longer merges the two frameworks' reports, so its 29,000-line minimum applies to each
+  leg. Each leg's time limit is 45 minutes, in place of the 90 of #801 below. Two runs measured
+  16m48s and 20m47s for `net10.0`, and 14m50s and 22m53s for `net11.0`.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
