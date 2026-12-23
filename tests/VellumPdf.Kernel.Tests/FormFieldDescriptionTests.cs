@@ -151,26 +151,49 @@ public sealed class FormFieldDescriptionTests
         "ab\uD800",
         "\uDC00\uD800",
         new string('a', 16_383),
+        "Family\u001Bname",
+        "\u200B",
+        "\uFEFF",
+        "\u00AD",
+        "\0",
+        " \u200B\t\0\u00AD\uFEFF ",
+        "\U000E0001", // a format character above U+FFFF
     ];
 
     [Theory]
     [MemberData(nameof(RefusedValues))]
-    public void ABlankUnpairedOrTooLongValueIsRefusedByTheInitializer(int index)
+    public void AnUnusableValueIsRefusedByTheInitializer(int index)
     {
         var e = Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = Refused[index] });
 
         Assert.Equal("value", e.ParamName);
     }
 
+    // One visible character is enough, and the text is written as passed.
+    [Theory]
+    [InlineData("a\u200B")]
+    [InlineData("\uFEFFa")]
+    [InlineData("a\u00AD")]
+    [InlineData("a\0")]
+    [InlineData("\U000E0001a")]
+    public void AnInvisibleCharacterBesideALetterIsWrittenAsPassed(string text)
+    {
+        var file = Scan.Parse(Save(Document(PdfConformance.None, Described(text), Kind.Text)));
+
+        Assert.Equal(text, Decode(Assert.IsType<Scan.PStr>(file.FieldNamed("text").Dict!["TU"])));
+    }
+
     private static string Message(string value) =>
         Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = value }).Message;
 
-    [Fact]
-    public void TheRefusalOfABlankValueSaysWhy() => Assert.Equal(
-        "FormFieldOptions.Description is blank (2 characters, none visible). It is written as the field's alternative " +
+    [Theory]
+    [InlineData("\u200B", "1 character, not visible")]
+    [InlineData("   ", "3 characters, none visible")]
+    public void TheRefusalOfABlankValueSaysWhy(string value, string count) => Assert.Equal(
+        $"FormFieldOptions.Description is blank ({count}). It is written as the field's alternative " +
         "name (/TU, ISO 32000-2, 12.7.4.1), and a blank one names nothing. Pass a text that names the field, or leave " +
         "Description null. (Parameter 'value')",
-        Message("  "));
+        Message(value));
 
     [Theory]
     [InlineData("a")]
@@ -194,6 +217,32 @@ public sealed class FormFieldDescriptionTests
         "text cannot be written as a PDF text string (ISO 32000-2, 7.9.2.2.1). Remove it or complete the pair. " +
         "(Parameter 'value')",
         Message("a\uDC00b"));
+
+    // A complete escape is refused like a lone one.
+    [Theory]
+    [InlineData("\u001BFamily name", 0)]
+    [InlineData("Family\u001Bname", 6)]
+    [InlineData("Family name\u001B", 11)]
+    [InlineData("\u001Bnl\u001BFamilienaam", 0)]
+    public void TheRefusalOfAnEscapeCharacterSaysWhy(string value, int index) => Assert.Equal(
+        $"FormFieldOptions.Description holds U+001B at index {index}. In a PDF text string U+001B starts and ends a " +
+        "language escape (ISO 32000-2, 7.9.2.2.2), and Description takes text only. Remove it, and set the " +
+        "language with PdfDocument.Language. (Parameter 'value')",
+        Message(value));
+
+    [Fact]
+    public void TheDocumentStaysUsableAfterARefusedDescription()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        Assert.Throws<ArgumentException>(
+            () => doc.AddTextField(page, "text", Box(700), "Hello", Described("Family\u001Bname")));
+
+        doc.AddTextField(page, "text", Box(700), "Hello", Described());
+        var file = Scan.Parse(Save(doc));
+
+        Assert.Equal(Text, Decode(Assert.IsType<Scan.PStr>(file.FieldNamed("text").Dict!["TU"])));
+    }
 
     [Fact]
     public void NullIsAccepted()
@@ -235,7 +284,9 @@ public sealed class FormFieldDescriptionTests
 
         var described = Referenced(Described(), kind);
         var file = Scan.Parse(described);
-        Assert.NotNull(file.FieldNamed(NameOf(kind)).Dict!["TU"]);
+        // Only StructParent, which the Form reference adds to a widget, comes after TU.
+        string[] fromTu = kind == Kind.Radio ? ["TU"] : ["TU", "StructParent"];
+        Assert.Equal(fromTu, Keys(file.FieldNamed(NameOf(kind))).SkipWhile(k => k != "TU"));
         Assert.Contains("/OBJR", Encoding.Latin1.GetString(described));
         Assert.DoesNotContain("/Alt ", Encoding.Latin1.GetString(described));
 
