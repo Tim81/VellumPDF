@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Rendering;
@@ -251,14 +252,16 @@ public sealed partial class WordSpaceTests
         Assert.Equal(["20", "\u2103", " "], strings);
     }
 
+    // The words are two glyphs of Liberation Mono and one of DejaVu Sans, so the glyph counts tell the
+    // strings apart.
     [Fact(Skip = "Gap #588: inside a line, the space after a word that ends in a fallback font is shown in the "
         + "primary font, where its width is the one the line was laid out with.")]
     public void TheSpaceAfterAFallbackWordInsideALineStandsInItsString()
     {
-        var bytes = Render(PdfConformance.None, true, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
-            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) => d.Add(new Paragraph("20\u2103 30\u2103",
+            new TextStyle { FontRef = d.UseTrueTypeFont(LiberationMonoBytes), FontSize = 10, FallbackFonts = [s.FontRef.Embedded] })));
 
-        Assert.Equal(["20", "\u2103 ", "30", "\u2103 "], Strings(bytes));
+        Assert.Equal([2, 2, 2, 2], ShowLines(bytes).Select(l => (l.Length - 5) / 4));
     }
 
     // Counted rather than timed: an untagged paragraph adds no string, and a tagged one adds one for
