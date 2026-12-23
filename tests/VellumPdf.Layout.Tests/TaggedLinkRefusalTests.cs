@@ -354,8 +354,12 @@ public sealed class TaggedLinkRefusalTests
         }
 
         renderer.Layout(new LayoutContext(box));
+        var canvas = new PdfCanvas(page);
         Assert.Throws<InvalidOperationException>(() => renderer.Draw(
-            new DrawContext(new PdfCanvas(page), box, new RendererContext(page, pdf), pdf, page)));
+            new DrawContext(canvas, box, new RendererContext(page, pdf), pdf, page)));
+
+        // The caller goes on: without Finish the page has no content, and there is nothing to read.
+        canvas.Finish();
         using var ms = new MemoryStream();
         pdf.Save(ms);
         // The page content only: the bytes of the font program could hold these words by chance.
@@ -364,6 +368,7 @@ public sealed class TaggedLinkRefusalTests
 
         Assert.NotEqual(0, Count("BDC"));
         Assert.Equal(Count("BDC|BMC"), Count("EMC"));
+        Assert.NotEqual(0, Count("BT"));
         Assert.Equal(Count("BT"), Count("ET"));
     }
 
