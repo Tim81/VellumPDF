@@ -720,7 +720,7 @@ These are what the code does, measured and pinned, where no clause in the audit'
 
 ISO 19005-2 rows read in the standard on 2026-11-29: nothing in 6.7 names a widget or a form field. 6.7.2.1 is a shall that a level A file meets the Tagged PDF requirements of ISO 32000-1 14.8, and 6.7.6 is a should on Contents for an annotation that shows no text. Since 14.8.2.2.1 counts an annotation as real content only when it is in the logical structure, an untagged widget breaks no shall, and the 2a row above keeps its verdict (#569 tags widgets).
 
-No clause is left open here. Annex B was read in the standard on 2026-12-22. B.1 requires revocation information in the signature to be a signed attribute, and B.2 sets duties for readers. By the ruling in #796, B.1 binds what the CMS carries, so B-LT and B-LTA output, whose revocation data is in the DSS, meets it. The row "revocation information is a signed attribute; a single SignerInfo" stays outside this audit, which does not read the CMS; preflight reports the unsigned attribute (#878), and veraPDF 6.4.3-3 (a single SignerInfo) passes today.
+Annex B was read in the standard on 2026-12-22. B.1 requires revocation information in the signature to be a signed attribute, and B.2 sets duties for readers. By the ruling in #796, B.1 binds what the CMS carries, so B-LT and B-LTA output, whose revocation data is in the DSS, does not break it. The row "revocation information is a signed attribute; a single SignerInfo" stays outside this audit, which does not read the CMS; preflight reports the unsigned attribute (#878), and veraPDF 6.4.3-3 (a single SignerInfo) passes today.
 
 ### Not done
 
