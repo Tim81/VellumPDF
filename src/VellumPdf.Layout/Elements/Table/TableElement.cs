@@ -82,7 +82,8 @@ public sealed class TableElement
     private List<Row>? _sharedRows;
 
     /// <summary>
-    /// What changes when a row is added or a cell is added to a row through this library's methods.
+    /// What changes when a row is added, a cell is added to a row or the column widths are set to
+    /// other values through this library's methods.
     /// A list changed behind <see cref="Rows"/> or <see cref="Row.Cells"/> is seen only as far as
     /// it changes the number of rows, or the cells of a row another table had first.
     /// </summary>
@@ -399,7 +400,10 @@ public sealed class TableElement
     /// null array is refused only after the existing widths are cleared, so they are lost. The
     /// entries follow the rules on <see cref="ColWidths"/>; none is refused here, and a set whose
     /// sum overflows to infinity is accepted, with every explicit column written at width 0; see
-    /// <see cref="ColWidths"/>.
+    /// <see cref="ColWidths"/>. The array is copied, and setting the widths the table already has
+    /// is no change to the table.
+    /// <para>Widths set while a row is being continued over pages are used after that row; see
+    /// <see cref="AddRow(bool)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="widths"/> is <see langword="null"/>. <c>ParamName</c> is <c>collection</c>,
@@ -407,8 +411,16 @@ public sealed class TableElement
     /// </exception>
     public TableElement SetColumnWidths(params double[] widths)
     {
+        // Equal widths are not counted: a renderer that sets them before every layout would
+        // otherwise make each page of a continued row read the table as changed. Equals, so that
+        // NaN is equal to NaN.
+        var same = widths is not null && widths.Length == _colWidths.Count;
+        for (var i = 0; same && i < _colWidths.Count; i++)
+            same = _colWidths[i].Equals(widths![i]);
+
         _colWidths.Clear();
-        _colWidths.AddRange(widths);
+        _colWidths.AddRange(widths!);
+        if (!same) _version.Value++;
         return this;
     }
 
@@ -421,6 +433,9 @@ public sealed class TableElement
     /// <remarks>
     /// A table whose rows are all headers has no repeatable header: each row draws once, in order,
     /// and the table splits between rows like any other.
+    /// <para>A change that a renderer of yours makes between two pages is read from the next page.
+    /// While a row is being continued over pages it is read after that row, which can take a page
+    /// more.</para>
     /// </remarks>
     public Row AddRow(bool isHeader = false)
     {
@@ -445,6 +460,7 @@ public sealed class TableElement
     /// <see cref="AddRow(bool)"/> accepts one. <see cref="Row.IsHeader"/> is honoured as it is for
     /// <see cref="AddRow(bool)"/>. A cell's own <see cref="Cell.Background"/> is drawn in place of
     /// the row's; see <see cref="Row.Background"/> for which cells get the row's fill.</para>
+    /// <para>See <see cref="AddRow(bool)"/> for a row added while the table is being laid out.</para>
     /// </remarks>
     /// <param name="row">The row to append.</param>
     /// <exception cref="ArgumentNullException">
