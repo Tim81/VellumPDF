@@ -238,17 +238,18 @@ public sealed class ForeignPageTests
         }
     }
 
-    private static string LeafMessage(string type, string alt, string where) =>
-        $"The {type} structure element with Mcid 0{alt} has a Page that belongs to " +
+    private static string LeafMessage(string type, string alt, string where, int mcid = 0) =>
+        $"The {type} structure element with Mcid {mcid}{alt} has a Page that belongs to " +
         (where == "foreign" ? "another document" : "no document") +
         ". An Mcid numbers marked content on a page, and the file names that page in the element's /Pg entry " +
         "(ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2). The page is not in this document's file, so the element could not " +
         "name it and the file would not comply. Set its Page to a page that this document's AddPage returned, or set its Mcid " +
-        "to -1 if it has no marked content. Nothing was written, and the document is unchanged: fix it and save again.";
+        "to -1 if it has no marked content. Nothing was written, and the document is unchanged: fix it and save again; a Layout Document has to be built again.";
 
     [Theory]
     [InlineData("foreign", "A chart", "A chart")]
     [InlineData("detached", "0123456789012345678901234567890123456789 and more", "0123456789012345678901234567890123456789...")]
+    [InlineData("detached", "012345678901234567890123456789012345678\U0001F600 and more", "012345678901234567890123456789012345678...")]
     public void TheRefusalNamesTheElementByItsAltTextCutAfterFortyCharacters(string where, string alt, string shown)
     {
         var d = Docs.New(PdfConformance.None, tagged: true);
@@ -259,6 +260,21 @@ public sealed class ForeignPageTests
         var ex = Assert.Throws<InvalidOperationException>(() => d.Save(new MemoryStream()));
 
         Assert.Equal(LeafMessage("Figure", $" (AltText '{shown}')", where), ex.Message);
+    }
+
+    // The second leaf, after one the save accepts, with another Mcid and an empty AltText.
+    [Fact]
+    public void ALaterLeafIsRefusedWithItsOwnMcidAndAnEmptyAltTextIsNotShown()
+    {
+        var d = Docs.New(PdfConformance.None, tagged: true);
+        var own = d.AddPage();
+        var (lender, _) = Docs.Lender(PdfConformance.None, tagged: true);
+        d.RegisterStructElem(new PdfStructElem("P") { Page = own, Mcid = 0 });
+        d.RegisterStructElem(new PdfStructElem("Figure") { Page = Elsewhere("foreign", lender), Mcid = 7, AltText = "" });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => d.Save(new MemoryStream()));
+
+        Assert.Equal(LeafMessage("Figure", "", "foreign", 7), ex.Message);
     }
 
     [Fact]

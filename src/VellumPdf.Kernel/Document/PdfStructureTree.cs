@@ -859,7 +859,8 @@ internal sealed class PdfStructureTree
     /// pages, a link that is not registered once on its page, a field that names no widget, one annotation or one page and
     /// MCID claimed by two elements, an element with such kids that is reached by more than one path or is its own ancestor, an Mcid set on an
     /// element that was given kids, and the two rules of a claim (a Form element's one child, ISO 32000-1 Table 340; a UA-1
-    /// link's Contents, ISO 14289-1, 7.18.5). Every refusal is an <see cref="InvalidOperationException"/>. It names a
+    /// link's Contents, ISO 14289-1, 7.18.5). It also refuses a leaf with an Mcid of 0 or more on a page that is not one of them.
+    /// Every refusal is an <see cref="InvalidOperationException"/>. It names a
     /// structure element type, except for a cycle that no element with content kids is on; not every message names a kid.
     /// </summary>
     /// <remarks>
@@ -867,7 +868,7 @@ internal sealed class PdfStructureTree
     /// does, and keeps the elements it has seen, so a null child ends the walk's work on that branch, and <c>Build</c> raises it.
     /// Elements without content kids that it meets twice are walked once more, all with one visited set, for a content kid
     /// below them. A cycle is raised here when content kids are on it or an element met twice has one below it, and by
-    /// <c>Build</c> otherwise. A tree without content kids is refused nothing here.
+    /// <c>Build</c> otherwise. In a tree without content kids, such a leaf is all that is refused here.
     /// </remarks>
     internal void RefuseUnresolvable(StructureChecks checks)
     {
@@ -1061,10 +1062,10 @@ internal sealed class PdfStructureTree
     internal const string FieldNotFound = "names no field of this document.";
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
-    // Three refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
-    // after kids); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
+    // Four refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
+    // after kids, a leaf on a page the document does not hold); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
     // document, and the init-only Contents cannot be set on a link that exists.
-    private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again.";
+    private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again; a Layout Document has to be built again.";
 
     private const string UnfixableTail =
         " Nothing was written, and the document is unchanged. No member removes a kid from an element, so build the structure again.";
@@ -1325,8 +1326,9 @@ internal sealed class PdfStructureTree
 
     // One walk that sorts every leaf (a page and an MCID of 0 or more, under a parent, and each
     // marked-content kid of an element) into the list of its page, in the order the walk enters them. A walk per page would visit every
-    // element once per page. pageStructParents maps each page CollectPages found to its index in
-    // the page order, and every element with a page is under that walk, so the lookup cannot miss.
+    // element once per page. pageStructParents maps each page of this document that CollectPages found
+    // to its index in the page order. RefuseUnresolvable has refused a leaf on any other page before Build runs, so the lookup
+    // cannot miss.
     private List<(PdfStructElem Element, int Mcid)>[] CollectLeavesByPage(
         PdfStructElem root,
         int pageCount,

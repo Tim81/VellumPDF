@@ -1482,13 +1482,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A form field or structure element on another document's page no longer damages that document
   (#851).** A field added with a page of another document put its widget's object number into that
   page's `/Annots` when the field's document was saved, so a later save of the other document
-  referred to an object it did not hold, or to an unrelated one. A tagged document did the same to
-  the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  referred to an object it did not hold, or to an unrelated one. A tagged document also wrote its own
+  parent-tree key to the page's `/StructParents` for a structure element on it. Neither document's save now writes to
   the other's page. The field is still accepted and is on no page of its own document. A structure
   element with an `Mcid` of 0 or more on a page the document does not hold was written without
   `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
   `InvalidOperationException` before writing. The message names the element, says whether its page
-  belongs to another document or to none, why that is refused and what to change. An element without
+  belongs to another document or to none, why that is refused and what to change. That includes
+  content a built-in renderer draws through a `DrawContext` built on such a page, for instance to
+  measure it: pass a scratch document as the context's `document`. An element without
   an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
