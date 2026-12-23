@@ -71,7 +71,7 @@ public sealed class RefusalMessageTests
 
         Assert.Equal(
             Argument(
-                "An MCID must be between 0 and 1000000. An MCID is the element's index in its page's array of the parent " +
+                "An MCID must be between 0 and 1000000. An MCID is a zero-based index into its page's array in the parent " +
                 "tree (ISO 32000-2, 14.7.5.4), so it is not negative, and this library limits that array to 1000001 " +
                 "entries. Pass the MCID that BeginMarkedContent returned.",
                 "mcid") + Environment.NewLine + "Actual value was -1.",

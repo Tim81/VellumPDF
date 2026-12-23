@@ -346,8 +346,8 @@ public sealed class PdfStructElem
         if (mcid < 0 || mcid > PdfStructureTree.MaxParentTreeIndex)
             throw new ArgumentOutOfRangeException(
                 nameof(mcid), mcid,
-                $"An MCID must be between 0 and {PdfStructureTree.MaxParentTreeIndex}. An MCID is the element's index in its page's " +
-                "array of the parent tree (ISO 32000-2, 14.7.5.4), so it is not negative, and this library limits that array to " +
+                $"An MCID must be between 0 and {PdfStructureTree.MaxParentTreeIndex}. An MCID is a zero-based index into its page's " +
+                "array in the parent tree (ISO 32000-2, 14.7.5.4), so it is not negative, and this library limits that array to " +
                 $"{PdfStructureTree.MaxParentTreeIndex + 1} entries. Pass the MCID that BeginMarkedContent returned.");
         RefuseWhenLeaf(nameof(AddMarkedContent));
         if (!(_mcidKids ??= []).Add((page, mcid)))
