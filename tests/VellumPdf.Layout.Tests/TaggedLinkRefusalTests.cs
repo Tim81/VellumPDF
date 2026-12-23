@@ -424,7 +424,8 @@ public sealed class TaggedLinkRefusalTests
         using var doc = NewDocument(PdfConformance.PdfUA1);
         var link = Linked(doc, "https://example.com/a");
         doc.Add(new ListElement().Add(new ListItem(
-            [new("Figure", link), new("\u00A0no.\u00A0", Linked(doc, null)), new("3", link)]) { Style = link }));
+            [new("Figure", link), new("\u00A0no.\u00A0", Linked(doc, null)), new("3", link)])
+        { Style = link }));
 
         var read = new TaggedLinkSupport(Save(doc));
         Assert.Contains("Figure 3", read.Annotations().Select(a => read.Contents(a)));

@@ -174,7 +174,8 @@ public sealed class TaggedLinkLanguageReportTests
                 "heading" => TextRun.HeadingReference("head", style),
                 _ => TextRun.CaptionReference("cap", style),
             },
-        ]) { Language = language };
+        ])
+        { Language = language };
         var list = new ListElement(marker ? ListStyle.Unordered : ListStyle.UnorderedNone) { DefaultStyle = style };
         list.Add(nested ? new ListItem("", style).AddChild(item) : item);
         doc.Add(list);

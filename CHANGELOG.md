@@ -1174,7 +1174,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   be saved again. That includes such a link wholly outside the page, although it breaks nothing in
   7.18.5 and saved before: give it text or a `LinkUri` that is not blank, or remove it.
   A `Link` takes the `Language` of its element, which veraPDF 7.2-24 asks for when the document
-  sets no `Language`.
+  sets no `Language`. The report of a missing language (604) counts a text that is only a page,
+  heading or caption reference.
   Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
   links are unchanged. Files under no claim and under PDF/A keep their bytes.
 - **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
