@@ -144,7 +144,7 @@ public sealed class TableSurplusCellTests
     {
         using var doc = NewDocument();
         var table = Table("2*1 1*1", "1*1 1*1");
-        table.AddRow().AddCell(new Cell([new TextRun("anchored") { Anchor = "here" }]));
+        table.AddRow().AddCell(new Cell([new TextRun("anchored", TextStyle.Default) { Anchor = "here" }]));
         doc.Add(table);
 
         var shown = Shown(Save(doc));
