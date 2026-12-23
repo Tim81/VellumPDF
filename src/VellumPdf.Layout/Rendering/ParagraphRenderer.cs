@@ -44,7 +44,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     [ThreadStatic]
     internal static int BindCalls;
 
-    // Fixes the value on first use and refuses the other afterwards.
     // Bind for a line count taken ahead of the layout, which is not one of the binds BindCalls
     // counts.
     internal void BindForCount(bool value)
@@ -52,6 +51,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (!_bound) (_atPlaces, _bound) = (value, true);
     }
 
+    // Fixes the value on first use and refuses the other afterwards.
     internal void Bind(bool value)
     {
         BindCalls++;
@@ -1009,6 +1009,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // ── Word-wrap ─────────────────────────────────────────────────────────────
 
+    // 2.3.3 read every white-space character but U+00A0 as a space between words.
+    private static bool SeparatesWords(char c, bool as233) =>
+        as233 ? c != '\u00A0' && char.IsWhiteSpace(c) : LayoutText.IsWordSeparator(c);
+
     /// <summary>
     /// Replaces whitespace characters that are word-split points with a plain ASCII space
     /// so that word splitting via <c>Split(' ')</c> handles them uniformly.
@@ -1025,10 +1029,6 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <see langword="true"/> (tab, thin space, en/em space, …) are mapped to <c>' '</c>.
     /// </para>
     /// </summary>
-    // 2.3.3 read every white-space character but U+00A0 as a space between words.
-    private static bool SeparatesWords(char c, bool as233) =>
-        as233 ? c != '\u00A0' && char.IsWhiteSpace(c) : LayoutText.IsWordSeparator(c);
-
     private static string NormaliseWhitespace(string s, bool as233)
     {
         // Fast path: if there is nothing but regular printable chars and plain spaces, return as-is.
