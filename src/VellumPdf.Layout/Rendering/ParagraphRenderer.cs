@@ -493,7 +493,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// <exception cref="InvalidOperationException">
     /// A run's style sets <see cref="TextStyle.LinkAnchor"/>, and the layout in progress for the
     /// document holds no element or run with that anchor; or, under PDF/UA-1, the drawn text of a
-    /// link is blank and its <see cref="TextStyle.LinkUri"/> is empty or only white space, so the
+    /// link is blank and its <see cref="TextStyle.LinkUri"/> is empty or only white space and control
+    /// characters, so the
     /// link has no description. <b>A link to an anchor is
     /// checked where it is registered</b>, so a renderer of yours that the walk over the added
     /// elements cannot see is refused here, after the layout started. A style with

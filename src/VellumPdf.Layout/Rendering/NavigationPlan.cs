@@ -44,10 +44,6 @@ internal sealed class NavigationPlan
     private List<(string Name, ElementSite Site)>? _uses;
     private bool _underUa;
 
-    // True while the walk reads what a renderer built to start partway does not draw, or may not:
-    // a link there is judged when it is drawn.
-    private bool _mayNotDraw;
-
     // The numbering of the save in progress and the numbers the walk assigned; both null when the
     // document numbers nothing. The lines of a table of contents are built before this walk, so
     // they do not read these: GeneratedContents counts the same headings again for them.
@@ -106,9 +102,9 @@ internal sealed class NavigationPlan
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
     /// reference, and refuses before any layout what the elements alone decide: under a
-    /// PDF/UA-1 claim, a link to an anchor where links are not tagged and a tagged link with no
-    /// description, a style that sets two links, a name no element holds, and a name only an
-    /// item below the second level of a list holds. The running bands are read through
+    /// PDF/UA-1 claim, a link to an anchor where links are not tagged, a style that sets two links,
+    /// a name no element holds, and a name only an item below the second level of a list holds. The
+    /// running bands are read through
     /// <paramref name="header"/> and <paramref name="footer"/>, and those of the page-label ranges
     /// through <paramref name="rangeBands"/>.
     /// </summary>
@@ -144,10 +140,7 @@ internal sealed class NavigationPlan
                     continue;
                 case ParagraphRenderer paragraph:
                     plan.Add(paragraph.Paragraph.Anchor, LayoutElementKind.Paragraph, i);
-                    // Which runs stand before a start line is known only once the text is wrapped.
-                    plan._mayNotDraw = paragraph.StartLine > 0;
                     plan.NoteRuns(paragraph.Paragraph.Runs, new ElementSite(LayoutElementKind.Paragraph, i), paragraph.Paragraph, FallbackTextRule.Paragraph);
-                    plan._mayNotDraw = false;
                     break;
                 case HeadingRenderer heading:
                     plan.Add(heading.Element.Anchor, LayoutElementKind.Heading, i);
@@ -160,9 +153,7 @@ internal sealed class NavigationPlan
                     if (table.Element.Anchor is not null) plan.NoteWalked(table);
                     plan.NoteCaptionHolder(table.Element.Anchor, CaptionKind.Table, table.Element.Caption, table.DrawsCaptionAtStart);
                     plan.WalkTable(table.Element, i);
-                    plan._mayNotDraw = !table.DrawsCaptionAtStart;
                     plan.WalkCaption(table.Element.Caption, LayoutElementKind.Table, i);
-                    plan._mayNotDraw = false;
                     break;
                 case LayoutImageRenderer image:
                     plan.Add(image.Element.Anchor, LayoutElementKind.Image, i);
@@ -180,8 +171,8 @@ internal sealed class NavigationPlan
 
                     break;
                 case AnchoredBlockRenderer anchored:
-                    // The elements of a block are walked as the elements of the flow are, so under PDF/UA-1
-                    // a link with no description, an unknown anchor and a font chain are refused before any layout.
+                    // The elements of a block are walked as the elements of the flow are, so an unknown
+                    // anchor and a font chain are refused before any layout.
                     var inside = anchored.Element.Content;
                     for (var item = 0; item < inside.Count; item++)
                     {
@@ -205,12 +196,10 @@ internal sealed class NavigationPlan
                     plan.Add(block.Element.Anchor, LayoutElementKind.Preformatted, i);
                     break;
                 case ListRenderer list:
-                    plan.WalkList(list.Element, i, list.StartItem, ref deep);
+                    plan.WalkList(list.Element, i, ref deep);
                     if (list.Element.Anchor is not null) plan.NoteWalked(list);
                     plan.NoteCaptionHolder(list.Element.Anchor, CaptionKind.List, list.Element.Caption, list.DrawsCaptionAtStart);
-                    plan._mayNotDraw = !list.DrawsCaptionAtStart;
                     plan.WalkCaption(list.Element.Caption, LayoutElementKind.List, i);
-                    plan._mayNotDraw = false;
                     break;
                 case TableOfContentsRenderer contents:
                     plan.WalkContents(contents, i);
@@ -265,94 +254,6 @@ internal sealed class NavigationPlan
         site.Caption || site.Kind is LayoutElementKind.Paragraph or LayoutElementKind.Heading
             or LayoutElementKind.List or LayoutElementKind.NoteBlock or LayoutElementKind.AnchoredBlock;
 
-    // Whether a blank link at this site is refused before layout: only where the document surely
-    // draws it. Everywhere else the drawing decides. Whether an item below the second level of a
-    // list is drawn is settled during the layout, so none of them is read for this.
-    private bool ChecksLinksAt(ElementSite site) =>
-        TagsLinksAt(site) && !_mayNotDraw && !site.Deeper;
-
-    // The marker of an item is drawn in the item's style whatever its text, so a link in that style
-    // is there, described by the item's text or by its URI.
-    private void RefuseUndescribedMarker(ListItem item, TextStyle style, ElementSite site)
-    {
-        if (!_underUa || !ChecksLinksAt(site)) return;
-        if (style.LinkUri is not { } uri || !LinkDescription.IsBlank(uri) || !LinkDescription.IsBlank(item.Text)) return;
-
-        // A reference has its text only later, and a run with no style has a refusal of its own.
-        if (item.OwnRuns is { } runs)
-            foreach (var run in runs)
-                if (run is null || run.Style is null || run.IsReference)
-                    return;
-
-        throw UndescribedLink(site);
-    }
-
-    private static InvalidOperationException UndescribedLink(ElementSite site) => new(
-        $"{site} has a link with no text to describe it and a blank LinkUri, and under a PDF/UA-1 claim every " +
-        "link carries a description (ISO 14289-1, 7.18.5). Nothing has been laid out, so the document can be " +
-        "saved once the link has text or a LinkUri, or the claim is removed.");
-
-    // A link that draws something, has no text but white space and control characters and has a
-    // blank URI cannot be described (ISO 14289-1, 7.18.5), which is known from its runs before any
-    // layout. An anchor name is never blank. Joining two links can only make this say less than the
-    // drawing does, so a link is ended here only where the drawing surely ends it.
-    private static void RefuseUndescribedLink(IReadOnlyList<TextRun> runs, ElementSite site)
-    {
-        string? uri = null;
-        var drawn = false;
-        var described = false;
-
-        void End()
-        {
-            if (uri is not null && drawn && !described && LinkDescription.IsBlank(uri))
-                throw UndescribedLink(site);
-            (uri, drawn, described) = (null, false, false);
-        }
-
-        // A run with text and no style is refused where the text is laid out, with its own exception,
-        // which stays the one raised.
-        foreach (var run in runs)
-            if (run is { Style: null, Text.Length: > 0 })
-                return;
-
-        foreach (var run in runs)
-        {
-            // An empty run draws nothing, so it neither makes nor ends a link.
-            if (run?.Style is not { } style || (run.Text.Length == 0 && !run.IsReference)) continue;
-            var says = !LinkDescription.IsBlank(run.Text) || run.IsReference;
-
-            // Spaces of another target may be drawn with no piece of their own.
-            var spaces = !run.IsReference && run.Text.All(LayoutText.IsWordSeparator);
-            if (style.LinkUri is { } target)
-            {
-                if (uri is not null && !string.Equals(uri, target, StringComparison.Ordinal))
-                {
-                    if (spaces) continue;
-                    End();
-                }
-
-                uri = target;
-                described |= says;
-
-                // Text of no width is not drawn as a link.
-                if (LinkDescription.IsBlank(target) && style.MeasureString(run.Text) > 0)
-                    foreach (var c in run.Text)
-                        drawn |= c != '\n' && !LayoutText.IsWordSeparator(c);
-            }
-            else if (style.LinkAnchor is not null)
-            {
-                if (!spaces) End();
-            }
-            else if (uri is not null && LinkDescription.IsBlank(uri) && !string.IsNullOrWhiteSpace(run.Text)
-                && style.MeasureString(run.Text) > 0)
-            {
-                End();
-            }
-        }
-
-        End();
-    }
-
     // A style that links to an anchor. Skips a null style: an optional style left unset links
     // nothing, and a null run style is refused by the layout where it draws text.
     private void NoteStyle(TextStyle? style, ElementSite site)
@@ -382,7 +283,6 @@ internal sealed class NavigationPlan
         bool repeating = false, bool chain = true, bool links = true)
     {
         if (runs is null) return;
-        if (_underUa && links && ChecksLinksAt(site)) RefuseUndescribedLink(runs, site);
         for (var i = 0; i < runs.Count; i++)
         {
             StylesRead++;
@@ -900,11 +800,7 @@ internal sealed class NavigationPlan
         NoteStyle(item.Style, site);
         if (item.HasNullText) return;
         NoteRuns(item.OwnRuns, site, item, FallbackTextRule.Paragraph, chain: list is not null);
-        if (list is not null)
-        {
-            NoteItemChain(item, site, inherited, list, level, ordinal);
-            RefuseUndescribedMarker(item, item.Style ?? inherited ?? TextStyle.Default, site);
-        }
+        if (list is not null) NoteItemChain(item, site, inherited, list, level, ordinal);
     }
 
     // The text and the marker of an item, in the style it resolves to, for the levels this class
@@ -1011,7 +907,7 @@ internal sealed class NavigationPlan
         "neither lays out nor draws, so the link has nowhere to go. Nothing has been laid out, so " +
         "the document can be saved once the anchor is on an item of the first two levels.");
 
-    private void WalkList(ListElement list, int index, int startItem, ref HashSet<ListItem>? deep)
+    private void WalkList(ListElement list, int index, ref HashSet<ListItem>? deep)
     {
         Add(list.Anchor, LayoutElementKind.List, index);
         var items = list.Items;
@@ -1025,7 +921,6 @@ internal sealed class NavigationPlan
         for (var item = 0; item < items.Count; item++)
         {
             var top = items[item];
-            _mayNotDraw = item < startItem;
             Add(top.Anchor, LayoutElementKind.List, index, item);
             NoteItem(top, new ElementSite(LayoutElementKind.List, index, item), listStyle, list, 1, item + 1);
             if (top.Children is not { } children) continue;
@@ -1061,8 +956,6 @@ internal sealed class NavigationPlan
                 }
             }
         }
-
-        _mayNotDraw = false;
     }
 
     // A zoned band keeps TextStyle.Default as its own style and draws each zone's runs in their own,
