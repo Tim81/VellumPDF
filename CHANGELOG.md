@@ -52,8 +52,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   group has one, on the field that holds the buttons; a push button's caption is not copied into it.
   A field without a description keeps its bytes. A value with nothing visible (empty, or only white
   space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
-  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget also needs a `Form` element that references it, and such
-  a file still fails 7.21 (#671).
+  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
+  also needs a `Form` element that references it, and such a file still fails 7.21 (#671).
 
 - **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
   `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the

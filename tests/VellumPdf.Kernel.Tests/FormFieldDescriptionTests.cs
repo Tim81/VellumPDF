@@ -179,12 +179,14 @@ public sealed class FormFieldDescriptionTests
     private static string Message(string value) =>
         Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = value }).Message;
 
-    [Fact]
-    public void TheRefusalOfABlankValueSaysWhy() => Assert.Equal(
-        "FormFieldOptions.Description is blank (2 characters, none visible). It is written as the field's alternative " +
+    [Theory]
+    [InlineData("\u200B", "1 character, not visible")]
+    [InlineData("   ", "3 characters, none visible")]
+    public void TheRefusalOfABlankValueSaysWhy(string value, string count) => Assert.Equal(
+        $"FormFieldOptions.Description is blank ({count}). It is written as the field's alternative " +
         "name (/TU, ISO 32000-2, 12.7.4.1), and a blank one names nothing. Pass a text that names the field, or leave " +
         "Description null. (Parameter 'value')",
-        Message("  "));
+        Message(value));
 
     [Theory]
     [InlineData("a")]

@@ -113,8 +113,9 @@ public sealed class FormFieldOptions
 
         if (!HasVisibleCharacter(value))
         {
+            var count = value.Length == 1 ? "1 character, not visible" : $"{value.Length} characters, none visible";
             throw new ArgumentException(
-                $"FormFieldOptions.Description is blank ({value.Length} characters, none visible). It is written as the " +
+                $"FormFieldOptions.Description is blank ({count}). It is written as the " +
                 "field's alternative name (/TU, ISO 32000-2, 12.7.4.1), and a blank one names nothing. Pass a text that " +
                 "names the field, or leave Description null.",
                 nameof(value));
