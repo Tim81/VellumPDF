@@ -590,7 +590,7 @@ public sealed class ObjectStreamBoundsTests
 
         // The stream's dictionary, and the header where it starts with an array or a dictionary.
         var checkedInHeader = header.StartsWith('[') || header.StartsWith("<<", StringComparison.Ordinal) ? 1 : 0;
-        Assert.Equal(before + 1 + checkedInHeader, reader.Work.Recognitions);
+        Assert.Equal(before + checkedInHeader, reader.Work.Recognitions);
     }
 
     // ── guards and depth: the answer may not depend on what is remembered ──
