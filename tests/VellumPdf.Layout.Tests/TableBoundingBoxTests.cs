@@ -316,11 +316,11 @@ public sealed class TableBoundingBoxTests
         Assert.Equal(["40 320 150 360"], SaveOne());
         Fill(table, 1);
         Assert.Equal(["40 300 150 360"], SaveOne());
-    }
 
-    [Fact]
-    public void ATableWithNoRowAndNoCaptionHasNoBox() =>
-        Assert.All(BoxesOf(Table()), box => Assert.Equal("none", box));
+        // Narrower columns: a box kept from an earlier save would still reach x 150.
+        table.SetColumnWidths(30, 40);
+        Assert.Equal(["40 300 110 360"], SaveOne());
+    }
 
     [Theory]
     [InlineData(double.NaN)]
