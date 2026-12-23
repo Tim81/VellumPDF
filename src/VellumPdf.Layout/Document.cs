@@ -107,10 +107,11 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
-    /// document's own settings alone decide, are reported before the layout starts, <see cref="LayoutDiagnosticCode.BandTruncated"/> items
-    /// and then <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> items follow all the
-    /// others, and
-    /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
+    /// document's own settings alone decide, are reported before the layout starts. Once the pages are
+    /// drawn come the <see cref="LayoutDiagnosticCode.BandTruncated"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> items, which the save finds when
+    /// it writes the fonts. <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
     /// <see cref="LayoutDiagnosticCode.NullTextRunStyle"/> (a run with a null style that yields no
     /// word), <see cref="LayoutDiagnosticCode.UnencodableCharacter"/> (a character written as

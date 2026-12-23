@@ -1,11 +1,13 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
 using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport.Matrix;
 using LayoutDocument = VellumPdf.Layout.Document;
 
@@ -169,8 +171,49 @@ public sealed class FontEmbeddingReportTests
     {
         var doc = WithText(PdfConformance.PdfA2b, DejaVu);
         doc.UseTrueTypeFont(Restricted);
+        var output = new MemoryStream();
+        using (doc)
+        {
+            doc.Save(output);
+            Assert.Empty(doc.Diagnostics);
+        }
 
-        Assert.Empty(Reports(doc));
+        // Both programs are in the file.
+        Assert.Equal(2, Encoding.Latin1.GetString(output.ToArray()).Split("/FontFile2 ").Length - 1);
+    }
+
+    [Fact]
+    public void AFontThatAPageSelectsAndShowsNoGlyphOfIsReported()
+    {
+        var doc = WithText(PdfConformance.PdfA2b, DejaVu);
+        var table = new TableElement { DefaultCellStyle = Style(doc, Restricted) }.SetColumnWidths(100);
+        table.AddRow().AddCell("");
+        doc.Add(table);
+
+        Assert.Single(Reports(doc));
+    }
+
+    // After the drawing pass: the cut bands, the restricted fonts, and the substitutions that the
+    // write finds.
+    [Fact]
+    public void TheReportsAfterTheDrawingPassComeInAFixedOrder()
+    {
+        using var doc = new LayoutDocument { Conformance = PdfConformance.PdfUA1 };
+        var style = Style(doc, Restricted);
+        doc.Header = new RunningBand(new string('W', 400), style);
+        doc.Add(new Paragraph("a\uFEFFb", style));
+
+        doc.Save(new MemoryStream());
+
+        Assert.Equal(
+            [
+                LayoutDiagnosticCode.MissingDocumentTitle,
+                LayoutDiagnosticCode.MissingDocumentLanguage,
+                LayoutDiagnosticCode.BandTruncated,
+                LayoutDiagnosticCode.FontEmbeddingRestricted,
+                LayoutDiagnosticCode.ToUnicodeValueSubstituted,
+            ],
+            doc.Diagnostics.Select(d => d.Code));
     }
 
     [Fact]

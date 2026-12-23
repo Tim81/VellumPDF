@@ -581,6 +581,9 @@ public enum LayoutDiagnosticCode
     /// and the signing calls. A licence that permits the embedding is not recorded in the font file,
     /// so a caller who holds one can leave strict mode off. A font that no page uses is not
     /// reported, and neither is one without the claim.
+    /// <para>A page uses a font when it selects it, also when no glyph of it is shown, as for a
+    /// table cell with an empty text. A restricted font that is loaded and not used is still written
+    /// into the file, so do not load one that the document does not need.</para>
     /// <para><see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/> gives the same facts
     /// before anything is drawn. A save through <see cref="VellumPdf.Document.PdfDocument"/> alone
     /// has no diagnostics, so it reports nothing.</para>
