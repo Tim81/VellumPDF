@@ -1180,9 +1180,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
 - **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
   **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
-  before anything is written, for a document that 2.3.4 saved and that did not meet ISO 14289-1,
-  7.18.5. This covers a link from `PdfDocument.RegisterLinkAnnotation` that no registered `Link` element
-  references with `AddLinkReference`, and a link in a table cell run. A link with `Hidden` set, or
+  before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the
+  file. This covers a link from `PdfDocument.RegisterLinkAnnotation` that no registered `Link` element
+  references with `AddLinkReference`, and a link in a table cell built from runs. A link with `Hidden` set, or
   whose rectangle misses the page or only touches it, is exempt (7.18.1) and saves as before. The message
   names the page and the rectangle and says what to do. A link that has `Contents` can be referenced and
   the document saved again; `Contents` is set when a link is created, so a link without it needs a new
