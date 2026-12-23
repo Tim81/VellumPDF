@@ -111,8 +111,7 @@ internal static class FallbackChecks
     /// The characters of <paramref name="text"/> that <paramref name="claim"/> refuses in a chained
     /// style, in order: a ToUnicode value the clause forbids, a private-use character under
     /// PDF/A-2a in text with no ActualText, and a character no font of the chain covers. Throws
-    /// for the first. Nothing is
-    /// registered with any font.
+    /// for the first. Nothing is registered with any font.
     /// </summary>
     internal static void CheckText(
         TextStyle style, string text, int start, int length, FallbackTextRule rule, PdfConformance claim, FallbackSite site,

@@ -358,8 +358,7 @@ public sealed class Document : IDisposable
     /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
     /// PDF/A-2a, a private-use character in a run with no
     /// <see cref="Elements.TextRun.ActualText"/>. See <see cref="TextStyle.FallbackFonts"/> for
-    /// when each
-    /// is raised.</para>
+    /// when each is raised.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when

@@ -12,8 +12,7 @@ internal sealed class RunReplacement(string text)
     /// <summary>The replacement text, as the caller gave it.</summary>
     public string Text { get; } = text;
 
-    /// <summary> The first line that shows a piece of the run; -1 before the lines are
-    /// read.</summary>
+    /// <summary>The first line that shows a piece of the run; -1 before they are read.</summary>
     public int FirstLine { get; private set; } = -1;
 
     /// <summary>The last line that shows a piece of the run.</summary>
