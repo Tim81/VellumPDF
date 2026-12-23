@@ -18,7 +18,6 @@ public sealed class NullDeferralTests
 {
     private static TextRun R(string text) => new(text, null);
 
-    private static readonly (string Name, bool Saved, Func<Document> Build)[] _rows =
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -35,6 +34,7 @@ public sealed class NullDeferralTests
         Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
     }
 
+    private static readonly (string Name, bool Saved, Func<Document> Build)[] _rows =
     [
         ("run null style, text Hello", false, () => { var d = new Document(); d.Add(new Paragraph(new[]{R("Hello")})); return d; }),
         ("run null style, empty text", true, () => { var d = new Document(); d.Add(new Paragraph(new[]{R("")})); return d; }),
