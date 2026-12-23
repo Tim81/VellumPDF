@@ -434,7 +434,7 @@ public sealed class DrawContext
 
     // The bounding box of a figure drawn at these PDF coordinates, or null where the numbers are not
     // known to be default user space: under a transform of the caller's, or not finite (each operand
-    // can be finite and a sum of two not). No box is better than a wrong one (#587).
+    // can be finite and a sum of two not) (#587).
     internal VellumPdf.Document.PdfRectangle? FigureBox(double llx, double lly, double urx, double ury) =>
         Canvas.HasTransform
             || !double.IsFinite(llx) || !double.IsFinite(lly) || !double.IsFinite(urx) || !double.IsFinite(ury)

@@ -10,6 +10,7 @@ using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Rendering;
+using VellumPdf.TestSupport;
 
 namespace VellumPdf.Barcodes.Tests;
 
@@ -19,7 +20,7 @@ namespace VellumPdf.Barcodes.Tests;
 /// </summary>
 public sealed class BarcodeBoundingBoxTests
 {
-    private static VellumPdf.Layout.Document Doc(bool tagged = true)
+    private static VellumPdf.Layout.Document Doc(bool tagged = true, PdfConformance claim = PdfConformance.None)
     {
         var doc = new VellumPdf.Layout.Document
         {
@@ -28,8 +29,10 @@ public sealed class BarcodeBoundingBoxTests
             Timestamp = new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.Zero),
             DocumentId = new byte[16],
         };
+        doc.Conformance = claim;
         doc.Tagged = tagged;
         doc.Language = "en-US";
+        if (claim != PdfConformance.None) doc.Info.Title = "Barcodes"; // the claims need a title; the pin has none
         return doc;
     }
 
@@ -83,19 +86,33 @@ public sealed class BarcodeBoundingBoxTests
         Assert.Equal(["46 296 104 354"], Boxes(Save(doc)));
     }
 
+    // The baseline of the text is 0.2 of the size above the foot of the symbol, and Helvetica's bounding box
+    // reaches 0.225 below a baseline, so the box starts 0.025 of 8 pt lower, at 311.
     // EAN-13 and UPC-A draw their first and last digits outside the bars. With the quiet zone the digits are
     // inside the footprint; without it they are not, and the box grows to them. A digit of Helvetica at the
     // automatic 8 pt is 4.448 pt wide, one module (1 pt) left or right of the bars.
     [Theory]
-    [InlineData("4006381333931", EanSymbology.Ean13, true, "40 311.2 153 360")]
-    [InlineData("4006381333931", EanSymbology.Ean13, false, "34.552 311.2 135 360")]
-    [InlineData("036000291452", EanSymbology.UpcA, false, "34.552 311.2 139.448 360")]
+    [InlineData("4006381333931", EanSymbology.Ean13, true, "40 311 153 360")]
+    [InlineData("4006381333931", EanSymbology.Ean13, false, "34.552 311 135 360")]
+    [InlineData("036000291452", EanSymbology.UpcA, false, "34.552 311 139.448 360")]
     public void ALinearSymbolCarriesItsFootprintAndItsPrintedText(
         string digits, EanSymbology symbology, bool quiet, string expected)
     {
         using var doc = Doc();
         doc.Add(new EanBarcode(symbology, digits) { IncludeQuietZone = quiet, ModuleSize = 1 });
         Assert.Equal([expected], Boxes(Save(doc)));
+    }
+
+    // The descenders of g, j, p, q and y reach below the foot of the symbol (ISO 32000-1, Table 344: the box
+    // encloses the visible content). Text size 20: the foot is at 360 - 40 - 22 = 298, the baseline at 302 and
+    // the font's bounding box ends 4.5 below it.
+    [Fact]
+    public void DescendersOfThePrintedTextAreInTheBox()
+    {
+        using var doc = Doc();
+        doc.Add(new Code128Barcode("gjpqy") { ModuleSize = 1, TextSize = 20 });
+        var box = Assert.Single(Boxes(Save(doc))).Split(' ');
+        Assert.Equal("297.5", box[1]);
     }
 
     [Fact]
@@ -113,6 +130,38 @@ public sealed class BarcodeBoundingBoxTests
             [string.Create(CultureInfo.InvariantCulture,
                 $"{centre - half:0.#####} {360 - size.Height:0.#####} {centre + half:0.#####} 360")],
             Boxes(Save(doc)));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, "2b")]
+    [InlineData(PdfConformance.PdfA2u, "2u")]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    public void AFileWithBarcodeBoxesPassesVeraPdfAndQpdfUnderEachClaim(PdfConformance claim, string flavour)
+    {
+        using var doc = Doc(claim: claim);
+        doc.Add(Qr());
+        doc.Add(new EanBarcode(EanSymbology.Ean13, "4006381333931") { ShowText = false, ModuleSize = 1 });
+        var pdf = Save(doc);
+        Assert.Equal(["40 302 98 360", "40 262 153 302"], Boxes(pdf));
+
+        var path = Path.Combine(Path.GetTempPath(), "vellum-bbox-" + Guid.NewGuid().ToString("N") + ".pdf");
+        File.WriteAllBytes(path, pdf);
+        try
+        {
+            if (!ExternalTool.TryRun("qpdf", ["--check", path], out var exit, out var stdout, out var stderr, out var timedOut))
+                OracleGate.Unavailable("qpdf");
+            Assert.False(timedOut);
+            Assert.True(exit == 0, stdout + stderr);
+            if (!ExternalTool.TryRun("verapdf", ["--flavour", flavour, path], out _, out var report, out var errors, out timedOut, timeoutMs: 120_000))
+                OracleGate.Unavailable("verapdf");
+            Assert.False(timedOut);
+            Assert.True(report.Contains("isCompliant=\"true\"", StringComparison.Ordinal), report + errors);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

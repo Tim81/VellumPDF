@@ -18,8 +18,8 @@ public sealed class StructElemBoundingBoxTests
     private const double Inf = double.PositiveInfinity;
 
     private const string NotFinite = "holds a number that is not finite. A PDF number is written in decimal digits " +
-        "(ISO 32000-2, 7.3.3), which NaN and infinity have none of, so the BBox cannot be written. Give four finite " +
-        "numbers, or set null to write no box.";
+        "(ISO 32000-2, 7.3.3), and NaN or infinity cannot be written that way. Give four finite numbers, or set " +
+        "null to write no box.";
 
     private const string LeftRight = "has its left edge right of its right edge. ISO 32000-1, Table 344 gives a BBox " +
         "as left, bottom, right, top. Swap the left and right values, or set null to write no box.";

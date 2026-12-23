@@ -95,11 +95,18 @@ public sealed class FigureBoundingBoxTests
 
     [Theory]
     [MemberData(nameof(AllClaims))]
-    public void AnImageFigureCarriesTheRectangleOfTheImageUnderEveryClaim(PdfConformance claim)
+    public void AnImageFigureAndAPieFigureCarryTheirBoxesUnderEveryClaim(PdfConformance claim)
     {
-        using var doc = Doc(claim);
+        using var doc = Figures(claim);
+        Assert.Equal(["40 300 100 360", "46 194 146 294"], Boxes(Save(doc)));
+    }
+
+    private static Document Figures(PdfConformance claim)
+    {
+        var doc = Doc(claim);
         doc.Add(Image());
-        Assert.Equal(["40 300 100 360"], Boxes(Save(doc)));
+        doc.Add(Pie());
+        return doc;
     }
 
     [Theory]

@@ -133,12 +133,14 @@ public sealed class PdfStructElem
     /// its bottom edge above its top edge is refused</b> by the setter with
     /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed.
     /// Table 344 gives the four numbers as left, bottom, right and top, and a PDF number is written in
-    /// decimal digits (ISO 32000-2, 7.3.3), which NaN and infinity have none of. A box of no width or height is accepted.
+    /// decimal digits (ISO 32000-2, 7.3.3), so NaN and infinity cannot be written. A box of no width or
+    /// height is accepted.
     /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
     /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
     /// a single rectangle. Nothing checks this.</para>
-    /// <para>Layout sets it on the <c>Figure</c> of an image, a pie chart and a barcode. The library
-    /// does not work out a box for an element you register yourself, so set it on your own
+    /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart, and VellumPdf.Barcodes on
+    /// that of a barcode, except under a transform from <c>PdfCanvas.Concat</c>. The library does not
+    /// work out a box for an element you register yourself, so set it on your own
     /// <c>Figure</c>: ISO 32000-1 requires it for a figure that appears in its entirety on one page.
     /// From a Layout rectangle, <c>DrawContext.ToPdfRect</c> gives <c>(x, y, w, h)</c>, and the box is
     /// <c>new PdfRectangle(x, y, x + w, y + h)</c>. Numbers you draw under a transform of your own are
@@ -161,7 +163,7 @@ public sealed class PdfStructElem
         string? fault = null;
         if (!double.IsFinite(box.LlX) || !double.IsFinite(box.LlY) || !double.IsFinite(box.UrX) || !double.IsFinite(box.UrY))
             fault = "holds a number that is not finite. A PDF number is written in decimal digits (ISO 32000-2, " +
-                "7.3.3), which NaN and infinity have none of, so the BBox cannot be written. Give four finite numbers";
+                "7.3.3), and NaN or infinity cannot be written that way. Give four finite numbers";
         else if (box.LlX > box.UrX)
             fault = "has its left edge right of its right edge. ISO 32000-1, Table 344 gives a BBox as left, bottom, " +
                 "right, top. Swap the left and right values";

@@ -1404,7 +1404,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A figure in a tagged file carries its bounding box (#587).** ISO 32000-1, Table 344, requires
   `BBox` for a figure that appears in its entirety on one page, and Layout wrote none.
   **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
-  `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A figure drawn
+  `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
+  takes in its printed text, down to the foot of the font's bounding box. A figure drawn
   under a transform from your own `PdfCanvas.Concat` call gets none. Tables get none yet. The new
   `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
   is not finite and a box with its edges the wrong way round with `ArgumentException`.

@@ -3,6 +3,7 @@
 
 using VellumPdf.Canvas;
 using VellumPdf.Fonts;
+using VellumPdf.Layout.Elements;
 
 namespace VellumPdf.Barcodes.Internal;
 
@@ -36,11 +37,12 @@ internal static class BarcodePainter
     /// Draws <paramref name="barcode"/> with its footprint's lower-left corner at
     /// (<paramref name="x"/>, <paramref name="y"/>).
     /// </summary>
-    /// <returns>The left and right edge of what was drawn: the footprint, or the printed text where
-    /// it reaches further.</returns>
+    /// <returns>The left, bottom and right edge of what was drawn: the footprint, or the printed text
+    /// where it reaches further. Below the baseline the text is taken to reach as far as the font's
+    /// bounding box does.</returns>
     /// <exception cref="ArgumentException">The barcode's sizing or 1D-specific options are invalid.</exception>
     /// <exception cref="InvalidOperationException">The barcode is 1D, shows human-readable text, and <paramref name="textFont"/> is null.</exception>
-    internal static (double Left, double Right) Draw(
+    internal static (double Left, double Bottom, double Right) Draw(
         PdfCanvas canvas, Barcode barcode, double x, double y, PdfFontResource? textFont)
     {
         barcode.Measure(); // validates sizing/1D options and forces encoding, shared with both callers
@@ -56,12 +58,12 @@ internal static class BarcodePainter
             return Draw1D(canvas, barcode1D, encoded1D, x, y, textFont);
         }
 
-        return (x, x + Draw2D(canvas, barcode, barcode.GetEncoded2D()!, x, y));
+        return (x, y, x + Draw2D(canvas, barcode, barcode.GetEncoded2D()!, x, y));
     }
 
     // ── 1D (linear) symbologies ─────────────────────────────────────────────
 
-    private static (double Left, double Right) Draw1D(PdfCanvas canvas, Barcode1D barcode, Encoded1D encoded, double x, double y, PdfFontResource? textFont)
+    private static (double Left, double Bottom, double Right) Draw1D(PdfCanvas canvas, Barcode1D barcode, Encoded1D encoded, double x, double y, PdfFontResource? textFont)
     {
         var moduleSize = BarcodeGeometry.ResolveModuleSize1D(barcode, encoded);
 
@@ -119,11 +121,12 @@ internal static class BarcodePainter
 
         canvas.Fill();
 
-        var (left, right) = (x, x + footprintWidth);
+        var (left, bottom, right) = (x, y, x + footprintWidth);
         if (barcode.ShowText && textFont is not null)
         {
             canvas.BeginText();
             canvas.SetFont(textFont, textSize);
+            var descent = BandFontExtent.Of(textFont.Font).Descent * textSize;
             foreach (var group in encoded.HriGroups)
             {
                 var (tx, ty, align) = HriPosition(group, dataOriginX, moduleSize, belowBandBottomY, barsTopY, textSize);
@@ -140,13 +143,15 @@ internal static class BarcodePainter
                 };
                 left = Math.Min(left, textLeft);
                 right = Math.Max(right, textLeft + textWidth);
+                // The baseline inset is 0.2 of the size and a descender is deeper than that.
+                bottom = Math.Min(bottom, ty - descent);
             }
 
             canvas.EndText();
         }
 
         canvas.RestoreState();
-        return (left, right);
+        return (left, bottom, right);
     }
 
     private static void DrawBearer(PdfCanvas canvas, BearerSpec bearer, double x, double y, double footprintWidth, double footprintHeight, double thickness)

@@ -51,8 +51,9 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
     /// <summary>Draws the barcode, tagging it as a Figure with alternate text, or as an artifact when <see cref="Barcode.Decorative"/> is set.</summary>
     /// <remarks>
     /// In a tagged document the Figure's <see cref="PdfStructElem.BoundingBox"/> is the symbol's
-    /// footprint without its margins, made wider where the printed text is wider. It is not set while
-    /// a transform from <c>PdfCanvas.Concat</c> applies to the canvas.
+    /// footprint without its margins, made wider where the printed text is wider and lower where the
+    /// font's bounding box reaches below the footprint. It is not set while a transform from
+    /// <c>PdfCanvas.Concat</c> applies to the canvas.
     /// </remarks>
     public void Draw(DrawContext ctx)
     {
@@ -86,7 +87,7 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
                 mcid = canvas.BeginMarkedContent("Figure");
         }
 
-        var (left, right) = BarcodePainter.Draw(canvas, _barcode, x + xOffset, y, textFont);
+        var (left, bottom, right) = BarcodePainter.Draw(canvas, _barcode, x + xOffset, y, textFont);
 
         if (ctx.Tagged)
         {
@@ -100,7 +101,7 @@ public sealed class BarcodeRenderer : IRenderer, IListFreeRenderer
                     AltText = string.IsNullOrWhiteSpace(_barcode.AltText)
                         ? DefaultAltText(_barcode)
                         : _barcode.AltText,
-                    BoundingBox = ctx.FigureBox(left, y, right, y + (size.Height - _barcode.Margins.Vertical)),
+                    BoundingBox = ctx.FigureBox(left, bottom, right, y + (size.Height - _barcode.Margins.Vertical)),
                 });
         }
     }
