@@ -84,7 +84,8 @@ public sealed class ListItem
     /// of their own, and none of this item's runs, because each run has its own style. The marker
     /// of a child item takes its own style, or its parent's. A run is a link only through its own
     /// style's link, as on <see cref="ListItem(IEnumerable{TextRun})"/>; a link in this style links
-    /// the marker, and the marker and text of a child that inherits it.</para>
+    /// the marker, and the marker and text of a child that inherits it, with the exceptions for a
+    /// marker that <see cref="TextStyle.LinkUri"/> names.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

@@ -1,6 +1,10 @@
 #nullable enable
 VellumPdf.Layout.Elements.ListStyle.OrderedUpperAlpha = 4 -> VellumPdf.Layout.Elements.ListStyle
 VellumPdf.Layout.Elements.ListStyle.OrderedUpperRoman = 5 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedCircle = 7 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedDisc = 6 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedNone = 9 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedSquare = 8 -> VellumPdf.Layout.Elements.ListStyle
 VellumPdf.Layout.Document.DocumentId.get -> byte[]?
 VellumPdf.Layout.Document.DocumentId.set -> void
 VellumPdf.Layout.Document.Timestamp.get -> System.DateTimeOffset?

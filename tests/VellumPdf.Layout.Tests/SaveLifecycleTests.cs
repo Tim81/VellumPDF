@@ -354,7 +354,13 @@ public sealed class SaveLifecycleTests
         public void Dispose()
         {
             foreach (var f in Directory.GetFiles(Path))
-                File.SetAttributes(f, FileAttributes.Normal);
+            {
+                // Off Windows SetAttributes follows a link, which may lead to a /proc/self/fd entry
+                // whose descriptor is closed by now or belongs to something else.
+                if (OperatingSystem.IsWindows() || new FileInfo(f).LinkTarget is null)
+                    File.SetAttributes(f, FileAttributes.Normal);
+            }
+
             Directory.Delete(Path, recursive: true);
         }
     }
