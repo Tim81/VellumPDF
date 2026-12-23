@@ -166,13 +166,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         Facts.HoldsReferences && ListLayoutRun.Current?.References is { } table ? table.Epoch : 0;
 
     /// <summary>The lines each cell of one row wraps into, at one table width.</summary>
-    private sealed class RowLines(int row, double width, (int, int, long) table, List<string>?[] cells)
+    private sealed class RowLines(int row, double width, List<string>?[] cells)
     {
         public int Row { get; } = row;
         public double Width { get; } = width;
-
-        /// <summary>The table's <see cref="TableElement.RowStamp"/> when the row was wrapped.</summary>
-        public (int, int, long) Table { get; } = table;
 
         /// <summary>One entry per cell of the row; null for a cell past the last column.</summary>
         public List<string>?[] Cells { get; } = cells;
@@ -342,10 +339,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// not fit is not cut. The table splits before that row as it does for any row that does not
     /// fit, keeping a <see cref="Cell.RowSpan"/> group whole; when it is the first row in the
     /// area the call returns <see cref="LayoutResult.Outcome.Nothing"/>. A row that was already
-    /// cut keeps cutting under such a context only at the width it was cut at. At another width,
-    /// or after a row or a cell is added or the column widths are set, the saved lines are dropped
-    /// and the row is laid out again from its first line, which under a context without the box
-    /// is not cut.</para>
+    /// cut keeps cutting under such a context only at the width it was cut at. At another width
+    /// the saved lines are dropped and the row is laid out again from its first line, which
+    /// under a context without the box is not cut.</para>
     /// <para>With <see cref="TableElement.Caption"/> set, this renderer lays the caption out at the
     /// width the columns resolve to and draws it, so a renderer of yours that forwards to this one
     /// draws it too. A caption placed before the rows is reserved at the top of the part that
@@ -440,13 +436,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var style = _table.DefaultCellStyle ?? TextStyle.Default;
 
         // A cut row resumed at the width it was cut at keeps the grid and heights the cut was made
-        // with, and the lines it wrapped into. At another width, or after the table has changed,
-        // they no longer describe it, so the row is laid out from its first line, like any other. Equals, not ==, because a
+        // with, and the lines it wrapped into. At another width they no longer describe the area,
+        // so the row is laid out from its first line, like any other. Equals, not ==, because a
         // width that is NaN is the same width on the next page, and == would restart the row on
-        // every page until the continuation limit.
+        // every page until the continuation limit. The table's stamp is not compared here: a
+        // renderer that changes the table on every page would restart the row on every page too.
         var resumed = _resumeLines is { } carried
             && carried.Width.Equals(area.Width)
-            && carried.Table == _table.RowStamp
             && _resumeFrom is not null
             && _colWidths.Length > 0
             && _rowHeights.Length == rows.Count;
@@ -1716,7 +1712,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             cells[c] = WrapCell(cell, cs, Math.Max(1, innerW), HonoursBreaks(rowIndex, c), _atPlaces);
             col += cell.ColSpan;
         }
-        return new RowLines(rowIndex, width, _table.RowStamp, cells);
+        return new RowLines(rowIndex, width, cells);
     }
 
     /// <summary>

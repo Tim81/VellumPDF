@@ -2965,11 +2965,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths` the next save could then draw the
   old layout, or refuse a table that a new renderer saves. The renderer now decides the layout again
   after any of these. A change that a renderer of yours makes between two pages is read from the next
-  page. A row cut between its lines
-  then starts again from its first line, so lines already drawn are drawn again. 2.3.3 laid the table
-  out in every call.
-  A renderer of yours that adds a cell to a cut row before that page is drawn now gets
-  `InvalidOperationException` from the save instead of `IndexOutOfRangeException`.
+  page, or, while a row is being continued over pages, after that row's last page. 2.3.3 laid the
+  table out in every call. A renderer of yours that adds a cell to a cut row before that page is drawn
+  now gets `InvalidOperationException` from the save instead of `IndexOutOfRangeException`.
+
 - **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
   `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
   form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still

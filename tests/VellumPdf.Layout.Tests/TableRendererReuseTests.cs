@@ -184,27 +184,17 @@ public sealed class TableRendererReuseTests
     [InlineData("cell")]
     [InlineData("shared cell")]
     [InlineData("column widths")]
-    [InlineData("column widths of a cut row")]
     public void AChangeBetweenTwoPages_isDrawnFromTheNextPage(string what)
     {
         string Run(bool afresh)
         {
             var other = new TableElement();
             var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100, 100);
-            var cut = what == "column widths of a cut row";
             // Five rows of one line fit a page, so the second page starts at row 5.
             var shared = other.AddRow().AddCell("shared");
-            if (cut)
-            {
-                // A renderer held by another reads a line feed as a space, so the lines come from wrapping.
-                table.AddRow().AddCell(string.Join(' ', Enumerable.Range(0, 60).Select(i => $"word{i}")));
-            }
-            else
-            {
-                for (var i = 0; i < 8; i++)
-                    table.AddRow().AddCell($"row {i}");
-                table.Add(shared);
-            }
+            for (var i = 0; i < 8; i++)
+                table.AddRow().AddCell($"row {i}");
+            table.Add(shared);
 
             Action change = what switch
             {
@@ -213,12 +203,50 @@ public sealed class TableRendererReuseTests
                 "shared cell" => () => shared.AddCell("added"),
                 _ => () => table.SetColumnWidths(40, 160),
             };
-            var start = cut ? 0 : 5;
             return Save(new BetweenPages(
-                new TableRenderer(table), change, afresh ? () => new TableRenderer(table, start) : null));
+                new TableRenderer(table), change, afresh ? () => new TableRenderer(table, 5) : null));
         }
 
         Assert.Equal(Run(afresh: true), Run(afresh: false));
+    }
+
+    // Runs the change before each later page is laid out.
+    private sealed class ChangedOnEveryPage(IRenderer inner, Action change, int[] calls, bool first) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context)
+        {
+            Assert.InRange(++calls[0], 1, 20);
+            if (!first) change();
+            var result = inner.Layout(context);
+            return result.Status != LayoutResult.Outcome.Partial
+                ? result
+                : LayoutResult.Partial(result.OccupiedArea!.Value, result.SplitRenderer!,
+                    new ChangedOnEveryPage(result.OverflowRenderer!, change, calls, first: false));
+        }
+
+        public void Draw(DrawContext context) => inner.Draw(context);
+    }
+
+    // A row being continued keeps the lines and the widths it was cut with. Were it laid out again
+    // after each change, a renderer that makes one on every page would never get past it.
+    [Theory]
+    [InlineData("cell")]
+    [InlineData("column widths")]
+    public void AChangeOnEveryPageOfACutRow_doesNotStartTheRowAgain(string what)
+    {
+        string Run(bool changing)
+        {
+            var table = new TableElement { DefaultCellStyle = S }.SetColumnWidths(100);
+            table.AddRow().AddCell(string.Join(' ', Enumerable.Range(0, 60).Select(i => $"word{i}")));
+            var width = 100;
+            Action change = !changing ? () => { }
+            : what == "cell" ? () => table.Rows[0].AddCell("added")
+            : () => table.SetColumnWidths(++width);
+            return Save(new ChangedOnEveryPage(new TableRenderer(table), change, new int[1], first: true));
+        }
+
+        // The added cells get no column, as the row had one when it was cut.
+        Assert.Equal(Run(changing: false), Run(changing: true));
     }
 
     // Runs the change after the first page is laid out and before it is drawn.
