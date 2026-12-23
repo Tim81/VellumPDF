@@ -19,7 +19,7 @@ internal static class AnchoredBlockSupport
 
     /// <summary>Every page's text with where it is drawn: the text, then x and y as written.</summary>
     internal static List<(string Text, double X, double Y)> TextAt(string content) =>
-        [.. Regex.Matches(content, @"^1 0 0 1 (?<x>\S+) (?<y>\S+) Tm\n\((?<t>(?:\\.|[^\\)])*)\) Tj$", RegexOptions.Multiline)
+        [.. Regex.Matches(PdfTestUtil.WithoutLineEndSpaces(content), @"^1 0 0 1 (?<x>\S+) (?<y>\S+) Tm\n\((?<t>(?:\\.|[^\\)])*)\) Tj$", RegexOptions.Multiline)
             .Select(m => (m.Groups["t"].Value,
                 double.Parse(m.Groups["x"].Value, CultureInfo.InvariantCulture),
                 double.Parse(m.Groups["y"].Value, CultureInfo.InvariantCulture)))];
