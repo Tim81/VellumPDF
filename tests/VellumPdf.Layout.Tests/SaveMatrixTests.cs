@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
@@ -49,6 +50,34 @@ public sealed class SaveMatrixTests
     public Task APlainDocument_savesOrIsRefused(PdfConformance claim, SaveCall call, SaveSettings settings) =>
         SaveMatrix.RunLayout(Plain, claim, call, settings, outcome =>
             Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType()));
+
+    private static Document Linking(PdfConformance claim)
+    {
+        var doc = Plain(claim);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), LinkUri = "https://example.com/a" };
+        doc.Add(new Paragraph("linked words", style));
+        return doc;
+    }
+
+    // Whichever call writes the file, a UA-1 one holds the Link element of its link and no other
+    // claim does. The objects of an encrypted file are not read here.
+    [Theory]
+    [MemberData(nameof(SaveMatrix.LayoutCells), MemberType = typeof(SaveMatrix))]
+    public Task ALinkingDocument_tagsItsLinkUnderPdfUa1Only(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        SaveMatrix.RunLayout(Linking, claim, call, settings, outcome =>
+        {
+            Assert.Equal(SaveMatrix.ExpectedRefusal(claim, call, settings), outcome.Refusal?.GetType());
+            if (outcome.Refusal is not null
+                || (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            {
+                return;
+            }
+
+            // The objects stand in the file or, with object streams, in a compressed one.
+            var objects = Encoding.Latin1.GetString(outcome.Bytes) + PdfTestUtil.DecompressAllFlatStreams(outcome.Bytes);
+            Assert.Equal(1, Regex.Count(objects, @"/Subtype /Link\b"));
+            Assert.Equal(claim == PdfConformance.PdfUA1 ? 1 : 0, Regex.Count(objects, @"/S /Link\b"));
+        });
 
     private static Document Banded(PdfConformance claim)
     {

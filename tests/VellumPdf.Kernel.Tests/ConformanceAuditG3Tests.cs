@@ -256,16 +256,14 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.OfType("TD"), e => Assert.Null(e.Dict.Get(N("A"))));
         Assert.All(structure.OfType("TH"), e => Assert.NotNull(e.Dict.Get(N("A"))));
 
-        // 14.7.4.2 forms: a leaf holds one integer, a grouping element an array of indirect references. No
-        // element holds a marked-content reference, an object reference or both kinds of kid (#604).
+        // 14.7.4.2 forms: an element whose one kid is marked content holds it as an integer. No element
+        // holds a marked-content reference, and only a Link holds an object reference, one (#550).
         Assert.All(structure.All, e =>
         {
-            Assert.DoesNotContain(e.Kids, k => k.Kind is "MCR" or "OBJR");
-            if (e.Kids.Any(k => k.Kind == "MCID"))
-            {
-                Assert.Single(e.Kids);
+            Assert.DoesNotContain(e.Kids, k => k.Kind == "MCR");
+            Assert.Equal(e.Type == "Link" ? 1 : 0, e.Kids.Count(k => k.Kind == "OBJR"));
+            if (e.Kids is [{ Kind: "MCID" }])
                 Assert.IsType<PdfInteger>(e.Dict.Get(N("K")));
-            }
         });
     }
 
@@ -282,9 +280,12 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.All, e => Assert.Contains(e.Type, StandardTypes));
         Assert.Null(structure.Root.Get(N("RoleMap")));
         // The types this library writes for these constructs, and not the ones that need more than
-        // this writer has: no Note (a footnote), Code, THead, TBody, Span, Link or H.
+        // this writer has: no Note (a footnote), Code, THead, TBody, Span or H, and Link only under
+        // PDF/UA-1 (#550).
         Assert.DoesNotContain(structure.All, e => e.Type is "Note" or "Code" or "THead" or "TBody" or "TFoot"
-            or "Span" or "Link" or "H" or "Aside" or "Title");
+            or "Span" or "H" or "Aside" or "Title");
+        if (claim != PdfConformance.PdfUA1)
+            Assert.DoesNotContain(structure.All, e => e.Type == "Link");
     }
 
     [Theory]
@@ -411,7 +412,7 @@ public sealed partial class ConformanceAuditG3Tests
             }
 
             // Content items stand directly only in an element that lists them.
-            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure" or "Caption"))
+            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure" or "Caption" or "Link"))
                 bad.Add($"{e.Type}>content item");
         }
 

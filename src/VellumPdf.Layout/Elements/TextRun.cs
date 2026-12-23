@@ -201,8 +201,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <b>A name no element or run holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
     /// throws <see cref="InvalidOperationException"/> naming the anchor before any layout runs, so
     /// the document can still be saved once the name is fixed. The same save refuses the run for
-    /// the reasons <see cref="TextStyle.LinkAnchor"/> gives (a PDF/UA-1 claim, a style that also
-    /// links elsewhere).
+    /// the reasons <see cref="TextStyle.LinkAnchor"/> gives (a run of a table cell under a PDF/UA-1
+    /// claim, a style that also links elsewhere).
     /// <para>The label is the page's number, or its range's prefix and numeral once the document
     /// defines a page-label range. A forward reference is resolved by laying the document out until
     /// the labels stop changing, so the caller runs no second pass. The run is always a link to the
@@ -275,8 +275,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
     /// the run:</b> any such
-    /// run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal an internal link
-    /// gets there (the link would be untagged); an anchor that starts with <c>_vellum-</c>, in every
+    /// run in a table cell under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal
+    /// an internal link gets there (the link would be untagged); an anchor that starts with <c>_vellum-</c>, in every
     /// document, as for <see cref="PageReference(string, TextStyle)"/>; a document with no
     /// <see cref="Document.HeadingNumbering"/>; an anchor no element holds; an anchor held by an
     /// element that is not a <see cref="Heading"/>, or by a run inside one; a heading whose
@@ -365,7 +365,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// claim. A caption has no language, so the label takes the document's.
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
-    /// the run, except as the next paragraph says:</b> any such run under
+    /// the run, except as the next paragraph says:</b> any such run in a table cell under
     /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the
     /// refusal an internal link gets there (the link would be untagged); an anchor that starts with
     /// <c>_vellum-</c>, in every document, as for <see cref="PageReference(string, TextStyle)"/>; a
