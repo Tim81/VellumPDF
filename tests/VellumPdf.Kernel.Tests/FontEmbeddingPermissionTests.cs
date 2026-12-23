@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
@@ -308,6 +309,49 @@ public sealed class FontEmbeddingPermissionTests
             Assert.Throws<ArgumentException>(() => Save(Build(PdfConformance.PdfA2b, [renamed])));
             Save(Build(PdfConformance.PdfA2b, [WithOs2(renamed, 3, 0x0100)]));
         }
+    }
+
+    // DejaVu Sans with every glyph emptied but those of the text, small enough for a loca of
+    // two-byte offsets. The in-tree glyf fonts all have four-byte ones.
+    private static byte[] WithShortLoca()
+    {
+        var glyf = EmbeddedFontFixtures.Table(DejaVu, "glyf");
+        var loca = EmbeddedFontFixtures.Table(DejaVu, "loca");
+        var keep = Text.Select(c => GlyphOf(DejaVu, c)).ToHashSet();
+        var shortGlyf = new MemoryStream();
+        var shortLoca = new byte[(loca.Length / 4) * 2];
+        for (var gid = 0; gid < (loca.Length / 4) - 1; gid++)
+        {
+            if (keep.Contains(gid))
+            {
+                var start = (int)BinaryPrimitives.ReadUInt32BigEndian(loca.AsSpan(gid * 4));
+                var end = (int)BinaryPrimitives.ReadUInt32BigEndian(loca.AsSpan((gid + 1) * 4));
+                shortGlyf.Write(glyf, start, end - start);
+                if ((shortGlyf.Length & 1) != 0) shortGlyf.WriteByte(0);
+            }
+
+            EmbeddedFontFixtures.PutI16(shortLoca, (gid + 1) * 2, (int)(shortGlyf.Length / 2));
+        }
+
+        var font = EmbeddedFontFixtures.WithTables(DejaVu, new Dictionary<string, byte[]>
+        {
+            ["glyf"] = shortGlyf.ToArray(),
+            ["loca"] = shortLoca,
+        });
+        return EmbeddedFontFixtures.WithHead(font, head => EmbeddedFontFixtures.PutI16(head, 50, 0));
+    }
+
+    [Fact]
+    public void AWholeGlyfProgramKeepsATwoByteLoca()
+    {
+        var source = WithOs2(WithShortLoca(), 3, 0x0100);
+        Assert.Equal(0, EmbeddedFontFixtures.Table(source, "head")[51]);
+
+        var pdf = Save(Build(PdfConformance.PdfA2u, [source]));
+
+        AssertEveryProgramIsWhole(pdf, SaveSettings.None, [source]);
+        Assert.Contains(Text, ConformanceAuditG1Support.PopplerText(pdf), StringComparison.Ordinal);
+        Assert.Empty(ConformanceAuditG1Support.VeraPdfFailures(ConformanceAuditG2Support.Flavour(PdfConformance.PdfA2u), pdf));
     }
 
     // ── What the subsetter refuses is still refused ─────────────────────────────────────────
