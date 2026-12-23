@@ -709,7 +709,7 @@ These are what the code does, measured and pinned, where no clause in the audit'
 
 | Behaviour | What the file holds | Test |
 |---|---|---|
-| A page that belongs to another document is accepted by an `Add*` method | The widget is written with no P and is in no page's Annots of this document. | `Iso32000_1_12_5_2_PinsTodayAFieldOnAPageOfAnotherDocumentIsWrittenWithNoPage` |
+| A page that belongs to another document is accepted by an `Add*` method | The widget is written with no P, is in no page's Annots of this document, and nothing is added to the other document's page (#851). | `Iso32000_1_12_5_2_PinsTodayAFieldOnAPageOfAnotherDocumentIsWrittenWithNoPage` |
 
 ### Needs NEN
 

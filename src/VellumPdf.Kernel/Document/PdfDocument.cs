@@ -1128,6 +1128,9 @@ public sealed class PdfDocument : IDisposable
     /// the document cannot be saved again.</para>
     /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
     /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, nothing reports it unless a structure element references the field, and a later major
+    /// refuses it.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1163,6 +1166,9 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
     /// not to pass, the refusal of a period, and the rule for the rectangle are those of
     /// <see cref="AddTextField"/>.
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, nothing reports it unless a structure element references the field, and a later major
+    /// refuses it.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1207,6 +1213,9 @@ public sealed class PdfDocument : IDisposable
     /// list and reads it again at the save without repeating these checks, so a null added later
     /// makes the save throw <see cref="NullReferenceException"/> and leaves the document
     /// unusable.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, nothing reports it unless a structure element references the field, and a later major
+    /// refuses it.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="options"/> or <paramref name="name"/>, or an element of <paramref name="options"/>, is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, or <paramref name="selected"/> is not one of <paramref name="options"/> (<c>ParamName</c> <c>selected</c>).</exception>
@@ -1300,6 +1309,9 @@ public sealed class PdfDocument : IDisposable
     /// value turns both buttons on in a group without <c>/Opt</c>. With the selected button removed,
     /// a group with <c>/Opt</c> is written with no button on, and a group without it keeps a
     /// <c>/V</c> that names no button.</para>
+    /// <para><b>Do not pass</b> a button whose <see cref="RadioOption.Page"/> is a page of another document, or one built with the
+    /// <see cref="PdfPage"/> constructor: that button is then on no page of this document, nothing reports it unless a structure
+    /// element references the button, and a later major refuses it.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
@@ -1363,6 +1375,9 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="name"/> and <paramref name="caption"/> are written to <c>/T</c> and
     /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass, the refusal of a period, and the rule for the
     /// rectangle are those of <see cref="AddTextField"/>.
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor: the field is
+    /// then on no page of this document, nothing reports it unless a structure element references the field, and a later major
+    /// refuses it.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="caption"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1581,6 +1596,10 @@ public sealed class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
+    /// <para><b>A marked-content identifier on a page the document does not hold is refused the same way.</b> For a tagged
+    /// document, a structure element with an <see cref="PdfStructElem.Mcid"/> of 0 or more whose
+    /// <see cref="PdfStructElem.Page"/> is not one of the document's pages makes this call throw before anything is written.
+    /// Set the property to one of the document's pages and save again.</para>
     /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
     /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
     /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
@@ -2126,7 +2145,8 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="AddNamedDestination"/> call added and for a <see cref="AddPageLabelRange"/> range
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
-    /// describes, including which of them can be fixed on the same document.
+    /// describes, including which of them can be fixed on the same document, and for a structure element with an
+    /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes too.
     /// </exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {

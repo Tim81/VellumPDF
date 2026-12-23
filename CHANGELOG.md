@@ -1463,6 +1463,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
 
+- **A form field or structure element on another document's page no longer damages that document
+  (#851).** A field added with a page of another document put its widget's object number into that
+  page's `/Annots` when the field's document was saved, so a later save of the other document
+  referred to an object it did not hold, or to an unrelated one. A tagged document did the same to
+  the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  the other's page. The field is still accepted and is on no page of its own document. A structure
+  element with an `Mcid` of 0 or more on a page the document does not hold was written without
+  `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
+  `InvalidOperationException` before writing. For such a page on an element without an `Mcid`, the
+  parent tree no longer has a key for it.
+
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
   PDF 1.7 file of either claim rests on it. A value of `Document.Language`, `Paragraph.Language`,

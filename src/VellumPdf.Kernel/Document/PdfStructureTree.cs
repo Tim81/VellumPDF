@@ -29,8 +29,13 @@ public sealed class PdfStructElem
     /// first leaf descendant. A marked-content kid on another page is written as a marked-content reference that names its own
     /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. For a kid added
     /// with <see cref="AddMarkedContent"/> or <see cref="AddLinkReference"/>, a page that belongs to no document is refused at
-    /// the call, and <c>Save</c> of a tagged document refuses a page of another document. A page used with <see cref="Mcid"/>
-    /// alone is not refused.
+    /// the call, and <c>Save</c> of a tagged document refuses a page of another document.
+    /// <para><b>An element with an <see cref="Mcid"/> of 0 or more on a page that is not one of the document's pages is
+    /// refused.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a tagged document throw
+    /// <see cref="InvalidOperationException"/> before anything is written; set this property to one of the document's pages and
+    /// save again.</para>
+    /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor, with an
+    /// <see cref="Mcid"/> of -1: the save accepts it, the element's <c>/Pg</c> does not name it, and a later major refuses it.</para>
     /// </remarks>
     public PdfPage? Page { get; set; }
 
@@ -44,6 +49,8 @@ public sealed class PdfStructElem
     /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
     /// is refused by <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> with <see cref="InvalidOperationException"/>,
     /// before anything is written; set it back to -1 and save again.
+    /// <para><b>An Mcid of 0 or more on a page that is not one of the document's pages is refused</b> by the same three calls of a
+    /// tagged document; see <see cref="Page"/>.</para>
     /// </remarks>
     public int Mcid { get; set; } = -1;
 
@@ -581,7 +588,7 @@ internal sealed class PdfStructureTree
 
         // Collect distinct pages in insertion order and assign StructParents integers.
         var pageOrder = new List<PdfPage>();
-        CollectPages(_documentRoot, pageOrder, pageStructParents);
+        CollectPages(_documentRoot, pageRefMap, pageOrder, pageStructParents);
 
         // Reserve refs for all struct elems (breadth-first to get stable numbering).
         var allElems = new List<PdfStructElem>();
@@ -902,7 +909,13 @@ internal sealed class PdfStructureTree
                 // A legacy leaf claims its MCID too, so that a content kid colliding with it is found here. Two legacy
                 // leaves that collide are left to Build, which refuses them with its own message.
                 if (node.Page is { } leafPage && node.Mcid >= 0)
+                {
+                    if (!checks.IsOwnPage(leafPage))
+                        throw new InvalidOperationException(
+                            $"The {node.StructType} structure element has Mcid {node.Mcid} on a page that is not one of this document's pages. " +
+                            "Set its Page to a page that this document's AddPage returned." + FixableTail);
                     ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
+                }
             }
             else
             {
@@ -1265,13 +1278,15 @@ internal sealed class PdfStructureTree
 
     private void CollectPages(
         PdfStructElem root,
+        Dictionary<PdfPage, PdfIndirectReference> pageRefMap,
         List<PdfPage> pageOrder,
         Dictionary<PdfPage, int> pageStructParents)
         => PreOrder(root, guard: true, (node, _) =>
         {
             if (node is null)
                 throw new ArgumentNullException("child", "A structure element has a null child.");
-            if (node.Page is not null)
+            // A page that is not written here gets no key: the key would be stamped on another document's page.
+            if (node.Page is not null && pageRefMap.ContainsKey(node.Page))
                 KeyPage(node.Page, pageOrder, pageStructParents);
 
             // A page that holds an MCID kid is keyed where the walk enters the element that holds the kid. An

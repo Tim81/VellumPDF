@@ -440,6 +440,9 @@ public sealed class DrawContext
     /// Sets <paramref name="elem"/>.Page and hands the element to the document, which keeps it only
     /// when <see cref="Tagged"/> is true and otherwise discards it. A null
     /// <paramref name="elem"/> throws from this call whether or not the document is tagged.
+    /// <para><b>Do not</b> call this on a context built with a page of another document. The call accepts it, and a tagged
+    /// document's save then refuses an element with an <see cref="PdfStructElem.Mcid"/> of 0 or more, as
+    /// <see cref="PdfStructElem.Page"/> describes.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when <paramref name="elem"/> is <see langword="null"/>, or when this
@@ -487,6 +490,8 @@ public sealed class DrawContext
     /// When <see cref="Tagged"/> is false this returns without writing, so a null
     /// <paramref name="elem"/> is accepted. When tagged, a null <paramref name="elem"/> throws
     /// from this call.
+    /// <para><b>Do not</b> call this on a context built with a page of another document. <see cref="PdfStructElem.Page"/>
+    /// describes what a tagged document's save refuses for such a page.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when the document is tagged and <paramref name="elem"/> is
