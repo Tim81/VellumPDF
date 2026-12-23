@@ -5,6 +5,7 @@ using VellumPdf.Canvas;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.Layout.Rendering;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
@@ -17,6 +18,16 @@ namespace VellumPdf.Layout.Tests;
 public sealed class TaggedLinkRefusalTests
 {
     private const string BeforeLayout = "Nothing has been laid out";
+
+    private const string WholeBeforeLayout =
+        "Paragraph 0 has a link with no text to describe it and a blank LinkUri, and under a PDF/UA-1 claim every " +
+        "link carries a description (ISO 14289-1, 7.18.5). Nothing has been laid out, so the document can be " +
+        "saved once the link has text or a LinkUri, or the claim is removed.";
+
+    private static string WholeAtDraw(string uri) =>
+        $"The link to the URI \"{uri}\" has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim " +
+        "every link carries a description (ISO 14289-1, 7.18.5). This document cannot be saved again; build a new one " +
+        "that gives the link text or a LinkUri, or that has no claim.";
 
     private static TextStyle Linked(Document doc, string? uri) =>
         new() { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
@@ -63,6 +74,50 @@ public sealed class TaggedLinkRefusalTests
             PlacementLoopSupport.NormalisedSha256(Make("https://example.com/a")));
     }
 
+    [Fact]
+    public void TheRefusalBeforeLayout_saysWhereWhyAndWhatToDo()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Add(new Paragraph([new TextRun("\u00A0", Linked(doc, " "))]));
+
+        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    // Whether a tab is past every stop is known only in layout, so such a linked tab, drawn as a
+    // space, is refused while it is drawn.
+    [Fact]
+    public void ALinkedTabPastEveryStopWithABlankUri_isRefusedAtDrawAndSpendsTheDocument()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.Add(new Paragraph([new TextRun("\t\t\t", Linked(doc, ""))]) { TabStops = [new TabStop(1)] });
+
+        Assert.Equal(WholeAtDraw(""), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+        doc.Conformance = PdfConformance.None;
+        Assert.ThrowsAny<InvalidOperationException>(() => Save(doc));
+    }
+
+    // Plain spaces that are linked draw nothing to describe, and save as they did.
+    [Fact]
+    public void LinkedSpacesWithABlankUri_areNotRefused()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var plain = Linked(doc, null);
+        doc.Add(new Paragraph([new("a", plain), new("   ", Linked(doc, " ")), new("b", plain)]));
+
+        Assert.Empty(new TaggedLinkSupport(Save(doc)).Annotations());
+    }
+
+    // Text between two links of one URI ends the first, so the second's words do not describe it.
+    [Fact]
+    public void ABlankLinkBeforeADescribedOneOfTheSameUri_isRefusedBeforeLayout()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = Linked(doc, " ");
+        doc.Add(new Paragraph([new("\u00A0", blank), new(" mid ", Linked(doc, null)), new("word", blank)]));
+
+        Assert.Equal(WholeBeforeLayout, Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
     private static ListItem ThirdLevel(ListItem third) =>
         new ListItem("first").AddChild(new ListItem("second").AddChild(third));
 
@@ -101,6 +156,8 @@ public sealed class TaggedLinkRefusalTests
     [InlineData("paragraph", " ")]
     [InlineData("heading", " ")]
     [InlineData("caption", " ")]
+    [InlineData("table caption", " ")]
+    [InlineData("image caption", " ")]
     [InlineData("note", " ")]
     [InlineData("anchored", " ")]
     public void ABlankLinkWithABlankUri_isRefusedBeforeLayoutAndTheDocumentStaysUsable(string where, string uri)
@@ -131,6 +188,17 @@ public sealed class TaggedLinkRefusalTests
             case "paragraph": doc.Add(new Paragraph(Runs())); break;
             case "heading": doc.Add(new Heading(Runs()) { Level = 0 }); break;
             case "caption": doc.Add(new ListElement { Caption = new Caption(Runs()) }.Add(new ListItem("x"))); break;
+            case "table caption":
+                var table = new TableElement { Caption = new Caption(Runs()) };
+                table.AddRow().AddCell("x");
+                doc.Add(table);
+                break;
+            case "image caption":
+                doc.Add(new LayoutImage(LayoutImage.FromBytes(ImageFixtures.Png()).Image)
+                {
+                    Width = 40, AltText = "picture", Caption = new Caption(Runs()),
+                });
+                break;
             case "note": doc.Add(new NoteBlock().Add(new Paragraph(Runs()))); break;
             case "anchored": doc.Add(new AnchoredBlock(150).Add(new Paragraph(Runs()))); break;
         }

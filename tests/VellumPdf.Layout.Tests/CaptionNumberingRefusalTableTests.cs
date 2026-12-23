@@ -323,7 +323,6 @@ public sealed class CaptionNumberingRefusalTableTests
         return [.. rows];
     }
 
-    // A reference to a caption: the refusals of TextRun.CaptionReference, in the order its remarks give.
     // Under PDF/UA-1 a table cell is where a reference is still refused for the claim (#550).
     private static TableElement InCell(Paragraph held)
     {
@@ -337,6 +336,7 @@ public sealed class CaptionNumberingRefusalTableTests
 
     private static Caption Numbered() => new("Cap", Plain);
 
+    // A reference to a caption: the refusals of TextRun.CaptionReference, in the order its remarks give.
     private static void AddReferenceRows(List<Row> rows)
     {
         // The save refuses these before any layout, and a document that holds the reference is refused

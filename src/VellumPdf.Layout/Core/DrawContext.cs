@@ -567,7 +567,7 @@ public sealed class DrawContext
 /// </summary>
 internal enum LinkOwner
 {
-    /// <summary>A run of text, in a paragraph, heading, list item or cell.</summary>
+    /// <summary>A run of text in a paragraph, heading or list item.</summary>
     Run,
 
     /// <summary>A table cell's own style, over a line of a string cell.</summary>

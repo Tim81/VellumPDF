@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -20,7 +21,11 @@ public sealed class TaggedLinkOrderTests
     // /Lang nl as the structure tree writes a language: UTF-16BE behind a byte order mark.
     private const string Dutch = "/Lang (\u00FE\u00FF\0n\0l)";
 
-    private static TaggedLinkSupport Save(Action<Document, Func<string?, TextStyle>> build, double height = 300)
+    private static TaggedLinkSupport Save(Action<Document, Func<string?, TextStyle>> build, double height = 300) =>
+        SaveWithBytes(build, height).Read;
+
+    private static (byte[] Bytes, TaggedLinkSupport Read) SaveWithBytes(
+        Action<Document, Func<string?, TextStyle>> build, double height)
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.PageSize = new PdfRectangle(0, 0, 360, height);
@@ -31,7 +36,7 @@ public sealed class TaggedLinkOrderTests
         build(doc, uri => new TextStyle { FontRef = font, FontSize = 11, LinkUri = uri });
         using var ms = new MemoryStream();
         doc.Save(ms);
-        return new TaggedLinkSupport(ms.ToArray());
+        return (ms.ToArray(), new TaggedLinkSupport(ms.ToArray()));
     }
 
     // The elements that hold a link, each as its kids.
@@ -106,10 +111,18 @@ public sealed class TaggedLinkOrderTests
     [Fact]
     public void APieceAfterTheLastPartOfALink_staysOutside()
     {
-        var read = Save((d, s) => d.Add(new Paragraph([new("one", s(U)), new("\u00A0", s(null)), new("z", s(null))])));
+        var (bytes, read) = SaveWithBytes(
+            (d, s) => d.Add(new Paragraph([new("one", s(U)), new("\u00A0", s(null)), new("z", s(null))])), 300);
 
         Assert.Equal(["Link", "mcid"], Assert.Single(Parents(read)));
+        Assert.Equal([("Link", 3), ("P", 2)], GlyphsShown(bytes));
     }
+
+    // Each marked-content sequence of the page with the number of glyphs it shows.
+    private static List<(string Tag, int Glyphs)> GlyphsShown(byte[] pdf) =>
+        [.. Regex.Matches(LinkSupport.Content(pdf), @"/(?<tag>\w+) <<[^>]*?/MCID \d+[^>]*>> BDC(?<body>.*?)EMC", RegexOptions.Singleline)
+            .Select(m => (m.Groups["tag"].Value,
+                Regex.Matches(m.Groups["body"].Value, @"<(?<hex>[0-9A-Fa-f]+)>").Sum(h => h.Groups["hex"].Length / 4)))];
 
     [Fact]
     public void ALinkedParagraphKeepsItsLanguage()
@@ -168,8 +181,11 @@ public sealed class TaggedLinkOrderTests
         var error = Assert.Throws<InvalidOperationException>(() => Save((d, s) =>
             d.Add(new Hider(new ParagraphRenderer(new Paragraph([new("a ", s(null)), new("\u00A0", s(" ")), new(" b", s(null))]))))));
 
-        Assert.Contains("link to the URI \" \"", error.Message);
-        Assert.Contains("cannot be saved again", error.Message);
+        Assert.Equal(
+            "The link to the URI \" \" has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim " +
+            "every link carries a description (ISO 14289-1, 7.18.5). This document cannot be saved again; build a new " +
+            "one that gives the link text or a LinkUri, or that has no claim.",
+            error.Message);
     }
 
     private sealed class Hider(IRenderer inner) : IRenderer

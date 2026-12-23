@@ -105,8 +105,9 @@ internal sealed class NavigationPlan
 
     /// <summary>
     /// The walk, which also reads every text style that links to an anchor and every page
-    /// reference, and refuses before any layout what the elements alone decide: a link under a
-    /// PDF/UA-1 claim, a style that sets two links, a name no element holds, and a name only an
+    /// reference, and refuses before any layout what the elements alone decide: under a
+    /// PDF/UA-1 claim, a link to an anchor where links are not tagged and a tagged link with no
+    /// description, a style that sets two links, a name no element holds, and a name only an
     /// item below the second level of a list holds. The running bands are read through
     /// <paramref name="header"/> and <paramref name="footer"/>, and those of the page-label ranges
     /// through <paramref name="rangeBands"/>.
@@ -177,8 +178,8 @@ internal sealed class NavigationPlan
 
                     break;
                 case AnchoredBlockRenderer anchored:
-                    // The elements of a block are walked as the elements of the flow are, so a link
-                    // under PDF/UA-1, an unknown anchor and a font chain are refused before any layout.
+                    // The elements of a block are walked as the elements of the flow are, so under PDF/UA-1
+                    // a link with no description, an unknown anchor and a font chain are refused before any layout.
                     var inside = anchored.Element.Content;
                     for (var item = 0; item < inside.Count; item++)
                     {

@@ -49,7 +49,7 @@ claims), qpdf and poppler.
 | 32000-1/-2 12.5.4 | Border is three numbers; a width of 0 draws no border | links | compliant (Border [0 0 0]) | `Iso32000_1_12_5_3_ALinkIsPrintedAndHasNoOtherFlag` |
 | 32000-2 Table 166 | A Link needs no appearance dictionary | links | compliant (none is written) | `Iso19005_2_6_3_ALinkAnnotationNeedsFlagsAndNoAppearance` |
 | 32000-1/-2 12.5.6.5 | A Link has A or Dest, not both; Dest is an array, name or byte string | links by URI and by anchor (#714, #475) | compliant | `Iso32000_1_12_5_6_5_EveryLinkNamesOneTargetAndADestinationNameResolves`, `Iso32000_1_TheNavigationFixtureWithoutAClaimPassesQpdf` |
-| 32000-1/-2 12.5.6.5 | QuadPoints, when present, lie inside Rect | a link that wraps | not applicable today (none is written; each line gets its own Rect). It becomes required once links are tagged: see the next row | `Iso32000_1_12_5_2_ALinkThatWrapsHasOneRectanglePerLineAndStaysInTheColumn` |
+| 32000-1/-2 12.5.6.5 | QuadPoints, when present, lie inside Rect | a link that wraps | compliant under UA-1 for a tagged link that wraps; no other link has QuadPoints, each line getting its own Rect | `TheQuadsCoverWhatTheRectanglesCovered_bottomLeftFirstAndCounterclockwise`, `Iso32000_1_12_5_2_ALinkThatWrapsHasOneRectanglePerLineAndStaysInTheColumn` (2u) |
 | 32000-1/-2 12.5.2 | The rectangle locates the link | justified embedded-font, cell and band links (#659, #475) | compliant (positions checked against the column and the margins) | `Iso32000_1_12_5_2_ALinkThatWrapsHasOneRectanglePerLineAndStaysInTheColumn`, `Iso32000_1_12_5_2_ACellAndABandLinkLieInsideTheirBoxes` |
 | 32000-1 12.6.4.7, Table 206 | A URI action has S /URI and a URI of 7-bit ASCII (UTF-8 in 2.0) | LinkUri | compliant | `Iso32000_1_12_6_4_7_AUriIsWrittenAsSevenBitAsciiAndNonAsciiIsPercentEncoded` |
 | 32000-1 14.8.4.4.2; 32000-2 14.8.4.7.3 | A tagged link whose text wraps is one annotation with QuadPoints for its areas, referenced by one OBJR | a wrapping link (#659) under 2a and UA-1 | compliant under UA-1 for a tagged link; under 2a no Link element is written, so the condition is not met | `TheQuadsCoverWhatTheRectanglesCovered_bottomLeftFirstAndCounterclockwise`, `Iso32000_1_12_5_2_ALinkThatWrapsHasOneRectanglePerLineAndStaysInTheColumn` (2u) |
@@ -63,7 +63,7 @@ claims), qpdf and poppler.
 | 14289-1 7.18.1, 7.18.5 | Links are tagged as Link elements and carry Contents | LinkUri under UA-1 | compliant for a paragraph link; gap #550 for a table cell | `Iso14289_1_7_18_5_LinksAreTaggedAsLinkElementsAndCarryContents`, `Iso14289_1_7_18_5_ALinkInATableCellUnderUa1FailsExactlyTheRulesOfIssue550` |
 | 14289-1 7.18.5 | A link to an anchor would be untagged | LinkAnchor under UA-1 | compliant for Layout (tagged in text, refused at the save in a table cell or band); the Kernel does not refuse: see the next row | `Iso14289_1_7_18_5_ALinkToAnAnchorInATableCellIsRefusedUnderUa1BecauseItWouldBeUntagged` |
 | 14289-1 7.18.1, 7.18.5 | A Kernel link (DestName, Uri or DestPage) under a UA-1 claim is tagged and has Contents | Kernel link by name (#651) | gap #745 (a refusal, as Layout has) | `Iso14289_1_7_18_5_AKernelLinkByNameUnderUa1FailsTheRulesOfIssue745`, `Iso14289_1_7_18_5_AKernelLinkUnderUa1IsRefusedOrTaggedWithContents` (skipped) |
-| 14289-1 7.18.5 | A Layout LinkUri link under UA-1 is tagged and has Contents | LinkUri under UA-1 | compliant for a link in text; gap #550 for a table cell, and a table cell or band URI link is left out; #745 covers the refusal | `Iso14289_1_7_18_5_LinksAreTaggedAsLinkElementsAndCarryContents` |
+| 14289-1 7.18.5 | A Layout LinkUri link under UA-1 is tagged and has Contents | LinkUri under UA-1 | compliant for a link in text; gap #550 for a link in a table cell run, written untagged; the URI link of a string cell or band is left out; #745 covers the refusal | `Iso14289_1_7_18_5_LinksAreTaggedAsLinkElementsAndCarryContents` |
 | 14289-1 7.18.5 | IsMap is not true | LinkUri | compliant (not written) | `Iso32000_1_12_6_4_7_AUriIsWrittenAsSevenBitAsciiAndNonAsciiIsPercentEncoded` |
 | 14289-1 7.18.3 | Every page with an annotation has Tabs S | links under UA-1 | compliant | `Iso14289_1_7_18_3_EveryPageWithAnAnnotationDeclaresTabsS` |
 | 14289-1 7.17 | An outline should match the reading order and level of the targets | bookmarks | gap (#736) when a level is skipped | `Iso14289_1_7_17_TheOutlineListsHeadingsInTheOrderTheyOccur` (skipped), `Iso14289_1_7_17_AnOutlineWhoseLevelsSkipIsNestedUnderTheEarlierItemOfTheLevelAbove` |
@@ -223,6 +223,7 @@ from this audit (#759, #760, #766, and #767, which splits #474); the others cite
 Behaviour that no clause requires
 is in the second table and is not counted. The verdict of a gap names the issue and the skipped test that asserts the
 requirement. Each skipped test fails today for the reason in its skip text.
+These totals count the first table of this section, not the two after it.
 
 Feature key: NOTE, `NoteBlock` as one `Div` (#721). PRE, `Preformatted` (#662). HEAD, `Heading` from runs (#654, #367).
 LIST, `ListItem` from runs. TBL-H, a table whose rows are all headers (#649). TBL-R, a cell built from runs (#698).
