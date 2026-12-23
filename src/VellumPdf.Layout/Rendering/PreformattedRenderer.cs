@@ -51,6 +51,10 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     private readonly int _startLine;
     private int _endLine;
 
+    // See SplitTags; set on the pieces a split returns.
+    private SplitTags? _tags;
+    private int _pieceNumber;
+
     /// <summary>How many times this instance wrapped its text; the cache keeps it at one.</summary>
     internal int WrapCalls { get; private set; }
 
@@ -117,12 +121,15 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         _endLine = _startLine + maxLines;
         _occupied = area.WithHeight(maxLines * _lineHeight);
 
+        var tags = _tags ?? new SplitTags();
         var overflow = new PreformattedRenderer(_element, _endLine)
         {
             _lines = _lines,
             _wrappedSourceLines = _wrappedSourceLines,
             _wrapWidth = _wrapWidth,
             StructType = StructType,
+            _tags = tags,
+            _pieceNumber = _pieceNumber + 1,
         };
         var split = new PreformattedRenderer(_element, _startLine)
         {
@@ -132,6 +139,8 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             _endLine = _endLine,
             _occupied = _occupied,
             StructType = StructType,
+            _tags = tags,
+            _pieceNumber = _pieceNumber,
         };
         return LayoutResult.Partial(_occupied, split, overflow);
     }
@@ -192,7 +201,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         if (ctx.Tagged && mcid >= 0)
         {
             canvas.EndMarkedContent();
-            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid });
+            Register(ctx, mcid);
         }
 
         for (var k = _startLine; k < _endLine; k++)
@@ -200,6 +209,26 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             if (_lines[k].Continued)
                 DrawMarker(ctx, canvas, style, area.X + style.MeasureString(_lines[k].Text), Baseline(ctx, area, size, k));
         }
+    }
+
+    // The element of this block, or of the whole split it is a piece of (#285).
+    private void Register(DrawContext ctx, int mcid)
+    {
+        if (SplitTags.For(_tags, ctx) is not { } tags)
+        {
+            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid });
+            return;
+        }
+
+        var element = tags.Continued(ctx, null, _pieceNumber);
+        if (element is null)
+        {
+            element = new PdfStructElem(StructType);
+            ctx.RegisterStructElem(element);
+        }
+
+        element.AddMarkedContent(ctx.Page!, mcid);
+        tags.Drew(ctx, null, element, _pieceNumber);
     }
 
     private double Baseline(DrawContext ctx, LayoutBox area, double size, int line) =>

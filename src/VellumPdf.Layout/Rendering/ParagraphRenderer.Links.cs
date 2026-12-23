@@ -15,7 +15,7 @@ public sealed partial class ParagraphRenderer
 
     // The writer of this piece's tagged links, or null when the piece is drawn as it is without
     // them: no PDF/UA-1 claim, an untagged context, no page of the document, or no linked text here.
-    private TaggedLinks? TaggedLinksFor(DrawContext ctx)
+    private TaggedLinks? TaggedLinksFor(DrawContext ctx, PdfStructElem? continued)
     {
         if (!ctx.Tagged || !ctx.DrawsOnOwnPage || ctx.Conformance != PdfConformance.PdfUA1)
             return null;
@@ -41,7 +41,7 @@ public sealed partial class ParagraphRenderer
 
         // A marker stands in the item's Lbl, outside the paragraph that carries the item's
         // language, so its link takes the language itself (ISO 14289-1, 7.2).
-        return new TaggedLinks(ctx, StructType, DescribedBy?.ElementLanguage);
+        return new TaggedLinks(ctx, StructType, DescribedBy?.ElementLanguage, continued ?? new PdfStructElem(StructType));
     }
 
     // The link of a list marker is described by the item's text with the same target, and by the
@@ -69,14 +69,14 @@ public sealed partial class ParagraphRenderer
     // Draws the marked content of one piece of a paragraph that holds links: the paragraph's own
     // and, between, one sequence for each stretch of a link (ISO 32000-1, 14.8.4.4.2). Marked
     // content and text objects nest properly, so each change closes the text object too.
-    private sealed class TaggedLinks(DrawContext ctx, string type, string? linkLanguage)
+    private sealed class TaggedLinks(DrawContext ctx, string type, string? linkLanguage, PdfStructElem element)
     {
         private readonly List<(LinkSpan Span, PdfStructElem Element, List<LayoutBox> Boxes)> _links = [];
         private LinkSpan? _current;
         private bool _open;
         private bool _newBox;
 
-        public PdfStructElem Element { get; } = new(type);
+        public PdfStructElem Element { get; } = element;
 
         // Opens the sequence the fragment is shown in. A piece of the link that is open stays in
         // it whatever its width, so that the structure reads it at its place. Elsewhere only a
@@ -90,7 +90,7 @@ public sealed partial class ParagraphRenderer
 
             var canvas = ctx.Canvas;
             Close();
-            var element = Element;
+            var target = Element;
             if (span is not null)
             {
                 if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
@@ -101,10 +101,10 @@ public sealed partial class ParagraphRenderer
                     _links.Add((span, link, []));
                 }
 
-                element = _links[^1].Element;
+                target = _links[^1].Element;
             }
 
-            element.AddMarkedContent(ctx.Page!, canvas.BeginMarkedContent(span is null ? type : "Link"));
+            target.AddMarkedContent(ctx.Page!, canvas.BeginMarkedContent(span is null ? type : "Link"));
             canvas.BeginText();
             (_current, _open) = (span, true);
         }
