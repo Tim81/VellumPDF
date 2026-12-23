@@ -311,46 +311,23 @@ public sealed partial class ConformanceAuditG6Tests
     // ── ISO 19005-2 6.1.13, ISO 32000-1 7.3.5 (#740): the names a radio group writes ─────────
 
     [Fact]
-    public void Iso19005_2_6_1_13_PinsTodayARadioExportValueOf128BytesAndTwoValuesAbove255CollideAsQuestionMarks()
-    {
-        var longName = NewDocument(PdfConformance.PdfA2b);
-        var page = longName.AddPage();
-        longName.AddRadioButtonGroup("r", [new RadioOption(page, Box(700), new string('E', 128)), new RadioOption(page, Box(660), "B")], "B");
-        var longBytes = Save(longName);
-
-        var cjk = NewDocument(PdfConformance.PdfA2b);
-        var cjkPage = cjk.AddPage();
-        cjk.AddRadioButtonGroup("r", [new RadioOption(cjkPage, Box(700), "漢"), new RadioOption(cjkPage, Box(660), "字")], "字");
-        var cjkFile = Scan.Parse(Save(cjk));
-
-        // The construct: the on-state key of the first button is 128 characters long.
-        var first = Scan.Parse(longBytes);
-        Assert.Equal(128, OnStateKey(first, first.Widgets()[0]).Length);
-        Assert.Equal(["6.1.13-4", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, longBytes));
-
-        // Two different export values are written as the same name /? and V names both buttons' on state.
-        var keys = cjkFile.Widgets().Select(w => OnStateKey(cjkFile, w)).ToList();
-        Assert.Equal(["?", "?"], keys);
-        Assert.Equal("?", Assert.IsType<Scan.PName>(cjkFile.FieldNamed("r").Dict!["V"]).Text);
-    }
-
-    [Fact(Skip = "Gap #740: a radio export value is written as a name without a length or character check: 128 bytes fail 6.1.13-4 under PDF/A, and two characters above U+00FF both become /? so V cannot name one button (ISO 32000-2, 7.3.5: names that differ denote different objects).")]
     public void Iso19005_2_6_1_13_ARadioExportValueIsANameOfAtMost127BytesThatNamesOneButton()
     {
-        var tooLong = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "r", [new RadioOption(page, Box(700), new string('E', 128)), new RadioOption(page, Box(660), "B")], "B"), PdfConformance.PdfA2b);
-        if (tooLong is not null)
+        foreach (var values in new string[][] { [new string('E', 128), "B"], ["\u6F22", "\u5B57"] })
         {
-            var key = OnStateKey(tooLong, tooLong.Widgets()[0]);
-            Assert.True(key.Length <= 127, $"a name of {key.Length} bytes");
-        }
+            var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
+                "r", [new RadioOption(page, Box(700), values[0]), new RadioOption(page, Box(660), values[1])], values[1]), PdfConformance.PdfA2b);
+            if (p is null)
+                continue;
 
-        var collide = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "r", [new RadioOption(page, Box(700), "漢"), new RadioOption(page, Box(660), "字")], "字"), PdfConformance.PdfA2b);
-        if (collide is not null)
-        {
-            var keys = collide.Widgets().Select(w => OnStateKey(collide, w)).ToList();
+            var field = p.FieldNamed("r").Dict!;
+            var kids = p.Arr(field["Kids"]).Select(r => p.Dict(r)).ToList();
+            var keys = kids.Select(k => p.Dict(p.Dict(k["AP"])["N"]).Entries.Select(e => e.Key).Single(n => n != "Off")).ToList();
+            Assert.All(keys, k => Assert.True(k.Length <= 127, $"a name of {k.Length} bytes"));
             Assert.Equal(keys.Count, keys.Distinct().Count());
+            // ISO 32000-2, Table 230: /Opt has one export value for each widget, in the order of /Kids.
+            Assert.Equal(values, p.Arr(field["Opt"]).Select(o => Decode(Assert.IsType<Scan.PStr>(o))));
+            Assert.Single(kids, k => k.Name("AS") == field.Name("V"));
         }
     }
 }

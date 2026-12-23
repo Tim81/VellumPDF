@@ -1120,6 +1120,13 @@ public sealed class PdfDocument : IDisposable
     /// character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
+    /// <para><b><paramref name="rect"/> may give any two opposite corners,</b> here and in
+    /// <see cref="AddCheckBox"/>, <see cref="AddChoiceField"/>, <see cref="AddRadioButtonGroup"/> and
+    /// <see cref="AddPushButton"/>. <c>/Rect</c> is written as given, and the appearance takes the
+    /// absolute width and height. A rectangle with no area shows nothing.</para>
+    /// <para><b>A NaN or infinite coordinate, or a width or height that is not finite, is refused</b>
+    /// on any of the five. The call accepts it; the save throws <see cref="ArgumentException"/>, and
+    /// the document cannot be saved again.</para>
     /// <para><b>A null value is refused.</b> The call throws <see cref="ArgumentNullException"/>
     /// (<c>ParamName</c> <c>value</c>); pass an empty string for a field with no text.</para>
     /// </remarks>
@@ -1131,6 +1138,8 @@ public sealed class PdfDocument : IDisposable
     /// WinAnsiEncoding (<c>ParamName</c> <c>value</c>), because the appearance font is a Standard-14
     /// font that cannot draw it.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
     public void AddTextField(
         PdfPage page,
         string name,
@@ -1153,10 +1162,13 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
-    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>.
+    /// not to pass, the refusal of a period, and the rule for the rectangle are those of
+    /// <see cref="AddTextField"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
     public void AddCheckBox(
         PdfPage page,
         string name,
@@ -1179,7 +1191,8 @@ public sealed class PdfDocument : IDisposable
     /// <remarks>
     /// <paramref name="name"/>, each of <paramref name="options"/> and <paramref name="selected"/>
     /// are written to <c>/T</c>, <c>/Opt</c> and <c>/V</c> as text strings; the encoding rule and what
-    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>.
+    /// not to pass, the refusal of a period, and the rule for the rectangle are those of
+    /// <see cref="AddTextField"/>.
     /// <para><b>A <paramref name="selected"/> value that is not one of <paramref name="options"/> is refused.</b>
     /// The call throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>selected</c>), because
     /// <c>/V</c> is the text string naming the selected item as the <c>/Opt</c> array gives it
@@ -1204,6 +1217,8 @@ public sealed class PdfDocument : IDisposable
     /// WinAnsiEncoding (<c>ParamName</c> <c>value</c>), because the appearance font is a Standard-14
     /// font that cannot draw it.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
     public void AddChoiceField(
         PdfPage page,
         string name,
@@ -1242,8 +1257,22 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <paramref name="name"/> is written to <c>/T</c> as a text string; the encoding rule and what
-    /// not to pass, and the refusal of a period, are those of <see cref="AddTextField"/>. Export values are written as names, not
-    /// as text strings.
+    /// not to pass, the refusal of a period, and the rule for the rectangle are those of
+    /// <see cref="AddTextField"/>.
+    /// <para><b>An export value is written as the name of its button's on state, except where a value
+    /// in the group cannot be that name.</b> That is a value holding U+0000 or a character above
+    /// U+00FF, or, under PDF/A-2b, 2u or 2a, a value longer than 127 bytes, one byte per character
+    /// (ISO 19005-2, 6.1.13). The whole group then lists its export values in the field's <c>/Opt</c> array as text strings, in
+    /// button order, and names each on state by the button's position counting from 0
+    /// (ISO 32000-2, Table 230).</para>
+    /// <para><b>In such a group <c>/V</c> and <c>/AS</c> hold the position, not the export value.</b>
+    /// A program that reads <c>/V</c> without <c>/Opt</c> sees that number, and it can equal another
+    /// button's export value: with <c>"1"</c> and <c>"\u6F22"</c> and the second selected,
+    /// <c>/V</c> is <c>/1</c>. <c>/Opt</c> holds the export values (ISO 32000-2, 12.7.5.2.3).</para>
+    /// <para><b>Do not</b> pass a lone UTF-16 surrogate or U+001B, or, under PDF/A, a value over
+    /// 32,767 bytes as a text string (ISO 19005-2, 6.1.13). All are accepted today. A lone surrogate
+    /// is written in <c>/Opt</c> as U+FFFD, and U+001B in a UTF-16BE string starts a language escape
+    /// sequence (ISO 32000-2, 7.9.2.2.2).</para>
     /// <para><b>A <paramref name="selectedExportValue"/> that is not the export value of a button in
     /// the group is refused,</b> <c>Off</c> included. The call throws <see cref="ArgumentException"/>
     /// (<c>ParamName</c> <c>selectedExportValue</c>), because the parent's <c>/V</c> names the
@@ -1263,12 +1292,15 @@ public sealed class PdfDocument : IDisposable
     /// count as repeated (<see cref="ArgumentException"/>).</para>
     /// <para><b>Do not</b> pass an empty export value. The call accepts it, and if it is still in the
     /// list at the save, the save throws <see cref="ArgumentException"/> and leaves the document
-    /// unusable: the export value names the button's on state, and <c>PdfName</c>, which writes it,
-    /// takes no empty name.</para>
+    /// unusable. A group with <c>/Opt</c> refuses it too, so a value is not accepted or refused
+    /// according to the other values in its group.</para>
     /// <para><b>Do not</b> change <paramref name="options"/> after the call. The document keeps the
     /// list and reads it again at the save without repeating these checks: a button added later with
     /// a null member or an empty export value makes the save throw and leaves the document unusable,
-    /// and one added later with the export value <c>Off</c> is written.</para>
+    /// one added later with the export value <c>Off</c> is written, and a repeat of the selected
+    /// value turns both buttons on in a group without <c>/Opt</c>. With the selected button removed,
+    /// a group with <c>/Opt</c> is written with no button on, and a group without it keeps a
+    /// <c>/V</c> that names no button.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/>, or a member of one of its buttons, is <see langword="null"/>; <c>Off</c> and a repeated export value are reported first.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document, <paramref name="options"/> is empty, an export value is <c>Off</c> or repeats within the group, or <paramref name="selectedExportValue"/> is not one of the export values (<c>ParamName</c> <c>selectedExportValue</c>).</exception>
@@ -1276,6 +1308,8 @@ public sealed class PdfDocument : IDisposable
     /// Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
     /// <see cref="PrepareForSigning"/>, not from this call, when an export value is empty.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of a button's rectangle is NaN or infinite, or its width or height is not finite.</exception>
     public void AddRadioButtonGroup(
         string name,
         IReadOnlyList<RadioOption> options,
@@ -1328,8 +1362,8 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <paramref name="name"/> and <paramref name="caption"/> are written to <c>/T</c> and
-    /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass, and the refusal of a period, are those of
-    /// <see cref="AddTextField"/>.
+    /// <c>/MK /CA</c> as text strings; the encoding rule and what not to pass, the refusal of a period, and the rule for the
+    /// rectangle are those of <see cref="AddTextField"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="page"/>, <paramref name="rect"/>, <paramref name="caption"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty, holds a period, or already names a field of this document.</exception>
@@ -1339,6 +1373,8 @@ public sealed class PdfDocument : IDisposable
     /// WinAnsiEncoding (<c>ParamName</c> <c>value</c>), because the appearance font is a Standard-14
     /// font that cannot draw it.
     /// </exception>
+    /// <exception cref="ArgumentException">Raised from <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> or
+    /// <see cref="PrepareForSigning"/>, not from this call, when a coordinate of <paramref name="rect"/> is NaN or infinite, or its width or height is not finite.</exception>
     public void AddPushButton(
         PdfPage page,
         string name,
@@ -1766,7 +1802,7 @@ public sealed class PdfDocument : IDisposable
         // MUST happen before page dicts are built so that page.AddAnnotation()
         // calls populate _annots before BuildDictionary consumes them.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, Conformance, annotationPlan);
         annotationPlan?.ResolveWidgetReferences();
 
         // ── Fill page dict values ──────────────────────────────────────────
@@ -2296,7 +2332,7 @@ public sealed class PdfDocument : IDisposable
         // /Annots — otherwise a field on a page other than page 1 would be orphaned.
         // Mirrors the ordering in the regular Save path.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, annotationPlan);
+        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, Conformance, annotationPlan);
         annotationPlan?.ResolveWidgetReferences();
 
         // ── Page dicts ────────────────────────────────────────────────────────

@@ -1,4 +1,6 @@
 #nullable enable
+VellumPdf.Layout.Elements.ListStyle.OrderedUpperAlpha = 4 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.OrderedUpperRoman = 5 -> VellumPdf.Layout.Elements.ListStyle
 VellumPdf.Layout.Document.DocumentId.get -> byte[]?
 VellumPdf.Layout.Document.DocumentId.set -> void
 VellumPdf.Layout.Document.Timestamp.get -> System.DateTimeOffset?
@@ -113,6 +115,7 @@ VellumPdf.Layout.Elements.Preformatted.TabWidth.init -> void
 VellumPdf.Layout.Elements.Preformatted.Text.get -> string!
 VellumPdf.Layout.LayoutDiagnosticCode.PreformattedLineWrapped = 104 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.CellWhiteSpaceDropped = 301 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.SurplusCell = 302 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutElementKind.Preformatted = 11 -> VellumPdf.Layout.LayoutElementKind
 VellumPdf.Layout.Document.MirrorMargins.get -> bool
 VellumPdf.Layout.Document.MirrorMargins.set -> void
