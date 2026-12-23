@@ -212,7 +212,8 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(pdfA, !IsStream(p, push));
     }
 
-    // The same stream as without a claim, held as the one state of a subdictionary.
+    // The same stream as without a claim, held as the one state of a subdictionary. Both files have
+    // the form font, so only the claim differs.
     [Theory]
     [MemberData(nameof(PdfAClaimData))]
     public void Iso19005_2_6_3_3_TheNormalAppearanceOfAButtonWidgetIsASubdictionary(PdfConformance claim)
@@ -226,7 +227,9 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(["Off"], p.Dict(n).Entries.Select(e => e.Key).ToArray());
         Assert.Equal("Off", w.Name("AS"));
 
-        var unclaimed = Parsed(PdfConformance.None, Kind.Push);
+        var doc = FormDocument(PdfConformance.None, Kind.Push);
+        doc.SetFormFont(TestFormFont.Bytes);
+        var unclaimed = Scan.Parse(Save(doc));
         Assert.Equal(
             StreamBytes(NormalAppearances(unclaimed, unclaimed.Widgets().Single().Dict!)[""]),
             StreamBytes(NormalAppearances(p, w)["Off"]));
