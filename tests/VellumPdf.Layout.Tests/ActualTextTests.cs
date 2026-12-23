@@ -384,8 +384,7 @@ public sealed partial class WordSpaceTests
         Assert.Contains(expected, Strings(bytes));
     }
 
-    // Before #931's review an entry with a value counted as undrawable, so the list was laid out
-    // without its third level.
+    // An entry that counts as undrawable sends the list to the layout without a third level.
     [Fact]
     public void AListItemWithAValueInAChain_keepsTheThirdLevelUnderLevelA()
     {
@@ -464,22 +463,62 @@ public sealed partial class WordSpaceTests
     public void TheStyleOfAReplacedRun_keepsItsAnchorLink() =>
         Assert.Equal("target", new TextStyle { LinkAnchor = "target" }.WithReplacement("x").LinkAnchor);
 
-    // By reading, the marker of a linked item is a link of its own that the item's text describes.
+    // A marker takes the style of its item or list, not of the item's runs.
     [Fact]
     public void TheLinkOfAListMarker_isDescribedByTheReplacement()
     {
         var bytes = Render(PdfConformance.PdfUA1, false, 400, (d, s) =>
         {
             var link = new TextStyle { FontRef = s.FontRef, FontSize = 10, LinkUri = "https://example.com/" };
-            var list = new ListElement(ListStyle.OrderedDecimal);
-            list.Add(new ListItem([Replaced(Symbol, link, "Lilith")]));
-            d.Add(list);
+            d.Add(new ListElement(ListStyle.OrderedDecimal) { DefaultStyle = link }
+                .Add(new ListItem([Replaced(Symbol, link, "Lilith")])));
         });
 
-        var contents = Regex.Matches(System.Text.Encoding.Latin1.GetString(bytes), @"/Contents \((?<t>[^)]*)\)")
-            .Select(m => m.Groups["t"].Value).ToList();
-        Assert.NotEmpty(contents);
-        Assert.All(contents, c => Assert.Equal("Lilith", c));
+        // The marker's link and the text's.
+        Assert.Equal(["Lilith", "Lilith"], Regex.Matches(Encoding.Latin1.GetString(bytes), @"/Contents \((?<t>[^)]*)\)")
+            .Select(m => m.Groups["t"].Value));
+    }
+
+    // Each word is a private-use character, so the second page shows some under an empty value.
+    [Fact]
+    public void APrivateUseRunOverTwoPages_passesVeraPdfUnderLevelA()
+    {
+        using var doc = NewDocument(PdfConformance.PdfA2a);
+        doc.PageSize = new PdfRectangle(0, 0, 70, 66);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
+        doc.Add(new Paragraph([Replaced(string.Join(' ', Enumerable.Repeat(Symbol, 8)), style, "X")]));
+
+        var bytes = Save(doc);
+
+        var written = Replacements(bytes);
+        Assert.True(written.Count > 1, "the run is not split over pages");
+        Assert.Equal(Span("X "), written[0]);
+        Assert.All(written.Skip(1), w => Assert.Equal(Span(string.Empty), w));
+        RequireVeraPdf();
+        Assert.Empty(FailedRules(VeraPdf("2a", bytes)));
+    }
+
+    // The value needs no glyph for its space; the shown string gets none (glyph 0 otherwise).
+    [Fact]
+    public void AFontWithoutASpaceGlyph_stillEndsTheValueInASpace()
+    {
+        var nospace = WithoutSpace(DejaVuBytes);
+        var bytes = Render(PdfConformance.None, true, 400, (d, _) => d.Add(new Paragraph(
+            [Replaced(Symbol, new TextStyle { FontRef = d.UseTrueTypeFont(nospace), FontSize = 10 }, "Lilith")])));
+
+        Assert.Equal([Span("Lilith ")], Replacements(bytes));
+        Assert.Equal([Symbol], Strings(bytes));
+    }
+
+    // Not ASCII, so two bytes a unit: 16,381 units, the space and the mark are 32,766 bytes.
+    [Fact]
+    public void TheLongestValue_savesUnderPdfAWithItsSpace()
+    {
+        var bytes = Render(PdfConformance.PdfA2b, true, 400, (d, s) =>
+            d.Add(new Paragraph([Replaced("x", s, new string('\u03b1', 16_381))])));
+
+        Assert.Single(Replacements(bytes));
     }
 
     private static Document ReplacedDocument(PdfConformance claim)
