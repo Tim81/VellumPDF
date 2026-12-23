@@ -953,9 +953,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         // The space that follows the run is shown with it, so the replacement ends with one too:
         // without it the replaced word runs into the next.
+        // The value needs no glyph, so it ends the word also where no font can show the space.
         var space = replacement.LastShown.EndsWith(' ')
-            || (ctx.Tagged && replacement.ClosesLine && _lineEnds![replacement.LastLine] != LineEnd.Forced
-                && WithWordSpace(replacement.LastShown, replacement.LastStyle!).Length > replacement.LastShown.Length);
+            || (ctx.Tagged && replacement.ClosesLine && _lineEnds![replacement.LastLine] != LineEnd.Forced);
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
     }
 
@@ -973,7 +973,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                 var last = i + 1;
                 while (last < fragments.Length && fragments[last].Text.Length == 0) last++;
-                replacement.Note(line, fragments[i].Text, fragments[i].Style, last == fragments.Length);
+                replacement.Note(line, fragments[i].Text, last == fragments.Length);
                 any = true;
             }
         }

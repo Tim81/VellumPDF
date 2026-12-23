@@ -86,6 +86,18 @@ public sealed partial class DocumentRenderer
         if (ownArtifact is not null && ctx.Tagged) canvas.EndMarkedContent();
     }
 
+    // The style each zone run with ActualText is drawn in, made once for the run: a chain is then
+    // checked once, not once for each page.
+    private Dictionary<TextRun, TextStyle>? _zoneStyles;
+
+    private TextStyle ReplacedZoneStyle(TextRun run, string actualText)
+    {
+        _zoneStyles ??= new(ReferenceEqualityComparer.Instance);
+        if (!_zoneStyles.TryGetValue(run, out var style))
+            _zoneStyles[run] = style = run.Style.WithReplacement(actualText);
+        return style;
+    }
+
     private void DrawZonedBand(
         DrawContext ctx,
         PdfCanvas canvas,
@@ -244,7 +256,7 @@ public sealed partial class DocumentRenderer
 
                 // The style of a run with ActualText says so to the check of its characters.
                 var run = zones[z].Runs[r];
-                var style = run.ActualText is { } replacement ? run.Style.WithReplacement(replacement) : run.Style;
+                var style = run.ActualText is { } replacement ? ReplacedZoneStyle(run, replacement) : run.Style;
                 canvas.BeginText();
                 TextEmitter.SelectFont(ctx, canvas, style, drawn[z][r], ref bandFont);
                 canvas.SetFillColorRgb(style.Color.R, style.Color.G, style.Color.B);

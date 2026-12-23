@@ -736,7 +736,8 @@ public sealed partial class DocumentRenderer
         ChapterNotes++;
         if (renderer is not HeadingRenderer { Element: { Level: 0 } heading }) return;
 
-        var title = LayoutText.ControlSpacesToSpaces(heading.ResolvedBookmarkTitle);
+        // As the outline entry reads it: BookmarkTitle, else the text with each run's ActualText.
+        var title = LayoutText.ControlSpacesToSpaces(heading.BookmarkTitle ?? heading.SpokenText);
         _chapterFirst ??= title;
         _chapterLatest = title;
     }

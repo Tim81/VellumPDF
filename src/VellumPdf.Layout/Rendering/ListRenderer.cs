@@ -1483,7 +1483,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // A reference draws its label, whatever the label turns out to be.
             if (!runs[i].HoldsText) continue;
             if (runs[i].Style is not { } style || !ListLayoutRun.CanDraw(run, style)) return false;
-            if (!runs[i].IsReference && !ListLayoutRun.CanDrawText(run, style, runs[i].Text)) return false;
+            if (!runs[i].IsReference
+                && !ListLayoutRun.CanDrawText(run, style, runs[i].Text, replaced: runs[i].ActualText is not null))
+            {
+                return false;
+            }
         }
 
         return true;

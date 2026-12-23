@@ -252,9 +252,19 @@ public sealed partial class ParagraphRenderer
     {
         var result = new StringBuilder();
         var at = from;
-        foreach (var (start, end, by) in replaced)
+        // The ranges are in order, and a paragraph asks once for each link: find the first that
+        // ends after from.
+        var low = 0;
+        for (var high = replaced.Count; low < high;)
         {
-            if (end <= at || start >= to) continue;
+            var mid = (low + high) / 2;
+            if (replaced[mid].End <= from) low = mid + 1;
+            else high = mid;
+        }
+
+        for (var i = low; i < replaced.Count && replaced[i].Start < to; i++)
+        {
+            var (start, end, by) = replaced[i];
             if (start > at) result.Append(text, at, start - at);
             result.Append(by.Text);
             at = Math.Min(end, to);
