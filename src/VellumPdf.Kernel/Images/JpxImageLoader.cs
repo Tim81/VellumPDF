@@ -883,9 +883,10 @@ public static class JpxImageLoader
         // and ISO/IEC 15444-2:2004, M.9.2.4, makes the baseline ask for at least one colour specification from its
         // list: an enumerated space of IsAllowedEnumerated or an ICC profile (METH 2 or 3). So a file whose readable
         // colr boxes are all outside that list is not valid in a PDF file whatever ColorSpace says, and is refused.
-        // A box under 4 bytes holds no METHDAT and a METH 1 box under 7 bytes no enumerated value, so neither names a
-        // space: it is neither allowed nor not allowed (TryParseColr), and a file with only such boxes is not refused
-        // here.
+        // A box under 3 bytes holds no METH. A box of 3 bytes holds one, and METH 1, 2 or 3 makes it allowed, though it
+        // names no space. A vendor or reserved method is read from 4 bytes. A METH 1 box of 4 to 6 bytes holds no
+        // enumerated value and is neither allowed nor not allowed (TryParseColr). A file is refused here only when a
+        // box is not allowed and none is allowed.
         public void RefuseNoAllowedColourSpecification()
         {
             if (AllowedBoxes > 0 || NotAllowed.Count == 0)
