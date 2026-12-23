@@ -518,6 +518,7 @@ public sealed partial class ConformanceAuditG3Tests
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
         var (scan, structure) = Read(pdf);
+
         // The construct: two tables, each wholly on the first page (a table that appears in its entirety on a
         // single page is what Table 344 of ISO 32000-1 requires a BBox for).
         var tables = structure.OfType("Table").ToList();
