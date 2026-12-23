@@ -426,10 +426,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (also where the marker is drawn as a path), note blocks, anchored blocks, tables of contents,
   indexes, pie charts, line separators, images and barcodes. The space after an element is tested
   the same way, so a line separator with no thickness or an anchored block stays on a page that the
-  space fills. Off by default, and a document that leaves it off is laid out as before. Turning it
-  on can change page breaks and page counts. Tables allow 0.001 pt with either value. The setting
-  travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of yours
-  that builds its own context has to pass it on. 3.0 is planned to fit such content always.
+  space fills. Inside an anchored block, a line separator with no thickness is placed after elements
+  that fill the page. Off by default, and a document that leaves it off is laid out as before.
+  Turning it on can change page breaks and page counts. Tables allow 0.001 pt with either value. The
+  setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of
+  yours that builds its own context has to pass it on. 3.0 is planned to fit such content always.
 
 - **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
   square or nothing (#302).** `ListStyle.OrderedUpperAlpha`

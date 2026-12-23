@@ -141,9 +141,10 @@ public sealed class LayoutContext
     public bool FitExactHeights { get; init; }
 
     // Covers the rounding of a sum or a quotient of page-sized doubles, and is far below the last
-    // decimal a PDF coordinate is written with (1e-5). It does not cover every long sum: a list and
-    // a note block take their line heights off the room one by one, which can lose more than this
-    // over thousands of lines. On a page 14,400 pt tall, 2,583 lines that fill it take two pages.
+    // decimal a PDF coordinate is written with (1e-5). It does not cover every long sum: where the
+    // room left is worked out one height at a time, each step can round, and thousands of steps on a
+    // very tall page can lose more than this. A list of 2,583 lines that fill a page 14,400 pt tall
+    // takes two pages.
     private const double ExactFitTolerance = 1e-9;
 
     // What a height test adds to the room. Zero leaves every comparison as it was.
