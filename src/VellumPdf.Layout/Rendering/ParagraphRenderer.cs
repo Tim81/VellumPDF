@@ -947,7 +947,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     // Opens the sequence of the run the style draws, or closes the one that is open. The first
     // piece that shows the run's first line writes the replacement; every other writes an empty
-    // one, so that a reader does not read it twice (ISO 32000-1, 14.9.4).
+    // one, so that the value is not read twice.
     private void EnterSpan(DrawContext ctx, PdfCanvas canvas, ActualTextSpans spans, TextStyle style)
     {
         if (style.Replacement is not { } replacement)
