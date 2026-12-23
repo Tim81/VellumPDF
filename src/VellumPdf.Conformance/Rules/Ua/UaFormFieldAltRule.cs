@@ -195,7 +195,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         List<(PdfDictionary Widget, int ObjNum)> widgets,
         Dictionary<int, PdfDictionary> pagesByAnnot)
     {
-        if (HasText(context, field, _tu))
+        if (TextEntry.HasText(context, field, _tu))
             return;
 
         // No /TU here. Check each associated Widget annotation.
@@ -257,22 +257,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         var field = context.Resolve(widget.Get(_t)) is null or PdfNull
             ? context.Resolve(widget.Get(PdfName.Parent)) as PdfDictionary
             : widget;
-        return field is not null && HasText(context, field, _tu);
-    }
-
-    private static bool HasText(PreflightContext context, PdfDictionary dict, PdfName key)
-    {
-        var bytes = context.Resolve(dict.Get(key)) switch
-        {
-            PdfLiteralString s => s.Bytes.Span,
-            PdfHexString s => s.Bytes.Span,
-            _ => default,
-        };
-        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
-            bytes = bytes[2..];
-        else if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
-            bytes = bytes[3..];
-        return !bytes.IsEmpty;
+        return field is not null && TextEntry.HasText(context, field, _tu);
     }
 
     private static bool WidgetHasStructAlt(PreflightContext context, StructureTree tree, PdfDictionary widget)
@@ -282,7 +267,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         var node = tree.StructParentOf(spInt.Value);
         if (node is null)
             return false;
-        return HasText(context, node.Dict, _alt);
+        return TextEntry.HasText(context, node.Dict, _alt);
     }
 
     private static long FlagValue(PreflightContext context, PdfDictionary dict)
