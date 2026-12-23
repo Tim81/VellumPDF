@@ -90,7 +90,8 @@ public sealed class TaggedLinkValueTests
         [
             new("see ", s(null)), new("one two three four five six seven ", s(U)),
             new("eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen", s(U)), new(" and after it", s(null)),
-        ]) { Alignment = alignment });
+        ])
+        { Alignment = alignment });
 
         var (_, tagged) = Save(Build);
         var (plainBytes, _) = Save(Build, PdfConformance.PdfA2u);
