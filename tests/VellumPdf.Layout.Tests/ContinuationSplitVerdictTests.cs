@@ -7,7 +7,6 @@ using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
-using VellumPdf.Layout.Elements.Table;
 using VellumPdf.Layout.Rendering;
 using static VellumPdf.Layout.Tests.PlacementLoopSupport;
 
