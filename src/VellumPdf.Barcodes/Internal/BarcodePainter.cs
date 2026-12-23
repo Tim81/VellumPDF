@@ -36,9 +36,12 @@ internal static class BarcodePainter
     /// Draws <paramref name="barcode"/> with its footprint's lower-left corner at
     /// (<paramref name="x"/>, <paramref name="y"/>).
     /// </summary>
+    /// <returns>The left and right edge of what was drawn: the footprint, or the printed text where
+    /// it reaches further.</returns>
     /// <exception cref="ArgumentException">The barcode's sizing or 1D-specific options are invalid.</exception>
     /// <exception cref="InvalidOperationException">The barcode is 1D, shows human-readable text, and <paramref name="textFont"/> is null.</exception>
-    internal static void Draw(PdfCanvas canvas, Barcode barcode, double x, double y, PdfFontResource? textFont)
+    internal static (double Left, double Right) Draw(
+        PdfCanvas canvas, Barcode barcode, double x, double y, PdfFontResource? textFont)
     {
         barcode.Measure(); // validates sizing/1D options and forces encoding, shared with both callers
 
@@ -50,17 +53,15 @@ internal static class BarcodePainter
                     $"{barcode.GetType().Name} has ShowText enabled but no text font was supplied; " +
                     "pass a PdfFontResource for the human-readable text, or set ShowText to false.");
 
-            Draw1D(canvas, barcode1D, encoded1D, x, y, textFont);
+            return Draw1D(canvas, barcode1D, encoded1D, x, y, textFont);
         }
-        else
-        {
-            Draw2D(canvas, barcode, barcode.GetEncoded2D()!, x, y);
-        }
+
+        return (x, x + Draw2D(canvas, barcode, barcode.GetEncoded2D()!, x, y));
     }
 
     // ── 1D (linear) symbologies ─────────────────────────────────────────────
 
-    private static void Draw1D(PdfCanvas canvas, Barcode1D barcode, Encoded1D encoded, double x, double y, PdfFontResource? textFont)
+    private static (double Left, double Right) Draw1D(PdfCanvas canvas, Barcode1D barcode, Encoded1D encoded, double x, double y, PdfFontResource? textFont)
     {
         var moduleSize = BarcodeGeometry.ResolveModuleSize1D(barcode, encoded);
 
@@ -118,6 +119,7 @@ internal static class BarcodePainter
 
         canvas.Fill();
 
+        var (left, right) = (x, x + footprintWidth);
         if (barcode.ShowText && textFont is not null)
         {
             canvas.BeginText();
@@ -126,12 +128,25 @@ internal static class BarcodePainter
             {
                 var (tx, ty, align) = HriPosition(group, dataOriginX, moduleSize, belowBandBottomY, barsTopY, textSize);
                 canvas.ShowTextAligned(group.Text, tx, ty, align);
+
+                // The digits outside the guard bars, and text longer than the symbol, can pass the
+                // footprint; the edges are the advance widths ShowTextAligned placed them by.
+                var textWidth = textFont.MeasureString(group.Text, textSize);
+                var textLeft = align switch
+                {
+                    TextAlignment.Center => tx - (textWidth / 2),
+                    TextAlignment.Right => tx - textWidth,
+                    _ => tx,
+                };
+                left = Math.Min(left, textLeft);
+                right = Math.Max(right, textLeft + textWidth);
             }
 
             canvas.EndText();
         }
 
         canvas.RestoreState();
+        return (left, right);
     }
 
     private static void DrawBearer(PdfCanvas canvas, BearerSpec bearer, double x, double y, double footprintWidth, double footprintHeight, double thickness)
@@ -171,7 +186,8 @@ internal static class BarcodePainter
 
     // ── 2D (matrix) symbologies ──────────────────────────────────────────────
 
-    private static void Draw2D(PdfCanvas canvas, Barcode barcode, Encoded2D encoded, double x, double y)
+    // Returns the width drawn.
+    private static double Draw2D(PdfCanvas canvas, Barcode barcode, Encoded2D encoded, double x, double y)
     {
         var moduleSize = BarcodeGeometry.ResolveModuleSize2D(barcode, encoded);
         var quietZone = barcode.IncludeQuietZone ? encoded.QuietZoneModules : 0;
@@ -216,5 +232,6 @@ internal static class BarcodePainter
 
         canvas.Fill();
         canvas.RestoreState();
+        return footprintWidth;
     }
 }

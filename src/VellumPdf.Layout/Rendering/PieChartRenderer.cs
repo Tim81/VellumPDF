@@ -130,7 +130,10 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
     }
 
     /// <summary>Fills each wedge, optionally stroking separators, wrapped as an artifact when tagging is enabled.</summary>
-    /// <remarks>See <see cref="IRenderer.Draw"/>.</remarks>
+    /// <remarks>See <see cref="IRenderer.Draw"/>. In a tagged document the Figure's
+    /// <see cref="PdfStructElem.BoundingBox"/> is the square around the circle, widened by half the
+    /// stroke width when <see cref="PieChart.StrokeColor"/> is set. It is not set while a transform
+    /// from <c>PdfCanvas.Concat</c> applies to the canvas.</remarks>
     /// <exception cref="ArgumentException">
     /// A slice or stroke colour with a <c>NaN</c> or infinite channel is refused by <see cref="VellumPdf.Canvas.PdfCanvas"/> where it
     /// is written (<c>ParamName</c> is null). It is written only for a slice with a positive angle.
@@ -263,11 +266,17 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         if (ctx.Tagged)
         {
             canvas.EndMarkedContent();
+
+            // Half of the stroke lies outside the circle. It is inside the Figure's marked content.
+            var outside = strokeColor.HasValue ? _chart.StrokeWidth / 2 : 0;
             if (mcid >= 0)
                 ctx.RegisterStructElem(new PdfStructElem("Figure")
                 {
                     Mcid = mcid,
                     AltText = _chart.AltText ?? BuildAltText(total),
+                    BoundingBox = ctx.FigureBox(
+                        left - outside, y - outside,
+                        left + _placementDiameter + outside, y + _placementDiameter + outside),
                 });
         }
     }

@@ -1401,6 +1401,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The painted page is the same: the cell keeps its height, and a reader of the structure is told it
   covers fewer rows.
 
+- **A figure in a tagged file carries its bounding box (#587).** ISO 32000-1, Table 344, requires
+  `BBox` for a figure that appears in its entirety on one page, and Layout wrote none.
+  **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
+  `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A figure drawn
+  under a transform from your own `PdfCanvas.Concat` call gets none. Tables get none yet. The new
+  `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
+  is not finite and a box with its edges the wrong way round with `ArgumentException`.
+
 - **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
   ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
   the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
