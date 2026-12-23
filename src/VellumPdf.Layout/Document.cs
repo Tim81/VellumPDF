@@ -133,7 +133,7 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> (a JP2 image whose colour
     /// specifications, colour method, colour-channel count or colour-channel bit depths PDF/A-2 does not allow),
     /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a
-    /// running band that a PDF/UA-1 claim left unwritten),
+    /// running band, or a blank one in a string table cell, that a PDF/UA-1 claim left unwritten),
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
     /// or a descent that skips a level, under a PDF/UA-1 claim),
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and

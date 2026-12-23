@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -312,22 +313,64 @@ public sealed class TaggedCellLinkTests
         Assert.Empty(read.Annotations());
     }
 
-    [Theory]
-    [InlineData("runs")]
-    [InlineData("string")]
-    [InlineData("default style")]
-    public void ABlankLinkWithABlankUriInACellIsRefusedWhenItIsDrawn(string kind) =>
-        RefusedAtDraw((d, s) =>
+    [Fact]
+    public void ABlankLinkWithABlankUriInACellOfRunsIsRefusedByRowAndCell()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => Save((d, s) =>
         {
-            var table = kind == "default style" ? new TableElement { DefaultCellStyle = s.Uri(" ") } : Table(100);
-            table.AddRow().AddCell(kind switch
-            {
-                "runs" => new Cell([new("\u00A0", s.Uri(" "))]),
-                "string" => new Cell("\u00A0") { Style = s.Uri(" ") },
-                _ => new Cell("\u00A0"),
-            });
+            var table = Table(100, 100);
+            table.AddRow().AddCell("a").AddCell("b");
+            table.AddRow().AddCell("c").AddCell(new Cell([new("\u00A0", s.Uri(" "))]));
             d.Add(table);
-        });
+        }));
+
+        Assert.StartsWith(
+            "Table row 1, cell 1: the link to the URI \" \" has no text to describe it", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("This document cannot be saved again", refused.Message, StringComparison.Ordinal);
+    }
+
+    // The released versions wrote no link for a string cell, so such a file still saves.
+    [Theory]
+    [InlineData("cell style", " ")]
+    [InlineData("default style", "")]
+    public void ABlankLinkWithABlankUriInAStringCellIsLeftOutAndReported(string where, string uri)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var blank = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = uri };
+        var table = where == "default style" ? new TableElement { DefaultCellStyle = blank } : Table(100);
+        table.AddRow().AddCell(where == "default style" ? new Cell("\u00A0") : new Cell("\u00A0") { Style = blank });
+        doc.Add(table);
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+
+        Assert.Empty(new TaggedLinkSupport(ms.ToArray()).Annotations());
+        Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.LinkNotWritten);
+    }
+
+    // The wrap measures a break or a tab as a space, so nothing may register them as written.
+    [Fact]
+    public void ABreakOrATabInARunBetweenTwoLinksAddsNoGlyphToTheSubset()
+    {
+        string CharacterMaps(bool linked)
+        {
+            var (bytes, _) = Save((d, s) =>
+            {
+                var end = linked ? s.Uri(U) : s.Plain;
+                var table = Table(200);
+                table.AddRow().AddCell(new Cell([new("x", end), new(" one\ntwo\tthree ", s.Plain), new("y", end)]));
+                d.Add(table);
+            });
+            return string.Concat(
+                Regex.Matches(TaggedLinkSupport.Streams(bytes), "begincmap.*?endcmap", RegexOptions.Singleline)
+                    .Select(m => m.Value));
+        }
+
+        var without = CharacterMaps(linked: false);
+
+        Assert.NotEmpty(without);
+        Assert.DoesNotContain("<FFFD>", without, StringComparison.Ordinal);
+        Assert.Equal(without, CharacterMaps(linked: true));
+    }
 
     [Theory]
     [InlineData("")]

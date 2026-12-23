@@ -59,6 +59,9 @@ public sealed class TaggedCellLinkBytePins
                     .AddCell(new Cell([new TextRun("See ", plain), new TextRun(Long, uri)]))
                     .AddCell(new Cell([new TextRun("to ", plain), new TextRun("there", go)]));
                 break;
+            case "runs-breaks":
+                table.AddRow().AddCell(new Cell([new TextRun("one\ntwo\tthree ", plain), new TextRun("four", uri)]));
+                break;
             case "cut":
                 table.AddRow()
                     .AddCell(new Cell([new TextRun(string.Join(' ', Enumerable.Repeat(Long, 12)), uri)]))
@@ -87,6 +90,7 @@ public sealed class TaggedCellLinkBytePins
     [InlineData("string")]
     [InlineData("string-default")]
     [InlineData("runs")]
+    [InlineData("runs-breaks")]
     [InlineData("cut")]
     [InlineData("header")]
     [InlineData("span")]
@@ -113,6 +117,7 @@ public sealed class TaggedCellLinkBytePins
         ["string"] = "none 921C1730CB6E723E;tagged FD9CE7C65FF9424A;2a B50C4933D34BF038;2b 11C477363F61F0AE;2u 903C56D1CBF790EC;ua1-nolink 3A46095A9FAF2928;",
         ["string-default"] = "none 3CF114638FE4653E;tagged 50EF992AFDF5AD43;2a 19B1B57C306871F3;2b 34683D701D5DE80A;2u 7EF736B9B945656C;ua1-nolink 0C4B2D9BCCF3F502;",
         ["runs"] = "none 4C13B7A738B17C38;tagged 24519F54A680D90B;2a B5BA597C2BF894EC;2b AE3C987B0918F6A0;2u 8535131CCD1F7E02;ua1-nolink B0ADE21E825F11EC;",
+        ["runs-breaks"] = "RECORD-ON-BASE",
         ["cut"] = "none 444B94CC030B80C7;tagged F1835FDD9265D4B4;2a E6EB9B1199A36C7F;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink B8B722CA61AB772D;",
         ["header"] = "none AB4285897A8A57C4;tagged 46AE9917DD7F44C5;2a AD7C7DF6739275B9;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink AC8842A7ACBBE0C8;",
         ["span"] = "none EE464FB0A38D19E7;tagged 3116FB49888507B9;2a 1AD9DBC0565D0D36;2b 84DAC51A25D07367;2u 9AA58BC7E2D86092;ua1-nolink BDD8585D00839FF4;",

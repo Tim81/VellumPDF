@@ -302,12 +302,68 @@ public sealed class TaggedLinkRefusalTests
     }
 
     [Fact]
-    public void ABlankLinkWhollyOutsideThePage_isRefusedAsOneOnItIs()
+    public void ABlankLinkWhollyOutsideThePage_isSavedUntagged()
     {
         using var doc = NewDocument(PdfConformance.PdfUA1);
         doc.Add(new Paragraph([new("\u00A0", Linked(doc, " "))]) { Margins = new EdgeInsets(0, 0, 0, -2000) });
 
+        var read = new TaggedLinkSupport(Save(doc));
+        var annotation = read[Assert.Single(read.Annotations())];
+
+        Assert.Contains("/URI ( )", annotation, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StructParent", annotation, StringComparison.Ordinal);
+        Assert.Empty(read.LinkElements());
+    }
+
+    [Fact]
+    public void ABlankLinkBesideTextOnAJustifiedLineIsRefused()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var plain = Linked(doc, null);
+        var rest = " " + string.Join(' ', Enumerable.Repeat("word", 80));
+        doc.Add(new Paragraph([new("one two ", plain), new("\u00A0", Linked(doc, " ")), new(rest, plain)])
+        {
+            Alignment = HorizontalAlignment.Justify,
+        });
+
         Assert.Equal(Whole(" "), Assert.Throws<InvalidOperationException>(() => Save(doc)).Message);
+    }
+
+    // A caller that catches the refusal can still save its own document, so nothing may stay open.
+    [Theory]
+    [InlineData("paragraph")]
+    [InlineData("cell")]
+    public void ARefusedBlankLinkLeavesNoMarkedContentOpen(string where)
+    {
+        using var pdf = new PdfDocument { Conformance = PdfConformance.PdfUA1, Language = "en-US" };
+        pdf.Info.Title = "t";
+        var style = new TextStyle { FontRef = pdf.UseTrueTypeFont(DejaVuBytes), FontSize = 11, LinkUri = " " };
+        var page = pdf.AddPage(new PdfRectangle(0, 0, 300, 400));
+        var box = new LayoutBox(0, 0, 300, 400);
+        IRenderer renderer;
+        if (where == "cell")
+        {
+            var table = new TableElement();
+            table.SetColumnWidths(100);
+            table.AddRow().AddCell(new Cell([new("\u00A0", style)]));
+            renderer = new TableRenderer(table);
+        }
+        else
+        {
+            renderer = new ParagraphRenderer(new Paragraph([new("\u00A0", style)]));
+        }
+
+        renderer.Layout(new LayoutContext(box));
+        Assert.Throws<InvalidOperationException>(() => renderer.Draw(
+            new DrawContext(new PdfCanvas(page), box, new RendererContext(page, pdf), pdf, page)));
+        using var ms = new MemoryStream();
+        pdf.Save(ms);
+        var content = TaggedLinkSupport.Streams(ms.ToArray());
+        int Count(string operators) => System.Text.RegularExpressions.Regex.Matches(content, $@"\b({operators})\b").Count;
+
+        Assert.NotEqual(0, Count("BDC"));
+        Assert.Equal(Count("BDC|BMC"), Count("EMC"));
+        Assert.Equal(Count("BT"), Count("ET"));
     }
 
     // A surrogate pair cut over two runs of one style is measured by the wrap as one character, so

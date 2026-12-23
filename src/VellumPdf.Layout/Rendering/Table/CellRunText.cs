@@ -167,7 +167,6 @@ internal sealed class CellRunText
         for (var seg = 0; seg < _styles.Length; seg++)
         {
             var style = _styles[seg];
-            var text = SegmentText(seg);
             if (ParagraphRenderer.IsLinked(style))
             {
                 if (open.Link is null || !open.Link.HasTargetOf(style))
@@ -178,7 +177,8 @@ internal sealed class CellRunText
 
                 open.Last = seg;
             }
-            else if (!string.IsNullOrWhiteSpace(text) && style.MeasureString(text) > 0)
+            else if (open.Link is not null && SegmentText(seg) is var text && !string.IsNullOrWhiteSpace(text)
+                && HasWidth(style, text))
             {
                 Close();
             }
@@ -199,6 +199,22 @@ internal sealed class CellRunText
             link.Contents = LinkDescription.Of(text, link.Target);
             links ??= new LinkSpan?[_styles.Length];
             Array.Fill(links, link, open.First, open.Last - open.First + 1);
+        }
+    }
+
+    // Measured without registering: this is the text as written, which the wrap did not measure, so a
+    // break or a tab in it would otherwise add a glyph to the subset that nothing draws.
+    private static bool HasWidth(TextStyle style, string text)
+    {
+        var before = FontReference.MeasuringWithoutRegistering;
+        FontReference.MeasuringWithoutRegistering = true;
+        try
+        {
+            return style.MeasureString(text) > 0;
+        }
+        finally
+        {
+            FontReference.MeasuringWithoutRegistering = before;
         }
     }
 

@@ -1169,9 +1169,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
   nothing with a width gets no annotation. In a table cell the annotation and the `Link` cover what is
   inside the cell, and a string cell that links, whose link was left out under the claim before, now
-  has one. Under PDF/UA-1 only, a link whose text and `LinkUri` are
-  both blank is refused with `InvalidOperationException` while it is drawn, and the document cannot
-  be saved again: give it text or a `LinkUri` that is not blank, or remove it. Such a link that lies
+  has one, so such a document that strict mode refused for it now saves. A string cell whose text and
+  `LinkUri` are both blank still gets no link and is reported as `LinkNotWritten` (701). Under
+  PDF/UA-1 only, any other link whose text and `LinkUri` are both blank is refused with
+  `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text
+  or a `LinkUri` that is not blank, or remove it. Such a link that lies
   wholly outside the page, or only touches its edge, is exempt (ISO 14289-1, 7.18.1) and saves as
   an untagged annotation.
   A `Link` takes the `Language` of its element, or of its cell, which veraPDF 7.2-24 asks for when
@@ -1206,8 +1208,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is tagged (see the #550 entry above). A style set on a band of a PDF/UA-1 document keeps its
   earlier output, no link, and the save now reports `LinkNotWritten` (701) once per band kind with
   the count of pages; strict mode refuses it. A context
-  built with no page, and a rectangle that would be written with a value that is not finite, write
-  no cell or band link and report nothing. A paragraph link keeps throwing `ArgumentNullException`
+  built with no page, and, without a PDF/UA-1 claim, a rectangle that would be written with a value
+  that is not finite, write no cell or band link and report nothing; under the claim a string cell
+  placed there throws `ArgumentException`. A paragraph link keeps throwing `ArgumentNullException`
   for a context with no page.
 
 - **The exception for an image too tall for a page now ends with a reason (#471).** For a
