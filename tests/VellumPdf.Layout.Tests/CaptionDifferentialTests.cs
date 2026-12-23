@@ -158,7 +158,8 @@ public sealed class CaptionDifferentialTests
     {
         if (pdf is null) return "refused";
         var pages = PageTexts(pdf);
-        return pages.SelectMany(p => p).Any(t => !IsMarker(t) && !Token.IsMatch(t)) ? "unbroken"
+        // A cell with another after it on its baseline ends in the space of #588.
+        return pages.SelectMany(p => p).Select(t => t.TrimEnd(' ')).Any(t => !IsMarker(t) && !Token.IsMatch(t)) ? "unbroken"
             : pages.Count > 1 ? "cut" : "whole";
     }
 
