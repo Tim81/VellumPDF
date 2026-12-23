@@ -484,6 +484,21 @@ public sealed class Heading
 
     internal string ResolvedBookmarkTitle => BookmarkTitle ?? Text;
 
+    // The label of a heading reference with a title, in pieces: the number and its separator, then
+    // each run of the heading with its ActualText. Null when no run has one, so that label is one run.
+    internal IReadOnlyList<(string Text, string? ActualText)>? LabelParts(string number)
+    {
+        if (!_runs.Exists(r => r.ActualText is not null)) return null;
+        var parts = new List<(string, string?)> { (LayoutText.ControlSpacesToSpaces(number), null) };
+        foreach (var run in _runs)
+        {
+            if (run.Text.Length > 0)
+                parts.Add((LayoutText.ControlSpacesToSpaces(run.Text), run.ActualText));
+        }
+
+        return parts;
+    }
+
     // The runs of a table of contents line's title, after the heading's number. A title read from
     // runs keeps each run's ActualText; otherwise it is the one run it always was.
     internal IEnumerable<TextRun> TitleRuns(string number, TextStyle style)

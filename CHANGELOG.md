@@ -14,7 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/ActualText` (ISO 32000-1, 14.9.4), in tagged and untagged files. A character in the private use
   area now has the entry ISO 19005-2, 6.2.11.7.3 asks for under PDF/A-2a, and a fallback chain
   accepts it in a run that has one. The heading's bookmark and table of contents line and a link's
-  description take the replacement. The `init` accessor refuses an empty string, a private-use or
+  description take the replacement, and a heading reference with a title writes it on the title it
+  prints. A `BandZone` refuses a run that has one and holds a `{page}`, `{pages}`, `{chapter}` or
+  `{rangepages}` token. The `init` accessor refuses an empty string, a private-use or
   control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
   a run that draws no character. A run with a replacement is not kerned with its neighbours.
   A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a,

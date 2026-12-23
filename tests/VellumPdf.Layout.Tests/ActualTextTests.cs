@@ -297,4 +297,65 @@ public sealed partial class WordSpaceTests
             Assert.True(Equals(property.GetValue(source), property.GetValue(copy)), $"{property.Name} was not copied");
         Assert.NotSame(source, copy);
     }
+
+    // The reference draws the heading's title, so it carries the ActualText the heading's runs have.
+    [Theory]
+    [InlineData(400)]
+    [InlineData(90)]
+    public void AHeadingReferenceWithATitle_carriesTheHeadingsActualText(double width)
+    {
+        var bytes = Render(PdfConformance.None, false, width, (d, s) =>
+        {
+            d.HeadingNumbering = new HeadingNumbering();
+            d.Add(new Heading([Replaced(Symbol, s, "Lilith"), new TextRun(" rises", s)]) { Level = 0, Anchor = "a" });
+            d.Add(new Paragraph([new TextRun("see ", s), TextRun.HeadingReference("a", s, includeTitle: true)]));
+        });
+
+        // The heading and the reference each draw the glyph inside its own sequence.
+        Assert.Equal([Span("Lilith "), Span("Lilith ")], Replacements(bytes));
+    }
+
+    // Under level A the label's private-use character has its entry, so a chain accepts it.
+    [Fact]
+    public void AHeadingReference_toAReplacedCharacter_passesAFallbackChainUnderLevelA()
+    {
+        var bytes = Render(PdfConformance.PdfA2a, false, 400, (d, s) =>
+        {
+            var chain = new TextStyle { FontRef = s.FontRef, FontSize = 10, FallbackFonts = [d.UseTrueTypeFont(DejaVuBytes)] };
+            d.HeadingNumbering = new HeadingNumbering();
+            d.Add(new Heading([Replaced(Symbol, s, "Lilith")]) { Level = 0, Anchor = "a" });
+            d.Add(new Paragraph([TextRun.HeadingReference("a", chain, includeTitle: true)]));
+        });
+
+        Assert.Equal(2, Replacements(bytes).Count);
+        RequireVeraPdf();
+        Assert.Empty(FailedRules(VeraPdf("2a", bytes)));
+    }
+
+    [Theory]
+    [InlineData("{page}")]
+    [InlineData("{pages}")]
+    [InlineData("{chapter}")]
+    [InlineData("{rangepages}")]
+    public void ABandZone_refusesAReplacedRunThatHoldsAToken(string token)
+    {
+        var courier = NoteBlockSupport.Courier10;
+
+        var refused = Assert.Throws<ArgumentException>(
+            () => new BandZone([new TextRun("x", courier), Replaced("p. " + token, courier, "Q")]));
+
+        Assert.Equal(
+            $"The run at index 1 has ActualText and its text holds the token {token}. The band replaces the token " +
+            "on each page, and the replacement text would not follow it. Put the token in a run of its own without " +
+            "ActualText. (Parameter 'runs')",
+            refused.Message);
+    }
+
+    [Fact]
+    public void ABandZone_acceptsATokenInARunWithoutActualText()
+    {
+        var courier = NoteBlockSupport.Courier10;
+
+        _ = new BandZone([Replaced("p.", courier, "page"), new TextRun(" {page}", courier)]);
+    }
 }

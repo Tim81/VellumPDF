@@ -113,9 +113,15 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// neighbours. A run that is split over pages writes the replacement on the first and an empty
     /// one on each later page.</para>
     /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3).
-    /// A heading's bookmark title is read from the replacement, and its table of contents line
-    /// writes it as the heading does. <see cref="Heading.Text"/>, <see cref="Paragraph.Text"/>,
-    /// <c>{chapter}</c> and a heading reference with a title show <see cref="Text"/>.</para>
+    /// A heading's bookmark title is read from the replacement. Its table of contents line
+    /// and a heading reference with a title write it as the heading does.
+    /// <see cref="Heading.Text"/>, <see cref="Paragraph.Text"/> and <c>{chapter}</c> show
+    /// <see cref="Text"/>.</para>
+    /// <para><b>A band zone refuses a replaced run that holds a token.</b> The
+    /// <see cref="BandZone"/> constructor throws <see cref="ArgumentException"/> when such a run's
+    /// text holds <c>{page}</c>, <c>{pages}</c>, <c>{chapter}</c> or <c>{rangepages}</c>, whether
+    /// or not the band replaces that token, because the value would not follow the text printed
+    /// there. Put the token in a run of its own.</para>
     /// <para><b>Do not pass</b> a description of the text, such as what a symbol means in a longer
     /// phrase: a reader reads this value in place of the run.</para>
     /// </remarks>
