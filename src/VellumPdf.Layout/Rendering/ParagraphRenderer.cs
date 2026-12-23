@@ -19,6 +19,10 @@ namespace VellumPdf.Layout.Rendering;
 /// The document creates one for each <see cref="Paragraph"/>. The document calls
 /// <see cref="Layout"/> during a save, so the exceptions on that method reach you from the save. A
 /// negative start line makes <see cref="Draw"/> throw.
+/// <para><b>In a tagged document the pieces of a split are one structure element</b>, with marked
+/// content on each page, where each piece is drawn once, after the piece before it, on a page of
+/// the same document. A piece drawn any other way starts an element of its own. A list item's
+/// paragraph is tagged for each page.</para>
 /// </remarks>
 public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, ISpaceAfterSource
 {

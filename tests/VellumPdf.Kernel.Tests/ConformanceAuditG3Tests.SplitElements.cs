@@ -112,6 +112,21 @@ public sealed partial class ConformanceAuditG3Tests
         Passes(claim, bytes);
     }
 
+    // Many pages: still one element, with one content item for each page and no more.
+    [Fact]
+    public void AParagraphOverManyPages_holdsOneItemForEachPage()
+    {
+        var bytes = Small(PdfConformance.PdfA2a, (doc, font) => doc.Add(new Paragraph(Lines(1200), Body(font))));
+        using var pdf = new Pdf(bytes);
+        var (scan, structure) = Read(pdf);
+
+        Assert.True(pdf.Reader.PageCount >= 200);
+        var p = Assert.Single(structure.Document.Children);
+        Assert.Equal(pdf.Reader.PageCount, p.Kids.Count);
+        Assert.Equal(2, structure.All.Count);
+        MatchContentToStructure(pdf, scan, structure);
+    }
+
     // Two elements that split keep their order, and a heading that keeps with a paragraph that splits
     // and a paragraph that cannot be kept whole are one element each.
     [Theory]
