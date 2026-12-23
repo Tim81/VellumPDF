@@ -478,7 +478,9 @@ public sealed class TextStyle
     /// covered by it, so a font later in the chain that holds the character draws it, and the
     /// primary's stand-in draws it when none does. Consecutive scalars of one font are one piece;
     /// <see cref="MeasureString"/> sums the pieces, and the pieces follow each other on the line
-    /// without a repositioning. A word that mixes fonts is one word for the line breaks. Text
+    /// without a repositioning, except in a PDF/A-2a file: there the space after a word in a
+    /// fallback font that has a space glyph is shown in that font, and the text matrix is set where
+    /// the text after it starts. A word that mixes fonts is one word for the line breaks. Text
     /// extraction returns the characters, each font writing its own ToUnicode map.</para>
     /// <para>Without a claim, a character no font covers is drawn as glyph 0 by an embedded
     /// <see cref="FontRef"/> and as <c>?</c> by a Standard-14 one, and the save reports it as

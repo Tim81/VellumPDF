@@ -156,6 +156,9 @@ internal static class TextEmitter
         var pieces = new FontPieces(style, text, addedSpace);
         // Set when the piece before has already written the first character of this one.
         var spaceTaken = false;
+        // The text matrix was last set where the character at placedAt starts, at placedX.
+        var placedAt = 0;
+        var placedX = origin?.X ?? 0;
         while (pieces.MoveNext())
         {
             if (claim != PdfConformance.None)
@@ -190,24 +193,19 @@ internal static class TextEmitter
             else
                 canvas.ShowText(piece);
 
+            // The text after the space starts where it was measured to start. It is measured from
+            // the last placement, so a line is not measured again for each space that moves.
             if (spaceTaken && end + 1 < text.Length)
-                PlaceAfter(canvas, style, text[..(end + 1)], origin!.Value);
+            {
+                placedX += style.MeasureString(text[placedAt..(end + 1)]);
+                placedAt = end + 1;
+                canvas.SetTextMatrix(1, 0, 0, 1, placedX, origin!.Value.Y);
+            }
         }
     }
 
-    // Puts the text matrix where the text after before starts when before is shown in the fonts
-    // it was measured in. Tw widens the single-byte spaces of a Standard 14 primary and no glyph
-    // of an embedded font, and a fallback font is always embedded.
-    private static void PlaceAfter(PdfCanvas canvas, TextStyle style, string before, LineOrigin origin)
-    {
-        var x = origin.X + style.MeasureString(before);
-        if (!style.FontRef.IsEmbedded)
-            x += origin.WordSpacing * before.AsSpan().Count(' ');
-        canvas.SetTextMatrix(1, 0, 0, 1, x, origin.Y);
-    }
-
-    /// <summary>Where a string starts on the page, and the word spacing in force for it.</summary>
-    internal readonly record struct LineOrigin(double X, double Y, double WordSpacing = 0);
+    /// <summary>Where a string starts on the page.</summary>
+    internal readonly record struct LineOrigin(double X, double Y);
 
     /// <summary>
     /// The font in force in a text object: the reference, and the size as the token written for it.

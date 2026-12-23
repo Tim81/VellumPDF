@@ -719,7 +719,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
                         TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
-                            new TextEmitter.LineOrigin(curX, linePdfY, wordSpacing));
+                            new TextEmitter.LineOrigin(curX, linePdfY));
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much

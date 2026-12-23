@@ -84,7 +84,8 @@ public sealed partial class WordSpacePins
                 doc.Add(runs);
                 break;
             case "preformatted":
-                doc.Add(new Preformatted(Words + "\n  indented line  \n\nlast " + string.Concat(Enumerable.Repeat("abcdefghij\n", 30)), plain));
+                // No space in the long line: under 2a a cut just before one moves the next line.
+                doc.Add(new Preformatted(Words.Replace(' ', '-') + "\n  indented line  \n\nlast " + string.Concat(Enumerable.Repeat("abcdefghij\n", 30)), plain));
                 break;
             case "pages":
                 for (var i = 0; i < 6; i++)
