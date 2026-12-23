@@ -449,8 +449,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// no gutter narrowed and no entry moved. That is a context from the public
     /// <see cref="LayoutContext"/> constructor, one from <see cref="LayoutContext.WithArea"/>, and
     /// the one a renderer of yours passes on or makes when it lays a <see cref="ListRenderer"/> out
-    /// from its own <see cref="IRenderer.Layout"/>. It keeps the verdict of the page-continuation
-    /// limit on the entries it reads, which the rule below names. A list that holds
+    /// from its own <see cref="IRenderer.Layout"/>. Neither fix changes the page-continuation
+    /// limit's verdict on the entries it reads, which the rule below names. A list that holds
     /// an entry no page holds is laid out that way too, so is a list the document would otherwise
     /// take past that limit, and so is every list of a document that holds a renderer of yours, a
     /// font it cannot draw, or an element after a list that can need about as many continuations

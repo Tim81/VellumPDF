@@ -1078,7 +1078,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     ///   <item><c>\n</c> — consumed as the hard-break sentinel by the caller.</item>
     ///   <item>The no-break spaces, which must keep words together: U+00A0 NO-BREAK SPACE,
     ///   U+202F NARROW NO-BREAK SPACE and U+2007 FIGURE SPACE. These are the white-space
-    ///   characters in UAX #14 line-breaking class GL; see <see cref="NoBreakSpaces"/>.</item>
+    ///   characters in UAX #14 line-breaking class GL; see <see cref="NoBreakSpaces"/>. With
+    ///   <paramref name="as233"/> only U+00A0 passes through: 2.3.3 ended a word at the other two.</item>
     ///   <item>Any non-whitespace character.</item>
     /// </list>
     /// All other characters for which <see cref="char.IsWhiteSpace(char)"/> returns

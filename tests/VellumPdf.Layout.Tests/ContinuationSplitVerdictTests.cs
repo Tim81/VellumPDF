@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
 using System.Text.RegularExpressions;
 using VellumPdf.Core;
 using VellumPdf.Document;
@@ -357,11 +358,13 @@ public sealed class ContinuationSplitVerdictTests
     // The words of the copy are the words 2.3.3 read. The line counts are 2.3.4's page counts for
     // the same text on one-line pages.
     [Theory]
-    [InlineData("a\u00A0a a\u00A0a a\u00A0a", 3)]
-    [InlineData("a\u2007a\u2007a\u2007a", 2)]
-    [InlineData("a\u202Fa\u202Fa\u202Fa", 2)]
-    public void TheCopy_splitsAtTheNarrowAndTheFigureSpaceAndNotAtTheNoBreakSpace(string text, int lines)
+    [InlineData("a\u00A0a a\u00A0a a\u00A0a", 3, 3)]
+    [InlineData("aa\u2007aa\u2007aa", 2, 3)]
+    [InlineData("aa\u202Faa\u202Faa", 2, 3)]
+    public void TheCopy_splitsAtTheNarrowAndTheFigureSpaceAndNotAtTheNoBreakSpace(string text, int thisSplit, int lines)
     {
+        Assert.Equal(thisSplit, new ParagraphRenderer(Plain(text)).LineCountAt(25));
+
         var copy = new ParagraphRenderer(Plain(text)).SplitAs233Copy()!;
 
         Assert.Equal(lines, copy.LineCountAt(25));
@@ -532,4 +535,99 @@ public sealed class ContinuationSplitVerdictTests
         Assert.NotEmpty(read.Annotations());
         Assert.All(read.Annotations(), a => Assert.Equal(text, read.Contents(a)));
     }
+
+    // ── What the copy keeps of the element ──────────────────────────────────────────────────────
+
+    [Fact]
+    public void ACopiedHeading_keepsItsNumberInTheOutline()
+    {
+        var renderer = Limited233(NewPdf(), 45);
+        renderer.HeadingNumbering = new HeadingNumbering();
+        renderer.Add(new HeadingRenderer(new Heading(Pairs(), Style) { Margins = EdgeInsets.Zero }));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(2, renderer.SplitProbes);
+        var title = Regex.Match(Encoding.Latin1.GetString(pdf), @"/Title \(([^)]*)\)").Groups[1].Value
+            .Replace("\0", "", StringComparison.Ordinal);
+        Assert.Contains("1 a", title, StringComparison.Ordinal);
+    }
+
+    // The lines are counted under the document's settings, which the layout then reads.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ATextUnderADocumentSetting_isCopiedToo(bool nested, bool atPlaces)
+    {
+        var renderer = Limited233(NewPdf(), nested ? 65 : 45);
+        renderer.DrawNestedListLevels = nested;
+        renderer.BreakLongWordsAtPlaces = atPlaces;
+        if (nested)
+        {
+            var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+            list.Add(Pairs(), Style);
+            renderer.Add(new ListRenderer(list));
+        }
+        else
+        {
+            renderer.Add(new ParagraphRenderer(Plain(Pairs())));
+        }
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(20, Regex.Matches(Normalise(pdf), @"\(a a a\) Tj").Count);
+    }
+
+    [Fact]
+    public void ACopiedList_describesItsMarkerLinkByItsText()
+    {
+        var document = NewPdf();
+        document.Conformance = PdfConformance.PdfUA1;
+        document.Tagged = true;
+        document.Language = "en-US";
+        document.Info.Title = "links";
+        var style = new TextStyle
+        {
+            FontRef = document.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+            FontSize = 10,
+            Leading = 12,
+            LinkUri = "https://example.org/",
+        };
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20 };
+        list.Add(Pairs(), style);
+        var renderer = Limited233(document, 67);
+        renderer.Add(new ListRenderer(list));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(2, renderer.SplitProbes);
+        var read = new TaggedLinkSupport(pdf);
+        var text = string.Join(" ", Enumerable.Repeat("a", 60));
+        Assert.NotEmpty(read.Annotations());
+        Assert.All(read.Annotations(), a => Assert.Equal(text, read.Contents(a)));
+    }
+
+    // The copy of a list names the cause the list itself would have named: here why a list with a
+    // third level draws two.
+    [Theory]
+    [InlineData(false, "the continuation limit chose that layout")]
+    [InlineData(true, "the document holds a renderer of yours")]
+    public void ACopiedList_namesTheCauseTheListWould(bool holdsACallersRenderer, string cause)
+    {
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20, DefaultStyle = Style };
+        list.Add(new ListItem(Pairs(), Style).AddChild(new ListItem("b", Style).AddChild(new ListItem("c", Style))));
+        var renderer = Limited233(NewPdf(), 85, limit: 14);
+        renderer.DrawNestedListLevels = true;
+        renderer.Add(new ListRenderer(list));
+        if (holdsACallersRenderer) renderer.Add(new Wrapper(new ParagraphRenderer(Plain("a"))));
+
+        PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(2, renderer.SplitProbes);
+        var report = Assert.Single(renderer.Diagnostics, d => d.Code == LayoutDiagnosticCode.NestedListLevelsNotDrawn);
+        Assert.Contains(cause, report.Message, StringComparison.Ordinal);
+    }
+
+    private static DocumentRenderer Limited233(PdfDocument document, double width, int limit = 25) =>
+        new(document, new PdfRectangle(0, 0, width, 33), new EdgeInsets(10)) { ContinuationLimit = limit };
 }
