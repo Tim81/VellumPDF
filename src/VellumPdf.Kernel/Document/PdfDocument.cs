@@ -543,7 +543,6 @@ public sealed class PdfDocument : IDisposable
     internal static bool IsExemptFromLinkRules(PdfRectangle rect, PdfAnnotationFlags flags, PdfRectangle box) =>
         (flags & PdfAnnotationFlags.Hidden) != 0
         || !double.IsFinite(rect.LlX) || !double.IsFinite(rect.LlY) || !double.IsFinite(rect.UrX) || !double.IsFinite(rect.UrY)
-        || !double.IsFinite(rect.UrX - rect.LlX) || !double.IsFinite(rect.UrY - rect.LlY)
         || IsOffPage(rect, box);
 
     // Whether a rectangle misses the page box, or only touches it, with both as they are written. ISO 14289-1, 7.18.1
