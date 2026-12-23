@@ -23,8 +23,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </para>
 /// <para>
 /// A Link annotation with a non-empty <c>/Contents</c> satisfies the requirement regardless of
-/// the annotation rectangle. An annotation with <c>/Contents</c> set to the empty string is
-/// treated the same as absent (veraPDF behaviour confirmed empirically).
+/// the annotation rectangle. An annotation with <c>/Contents</c> set to the empty string, or to
+/// a byte order mark alone, is treated the same as absent, as veraPDF 1.30.4 treats it.
 /// Both the Hidden exemption and the outside-crop-box exemption were confirmed against veraPDF 1.30.2:
 /// a hidden Link (F=2) and a Link whose rect is entirely outside the MediaBox both pass 7.18.5-2.
 /// </para>
@@ -56,7 +56,7 @@ internal sealed class UaLinkAnnotRule : IConformanceRule
                     continue;
 
                 // Require a non-empty /Contents entry.
-                if (!HasNonEmptyString(context, annot, _contents))
+                if (!TextEntry.HasText(context, annot, _contents))
                 {
                     context.Report(
                         RuleId, Clause, PreflightSeverity.Error,
@@ -66,17 +66,5 @@ internal sealed class UaLinkAnnotRule : IConformanceRule
                 }
             }
         }
-    }
-
-    // Returns true when the dictionary carries a non-null, non-empty string under key.
-    private static bool HasNonEmptyString(PreflightContext context, PdfDictionary dict, PdfName key)
-    {
-        var raw = context.Resolve(dict.Get(key));
-        return raw switch
-        {
-            PdfLiteralString s => s.Bytes.Length > 0,
-            PdfHexString s => s.Bytes.Length > 0,
-            _ => false,
-        };
     }
 }
