@@ -120,7 +120,6 @@ public sealed partial class ParagraphRenderer
                 return;
             }
 
-
             // A justified line covers its fragments after it has drawn them all, so the link
             // is looked for from the last one back.
             var at = _links.Count - 1;

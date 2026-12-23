@@ -326,8 +326,9 @@ public sealed class TextStyle
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
     /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
     /// or anchor name when that text is blank. A link that wraps is one annotation on each of its
-    /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores <c>/QuadPoints</c> makes the
-    /// whole bounding rectangle clickable</b>, text between the pieces included.</para>
+    /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
+    /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
+    /// included.</para>
     /// <para>A link in a cell run is written untagged and without an alternate description,
     /// whatever the conformance, and no exception reports it; so is a link in a paragraph, heading
     /// or list item of a document that does not claim PDF/UA-1. In a PDF/UA-1 document an untagged
@@ -352,11 +353,11 @@ public sealed class TextStyle
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a
     /// cell or band link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
-    /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for a
-    /// tagged link whose drawn text is blank while the URI is empty or only white space, which leaves
-    /// it no description. Such a link is refused wherever it would land, outside the page included.
-    /// Give it text or a URI that is not blank, or remove it. The document cannot be saved again,
-    /// except when the style is refused before any layout runs.
+    /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
+    /// a tagged link whose drawn text is blank while the URI is empty or only white space, which
+    /// leaves it no description. Such a link is refused wherever it would land, outside the page
+    /// included. Give it text or a URI that is not blank, or remove it. The document cannot be
+    /// saved again, except when the style is refused before any layout runs.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

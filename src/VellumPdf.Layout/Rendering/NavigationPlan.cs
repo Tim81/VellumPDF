@@ -287,8 +287,8 @@ internal sealed class NavigationPlan
         "saved once the link has text or a LinkUri, or the claim is removed.");
 
     // A link that draws something, has no text but white space and control characters and has a
-    // blank URI cannot be described (ISO 14289-1, 7.18.5), which is known from its runs before any layout. An anchor
-    // name is never blank.
+    // blank URI cannot be described (ISO 14289-1, 7.18.5), which is known from its runs before any
+    // layout. An anchor name is never blank.
     private static void RefuseUndescribedLink(IReadOnlyList<TextRun> runs, ElementSite site)
     {
         string? uri = null;
