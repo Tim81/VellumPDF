@@ -129,7 +129,9 @@ public sealed class ListItem
     /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
     /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
     /// refuses the save. An item below the second list level is not written while <see cref="Document.DrawNestedListLevels"/> is off, so a value there is not reported. The check runs only under a claim: a save without one is PDF 2.0, which names
-    /// BCP 47, and nothing is checked. An
+    /// BCP 47, and nothing is checked. Under PDF/UA-1 a link in the item's marker stands in the
+    /// <c>Lbl</c>, outside the element that carries the language, so its <c>Link</c> element carries
+    /// it too. An
     /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text

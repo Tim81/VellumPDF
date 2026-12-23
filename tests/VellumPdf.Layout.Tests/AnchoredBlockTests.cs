@@ -626,7 +626,7 @@ public sealed class AnchoredBlockTests
 
     /// <summary>
     /// A link in a real-content block goes through the same checks as a link in the flow: one to a
-    /// name nothing holds, and any link under PDF/UA-1, are refused before layout.
+    /// name nothing holds is refused before layout, and under PDF/UA-1 a link is tagged (#550).
     /// </summary>
     [Fact]
     public void ALinkInARealContentBlockIsCheckedBeforeLayoutLikeALinkInTheFlow()
@@ -644,9 +644,7 @@ public sealed class AnchoredBlockTests
         ua.Add(new Paragraph("t", Courier10) { Anchor = "t" });
         ua.Add(new AnchoredBlock(100).Add(
             new Paragraph("go", new TextStyle { Font = Courier10.Font, FontSize = 10, LinkAnchor = "t" })));
-        var uaMessage = Message(() => Save(ua));
-        Assert.Contains("PDF/UA-1", uaMessage, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", uaMessage, StringComparison.Ordinal);
+        Assert.Contains("/Subtype /Link", Encoding.Latin1.GetString(Save(ua)), StringComparison.Ordinal);
     }
 
     /// <summary>A tab stop beyond the block's width is refused before layout.</summary>
