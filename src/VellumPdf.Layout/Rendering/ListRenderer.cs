@@ -86,6 +86,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // one it replaces, because the pieces an earlier layout returned still hold it.
     private sealed class Built(
         long save,
+        bool atPlaces,
         List<Entry> items,
         int indentClamped,
         int clampSkipped,
@@ -94,6 +95,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         int levelsNotDrawn = 0,
         Exception? deepRefusal = null)
     {
+        // The value of LayoutContext.BreakLongWordsAtPlaces the entries are bound to.
+        internal bool AtPlaces { get; } = atPlaces;
+
         // The value of LayoutContext.DrawNestedListLevels the entries were built under, which every
         // later layout of this build, and of the pieces that share it, must carry.
         internal bool Nested { get; } = nested;
@@ -633,7 +637,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // entries of the layout that made it.
         if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
             || (_built.Reads is { } reads && !reads.IsCurrent())))
-            _built = BuildItems(area.Width, context.DrawNestedListLevels);
+            _built = BuildItems(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces);
 
         var built = _built!;
         if (built.Nested != context.DrawNestedListLevels)
@@ -644,13 +648,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 + "to one setting. Lay the list out under contexts that carry one value.");
         var items = built.Items;
 
-        // Every entry wraps under the value this layout carries, whatever asks for its line count
-        // before it is laid out. An entry that an earlier layout bound to the other value refuses.
-        foreach (var entry in items)
-        {
-            entry.Marker.Bind(context.BreakLongWordsAtPlaces);
-            entry.Content.Bind(context.BreakLongWordsAtPlaces);
-        }
+        // BuildItems bound every entry to one value, so a layout that carries the other one is
+        // refused at the first entry, whichever entries it goes on to read.
+        if (built.AtPlaces != context.BreakLongWordsAtPlaces && items.Count > 0)
+            items[0].Marker.Bind(context.BreakLongWordsAtPlaces);
         _moveSites = 0;
         _runAnchors = null;
 
@@ -1604,7 +1605,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
-    private Built BuildItems(double areaWidth, bool nested)
+    private Built BuildItems(double areaWidth, bool nested, bool atPlaces)
     {
         BuildCalls++;
         var result = new List<Entry>();
@@ -1795,8 +1796,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             }
         }
 
+        // Every entry wraps under the value of the layout that built it, whatever asks for its line
+        // count before it is laid out.
+        foreach (var entry in result)
+        {
+            entry.Marker.Bind(atPlaces);
+            entry.Content.Bind(atPlaces);
+        }
+
         return new Built(
-            ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads, nested,
+            ListLayoutRun.CurrentSave, atPlaces, result, indentClamped, clampSkipped, reads, nested,
             every ? 0 : levelsNotDrawn, deepRefusal);
     }
 
