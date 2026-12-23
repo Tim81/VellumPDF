@@ -101,7 +101,8 @@ internal sealed class PdfObjectParser
     /// <summary>
     /// Whether an array or a dictionary value is checked by the recognizer before the throwing parser
     /// builds it (#617). A value the recognizer refuses then costs one exception, thrown from the top,
-    /// and nothing is built. A value it accepts is lexed twice.
+    /// and nothing is built. A value it accepts is lexed twice, so the reader turns this on only
+    /// after a parse of the document has failed.
     /// </summary>
     internal bool CheapRefusal { get; init; }
 

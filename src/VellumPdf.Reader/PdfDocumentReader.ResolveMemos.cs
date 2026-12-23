@@ -153,6 +153,14 @@ public sealed partial class PdfDocumentReader
             && value >= 0;
     }
 
+    // Set once a plain object, a member or a container of this document has failed to parse, and
+    // never cleared. Parsers made from then on check an array or a dictionary before building it
+    // (#617), so a file that parses is read once. Each Remember method sets it from its exception
+    // filter, which runs before any caller's catch. A parser already under way when it is set was
+    // made without the check; what it does after a nested failure is past its array or dictionary,
+    // so one refusal at most is built and then abandoned.
+    private bool _parseHasFailed;
+
     // Parses the object at an uncompressed entry. Null where an earlier run has shown that the header
     // there names another object, which is then headerNumber.
     private IndirectObjectResult? ParseAt(int objectNumber, XrefEntry entry, out int headerNumber)
@@ -174,7 +182,7 @@ public sealed partial class PdfDocumentReader
         var parser = new PdfObjectParser(Bytes, offset, ResolveLength)
         {
             NormalizeEndOfLine = _normalizeEndOfLine,
-            CheapRefusal = true,
+            CheapRefusal = _parseHasFailed,
         };
         try
         {
@@ -201,6 +209,7 @@ public sealed partial class PdfDocumentReader
     // so it reaches the caller with the stack trace it was thrown with.
     private bool RememberPlain(int offset, InvalidDataException ex, RunMark mark)
     {
+        _parseHasFailed = true;
         if (CanRecord(mark))
             _plainOutcomes[KeyOf(offset)] = new PlainOutcome(ex.Message, ex.InnerException, -1, CostSince(mark));
         Close(mark);
@@ -265,6 +274,7 @@ public sealed partial class PdfDocumentReader
     private bool RememberContainer(
         int offset, int containerObjNum, int generation, InvalidDataException ex, RunMark mark)
     {
+        _parseHasFailed = true;
         if (CanRecord(mark))
         {
             var template = _containerFault is { } fault
@@ -304,6 +314,7 @@ public sealed partial class PdfDocumentReader
 
     private bool RememberMember(ObjStmEntry entry, int absoluteOffset, InvalidDataException ex)
     {
+        _parseHasFailed = true;
         if (Remembering)
             (entry.MemberFailures ??= new())[absoluteOffset] = new MemberFailure(ex.Message, ex.InnerException);
         return false;

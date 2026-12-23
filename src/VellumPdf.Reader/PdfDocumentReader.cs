@@ -1141,7 +1141,7 @@ public sealed partial class PdfDocumentReader : IDisposable
         try
         {
             var mem = new ReadOnlyMemory<byte>(body, absoluteOffset, body.Length - absoluteOffset);
-            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true, CheapRefusal = true };
+            var parser = new PdfObjectParser(mem) { NormalizeEndOfLine = true, CheapRefusal = _parseHasFailed };
             try
             {
                 return parser.ParseObject();
@@ -1188,7 +1188,7 @@ public sealed partial class PdfDocumentReader : IDisposable
         var parser = new PdfObjectParser(Bytes, CheckedOffset(containerEntry.Offset), ResolveLength)
         {
             NormalizeEndOfLine = _normalizeEndOfLine,
-            CheapRefusal = true,
+            CheapRefusal = _parseHasFailed,
         };
         var result = parser.ParseIndirectObject();
 

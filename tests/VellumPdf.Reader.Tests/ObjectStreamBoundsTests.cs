@@ -113,7 +113,7 @@ public sealed class ObjectStreamBoundsTests
     // ── a member that fails is parsed once ──
 
     [Fact]
-    public void Members_at_one_failing_offset_are_recognised_once_and_not_parsed()
+    public void Members_at_one_failing_offset_are_parsed_once()
     {
         var file = Container(new string('[', 300), new int[100]);
 
@@ -121,9 +121,64 @@ public sealed class ObjectStreamBoundsTests
         var outcomes = AskAll(reader, 10, 100);
 
         Assert.All(outcomes, o => Assert.Equal(Nesting + "|none", o));
-        // One for the container's own dictionary and one for the value the members share.
-        Assert.Equal(2, reader.Work.Recognitions);
-        Assert.Equal(0, reader.Work.MemberParses);
+        // The shared value is the first thing in the file to fail, so the throwing parser reads it.
+        Assert.Equal(0, reader.Work.Recognitions);
+        Assert.Equal(1, reader.Work.MemberParses);
+    }
+
+    // ── nothing is read twice until something has failed to parse ──
+
+    [Fact]
+    public void A_file_without_damage_has_no_value_checked_before_it_is_built()
+    {
+        // Another reader's damaged file may not change what this one does.
+        using (var damaged = Open(Container("[ >>", [0])))
+            Assert.EndsWith("|none", Ask(damaged, 10), StringComparison.Ordinal);
+
+        var file = new ObjectStreamFiles();
+        file.Obj(10, "<</A [1 2]>>");
+        file.Obj(11, "[<</B 2>>]");
+        file.Stream(3, "/Type/ObjStm/N 2/First 10", Latin("20 0 21 8 <</C 3>>[4 5]"));
+        file.Rows[20] = (2, 3, 0);
+        file.Rows[21] = (2, 3, 1);
+        using var reader = Open(file.Build());
+
+        foreach (var number in (int[])[10, 11, 20, 21])
+            Assert.DoesNotContain("|", Ask(reader, number), StringComparison.Ordinal);
+
+        Assert.Equal(0, reader.Work.Recognitions);
+        Assert.Equal(1, reader.Work.ContainerLoads);
+        Assert.Equal(2, reader.Work.MemberParses);
+        Assert.True(reader.Work.PlainParses >= 2);
+    }
+
+    [Theory]
+    [InlineData(30)] // a plain object
+    [InlineData(10)] // an object-stream member
+    [InlineData(12)] // a member of a container that does not parse
+    public void After_the_first_parse_failure_each_array_or_dictionary_is_checked(int first)
+    {
+        var file = new ObjectStreamFiles();
+        file.Stream(3, "/Type/ObjStm/N 1/First 5", Latin("10 0 [ >>"));
+        file.Rows[10] = (2, 3, 0);
+        file.Obj(4, "<</A >>>>");
+        file.Rows[12] = (2, 4, 0);
+        file.Obj(30, "[ >>");
+        file.Obj(31, "<</A [ >>");
+        file.Obj(32, "<</B 2>>");
+        file.Obj(33, "7");
+        using var reader = Open(file.Build());
+        var atOpen = reader.Work.Recognitions;
+
+        Assert.EndsWith("|none", Ask(reader, first), StringComparison.Ordinal);
+        Assert.Equal(atOpen, reader.Work.Recognitions);
+
+        Assert.EndsWith("|none", Ask(reader, 31), StringComparison.Ordinal);
+        Assert.Equal(atOpen + 1, reader.Work.Recognitions);
+        Assert.Equal("dict(1)", Ask(reader, 32));
+        Assert.Equal(atOpen + 2, reader.Work.Recognitions);
+        Assert.Equal("int 7", Ask(reader, 33));
+        Assert.Equal(atOpen + 2, reader.Work.Recognitions);
     }
 
     // ── entries that lead to the same bytes share one load ──
@@ -295,11 +350,13 @@ public sealed class ObjectStreamBoundsTests
         { "S5a", 340_000 },
         { "S6", 2_400 },
         { "S7", 1_000 },
-        // #617: a value that does not parse is refused before anything is built. S2: members at distinct
-        // offsets of one run that nests too deep. S8: ten entries for one such object. S15: distinct
-        // such objects. About 1.6 times or more the figure measured; before, each cost about 75,000.
+        // #617: after a document's first parse failure, a value that does not parse is refused before
+        // anything is built. S2: members at distinct offsets of one run that nests too deep. S15:
+        // distinct such objects. About 1.6 times or more the figure measured; built every time, each
+        // cost about 75,000. S8, ten entries for one such object, is the first failure, built once,
+        // and nine replays: 8,108 measured, which is that one build spread over ten.
         { "S2", 3_000 },
-        { "S8", 3_000 },
+        { "S8", 13_000 },
         { "S15", 3_000 },
     };
 
@@ -359,13 +416,14 @@ public sealed class ObjectStreamBoundsTests
     }
 
     // #617's two files, in bytes allocated per byte of input. 2.3.3 allocated 1,077 to 6,533 for the
-    // shared offset and about 220 for the distinct objects. The shared figure rises with the count,
-    // towards the cost of one replayed refusal per header pair and table row.
+    // shared offset and about 220 for the distinct objects. The first value that fails is built in
+    // full, about 75,000 bytes, which is most of the figure where the file is small: 118 for S1 and
+    // 25 for S15 at 10 members.
     [Theory]
-    [InlineData("S1", 10, 50)]
+    [InlineData("S1", 10, 190)]
     [InlineData("S1", 100, 160)]
     [InlineData("S1", 1000, 160)]
-    [InlineData("S15", 10, 10)]
+    [InlineData("S15", 10, 40)]
     [InlineData("S15", 1000, 10)]
     public void Allocation_per_input_byte_stays_under_its_ceiling(string shape, int members, int ceiling)
     {
@@ -375,6 +433,23 @@ public sealed class ObjectStreamBoundsTests
 
         TestContext.Current.TestOutputHelper?.WriteLine($"{shape} at {members}: {perByte:F1} B per input byte");
         Assert.True(perByte <= ceiling, $"{shape} at {members}: {perByte:F1} B per input byte");
+    }
+
+    // The issue's pin: the figure does not grow with the number of members. On 2.3.3 the shared
+    // offset's figure at 1,000 was 6.1 times the one at 10.
+    [Theory]
+    [InlineData("S1")]
+    [InlineData("S15")]
+    public void Allocation_per_input_byte_does_not_grow_with_the_number_of_members(string shape)
+    {
+        var (few, from, count) = Shape(shape, 10);
+        var (many, manyFrom, manyCount) = Shape(shape, 1000);
+
+        var atTen = (double)Allocated(few, from, count) / few.Length;
+        var atThousand = (double)Allocated(many, manyFrom, manyCount) / many.Length;
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"{shape}: {atTen:F1} at 10, {atThousand:F1} at 1,000");
+        Assert.True(atThousand <= 1.5 * atTen, $"{shape}: {atThousand:F1} at 1,000 against {atTen:F1} at 10");
     }
 
     // ── a refusal costs no parse, and says what it said ──
@@ -399,19 +474,27 @@ public sealed class ObjectStreamBoundsTests
     public void A_damaged_member_or_object_is_refused_with_the_parsers_message_and_without_a_parse(
         string value, string message)
     {
-        using (var reader = Open(Container(value, [0])))
+        // Object 20 fails first, which is what has the reader check the values after it.
+        var packed = new ObjectStreamFiles();
+        packed.Obj(20, "[ >>");
+        packed.Stream(3, "/Type/ObjStm/N 1/First 5", Latin("10 0 " + value));
+        packed.Rows[10] = (2, 3, 0);
+        using (var reader = Open(packed.Build()))
         {
+            Assert.EndsWith("|none", Ask(reader, 20), StringComparison.Ordinal);
             Assert.Equal(message + "|none", Ask(reader, 10));
             Assert.Equal(0, reader.Work.MemberParses);
         }
 
         // The same value as a plain object, where the message's offsets count from the file's start.
         var file = new ObjectStreamFiles();
+        file.Obj(20, "[ >>");
         var at = file.Position;
         file.Rows[10] = (1, at, 0);
         file.Add("10 0 obj\n" + value);
         var bytes = file.Build();
         using var plain = Open(bytes);
+        Assert.EndsWith("|none", Ask(plain, 20), StringComparison.Ordinal);
         var parses = plain.Work.PlainParses;
         var reason = Ask(plain, 10);
 
