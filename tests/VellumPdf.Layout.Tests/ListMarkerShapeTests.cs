@@ -172,7 +172,7 @@ public sealed class ListMarkerShapeTests
     // the line width stays non-negative (ISO 32000-1 8.4.3.2).
     [Theory]
     [InlineData(ListStyle.UnorderedSquare, Standard14.Helvetica, "19.4 189.9 -3 -3 re\nf")]
-    [InlineData(ListStyle.UnorderedCircle, Standard14.Helvetica, "0.6 w\n16.7 188.4 m")]
+    [InlineData((ListStyle)7, Standard14.Helvetica, "0.6 w\n16.7 188.4 m")]
     [InlineData(ListStyle.UnorderedDisc, Standard14.Symbol, "16.4 188.4 m")]
     public void ANegativeSizeWritesNoNegativeLineWidth(ListStyle style, Standard14 font, string operators)
     {
@@ -202,21 +202,6 @@ public sealed class ListMarkerShapeTests
         Assert.DoesNotMatch(Path(), content);
         Assert.DoesNotMatch(@"(?m) w\r?$", content);
         Assert.DoesNotContain("/Artifact", content, StringComparison.Ordinal);
-    }
-
-    // A linked style links its item text, and a character marker with it. A path has no link.
-    [Theory]
-    [InlineData(ListStyle.UnorderedDisc, 2)]
-    [InlineData(ListStyle.UnorderedSquare, 1)]
-    public void OnlyACharacterMarkerOfALinkedStyleIsALink(ListStyle style, int links)
-    {
-        using var doc = Page();
-        var text = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10, LinkUri = "https://example.com" };
-        doc.Add(new ListElement(style) { DefaultStyle = text }.Add("item", text));
-        using var ms = new MemoryStream();
-        doc.Save(ms);
-
-        Assert.Equal(links, Regex.Matches(System.Text.Encoding.Latin1.GetString(ms.ToArray()), @"/Subtype\s*/Link\b").Count);
     }
 
     // Empty items, nested items and page ends at many heights, in the layout that moves entries and

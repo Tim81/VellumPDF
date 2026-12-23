@@ -13,9 +13,7 @@ namespace VellumPdf.Layout.Elements;
 /// every nesting level with their own shape. <see cref="Unordered"/> cycles through three characters down
 /// the levels; see <see cref="ListElement"/>.</para>
 /// <para>A tagged save writes a marker drawn as a path as an artifact, with no <c>Lbl</c> for the item. A
-/// drawn marker has no link of its own, and a character marker of a style with a
-/// <see cref="TextStyle.LinkUri"/> has one. A font that maps the character to a blank glyph shows no
-/// marker, as with <see cref="Unordered"/>.</para>
+/// font that maps the character to a blank glyph shows no marker, as with <see cref="Unordered"/>.</para>
 /// <para><b>Do not pass</b> a value this enumeration does not name: it draws a bullet today, and a
 /// later version can give it a meaning, as happened to 4 to 9.</para>
 /// </remarks>
@@ -67,6 +65,7 @@ public enum ListStyle
     /// The marker is U+2022 where the item's font, or a font of its
     /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled circle drawn as a path,
     /// which Symbol and ZapfDingbats get. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// A path marker is not linked, also where the item's style sets a link.
     /// </remarks>
     UnorderedDisc,
 
@@ -76,6 +75,7 @@ public enum ListStyle
     /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a stroked circle drawn as a path.
     /// None of the Standard 14 fonts draws U+25E6, so with one of them and no fallback font that holds
     /// it the marker is a path. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// A path marker is not linked, also where the item's style sets a link.
     /// </remarks>
     UnorderedCircle,
 
@@ -85,6 +85,7 @@ public enum ListStyle
     /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled square drawn as a path.
     /// None of the Standard 14 fonts draws U+25AA, so with one of them and no fallback font that holds
     /// it the marker is a path. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// A path marker is not linked, also where the item's style sets a link.
     /// </remarks>
     UnorderedSquare,
 
