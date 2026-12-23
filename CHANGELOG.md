@@ -2584,6 +2584,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
     cross-reference entries give it, because the generation is part of the key.
   - Members that share or overlap one value that parses are parsed once per member.
+- **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
+  third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
+  in a file with more than 65,536 objects in its object stream the index of each later object
+  restarted at 0. `qpdf --check` (12.4.2) reported nothing on such a file, while poppler's
+  `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
+  now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
+  its object stream keeps the 2-byte field.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
