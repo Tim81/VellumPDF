@@ -203,7 +203,9 @@ public sealed class Document : IDisposable
     /// through <c>VellumPdf.Signing</c> throw <see cref="InvalidOperationException"/> from the
     /// call, normally after the layout and before anything is written. The message names the first error
     /// item and how many further stored error items there were; errors dropped past the channel's
-    /// limit are not in that number. A stream is left as it was. An existing file at the path keeps
+    /// limit are not in that number. When every error was dropped, because warnings filled the
+    /// channel first, the message names the first error dropped as it names a stored item, says that
+    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A stream is left as it was. An existing file at the path keeps
     /// its bytes, and a file the save created is removed. <b>A refusal raised during or after the
     /// layout leaves the document unsaveable</b>, as any failure once the layout has started does.
     /// One raised before it, as <see cref="LayoutDiagnosticCode.UnknownBandToken"/> is, leaves it
@@ -2082,6 +2084,10 @@ public sealed class Document : IDisposable
         }
 
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // No stored item is an error where warnings filled the channel first. The sink kept the
+        // first error it dropped, so that the refusal still says why.
+        var dropped = first is null;
+        first ??= renderer.Sink.FirstDroppedError;
         if (first is null)
             throw new InvalidOperationException(string.Create(
                 inv,
@@ -2094,6 +2100,11 @@ public sealed class Document : IDisposable
         if (first.ElementIndex is { } index) text.Append(' ').Append(index.ToString(inv));
         if (first.PageNumber is { } page) text.Append(", page ").Append(page.ToString(inv));
         text.Append(": ").Append(first.Message);
+        if (dropped)
+            text.Append(" This report was dropped past the channel's limit of ")
+                .Append(LayoutDiagnosticSink.MaxItems.ToString(inv))
+                .Append(" items, so Diagnostics does not list it. Error reports dropped in all: ")
+                .Append(renderer.Sink.ErrorReports.ToString(inv)).Append('.');
         if (errors > 1)
             text.Append(' ').Append((errors - 1).ToString(inv)).Append(" further error item(s).");
         throw new InvalidOperationException(text.ToString());

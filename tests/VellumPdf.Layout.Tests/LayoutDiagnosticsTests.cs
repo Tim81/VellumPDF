@@ -687,7 +687,7 @@ public sealed class LayoutDiagnosticsTests
     }
 
     [Fact]
-    public void Strict_whenEveryDroppedReportWasAnError_saysSoWithTheirCount()
+    public void Strict_whenEveryErrorWasDropped_namesTheFirstAndCountsThemAll()
     {
         using var doc = NewDoc();
         doc.StrictDiagnostics = true;
@@ -695,16 +695,49 @@ public sealed class LayoutDiagnosticsTests
         {
             // A thousand warnings fill the channel; the error that follows is dropped, not stored.
             for (var i = 0; i < 1001; i++) sink.Report(LayoutDiagnosticCode.DiagnosticsDropped, i, "w");
-            sink.Report(LayoutDiagnosticCode.NullGrandchild, 0, "e", count: 3);
+            sink.Report(LayoutDiagnosticCode.NullGrandchild, 0, "e.", count: 3);
+            sink.Report(LayoutDiagnosticCode.UnembeddedFont, 0, "Never named.");
         }));
 
         var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
 
         Assert.Equal(
-            "StrictDiagnostics refused the save: 3 error report(s) were dropped past the channel's "
-            + "limit of 1000 items.",
+            "StrictDiagnostics refused the save: NullGrandchild in Custom 0, page 1: e. This report was "
+            + "dropped past the channel's limit of 1000 items, so Diagnostics does not list it. Error "
+            + "reports dropped in all: 4.",
             ex.Message);
-        Assert.Equal(4, doc.Diagnostics[^1].Count);
+        Assert.Equal(5, doc.Diagnostics[^1].Count);
+    }
+
+    // Every error code, with the clause the sink would give it under a claim: the sink keeps the
+    // first dropped error whatever it is, and the message is built as for a stored item.
+    [Fact]
+    public void Strict_aDroppedErrorIsNamedWhateverItsCode()
+    {
+        var codes = Enum.GetValues<LayoutDiagnosticCode>()
+            .Where(c => LayoutDiagnostic.SeverityOf(c) == LayoutDiagnosticSeverity.Error)
+            .ToList();
+        Assert.NotEmpty(codes);
+        foreach (var code in codes)
+        {
+            var clause = LayoutDiagnosticSink.ClauseFor(code, PdfConformance.PdfUA1);
+            using var doc = NewDoc();
+            doc.StrictDiagnostics = true;
+            doc.Add(new ReportingRenderer(sink =>
+            {
+                for (var i = 0; i < 1000; i++) sink.Report(LayoutDiagnosticCode.DiagnosticsDropped, i, "w");
+                sink.Report(code, 0, "e.", clause: clause);
+            }));
+
+            var ex = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+            var named = clause is null ? $"{code}" : $"{code} ({clause})";
+            Assert.Equal(
+                $"StrictDiagnostics refused the save: {named} in Custom 0, page 1: e. This report was "
+                + "dropped past the channel's limit of 1000 items, so Diagnostics does not list it. Error "
+                + "reports dropped in all: 1.",
+                ex.Message);
+        }
     }
 
     // ── Strict does not reorder an existing refusal ──────────────────────────

@@ -1305,6 +1305,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
+  warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
+  saying only how many error reports were dropped. The message now gives the first of them as it
+  gives a stored item: code, clause where there is one, element, page and text. `Diagnostics` still
+  stops at 1,000 items and does not list it.
+
 - **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
   the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
   cells. The findings are the same.
