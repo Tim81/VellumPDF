@@ -196,7 +196,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         // instead would add back what the fit took away, and the sum can round above the page for a
         // fit that is exactly the room (a gap of 8.19 on A4 with 72 pt margins is one such case).
         var room = area.Height - reserve;
-        if (_h > room)
+        if (_h > room + ctx.FitSlack)
         {
             // The reason is read only when the retry on a fresh page also answers Nothing, which
             // is a call at a page top, so any other call skips building the string.
