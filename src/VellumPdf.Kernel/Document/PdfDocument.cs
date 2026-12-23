@@ -739,6 +739,8 @@ public sealed partial class PdfDocument : IDisposable
                 if (link?.Rect is null || referenced.Contains((page, link)) || IsExemptFromLinkRules(link.Rect, link.Flags, page.MediaBox))
                     continue;
 
+                // The message can offer to set Conformance to None, which saves no text that the form font cannot draw.
+                RefuseUndrawableFormText();
                 throw new InvalidOperationException(DescribeUntaggedLink(link, i + 1, links));
             }
         }
