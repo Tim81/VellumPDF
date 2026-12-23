@@ -64,15 +64,18 @@ public sealed class FormFieldOptions
     /// identified to a user, assistive technology included (ISO 32000-2, Table 226). Default is <see langword="null"/>: no <c>/TU</c> is written.
     /// </summary>
     /// <remarks>
-    /// <b>A blank value, an unpaired surrogate and more than 16,382 characters are refused.</b> The
-    /// initializer throws <see cref="ArgumentException"/>: a blank name names nothing, a lone
-    /// surrogate is not a character (ISO 32000-2, 7.9.2.2.1), and a longer text can pass the 32,767
-    /// bytes PDF/A-2 allows a string (ISO 19005-2, 6.1.13), a limit that holds under every claim.
+    /// <b>A value that is empty or only white space, U+001B, an unpaired surrogate and more than
+    /// 16,382 characters are refused.</b> The initializer throws <see cref="ArgumentException"/>: a
+    /// blank name names nothing, U+001B starts and ends a language escape (ISO 32000-2, 7.9.2.2.2)
+    /// and this member takes text only, a lone surrogate is not a character (ISO 32000-2,
+    /// 7.9.2.2.1), and a longer text can pass the 32,767 bytes PDF/A-2 allows a string
+    /// (ISO 19005-2, 6.1.13), a limit that holds under every claim.
     /// <para>A radio button group takes one <c>/TU</c>, on the field that holds the buttons. A push
     /// button's caption is not copied into it.</para>
     /// <para>Under a <see cref="PdfConformance.PdfUA1"/> claim a widget also has to be referenced from a
     /// <c>Form</c> element (<see cref="PdfStructElem.AddFormFieldReference(string)"/>), and the file
-    /// still fails ISO 14289-1, 7.21, because the field's fonts are not embedded.</para>
+    /// still fails ISO 14289-1, 7.21, because the field's fonts are not embedded. Set
+    /// <see cref="PdfDocument.Language"/> as well.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value is refused.</exception>
     public string? Description
@@ -112,6 +115,16 @@ public sealed class FormFieldOptions
 
         for (var i = 0; i < value.Length; i++)
         {
+            // In a PDF text string, U+001B starts and ends a language escape (ISO 32000-2, 7.9.2.2.2).
+            if (value[i] == 0x1B)
+            {
+                throw new ArgumentException(
+                    $"FormFieldOptions.Description holds U+001B at index {i}. In a PDF text string U+001B starts and " +
+                    "ends a language escape (ISO 32000-2, 7.9.2.2.2), and Description takes text only. Remove it, and " +
+                    "set the language with PdfDocument.Language.",
+                    nameof(value));
+            }
+
             if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
             {
                 i++;

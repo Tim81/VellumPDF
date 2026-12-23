@@ -144,11 +144,12 @@ public sealed class FormFieldDescriptionTests
         "ab\uD800",
         "\uDC00\uD800",
         new string('a', 16_383),
+        "Family\u001Bname",
     ];
 
     [Theory]
     [MemberData(nameof(RefusedValues))]
-    public void ABlankUnpairedOrTooLongValueIsRefusedByTheInitializer(int index)
+    public void AnUnusableValueIsRefusedByTheInitializer(int index)
     {
         var e = Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = Refused[index] });
 
@@ -187,6 +188,32 @@ public sealed class FormFieldDescriptionTests
         "text cannot be written as a PDF text string (ISO 32000-2, 7.9.2.2.1). Remove it or complete the pair. " +
         "(Parameter 'value')",
         Message("a\uDC00b"));
+
+    // A complete escape is refused like a lone one.
+    [Theory]
+    [InlineData("\u001BFamily name", 0)]
+    [InlineData("Family\u001Bname", 6)]
+    [InlineData("Family name\u001B", 11)]
+    [InlineData("\u001Bnl\u001BFamilienaam", 0)]
+    public void TheRefusalOfAnEscapeCharacterSaysWhy(string value, int index) => Assert.Equal(
+        $"FormFieldOptions.Description holds U+001B at index {index}. In a PDF text string U+001B starts and ends a " +
+        "language escape (ISO 32000-2, 7.9.2.2.2), and Description takes text only. Remove it, and set the " +
+        "language with PdfDocument.Language. (Parameter 'value')",
+        Message(value));
+
+    [Fact]
+    public void TheDocumentStaysUsableAfterARefusedDescription()
+    {
+        var doc = NewDocument(PdfConformance.None);
+        var page = doc.AddPage();
+        Assert.Throws<ArgumentException>(
+            () => doc.AddTextField(page, "text", Box(700), "Hello", Described("Family\u001Bname")));
+
+        doc.AddTextField(page, "text", Box(700), "Hello", Described());
+        var file = Scan.Parse(Save(doc));
+
+        Assert.Equal(Text, Decode(Assert.IsType<Scan.PStr>(file.FieldNamed("text").Dict!["TU"])));
+    }
 
     [Fact]
     public void NullIsAccepted()
