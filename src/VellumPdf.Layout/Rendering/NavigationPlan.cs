@@ -246,12 +246,59 @@ internal sealed class NavigationPlan
         return plan;
     }
 
+    // The places whose links are written as Link elements under PDF/UA-1: a paragraph, a heading,
+    // a list, a note block, an anchored block and any caption. A table cell, a running band, a
+    // table of contents and an index are not among them.
+    private static bool TagsLinksAt(ElementSite site) =>
+        site.Caption || site.Kind is LayoutElementKind.Paragraph or LayoutElementKind.Heading
+            or LayoutElementKind.List or LayoutElementKind.NoteBlock or LayoutElementKind.AnchoredBlock;
+
+    // A link that draws something, has no text that says anything and has a blank URI cannot be
+    // described (ISO 14289-1, 7.18.5), which is known from its runs before any layout. An anchor
+    // name is never blank.
+    private static void RefuseUndescribedLink(IReadOnlyList<TextRun> runs, ElementSite site)
+    {
+        string? uri = null;
+        var drawn = false;
+        var described = false;
+
+        void End()
+        {
+            if (uri is not null && drawn && !described && LinkDescription.IsBlank(uri))
+                throw new InvalidOperationException(
+                    $"{site} has a link with no text to describe it and a blank LinkUri, and under a PDF/UA-1 claim every " +
+                    "link carries a description (ISO 14289-1, 7.18.5). Nothing has been laid out, so the document can be " +
+                    "saved once the link has text or a LinkUri, or the claim is removed.");
+            (uri, drawn, described) = (null, false, false);
+        }
+
+        foreach (var run in runs)
+        {
+            if (run?.Style is not { } style) continue;
+            var says = !LinkDescription.IsBlank(run.Text) || run.IsReference;
+            if (style.LinkUri is { } target)
+            {
+                if (uri is not null && !string.Equals(uri, target, StringComparison.Ordinal)) End();
+                uri = target;
+                described |= says;
+                foreach (var c in run.Text)
+                    drawn |= c != '\n' && !LayoutText.IsWordSeparator(c);
+            }
+            else if (says || style.LinkAnchor is not null)
+            {
+                End();
+            }
+        }
+
+        End();
+    }
+
     // A style that links to an anchor. Skips a null style: an optional style left unset links
     // nothing, and a null run style is refused by the layout where it draws text.
     private void NoteStyle(TextStyle? style, ElementSite site)
     {
         if (style?.LinkAnchor is not { } name) return;
-        if (_underUa) throw UnderUa(name, site);
+        if (_underUa && !TagsLinksAt(site)) throw UnderUa(name, site);
         RefuseReserved(name, site.ToString());
         if (style.LinkUri is not null)
             throw new InvalidOperationException(
@@ -275,6 +322,7 @@ internal sealed class NavigationPlan
         bool repeating = false, bool chain = true, bool links = true)
     {
         if (runs is null) return;
+        if (_underUa && links && TagsLinksAt(site)) RefuseUndescribedLink(runs, site);
         for (var i = 0; i < runs.Count; i++)
         {
             StylesRead++;
@@ -330,7 +378,7 @@ internal sealed class NavigationPlan
     private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index, bool chain)
     {
         var name = run.ReferenceAnchor!;
-        if (_underUa) throw UnderUa(name, site);
+        if (_underUa && !TagsLinksAt(site)) throw UnderUa(name, site);
         RefuseReserved(name, site.ToString());
         if (run.ReferencesHeading)
         {

@@ -171,7 +171,10 @@ internal static class ConformanceAuditG3Support
         var result = new Dictionary<long, PdfObject?[]>();
         foreach (var entry in tree.Entries)
         {
-            var array = pdf.Array(entry.Value);
+            // An annotation's entry is one element, not an array by MCID (ISO 32000-1, 14.7.4.4).
+            if (pdf.Resolve(entry.Value) is not PdfArray array)
+                continue;
+
             result[entry.NumberKey] = [.. array.Items().Select(i => i is PdfNull ? null : i)];
         }
 

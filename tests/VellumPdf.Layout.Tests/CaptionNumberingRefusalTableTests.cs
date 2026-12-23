@@ -324,6 +324,14 @@ public sealed class CaptionNumberingRefusalTableTests
     }
 
     // A reference to a caption: the refusals of TextRun.CaptionReference, in the order its remarks give.
+    // Under PDF/UA-1 a table cell is where a reference is still refused for the claim (#550).
+    private static TableElement InCell(Paragraph held)
+    {
+        var table = new TableElement();
+        table.AddRow().AddCell(new Cell([.. held.Runs]));
+        return table;
+    }
+
     private static Paragraph Ref(string anchor, TextStyle? style = null, bool label = true) =>
         new([TextRun.CaptionReference(anchor, style ?? Plain, label)]);
 
@@ -344,7 +352,7 @@ public sealed class CaptionNumberingRefusalTableTests
         Before("pdfua1", () =>
         {
             var doc = New(All(), PdfConformance.PdfUA1);
-            doc.Add(Tbl(Numbered(), anchor: "t")); doc.Add(Ref("t")); return doc;
+            doc.Add(Tbl(Numbered(), anchor: "t")); doc.Add(InCell(Ref("t"))); return doc;
         }, "links to the anchor \"t\"", "PDF/UA-1");
         Before("reserved-name", () => { var doc = New(); doc.Add(Ref("_vellum-t")); return doc; }, "_vellum-");
         Before("inside-a-heading", () =>
@@ -465,7 +473,7 @@ public sealed class CaptionNumberingRefusalTableTests
         // When one reference meets two refusals, the first of the remarks' order is raised.
         Before("order-ua1-before-reserved", () =>
         {
-            var doc = New(All(), PdfConformance.PdfUA1); doc.Add(Ref("_vellum-t")); return doc;
+            var doc = New(All(), PdfConformance.PdfUA1); doc.Add(InCell(Ref("_vellum-t"))); return doc;
         }, "PDF/UA-1");
         Before("order-no-numbering-before-inside-a-heading", () =>
         {

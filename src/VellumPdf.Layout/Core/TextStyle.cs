@@ -321,12 +321,19 @@ public sealed class TextStyle
     /// cell's style links a string cell only; a cell built from runs is linked by the runs' own
     /// styles, as <see cref="VellumPdf.Layout.Elements.Table.Cell"/> says. In a list item the
     /// marker is linked as well as the text.</para>
-    /// <para>A link in a paragraph, heading, list item or cell run is written untagged and without
-    /// an alternate description, whatever the conformance, and no exception reports it. In a
-    /// document whose <c>Conformance</c> is PDF/UA-1, the link breaks ISO 14289-1, 7.18.5 (#550). A
-    /// link whose rectangle lies wholly outside the page's crop box is exempt: clause 7.18.1 lifts
-    /// the requirements of clause 7.18 for it. On a justified line, in a standard-14 or an embedded
-    /// face, the link's rectangle starts where the linked text's first glyph is drawn and ends
+    /// <para><b>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
+    /// anchored block is tagged.</b> The linked text is held in a <c>Link</c> element inside the
+    /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
+    /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
+    /// or anchor name when that text is blank. A link that wraps is one annotation whose
+    /// <c>/QuadPoints</c> give its pieces; <b>a viewer that ignores <c>/QuadPoints</c> makes the
+    /// whole bounding rectangle clickable</b>, text between the pieces included.</para>
+    /// <para>A link in a cell run is written untagged and without an alternate description,
+    /// whatever the conformance, and no exception reports it; so is a link in a paragraph, heading
+    /// or list item of a document that does not claim PDF/UA-1. In a PDF/UA-1 document an untagged
+    /// link breaks ISO 14289-1, 7.18.5 (#550). A link whose rectangle lies wholly outside the
+    /// page's crop box is exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it. On a
+    /// justified line, in a standard-14 or an embedded face, the link's rectangle starts where the linked text's first glyph is drawn and ends
     /// where the text that follows it on the line starts, spaces stretched included, or, when the
     /// linked text closes the line, where its last glyph ends. A space that closes the linked run
     /// is inside the rectangle, and so is the stretch after it. A run that draws no glyph gets no
@@ -344,9 +351,10 @@ public sealed class TextStyle
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, when <see cref="Document.StrictDiagnostics"/> is set and a cell or band
-    /// link is left out under a PDF/UA-1 claim, and for a style that also sets
-    /// <see cref="LinkAnchor"/>. The document cannot be saved again, except when the style is
-    /// refused before any layout runs.
+    /// link is left out under a PDF/UA-1 claim, for a style that also sets
+    /// <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for a tagged link whose drawn text is
+    /// blank while the URI is empty or only white space, which leaves it no description. The
+    /// document cannot be saved again, except when the style is refused before any layout runs.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -369,9 +377,10 @@ public sealed class TextStyle
     /// <b>A name no element or run holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
     /// throws <see cref="InvalidOperationException"/> naming the anchor and the style's site before
     /// any layout runs, so the document can still be saved once the name is fixed. So does a style
-    /// that sets both this and <see cref="LinkUri"/>, and any style with this set when the
-    /// document's <c>Conformance</c> is PDF/UA-1, whose links need a Link structure element the
-    /// library does not write for them; PDF/A-2a and PDF/A-2u accept the link. A name only an item
+    /// that sets both this and <see cref="LinkUri"/>, and, when the document's <c>Conformance</c>
+    /// is PDF/UA-1, a style with this set on a table cell, a run of a cell or a running band, whose
+    /// links need a Link structure element the library does not write there (#550); a table of
+    /// contents and an index are refused too. PDF/A-2a and PDF/A-2u accept the link. A name only an item
     /// below the second level of a list holds, itself or through a run, is refused too when that
     /// item is not drawn, and
     /// <see cref="Elements.ListItem.Anchor"/> says when that is, and when it is refused. An
@@ -382,7 +391,8 @@ public sealed class TextStyle
     /// <see cref="VellumPdf.Layout.Elements.BandZone.Image"/>) and whether or not the layout draws
     /// it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such
-    /// a renderer draws to a name no element or run holds, or to any anchor under PDF/UA-1, is refused
+    /// a renderer draws to a name no element or run holds, or to any anchor from a table cell under
+    /// PDF/UA-1, is refused
     /// where it registers the link, after the layout started, and the document cannot be saved
     /// again. <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a style with this set
     /// from its constructor, with <see cref="ArgumentException"/>.</para>

@@ -242,9 +242,9 @@ public sealed class DrawContext
     /// the direct form.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The document claims PDF/UA-1, which a link to an anchor breaks without a Link structure
-    /// element, or the layout in progress is for this document and no element of it holds
-    /// the anchor.
+    /// The document claims PDF/UA-1 and the owner is not a run of text, because an untagged link
+    /// breaks ISO 14289-1, 7.18.5; or the layout in progress is for this document and no element of
+    /// it holds the anchor.
     /// </exception>
     internal void AddAnchorLinkAnnotation(LayoutBox box, string name, LinkOwner owner = LinkOwner.Run)
     {
@@ -338,13 +338,14 @@ public sealed class DrawContext
         _ => "a run of text",
     };
 
-    // A link to an anchor is refused under PDF/UA-1, whose links need a Link structure element this
-    // library does not write yet, and when the layout of this document knows the names its elements
-    // hold and this is not one of them. With no layout in progress for this document the name is
-    // left to the kernel document's save check.
+    // A link to an anchor from a table cell or a band is refused under PDF/UA-1, whose links need a
+    // Link structure element this library does not write there yet (#550). Any link to an anchor is
+    // refused when the layout of this document knows the names its elements hold and this is not
+    // one of them. With no layout in progress for this document the name is left to the kernel
+    // document's save check.
     private void GuardAnchorLink(string name, LinkOwner owner)
     {
-        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
+        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && owner != LinkOwner.Run)
             throw new InvalidOperationException(
                 $"A link in {Describe(owner)} to the anchor \"{name}\" is refused under a PDF/UA-1 claim, because it would be an " +
                 "untagged link, which ISO 14289-1, 7.18.5 does not allow. Remove the link, or the claim.");

@@ -308,8 +308,9 @@ public sealed class Document : IDisposable
     /// <para>A value the enumeration does not name is accepted and stamped as PDF/A-2b.</para>
     /// <para>Do not pass a value the enumeration does not name. A later major version will refuse
     /// it.</para>
-    /// <para>Under PDF/UA-1, a link to an anchor or a page reference is refused (see
-    /// <see cref="TextStyle.LinkAnchor"/> and
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, caption, note block or
+    /// anchored block is tagged. A link to an anchor or a page reference in a table cell or running
+    /// band is refused (see <see cref="TextStyle.LinkAnchor"/> and
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>), and a
     /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
     /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see

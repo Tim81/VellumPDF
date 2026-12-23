@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 
@@ -11,6 +12,142 @@ namespace VellumPdf.Layout.Rendering;
 public sealed partial class ParagraphRenderer
 {
     private static bool IsLinked(TextStyle style) => style.LinkUri is not null || style.LinkAnchor is not null;
+
+    // The writer of this piece's tagged links, or null when the piece is drawn as it is without
+    // them: no PDF/UA-1 claim, an untagged context, one with no page, or no linked text here.
+    private TaggedLinks? TaggedLinksFor(DrawContext ctx)
+    {
+        if (!ctx.Tagged || ctx.Page is null || ctx.Conformance != PdfConformance.PdfUA1)
+            return null;
+
+        LineFragment? first = null;
+        for (var i = _startLine; i < _endLine && first is null; i++)
+            foreach (var fragment in _lines![i])
+                if (fragment.Text.Length > 0 && IsLinked(fragment.Style))
+                {
+                    first = fragment;
+                    break;
+                }
+
+        if (first is null) return null;
+
+        // The pieces of a split share the fragments, so the first of them describes every link.
+        // A list marker is described from another paragraph's text, which can be wrapped again,
+        // so it is described at each draw.
+        if (DescribedBy is { } content)
+            DescribeMarker(_lines!, content);
+        else if (first.Link is null)
+            DescribeLinks(_lines!, _wrappedRuns!, _wrappedTabbed);
+
+        return new TaggedLinks(ctx, StructType);
+    }
+
+    // The link of a list marker is described by the item's text with the same target, and by the
+    // item's whole text when none has it.
+    private static void DescribeMarker(List<LineFragment[]> lines, ParagraphRenderer content)
+    {
+        var tokens = Tokenise(content._wrappedRuns ?? content._para.Runs, content._wrappedTabbed, out _);
+        LinkSpan? open = null;
+        foreach (var line in lines)
+            foreach (var fragment in line)
+            {
+                if (fragment.Text.Length == 0 || !IsLinked(fragment.Style)) continue;
+                if (open is null)
+                {
+                    open = new LinkSpan(fragment.Style.LinkUri, fragment.Style.LinkAnchor);
+                    var link = open;
+                    var text = JoinedWords(tokens, link.HasTargetOf);
+                    open.Contents = LinkDescription.Of(text.Length > 0 ? text : JoinedWords(tokens, static _ => true), open.Target);
+                }
+
+                fragment.Link = open;
+            }
+    }
+
+    // Draws the marked content of one piece of a paragraph that holds links: the paragraph's own
+    // and, between, one sequence for each stretch of a link (ISO 32000-1, 14.8.4.4.2). Marked
+    // content and text objects nest properly, so each change closes the text object too.
+    private sealed class TaggedLinks(DrawContext ctx, string type)
+    {
+        private readonly List<(LinkSpan Span, PdfStructElem Element, List<LayoutBox> Boxes)> _links = [];
+        private LinkSpan? _current;
+        private bool _open;
+        private bool _newBox;
+
+        public PdfStructElem Element { get; } = new(type);
+
+        // Opens the sequence the fragment is shown in. A linked fragment of no width stays in the
+        // paragraph's own: it has no area to click, so there is no link to write for it.
+        public void Enter(LineFragment fragment, double width)
+        {
+            var span = width > 0 ? fragment.Link : null;
+            if (_open && ReferenceEquals(span, _current)) return;
+
+            var canvas = ctx.Canvas;
+            Close();
+            var element = Element;
+            if (span is not null)
+            {
+                if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
+                {
+                    var link = new PdfStructElem("Link");
+                    Element.AddChild(link);
+                    _links.Add((span, link, []));
+                }
+
+                element = _links[^1].Element;
+            }
+
+            element.AddMarkedContent(ctx.Page!, canvas.BeginMarkedContent(span is null ? type : "Link"));
+            canvas.BeginText();
+            (_current, _open) = (span, true);
+        }
+
+        // Adds what the fragment covers on its line to its link: one box for each stretch of the
+        // link on a line, and a new one where a tab stop placed the text.
+        public void Cover(LineFragment fragment, double x, double width, double top, double height)
+        {
+            if (fragment.StartX is not null) _newBox = true;
+            if (fragment.Text.Length == 0 || !(fragment.Width > 0) || fragment.Link is not { } span) return;
+
+            // A justified line covers its fragments after it has drawn them all, so the link
+            // is looked for from the last one back.
+            var at = _links.Count - 1;
+            while (!ReferenceEquals(_links[at].Span, span)) at--;
+            var boxes = _links[at].Boxes;
+            if (!_newBox && boxes.Count > 0 && boxes[^1].Y == top)
+            {
+                var last = boxes[^1];
+                var left = Math.Min(last.X, x);
+                boxes[^1] = new LayoutBox(left, top, Math.Max(last.X + last.Width, x + width) - left, height);
+            }
+            else
+            {
+                boxes.Add(new LayoutBox(x, top, width, height));
+            }
+
+            _newBox = false;
+        }
+
+        public void Finish()
+        {
+            Close();
+            foreach (var (span, element, boxes) in _links)
+                ctx.AddTaggedLinkAnnotation(
+                    element, boxes, span.Uri, span.Anchor,
+                    span.Contents ?? throw new InvalidOperationException(
+                        "A link has no text to describe it and its LinkUri is blank, and under a PDF/UA-1 claim every link " +
+                        "carries a description (ISO 14289-1, 7.18.5). Give it text or a LinkUri, or remove the claim."));
+        }
+
+        private void Close()
+        {
+            if (!_open) return;
+            ctx.Canvas.EndText();
+            ctx.Canvas.EndMarkedContent();
+            _open = false;
+        }
+    }
 
     /// <summary>
     /// Sets <see cref="LineFragment.Link"/> on every linked fragment of <paramref name="lines"/>,

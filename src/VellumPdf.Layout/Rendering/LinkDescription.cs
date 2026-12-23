@@ -26,6 +26,16 @@ internal static class LinkDescription
         return description.Length > 0 ? description : null;
     }
 
+    /// <summary>Whether <see cref="Clean"/> would leave nothing of <paramref name="text"/>.</summary>
+    internal static bool IsBlank(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+            if (!char.IsControl(c) && !char.IsWhiteSpace(c))
+                return false;
+
+        return true;
+    }
+
     /// <summary>
     /// <paramref name="text"/> with each run of white space and control characters as one space,
     /// none at either end, each unpaired surrogate as U+FFFD, and cut to 16,382 UTF-16 units

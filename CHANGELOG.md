@@ -1129,6 +1129,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
   `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
   title is still refused; its message no longer says the line would print nothing.
+- **Under PDF/UA-1, a link in a paragraph is now tagged (#550).** In a paragraph, a heading, a list item,
+  a note block, an anchored block and a caption, each link is a `Link` structure element that holds its
+  text and an object reference to its annotation, and the annotation has `/Contents` and `/StructParent`
+  (ISO 14289-1, 7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, or the
+  URI or anchor name when that text is blank; white space and control characters become single spaces.
+  A link to an anchor, a page reference, and a heading or caption reference in these places are now
+  accepted under the claim.
+  **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
+  per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
+  ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A linked fragment of no
+  width gets no annotation. A link whose text and `LinkUri` are both blank is refused with
+  `InvalidOperationException`.
+  Table cells, running bands, the table of contents, the index, a custom renderer's own links and Kernel
+  links are as before. Files under no claim and under PDF/A keep their bytes.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test

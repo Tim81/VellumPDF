@@ -7,6 +7,7 @@ using VellumPdf.Document;
 using VellumPdf.IO;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
 using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using TextRun = VellumPdf.Layout.Elements.TextRun;
@@ -202,14 +203,14 @@ public sealed partial class ConformanceAuditG1Tests
 
     // ── ISO 19005-2, 6.7.6, and ISO 14289-1, 7.18: tagging and Contents of links (#550) ──────
 
-    [Fact(Skip = "#550: a link is written untagged and without Contents; ISO 19005-2, 6.7.6 (level A, should) and ISO 14289-1, 7.18.5 (shall)")]
+    [Fact(Skip = "#550: under PDF/A-2a a link has no Contents unless the caller sets it; ISO 19005-2, 6.7.6 (level A, should)")]
     public void Iso19005_2_6_7_6_AnnotationsThatShowNoTextCarryContents()
     {
         using var pdf = new Pdf(Navigation(PdfConformance.PdfA2a));
         Assert.All(AnnotationsOf(pdf), l => Assert.NotNull(l.Dict.Get(N("Contents"))));
     }
 
-    [Fact(Skip = "#550: a link is written untagged and without Contents; ISO 14289-1, 7.18.5 and 7.18.1")]
+    [Fact]
     public void Iso14289_1_7_18_5_LinksAreTaggedAsLinkElementsAndCarryContents()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
@@ -225,11 +226,11 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_ALinkUnderUa1FailsExactlyTheRulesOfIssue550()
+    public void Iso14289_1_7_18_5_ALinkInATableCellUnderUa1FailsExactlyTheRulesOfIssue550()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
-        doc.Add(new Paragraph([new TextRun("link", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" })]));
+        doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" }));
         var bytes = Save(doc);
 
         using var pdf = new Pdf(bytes);
@@ -237,8 +238,7 @@ public sealed partial class ConformanceAuditG1Tests
         // The construct is present, and shows the gap: no Contents, no StructParent, no Link element.
         Assert.Null(link.Dict.Get(N("Contents")));
         Assert.Null(link.Dict.Get(N("StructParent")));
-        // What the oracle says, pinned so that the day #550 is fixed this test fails and is replaced
-        // by the skipped one above.
+        // What the oracle says, pinned so that the day a cell link is tagged this test fails.
         Assert.Equal(["7.18.1-2", "7.18.5-1", "7.18.5-2"], VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
@@ -337,15 +337,22 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_ALinkToAnAnchorIsRefusedUnderUa1BecauseItWouldBeUntagged()
+    public void Iso14289_1_7_18_5_ALinkToAnAnchorInATableCellIsRefusedUnderUa1BecauseItWouldBeUntagged()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         doc.Add(new Paragraph("target", new TextStyle { FontRef = font, FontSize = 11 }) { Anchor = "target" });
-        doc.Add(new Paragraph([new TextRun("go", new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "target" })]));
+        doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "target" }));
 
         var failure = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.Contains("7.18.5", failure.Message, StringComparison.Ordinal);
+    }
+
+    private static TableElement CellHolding(TextStyle link)
+    {
+        var table = new TableElement();
+        table.AddRow().AddCell(new Cell([new TextRun("link", link)]));
+        return table;
     }
 
     // ── The same fixture with no claim ──────────────────────────────────────────────────────
