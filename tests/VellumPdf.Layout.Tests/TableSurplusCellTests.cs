@@ -138,6 +138,21 @@ public sealed class TableSurplusCellTests
         "add up to no more than the columns that spans from above leave free, and let no ColSpan cell of this " +
         "row or an earlier one run into such a span.";
 
+    // A run anchor makes the save draw the rows a second time, to place the destination.
+    [Fact]
+    public void ASurplusCellBesideARunAnchorIsListedOnce()
+    {
+        using var doc = NewDocument();
+        var table = Table("2*1 1*1", "1*1 1*1");
+        table.AddRow().AddCell(new Cell([new TextRun("anchored") { Anchor = "here" }]));
+        doc.Add(table);
+
+        var shown = Shown(Save(doc));
+
+        Assert.Contains("anchored", shown);
+        Assert.Equal(NoColumn(1, 1), Assert.Single(doc.Diagnostics).Message);
+    }
+
     // Row 1 has two free columns and no ColSpan cell runs into the span. The ColSpan values of its
     // cells add up to three in the first two cases, and to the two free columns in the others.
     [Theory]

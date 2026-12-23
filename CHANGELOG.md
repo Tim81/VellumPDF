@@ -1364,7 +1364,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or item the anchor names.
 
 - **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
-  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF failed the PDF/UA-1 column
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF could fail the PDF/UA-1 column
   check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
   out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
   **Deliberate output change:** in every tagged document, with or without a claim, a table with such
@@ -2270,9 +2270,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   language escape sequence (ISO 32000-2, 7.9.2.2.2), so do not pass it. A lone surrogate is
   written as U+FFFD, where it used to be written alone. Strings with only printable ASCII, U+00A1
   to U+00FF except U+00AD, or U+0000 to U+0017, that do not start with a byte order mark, and
-  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream still
-  draws each character as a WinAnsiEncoding byte, so U+0080 is drawn as the euro sign. The XML
-  documentation now says all this and lists the exceptions `Save`, `SaveAsync` and
+  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream
+  draws WinAnsiEncoding bytes; what it draws for a control character, U+0080 among them, is in the
+  entry for #782. The XML documentation lists the exceptions `Save`, `SaveAsync` and
   `PrepareForSigning` raise for a drawn value outside WinAnsiEncoding.
 
 - **An embedded font's ToUnicode map ends every line with a line feed on every operating system

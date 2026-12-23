@@ -85,7 +85,7 @@ with a cmap reader of its own. veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed
 back. veraPDF does not see glyph 0 in an OpenType CFF font (its 6.2.11.8-1 passed a Source Sans 3 file that shows
 glyph 0 once), so the tests assert the codes in the content stream and use the oracle as a second reading.
 
-56 rows: 37 compliant, 13 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
+57 rows: 38 compliant, 13 gap, 6 not applicable, 0 human-only. A row that is compliant for most input and has a gap
 for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and all three are closed; a narrower
 case of #753 is open as #855. The other gaps cite the issue that already tracks them. Behaviour that no clause
 requires is in the second table and is not counted.
@@ -141,6 +141,7 @@ soft line end or an explicit line break; Standard 14 is a font written without a
 | ISO 19005-2 6.2.11.7.2; 14289-1 7.21.7 | Every ToUnicode value is above zero and is neither U+FEFF nor U+FFFE | TOU, JOIN | compliant: under 2u, 2a and UA-1 a glyph that only U+FEFF reaches is named U+2060 (#752), through the Kernel and the Layout paragraph, heading, list item and table cell, which the tests measure (a Preformatted block refuses the character, next row); 2b and no claim keep the font's own mapping. Matterhorn 31-028 and 31-029 | `Iso19005_2_6_2_11_7_2_ToUnicodeValuesAreAboveZeroAndNeitherFeffNorFffe`, `Iso19005_2_6_2_11_7_2_ATextWithAZeroWidthNoBreakSpaceKeepsTheFontsOwnMappingWhereNoLevelNeedsToUnicode`, `Iso19005_2_6_2_11_7_2_ACharacterThatToUnicodeCannotNameIsNotWrittenUnderALevelThatNeedsToUnicode`, `Issue752_AZeroWidthNoBreakSpaceIsNamedAsAWordJoinerInToUnicodeAndStillDrawnAsItsOwnGlyph` |
 | ISO 19005-2 6.2.11.7.2 (new API) | A Preformatted block refuses U+FEFF and U+FFFE under 2u, 2a and UA-1 | PRE | compliant | `Iso19005_2_6_2_11_8_APreformattedBlockRefusesACharacterToUnicodeCannotNameOrTheFontLacks` |
 | ISO 19005-2 6.2.11.7.3 (A) | A character in the private use area has ActualText | EMB | gap #602. Under 2u the character maps to itself, which 14289-1 7.2 allows. veraPDF fails 6.2.11.7.3-1 under 2a only | `Iso19005_2_6_2_11_7_3_APrivateUseCharacterHasActualTextUnderLevelA` (skipped), `Iso19005_2_6_2_11_7_3_VeraPdfFailsAPrivateUseCharacterWithoutActualTextUnderLevelAOnly`, `Iso14289_1_7_2_APrivateUseCharacterMapsToItsOwnCodePoint` |
+| ISO 19005-2 6.2.11.7.3 (new API) | A Preformatted block refuses a private-use character under 2a, because no ActualText is written for it | PRE | compliant | `APrivateUseScalar_isRefusedUnderPdfA2a_beforeAnyLayout`, `OnlyPdfA2a_refusesIt_onEverySavePath` |
 | ISO 19005-2 6.2.11.8; 14289-1 7.21.8 | No text operator references .notdef | EMB, G0 (#657, #592) | gap #474: a character the font lacks is shown as glyph 0 under every claim, listed by the Kernel and as an Error by Layout, and ToUnicode names it U+FFFD; veraPDF fails 6.2.11.8-1 on a TrueType font and does not see it in an OpenType CFF font | `Iso19005_2_6_2_11_8_ACharacterTheFontLacksIsWrittenAsGlyphZeroAndToUnicodeNamesItReplacement`, `Iso19005_2_6_2_11_8_VeraPdfDoesNotSeeGlyphZeroInAnOpenTypeCffFont`, `Iso19005_2_6_2_11_8_LayoutReportsEachCharacterWrittenAsGlyphZeroWithTheClauseAndStrictModeRefusesIt`, `Iso19005_2_6_2_11_8_WithoutAClaimLayoutStillReportsGlyphZeroAndSavesTheFile`, `Iso19005_2_6_2_11_8_ACharacterTheFontLacksIsRefusedUnderAClaim` (skipped) |
 | ISO 19005-2 6.7.3.1 (A, should) | Leaders and the hook of a wrapped line are artifacts | TAB, PRE | gap #303 (a should): the leaders and the hook are path operators inside /Artifact, and the sequence is a bare /Artifact with no Type | `Issue653_ATabIsNeverShownAndALeaderIsAnArtifactPathNotText`, `Issue662_AWrappedPreformattedLineKeepsEveryCharacterAndDrawsItsHookAsAnArtifact` |
 | ISO 19005-2 6.7.3.2 (A) | A word that ends a show string has its space in that string | TAB, JOIN, SOFT, PRE | gap #588: compliant for tabs, run boundaries and style changes; the show string has no trailing space at a soft line end, at a Preformatted line end, at a paragraph's explicit line break, or in a justified line, where each word and each space is its own show string (#588 and #613 item 39) | see the 14.8.2.5 rows |
@@ -193,7 +194,9 @@ ISO 19005-2 rows read in the standard on 2026-11-29: 6.7.3.2 is a shall for scri
 a show string needs one or more spaces at the end of that string unless a punctuation character follows it immediately,
 and a word may span show strings. The rows for #588 keep their verdict. 6.2.11.7.3 is a shall at level A only, for a
 private use character in any rendering mode, and asks for ActualText on that character or on a sequence that contains
-it. The row for #602 keeps its verdict. Still unread: the wording of 6.2.11.4.1 on legally embeddable fonts.
+it. The row for #602 keeps its verdict. 6.2.11.4.1, read in the standard on 2026-12-22, limits
+embedding to font programs that are legally embeddable for unlimited, universal rendering, says that a special
+agreement does not make one so, and says nothing about fsType or a subsetting permission.
 
 ## G3 Structure and artifacts
 
@@ -339,7 +342,7 @@ Not done in this audit:
   a gap is one of those issues the row cites it and no fix or draft was written. ISO 14289-2 and its 8.2.2 rule that
   one element stands for one logical element (#285) were not run, because the files claim ISO 14289-1.
 - Tables with row spans and column spans: the regularity rules (veraPDF 7.2-41 to 7.2-43, #489) were run only on tables
-  without spans.
+  without spans. `TaggedTable_rowSpanShapes_veraPdf_reportsCompliant` runs tables with row spans through veraPDF.
 - A table cell's soft line end was not measured for the 6.7.3.2 space.
 - Form XObjects and annotation appearance streams are page content (ISO 32000-1 14.8.2.1), and the reader does not
   descend into them; no fixture here writes one.
@@ -432,7 +435,7 @@ JBIG2 or JPEG 2000 loader (#624 and #628 hardened the BMP, TIFF and GIF ones); F
 | ISO 19005-2 6.2.3 | The output intent's profile is a prtr or mntr profile of version below 5 (veraPDF 6.2.3-1, 6.2.3-2, 6.2.3-3) | IMG, NOTE | compliant for the sRGB and the generic CMYK profiles | `Iso19005_2_6_2_4_3_TheFileHoldsTheColourSpaceItPaintsAndVeraPdfFailsOnlyWhereTheIntentIsOfAnotherFamily` |
 | ISO 19005-2 6.2.4.2, 6.2.4.4 | ICCBased profile versions and overprint; Separation and DeviceN rules (veraPDF 6.2.4.2-1, 6.2.4.2-2, 6.2.4.4-1, 6.2.4.4-2) | IMG, NOTE, RULE | not applicable: no image, note block or band rule writes ICCBased, Separation or DeviceN; the three image colour spaces are device names (`ImageColorSpace` has three members) | none |
 | ISO 19005-2 6.2.5, 6.2.6, 6.2.9; ISO 32000-1 8.6.5.8 | No TR, TR2, HTP or halftone, rendering intents are the four defined, no reference or PostScript XObject (veraPDF 6.2.5-1 to 6.2.5-6, 6.2.6-1, 6.2.9-1 to 6.2.9-3) | IMG, NOTE, RULE | not applicable: none of the fixtures has an ExtGState, `gs`, `ri`, a form XObject or a halftone (the tests assert it for the note block and the rule; `src/VellumPdf.Layout` and `src/VellumPdf.Kernel/Images` have no `Intent`, `ri` or form writer) | `Iso32000_1_8_6_4_3_ANoteBlockPaintsItsBackgroundAndBorderWithDeviceRgbOperands` |
-| ISO 19005-2 6.2.10; ISO 32000-1 11.4.7, Table 30 | Transparency is allowed; a page that uses it needs a Group with CS only when the file has no PDF/A output intent (veraPDF 6.2.10-1, 6.2.10-2) | IMG (soft mask) | compliant: no Group, ExtGState or blend mode is written, and a PDF/A file always has the sRGB intent; the exact wording of the condition needs NEN | `Iso19005_2_6_2_10_AnImageWithASoftMaskNeedsNoPageGroupWhenAnOutputIntentIsPresent`, `Iso19005_2_6_2_10_TheTransparentImagesOfEveryLoaderPassVeraPdfAndQpdf` |
+| ISO 19005-2 6.2.10; ISO 32000-1 11.4.7, Table 30 | Transparency is allowed; a page that uses it needs a Group with CS only when the file has no PDF/A output intent (veraPDF 6.2.10-1, 6.2.10-2) | IMG (soft mask) | compliant: no Group, ExtGState or blend mode is written, and a PDF/A file always has the sRGB intent; read in the standard on 2026-12-22 (6.2.10): without a PDF/A output intent each page with transparency has a group with a CS, and with one the clause asks for none | `Iso19005_2_6_2_10_AnImageWithASoftMaskNeedsNoPageGroupWhenAnOutputIntentIsPresent`, `Iso19005_2_6_2_10_TheTransparentImagesOfEveryLoaderPassVeraPdfAndQpdf` |
 | ISO 19005-2 6.2.2, 6.2.8 | Only operators of ISO 32000-1; the images are accepted by veraPDF and qpdf (veraPDF 6.2.2-1, 6.2.2-2) | IMG | compliant under 2b, 2u, 2a and UA-1 for the output of every loader except the DeviceCMYK kinds, which fail 6.2.4.3-3 under the sRGB intent (#474); the JPEG frame headers are left out of the qpdf run, which decodes them | `Iso19005_2_6_2_8_TheOutputOfEveryLoaderThatNeedsNoCmykIntentPassesVeraPdfAndQpdf` |
 | ISO 32000-1 8.6.4.3; ISO 32000-2 8.6.4.3 | A DeviceRGB component is a number from 0.0 to 1.0, set by `rg` or `RG` | NOTE, RULE | compliant: the `NoteBlock` setters and the `BandRule` constructor refuse a channel outside the range, NaN or infinity (`ColorRgb` itself never throws); 0 and 1 are written, and a value below 5e-6 is written as 0 | `Iso32000_1_8_6_4_3_AChannelOutsideZeroToOneIsRefusedWhenTheColourIsBuilt`, `Iso32000_1_8_6_4_3_AChannelIsWrittenAsItsFiveDecimalFormAndATinyOneAsZero` |
 | ISO 32000-1 8.6.4.3, 8.5.3 | The note block fills its background and then four border bars with `rg`, `re` and `f`, inside q and Q | NOTE | compliant: the background covers the box, the bars are BorderWidth thick inside it, one path | `Iso32000_1_8_6_4_3_ANoteBlockPaintsItsBackgroundAndBorderWithDeviceRgbOperands` |
@@ -488,8 +491,10 @@ dictionary has a `ColorSpace`, so what a loader may write is not settled by 6.2.
 what the text says. Still unread: 6.2.3 (the profile
 rules beyond veraPDF's 6.2.3-1 to 6.2.3-3), 6.2.4.1 (the Default colour space alternative for each device space),
 6.2.7 and 6.2.8.2 (the notes hold no content for either; the fixtures write no `i` operator and no image mask), 6.2.9
-(the list of forbidden form keys) and 6.2.10 (what counts as a page that contains transparency, which the notes put in
-Annex A).
+(the list of forbidden form keys). 6.2.10 was read in the standard on 2026-12-22: what counts as a page that
+contains transparency is in Annex A (a soft mask dictionary, ca or CA below 1, a blend mode other than Normal, a
+transparency group on a form XObject, an image with its own soft mask, and the Type 3, tiling pattern and
+annotation appearance cases of those).
 
 ## G5 File structure and metadata
 
@@ -713,9 +718,9 @@ These are what the code does, measured and pinned, where no clause in the audit'
 
 ### Needs NEN
 
-ISO 19005-2 rows read in the standard on 2026-11-29: nothing in 6.7 names a widget or a form field. 6.7.2.1 is a shall that a level A file meets the Tagged PDF requirements of ISO 32000-1 14.8, and 6.7.6 is a should on Contents for an annotation that shows no text. Since 14.8.2.2.1 counts an annotation as real content only when it is in the logical structure, an untagged widget breaks no shall, and the 2a row above keeps its verdict (#569 tags widgets). Clauses the reading of the standard did not complete, and what each would decide:
+ISO 19005-2 rows read in the standard on 2026-11-29: nothing in 6.7 names a widget or a form field. 6.7.2.1 is a shall that a level A file meets the Tagged PDF requirements of ISO 32000-1 14.8, and 6.7.6 is a should on Contents for an annotation that shows no text. Since 14.8.2.2.1 counts an annotation as real content only when it is in the logical structure, an untagged widget breaks no shall, and the 2a row above keeps its verdict (#569 tags widgets).
 
-- Annex B in full (the notes paraphrase B.1 and B.2): the row "revocation information is a signed attribute; a single SignerInfo" concerns the CMS content, which this audit does not read. Reading it would decide whether the PAdES levels that embed revocation data (B-LT, B-LTA) meet Annex B under a PDF/A claim; veraPDF 6.4.3-3 (a single SignerInfo) passes today.
+No clause is left open here. Annex B was read in the standard on 2026-12-22. B.1 requires revocation information in the signature to be a signed attribute, and B.2 sets duties for readers. By the ruling in #796, B.1 binds what the CMS carries, so B-LT and B-LTA output, whose revocation data is in the DSS, meets it. The row "revocation information is a signed attribute; a single SignerInfo" stays outside this audit, which does not read the CMS; preflight reports the unsigned attribute (#878), and veraPDF 6.4.3-3 (a single SignerInfo) passes today.
 
 ### Not done
 
