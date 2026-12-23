@@ -183,4 +183,158 @@ public sealed class TableBoundingBoxTests
         doc.Add(Fill(Table(), 2));
         Assert.Equal(["none", "40 280 150 320"], Boxes(Save(doc)));
     }
+
+    [Fact]
+    public void ARunThatLeavesItsCellIsInTheBox()
+    {
+        var table = Table(widths: [14]);
+        table.AddRow().AddCell(new Cell([new TextRun("W", Ten)]));
+        Assert.Equal(["40 340 55.44 360"], BoxesOf(table));
+    }
+
+    // DejaVu Sans' box runs from 2524 to -948 of 2048 units, so at 10 pt from 12.32422 above the
+    // baseline to 4.62891 below it.
+    private static TextStyle DejaVu(Document doc) =>
+        new() { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 10 };
+
+    // U+0436 is not in Helvetica's encoding, so the DejaVu fallback draws it.
+    private static TextStyle HelveticaThenDejaVu(Document doc) =>
+        new() { FontSize = 10, FallbackFonts = [doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes)] };
+
+    private static TableElement TightCell(Cell cell)
+    {
+        var table = Table(widths: [50]);
+        table.AddRow().AddCell(cell);
+        return table;
+    }
+
+    [Fact]
+    public void AnAscenderAboveATightCellIsInTheBox()
+    {
+        using var doc = Doc();
+        // The row is 12 high and the baseline 10 below its top.
+        doc.Add(TightCell(new Cell("g") { Padding = new EdgeInsets(0), Style = DejaVu(doc) }));
+        Assert.Equal(["40 345.37109 90 362.32422"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void AFallbackFontInACellLineIsInTheBox()
+    {
+        using var doc = Doc();
+        doc.Add(TightCell(new Cell("\u0436") { Padding = new EdgeInsets(0), Style = HelveticaThenDejaVu(doc) }));
+        Assert.Equal(["40 345.37109 90 362.32422"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void AFallbackFontInACellRunIsInTheBox()
+    {
+        using var doc = Doc();
+        var run = new TextRun("\u0436", HelveticaThenDejaVu(doc));
+        doc.Add(TightCell(new Cell([run]) { Padding = new EdgeInsets(0) }));
+        Assert.Equal(["40 345.37109 90 362.32422"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void AFallbackFontThatDrawsNothingOfTheLineLeavesTheBox()
+    {
+        using var doc = Doc();
+        doc.Add(TightCell(new Cell("g")
+        {
+            Padding = new EdgeInsets(0),
+            Style = HelveticaThenDejaVu(doc),
+        }));
+        // Helvetica draws the g: 9.31 above the baseline stays inside the row, 2.25 below it too.
+        Assert.Equal(["40 347.75 90 360"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void AnAscenderAboveACaptionIsInTheBox()
+    {
+        using var doc = Doc();
+        doc.Add(Fill(Table(new Caption("T", DejaVu(doc))), 2));
+        Assert.Equal(["40 302 150 362.32422"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void AFallbackFontsDescenderIsInTheBox()
+    {
+        using var doc = Doc();
+        // The baseline is 56 below the top.
+        doc.Add(Fill(Table(new Caption("\u0436", HelveticaThenDejaVu(doc)), CaptionPlacement.After), 2));
+        Assert.Equal(["40 299.37109 150 360"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void ACaptionOfTwoSizesHangsFromTheLargest()
+    {
+        var caption = new Caption([new TextRun("T", Ten), new TextRun("U", new TextStyle { FontSize = 20 })]);
+        // The line is 24 high with its baseline at 20, and 20 pt Helvetica ends 4.5 under it.
+        Assert.Equal(["40 289.5 150 360"], BoxesOf(Fill(Table(caption, CaptionPlacement.After), 2)));
+    }
+
+    [Fact]
+    public void ACaptionOfTwoLinesHangsFromItsLastLine() =>
+        Assert.Equal(["40 289.75 150 360"], BoxesOf(Fill(Table(new Caption("T\nU", Ten), CaptionPlacement.After), 2)));
+
+    [Theory]
+    [InlineData(CaptionPlacement.Before, "40 42 150 360", "40 260 150 360")]
+    [InlineData(CaptionPlacement.After, "40 40 150 360", "40 261.75 150 360")]
+    public void TheCaptionOfASplitTableIsInTheBoxOfItsOwnPageOnly(CaptionPlacement placement, string first, string second) =>
+        Assert.Equal([first, second], BoxesOf(Fill(Table(new Caption("T", Ten), placement), 20)));
+
+    private sealed class Twice(IRenderer inner) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext ctx) => inner.Layout(ctx);
+
+        public void Draw(DrawContext ctx)
+        {
+            inner.Draw(ctx);
+            inner.Draw(ctx);
+        }
+    }
+
+    [Fact]
+    public void ATableDrawnTwiceHasABoxEachTime()
+    {
+        using var doc = Doc();
+        doc.Add(new Twice(new TableRenderer(Fill(Table(), 2))));
+        Assert.Equal(["40 320 150 360", "40 320 150 360"], Boxes(Save(doc)));
+    }
+
+    [Fact]
+    public void AKeptRendererTakesTheBoxOfTheTableAsItIsAtEachSave()
+    {
+        var table = Fill(Table(), 2);
+        var renderer = new TableRenderer(table);
+        string[] SaveOne()
+        {
+            using var doc = Doc();
+            doc.Add(renderer);
+            return Boxes(Save(doc));
+        }
+
+        Assert.Equal(["40 320 150 360"], SaveOne());
+        Fill(table, 1);
+        Assert.Equal(["40 300 150 360"], SaveOne());
+    }
+
+    [Fact]
+    public void ATableWithNoRowAndNoCaptionHasNoBox() =>
+        Assert.All(BoxesOf(Table()), box => Assert.Equal("none", box));
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void AnExtentWithANumberThatIsNotFiniteGivesNoBox(double number)
+    {
+        using var pdf = new PdfDocument();
+        var page = pdf.AddPage();
+        var draw = new DrawContext(
+            new PdfCanvas(page), new LayoutBox(0, 0, 300, 400), new RendererContext(page, pdf), pdf, page);
+        var extent = new TableExtent();
+        extent.Add(0, 0, 1, 1);
+        extent.Add(number, 0, 1, 1);
+        Assert.Null(extent.Box(draw));
+    }
 }

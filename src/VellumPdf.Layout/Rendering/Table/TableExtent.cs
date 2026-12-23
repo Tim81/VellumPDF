@@ -31,10 +31,11 @@ internal sealed class TableExtent
         _bottom = Math.Max(_bottom, Math.Max(y1, y2));
     }
 
-    // A piece of one line: as wide as its advance, as tall as its font's bounding box at its size.
-    internal void AddText(double x, double width, double baseline, TextStyle style)
+    // A piece of one line: as wide as its advance, as tall at its size as the bounding boxes of the
+    // fonts that draw it.
+    internal void AddText(double x, double width, double baseline, TextStyle style, string text)
     {
-        var (ascent, descent) = BandFontExtent.Of(style.FontRef);
+        var (ascent, descent) = BandFontExtent.Of(style, text);
         Add(x, baseline - ascent * style.FontSize, x + width, baseline + descent * style.FontSize);
     }
 

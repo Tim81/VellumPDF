@@ -43,4 +43,23 @@ internal static class BandFontExtent
         var (low, high) = index is >= 0 and < 14 ? Standard14Boxes[index] : Standard14Boxes[0];
         return (high / 1000.0, -low / 1000.0);
     }
+
+    /// <summary>The largest ascent and the largest descent, in ems, over the primary font of
+    /// <paramref name="style"/> and the fonts of its chain that draw a piece of <paramref name="text"/>.</summary>
+    internal static (double Ascent, double Descent) Of(TextStyle style, string text)
+    {
+        var (ascent, descent) = Of(style.FontRef);
+        if (style.HasChain)
+        {
+            var pieces = new FontPieces(style, text);
+            while (pieces.MoveNext())
+            {
+                var piece = Of(pieces.Font);
+                ascent = Math.Max(ascent, piece.Ascent);
+                descent = Math.Max(descent, piece.Descent);
+            }
+        }
+
+        return (ascent, descent);
+    }
 }

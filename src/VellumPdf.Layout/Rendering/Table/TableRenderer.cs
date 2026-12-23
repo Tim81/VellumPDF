@@ -1902,8 +1902,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// See <see cref="IRenderer.Draw"/>.
     /// <para><b>In a tagged document each page's Table element carries a
     /// <see cref="PdfStructElem.BoundingBox"/>:</b> the cells the page draws and the caption, without
-    /// borders and backgrounds, made larger where the font bounding box of a line reaches past them. It
-    /// is not set while a transform from <c>PdfCanvas.Concat</c> applies to the canvas.</para>
+    /// borders and backgrounds, made larger where a cell line's advance width, or the font bounding box
+    /// of a cell or caption line above or below, reaches past them. The font bounding boxes are those of
+    /// the style's font and of its <see cref="TextStyle.FallbackFonts"/> that draw the line. It is not
+    /// set while a transform from <c>PdfCanvas.Concat</c> applies to the canvas.</para>
+    /// <para><b>Some ink can pass the box.</b> Ink that leans past a line's advance width is not counted.
+    /// Text in Symbol or ZapfDingbats measures 0 wide (#470), so only its start is. The width of a
+    /// caption line is not counted, so a character wider than the table passes it.</para>
     /// <para><b>Calling this method before <see cref="Layout"/> draws nothing when the table has no
     /// repeatable header, and throws <see cref="IndexOutOfRangeException"/> when it has one.</b>
     /// A repeatable header is a leading run of header rows followed by a row that is not a header.
@@ -2465,7 +2470,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var pdfTextY = ctx.ToPdfY(baselineY);
             if (fragments is null || fragments.Length == 0)
             {
-                if (line.Length > 0) extent?.AddText(innerBox.X + txOffset, lineW, baselineY, openStyle);
+                if (line.Length > 0) extent?.AddText(innerBox.X + txOffset, lineW, baselineY, openStyle, line);
                 canvas.SetTextMatrix(1, 0, 0, 1, innerBox.X + txOffset, pdfTextY);
                 TextEmitter.Show(ctx, canvas, openStyle, line, ref cellFont);
 
@@ -2495,7 +2500,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 TextEmitter.Show(ctx, canvas, fragment.Style, fragment.Text, ref cellFont);
 
                 var fragmentW = fragment.Style.MeasureString(fragment.Text);
-                extent?.AddText(x, fragmentW, baselineY, fragment.Style);
+                extent?.AddText(x, fragmentW, baselineY, fragment.Style, fragment.Text);
                 if (fragment.Style.LinkUri is not null || fragment.Style.LinkAnchor is not null)
                 {
                     var left = Math.Max(x, cellX);

@@ -217,7 +217,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var baseline = top + fragments.Max(f => f.Style.FontSize);
             foreach (var fragment in fragments)
             {
-                var (ascent, descent) = BandFontExtent.Of(fragment.Style.FontRef);
+                var (ascent, descent) = BandFontExtent.Of(fragment.Style, fragment.Text);
                 above = Math.Max(above, ascent * fragment.Style.FontSize - baseline);
                 below = Math.Max(below, baseline + descent * fragment.Style.FontSize - height);
             }
