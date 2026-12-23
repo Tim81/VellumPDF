@@ -141,6 +141,9 @@ public sealed class PdfALimitTests
             Assert.Equal(expected, outcome.Refusal?.GetType());
             if (expected is not null)
                 Assert.Equal(0, outcome.BytesWritten);
+            // Where no rule of the save call refuses, the refusal is the limit's.
+            if (expected is not null && SaveMatrix.ExpectedRefusal(claim, call, settings) is null)
+                Assert.Contains("6.1.13", outcome.Refusal!.Message, StringComparison.Ordinal);
         },
         builderRefusal: SaveMatrix.ExpectedRefusal(claim, call, settings) is null
             && claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a
