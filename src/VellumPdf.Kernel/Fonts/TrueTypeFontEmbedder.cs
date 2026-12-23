@@ -256,6 +256,23 @@ public sealed class TrueTypeFontEmbedder
             ? cachedGid
             : NoBreakSpaces.ResolveGlyph(codePoint, _cmap.GetGlyphId);
 
+    // What a simple TrueType font for a form needs of the program (#671).
+    internal bool HasTrueTypeOutlines =>
+        !_sfnt.IsCff && _sfnt.HasTable(new Tag("glyf")) && _sfnt.HasTable(new Tag("loca"));
+
+    internal bool HasWindowsUnicodeCmap => CmapTable.HasWindowsBmp(_sfnt);
+
+    internal bool TryGetWindowsGlyph(int codePoint, out ushort gid) => _cmap.TryGetSixteenBitGlyphId(codePoint, out gid);
+
+    internal uint FsType => _os2.FsType;
+
+    internal int UnitsPerEm => _head.UnitsPerEm;
+
+    // Nonsymbolic (bit 6), with FixedPitch (bit 1) and Italic (bit 7) as the post table says.
+    internal int NonsymbolicFlags => 32 | (_post.IsFixedPitch ? 1 : 0) | (_post.ItalicAngle != 0 ? 64 : 0);
+
+    internal bool ForbidsEmbedding => _os2.IsRestrictedLicense || _os2.AllowsBitmapsOnly;
+
     /// <summary>Advance width in PDF units (1/1000 pt) at 1-pt font size.</summary>
     public int GetAdvanceWidth(ushort gid)
     {

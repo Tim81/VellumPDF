@@ -65,6 +65,9 @@ public sealed class PdfDocument : IDisposable
     private bool _disposed;
     private bool _written;
 
+    // The font of the form's text, from SetFormFont (#671).
+    private FormFont? _formFont;
+
     // Tracks field /T names for duplicate detection (§83c).
     // "Signature1" is reserved here so a caller-added form field cannot collide with the
     // signature field that the signing path emits (which would produce a malformed AcroForm
@@ -542,6 +545,94 @@ public sealed class PdfDocument : IDisposable
                 $"not comply. {register}, and set AltText on that element or FormFieldOptions.Description when adding the " +
                 "field." + End;
     }
+
+    // A file under a claim shows form text in an embedded font only (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1), and
+    // a form font, with or without a claim, has a glyph for every character it is to show (#671). It runs before anything
+    // is written, so each way out a message offers works on this document.
+    private void RefuseUnusableFormFont()
+    {
+        var shown = new List<(string What, string Name, string Text)>();
+        foreach (var field in _formFields)
+        {
+            if (AcroFormBuilder.DrawnText(field) is { } drawn)
+                shown.Add(drawn);
+        }
+
+        if (shown.Count == 0)
+            return;
+
+        const string End = " Nothing was written, so the document can be saved after the change.";
+        var pdfUa = Conformance == PdfConformance.PdfUA1;
+        var claims = $"The document claims {ClaimName(Conformance)}";
+
+        if (_formFont is null)
+        {
+            if (Conformance == PdfConformance.None)
+                return;
+            var first = shown.FindIndex(f => f.Text.Length > 0);
+            if (first < 0)
+                return;
+
+            // A field that cannot be written at all keeps the exception it threw before this check existed.
+            AcroFormBuilder.Build(
+                _formFields, new PdfObjectRegistry(), [], new PdfFontResource(Standard14.Helvetica, "Helv"), Conformance);
+
+            var (what, name, _) = shown[first];
+            var clause = pdfUa ? "ISO 14289-1, 7.21.4.1" : "ISO 19005-2, 6.2.11.4.1";
+            throw new InvalidOperationException(
+                $"{what} '{Shorten(name)}' shows text, and the document claims {ClaimName(Conformance)}. Its appearance " +
+                $"would use Helvetica, which is not embedded ({clause}). Call PdfDocument.SetFormFont with a TrueType " +
+                "font that may be embedded, or set Conformance to None. A field with nothing to show needs no font, but " +
+                "no member changes what a field already added shows, so that takes a new document." + End);
+        }
+
+        if (Conformance != PdfConformance.None)
+        {
+            if (_formFont.ForbidsEmbedding)
+            {
+                var clause = pdfUa ? "ISO 14289-1, 7.21.4.1" : "ISO 19005-2, 6.2.11.4.1";
+                throw new InvalidOperationException(
+                    $"The form font '{Shorten(_formFont.Name)}' may not be embedded: its OS/2 fsType, " +
+                    $"0x{_formFont.FsType.ToString("X4", CultureInfo.InvariantCulture)}, says Restricted License " +
+                    $"embedding or bitmaps only. {claims}, and {clause} allows only a font program that may legally be " +
+                    "embedded. Call PdfDocument.SetFormFont with another font, which replaces this one, or set " +
+                    "Conformance to None." + End);
+            }
+
+            if (!pdfUa && NameRules.PdfARefusal(_formFont.Name, 0, fontName: true) is { } why)
+            {
+                throw new ArgumentException(
+                    $"The PostScript name '{NameRules.Quote(_formFont.Name)}' of the form font {why}. Call " +
+                    "PdfDocument.SetFormFont with a font whose name is printable ASCII and at most 127 characters, or " +
+                    "set Conformance to None." + End,
+                    "fontData");
+            }
+        }
+
+        foreach (var (what, name, text) in shown)
+        {
+            if (AcroFormBuilder.MissingGlyph(text, _formFont) is not { } missing)
+                continue;
+            var why = Conformance == PdfConformance.None
+                ? "The appearance would not show the value."
+                : $"{claims}, and {(pdfUa ? "ISO 14289-1, 7.21.8" : "ISO 19005-2, 6.2.11.8")} forbids a reference to " +
+                    "the .notdef glyph.";
+            throw new ArgumentException(
+                $"{what} '{Shorten(name)}' shows U+{((int)missing).ToString("X4", CultureInfo.InvariantCulture)}, and the " +
+                $"form font '{Shorten(_formFont.Name)}' has no glyph for it. {why} Call PdfDocument.SetFormFont with a " +
+                "font that has the character, which replaces this one. No member changes what a field already added " +
+                "shows, so another text takes a new document." + End,
+                "value");
+        }
+    }
+
+    private static string ClaimName(PdfConformance claim) => claim switch
+    {
+        PdfConformance.PdfA2b => "PDF/A-2b",
+        PdfConformance.PdfA2u => "PDF/A-2u",
+        PdfConformance.PdfA2a => "PDF/A-2a",
+        _ => "PDF/UA-1",
+    };
 
     // At most 40 characters of a name, cut between two characters.
     private static string Shorten(string value) =>
@@ -1201,6 +1292,59 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Sets the font of the text of the form: the value of a text field, the shown option of a
+    /// choice field and the caption of a push button. The program is written whole, once, as a
+    /// TrueType font with WinAnsiEncoding, under the name <c>Helv</c> in the form's default
+    /// resources.
+    /// </summary>
+    /// <remarks>
+    /// <b>Under a PDF/A or PDF/UA-1 claim a field that shows text needs this font.</b> Without it
+    /// <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> and <see cref="PrepareForSigning"/> throw
+    /// <see cref="InvalidOperationException"/>, because Helvetica is not embedded (ISO 19005-2,
+    /// 6.2.11.4.1; ISO 14289-1, 7.21.4.1). A field with nothing to show, a check box and a radio
+    /// button need no font. A space is shown.
+    /// <para><b>A font that is not a TrueType font with a Windows Unicode <c>cmap</c> subtable is
+    /// refused at this call</b> with <see cref="ArgumentException"/>: CFF outlines cannot be written
+    /// as a simple TrueType font, and a reader finds the glyphs through platform 3, encoding 1
+    /// (ISO 32000-2, 9.6.5.4).</para>
+    /// <para><b>A font that may not be embedded is refused at the save under a claim.</b> That is an
+    /// OS/2 <c>fsType</c> of Restricted License, or bitmaps only. Without a claim it is embedded.
+    /// <b>Do not pass</b> a font whose license does not let you embed it, whatever its <c>fsType</c>
+    /// says.</para>
+    /// <para><b>A shown character the font has no glyph for is refused at the save</b>, with or
+    /// without a claim, with <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>). A
+    /// field's text is still limited to WinAnsiEncoding, as without this font. Under PDF/A a font
+    /// whose PostScript name is longer than 127 bytes or is not valid UTF-8 is refused at the save
+    /// too.</para>
+    /// <para>A second call replaces the first. The font is written only when the document has a
+    /// text field, a choice field or a push button. With a form font the button marks are drawn as
+    /// paths, with or without a claim. A font size written as zero is chosen with this font's
+    /// widths. <c>Standard14Substitutes.GetFontProgram</c> of the <c>VellumPdf.Fonts.Standard14</c>
+    /// package gives a font with Helvetica's widths.</para>
+    /// <para>The whole program adds its compressed size to the file, about 200 KB for Liberation
+    /// Sans, so that a viewer can draw what is typed into a field.</para>
+    /// </remarks>
+    /// <param name="fontData">The font file. It is copied, so the array can be reused.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="fontData"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The font has no TrueType outlines or no Windows Unicode
+    /// <c>cmap</c> subtable, or its PostScript name holds the null character.</exception>
+    /// <exception cref="InvalidDataException">The font is malformed.</exception>
+    /// <exception cref="NotSupportedException">The font's <c>cmap</c> has no subtable this library reads, as for
+    /// <see cref="UseTrueTypeFont"/>.</exception>
+    /// <exception cref="InvalidOperationException">The document has already been written, or a required table is missing.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    public void SetFormFont(byte[] fontData)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(fontData);
+        if (_written)
+            throw new InvalidOperationException(
+                "This document has already been written; create a new PdfDocument to write again.");
+
+        _formFont = new FormFont(fontData);
+    }
+
+    /// <summary>
     /// Adds an absolute-positioned text-input AcroForm field to <paramref name="page"/>.
     /// The field is serialised during <see cref="Save"/>.
     /// </summary>
@@ -1230,12 +1374,12 @@ public sealed class PdfDocument : IDisposable
     /// so U+000A, U+000B, U+000C, U+000D or U+0085 in the value sets the flag, and the field is
     /// then multi-line for editing. <paramref name="options"/> is not changed. The appearance
     /// draws the value on one line.</para>
-    /// <para><b>Under a PDF/A or PDF/UA-1 claim, a field that shows text does not conform.</b> Its
-    /// appearance uses Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO 14289-1,
-    /// 7.21.4.1), and the save does not report it. An appearance with no character to show is
-    /// written without a font operator, so an empty field conforms to that rule. The same holds for
-    /// a choice field with no options and a push button with an empty caption. A space is a
-    /// character.</para>
+    /// <para><b>Under a PDF/A or PDF/UA-1 claim, a field that shows text is refused at the save without
+    /// <see cref="SetFormFont"/>.</b> <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> and
+    /// <see cref="PrepareForSigning"/> throw <see cref="InvalidOperationException"/>, because Helvetica is not
+    /// embedded (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1). An appearance with no character to show is
+    /// written without a font operator, so an empty field needs no font. The same holds for a choice field with
+    /// no options and a push button with an empty caption. A space is a character.</para>
     /// <para><b>Do not</b> pass a value with a line break without
     /// <see cref="FormFieldOptions.Multiline"/>. It is accepted today; version 3.0 may refuse
     /// it.</para>
@@ -1769,6 +1913,10 @@ public sealed class PdfDocument : IDisposable
     /// 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or only touches it is exempt. Nothing is written, and the
     /// document can be saved after the correction.</para>
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
+    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded.</exception>
+    /// <exception cref="ArgumentException">The form font has no glyph for a shown character (<c>ParamName</c>
+    /// <c>value</c>), or under PDF/A its name cannot be written (<c>ParamName</c> <c>fontData</c>).</exception>
     public void Save(Stream destination)
     {
         EnsureCanSave(destination);
@@ -1782,6 +1930,7 @@ public sealed class PdfDocument : IDisposable
         RefuseUnresolvableStructure();
         RefuseUnwritableNames();
         RefuseUntaggedOrUnnamedWidgets();
+        RefuseUnusableFormFont();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -1979,7 +2128,7 @@ public sealed class PdfDocument : IDisposable
         // MUST happen before page dicts are built so that page.AddAnnotation()
         // calls populate _annots before BuildDictionary consumes them.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, Conformance, annotationPlan);
+        var acroFormDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, Conformance, annotationPlan, _formFont);
         annotationPlan?.ResolveWidgetReferences();
 
         // ── Fill page dict values ──────────────────────────────────────────
@@ -2170,6 +2319,10 @@ public sealed class PdfDocument : IDisposable
     /// is not looked at while the serialisation runs, and during the copy
     /// <paramref name="destination"/> receives it and decides.
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
+    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded.</exception>
+    /// <exception cref="ArgumentException">The form font has no glyph for a shown character (<c>ParamName</c>
+    /// <c>value</c>), or under PDF/A its name cannot be written (<c>ParamName</c> <c>fontData</c>).</exception>
     public async Task SaveAsync(Stream destination, CancellationToken cancellationToken = default)
     {
         // The whole of the destination check, not only the null: Save runs against an in-memory
@@ -2310,6 +2463,10 @@ public sealed class PdfDocument : IDisposable
     /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The signature widget
     /// needs neither.
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
+    /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded.</exception>
+    /// <exception cref="ArgumentException">The form font has no glyph for a shown character (<c>ParamName</c>
+    /// <c>value</c>), or under PDF/A its name cannot be written (<c>ParamName</c> <c>fontData</c>).</exception>
     public byte[] PrepareForSigning(SignaturePlaceholderOptions options)
     {
         EnsureCanPrepareForSigning(options);
@@ -2338,7 +2495,10 @@ public sealed class PdfDocument : IDisposable
         RefuseUnwritableNames();
         // A page index past the last page is refused below, as it was before this check existed.
         if (options.SignaturePage < _pages.Count)
+        {
             RefuseUntaggedOrUnnamedWidgets();
+            RefuseUnusableFormFont();
+        }
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure leaves the document usable for a retry.
@@ -2516,7 +2676,7 @@ public sealed class PdfDocument : IDisposable
         // /Annots — otherwise a field on a page other than page 1 would be orphaned.
         // Mirrors the ordering in the regular Save path.
         var helveticaForForms = UseFont(Standard14.Helvetica);
-        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, Conformance, annotationPlan);
+        var existingFormAcroDict = AcroFormBuilder.Build(_formFields, registry, pageRefMap, helveticaForForms, Conformance, annotationPlan, _formFont);
         annotationPlan?.ResolveWidgetReferences();
 
         // ── Page dicts ────────────────────────────────────────────────────────
