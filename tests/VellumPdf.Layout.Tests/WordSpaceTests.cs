@@ -255,17 +255,50 @@ public sealed partial class WordSpaceTests
         Assert.Equal(words + " ", string.Concat(Strings(bytes)));
     }
 
-    [Fact]
-    public void AStandard14ParagraphAndAContentsEntryGetTheSpaceToo()
-    {
-        using var doc = NewDocument(PdfConformance.None);
-        doc.Tagged = true;
-        doc.Add(new TableOfContents());
-        doc.Add(new Heading("chapter one") { Level = 0 });
-        var strings = Strings(Save(doc));
+    // A Standard 14 font writes literal strings, one to each entry here.
+    private static List<string> Standard14Strings(double width, bool tagged, Action<Document> add) =>
+        Strings(Render(PdfConformance.None, tagged, width, (d, _) => add(d)));
 
-        Assert.Contains("chapter one ", strings);
-        Assert.All(strings, s => Assert.EndsWith(" ", s, StringComparison.Ordinal));
+    [Fact]
+    public void AContentsEntryEndsInASpace()
+    {
+        var strings = Standard14Strings(400, true, d =>
+        {
+            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 };
+            d.Add(new TableOfContents { EntryStyle = style });
+            d.Add(new Heading("chapter one", style) { Level = 0 });
+        });
+
+        Assert.Equal(["chapter one ", "1 ", "chapter one "], strings);
+    }
+
+    [Fact]
+    public void AnIndexEntryEndsInASpace()
+    {
+        void Add(Document d)
+        {
+            var style = new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 };
+            d.Add(new IndexElement { EntryStyle = style }.Add("alpha", "a"));
+            d.Add(new Paragraph("target", style) { Anchor = "a" });
+        }
+
+        Assert.Equal(["alpha, ", "1", "target"], Standard14Strings(400, false, Add));
+        Assert.Equal(["alpha, ", "1 ", "target "], Standard14Strings(400, true, Add));
+    }
+
+    // A justified line of a Standard 14 font is drawn with Tw, one string to a line.
+    [Fact]
+    public void AJustifiedStandard14LineEndsInASpace()
+    {
+        static void Add(Document d) => d.Add(new Paragraph("alpha beta gamma delta epsilon",
+            new TextStyle { FontRef = Standard14.Helvetica, FontSize = 10 })
+        { Alignment = HorizontalAlignment.Justify });
+
+        var plain = Standard14Strings(110, false, Add);
+
+        Assert.True(plain.Count > 1, "the paragraph does not wrap");
+        Assert.All(plain, l => Assert.False(l.EndsWith(' '), l));
+        Assert.Equal(plain.Select(l => l + " "), Standard14Strings(110, true, Add));
     }
 
     // A chain whose primary has no space glyph writes each space as a string of the fallback font,
@@ -458,6 +491,19 @@ public sealed partial class WordSpaceTests
     {
         var before = ParagraphRenderer.WordSpacesAdded;
         _ = Render(PdfConformance.None, tagged, 400, (d, s) => d.Add(new Paragraph("alpha beta\ngamma delta\nlast", s)));
+
+        Assert.Equal(expected, ParagraphRenderer.WordSpacesAdded - before);
+    }
+
+    // A justified line builds one string for each word: two lines of two words and one of one.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 5)]
+    public void OnlyATaggedFileBuildsStringsForTheWordsOfAJustifiedLine(bool tagged, int expected)
+    {
+        var before = ParagraphRenderer.WordSpacesAdded;
+        _ = Render(PdfConformance.None, tagged, 100, (d, s) =>
+            d.Add(new Paragraph("aaaa aaaa aaaa aaaa aaaa", s) { Alignment = HorizontalAlignment.Justify }));
 
         Assert.Equal(expected, ParagraphRenderer.WordSpacesAdded - before);
     }

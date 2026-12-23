@@ -85,7 +85,7 @@ with a cmap reader of its own. veraPDF 1.30.4 and qpdf 12.4.2 run on the claimed
 back. veraPDF does not see glyph 0 in an OpenType CFF font (its 6.2.11.8-1 passed a Source Sans 3 file that shows
 glyph 0 once), so the tests assert the codes in the content stream and use the oracle as a second reading.
 
-57 rows: 39 compliant, 13 gap, 5 not applicable, 0 human-only. A row that is compliant for most input and has a gap
+57 rows: 42 compliant, 10 gap, 5 not applicable, 0 human-only. A row that is compliant for most input and has a gap
 for one construct is counted as a gap. Three gaps were new (#752, #753 and #754), and all three are closed; a narrower
 case of #753 is open as #855. The other gaps cite the issue that already tracks them. Behaviour that no clause
 requires is in the second table and is not counted.
@@ -217,7 +217,7 @@ fixture runs veraPDF 2a only, the no-claim tagged file runs qpdf only, and the h
 oracle (the first-heading pin runs veraPDF UA-1 on its own file). pdftotext and `pdfinfo -struct-text` read the text
 back for the bands.
 
-68 rows: 33 compliant, 19 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
+68 rows: 35 compliant, 17 gap, 7 not applicable, 9 human-only. A row that is compliant for most input and has a gap
 for one construct is counted as a gap. Four gaps have issues
 from this audit (#759, #760, #766, and #767, which splits #474); the others cite the issue that already tracks them.
 Behaviour that no clause requires
@@ -275,7 +275,7 @@ logo and a rule (#735). TBL stands for both table features, and "all" for every 
 | Tagged PDF Best Practice Guide 4.2.6.2 (not a shall of ISO 14289-1) | A table that spans pages is one table, and the TH cells of repeated header rows are artifacts | TBL-H, TBL-R | gap #285 and #582: one Table for each page, and the header row of each continuation page is real content | `Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTablePerPageOfThCells`, `Iso14289_1_7_5_AHeaderRowThatRepeatsOnAContinuationPageIsTaggedAgainAsRealContent` |
 | ISO 14289-1 7.2; ISO 32000-1 14.8.4.4.1, Table 338 | Each logical element has the most semantically appropriate tag; a code block is Code | PRE | gap #663: a block of code is a P | `Iso14289_1_7_2_APreformattedBlockThatSplitsIsOnePPerPieceAndNeverACode`, `Iso14289_1_7_2_ACodeBlockIsAPHoldingACode` (skipped) |
 | ISO 19005-2 6.7.3.2; ISO 32000-1 14.8.2.5 | Word breaks are represented explicitly: a line end of a Preformatted block has a separator | PRE | compliant in a tagged document | `ConformanceAuditG2Tests.Iso19005_2_6_7_3_2_APreformattedLineEndHasASpaceInItsShowString` |
-
+| ISO 19005-2 6.7.3.2; ISO 32000-1 14.8.2.5 | A word that ends a line has a space after it in its show string: a soft line end of a heading, a list item or a note-block paragraph | HEAD, LIST, NOTE | compliant in a tagged document for a heading, a list item, a note-block paragraph and a table cell; no space where no font of the style has a space glyph | `Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString`, `WordSpaceTests` |
 | ISO 14289-1 7.2; ISO 19005-2 6.7.4 (should) | A change of natural language is declared with Lang | PRE | gap #759: Preformatted has no Language member, so its P never has /Lang | `Iso14289_1_7_2_ALanguageSetOnAnElementIsLangOnItsStructureElementAndOnNoOther`, `Iso14289_1_7_2_APreformattedBlockCanDeclareItsLanguage` (skipped) |
 | ISO 14289-1 7.2; ISO 32000-1 14.9.2.3 | A language set on an element is Lang on its structure element, which applies to its content | HEAD, LIST, NOTE, TBL | compliant: a paragraph, heading, note-block paragraph, list item and two cells each carry their own Lang, and the Div, the list and the table do not | `Iso14289_1_7_2_ALanguageSetOnAnElementIsLangOnItsStructureElementAndOnNoOther` |
 | ISO 19005-2 6.7.4; ISO 14289-1 7.2; ISO 32000-1 14.9.2.2 | A Lang value is a language identifier (a text string) | HEAD, LIST, NOTE, TBL | fixed (#749): a value that is not a language tag (RFC 3066, which ISO 32000-1, 14.9.2.2 names) is still written as given, and under PDF/A-2a and PDF/UA-1 the save reports it as `LanguageNotATag`, which strict mode refuses; the well-formed ones are written as text strings | `Iso19005_2_6_7_4_ALanguageIsWrittenAsATextStringOfTheTagGiven`, `Iso19005_2_6_7_4_AValueThatIsNotALanguageTagIsReportedUnderALevelAClaim` |

@@ -2998,18 +2998,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
   space in its own string. This covers paragraphs, headings, list items and their text markers,
   captions, note blocks, contents and index entries, and table cells. **Deliberate output change:**
-  the content streams of tagged files. Lines, pages and positions are unchanged, and so is an
-  untagged file. Running bands, and an `AnchoredBlock` with `IsArtifact` set, are artifacts and get
-  no space. A word cut over two lines gets no space at the cut, and the same holds for a
-  `Preformatted` line that the wrap cuts. Every other drawn `Preformatted` line ends in a space; one
-  that ends in spaces of its own is written as before. An added space stands in the word's own
-  string when the font of the word's last character has a space glyph. Otherwise it is a string of
-  the first font of the style that has one, and where none has one it is not written. Under
-  PDF/A-2a, a word whose space would start the next string has it in its own string too, in a table
-  cell built from runs and inside a line after a word in a fallback font, and the text after it is
-  placed where it was (ISO 19005-2, 6.7.3.2). Other files keep that space where it was. Under
-  PDF/A-2a two cases stay open (#588): a no-break space that starts the next string, and a word
-  whose last character's font has no space glyph.
+  files with `Tagged = true` and every PDF/A-2a and PDF/UA-1 file. A stored hash or a byte
+  comparison of such a file has to be recorded again. Their content streams change, and where an
+  added space is drawn in a fallback font, that font's subset, widths and ToUnicode map can change
+  too. Text read with `VellumPdf.Reader` has the added space, also before the end of a line. Lines,
+  pages and positions are unchanged, and so is an untagged file. Running bands, and an
+  `AnchoredBlock` with `IsArtifact` set, are artifacts and get no space. A word cut over two lines
+  gets no space at the cut, and the same holds for a `Preformatted` line that the wrap cuts. Every
+  other drawn `Preformatted` line ends in a space; one that ends in spaces of its own is written as
+  before. An added space stands in the word's own string when the font of the word's last character
+  has a space glyph. Otherwise it is a string of the first font of the style that has one, and where
+  none has one it is not written. Under PDF/A-2a, a word whose space would start the next string has
+  it in its own string too, in a table cell built from runs and inside a line after a word in a
+  fallback font, and the text after it is placed where it was (ISO 19005-2, 6.7.3.2). Other files
+  keep that space where it was. Under PDF/A-2a two cases stay open (#588): a no-break space that
+  starts the next string, and a word whose last character's font has no space glyph.
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it

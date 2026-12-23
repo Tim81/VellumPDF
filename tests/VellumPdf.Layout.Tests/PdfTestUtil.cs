@@ -15,7 +15,9 @@ internal static class PdfTestUtil
     /// file (#588): the one at the end of a show string that no later string on the same baseline
     /// follows. A space between two strings of one line stays. For tests about what stands where;
     /// WordSpaceTests pins the strings themselves. Content with no MCID is not tagged and is returned
-    /// as written, so a space the text itself ends in stays.
+    /// as written, so a space the text itself ends in stays. In a tagged file a test that reads through
+    /// this cannot see a space the author ended a line with, or one added twice: read the raw strings
+    /// for that.
     /// </summary>
     internal static string WithoutLineEndSpaces(string content)
     {
