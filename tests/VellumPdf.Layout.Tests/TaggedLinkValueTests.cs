@@ -160,6 +160,44 @@ public sealed class TaggedLinkValueTests
     }
 
     [Fact]
+    public void EachOfTwoLinksHoldsTheObjectReferenceOfItsOwnAnnotation()
+    {
+        var (_, read) = Save((d, s) => d.Add(new Paragraph([new("one", s(U)), new(" and ", s(null)), new("two", s(U + "2"))])));
+
+        var links = read.LinkElements();
+        Assert.Equal(2, links.Count);
+        foreach (var (link, uri) in links.Zip([U, U + "2"]))
+        {
+            var annotation = int.Parse(
+                Assert.Single(read.Kids(link), k => k.StartsWith("obj:", StringComparison.Ordinal))[4..],
+                CultureInfo.InvariantCulture);
+            Assert.Contains($"/URI ({uri})", read[annotation], StringComparison.Ordinal);
+            // One area is the rectangle alone.
+            Assert.DoesNotContain("/QuadPoints", read[annotation], StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ALinkToAnAnchorNamesItAsItsDestination()
+    {
+        var (_, read) = Save((d, s) =>
+        {
+            d.Add(new Paragraph("target", s(null)) { Anchor = "there" });
+            d.Add(new Paragraph([new("go", new TextStyle { FontRef = s(null).FontRef, FontSize = 11, LinkAnchor = "there" })]));
+        });
+
+        Assert.Contains("/Dest (there)", read[Assert.Single(read.Annotations())], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSpaceBeforeTheCutCountsAgainstTheLimitOfContents()
+    {
+        var (_, read) = Save((d, s) => d.Add(new Paragraph([new(new string('a', 16_381) + " b", s(U))])));
+
+        Assert.Equal(new string('a', 16_381), read.Contents(read.Annotations()[0]));
+    }
+
+    [Fact]
     public void ALongDescriptionIsCutAtTheLimitOfContents()
     {
         var (_, read) = Save((d, s) => d.Add(new Paragraph([new(new string('a', 16_381) + "\U0001F600tail", s(U))])));
@@ -174,6 +212,7 @@ public sealed class TaggedLinkValueTests
     {
         var (_, read) = Save(Containers, claim);
         Assert.Empty(read.LinkElements());
+        Assert.NotEmpty(read.Annotations());
         Assert.All(read.Annotations(), a => Assert.Null(read.Contents(a)));
     }
 

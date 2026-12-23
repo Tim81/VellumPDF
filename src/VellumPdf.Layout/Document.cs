@@ -316,7 +316,8 @@ public sealed class Document : IDisposable
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>), and a
     /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
     /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
-    /// <see cref="TextStyle.LinkUri"/>).</para>
+    /// <see cref="TextStyle.LinkUri"/>). A tagged link with no text and a blank URI is refused by the
+    /// save, because it has no description (ISO 14289-1, 7.18.5).</para>
     /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
     /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
     /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
@@ -381,8 +382,7 @@ public sealed class Document : IDisposable
     /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
     /// <see cref="HeadingNumbering"/> is set, a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or
-    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is in an element the walk
-    /// before the layout reads, such as a paragraph, a table cell, a list item or a heading; see
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is in a table cell; see
     /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
     public PdfConformance Conformance
@@ -2204,7 +2204,8 @@ public sealed class Document : IDisposable
     /// <see cref="PageBreak.PageLabel"/> with no element after it, or a <see cref="PageLabelRange"/>
     /// band cannot be drawn in this document (a zoned band whose logos do not fit, a Standard 14
     /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
-    /// any layout, so the document stays saveable; and when an anchor's element or line was never
+    /// any layout, so the document stays saveable; for a tagged link with no description under
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>); and when an anchor's element or line was never
     /// drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one

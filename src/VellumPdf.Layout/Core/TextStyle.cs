@@ -325,7 +325,7 @@ public sealed class TextStyle
     /// anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
     /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
     /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, or the URI
-    /// or anchor name when that text is blank. A link that wraps is one annotation on each of its
+    /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
     /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
     /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
     /// included.</para>
@@ -354,10 +354,14 @@ public sealed class TextStyle
     /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a
     /// cell or band link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
     /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
-    /// a tagged link whose drawn text is blank while the URI is empty or only white space, which
-    /// leaves it no description. Such a link is refused wherever it would land, outside the page
-    /// included. Give it text or a URI that is not blank, or remove it. The document cannot be
-    /// saved again, except when the style is refused before any layout runs.
+    /// a tagged link that has no description (ISO 14289-1, 7.18.5): its drawn text is blank, or for a
+    /// list marker the item's text is, and the URI is empty or only white space and control
+    /// characters. It is refused before any layout runs, wherever on or off the page it would land,
+    /// in a paragraph, heading, list item of the first two levels, caption, note block or anchored
+    /// block that the document surely draws, and the document can then be saved again. Elsewhere,
+    /// such as below the second list level, in a renderer of yours, or for a linked tab with no tab
+    /// stop to its right, it is refused while it is drawn, and the document cannot be saved again.
+    /// Give it text or a URI that is not blank, or remove it.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

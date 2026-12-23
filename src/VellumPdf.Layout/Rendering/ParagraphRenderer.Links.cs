@@ -70,7 +70,8 @@ public sealed partial class ParagraphRenderer
     /// Sets <see cref="LineFragment.Link"/> on every linked fragment of <paramref name="lines"/>,
     /// the whole wrap of <paramref name="runs"/>. One link is consecutive linked text with one
     /// target: a piece without a link that is white space or has no width does not end it, and
-    /// other text without a link does. Such a piece between two parts of a link is given the link
+    /// other text without a link does. The wrap gives a space to the piece before it, so a piece of
+    /// no width with a space after it has a width, and ends the link. Such a piece between two parts of a link is given the link
     /// too, so that it is shown inside it.
     /// </summary>
     /// <remarks>
@@ -143,7 +144,8 @@ public sealed partial class ParagraphRenderer
         }
     }
 
-    // The word tokens whose style passes, with a space where a word starts between two of them.
+    // The word tokens whose style passes, with a space where a word starts between two of them or
+    // a skipped piece is white space, such as a no-break space.
     private static string JoinedWords(
         List<(string Text, TextStyle? Style, TokenKind Kind)> tokens, Func<TextStyle, bool> take)
     {
@@ -153,7 +155,11 @@ public sealed partial class ParagraphRenderer
         {
             if (kind is not (TokenKind.WordStart or TokenKind.WordContinue)) continue;
             space |= kind == TokenKind.WordStart;
-            if (!take(style!)) continue;
+            if (!take(style!))
+            {
+                space |= string.IsNullOrWhiteSpace(word);
+                continue;
+            }
             if (space && text.Length > 0) text.Append(' ');
             text.Append(word);
             space = false;

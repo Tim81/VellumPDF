@@ -203,7 +203,7 @@ public sealed partial class ConformanceAuditG1Tests
 
     // ── ISO 19005-2, 6.7.6, and ISO 14289-1, 7.18: tagging and Contents of links (#550) ──────
 
-    [Fact(Skip = "#550: under PDF/A-2a a link has no Contents unless the caller sets it; ISO 19005-2, 6.7.6 (level A, should)")]
+    [Fact(Skip = "#550: under PDF/A-2a a Layout link has no Contents, and Layout has no member that sets it yet; ISO 19005-2, 6.7.6 (level A, should)")]
     public void Iso19005_2_6_7_6_AnnotationsThatShowNoTextCarryContents()
     {
         using var pdf = new Pdf(Navigation(PdfConformance.PdfA2a));
