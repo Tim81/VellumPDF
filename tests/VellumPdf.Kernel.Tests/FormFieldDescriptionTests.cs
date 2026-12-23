@@ -155,6 +155,39 @@ public sealed class FormFieldDescriptionTests
         Assert.Equal("value", e.ParamName);
     }
 
+    private static string Message(string value) =>
+        Assert.Throws<ArgumentException>(() => new FormFieldOptions { Description = value }).Message;
+
+    [Fact]
+    public void TheRefusalOfABlankValueSaysWhy() => Assert.Equal(
+        "FormFieldOptions.Description is blank (2 characters, none visible). It is written as the field's alternative " +
+        "name (/TU, ISO 32000-2, 12.7.4.1), and a blank one names nothing. Pass a text that names the field, or leave " +
+        "Description null. (Parameter 'value')",
+        Message("  "));
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("\uD83D\uDE00")]
+    public void TheRefusalOfALongValueSaysWhy(string last)
+    {
+        // The second case puts a surrogate pair across the point the quoted start is cut at.
+        var value = new string('x', 39) + last + new string('y', 16_383 - 39 - last.Length);
+        var start = new string('x', 39) + (last.Length == 1 ? last : "");
+
+        Assert.Equal(
+            $"FormFieldOptions.Description has 16383 characters, beginning \"{start}...\"; the limit is 16382. A longer " +
+            "one can pass the 32,767 bytes ISO 19005-2, 6.1.13 allows a string in a PDF/A-2 file, so the limit holds " +
+            "with and without that claim. Shorten the text. (Parameter 'value')",
+            Message(value));
+    }
+
+    [Fact]
+    public void TheRefusalOfAnUnpairedSurrogateSaysWhy() => Assert.Equal(
+        "FormFieldOptions.Description holds an unpaired surrogate, U+DC00, at index 1. It is not a character, so the " +
+        "text cannot be written as a PDF text string (ISO 32000-2, 7.9.2.2.1). Remove it or complete the pair. " +
+        "(Parameter 'value')",
+        Message("a\uDC00b"));
+
     [Fact]
     public void NullIsAccepted()
     {
