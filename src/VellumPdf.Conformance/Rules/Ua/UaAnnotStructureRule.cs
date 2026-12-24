@@ -39,8 +39,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </para>
 ///
 /// <para>
-/// Exemptions (reusing <see cref="UaAnnotationHelper"/>): hidden (<c>F &amp; 2</c>) and
-/// outside-crop-box annotations are exempt from all four clauses.
+/// Exemptions (reusing <see cref="UaAnnotationHelper"/>): hidden (<c>F &amp; 2</c>), outside-crop-box
+/// and Popup annotations are exempt from all four clauses.
 /// </para>
 ///
 /// <para>
@@ -65,9 +65,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <para>
 /// Cites ISO 14289-1:2014 §7.18 and takes its tests from the veraPDF 1.30.2 profile predicates,
 /// empirically validated. It was written from veraPDF's PDF/UA-1 profile and checked against
-/// veraPDF, before ISO 14289-1 was held. The 2026-11-21 audit against the clause text (#428) found
-/// it broader: 7.18.1 also exempts Popup annotations, and the helper this rule uses does not. The
-/// Widget-to-Form, Link-to-Link and PrinterMark checks agree with 7.18.4, 7.18.5 and 7.18.8.
+/// veraPDF, before ISO 14289-1 was held. The Widget-to-Form, Link-to-Link and PrinterMark checks agree
+/// with 7.18.4, 7.18.5 and 7.18.8. The Popup exemption of 7.18.1 is applied (#956); veraPDF 1.30.4
+/// does not apply it.
 /// </para>
 /// </remarks>
 internal sealed class UaAnnotStructureRule : IConformanceRule
@@ -101,8 +101,7 @@ internal sealed class UaAnnotStructureRule : IConformanceRule
 
                 var subtype = (context.Resolve(annot.Get(PdfName.Subtype)) as PdfName)?.Value;
 
-                // Exempt: hidden (F&2) or entirely outside the crop box. 7.18.1 names a third
-                // exemption, Popup annotations, which UaAnnotationHelper does not implement.
+                // Exempt: hidden (F&2), a Popup, or entirely outside the crop box.
                 if (UaAnnotationHelper.IsExempt(context, annot, page))
                     continue;
 

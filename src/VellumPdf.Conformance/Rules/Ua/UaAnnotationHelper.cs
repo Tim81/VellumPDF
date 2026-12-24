@@ -6,23 +6,18 @@ using VellumPdf.Core;
 namespace VellumPdf.Conformance.Rules.Ua;
 
 /// <summary>
-/// Shared helpers for two of the three annotation exemptions that ISO 14289-1 7.18.1 gives (hidden,
-/// and outside the crop box). The third, Popup annotations, is not implemented, so the §7.18 rules
-/// using this helper are broader than the clause (#428):
+/// The three exemptions of ISO 14289-1, 7.18.1: the requirements of 7.18 do not apply to an annotation whose hidden flag is
+/// set, whose rectangle is outside the crop box, or whose subtype is Popup. Every rule of 7.18 that judges an annotation asks
+/// here:
 /// <list type="bullet">
-///   <item><b>isOutsideCropBox</b>: the annotation's <c>/Rect</c> lies entirely outside the
-///     page's <c>/CropBox</c> (or <c>/MediaBox</c> when no crop box is present, both
-///     inheritable). Sourced from the veraPDF predicate: when the rect does not intersect the
-///     box at all the annotation is invisible and therefore exempt from every §7.18 requirement.
-///     If the rect or the box cannot be determined we treat the annotation as NOT exempt (the
-///     conservative direction — it stays subject to the main predicate), which was confirmed against
-///     veraPDF: the baseline's annotations pass because they have no out-of-bounds rect.</item>
-///   <item><b>Hidden flag</b>: <c>(F &amp; 2) == 2</c>. When bit 2 (Hidden) is set the annotation
-///     is invisible regardless of its position; the annotation is exempt from §7.18 requirements.
-///     Default (absent <c>/F</c>) is 0, so no flag = not exempt.</item>
+///   <item><b>Hidden flag</b>: <c>(F &amp; 2) == 2</c>. An absent <c>/F</c> is 0.</item>
+///   <item><b>Outside the crop box</b>: the <c>/Rect</c> shares no area with the page's <c>/CropBox</c>, or its
+///     <c>/MediaBox</c> when there is none, both inheritable. A rectangle that only touches the box is outside it, as the
+///     save in the Kernel reads it. When the rectangle or the box cannot be read, the annotation is not exempt. The crop box
+///     is taken as written, without cutting it to the media box.</item>
+///   <item><b>Popup</b>: <c>/Subtype /Popup</c>. veraPDF 1.30.4 does not apply this one
+///     (<c>docs/conformance-divergences.md</c>, D11).</item>
 /// </list>
-/// Annotations satisfying either exemption are skipped by the §7.18 rules that reference them;
-/// <c>UaTabsRule</c> does not use this helper.
 /// </summary>
 internal static class UaAnnotationHelper
 {
@@ -30,21 +25,27 @@ internal static class UaAnnotationHelper
     private static readonly PdfName _rect = new("Rect");
     private static readonly PdfName _cropBox = new("CropBox");
     private static readonly PdfName _mediaBox = new("MediaBox");
+    private static readonly PdfName _popup = new("Popup");
 
     // Bit 2 in the annotation flags word (bit position 2, 1-indexed) — the Hidden flag.
     private const int HiddenFlag = 1 << 1; // 0-indexed bit 1 → value 2
 
     /// <summary>
-    /// Returns <see langword="true"/> when the annotation is exempt from §7.18 requirements
-    /// because it is Hidden (<c>F &amp; 2</c>) or its <c>/Rect</c> lies entirely outside the
-    /// effective crop box of <paramref name="page"/>.
+    /// Returns <see langword="true"/> when the requirements of 7.18 do not apply to the annotation: it is hidden, it is a
+    /// Popup, or its <c>/Rect</c> is outside the crop box of <paramref name="page"/>.
     /// </summary>
     public static bool IsExempt(PreflightContext context, PdfDictionary annot, PdfDictionary page)
-        => IsHidden(context, annot) || IsOutsideCropBox(context, annot, page);
+        => IsHidden(context, annot) || IsPopup(context, annot) || IsOutsideCropBox(context, annot, page);
+
+    private static bool IsPopup(PreflightContext context, PdfDictionary annot)
+        => context.Resolve(annot.Get(PdfName.Subtype)) is PdfName subtype && subtype.Value == _popup.Value;
 
     // ─── Hidden flag ────────────────────────────────────────────────────────────────────────────
 
-    private static bool IsHidden(PreflightContext context, PdfDictionary annot)
+    /// <summary>
+    /// Returns <see langword="true"/> when the hidden flag is set. It is the one exemption that needs no page.
+    /// </summary>
+    public static bool IsHidden(PreflightContext context, PdfDictionary annot)
     {
         var flags = NumericValue(context.Resolve(annot.Get(_f))) ?? 0;
         return (flags & HiddenFlag) != 0;

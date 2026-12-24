@@ -612,7 +612,7 @@ public static class ConformanceCatalog
         "7.10-1", "7.10-2",   // UaOptionalContentRule: OC config /Name (non-empty) and no /AS
         "7.11-1",              // UaEmbeddedFileRule: embedded-file /F and /UF requirement
         "7.15-1",              // UaXfaRule: dynamic XFA (dynamicRender == "required") forbidden
-        "7.18.1-2",            // UaAnnotContentsRule: non-Widget visible annot needs /Contents or /Alt (direct struct-elem Alt now resolved via B5 ParentTree index)
+        "7.18.1-2",            // UaAnnotContentsRule: non-Widget annot that 7.18.1 does not exempt needs /Contents or /Alt (direct struct-elem Alt now resolved via B5 ParentTree index)
         "7.18.1-3",            // UaFormFieldAltRule: form field needs /TU or Widget struct-elem /Alt
         "7.18.2-1",            // UaTrapNetAnnotRule: TrapNet annots forbidden unless hidden/outside-crop
         "7.18.4-2",            // UaFormStructElemRule: Form struct elem without /Role must have exactly one OBJR child

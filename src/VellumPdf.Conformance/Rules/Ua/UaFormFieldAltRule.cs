@@ -218,12 +218,8 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
 
             // Also check the hidden-flag exemption directly on the widget dict even when
             // the page lookup failed (merged-form widget may not appear in page /Annots).
-            if (page is null)
-            {
-                var flags = FlagValue(context, widget);
-                if ((flags & 2) != 0) // Hidden flag
-                    continue;
-            }
+            if (page is null && UaAnnotationHelper.IsHidden(context, widget))
+                continue;
 
             anyNonExemptWidget = true;
 
@@ -268,14 +264,5 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         if (node is null)
             return false;
         return TextEntry.HasText(context, node.Dict, _alt);
-    }
-
-    private static long FlagValue(PreflightContext context, PdfDictionary dict)
-    {
-        if (context.Resolve(dict.Get(new PdfName("F"))) is PdfInteger fi)
-            return fi.Value;
-        if (context.Resolve(dict.Get(new PdfName("F"))) is PdfReal fr)
-            return (long)fr.Value;
-        return 0;
     }
 }

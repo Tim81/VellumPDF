@@ -44,8 +44,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// Cites ISO 14289-1:2014 §7.18.1 and takes its test from the veraPDF 1.30.2 profile predicate
 /// quoted above, empirically validated. It was written from veraPDF's PDF/UA-1 profile and checked
 /// against veraPDF, before ISO 14289-1 was held. The 2026-11-21 audit against the clause text
-/// (#428) found it broader: 7.18.1 also exempts Popup annotations, which this rule does not, and an
-/// empty <c>/Contents</c> fails here although the key is present.
+/// (#428) found it broader: an empty <c>/Contents</c> fails here although the key is present.
+/// The Popup exemption of 7.18.1 is applied (#956); veraPDF 1.30.4 does not apply it.
 /// </para>
 /// </remarks>
 internal sealed class UaAnnotContentsRule : IConformanceRule
@@ -76,7 +76,7 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                 if (subtype == "Widget")
                     continue;
 
-                // Exempt: hidden (F&2) or entirely outside the crop box.
+                // Exempt: hidden (F&2), a Popup, or entirely outside the crop box.
                 if (UaAnnotationHelper.IsExempt(context, annot, page))
                     continue;
 
