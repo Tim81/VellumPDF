@@ -113,7 +113,7 @@ public sealed partial class ParagraphRenderer
                     }
 
                     fragment.Link = open;
-                    open.IsCitation |= fragment.Style.IsCitation;
+                    open.Read(fragment.Style, fragment.Text);
                     links[^1] = (open, links[^1].Start, characters + count);
                 }
                 else if (fragment.Width > 0 && !string.IsNullOrWhiteSpace(fragment.Text))

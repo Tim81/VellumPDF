@@ -647,7 +647,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         if (links is not null) links.Spans = spans;
 
         // The words cut over lines of this piece, each in one Span sequence, in a tagged file.
-        var words = ctx.Tagged ? FindBrokenWords(links is not null) : null;
+        var words = ctx.Tagged ? FindBrokenWords(ctx, links is not null) : null;
         if (links is not null) links.Words = words;
 
         // Tagged PDF: BDC must open BEFORE BeginText so the BDC…EMC actually encloses BT…ET.
@@ -823,14 +823,14 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     // A fragment with no text exists only to carry a leader.
                     if (frag.Text.Length > 0)
                     {
-                        spans?.CloseUnless(canvas, frag.Style.Replacement);
+                        spans?.CloseUnless(canvas, frag.Style.Replacement, DeclaredLanguage(ctx, frag.Style));
                         links?.Enter(frag, frag.Width, curX);
                         var shown = i == wordEndAt ? WithWordSpace(frag.Text, frag.Style) : frag.Text;
                         TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                        if (spans is not null) EnterSpan(ctx, canvas, spans, frag.Style);
+                        if (spans is not null) EnterSpan(ctx, canvas, spans, links, frag.Style);
                         words?.Open(canvas);
                         TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
                             new TextEmitter.LineOrigin(curX, linePdfY));
@@ -1012,7 +1012,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var owner = owners[t];
             if (owner != open)
             {
-                actualText?.CloseUnless(canvas, style.Replacement);
+                actualText?.CloseUnless(canvas, style.Replacement, DeclaredLanguage(ctx, style));
                 links?.Enter(fragments[owner], fragments[owner].Width, curX);
                 if (open >= 0)
                     spans[open] = spans[open] with { End = curX };
@@ -1040,7 +1040,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 TextEmitter.SelectFont(ctx, canvas, style, shown, ref currentFont);
                 SwitchColor(canvas, style, ref currentColor);
                 canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                if (actualText is not null) EnterSpan(ctx, canvas, actualText, style);
+                if (actualText is not null) EnterSpan(ctx, canvas, actualText, links, style);
                 words?.Open(canvas);
                 TextEmitter.Show(ctx, canvas, style, shown, ref currentFont, shown.Length > text.Length);
             }
@@ -1058,14 +1058,19 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         return spans;
     }
 
-    // Opens the sequence of the run the style draws, or closes the one that is open. The first
-    // piece that shows the run's first line writes the replacement; every other writes an empty
-    // one, so that the value is not read twice.
-    private void EnterSpan(DrawContext ctx, PdfCanvas canvas, ActualTextSpans spans, TextStyle style)
+    private string? DeclaredLanguage(DrawContext ctx, TextStyle style) =>
+        LabelLanguages.Declared(style.LabelLanguage, ElementLanguage, ctx);
+
+    // Opens the sequence of the language the style declares, and in it that of the run the style
+    // draws, or closes what is open. The first piece that shows the run's first line writes the
+    // replacement; every other writes an empty one, so that the value is not read twice.
+    private void EnterSpan(
+        DrawContext ctx, PdfCanvas canvas, ActualTextSpans spans, TaggedLinks? links, TextStyle style)
     {
+        spans.Declare(canvas, links?.CarriesLanguage == true ? null : DeclaredLanguage(ctx, style));
         if (style.Replacement is not { } replacement)
         {
-            spans.Close(canvas);
+            spans.CloseReplacement(canvas);
             return;
         }
 
@@ -1077,7 +1082,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
     }
 
-    private BrokenWords? FindBrokenWords(bool taggedLinks)
+    private BrokenWords? FindBrokenWords(DrawContext ctx, bool taggedLinks)
     {
         var lines = _lines!;
         var ends = _lineEnds!;
@@ -1085,10 +1090,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             _startLine, _endLine,
             line => ends[line] == LineEnd.Forced,
             line => Array.ConvertAll(
-                lines[line], f => new LinePiece(f.Text, f.Style, taggedLinks && !(f.Width > 0))));
+                lines[line], f => new LinePiece(
+                    f.Text, f.Style, taggedLinks && !(f.Width > 0), DeclaredLanguage(ctx, f.Style))));
     }
 
-    // Records on each replacement the lines that show its run; false when no line holds one.
+    // Records on each replacement the lines that show its run; false when no line holds one, nor a
+    // label with a language of its own.
     private static bool NoteReplacements(List<LineFragment[]> lines)
     {
         var any = false;
@@ -1097,6 +1104,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             var fragments = lines[line];
             for (var i = 0; i < fragments.Length; i++)
             {
+                // A label with a title can need a language sequence, which the same writer opens.
+                any |= fragments[i].Style.LabelLanguage is not null;
                 if (fragments[i].Text.Length == 0 || fragments[i].Style.Replacement is not { } replacement)
                     continue;
 

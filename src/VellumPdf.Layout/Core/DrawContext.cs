@@ -80,6 +80,9 @@ public sealed class DrawContext
     /// one.</summary>
     internal object? OwningDocument => _document;
 
+    /// <summary>The document's language, which the catalog declares, or null.</summary>
+    internal string? DocumentLanguage => _document?.Language;
+
     /// <summary>Creates a draw context bound to the current page, its canvas, and the owning document.</summary>
     /// <remarks>
     /// Nothing is checked, and every argument is stored. A null <paramref name="page"/> leaves

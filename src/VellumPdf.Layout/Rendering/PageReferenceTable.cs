@@ -46,6 +46,10 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     /// </summary>
     internal IReadOnlyList<(string Text, string? ActualText)>? Parts { get; private set; }
 
+    /// <summary><see cref="Core.TextStyle.LabelLanguage"/> of the label, for a heading
+    /// reference with its title; null otherwise.</summary>
+    internal string? TitleLanguage { get; private set; }
+
     internal TextRun Run { get; } = run;
 
     internal string Anchor => Run.ReferenceAnchor!;
@@ -61,9 +65,11 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     /// </summary>
     internal bool IsFixed { get; private set; }
 
-    internal void SetFixed(string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null)
+    internal void SetFixed(
+        string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null, string? titleLanguage = null)
     {
         Parts = parts;
+        TitleLanguage = titleLanguage;
         IsFixed = true;
         SetLabel(label);
     }
@@ -76,9 +82,16 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     /// style, in one run unless <see cref="Parts"/> gives more. Replaced when the label changes, so a
     /// wrap made from it is told from one made from the next label.
     /// </summary>
-    internal IReadOnlyList<TextRun> Effective => _effective ??= Parts is null
-        ? [new TextRun(Label, Run.LinkedStyle)]
-        : [.. Parts.Select(p => new TextRun(p.Text, Run.LinkedStyle) { ActualText = p.ActualText })];
+    internal IReadOnlyList<TextRun> Effective => _effective ??= Runs();
+
+    // One style instance for all the pieces, as for a label in one run.
+    private IReadOnlyList<TextRun> Runs()
+    {
+        var style = TitleLanguage is null ? Run.LinkedStyle : Run.LinkedStyle.WithLabelLanguage(TitleLanguage);
+        return Parts is null
+            ? [new TextRun(Label, style)]
+            : [.. Parts.Select(p => new TextRun(p.Text, style) { ActualText = p.ActualText })];
+    }
 
     internal void SetLabel(string label)
     {
@@ -168,9 +181,10 @@ internal sealed class PageReferenceTable : IPlanDependent
 
     /// <summary>Gives the heading or caption reference <paramref name="run"/> its label, once, before any layout.</summary>
     internal void SetFixedLabel(
-        TextRun run, string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null)
+        TextRun run, string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null,
+        string? titleLanguage = null)
     {
-        EntryFor(run).SetFixed(label, parts);
+        EntryFor(run).SetFixed(label, parts, titleLanguage);
         FixedLabelBound = Math.Max(FixedLabelBound, label.Length);
     }
 

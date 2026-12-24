@@ -115,6 +115,9 @@ internal sealed class CellLinks
         _writer.Cover(fragment, left, right - left, top, bottom - top);
     }
 
+    /// <summary>Whether the open sequence is that of a Link which declares its language itself.</summary>
+    internal bool CarriesLanguage => _writer.CarriesLanguage;
+
     /// <summary>Takes the sequences of the cell's replaced runs, so that none stays open where a link changes.</summary>
     internal void Nest(ActualTextSpans? spans) => _writer.Spans = spans;
 

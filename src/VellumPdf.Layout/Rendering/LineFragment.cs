@@ -42,7 +42,24 @@ internal sealed class LinkSpan(string? uri, string? anchor)
     public string Target => Uri ?? Anchor!;
 
     /// <summary>True when the label of a page, heading or caption reference is part of the link.</summary>
-    public bool IsCitation { get; set; }
+    public bool IsCitation { get; private set; }
+
+    /// <summary>
+    /// <see cref="TextStyle.LabelLanguage"/> when all of the link's text that is not white space has
+    /// the same one; null otherwise. The Link element can then declare the language itself.
+    /// </summary>
+    public string? LabelLanguage { get; private set; }
+
+    private bool _hasText;
+
+    /// <summary>Takes note of one stretch of the link's text.</summary>
+    public void Read(TextStyle style, string text)
+    {
+        IsCitation |= style.IsCitation;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        LabelLanguage = !_hasText || LabelLanguage == style.LabelLanguage ? style.LabelLanguage : null;
+        _hasText = true;
+    }
 
     /// <summary>The <c>Reference</c> element the link of a citation was last put in.</summary>
     public PdfStructElem? Reference { get; set; }

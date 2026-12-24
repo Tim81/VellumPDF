@@ -586,6 +586,7 @@ public sealed class TextStyle
         _fallbackFonts = _fallbackFonts,
         _fallbackView = _fallbackView,
         IsCitation = IsCitation,
+        LabelLanguage = LabelLanguage,
         Replacement = new RunReplacement(actualText),
     };
 
@@ -594,6 +595,26 @@ public sealed class TextStyle
     /// label makes is a citation, which PDF/UA-1 tags as a <c>Reference</c> (ISO 14289-1, 7.9).
     /// </summary>
     internal bool IsCitation { get; private init; }
+
+    /// <summary>
+    /// Set on the style of a heading reference's label that shows the title: the heading's
+    /// <c>Language</c>, empty when it has none. Null on every other style.
+    /// </summary>
+    internal string? LabelLanguage { get; private init; }
+
+    /// <summary>A copy of a reference's linked style with <see cref="LabelLanguage"/> set.</summary>
+    internal TextStyle WithLabelLanguage(string language) => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        LinkAnchor = LinkAnchor,
+        IsCitation = IsCitation,
+        LabelLanguage = language,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
+    };
 
     /// <summary>
     /// A copy of this style that links to <paramref name="anchor"/>. It copies every public

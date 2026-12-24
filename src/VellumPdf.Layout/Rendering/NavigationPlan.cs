@@ -510,9 +510,10 @@ internal sealed class NavigationPlan
             if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
             var held = _anchors[found].Site;
             IReadOnlyList<(string Text, string? ActualText)>? parts = null;
+            string? language = null;
             var label = run.ReferencesCaption
                 ? CaptionLabel(run, site, name, held)
-                : HeadingLabel(run, site, name, held, out parts);
+                : HeadingLabel(run, site, name, held, out parts, out language);
             if (label is null) continue;
             label = LayoutText.ControlSpacesToSpaces(label);
 
@@ -521,16 +522,17 @@ internal sealed class NavigationPlan
             if (chain)
                 NoteLabel(run.Style, label, parts, rule, site, index, run.ReferencesCaption ? "caption" : "heading");
 
-            References!.SetFixedLabel(run, label, parts);
+            References!.SetFixedLabel(run, label, parts, language);
         }
     }
 
     // The text of a heading reference, or null when the document numbers no headings.
     private string? HeadingLabel(
         TextRun run, ElementSite site, string name, AnchorSite held,
-        out IReadOnlyList<(string Text, string? ActualText)>? parts)
+        out IReadOnlyList<(string Text, string? ActualText)>? parts, out string? language)
     {
         parts = null;
+        language = null;
         if (Numbers is null || _numbering is null) return null;
         if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
             throw new InvalidOperationException(
@@ -549,6 +551,7 @@ internal sealed class NavigationPlan
             var heading = number.Renderer.Element;
             parts = heading.LabelParts(label + _numbering.TitleSeparator);
             label += _numbering.TitleSeparator + heading.Text;
+            language = heading.Language ?? "";
         }
         return label;
     }

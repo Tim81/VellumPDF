@@ -27,6 +27,9 @@ internal sealed class TaggedLinks(
     // The words cut over lines, whose sequence can be open when a link is refused.
     public BrokenWords? Words { get; set; }
 
+    // Whether the Link that is open declares the language of its text itself.
+    public bool CarriesLanguage => _open && _current?.LabelLanguage is not null;
+
     // The line that Enter is called for next, in layout space.
     public void Line(double top, double height) => (_lineTop, _lineHeight) = (top, height);
 
@@ -60,7 +63,10 @@ internal sealed class TaggedLinks(
             if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
             {
                 var link = new PdfStructElem("Link");
-                if (linkLanguage is not null) link.Language = linkLanguage;
+                // A link that holds only a referenced title declares the title's language, which
+                // its /Contents is in too (#957); otherwise it has the language of its holder.
+                var language = LabelLanguages.Declared(span.LabelLanguage, linkLanguage, ctx) ?? linkLanguage;
+                if (language is not null) link.Language = language;
                 Holder(span).AddChild(link);
                 _links.Add((span, link, []));
             }
