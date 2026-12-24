@@ -31,14 +31,16 @@ namespace VellumPdf.Layout.Elements;
 /// caller's own anchors may not use. The page numbers of every line end at the same right edge,
 /// whatever the level.</para>
 /// <para><b>One line stays on one page.</b> A line is placed whole on the page that has room for it,
-/// and the table splits between two lines, except as the next paragraph says. A line taller than a page, which a long title in a large
-/// style can make, is refused after the layout has started, so the document cannot be saved
-/// again.</para>
+/// and the table splits between two lines, except as the next paragraph says. A line taller than a
+/// page, which a long title in a large style can make, is refused after the layout has started, so
+/// the document cannot be saved again.</para>
 /// <para><b>A line stays with a deeper line after it.</b> A page does not end between a line and
 /// a deeper one that follows it, nor inside a longer run of such lines: they start the next page
-/// together. The table's first run is not kept, so a heading above the table is not left alone;
-/// set <see cref="BreakBefore"/> on the table to start those lines on a page of their own. A run
-/// that no empty page holds breaks where the room ends too, and no diagnostic reports either.</para>
+/// together. The table's first run is not kept, so this rule never takes the lines away from a
+/// heading above the table; set <see cref="Heading.KeepWithNext"/> on that heading to keep the
+/// first line with it. To start those lines on a new page, set <see cref="Heading.BreakBefore"/> on
+/// the heading, or <see cref="BreakBefore"/> on the table when nothing stands above it. A run that
+/// no empty page holds breaks where the room ends too, and no diagnostic reports either.</para>
 /// <para><b>A table whose numbers never settle is refused.</b> Page numbers change how many
 /// lines wrap, and that can move a heading to another page, so a label can alternate between two
 /// values. When what a layout pass prints and links, for the page references and the indexes of the

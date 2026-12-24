@@ -102,9 +102,10 @@ internal abstract class EntryBlockRenderer : IRenderer, IPageBreakSource, ISpace
     // Where a piece ends whose room ran out before entry `end`: there, or before the group the page
     // end would divide, a group being entries each kept with the next. A group no empty page holds
     // is placed where it falls, as a keep-with-next run is (DocumentRenderer.ResolveKeepRun). So is
-    // a group that starts the piece: for a later piece that is a page top, and the block's first
-    // group is not kept, so that the block never leaves the element above it alone or takes away
-    // its keep-with-next. A piece is therefore never emptied here. Nothing is reported.
+    // a group that starts the piece. For a later piece that is a page top. For the block's first
+    // piece it is the group of the table's first line (where the levels start 0, 0, 1 that line
+    // alone, and the two after it are kept): it is not kept, so that moving it never leaves the
+    // element above the block alone. A piece is therefore never emptied here. Nothing is reported.
     private int PageEnd(int start, int end, LayoutContext context)
     {
         if (end == start || !KeptWithNext(end - 1)) return end;

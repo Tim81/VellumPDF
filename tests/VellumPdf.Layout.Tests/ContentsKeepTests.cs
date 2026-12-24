@@ -127,7 +127,7 @@ public sealed class ContentsKeepTests
     }
 
     // Page ends that are not inside a group, or that no rule moves: the lines of each page are
-    // those of 2.4.0-preview.1, read from the build before this change.
+    // those the build before this change gave.
     [Theory]
     [InlineData("one level", "0:24,1:25,2:11")]
     [InlineData("falling levels", "0:24,1:25,2:11")]
