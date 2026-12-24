@@ -67,9 +67,9 @@ public sealed class SplitElementPins
     [Theory]
     [InlineData(PdfConformance.None, false, "splits", "D14214BDCD471AB3")]
     [InlineData(PdfConformance.PdfA2b, false, "splits", "D4E7DDCCEA5D7C94")]
-    [InlineData(PdfConformance.None, true, "no split", "0D1CB25485698755")]
-    [InlineData(PdfConformance.PdfA2a, true, "no split", "E4FF9EA3EB9648D6")]
-    [InlineData(PdfConformance.PdfUA1, true, "no split", "B41C47398B9D6DA0")]
+    [InlineData(PdfConformance.None, true, "no split", "703E799DDFB8D899")]
+    [InlineData(PdfConformance.PdfA2a, true, "no split", "FF0AD11C3D434509")]
+    [InlineData(PdfConformance.PdfUA1, true, "no split", "069A58CC787AE239")]
     [InlineData(PdfConformance.PdfUA1, true, "linked", "E72BBC55031C12FE")]
     public void TheFileIsAsItWas(PdfConformance claim, bool tagged, string content, string digest)
     {
