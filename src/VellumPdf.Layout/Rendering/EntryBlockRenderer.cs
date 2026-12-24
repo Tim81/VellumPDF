@@ -95,6 +95,7 @@ internal abstract class EntryBlockRenderer : IRenderer, IPageBreakSource, ISpace
                 {
                     BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
                     FitExactHeights = context.FitExactHeights,
+                    KeepSpacesInTheirRun = context.KeepSpacesInTheirRun,
                 });
 
             // An entry that comes back split does not fit whole, as one that comes back with

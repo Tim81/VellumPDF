@@ -72,6 +72,14 @@ a guard test keeps the two copies byte-identical.
 
 ---
 
+## Spaces between runs
+
+A space between two words takes the style of the text before it, also when you write it at the start
+of the next run. `Document.KeepSpacesInTheirRun = true` measures and draws it in the run that holds
+it, which matters where the two runs differ in font or size, as after an inline command in a
+monospaced font. It can change line breaks and page counts, and it is off by default. A table cell
+already works this way, and keeps every space it is given, where a paragraph draws one.
+
 ## Fallback fonts
 
 `TextStyle.FallbackFonts` lists embedded fonts for the characters `FontRef` has no glyph for. Each

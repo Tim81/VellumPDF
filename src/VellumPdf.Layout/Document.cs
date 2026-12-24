@@ -776,6 +776,32 @@ public sealed class Document : IDisposable
     public bool FitExactHeights { get; set; }
 
     /// <summary>
+    /// When true, the space between two words is measured and drawn in the style of the run it is
+    /// written in. Off by default, which gives it the style of the text before it, as 2.3 does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Setting this can change line breaks, and so page counts.</b> With <c>"help"</c> in one
+    /// run and <c>" to"</c> in the next, the space takes the second run's font, size, colour and
+    /// link. Where both runs have a space at the boundary, the first run's is drawn, and one space
+    /// is drawn as before. A run of spaces alone draws its space in its own style, and makes no link
+    /// unless the text beside it has the same target. The setting applies to paragraphs, headings,
+    /// list items, note blocks, captions and the contents and index lines.
+    /// <para>Two things do not change. The space a tagged file holds at the end of a line has no
+    /// width and stays in the style of the text before it. A table cell already measures each space
+    /// in its own run, and keeps every space it is given, where a paragraph draws one.</para>
+    /// <para>3.0 is planned to do this always.</para>
+    /// <para>The value is put on every <see cref="LayoutContext"/> the document hands to a
+    /// renderer. <b>Do not rely on a renderer of yours to have it</b> unless it passes the value on:
+    /// a context made with <c>new LayoutContext(area)</c> has it false.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this setter, when a renderer of yours lays one built-in
+    /// paragraph or list renderer out under both values. See
+    /// <see cref="LayoutContext.KeepSpacesInTheirRun"/>.
+    /// </exception>
+    public bool KeepSpacesInTheirRun { get; set; }
+
+    /// <summary>
     /// How the document numbers its headings automatically. <see langword="null"/>, the default,
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
@@ -2154,6 +2180,7 @@ public sealed class Document : IDisposable
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             HeadingNumbering = HeadingNumbering,
             CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,

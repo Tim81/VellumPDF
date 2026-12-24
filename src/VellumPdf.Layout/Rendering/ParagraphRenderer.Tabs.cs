@@ -143,6 +143,9 @@ public sealed partial class ParagraphRenderer
         // A line that ends there drops the space, so it does not shorten the visible line.
         public bool TabSpace;
         public double PlainWidth;
+
+        // The fragment holds that space alone, in the style of the run it is written in.
+        public bool SpaceOnly;
     }
 
     private static LineFragment[] BuildFragments(List<Frag> frags)
@@ -166,6 +169,7 @@ public sealed partial class ParagraphRenderer
     /// </summary>
     private static (List<LineFragment[]> Lines, List<LineEnd> Ends) WrapWithTabs(
         List<(string Text, TextStyle? Style, TokenKind Kind)> tokens,
+        List<TextStyle?>? spaces,
         double maxWidth,
         IReadOnlyList<TabStop> stops,
         List<LineFragment[]> lines,
@@ -197,6 +201,7 @@ public sealed partial class ParagraphRenderer
                 last.Text = last.Text[..^1];
                 last.Width = last.PlainWidth;
                 last.TabSpace = false;
+                if (last.SpaceOnly) cur.RemoveAt(cur.Count - 1);
             }
 
             lines.Add(BuildFragments(cur));
@@ -231,8 +236,9 @@ public sealed partial class ParagraphRenderer
         {
             anchors?.Place(first, end, lines.Count);
             var piece = tokens[first];
+            var spaceStyle = addSpace ? spaces?[first] ?? cur[^1].Style : null;
             if (cur.Count > 0 && startX is null && leader is null && cur[^1].Text.Length > 0 &&
-                cur[^1].Style == piece.Style)
+                cur[^1].Style == piece.Style && (spaceStyle is null || spaceStyle == piece.Style))
             {
                 var last = cur[^1];
                 if (addSpace)
@@ -246,13 +252,27 @@ public sealed partial class ParagraphRenderer
             }
             else
             {
-                if (addSpace)
+                var text = piece.Text;
+                var width = tokenWidth[first];
+                if (spaceStyle is not null)
                 {
                     var last = cur[^1];
-                    last.Text += " ";
-                    last.Width += SpaceWidth(last.Style);
+                    if (spaceStyle == last.Style)
+                    {
+                        last.Text += " ";
+                        last.Width += SpaceWidth(spaceStyle);
+                    }
+                    else if (spaceStyle == piece.Style && startX is null)
+                    {
+                        text = " " + text;
+                        width += SpaceWidth(spaceStyle);
+                    }
+                    else
+                    {
+                        cur.Add(new Frag(" ", SpaceAlone(spaceStyle, last.Style, piece.Style), SpaceWidth(spaceStyle)));
+                    }
                 }
-                cur.Add(new Frag(piece.Text, piece.Style!, tokenWidth[first]) { StartX = startX, Leader = leader });
+                cur.Add(new Frag(text, piece.Style!, width) { StartX = startX, Leader = leader });
             }
 
             for (var k = first + 1; k < end; k++)
@@ -287,7 +307,7 @@ public sealed partial class ParagraphRenderer
             }
 
             var addSpace = NeedsSeparator();
-            var spaceW = addSpace ? SpaceWidth(cur[^1].Style) : 0.0;
+            var spaceW = addSpace ? SpaceWidth(spaces?[first] ?? cur[^1].Style) : 0.0;
             if (pen + spaceW + wordW <= maxWidth)
             {
                 PushWord(first, end, addSpace, null, null);
@@ -302,9 +322,15 @@ public sealed partial class ParagraphRenderer
 
         // One space of advance for a tab: appended to the text before it when there is some, a
         // fragment of its own otherwise.
-        void AppendTabSpace(TextStyle style)
+        void AppendTabSpace(TextStyle style, TextStyle? own)
         {
-            if (cur.Count > 0 && cur[^1].Text.Length > 0)
+            if (own is not null && cur.Count > 0 && cur[^1].Text.Length > 0 && own != cur[^1].Style)
+            {
+                var spaceW = SpaceWidth(own);
+                cur.Add(new Frag(" ", SpaceAlone(own, cur[^1].Style, null), spaceW) { TabSpace = true, SpaceOnly = true });
+                pen += spaceW;
+            }
+            else if (cur.Count > 0 && cur[^1].Text.Length > 0)
             {
                 var last = cur[^1];
                 var spaceW = SpaceWidth(last.Style);
@@ -316,8 +342,9 @@ public sealed partial class ParagraphRenderer
             }
             else
             {
-                var spaceW = SpaceWidth(style);
-                cur.Add(new Frag(" ", style, spaceW) { TabSpace = true });
+                var spaceStyle = own ?? style;
+                var spaceW = SpaceWidth(spaceStyle);
+                cur.Add(new Frag(" ", spaceStyle, spaceW) { TabSpace = true });
                 pen += spaceW;
             }
         }
@@ -350,7 +377,7 @@ public sealed partial class ParagraphRenderer
             var separatorWritten = false;
             if (NeedsSeparator())
             {
-                AppendTabSpace(tabStyle);
+                AppendTabSpace(tabStyle, spaces?[tab]);
                 separatorWritten = true;
             }
 
@@ -365,7 +392,7 @@ public sealed partial class ParagraphRenderer
                 // above is that advance when text came straight before the tab; after a tab, or at
                 // the start of a line, there is no such text and the advance is written here.
                 if (!separatorWritten)
-                    AppendTabSpace(tabStyle);
+                    AppendTabSpace(tabStyle, spaces?[tab]);
 
                 for (var a = first; a < end;)
                 {
@@ -406,7 +433,7 @@ public sealed partial class ParagraphRenderer
                 while (b < end && tokens[b].Kind == TokenKind.WordContinue)
                     b++;
                 if (wordCount > 0)
-                    segmentW += SpaceWidth(tokens[a - 1].Style!);
+                    segmentW += SpaceWidth(spaces?[a] ?? tokens[a - 1].Style!);
                 for (var k = a; k < b; k++)
                 {
                     if (stop.Alignment == TabAlignment.Decimal && decimalOffset is null)
@@ -494,7 +521,7 @@ public sealed partial class ParagraphRenderer
                     // The whole text was measured to fit, so no word moves to another line.
                     var addSpace = NeedsSeparator();
                     PushWord(a, b, addSpace, null, null);
-                    pen += (addSpace ? SpaceWidth(tokens[a - 1].Style!) : 0.0) + WordWidth(a, b);
+                    pen += (addSpace ? SpaceWidth(spaces?[a] ?? tokens[a - 1].Style!) : 0.0) + WordWidth(a, b);
                 }
                 a = b;
             }

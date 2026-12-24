@@ -123,7 +123,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     }
 
     // See ParagraphRenderer.LinesAt and SplitAs233Copy. Removed in 3.0 (#688).
-    internal int LinesAt(double boxWidth, bool atPlaces) => _inner.LinesAt(boxWidth, atPlaces);
+    internal int LinesAt(double boxWidth, bool atPlaces, bool ownRunSpaces) => _inner.LinesAt(boxWidth, atPlaces, ownRunSpaces);
 
     internal HeadingRenderer? SplitAs233Copy() =>
         _inner.SplitAs233Copy() is { } inner

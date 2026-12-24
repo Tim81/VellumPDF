@@ -618,7 +618,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             var page = (context.FreshPageArea ?? context.Area).Deflate(_table.Margins).Height;
             var tableWidth = _colWidths.Sum();
-            captionBlock = CaptionBlock.Measure(captionElement, area.X, tableWidth, Math.Max(page, area.Height), _atPlaces);
+            captionBlock = CaptionBlock.Measure(captionElement, area.X, tableWidth, Math.Max(page, area.Height), _atPlaces,
+                context.KeepSpacesInTheirRun);
             if (captionBlock is null)
                 return context.AtPageTop
                     ? LayoutResult.Nothing("The table's caption does not fit the content height of an empty page.")

@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`Document.KeepSpacesInTheirRun` puts the space between two words in the run it is written in
+  (#1039).** With `"help"` in one run and `" to"` in the next, the space has always taken the style
+  of `"help"`. With the setting on, it is measured and drawn in the second run's font, size and
+  colour, and belongs to that run's link. Off by default, so no file changes. **Setting it can
+  change line breaks and page counts.** It holds for paragraphs, headings, list items, note blocks,
+  captions and contents and index lines. A table cell already did this; a cell also keeps every
+  space it is given, where a paragraph draws one. The space a tagged file holds at the end of a
+  line stays in the style of the text before it. `LayoutContext.KeepSpacesInTheirRun` carries the
+  value to a renderer of yours. 3.0 is planned to do this always.
+
 - **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
   font that draws text field values, choice field options and push button captions. The program is
   written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is

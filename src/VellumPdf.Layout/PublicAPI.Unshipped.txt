@@ -453,3 +453,7 @@ VellumPdf.Layout.Core.LayoutContext.FitExactHeights.get -> bool
 VellumPdf.Layout.Core.LayoutContext.FitExactHeights.init -> void
 VellumPdf.Layout.Document.FitExactHeights.get -> bool
 VellumPdf.Layout.Document.FitExactHeights.set -> void
+VellumPdf.Layout.Core.LayoutContext.KeepSpacesInTheirRun.get -> bool
+VellumPdf.Layout.Core.LayoutContext.KeepSpacesInTheirRun.init -> void
+VellumPdf.Layout.Document.KeepSpacesInTheirRun.get -> bool
+VellumPdf.Layout.Document.KeepSpacesInTheirRun.set -> void

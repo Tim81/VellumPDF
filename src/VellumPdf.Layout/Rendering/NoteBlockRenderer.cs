@@ -216,6 +216,7 @@ internal sealed class NoteBlockRenderer : IRenderer, IPageBreakSource, IKeepSour
             {
                 BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
                 FitExactHeights = context.FitExactHeights,
+                KeepSpacesInTheirRun = context.KeepSpacesInTheirRun,
             });
 
             if (answer.Status == LayoutResult.Outcome.Full)
