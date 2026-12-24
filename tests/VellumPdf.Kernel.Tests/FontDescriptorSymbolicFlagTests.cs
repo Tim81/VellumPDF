@@ -391,7 +391,10 @@ public sealed class FontDescriptorSymbolicFlagTests
 
         var cut = EmbeddedFontFixtures.WithTables(font, new Dictionary<string, byte[]>
         {
-            ["glyf"] = glyph, ["loca"] = loca, ["maxp"] = maxp, ["hhea"] = hhea,
+            ["glyf"] = glyph,
+            ["loca"] = loca,
+            ["maxp"] = maxp,
+            ["hhea"] = hhea,
         });
         cut = EmbeddedFontFixtures.WithHead(cut, head => EmbeddedFontFixtures.PutI16(head, 50, 1));
         return WithCmap(cut, cmap);
