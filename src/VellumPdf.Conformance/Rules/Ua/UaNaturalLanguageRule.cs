@@ -22,7 +22,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <remarks>
 /// <para>The innermost <c>/Lang</c> entry decides, and only one with text declares a language
 /// (ISO 32000-1, 14.9.2.2 and 14.9.2.3): for 7.2-21 to 23 the element, its ancestors, then the
-/// catalog. A null entry is no entry (7.3.9). veraPDF takes an empty entry for a language,
+/// catalog. A null entry is no entry (7.3.9). veraPDF 1.30.4 takes an empty entry for a language,
 /// so this rule reports more.</para>
 ///
 /// <para><strong>7.2-24 and 7.2-25</strong> accept the <c>/Lang</c> of the direct structure parent

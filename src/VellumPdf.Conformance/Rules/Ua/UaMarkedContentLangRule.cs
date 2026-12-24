@@ -30,7 +30,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// tag, which 14.9.2.1 gives no language to, and on a <c>/Span</c> with an MCID, where the clause
 /// can be read both ways. A language is accepted on any tag.</para>
 ///
-/// <para>veraPDF takes an empty entry for a language, so this rule reports more.</para>
+/// <para>veraPDF 1.30.4 takes an empty entry in the catalog or on a structure element for a
+/// language, so this rule reports more. For an empty entry in a property list, what has been
+/// measured is that veraPDF 1.30.4 reports 7.2-29.</para>
 ///
 /// <para><strong>Scope:</strong> page content streams only. Form XObjects, Type 3 CharProcs,
 /// and annotation appearance streams are not walked.</para>
