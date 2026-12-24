@@ -604,8 +604,8 @@ internal static class ContentStreamUsage
                             asked.Applied[(own.ObjectNumber, own.Generation)] = taken;
                         Add(ref gathered, taken);
                     }
-                    else if (context.Resolve(given) is not PdfDictionary resources
-                        || !ReadsInFull(context, resources, usage))
+                    else if (context.Resolve(given) is not PdfDictionary streamResources
+                        || !ReadsInFull(context, streamResources, usage))
                     {
                         return false;
                     }
@@ -1492,7 +1492,7 @@ internal static class ContentStreamUsage
         // Parse the page content to find all Do-drawn XObjects, then recurse.
         try
         {
-            var pageBytes = GetContentBytes(context, page);
+            var pageBytes = GetPageContent(context, page);
             if (pageBytes is { Length: > 0 })
             {
                 if (context.ResolveInherited(page, _resources) is PdfDictionary pageResources)
