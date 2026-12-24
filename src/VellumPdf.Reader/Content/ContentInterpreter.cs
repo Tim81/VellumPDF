@@ -1987,8 +1987,20 @@ internal sealed class ContentInterpreter
             }
 
             var keyTok = lexer.NextToken();
-            if (keyTok.Kind == TokenKind.Keyword && keyTok.Raw.Span.SequenceEqual("ID"u8))
-                break;
+            if (keyTok.Kind == TokenKind.Keyword && keyTok.Raw.Span.StartsWith("ID"u8))
+            {
+                if (keyTok.Raw.Length == 2)
+                    break;
+
+                // §8.9.7: with ASCIIHexDecode or ASCII85Decode as one of the filters, the data may
+                // follow 'ID' directly, and the lexer reads 'ID' and the first data bytes as one
+                // keyword, unless the first is a delimiter.
+                if (CollectFilterNames(dict).Any(IsAsciiHexOrAscii85))
+                {
+                    lexer.Seek(lexer.Position - keyTok.Raw.Length + 2);
+                    break;
+                }
+            }
 
             if (keyTok.Kind != TokenKind.Name)
             {
@@ -2406,8 +2418,12 @@ internal sealed class ContentInterpreter
             PdfArray { Count: > 0 } arr => arr[0] as PdfName,
             _ => null,
         };
-        return first?.Value is "ASCIIHexDecode" or "ASCII85Decode";
+        return first is not null && IsAsciiHexOrAscii85(first);
     }
+
+    // The full names: the dictionary's abbreviations are expanded as it is read.
+    private static bool IsAsciiHexOrAscii85(PdfName filter) =>
+        filter.Value is "ASCIIHexDecode" or "ASCII85Decode";
 
     // Tier (a): /L, PDF 2.0's own Table 91 entry (§8.9.7). See InlineImageAbbreviations' own remarks
     // for why this cites Table 91 rather than Table 93, which ISO 32000-2 reserves for a Form
