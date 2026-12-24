@@ -48,6 +48,45 @@ public sealed class FontWholeWidthsTests
         Assert.Equal(394, widths[2477]);
     }
 
+    // The digits of DejaVu Sans, glyphs 19 to 28, are all 636 wide: "c_first c_last w".
+    [Fact]
+    public void EqualWidthsOfAWholeFontAreWrittenAsARange()
+    {
+        var w = WidthsArray(FontEmbeddingPermissionTests.WithOs2(DejaVu, 3, 0x0100));
+
+        var at = Enumerable.Range(0, w.Count - 2).First(i => w[i] is PdfInteger { Value: 19 } && w[i + 1] is PdfInteger);
+        Assert.Equal(28, Assert.IsType<PdfInteger>(w[at + 1]).Value);
+        Assert.Equal(636, Assert.IsType<PdfInteger>(w[at + 2]).Value);
+    }
+
+    // A CID-keyed CFF table: /W is keyed by CID, which the charset gives, so no width is added until
+    // the charset is read (#979).
+    [Theory]
+    [InlineData(0x0000)]
+    [InlineData(0x0100)]
+    public void ACidKeyedCffFontListsTheGlyphsShownAndGlyphZero(int fsType)
+    {
+        var font = EmbeddedFontFixtures.WithTables(
+            FontEmbeddingPermissionTests.WithOs2(SourceSans, 3, fsType),
+            new Dictionary<string, byte[]> { ["CFF "] = CidKeyedCff() });
+
+        Assert.Equal(
+            new Dictionary<int, long> { [0] = 624, [28] = 486, [32] = 478, [34] = 480, [43] = 540 },
+            Widths(font));
+    }
+
+    // Header, Name INDEX, a Top DICT with ROS and CharStrings, empty String and Global Subr
+    // INDEXes, and one charstring, "endchar".
+    private static byte[] CidKeyedCff() =>
+    [
+        1, 0, 4, 1,
+        0, 1, 1, 1, 2, (byte)'A',
+        0, 1, 1, 1, 10, 139, 139, 139, 12, 30, 28, 0, 28, 17,
+        0, 0,
+        0, 0,
+        0, 1, 1, 1, 2, 14,
+    ];
+
     [Fact]
     public void ASubsetListsTheGlyphsShownAndGlyphZero()
     {
@@ -59,8 +98,8 @@ public sealed class FontWholeWidthsTests
             Widths(SourceSans));
     }
 
-    // The /W of the font after the text "page", read in the form "c [w1 ... wn]".
-    private static Dictionary<int, long> Widths(byte[] font)
+    // The /W of the font after the text "page".
+    private static PdfArray WidthsArray(byte[] font)
     {
         var embedder = new TrueTypeFontEmbedder(font, "F1");
         foreach (var c in "page")
@@ -68,15 +107,31 @@ public sealed class FontWholeWidthsTests
         embedder.BuildFontFileStream();
         var cidFont = embedder.BuildCidFontDictionary(new PdfIndirectReference(1));
         Assert.Equal(1000, Assert.IsType<PdfInteger>(cidFont.Get(new PdfName("DW"))).Value);
+        return Assert.IsType<PdfArray>(cidFont.Get(new PdfName("W")));
+    }
 
-        var w = Assert.IsType<PdfArray>(cidFont.Get(new PdfName("W")));
+    // Both forms of 9.7.4.3, "c [w1 ... wn]" and "c_first c_last w", one width for each CID.
+    private static Dictionary<int, long> Widths(byte[] font)
+    {
+        var w = WidthsArray(font);
         var widths = new Dictionary<int, long>();
-        for (var i = 0; i < w.Count; i += 2)
+        var i = 0;
+        while (i < w.Count)
         {
             var first = (int)Assert.IsType<PdfInteger>(w[i]).Value;
-            var run = Assert.IsType<PdfArray>(w[i + 1]);
-            for (var k = 0; k < run.Count; k++)
-                widths.Add(first + k, Assert.IsType<PdfInteger>(run[k]).Value);
+            if (w[i + 1] is PdfArray run)
+            {
+                for (var k = 0; k < run.Count; k++)
+                    widths.Add(first + k, Assert.IsType<PdfInteger>(run[k]).Value);
+                i += 2;
+                continue;
+            }
+
+            var last = (int)Assert.IsType<PdfInteger>(w[i + 1]).Value;
+            var width = Assert.IsType<PdfInteger>(w[i + 2]).Value;
+            for (var cid = first; cid <= last; cid++)
+                widths.Add(cid, width);
+            i += 3;
         }
 
         return widths;
