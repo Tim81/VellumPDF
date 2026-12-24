@@ -208,31 +208,69 @@ public sealed class CffWidthsTests
         Assert.Equal(500, second, 6);
     }
 
-    // A CID-keyed font with a FontMatrix in the Top DICT, in the Font DICT, or in both. The default
-    // width is 1000 charstring units.
+    // The FontMatrix of the Top DICT and of the Font DICT, absent or with this first element. The
+    // default width is 1000 charstring units. A matrix below 0.1 scales an em. A name-keyed font takes
+    // the Top DICT's, or 1000 units per em. CID-keyed: one written alone is taken with 0.001 unless it
+    // scales an em; two are multiplied, but 0.001 is passed over beside one that scales an em.
     [Theory]
-    [InlineData(null, "0.001", 1000)]
-    [InlineData(null, "0.00048828125", 488.28125)]
-    [InlineData("0.001", null, 1000)]
-    [InlineData("0.00048828125", null, 488.28125)]
-    [InlineData("0.001", "1", 1000)]
-    [InlineData("1", "0.001", 1000)]
-    [InlineData("0.001", "0.001", 1000)]
-    [InlineData(null, null, 1000)]
-    [InlineData(null, "1", 1000)]
-    [InlineData("1", null, 1000)]
-    [InlineData("1", "1", 1000)]
-    [InlineData("1", "0.00048828125", 488.28125)]
-    [InlineData("0.0005", "0.001", 500)]
-    [InlineData("0.0005", "1", 500)]
-    [InlineData("0.001", "0.001000000047", 1000)]
-    [InlineData("0.00048828125000000000000000000000000", null, 488.28125)]
-    public void TheFontMatricesOfACidKeyedFontScaleTheWidth(string? top, string? fontDict, double expected)
+    [InlineData(false, null, null, 1000)]
+    [InlineData(false, "1", null, 1000000)]
+    [InlineData(false, "0.9", null, 900000)]
+    [InlineData(false, "0.001", null, 1000)]
+    [InlineData(false, "0.0005", null, 500)]
+    [InlineData(true, null, null, 1000)]
+    [InlineData(true, null, "1", 1000)]
+    [InlineData(true, null, "0.9", 900)]
+    [InlineData(true, null, "0.001", 1000)]
+    [InlineData(true, null, "0.0005", 500)]
+    [InlineData(true, "1", null, 1000)]
+    [InlineData(true, "1", "1", 1000000)]
+    [InlineData(true, "1", "0.9", 900000)]
+    [InlineData(true, "1", "0.001", 1000)]
+    [InlineData(true, "1", "0.0005", 500)]
+    [InlineData(true, "0.9", null, 900)]
+    [InlineData(true, "0.9", "1", 900000)]
+    [InlineData(true, "0.9", "0.9", 810000)]
+    [InlineData(true, "0.9", "0.001", 900)]
+    [InlineData(true, "0.9", "0.0005", 450)]
+    [InlineData(true, "0.001", null, 1000)]
+    [InlineData(true, "0.001", "1", 1000)]
+    [InlineData(true, "0.001", "0.9", 900)]
+    [InlineData(true, "0.001", "0.001", 1000)]
+    [InlineData(true, "0.001", "0.0005", 500)]
+    [InlineData(true, "0.0005", null, 500)]
+    [InlineData(true, "0.0005", "1", 500)]
+    [InlineData(true, "0.0005", "0.9", 450)]
+    [InlineData(true, "0.0005", "0.001", 500)]
+    [InlineData(true, "0.0005", "0.0005", 0.25)]
+    // 2048 units per em, 0.001 in single precision, a long real, and a first element of 0.
+    [InlineData(true, null, "0.00048828125", 488.28125)]
+    [InlineData(true, "0.00048828125", null, 488.28125)]
+    [InlineData(true, "1", "0.00048828125", 488.28125)]
+    [InlineData(true, "0.001", "0.001000000047", 1000)]
+    [InlineData(true, "0.00048828125000000000000000000000000", null, 488.28125)]
+    [InlineData(true, "0", "0.0005", 500)]
+    [InlineData(true, "0.0005", "0", 500)]
+    public void TheFontMatricesScaleTheWidth(bool cidKeyed, string? top, string? fontDict, double expected)
     {
-        var widths = Widths(Cff(Charstring("endchar"), Int(1000), Int(0), cidKeyed: true, top, fontDict));
+        var widths = Widths(Cff(Charstring("endchar"), Int(1000), Int(0), cidKeyed, top, fontDict));
 
         Assert.True(widths.TryGetWidth(0, out var width));
         Assert.Equal(expected, width, 6);
+    }
+
+    // TN 5177, Appendix B: the argument stack holds 48.
+    [Theory]
+    [InlineData(48, " endchar", true)]
+    [InlineData(49, " endchar", false)]
+    [InlineData(48, "", true)]
+    [InlineData(49, "", false)]
+    public void MoreOperandsThanTheStackHoldsAreNotJudged(int operands, string ending, bool judged)
+    {
+        var charstring = string.Join(' ', Enumerable.Repeat("7", operands)) + ending;
+        var widths = Widths(Cff(Charstring(charstring), Int(500), Int(100)));
+
+        Assert.Equal(judged, widths.TryGetWidth(0, out _));
     }
 
     // Source Sans 3 has defaultWidthX 0 and nominalWidthX 467. U+0302 is glyph 2306, a mark of no
@@ -397,7 +435,7 @@ public sealed class CffWidthsTests
     }
 
     // A CFF of one glyph, or of two with a Font DICT each. Offsets are written in the five byte form, so the sizes do not move.
-    private static byte[] Cff(
+    internal static byte[] Cff(
         byte[] charstring, byte[] defaultWidth, byte[] nominalWidth,
         bool cidKeyed = false, string? topMatrix = null, string? fontDictMatrix = null,
         string? secondFontDictMatrix = null, bool emptyPrivate = false)

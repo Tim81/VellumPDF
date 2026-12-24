@@ -14,7 +14,7 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// element is read and used to scale charstring-space widths (scale = matrix[0] * 1000). For the
 /// standard 1000-unit em (matrix[0] = 0.001) the scale is exactly 1.0 and no scaling is applied.
 /// For CID-keyed fonts a per-FD FontMatrix (also op 12 7 in each FD dict) composes with the
-/// top-level matrix; <see cref="Scale"/> says how.
+/// top-level matrix; <see cref="CidScale"/> says how.
 /// </summary>
 /// <remarks>
 /// Clean-room from Adobe TN 5176 (CFF) and TN 5177 (Type 2 charstrings). AOT-safe: no reflection.
@@ -24,6 +24,10 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// </remarks>
 internal sealed class CffWidths
 {
+    private const int ArgumentStackLimit = 48; // TN 5177, Appendix B
+    private const int FontDictLimit = 256; // FDSelect names a Font DICT in one byte
+    private const int RealCharacterLimit = 256;
+
     private readonly CffFont _font;
     private readonly double[] _nominalWidths;
     private readonly double[] _defaultWidths;
@@ -33,8 +37,8 @@ internal sealed class CffWidths
     // FontMatrix scaling: charstring-space widths * _topScale = PDF 1/1000 text-space widths.
     // For a standard 1000-unit em (matrix[0] = 0.001) this is 1.0.
     private readonly double _topScale;
-    // Per-FD scales for CID-keyed fonts. When null, _topScale applies to all FDs.
-    // When non-null, _fdScales[fd] already incorporates _topScale (top * fd composition).
+    // CID-keyed fonts: the scale of each Font DICT, from both matrices. _topScale is for an FD index
+    // outside the array.
     private readonly double[]? _fdScales;
 
     private CffWidths(CffFont font, double[] nominalWidths, double[] defaultWidths,
@@ -69,7 +73,7 @@ internal sealed class CffWidths
         if (!w.HasValue)
             return false; // the width cannot be told from the charstring, so skip the check
 
-        // Resolve the effective scale for this glyph's FD (composed top * fd, or just top).
+        // Resolve the effective scale for this glyph's FD.
         var scale = _fdScales is not null && fdIndex < _fdScales.Length
             ? _fdScales[fdIndex]
             : _topScale;
@@ -101,7 +105,8 @@ internal sealed class CffWidths
     // stem edge before another.
     // The arithmetic operators are counted and not computed. Returns null where the width cannot be
     // told: a subroutine call, a storage, conditional or other stack operator, or an operator that
-    // cannot start a charstring comes first, or the width operand is one arithmetic has used.
+    // cannot start a charstring comes first, the width operand is one arithmetic has used, or there
+    // are more operands than the argument stack holds.
     private static double? ExtractWidth(ReadOnlySpan<byte> cs, double nominal, double def)
     {
         var i = 0;
@@ -119,7 +124,7 @@ internal sealed class CffWidths
             }
         }
 
-        while (i < n)
+        while (i < n && count <= ArgumentStackLimit)
         {
             var b0 = cs[i];
 
@@ -192,7 +197,7 @@ internal sealed class CffWidths
             if (!hasWidth) return def;
             return firstUsed ? null : nominal + first;
         }
-        return def;
+        return count > ArgumentStackLimit ? null : def;
     }
 
     /// <summary>
@@ -299,10 +304,11 @@ internal sealed class CffWidths
 
         // Parse the Top DICT FontMatrix (op 12 7) for the top-level scale.
         var topMatrixScale = ParseFontMatrixScale(font.TopDictBytes.Span);
-        var topScale = Scale(topMatrixScale, null);
 
         if (!font.IsCidKeyed)
         {
+            var topScale = topMatrixScale ?? 1.0;
+
             // Non-CID: single Private DICT
             if (font.PrivateDictSize <= 0 || font.PrivateDictOffset <= 0
                 || (long)font.PrivateDictOffset + font.PrivateDictSize > len)
@@ -333,7 +339,8 @@ internal sealed class CffWidths
                 out var nominalWidths, out var defaultWidths, out var fdScales))
             return false;
 
-        result = new CffWidths(font, nominalWidths, defaultWidths, fdSelect0, fdSelect3, topScale, fdScales);
+        result = new CffWidths(font, nominalWidths, defaultWidths, fdSelect0, fdSelect3,
+            CidScale(topMatrixScale, null), fdScales);
         return true;
     }
 
@@ -381,38 +388,34 @@ internal sealed class CffWidths
     }
 
     private static bool TryParseFdArray(ReadOnlySpan<byte> data, int len, int offset, double? topMatrixScale,
-        out double[] nominalWidths, out double[] defaultWidths, out double[]? fdScales)
+        out double[] nominalWidths, out double[] defaultWidths, out double[] fdScales)
     {
         nominalWidths = [];
         defaultWidths = [];
-        fdScales = null;
-        var topScale = Scale(topMatrixScale, null);
+        fdScales = [];
         try
         {
             var (count, offsets, dataBase) = CffFont.ReadIndexOffsets(data, offset, len);
             if (count == 0) return false;
-            nominalWidths = new double[count];
-            defaultWidths = new double[count];
-            // Collect per-FD scales; where every FD has the top-level scale, fdScales stays null.
-            var perFdScales = new double[count];
-            var anyOwnScale = false;
-            for (var fd = 0; fd < count; fd++)
+            var read = Math.Min(count, FontDictLimit);
+            nominalWidths = new double[read];
+            defaultWidths = new double[read];
+            fdScales = new double[read];
+            for (var fd = 0; fd < read; fd++)
             {
                 var fdStart = (int)offsets[fd];
                 var fdEnd = (int)offsets[fd + 1];
                 var fdLen = fdEnd - fdStart;
                 if (fdLen < 0 || dataBase + fdStart - 1 < 0 || dataBase + fdEnd - 1 > len)
                 {
-                    perFdScales[fd] = topScale;
+                    fdScales[fd] = CidScale(topMatrixScale, null);
                     continue;
                 }
                 var fdDictSpan = data.Slice(dataBase + fdStart - 1, fdLen);
 
                 // Before the Private DICT: a Font DICT whose Private DICT has length 0 (TN 5176,
                 // section 15) still has its FontMatrix.
-                perFdScales[fd] = Scale(topMatrixScale, ParseFontMatrixScale(fdDictSpan));
-                if (Math.Abs(perFdScales[fd] - topScale) >= 1e-9)
-                    anyOwnScale = true;
+                fdScales[fd] = CidScale(topMatrixScale, ParseFontMatrixScale(fdDictSpan));
 
                 var (privSize, privOffset) = ParseFdPrivateRef(fdDictSpan);
                 if (privSize <= 0 || privOffset <= 0 || (long)privOffset + privSize > len)
@@ -420,10 +423,6 @@ internal sealed class CffWidths
                 var privSpan = data.Slice(privOffset, privSize);
                 TryParsePrivateDict(privSpan, out nominalWidths[fd], out defaultWidths[fd]);
             }
-            // The per-FD array is kept only where an FD differs from the top-level scale, which
-            // applies where there is none.
-            if (anyOwnScale)
-                fdScales = perFdScales;
             return true;
         }
         catch
@@ -432,22 +431,31 @@ internal sealed class CffWidths
         }
     }
 
-    // The factor from charstring units to 1/1000 of text space, from the matrices of the Top DICT and
-    // of a Font DICT, each as matrix[0] * 1000 and null where it is not written. A matrix brings the
-    // scale of the em unless it is the identity. Where neither does, the default of 0.001 (TN 5176,
-    // Table 9) stands in. A single one that does is the factor. Where both do, they are multiplied,
-    // but a Font DICT matrix of 0.001 is passed over. Two other matrices that each scale an em give
-    // a factor far too small; they are multiplied as before.
-    private static double Scale(double? top, double? fontDict)
+    // The factor from charstring units to 1/1000 of text space for one Font DICT of a CID-keyed
+    // font. top and fontDict are matrix[0] * 1000 of the two matrices, null where one is not written.
+    //
+    // From TN 5176: the default of an operator stands where the operator is absent (section 4), and
+    // that of FontMatrix is 0.001 (Table 9).
+    // This library's reading, for how the two matrices combine: a matrix scales an em when its first
+    // element is below 0.1 (OpenType allows 16 to 16,384 units per em, so at most 0.0625). One
+    // written alone is the factor if it scales an em, and is taken with 0.001 if not. Two are
+    // multiplied, but a 0.001 on either side is passed over beside another that scales an em. Two
+    // other matrices that each scale an em give a factor far too small.
+    private static double CidScale(double? top, double? fontDict)
     {
         const double tolerance = 1e-4; // takes 0.001 as a single precision writer gives it
-        static bool OfTheEm(double? scale) => scale is { } s && Math.Abs(s - 1000.0) >= tolerance;
+        static bool ScalesAnEm(double scale) => scale < 100.0;
+        static bool IsDefault(double scale) => Math.Abs(scale - 1.0) < tolerance;
 
-        if (!OfTheEm(fontDict))
-            return OfTheEm(top) ? top!.Value : 1.0;
-        if (!OfTheEm(top))
-            return fontDict!.Value;
-        return Math.Abs(fontDict!.Value - 1.0) < tolerance ? top!.Value : top!.Value / 1000.0 * fontDict.Value;
+        if (top is not { } outer)
+            return fontDict is not { } only ? 1.0 : ScalesAnEm(only) ? only : only / 1000.0;
+        if (fontDict is not { } inner)
+            return ScalesAnEm(outer) ? outer : outer / 1000.0;
+        if (IsDefault(inner) && ScalesAnEm(outer))
+            return outer;
+        if (IsDefault(outer) && ScalesAnEm(inner))
+            return inner;
+        return outer * inner / 1000.0;
     }
 
     // Parses a CFF DICT body (Top DICT or FD dict) for the FontMatrix operator (op 12 7) and returns
@@ -553,7 +561,8 @@ internal sealed class CffWidths
 
     // Decodes a CFF real number (byte 30 nibble encoding, TN 5176 §4). On entry i points to the
     // first nibble byte (the byte after the 30 lead byte). On return i points past the last nibble byte.
-    // Returns 0.0 on any decode failure. The nibble alphabet:
+    // Returns NaN, which gives no width, on a decode failure and for a real of more than
+    // RealCharacterLimit characters. The nibble alphabet:
     //   0–9 → digits '0'–'9', 0xA → '.', 0xB → 'E', 0xC → 'E-', 0xD → reserved, 0xE → '-', 0xF → end.
     private static double ParseCffReal(ReadOnlySpan<byte> dict, ref int i)
     {
@@ -578,23 +587,25 @@ internal sealed class CffWidths
                 }
 
                 reserved |= nib == 0xD; // nothing after a reserved nibble counts
-                if (reserved)
+                if (reserved || text.Length > RealCharacterLimit)
                     continue;
+                if (nib == 0xC)
+                    text.Append('E');
                 text.Append(nib switch
                 {
-                    0xA => ".",
-                    0xB => "E",
-                    0xC => "E-",
-                    0xE => "-",
-                    _ => ((char)('0' + nib)).ToString(),
+                    0xA => '.',
+                    0xB => 'E',
+                    0xC or 0xE => '-',
+                    _ => (char)('0' + nib),
                 });
             }
         }
 
-        if (double.TryParse(text.ToString(), System.Globalization.NumberStyles.Float,
+        if (text.Length <= RealCharacterLimit
+            && double.TryParse(text.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var val))
             return val;
-        return 0.0;
+        return double.NaN;
     }
 
     // Parses an FD's font dict (a DICT body) for the Private op (18): [size, offset].
