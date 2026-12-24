@@ -258,15 +258,18 @@ public sealed partial class WordSpaceTests
     }
 
     // The row is cut over pages. A word that lies on one page gets its sequence.
-    [Fact]
-    public void AWordCutInARowThatSplitsOverPages_balancesEveryPage()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWordCutInARowThatSplitsOverPages_balancesEveryPage(bool linked)
     {
-        using var doc = NewDocument(PdfConformance.None);
+        using var doc = NewDocument(linked ? PdfConformance.PdfUA1 : PdfConformance.None);
         doc.Tagged = true;
         doc.PageSize = new PdfRectangle(0, 0, 100, 130);
         doc.Margins = new EdgeInsets(20);
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 10 };
-        doc.Add(Table(style, 60, new Cell(string.Join(' ', Enumerable.Repeat(Long, 6)))));
+        var words = string.Join(' ', Enumerable.Repeat(Long, 6));
+        doc.Add(Table(style, 60, new Cell(words) { Style = linked ? Linked(style) : style }));
 
         var bytes = Save(doc);
 
@@ -274,6 +277,10 @@ public sealed partial class WordSpaceTests
         Assert.Equal(4, Replacements(bytes).Count);
         Assert.All(Replacements(bytes), r => Assert.Equal(Span(Long + " "), r));
         AssertBalanced(bytes);
+        // The row is one TD with one P, which holds a Link for each page (#285, #550).
+        var links = string.Join(",", Enumerable.Repeat("Link", PlacementLoopSupport.PageCount(bytes)));
+        Assert.Equal(
+            [linked ? $"Table(TR(TD(P({links}))))" : "Table(TR(TD(P)))"], CaptionSupport.Subtrees(bytes, "Table"));
     }
 
     // Hebrew, in the order of the text, and a letter outside the Basic Multilingual Plane.
