@@ -1238,12 +1238,15 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_2_7_4_7_AFullAnnexDFileHeaderIsRefusedAndNotDropped()
+    public void Iso32000_2_7_4_7_AFullAnnexDFileHeaderIsReadAndNotCopied()
     {
-        // ID string, flags (sequential, page count known) and a page count of 1, then the segments: the loader
-        // reads the ID string only, so the flags and count are read as a segment header and the file is refused.
-        byte[] source = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0, 0, 0, 1, .. Jbig2(16, 16)[8..]];
-        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(source));
+        // ID string, flags (sequential, page count known), a page count of 1, the segments and an end of page.
+        byte[] source = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0, 0, 0, 1, .. Jbig2(16, 16)[8..],
+            .. Jbig2Segment(2, 49, 1, [])];
+        var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jbig2-file", source, 16, 16, "DeviceGray", 1,
+            "JBIG2Decode")));
+
+        Assert.Equal([48, 39], SegmentTypes(image.Raw));
     }
 
     private static List<int> SegmentTypes(byte[] body)

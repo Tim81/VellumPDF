@@ -369,9 +369,11 @@ codestream. `DecodeToRaster` decodes the later JBIG2 pages and discards them, so
 a later page it cannot decode refuses the file. A JBIG2 segment of unknown length
 (0xFFFFFFFF) is dropped under passthrough, and that can leave the image blank;
 `DecodeToRaster` refuses it on a generic region with `InvalidDataException`.
-Only the 8-byte ID string is stripped from a JBIG2 file, so a file with the T.88
-Annex D file header throws `InvalidDataException` in both modes unless its bytes
-after the ID string read as segments.
+A JBIG2 file with the T.88 Annex D header loads in the sequential or the
+random-access organisation when it keeps the rules `Jbig2ImageLoader` lists; a
+file that breaks one throws `InvalidDataException`, as does a coloured file or a
+segment of unknown length. The ID string followed directly by segments, and the
+segments alone, load as before.
 
 PNG images with an alpha channel automatically produce an `/SMask` soft-mask
 stream.

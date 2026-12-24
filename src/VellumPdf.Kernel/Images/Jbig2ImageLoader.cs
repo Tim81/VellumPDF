@@ -11,15 +11,22 @@ namespace VellumPdf.Images;
 /// <para><b>Organisations:</b> PDF <c>/JBIG2Decode</c> uses the <i>embedded</i> organisation (T.88
 /// D.3): no file header; the segments of the page go in the image stream; the global segments (page
 /// association 0, such as symbol dictionaries, pattern dictionaries and tables) go in a separate stream referenced as
-/// <c>/DecodeParms &lt;&lt; /JBIG2Globals &lt;ref&gt; &gt;&gt;</c>. The input is that form, or the same
-/// segments after the 8-byte ID string <c>97 4A 42 32 0D 0A 1A 0A</c>, which is stripped.</para>
+/// <c>/DecodeParms &lt;&lt; /JBIG2Globals &lt;ref&gt; &gt;&gt;</c>. The input is that form, or a file that starts
+/// with the 8-byte ID string <c>97 4A 42 32 0D 0A 1A 0A</c>.</para>
 ///
-/// <para><b>A file with the T.88 Annex D file header is refused unless its bytes after the ID string
-/// read as segments.</b> Only the ID string is stripped. The flags byte and page count that Annex D (D.4.2,
-/// D.4.3) puts after it are not read as header fields, so a file that carries them, or is in the
-/// random-access organisation, is refused with <see cref="InvalidDataException"/> in both
-/// <see cref="ImageDecodeMode"/>s unless those bytes happen to read as a valid segment sequence.
-/// Pass the segments without the file header.</para>
+/// <para><b>Files:</b> a file with the ID string is first read as a T.88 Annex D file, in the sequential (D.1) or
+/// random-access (D.2) organisation: flags byte, page count unless the flags say it is unknown, then the segments.
+/// Failing that, the bytes after the ID string are read as segments, a form T.88 does not define and this loader
+/// has taken since 2.0.</para>
+///
+/// <para><b>A file of Annex D that breaks a rule is refused with <see cref="InvalidDataException"/></b> in both
+/// <see cref="ImageDecodeMode"/>s, unless its bytes after the ID string read as segments. The rules checked are
+/// those of the file header (D.4), the segment headers, references and page numbers (7.2, 7.3, D.1, D.2), the
+/// region information fields (7.4.1, 7.4.6.2), and the page information, stripes, end of page, end of file and
+/// profiles segments (7.4.8 to 7.4.12). The coded data is not decoded, so no rule about it is checked. A coloured
+/// file is refused, because a 1-bit <c>/DeviceGray</c> image cannot hold colour, and so is a segment of unknown
+/// length, whose end this loader does not look for. Input without the ID string is not checked against these
+/// rules.</para>
 ///
 /// <para><b>One page:</b> a PDF image is one page, so only the first page of a multi-page stream is
 /// embedded. The first page is the one named by the page association of the first
@@ -90,7 +97,7 @@ public static class Jbig2ImageLoader
     /// options (passthrough, with globals partitioned out if present).
     /// </summary>
     /// <param name="jbig2">
-    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front.
+    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front, or a T.88 Annex D file.
     /// </param>
     /// <returns>
     /// A <see cref="PdfImageXObject"/> with <c>/Filter /JBIG2Decode</c>.
@@ -100,8 +107,8 @@ public static class Jbig2ImageLoader
     /// </returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="InvalidDataException">
-    /// Thrown on malformed or truncated input, and for a file with the T.88 Annex D file header whose
-    /// bytes after the ID string do not read as segments; see the remarks on this type. A segment whose
+    /// Thrown on malformed or truncated input, and for a T.88 Annex D file that breaks a rule listed in the
+    /// remarks on this type. A segment whose
     /// data length is unknown (0xFFFFFFFF, ITU-T T.88 7.2.7) is dropped, not refused, because this
     /// loader does not scan for the end marker 7.2.7 describes and so cannot say where the segment
     /// ends. <b>Do not pass</b> such a segment: the image is embedded without it, which can leave no
@@ -116,7 +123,7 @@ public static class Jbig2ImageLoader
     /// Loads a JBIG2 image and creates a PDF Image XObject using the specified options.
     /// </summary>
     /// <param name="jbig2">
-    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front.
+    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front, or a T.88 Annex D file.
     /// </param>
     /// <param name="options">
     /// Options controlling how the image is mapped into the XObject.
@@ -140,8 +147,8 @@ public static class Jbig2ImageLoader
     /// (<c>ParamName</c> <c>options</c>). A call with null data and null options reports the data.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    /// Thrown on malformed or truncated input, and for a file with the T.88 Annex D file header whose
-    /// bytes after the ID string do not read as segments; see the remarks on this type. Under
+    /// Thrown on malformed or truncated input, and for a T.88 Annex D file that breaks a rule listed in the
+    /// remarks on this type. Under
     /// <see cref="ImageDecodeMode.DecodeToRaster"/> it is also thrown for a generic region whose data
     /// length is unknown (0xFFFFFFFF, ITU-T T.88 7.2.7), which this loader cannot decode; the message
     /// names the segment number. Under <see cref="ImageDecodeMode.Passthrough"/> such a segment is
@@ -161,14 +168,36 @@ public static class Jbig2ImageLoader
             throw new ArgumentException("JBIG2 data must be non-empty.", nameof(jbig2));
         ArgumentNullException.ThrowIfNull(options);
 
-        // Only the ID string is stripped; embedded-form input has none. What follows is read as
-        // segments, so a file whose Annex D flags byte and page count do not read that way is
-        // refused, as on 2.3.3.
-        var dataStart = StartsWithFileHeader(jbig2) ? FileHeader.Length : 0;
-        var data = jbig2.AsSpan(dataStart);
+        // A file that keeps the rules of Annex D is read as one. Anything else with the ID string is read as
+        // 2.x has always read it, as segments directly after the string (#570). Embedded-form input has no string.
+        ReadOnlySpan<byte> data = jbig2;
+        InvalidDataException? notAFile = null;
+        if (StartsWithFileHeader(jbig2))
+        {
+            try
+            {
+                data = Jbig2AnnexD.ReadSegments(jbig2, MaxSegments);
+            }
+            catch (InvalidDataException fault)
+            {
+                notAFile = fault;
+                data = jbig2.AsSpan(FileHeader.Length);
+            }
+        }
 
-        var segments = ParseSegments(data);
-        var (width, height, firstPage) = ReadPageInfo(segments, data);
+        List<SegmentHeader> segments;
+        int width, height, firstPage;
+        try
+        {
+            segments = ParseSegments(data);
+            (width, height, firstPage) = ReadPageInfo(segments, data);
+        }
+        catch (InvalidDataException direct) when (notAFile is not null)
+        {
+            throw new InvalidDataException(
+                $"{notAFile.Message} Read as segments directly after the ID string, it fails too: {direct.Message}",
+                notAFile);
+        }
 
         ImageLimits.ValidateDimensions("JBIG2", width, height);
 

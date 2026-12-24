@@ -1380,6 +1380,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`Jbig2ImageLoader` loads a standard JBIG2 file (#570).** A file with the ITU-T T.88 Annex D
+  header, in the sequential or the random-access organisation, with a known or unknown page count,
+  was refused: the flags byte and the page count were read as the start of a segment. It now loads,
+  and the image holds the segments of its first page, without the file header. The file has to keep
+  the T.88 rules for its header, segment headers, references and page structure; the coded data of
+  the segments is not checked. A file that breaks one of those rules, a coloured file and a segment
+  of unknown length are still refused. The ID string followed directly by
+  segments, and the segments alone, give the same output as before.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

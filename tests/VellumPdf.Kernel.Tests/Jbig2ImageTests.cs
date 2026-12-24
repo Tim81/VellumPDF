@@ -1944,7 +1944,7 @@ public sealed class Jbig2ImageTests
         return buf;
     }
 
-    // ── Files with the Annex D header: refused, as in 2.3.3 ──
+    // ── Files with the Annex D header (#570) ──
     //
     // ITU-T T.88 Annex D: after the 8-byte ID string a file has a flags byte (bit 0 set: sequential,
     // clear: random-access; bit 1 set: the number of pages is unknown) and, unless bit 1 is set, a
@@ -2026,72 +2026,114 @@ public sealed class Jbig2ImageTests
         }
     }
 
-    /// <summary>Annex D files the ID-string reading cannot read, as 2.3.3 refused them.</summary>
-    public static TheoryData<string> AnnexDFiles() =>
-    [
-        "sequential, page count present",
-        "sequential, page count unknown",
-        "random-access, page count present",
-        "random-access, page count unknown",
-        "flags bit 2 set",
-        "flags bit 3 set",
-        "two pages",
-        "page taller than its regions",
-        "segment of unknown length",
-    ];
-
-    private static byte[] AnnexDFile(string shape)
-    {
-        var five = FiveSegments(64, 48);
-        switch (shape)
-        {
-            case "sequential, page count present": return Sequential(0x01, PageCountOne, five);
-            case "sequential, page count unknown": return Sequential(0x03, null, five);
-            case "random-access, page count present": return RandomAccess(0x00, PageCountOne, five);
-            case "random-access, page count unknown": return RandomAccess(0x02, null, five);
-            case "flags bit 2 set": return Sequential(0x05, PageCountOne, five);
-            case "flags bit 3 set": return RandomAccess(0x08, PageCountOne, five);
-            case "two pages": return Sequential(0x01, PageCountOne, TwoPages());
-            case "page taller than its regions":
-                return Sequential(0x03, null,
-                [
-                    BuildSegment(255, 48, 1, BuildPageInfoSegmentData(16, 36100)),
-                    BuildSegment(256, 38, 1, RegionWithTail([0xF0, 0x01, 0x00, 0x10])),
-                    BuildSegment(258, 49, 1, []),
-                ]);
-            default:
-                var segments = FiveSegments(64, 48);
-                for (var i = 7; i < 11; i++) segments[2][i] = 0xFF;
-                return Sequential(0x01, PageCountOne, segments);
-        }
-    }
-
     /// <summary>
-    /// A file with the Annex D file header whose bytes after the ID string do not read as segments is refused with
-    /// InvalidDataException in both modes, whether or not it complies with T.88: only the ID string is stripped.
+    /// A T.88 Annex D file, sequential or random-access, with or without a page count, loads: the page stream is the
+    /// first page's segments, header then data, and the global segments go to the globals stream (#570).
     /// </summary>
     [Theory]
-    [MemberData(nameof(AnnexDFiles))]
-    public void Load_AnnexDFile_IsRefusedInBothModes(string shape)
+    [InlineData(true, 0x01)]
+    [InlineData(true, 0x03)]
+    [InlineData(true, 0x05)]    // bit 2, the 12-pixel templates, is not checked against the segments
+    [InlineData(false, 0x00)]
+    [InlineData(false, 0x02)]
+    public void Load_AnnexDFile_EmbedsTheSegmentsOfThePage(bool sequential, int flags)
     {
-        var file = AnnexDFile(shape);
+        var segments = FiveSegments(64, 48);
+        byte[]? count = (flags & 0x02) == 0 ? PageCountOne : null;
+        var file = sequential ? Sequential((byte)flags, count, segments) : RandomAccess((byte)flags, count, segments);
 
-        Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(file));
-        Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(file, new ImageLoadOptions { DecodeMode = ImageDecodeMode.Passthrough }));
-        Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(file, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster }));
+        var img = Jbig2ImageLoader.Load(file);
+
+        Assert.Equal(64, img.Width);
+        Assert.Equal(48, img.Height);
+        Assert.Equal(segments[1].Concat(segments[2]).ToArray(), ExtractStreamBody(Serialize(img)));
+        Assert.Equal(segments[0], img.Jbig2Globals);
     }
 
-    /// <summary>
-    /// The loader reads no flags byte, so one with a high bit set (the fixture sets bit 4) is not
-    /// special: the bytes after the ID string are read as segments and the file is refused like any
-    /// other Annex D file.
-    /// </summary>
     [Fact]
-    public void Load_AFlagsByteWithHighBitsSet_IsRefusedLikeAnyAnnexDFile()
+    public void Load_SequentialFileWithoutAnEndOfFileSegment_Loads()
     {
-        var file = Sequential(0x11, PageCountOne, FiveSegments(64, 48));
+        var segments = FiveSegments(64, 48);
 
-        Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(file));
+        var img = Jbig2ImageLoader.Load(Sequential(0x01, PageCountOne, segments[..4]));
+
+        Assert.Equal(segments[1].Concat(segments[2]).ToArray(), ExtractStreamBody(Serialize(img)));
+    }
+
+    /// <summary>Segment numbers above 256, a page taller than its regions and no end of file segment.</summary>
+    [Fact]
+    public void Load_AnnexDFileWithHighSegmentNumbers_Loads()
+    {
+        byte[][] segments =
+        [
+            BuildSegment(255, 48, 1, BuildPageInfoSegmentData(16, 36100)),
+            BuildSegment(256, 38, 1, RegionWithTail([0xF0, 0x01, 0x00, 0x10])),
+            BuildSegment(258, 49, 1, []),
+        ];
+
+        var img = Jbig2ImageLoader.Load(Sequential(0x03, null, segments));
+
+        Assert.Equal(36100, img.Height);
+        Assert.Equal(segments[0].Concat(segments[1]).ToArray(), ExtractStreamBody(Serialize(img)));
+    }
+
+    /// <summary>One page with one 16x8 region, then its end of page and the end of file.</summary>
+    private static byte[][] OnePage(int page = 1, byte pageFlags = 0, byte regionFlags = 0, byte genericFlags = 1)
+    {
+        var pageInfo = BuildPageInfoSegmentData(16, 8);
+        pageInfo[16] = pageFlags;
+        var region = RegionWithTail([0xFF, 0xFF]);
+        WriteInt32(region, 0, 16);
+        WriteInt32(region, 4, 8);
+        region[16] = regionFlags;
+        region[17] = genericFlags;
+        return [BuildSegment(0, 48, page, pageInfo), BuildSegment(1, 39, page, region),
+            BuildSegment(2, 49, page, []), BuildSegment(3, 51, 0, [])];
+    }
+
+    /// <summary>Files that break one rule each, and a part of the message that names the rule.</summary>
+    public static TheoryData<string, byte[], string> BrokenFiles()
+    {
+        var good = OnePage();
+        var regionData = good[1][PlainHeaderLength..];
+        byte[] unknownLength = [.. good[1]];
+        for (var i = 7; i < 11; i++) unknownLength[i] = 0xFF;
+        byte[] Built(params byte[][] segments) => Sequential(0x01, PageCountOne, segments);
+        return new TheoryData<string, byte[], string>
+        {
+            { "reserved header bit", Sequential(0x11, PageCountOne, good), "D.4.2" },
+            { "coloured header", Sequential(0x09, PageCountOne, good), "colour" },
+            { "wrong page count", Sequential(0x01, [0, 0, 0, 2], good), "D.4.3" },
+            { "no end of page", Built(good[0], good[1], good[3]), "7.4.9" },
+            { "segment after end of page", Built(good[0], good[2], BuildSegment(3, 39, 1, regionData)), "7.4.9" },
+            { "numbers out of order", Built(good[0], good[2], good[1]), "D.1" },
+            { "end of file not last", Built([.. good, BuildSegment(4, 62, 0, [])]), "7.4.11" },
+            // Without an end of file the header reading runs into the data: the first bytes of the page information
+            // read as a segment with a length of 0x08000000.
+            { "random access without end of file", RandomAccess(0x00, PageCountOne, good[..3]), "longer than the file" },
+            { "random access with data left", [.. RandomAccess(0x00, PageCountOne, good), 0], "D.2" },
+            { "no page 1", Built(OnePage(page: 2)), "7.2.6" },
+            { "reserved type", Built(good[0], BuildSegment(1, 63, 1, []), BuildSegment(2, 49, 1, [])), "7.3" },
+            { "region of no page", Built(good[0], BuildSegment(1, 39, 0, regionData), good[2]), "7.3.2" },
+            { "generic region with a reference", Built(good[0], BuildSegmentWithRef(1, 39, 1, 0, regionData), good[2]), "7.3.1" },
+            { "operator not allowed", Built(OnePage(regionFlags: 2)), "7.4.8.5" },
+            { "reserved operator", Built(OnePage(pageFlags: 0x40, regionFlags: 5)), "7.4.1.5" },
+            { "coloured region", Built(OnePage(regionFlags: 8)), "colour" },
+            { "reserved generic flag", Built(OnePage(genericFlags: 0x21)), "7.4.6.2" },
+            { "unknown length", Built(good[0], unknownLength, good[2]), "7.2.7" },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(BrokenFiles))]
+    public void Load_AnnexDFileThatBreaksARule_IsRefusedInBothModes(string what, byte[] file, string says)
+    {
+        foreach (var mode in new[] { ImageDecodeMode.Passthrough, ImageDecodeMode.DecodeToRaster })
+        {
+            var refused = Assert.Throws<InvalidDataException>(
+                () => Jbig2ImageLoader.Load(file, new ImageLoadOptions { DecodeMode = mode }));
+            Assert.True(refused.Message.Contains(says, StringComparison.Ordinal), $"{what}: {refused.Message}");
+        }
     }
 
     /// <summary>A file that is only the ID string, or the ID string and a flags byte, is refused cleanly.</summary>
