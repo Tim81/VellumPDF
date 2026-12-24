@@ -322,10 +322,11 @@ internal sealed class AskedAppearances
     public HashSet<object> Seen { get; } = [];
 
     /// <summary>
-    /// The names applied with <c>gs</c> by each stream without <c>/Resources</c>, under its object and
-    /// generation number, and by all such streams of an <c>/N</c> dictionary, under that dictionary.
+    /// The sets of names applied with <c>gs</c> by each stream without <c>/Resources</c>, under its
+    /// object and generation number, and by all such streams of an <c>/N</c> dictionary, under that
+    /// dictionary.
     /// </summary>
-    public Dictionary<object, HashSet<string>> Applied { get; } = [];
+    public Dictionary<object, IReadOnlyCollection<HashSet<string>>> Applied { get; } = [];
 
     /// <summary>The names of each <c>/ExtGState</c> dictionary whose state has a soft mask.</summary>
     public Dictionary<PdfDictionary, HashSet<string>> Masked { get; } = [];
@@ -543,7 +544,7 @@ internal static class ContentStreamUsage
                     return false;
                 }
 
-                var copied = false;
+                HashSet<HashSet<string>>? gathered = null;
                 if (target is not null && asked.Applied.TryGetValue(target, out var applied))
                     states = [];
                 else
@@ -554,7 +555,7 @@ internal static class ContentStreamUsage
                     if (state is PdfIndirectReference known
                         && asked.Applied.TryGetValue((known.ObjectNumber, known.Generation), out var names))
                     {
-                        Add(ref applied, ref copied, names);
+                        Add(ref gathered, names);
                         continue;
                     }
 
@@ -573,9 +574,10 @@ internal static class ContentStreamUsage
                         if (usage.AppliedExtGStates.Count == 0)
                             continue;
 
+                        HashSet<string>[] taken = [usage.AppliedExtGStates];
                         if (state is PdfIndirectReference own)
-                            asked.Applied[(own.ObjectNumber, own.Generation)] = usage.AppliedExtGStates;
-                        Add(ref applied, ref copied, usage.AppliedExtGStates);
+                            asked.Applied[(own.ObjectNumber, own.Generation)] = taken;
+                        Add(ref gathered, taken);
                     }
                     else if (context.Resolve(given) is not PdfDictionary resources
                         || !ReadsInFull(context, resources, usage))
@@ -584,6 +586,7 @@ internal static class ContentStreamUsage
                     }
                 }
 
+                applied ??= gathered;
                 if (applied is null)
                     continue;
 
@@ -660,30 +663,18 @@ internal static class ContentStreamUsage
         => AppliedStates(context, resources, usage)
             .Any(state => context.Resolve(state.Get(_softMask)) is PdfDictionary);
 
-    // Adds the names one stream applies. A single set is shared, and copied only for a second one.
-    private static void Add(ref HashSet<string>? union, ref bool copied, HashSet<string> names)
+    // Adds the sets one stream applies, each set once. No set is copied.
+    private static void Add(ref HashSet<HashSet<string>>? gathered, IReadOnlyCollection<HashSet<string>> sets)
     {
-        if (union is null)
-        {
-            union = names;
-            return;
-        }
-
-        if (ReferenceEquals(union, names))
-            return;
-
-        if (!copied)
-        {
-            union = new HashSet<string>(union, StringComparer.Ordinal);
-            copied = true;
-        }
-
-        union.UnionWith(names);
+        gathered ??= new HashSet<HashSet<string>>(ReferenceEqualityComparer.Instance);
+        gathered.UnionWith(sets);
     }
 
-    // Whether one of the names is a graphics state of the page's resources with a soft mask.
+    // Whether one of the sets has the name of a graphics state of the page's resources with a soft
+    // mask. The names with a soft mask are read first, once for each /ExtGState dictionary.
     private static bool TakesSoftMask(
-        PreflightContext context, PdfDictionary page, HashSet<string> names, AskedAppearances asked)
+        PreflightContext context, PdfDictionary page, IReadOnlyCollection<HashSet<string>> sets,
+        AskedAppearances asked)
     {
         var resources = context.ResolveInherited(page, _resources) as PdfDictionary;
         if (context.Resolve(resources?.Get(_extGState)) is not PdfDictionary states)
@@ -700,9 +691,7 @@ internal static class ContentStreamUsage
             ];
         }
 
-        // Overlaps walks its argument, so the smaller set is given.
-        return masked.Count > 0
-            && (masked.Count < names.Count ? names.Overlaps(masked) : masked.Overlaps(names));
+        return masked.Count > 0 && masked.Any(name => sets.Any(set => set.Contains(name)));
     }
 
     private static bool IsImage(PreflightContext context, PdfObject? entry)
