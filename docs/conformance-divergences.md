@@ -27,7 +27,8 @@ corrected already, and what remains of it is a check the profile does not carry.
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
 D10 is a disagreement on edited files. The one corpus fixture among them, `pdfua1-lang-empty`, is
-non-compliant to both, so the aggregate oracle does not see it.
+non-compliant to both, so the aggregate oracle does not see it. D12 is a disagreement on files
+without a catalog language.
 
 ---
 
@@ -234,7 +235,8 @@ standard on 2026-12-22 and is not held, so the clause side is a reading, not a q
 
 An annotation with an empty `Contents` holds no text, and 7.2 asks for the natural language of
 text. veraPDF 1.30.4 asks for a language of such an annotation when the catalog has no `Lang`
-(7.2-24). This library does not.
+(7.2-24). This library does not. An empty `ActualText`, `Alt` or `E` still needs a language here,
+on a structure element and in a property list, inline or named in the page's resources.
 
 An empty language identifier says that the language is unknown (14.9.2.2). veraPDF 1.30.4 takes a
 `Lang` that is an empty string for a declared language, in the catalog, on a structure element and
@@ -247,6 +249,26 @@ both ways.
 
 Checkable: yes, both sides, with `UaEmptyTextTests`, for one rule in each of the three places. The
 clauses are in the held copies.
+
+## D12 — Where a language can come from
+
+- Rules: `UaNaturalLanguageRule`, `UaOutlineLangRule`, `UaMarkedContentLangRule`
+- Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 7.9.2.2, 14.9.2.1 and 14.9.2.3
+- Status: not gated
+
+A text string in UTF-16BE can begin with an escape that names its language, in place of any `Lang`
+(7.9.2.2, 14.9.2.1). This library takes such an `ActualText`, `Alt`, `E`, `Contents`, `TU` or
+outline title as declared. veraPDF 1.30.4 reports it when no `Lang` declares a language (7.2-21,
+24 and 25; for 7.2-2, 22, 23 and 30 to 32 that is by its profile, which no test asks). 14.9.2.1
+also names a language tag, which 7.9.2.2 does not define; it is not read.
+
+A structure element without `Lang` inherits from its ancestors (14.9.2.3, a quotation: the element
+"shall inherit its language from any parent element that has one"). That the `Contents` of an
+annotation and the `TU` of a field have the language of the element that holds the object is a
+reading: 14.9.2 names neither entry. This library follows it. veraPDF 1.30.4 asks the direct
+element and the catalog only, and reports 7.2-24 and 25 for a language on an ancestor.
+
+Checkable: yes, both sides, with the `Divergence_D12` tests. The clauses are in the held copies.
 
 ---
 

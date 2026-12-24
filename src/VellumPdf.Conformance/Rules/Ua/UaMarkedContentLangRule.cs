@@ -22,7 +22,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <para>The places are asked in this order (ISO 32000-1, 14.9.2.3): the property lists from the
 /// content outwards as far as the sequence with the MCID; the structure element and its
 /// ancestors; the property lists round that sequence; the catalog. Only a language declares one
-/// (14.9.2.2), and a null entry is no entry (7.3.9).</para>
+/// (14.9.2.2), and a null entry is no entry (7.3.9). An <c>/ActualText</c>, <c>/Alt</c> or
+/// <c>/E</c> that begins with a language escape states its own language (14.9.2.1, 7.9.2.2),
+/// and is not reported.</para>
 ///
 /// <para>An entry that names no language, the empty string or a value that is no string, hides
 /// the places further out on the catalog, on a structure element, and on a <c>/Span</c> without
@@ -73,12 +75,16 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                 if (!string.Equals(seq.Tag, "Span", StringComparison.Ordinal))
                     continue;
 
-                if (seq.ActualText is null && seq.Alt is null && seq.Expansion is null)
+                // A string that begins with a language escape states its own language.
+                var actualText = seq.Present.HasFlag(TextKeys.ActualText) && !seq.Escaped.HasFlag(TextKeys.ActualText);
+                var alt = seq.Present.HasFlag(TextKeys.Alt) && !seq.Escaped.HasFlag(TextKeys.Alt);
+                var expansion = seq.Present.HasFlag(TextKeys.E) && !seq.Escaped.HasFlag(TextKeys.E);
+                if (!actualText && !alt && !expansion)
                     continue;
                 if (Declared(seq.NearLang, seq.Mcid ?? seq.AncestorMcid, seq.OuterGiven, page))
                     continue;
 
-                if (seq.ActualText is not null)
+                if (actualText)
                 {
                     context.Report(
                         "ISO14289-1:7.2-30",
@@ -93,7 +99,7 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         + "(ISO 14289-1:2014, 7.2, testNumber 30).");
                 }
 
-                if (seq.Alt is not null)
+                if (alt)
                 {
                     context.Report(
                         "ISO14289-1:7.2-31",
@@ -108,7 +114,7 @@ internal sealed class UaMarkedContentLangRule : IConformanceRule
                         + "(ISO 14289-1:2014, 7.2, testNumber 31).");
                 }
 
-                if (seq.Expansion is not null)
+                if (expansion)
                 {
                     context.Report(
                         "ISO14289-1:7.2-32",

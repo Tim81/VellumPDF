@@ -1984,6 +1984,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   entry (7.3.9). A `/Lang` in a property list named in the page's resources is now read. A file
   that passed with an empty `/Lang` can now fail; veraPDF 1.30.4 takes such an entry for a language.
 
+- **Preflight finds a language in more of the places ISO 32000-1 gives one (#955).** A string that
+  begins with a language escape (7.9.2.2) now states its own language: an `/ActualText`, `/Alt`,
+  `/E`, `/Contents` or `/TU` of that form is not reported, and 7.2-2 is not reported when every
+  outline title has that form. The `/Contents` of an annotation and the `/TU` of a field now take a
+  language from an ancestor of their structure element (7.2-24 and 25). A file can now be reported
+  that was not before: the `/ActualText`, `/Alt` and `/E` of a property list named in the page's
+  resources are read, and need a language like those written inline (7.2-30 to 32). veraPDF 1.30.4
+  still reports some of the files passed here; see D12 in `docs/conformance-divergences.md`.
+
 - **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
   `InvalidOperationException` before any layout, naming the character, its index and its line. The
   private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO

@@ -229,7 +229,7 @@ public sealed class UaEmptyTextTests
         _ => ("ISO14289-1:7.18.1-2", "7.18.1", 2),
     };
 
-    private static void AssertBothAnswer(
+    internal static void AssertBothAnswer(
         byte[] bytes, (string Id, string Clause, int Test) rule, bool described, bool? veraReports = null)
     {
         var pdfA = rule.Id.StartsWith("ISO19005-2", StringComparison.Ordinal);

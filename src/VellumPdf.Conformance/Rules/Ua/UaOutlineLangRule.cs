@@ -10,8 +10,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// ISO 14289-1 §7.2 natural-language determination rules (B8 batch):
 /// <list type="bullet">
 ///   <item>7.2-2 (PDOutline): the document outline must have a determinable natural language —
-///         satisfied by the catalog <c>/Lang</c>. Fires when the catalog has an <c>/Outlines</c>
-///         entry with at least one outline item AND the catalog declares no language.</item>
+///         satisfied by the catalog <c>/Lang</c>, or by a language escape in every title. Fires
+///         when the catalog has an <c>/Outlines</c> entry with at least one outline item, the
+///         catalog declares no language and a title has no escape.</item>
 ///   <item>7.2-33 (XMPLangAlt): a metadata language-alternative array that carries an
 ///         <c>x-default</c> item must have a determinable language — satisfied by the
 ///         catalog <c>/Lang</c>. Fires when the catalog XMP contains any <c>rdf:Alt</c> with
@@ -45,9 +46,12 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///
 /// <para>Cites ISO 14289-1:2014 §7.2 and was empirically validated against veraPDF 1.30.2. It was
 /// written from veraPDF's PDF/UA-1 profile and checked against veraPDF, before ISO 14289-1 was
-/// held. The 2026-11-21 audit against the clause text (#428) found it slightly broader: only the
-/// catalog <c>/Lang</c> is accepted, and a language escape inside the text string (ISO 32000-1
-/// 7.9.2.2) is not.</para>
+/// held. The 2026-11-21 audit against the clause text (#428) found it slightly broader: of the
+/// places a <c>/Lang</c> can stand, only the catalog is accepted.</para>
+///
+/// <para><strong>A language escape.</strong> 7.2-2 is not reported when every outline title begins
+/// with one (ISO 32000-1, 14.9.2.1 and 7.9.2.2). By its profile, veraPDF 1.30.4 does not read
+/// it.</para>
 /// </remarks>
 internal sealed class UaOutlineLangRule : IConformanceRule
 {
@@ -57,6 +61,8 @@ internal sealed class UaOutlineLangRule : IConformanceRule
 
     private static readonly PdfName _outlines = new("Outlines");
     private static readonly PdfName _first = new("First");
+    private static readonly PdfName _next = new("Next");
+    private static readonly PdfName _title = new("Title");
     private static readonly PdfName _metadata = new("Metadata");
 
     public void Evaluate(PreflightContext context)
@@ -67,7 +73,8 @@ internal sealed class UaOutlineLangRule : IConformanceRule
 
         // ── 7.2-2: document outline requires determinable language ─────────────
         // Fire when the catalog has an /Outlines entry whose dict has a /First
-        // child (i.e. the outline is non-empty) AND the catalog has no /Lang.
+        // child (i.e. the outline is non-empty), the catalog has no /Lang and a title has no
+        // language escape.
         Check72_2(context);
 
         // ── 7.2-33: XMP lang-alt x-default requires determinable language ─────
@@ -82,7 +89,7 @@ internal sealed class UaOutlineLangRule : IConformanceRule
             return; // no outline tree — rule does not apply
 
         // An outline dict without /First has no items — do not fire.
-        if (outlines.Get(_first) is null)
+        if (outlines.Get(_first) is null || EveryTitleStatesItsLanguage(context, outlines))
             return;
 
         context.Report(
@@ -90,7 +97,36 @@ internal sealed class UaOutlineLangRule : IConformanceRule
             Clause,
             PreflightSeverity.Error,
             "The document outline (catalog /Outlines) requires a determinable natural language, "
-            + "but the document catalog declares no language (ISO 14289-1:2014, 7.2, testNumber 2).");
+            + "but the document catalog declares no language and an item's title does not begin "
+            + "with a language escape (ISO 14289-1:2014, 7.2, testNumber 2).");
+    }
+
+    // Whether there are items and each title begins with a language escape. An item is read once.
+    private static bool EveryTitleStatesItsLanguage(PreflightContext context, PdfDictionary outlines)
+    {
+        // An object is a number and a generation.
+        var visited = new HashSet<(int, int)>();
+        var pending = new Stack<PdfObject?>();
+        pending.Push(outlines.Get(_first));
+        var any = false;
+        while (pending.TryPop(out var next))
+        {
+            if (next is PdfIndirectReference r && !visited.Add((r.ObjectNumber, r.Generation)))
+                continue;
+            var value = context.Resolve(next);
+            if (value is null or PdfNull)
+                continue;
+            if (value is not PdfDictionary item)
+                return false;
+            if (!TextEntry.StartsWithLanguageEscape(context, item, _title))
+                return false;
+
+            any = true;
+            pending.Push(item.Get(_next));
+            pending.Push(item.Get(_first));
+        }
+
+        return any;
     }
 
     private void Check72_33(PreflightContext context)

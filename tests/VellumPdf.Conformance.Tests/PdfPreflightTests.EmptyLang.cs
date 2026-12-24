@@ -59,22 +59,12 @@ public sealed partial class PdfPreflightTests
                 var contentDeclared = Declares(content);
                 var elementDeclared = Declares([element, parent, catalog]);
 
-                // 7.2-24 and 25 take a language from the direct parent element or the catalog, not
-                // from an ancestor element. That is narrower than 14.9.2.3 (#955).
-                var directDeclared = elementDeclared
-                    && (Declares([element]) || Declares([catalog]));
-
                 List<string> expected = [];
                 if (!elementDeclared)
-                    expected.AddRange(["7.2-21", "7.2-22", "7.2-23"]);
-                if (!directDeclared)
-                    expected.AddRange(["7.2-24", "7.2-25"]);
+                    expected.AddRange(["7.2-21", "7.2-22", "7.2-23", "7.2-24", "7.2-25"]);
                 if (!contentDeclared)
                 {
-                    // A named list is read for its language and MCID only.
-                    if (place.Name != "named")
-                        expected.AddRange(["7.2-30", "7.2-31", "7.2-32"]);
-                    expected.Add("7.2-34");
+                    expected.AddRange(["7.2-30", "7.2-31", "7.2-32", "7.2-34"]);
                 }
 
                 var actual = LanguageFindings(BuildUaLangGrid(place.Content, catalog, parent, element, list));
@@ -175,9 +165,11 @@ public sealed partial class PdfPreflightTests
     private static bool Declares(string[] innermostFirst) =>
         innermostFirst.FirstOrDefault(e => e is not ("" or " /Lang null")) == " /Lang (en)";
 
-    private static byte[] BuildUaLangGrid(string template, string catalog, string parent, string element, string list)
+    // With a value, it is the /ActualText, /Alt, /E, /Contents and /TU of the file.
+    private static byte[] BuildUaLangGrid(
+        string template, string catalog, string parent, string element, string list, string? value = null)
     {
-        const string texts = "/ActualText (a) /Alt (b) /E (c)";
+        var texts = $"/ActualText {value ?? "(a)"} /Alt {value ?? "(b)"} /E {value ?? "(c)"}";
         var content = template
             .Replace("{T}", texts, StringComparison.Ordinal)
             .Replace("{L}", list, StringComparison.Ordinal)
@@ -189,14 +181,14 @@ public sealed partial class PdfPreflightTests
                 + "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R /AcroForm << /Fields [10 0 R] >> >>"),
             _pagesObj,
             new("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /StructParents 0 /Contents 5 0 R "
-                + $"/Resources << /Properties << /L1 << /MCID 0{list} >> /L2 <<{list} >> >> >> /Annots [9 0 R] >>"),
+                + $"/Resources << /Properties << /L1 << /MCID 0{list} {texts} >> /L2 <<{list} >> >> >> /Annots [9 0 R] >>"),
             new("<< /Type /StructTreeRoot /K [6 0 R] /ParentTree 8 0 R >>"),
             new(string.Empty, Encoding.ASCII.GetBytes(content)),
             new($"<< /Type /StructElem /S /Document /P 4 0 R /K [7 0 R]{parent} >>"),
             new($"<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K [0 << /Type /OBJR /Obj 9 0 R >>] {texts}{element} >>"),
             new("<< /Nums [0 [7 0 R] 1 7 0 R] >>"),
-            new("<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Contents (c) /StructParent 1 >>"),
-            new("<< /FT /Tx /T (f) /TU (t) /StructParent 1 >>"),
+            new($"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Contents {value ?? "(c)"} /StructParent 1 >>"),
+            new($"<< /FT /Tx /T (f) /TU {value ?? "(t)"} /StructParent 1 >>"),
         ],
         metadataOverride: UaXmpBytes());
     }

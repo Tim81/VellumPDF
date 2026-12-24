@@ -76,11 +76,21 @@ internal sealed record ReachableContentStream(byte[] Bytes, PdfDictionary? Resou
 /// </summary>
 internal sealed record TextShow(string? FontResourceName, int RenderingMode, byte[] Bytes);
 
+/// <summary>The text entries of a property list.</summary>
+[Flags]
+internal enum TextKeys
+{
+    None = 0,
+    ActualText = 1,
+    Alt = 2,
+    E = 4,
+}
+
 /// <summary>
 /// One marked-content sequence (BMC/BDC … EMC) captured from a page content stream.
-/// Properties come from the property list of a BDC operator. A list named in the page's
-/// Properties resources is read for its MCID and /Lang only, so the other strings are null for it,
-/// as all properties are for a BMC sequence.
+/// Properties come from the property list of a BDC operator, inline or named in the page's
+/// Properties resources. A BMC sequence has none. A named list leaves <see cref="Lang"/> and the
+/// three strings null; <see cref="Present"/> and <see cref="Escaped"/> say what it holds.
 /// </summary>
 internal sealed class MarkedContentSequence
 {
@@ -117,7 +127,7 @@ internal sealed class MarkedContentSequence
     /// <summary>The tag name from the BMC/BDC operator (e.g. "Artifact", "P", "Span").</summary>
     public string Tag { get; }
 
-    /// <summary>The /MCID integer from the BDC inline property dict, or null.</summary>
+    /// <summary>The /MCID integer from the property list, inline or named, or null.</summary>
     public int? Mcid { get; }
 
     /// <summary>The /ActualText string from the BDC inline property dict, or null.</summary>
@@ -128,6 +138,12 @@ internal sealed class MarkedContentSequence
 
     /// <summary>The /E (expansion) string from the BDC inline property dict, or null.</summary>
     public string? Expansion { get; }
+
+    /// <summary>Which of /ActualText, /Alt and /E are strings.</summary>
+    public TextKeys Present { get; init; }
+
+    /// <summary>Which of those strings begin with a language escape.</summary>
+    public TextKeys Escaped { get; init; }
 
     /// <summary>The /Lang string from the BDC inline property dict, or null.</summary>
     public string? Lang { get; }
@@ -301,7 +317,8 @@ internal sealed class ContentUsage
     /// (not Form XObjects, Type 3 CharProcs, or annotation appearance streams).
     /// For BDC sequences with an inline property dict the <see cref="MarkedContentSequence"/>
     /// carries its MCID, Lang, ActualText, Alt, and E properties. BMC sequences have none; a
-    /// sequence with a named Properties resource has the MCID and what its /Lang says.
+    /// sequence with a named Properties resource has the MCID, what its /Lang says, and which text
+    /// entries it holds.
     /// </summary>
     public IReadOnlyList<MarkedContentSequence> MarkedContentSequences { get; }
 
@@ -507,7 +524,9 @@ internal static class ContentStreamUsage
                                 }
                                 else if (token.Kind is TokenKind.LiteralString or TokenKind.HexString)
                                 {
-                                    StoreInlineProp(buildingProps!, currentDictKey, null, DecodeStringToUtf16(token));
+                                    var bytes = DecodeStringBytes(token);
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, DecodeStringToUtf16(bytes),
+                                        TextEntry.StartsWithLanguageEscape(bytes));
                                 }
                                 else if (!token.Raw.Span.SequenceEqual("null"u8))
                                 {
@@ -755,7 +774,7 @@ internal static class ContentStreamUsage
                                         if (lastName is not null && prevName is not null
                                             && namedProperties.TryGetValue(lastName, out var named))
                                         {
-                                            props = new InlineDictProps { Mcid = named.Mcid, LangState = named.Lang };
+                                            props = named;
                                         }
                                         else
                                         {
@@ -780,7 +799,11 @@ internal static class ContentStreamUsage
                                             props?.E,
                                             mcStack.TryPeek(out var outer) ? outer : null,
                                             FindHasArtifactAncestor(mcStack),
-                                            FindAncestorMcid(mcStack));
+                                            FindAncestorMcid(mcStack))
+                                        {
+                                            Present = props?.Present ?? TextKeys.None,
+                                            Escaped = props?.Escaped ?? TextKeys.None,
+                                        };
                                         mcStack.Push(seq);
                                         markedContentSequences.Add(seq);
                                     }
@@ -896,7 +919,8 @@ internal static class ContentStreamUsage
 
     // Stores one key-value entry from an inline property dict into the collector.
     // Both values are null for a value that is neither an integer nor a string.
-    private static void StoreInlineProp(InlineDictProps props, string key, int? intVal, string? strVal)
+    private static void StoreInlineProp(
+        InlineDictProps props, string key, int? intVal, string? strVal, bool escaped = false)
     {
         switch (key)
         {
@@ -909,12 +933,15 @@ internal static class ContentStreamUsage
                 break;
             case "ActualText" when strVal is not null:
                 props.ActualText = strVal;
+                props.Mark(TextKeys.ActualText, escaped);
                 break;
             case "Alt" when strVal is not null:
                 props.Alt = strVal;
+                props.Mark(TextKeys.Alt, escaped);
                 break;
             case "E" when strVal is not null:
                 props.E = strVal;
+                props.Mark(TextKeys.E, escaped);
                 break;
         }
     }
@@ -928,14 +955,25 @@ internal static class ContentStreamUsage
         public string? ActualText;
         public string? Alt;
         public string? E;
+        public TextKeys Present;
+        public TextKeys Escaped;
+
+        public void Mark(TextKeys key, bool escaped)
+        {
+            Present |= key;
+            Escaped = escaped ? Escaped | key : Escaped & ~key;
+        }
     }
 
-    // Builds a map of resource name → MCID and /Lang for every entry in the page's
-    // /Resources /Properties that resolves to a dict carrying either.
-    private static Dictionary<string, (int? Mcid, LangState Lang)> BuildNamedProperties(
+    private static readonly (PdfName Name, TextKeys Key)[] _textEntries =
+        [(new("ActualText"), TextKeys.ActualText), (new("Alt"), TextKeys.Alt), (new("E"), TextKeys.E)];
+
+    // Builds a map of resource name → property list for every entry in the page's
+    // /Resources /Properties that resolves to a dict with a property a rule reads.
+    private static Dictionary<string, InlineDictProps> BuildNamedProperties(
         PreflightContext context, PdfDictionary page)
     {
-        var map = new Dictionary<string, (int? Mcid, LangState Lang)>(StringComparer.Ordinal);
+        var map = new Dictionary<string, InlineDictProps>(StringComparer.Ordinal);
         if (context.ResolveInherited(page, _resources) is not PdfDictionary resources)
             return map;
         if (context.Resolve(resources.Get(_properties)) is not PdfDictionary properties)
@@ -944,11 +982,24 @@ internal static class ContentStreamUsage
         {
             if (context.Resolve(entry.Value) is not PdfDictionary propDict)
                 continue;
-            var mcid = context.Resolve(propDict.Get(_mcidKey)) is PdfInteger i ? (int?)i.Value : null;
-            var lang = NaturalLanguage.Of(context, propDict);
-            if (mcid is not null || lang != LangState.Absent)
-                map[entry.Key.Value] = (mcid, lang);
+            var props = new InlineDictProps
+            {
+                Mcid = context.Resolve(propDict.Get(_mcidKey)) is PdfInteger i ? (int?)i.Value : null,
+                LangState = NaturalLanguage.Of(context, propDict),
+            };
+            // The rule asks of each text entry only whether it is there and begins with an escape.
+            foreach (var (name, key) in _textEntries)
+            {
+                if (context.Resolve(propDict.Get(name)) is PdfLiteralString or PdfHexString)
+                    props.Mark(key, TextEntry.StartsWithLanguageEscape(context, propDict, name));
+            }
+
+            if (props.Mcid is not null || props.LangState != LangState.Absent || props.Present != TextKeys.None)
+            {
+                map[entry.Key.Value] = props;
+            }
         }
+
         return map;
     }
 
@@ -1362,9 +1413,8 @@ internal static class ContentStreamUsage
     }
 
     // Decodes a string token to a UTF-16 / Latin-1 string for property dict values.
-    private static string DecodeStringToUtf16(Token token)
+    private static string DecodeStringToUtf16(byte[] bytes)
     {
-        var bytes = DecodeStringBytes(token);
         if (bytes.Length == 0) return string.Empty;
         // PDF strings: if starts with BOM (FE FF → UTF-16 BE, FF FE → UTF-16 LE), decode accordingly;
         // otherwise treat as PDFDocEncoding / Latin-1.

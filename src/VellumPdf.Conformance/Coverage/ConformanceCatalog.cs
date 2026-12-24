@@ -663,15 +663,15 @@ public static class ConformanceCatalog
         // Batch B7 — §7.2 table grid rules (intersection + column/row span consistency):
         "7.2-15",              // UaTableGridRule: no two cells overlap in the table grid (hasIntersection)
         // Batch B8 — §7.2 natural-language determination (outline, XMP lang-alt):
-        "7.2-2",               // UaOutlineLangRule: non-empty /Outlines requires a catalog language
+        "7.2-2",               // UaOutlineLangRule: non-empty /Outlines requires a catalog language or an escape in every title
         "7.2-33",              // UaOutlineLangRule: XMP rdf:Alt with x-default requires a catalog language
         "7.2-41",              // UaTableGridRule: all columns span same number of rows (numberOfColumnWithWrongRowSpan)
         "7.2-42",              // UaTableGridRule: rows with same number of columns — wider-row branch (wrongColumnSpan != null)
         "7.2-43",              // UaTableGridRule: rows with same number of columns — narrower-row branch (wrongColumnSpan == null)
         "7.2-22",              // UaNaturalLanguageRule: StructElem /Alt → a language from element, ancestor or catalog
         "7.2-23",              // UaNaturalLanguageRule: StructElem /E → a language from element, ancestor or catalog
-        "7.2-24",              // UaNaturalLanguageRule: Annot /Contents → a language from the direct struct-elem or catalog
-        "7.2-25",              // UaNaturalLanguageRule: FormField /TU → a language from the struct-elem or catalog
+        "7.2-24",              // UaNaturalLanguageRule: Annot /Contents → a language from the struct-elem, an ancestor or catalog
+        "7.2-25",              // UaNaturalLanguageRule: FormField /TU → a language from the struct-elem, an ancestor or catalog
         // Batch B10 — §7.4.2 heading nesting, §7.5 connected headers:
         "7.4.2-1",             // UaHeadingNestingRule: Hn heading levels must not skip (hasCorrectNestingLevel)
         // 7.5-1 is Partial, see PdfUaPartial (UaTableHeaderRule)
@@ -928,15 +928,16 @@ public static class ConformanceCatalog
         //   /ActualText, /Alt, /E require a language from the element, an ancestor or the
         //   catalog; an empty /Lang is none since #948).
         // 7.2-24 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: Annot /Contents
-        //   requires direct struct-elem /Lang via /StructParent→/ParentTree; annotation-dict /Lang does not satisfy per veraPDF probe).
+        //   takes a /Lang from the struct-elem (via /StructParent→/ParentTree), an ancestor of it or the
+        //   catalog, or an escape in /Contents (#955); annotation-dict /Lang does not count).
         // 7.2-25 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: FormField /TU
-        //   requires Widget's struct-elem /Lang via /StructParent→/ParentTree or the catalog's;
-        //   field-dict /Lang does not satisfy per veraPDF probe).
+        //   takes a /Lang from the struct-elem (via /StructParent→/ParentTree), an ancestor of it or the
+        //   catalog, or an escape in /TU (#955); field-dict /Lang does not count).
         // 7.2-15/-41/-42/-43 moved to PdfUaImplemented (Batch B7 — UaTableGridRule: table cell
         //   intersection check and column/row span consistency; skip-occupied-cell placement
         //   algorithm verified against veraPDF 1.30.2 probe series).
         // 7.2-2 moved to PdfUaImplemented (Batch B8 — UaOutlineLangRule: non-empty /Outlines
-        //   requires a catalog language; fires only when /Outlines /First is present; gContainsCatalogLang
+        //   requires a catalog language or an escape in every title; fires only when /Outlines /First is present; gContainsCatalogLang
         //   short-circuit; no-outline case confirmed non-firing by veraPDF 1.30.2 probe).
         // 7.2-33 moved to PdfUaImplemented (Batch B8 — UaOutlineLangRule: XMP rdf:Alt with
         //   x-default requires a catalog language; any lang-alt with x-default triggers (not just
