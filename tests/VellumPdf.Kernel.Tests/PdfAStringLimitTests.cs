@@ -155,7 +155,7 @@ public sealed class PdfAStringLimitTests
         doc.Info.Title = A(Max + 1);
         using var ms = new MemoryStream();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => doc.SaveAsync(ms));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => doc.SaveAsync(ms, TestContext.Current.CancellationToken));
         Assert.Throws<InvalidOperationException>(() => doc.PrepareForSigning(new()));
         Assert.Equal(0, ms.Length);
         doc.Info.Title = "short";
