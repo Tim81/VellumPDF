@@ -1634,6 +1634,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
 
+- **Refused navigation and structure calls say why (#737, #740, #604, #569).** The messages for an
+  outline entry's page, for `AddNamedDestination`, `AddMarkedContent`, `AddLinkReference`,
+  `AddFormFieldReference` and `ListNumbering`, for a field reference that names no widget, for a name
+  with the null character and for two names that are one dictionary key now give the reason and what
+  to pass instead, and cut long names after 40 characters. Exception types and the call that throws
+  are unchanged.
+
 - **A form field or structure element on another document's page no longer damages that document
   (#851).** A field added with a page of another document put its widget's object number into that
   page's `/Annots` when the field's document was saved, so a later save of the other document
@@ -1655,7 +1662,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `en_US` or `en-`, is listed in `Document.Diagnostics` as the new
   `LayoutDiagnosticCode.LanguageNotATag` (605), an error that names the value (cut after 40
   characters), the element and the clause, and `StrictDiagnostics` refuses the save before any
-  layout. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
+  layout. One item stands for one element and one value, and its `Count` is the number of places in
+  the element that hold the value. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
   8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits after a hyphen, in either case,
   with no registry lookup. It runs only under a claim: a save without one is PDF 2.0, where ISO
   32000-2, 14.9.2.2 names BCP 47, and nothing is checked. A paragraph of an artifact `AnchoredBlock`,
@@ -3349,6 +3357,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
   the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
   after a level -1 heading. No behaviour changes.
+
+- **Documentation corrections about refusals.** `Document.SetHeader` and `SetFooter`
+  accept a null template, and `Save` refuses it. The kernel guide says which CCITT and JBIG2 data
+  `DecodeToRaster` decodes, and that it refuses JPEG 2000. `ImageLoadOptions` and
+  `TiffImageLoader.Load` name the exceptions a Group 3 TIFF strip can raise under it. No behaviour
+  changes.
 
 ## [2.4.0-preview.1] - 2026-12-06
 
