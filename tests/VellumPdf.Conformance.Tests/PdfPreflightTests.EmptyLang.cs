@@ -11,14 +11,28 @@ public sealed partial class PdfPreflightTests
     // string and a language.
     private static readonly string[] _langEntries = ["", " /Lang null", " /Lang ()", " /Lang (en)"];
 
-    // Where the property list stands: on the sequence with the MCID, inside it, round it, or named
-    // in the page's resources.
-    private static readonly string[] _langListPlaces = ["on", "inside", "round", "named"];
+    // Where the property list stands: the tag of its sequence, whether that sequence has the MCID,
+    // and whether it is at or inside the sequence with the MCID, or round it. {L} is the list's
+    // entry. "named" is a list in the page's resources.
+    private static readonly (string Name, string Tag, bool HasMcid, bool Inside, string Content)[] _langListPlaces =
+    [
+        ("Span with the MCID", "Span", true, true, "/Span << /MCID 0 {T}{L} >> BDC {S} EMC"),
+        ("P with the MCID", "P", true, true, "/P << /MCID 0{L} >> BDC /Span << {T} >> BDC {S} EMC EMC"),
+        ("Span inside", "Span", false, true, "/P << /MCID 0 >> BDC /Span << {T}{L} >> BDC {S} EMC EMC"),
+        ("Div inside", "Div", false, true, "/P << /MCID 0 >> BDC /Div <<{L} >> BDC /Span << {T} >> BDC {S} EMC EMC EMC"),
+        ("Span round", "Span", false, false, "/Span <<{L} >> BDC /Span << /MCID 0 {T} >> BDC {S} EMC EMC"),
+        ("Div round", "Div", false, false, "/Div <<{L} >> BDC /Span << /MCID 0 {T} >> BDC {S} EMC EMC"),
+        ("Div round, nested", "Div", false, false, "/Div <<{L} >> BDC /P << /MCID 0 >> BDC /Span << {T} >> BDC {S} EMC EMC EMC"),
+        ("named", "Span", true, true, "/Span /L1 BDC {S} EMC"),
+    ];
 
     /// <summary>
-    /// The innermost /Lang entry that is not null decides, and only a language declares one
-    /// (ISO 32000-1, 7.3.9, 14.9.2.2 and 14.9.2.3). Every combination of catalog, structure
-    /// element, its parent element and property list is checked for 7.2-21 to 25, 30 to 32 and 34.
+    /// A /Lang that is absent or null is no entry (ISO 32000-1, 7.3.9), and only a language
+    /// declares one (14.9.2.2). On the catalog or a structure element an empty one hides what
+    /// stands further out (14.9.2.3). In a property list a language counts wherever it stands, and
+    /// an empty string only on a /Span without an MCID, at or inside the content item (14.9.2.1
+    /// and 14.9.2.3). Every combination of catalog, structure element, its parent element and
+    /// list is checked for 7.2-21 to 25, 30 to 32 and 34.
     /// </summary>
     [Fact]
     public void Iso14289_1_7_2_TheInnermostLanguageEntryDecides()
@@ -33,15 +47,20 @@ public sealed partial class PdfPreflightTests
                 var element = _langEntries[(n >> 2) & 3];
                 var list = _langEntries[n & 3];
 
+                var listCounts = list == " /Lang (en)"
+                    || (list == " /Lang ()" && place is { Tag: "Span", HasMcid: false, Inside: true });
+                var entry = listCounts ? list : "";
+
                 // Innermost first. A list round the content item comes after the structure
                 // elements (14.9.2.3).
-                string[] content = place == "round"
-                    ? [element, parent, list, catalog]
-                    : [list, element, parent, catalog];
+                string[] content = place.Inside
+                    ? [entry, element, parent, catalog]
+                    : [element, parent, entry, catalog];
                 var contentDeclared = Declares(content);
                 var elementDeclared = Declares([element, parent, catalog]);
 
-                // 7.2-24 and 25 accept a language of the direct parent element or the catalog only.
+                // 7.2-24 and 25 take a language from the direct parent element or the catalog, not
+                // from an ancestor element. That is narrower than 14.9.2.3 (#955).
                 var directDeclared = elementDeclared
                     && (Declares([element]) || Declares([catalog]));
 
@@ -53,23 +72,15 @@ public sealed partial class PdfPreflightTests
                 if (!contentDeclared)
                 {
                     // A named list is read for its language and MCID only.
-                    if (place != "named")
+                    if (place.Name != "named")
                         expected.AddRange(["7.2-30", "7.2-31", "7.2-32"]);
                     expected.Add("7.2-34");
                 }
 
-                var actual = PdfPreflight
-                    .Validate(BuildUaLangGrid(place, catalog, parent, element, list), PdfConformance.PdfUA1)
-                    .Assertions.Select(a => a.RuleId.Replace("ISO14289-1:", "", StringComparison.Ordinal))
-                    .Where(id => id is "7.2-21" or "7.2-22" or "7.2-23" or "7.2-24" or "7.2-25"
-                        or "7.2-30" or "7.2-31" or "7.2-32" or "7.2-34")
-                    .Distinct()
-                    .Order(StringComparer.Ordinal)
-                    .ToList();
-
-                if (!expected.SequenceEqual(actual))
+                var actual = LanguageFindings(BuildUaLangGrid(place.Content, catalog, parent, element, list));
+                if (!expected.Order(StringComparer.Ordinal).SequenceEqual(actual))
                 {
-                    wrong.Add($"{place}: catalog[{catalog}] parent[{parent}] element[{element}] "
+                    wrong.Add($"{place.Name}: catalog[{catalog}] parent[{parent}] element[{element}] "
                         + $"list[{list}]: expected {string.Join(',', expected)}, got {string.Join(',', actual)}");
                 }
             }
@@ -78,20 +89,83 @@ public sealed partial class PdfPreflightTests
         Assert.Empty(wrong);
     }
 
+    // A catalog language, nothing on the elements, and an empty entry where the clause gives a list
+    // no say, or can be read both ways.
+    [Theory]
+    [InlineData("/Span << /Lang () >> BDC /P << /MCID 0 >> BDC BT (a) Tj ET EMC EMC")]
+    [InlineData("/P << /MCID 0 /Lang () >> BDC BT (a) Tj ET EMC")]
+    [InlineData("/Artifact << /Lang () >> BDC BT (a) Tj ET EMC")]
+    [InlineData("/Span << /MCID 0 /Lang () >> BDC BT (a) Tj ET EMC")]
+    public void Iso14289_1_7_2_AnEmptyListThatIsNoLanguagePlaceLeavesTheCatalogLanguage(string content) =>
+        Assert.Empty(LanguageFindings(BuildUaLangGrid(content, " /Lang (en)", "", "", "")));
+
+    // A byte order mark and nothing after it, and a value that is no string, name no language.
+    [Theory]
+    [InlineData("<FEFF>")]
+    [InlineData("<EFBBBF>")]
+    [InlineData("5")]
+    [InlineData("1.5")]
+    [InlineData("true")]
+    [InlineData("/en")]
+    [InlineData("[ (en) ]")]
+    [InlineData("<< /A (en) >>")]
+    public void Iso14289_1_7_2_AValueWithoutALanguageDeclaresNone(string value)
+    {
+        const string span = "/Span << /ActualText (a){L} >> BDC BT (a) Tj ET EMC";
+        var entry = " /Lang " + value;
+
+        string[] expected = ["7.2-30", "7.2-34"];
+        Assert.Equal(expected, LanguageFindings(BuildUaLangGrid(span, "", "", "", entry)).Where(IsContentRule));
+        Assert.Equal(expected, LanguageFindings(BuildUaLangGrid(span, entry, "", "", "")).Where(IsContentRule));
+        Assert.Contains("7.2-22", LanguageFindings(BuildUaLangGrid(span, " /Lang (en)", "", entry, "")));
+
+        static bool IsContentRule(string id) => id is "7.2-30" or "7.2-34";
+    }
+
+    // A name in the place of a value is no key, and an array is one value.
+    [Theory]
+    [InlineData("/X /Lang /ActualText (a)")]
+    [InlineData("/BBox [ /Lang 1 ] /ActualText (a)")]
+    [InlineData("/X << /Lang () >> /ActualText (a)")]
+    public void Iso32000_1_7_3_7_OnlyAKeyOfTheListIsItsLanguage(string entries)
+    {
+        var content = $"/Span << {entries} >> BDC BT (a) Tj ET EMC";
+
+        Assert.Empty(LanguageFindings(BuildUaLangGrid(content, " /Lang (en)", "", "", "")));
+    }
+
+    [Theory]
+    [InlineData(" /Lang ()", true)]
+    [InlineData(" /Lang <FEFF>", true)]
+    [InlineData(" /Lang null", true)]
+    [InlineData(" /Lang (en)", false)]
+    public void Iso14289_1_7_2_AnOutlineNeedsACatalogLanguage(string lang, bool reported)
+    {
+        var bytes = BuildUaLangGrid("", lang + " /Outlines << /First 9 0 R >>", "", "", "");
+
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
+
+        Assert.Equal(reported, result.Assertions.Any(a => a.RuleId == "ISO14289-1:7.2-2"));
+    }
+
+    private static List<string> LanguageFindings(byte[] bytes) =>
+        [.. PdfPreflight.Validate(bytes, PdfConformance.PdfUA1)
+            .Assertions.Select(a => a.RuleId.Replace("ISO14289-1:", "", StringComparison.Ordinal))
+            .Where(id => id is "7.2-21" or "7.2-22" or "7.2-23" or "7.2-24" or "7.2-25"
+                or "7.2-30" or "7.2-31" or "7.2-32" or "7.2-34")
+            .Distinct()
+            .Order(StringComparer.Ordinal)];
+
     private static bool Declares(string[] innermostFirst) =>
         innermostFirst.FirstOrDefault(e => e is not ("" or " /Lang null")) == " /Lang (en)";
 
-    private static byte[] BuildUaLangGrid(string place, string catalog, string parent, string element, string list)
+    private static byte[] BuildUaLangGrid(string template, string catalog, string parent, string element, string list)
     {
         const string texts = "/ActualText (a) /Alt (b) /E (c)";
-        const string show = "BT (hello) Tj ET";
-        var content = place switch
-        {
-            "on" => $"/Span << /MCID 0 {texts}{list} >> BDC {show} EMC",
-            "inside" => $"/P << /MCID 0 >> BDC /Span << {texts}{list} >> BDC {show} EMC EMC",
-            "round" => $"/Div <<{list} >> BDC /Span << /MCID 0 {texts} >> BDC {show} EMC EMC",
-            _ => $"/Span /L1 BDC {show} EMC",
-        };
+        var content = template
+            .Replace("{T}", texts, StringComparison.Ordinal)
+            .Replace("{L}", list, StringComparison.Ordinal)
+            .Replace("{S}", "BT (hello) Tj ET", StringComparison.Ordinal);
 
         return AssemblePdf(
         [

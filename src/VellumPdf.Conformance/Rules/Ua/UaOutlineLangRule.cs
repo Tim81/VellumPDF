@@ -11,11 +11,11 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <list type="bullet">
 ///   <item>7.2-2 (PDOutline): the document outline must have a determinable natural language —
 ///         satisfied by the catalog <c>/Lang</c>. Fires when the catalog has an <c>/Outlines</c>
-///         entry with at least one outline item AND the catalog has no <c>/Lang</c>.</item>
+///         entry with at least one outline item AND the catalog declares no language.</item>
 ///   <item>7.2-33 (XMPLangAlt): a metadata language-alternative array that carries an
 ///         <c>x-default</c> item must have a determinable language — satisfied by the
 ///         catalog <c>/Lang</c>. Fires when the catalog XMP contains any <c>rdf:Alt</c> with
-///         an <c>x-default</c> item AND the catalog has no <c>/Lang</c>.</item>
+///         an <c>x-default</c> item AND the catalog declares no language.</item>
 /// </list>
 /// </summary>
 /// <remarks>

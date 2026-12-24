@@ -11263,7 +11263,7 @@ public sealed partial class PdfPreflightTests
 
     /// <summary>
     /// §7.2-34 FP guard: catalog has no /Lang, text show is inside a nested BDC whose ancestor
-    /// has /Lang (inherited lang). Rule must NOT fire 7.2-34 (InheritedLang is present).
+    /// has /Lang (the inherited language). Rule must NOT fire 7.2-34 (a language round the text is present).
     /// </summary>
     [Fact]
     public void UaMcTextWithInheritedLang_NoCatalogLang_NoFire7234()

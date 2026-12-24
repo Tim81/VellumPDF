@@ -158,10 +158,18 @@ public sealed class UaEmptyTextTests
     [InlineData("property list", "ISO14289-1:7.2-30", 30)]
     public void AnEmptyLanguageIsNone(string place, string rule, int test)
     {
-        var editor = new Editor(Written(
+        var written = Written(
             span: place != "element",
             spanLanguage: place == "property list" ? "" : null,
-            noLanguage: place != "catalog"));
+            noLanguage: place != "catalog");
+        // The library writes the list, so nothing is appended for it.
+        if (place == "property list")
+        {
+            AssertBothAnswer(written, (rule, "7.2", test), described: false, veraReports: false);
+            return;
+        }
+
+        var editor = new Editor(written);
         var empty = new PdfLiteralString(Array.Empty<byte>());
         if (place == "catalog")
             editor.Catalog().Set(new PdfName("Lang"), empty);

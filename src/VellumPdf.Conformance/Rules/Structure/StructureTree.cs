@@ -73,7 +73,9 @@ internal sealed class StructureTreeNode
 ///
 /// <para>
 /// Built once per validation pass (lazily on first use via <see cref="Analyze"/>). Consumers
-/// may share the cached result; the walker is immutable after construction.
+/// may share the cached result. The walked tree does not change after construction;
+/// <see cref="NearestLang"/> keeps its answers as they are asked, and one validation runs on one
+/// thread.
 /// </para>
 ///
 /// <para>
@@ -264,6 +266,9 @@ internal sealed class StructureTree
     /// </summary>
     public LangState NearestLang(Rules.PreflightContext context, StructureTreeNode? node)
     {
+        if (node is not null && _nearestLang.TryGetValue(node, out var stored))
+            return stored;
+
         var state = LangState.Absent;
         var passed = new List<StructureTreeNode>();
         for (var current = node; current is not null; current = current.Parent)

@@ -102,11 +102,13 @@ internal sealed class MarkedContentSequence
         ActualText = actualText;
         Alt = alt;
         Expansion = expansion;
-        NearLang = langState != LangState.Absent || mcid is not null
-            ? langState : parent?.NearLang ?? LangState.Absent;
-        OuterLang = mcid is null ? parent?.OuterLang ?? LangState.Absent
-            : parent is null ? LangState.Absent
-            : parent.NearLang != LangState.Absent ? parent.NearLang : parent.OuterLang;
+        // An entry that names no language counts on a Span without an MCID only.
+        var counted = langState == LangState.Unknown && (mcid is not null || tag != "Span")
+            ? LangState.Absent : langState;
+        NearLang = counted != LangState.Absent || mcid is not null
+            ? counted : parent?.NearLang ?? LangState.Absent;
+        GivesLanguage = langState == LangState.Given || (parent?.GivesLanguage ?? false);
+        OuterGiven = mcid is null ? parent?.OuterGiven ?? false : parent?.GivesLanguage ?? false;
         IsArtifact = string.Equals(tag, "Artifact", StringComparison.Ordinal);
         HasArtifactAncestor = hasArtifactAncestor;
         AncestorMcid = ancestorMcid;
@@ -117,7 +119,6 @@ internal sealed class MarkedContentSequence
 
     /// <summary>The /MCID integer from the BDC inline property dict, or null.</summary>
     public int? Mcid { get; }
-
 
     /// <summary>The /ActualText string from the BDC inline property dict, or null.</summary>
     public string? ActualText { get; }
@@ -132,17 +133,22 @@ internal sealed class MarkedContentSequence
     public string? Lang { get; }
 
     /// <summary>
-    /// The nearest /Lang of this sequence and those round it, up to and including the nearest one
-    /// with an MCID, from the inline or named property list. It overrides the structure element's
-    /// language (ISO 32000-1, 14.9.2.3).
+    /// The nearest /Lang that counts among this sequence and those round it, up to and including
+    /// the nearest one with an MCID, from the inline or named property list. It overrides the
+    /// structure element's language (ISO 32000-1, 14.9.2.3). A language counts on any tag. An entry
+    /// that names none counts only on a Span without an MCID, the one list 14.9.2.1 gives a
+    /// language to outside the structure hierarchy; elsewhere it is passed over.
     /// </summary>
     public LangState NearLang { get; }
 
+    /// <summary>Whether this sequence or one round it has a /Lang with a language.</summary>
+    public bool GivesLanguage { get; }
+
     /// <summary>
-    /// The nearest /Lang of the sequences round the nearest one with an MCID. The
+    /// Whether a sequence round the nearest one with an MCID has a /Lang with a language. The
     /// structure element's language takes precedence over it (14.9.2.3).
     /// </summary>
-    public LangState OuterLang { get; }
+    public bool OuterGiven { get; }
 
     /// <summary>True when <see cref="Tag"/> is "Artifact".</summary>
     public bool IsArtifact { get; }
@@ -173,7 +179,7 @@ internal sealed record TextShowMcContext(
     int ShowIndex,   // zero-based index into ContentUsage.TextShows
     int? Mcid,       // MCID of the nearest BDC round the show that has one, or null
     LangState NearLang,   // MarkedContentSequence.NearLang of the innermost sequence
-    LangState OuterLang); // MarkedContentSequence.OuterLang of the innermost sequence
+    bool OuterGiven);     // MarkedContentSequence.OuterGiven of the innermost sequence
 
 /// <summary>
 /// One "simple content item" as defined by ISO 14289-1 §7.1-3: an operator that creates a
@@ -413,6 +419,7 @@ internal static class ContentStreamUsage
                 string? pendingBdcTag = null;
                 InlineDictProps? pendingProps = null;
                 int dictDepth = 0;           // nesting depth inside a << ... >> we're collecting
+                var dictArrayDepth = 0;      // nesting depth of the arrays inside it
                 string? currentDictKey = null;
                 InlineDictProps? buildingProps = null; // props being built for current dict
 
@@ -434,6 +441,11 @@ internal static class ContentStreamUsage
                             pendingBdcTag = lastName;
                             buildingProps = new InlineDictProps();
                             currentDictKey = null;
+                            dictArrayDepth = 0;
+                        }
+                        else if (dictDepth == 2 && dictArrayDepth == 0 && currentDictKey is not null)
+                        {
+                            StoreInlineProp(buildingProps!, currentDictKey, null, null);
                         }
                         // Nested dicts inside the property dict: skip them (value is a dict,
                         // we don't need nested dict values for MCID/Lang/ActualText/Alt/E).
@@ -452,6 +464,11 @@ internal static class ContentStreamUsage
                                 buildingProps = null;
                                 currentDictKey = null;
                             }
+                            else if (dictDepth == 1 && dictArrayDepth == 0)
+                            {
+                                // The nested dictionary was a value: a key comes next.
+                                currentDictKey = null;
+                            }
                         }
                         continue;
                     }
@@ -461,38 +478,42 @@ internal static class ContentStreamUsage
                     {
                         if (dictDepth == 1)
                         {
-                            if (token.Kind == TokenKind.Name)
+                            // A key is expected while currentDictKey is null, its value otherwise. A
+                            // name in the place of a value does not become the next key.
+                            if (token.Kind == TokenKind.ArrayBegin)
                             {
-                                var n = DecodeName(token.Raw.Span);
-                                if (currentDictKey is null)
-                                    currentDictKey = n;
-                                else
+                                if (dictArrayDepth++ == 0 && currentDictKey is not null)
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, null);
+                            }
+                            else if (token.Kind == TokenKind.ArrayEnd)
+                            {
+                                if (dictArrayDepth > 0 && --dictArrayDepth == 0)
+                                    currentDictKey = null;
+                            }
+                            else if (dictArrayDepth > 0)
+                            {
+                                // An element of an array value.
+                            }
+                            else if (currentDictKey is null)
+                            {
+                                if (token.Kind == TokenKind.Name)
+                                    currentDictKey = DecodeName(token.Raw.Span);
+                            }
+                            else
+                            {
+                                if (token.Kind == TokenKind.Integer)
                                 {
-                                    // Previous key had a Name value — store it (e.g. /Type /Pagination)
-                                    StoreInlineProp(buildingProps!, currentDictKey, null, null, n);
-                                    currentDictKey = n;
+                                    StoreInlineProp(buildingProps!, currentDictKey, ParseInt(token.Raw.Span), null);
                                 }
-                            }
-                            else if (token.Kind == TokenKind.Integer && currentDictKey is not null)
-                            {
-                                var intVal = ParseInt(token.Raw.Span);
-                                StoreInlineProp(buildingProps!, currentDictKey, intVal, null, null);
-                                currentDictKey = null;
-                            }
-                            else if (token.Kind is TokenKind.LiteralString or TokenKind.HexString
-                                     && currentDictKey is not null)
-                            {
-                                var strVal = DecodeStringToUtf16(token);
-                                StoreInlineProp(buildingProps!, currentDictKey, null, strVal, null);
-                                currentDictKey = null;
-                            }
-                            else if (token.Kind == TokenKind.Keyword && currentDictKey is not null)
-                            {
-                                // Booleans (true/false/null) as dict values — skip (no tracked attrs use them).
-                                currentDictKey = null;
-                            }
-                            else if (token.Kind is TokenKind.Real && currentDictKey is not null)
-                            {
+                                else if (token.Kind is TokenKind.LiteralString or TokenKind.HexString)
+                                {
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, DecodeStringToUtf16(token));
+                                }
+                                else if (!token.Raw.Span.SequenceEqual("null"u8))
+                                {
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, null);
+                                }
+
                                 currentDictKey = null;
                             }
                         }
@@ -823,10 +844,10 @@ internal static class ContentStreamUsage
     private static TextShowMcContext BuildMcContext(int showIndex, Stack<MarkedContentSequence> mcStack)
     {
         if (mcStack.Count == 0)
-            return new TextShowMcContext(showIndex, null, LangState.Absent, LangState.Absent);
+            return new TextShowMcContext(showIndex, null, LangState.Absent, false);
         var top = mcStack.Peek();
         // A sequence with no MCID of its own belongs to the element of the sequence round it.
-        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.NearLang, top.OuterLang);
+        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.NearLang, top.OuterGiven);
     }
 
     // Builds a SimpleContentItem from the current MC stack for §7.1-3.
@@ -874,7 +895,8 @@ internal static class ContentStreamUsage
     }
 
     // Stores one key-value entry from an inline property dict into the collector.
-    private static void StoreInlineProp(InlineDictProps props, string key, int? intVal, string? strVal, string? nameVal)
+    // Both values are null for a value that is neither an integer nor a string.
+    private static void StoreInlineProp(InlineDictProps props, string key, int? intVal, string? strVal)
     {
         switch (key)
         {

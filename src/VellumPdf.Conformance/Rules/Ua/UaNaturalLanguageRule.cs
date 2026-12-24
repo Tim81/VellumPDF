@@ -28,8 +28,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <para><strong>7.2-24 and 7.2-25</strong> accept the <c>/Lang</c> of the direct structure parent
 /// (through <c>/StructParent</c> and <c>/ParentTree</c>) or of the catalog, not one inherited from
 /// an ancestor, which ISO 32000-1, 14.9.2.3 would allow. A <c>/Lang</c> of the annotation or field
-/// dictionary does not count. An empty <c>/Lang</c> on the nearest element that has one declares
-/// none, whatever the catalog says.</para>
+/// dictionary does not count. So a file whose language stands on an ancestor only is reported
+/// (#955). An empty <c>/Lang</c> on the nearest element that has one declares none, whatever the
+/// catalog says.</para>
 ///
 /// <para><strong>An empty <c>/Contents</c> needs no language here.</strong> ISO 14289-1, 7.2 asks
 /// for the natural language of text, and an empty string holds none. veraPDF 1.30.4 reports 7.2-24
@@ -89,8 +90,9 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     Clause,
                     PreflightSeverity.Error,
                     "A structure element with an /ActualText entry has no determinable natural language: "
-                    + "the nearest /Lang of the element, its ancestors and the document "
-                    + "catalog is empty, or there is none (ISO 14289-1:2014, 7.2, testNumber 21).");
+                    + "the nearest /Lang of the element, its ancestors or the document "
+                    + "catalog names no language (it is empty or not a text string), or there is "
+                    + "none. Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 21).");
             }
 
             if (dict.Get(_alt) is not null && !declared)
@@ -100,8 +102,9 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     Clause,
                     PreflightSeverity.Error,
                     "A structure element with an /Alt entry has no determinable natural language: "
-                    + "the nearest /Lang of the element, its ancestors and the document "
-                    + "catalog is empty, or there is none (ISO 14289-1:2014, 7.2, testNumber 22).");
+                    + "the nearest /Lang of the element, its ancestors or the document "
+                    + "catalog names no language (it is empty or not a text string), or there is "
+                    + "none. Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 22).");
             }
 
             if (dict.Get(_e) is not null && !declared)
@@ -111,8 +114,9 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     Clause,
                     PreflightSeverity.Error,
                     "A structure element with an /E (expansion) entry has no determinable natural language: "
-                    + "the nearest /Lang of the element, its ancestors and the document "
-                    + "catalog is empty, or there is none (ISO 14289-1:2014, 7.2, testNumber 23).");
+                    + "the nearest /Lang of the element, its ancestors or the document "
+                    + "catalog names no language (it is empty or not a text string), or there is "
+                    + "none. Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 23).");
             }
         }
     }
@@ -149,7 +153,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     PreflightSeverity.Error,
                     $"{label} has a non-empty /Contents entry but no determinable natural language: "
                     + "neither its direct enclosing structure element nor the document catalog declares "
-                    + "one, or a nearer /Lang is empty (ISO 14289-1:2014, 7.2, testNumber 24).");
+                    + "one, or a nearer /Lang names none (it is empty or not a text string). Give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 24).");
             }
         }
     }
@@ -205,7 +210,8 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                         PreflightSeverity.Error,
                         $"{fieldLabel} has a /TU (tooltip) entry but no determinable natural language: "
                         + "neither its direct enclosing structure element nor the document catalog "
-                        + "declares one, or a nearer /Lang is empty (ISO 14289-1:2014, 7.2, testNumber 25).");
+                        + "declares one, or a nearer /Lang names none (it is empty or not a text string). "
+                        + "Give the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 25).");
                 }
             }
 
