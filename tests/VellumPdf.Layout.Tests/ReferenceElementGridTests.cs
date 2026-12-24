@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -229,7 +230,9 @@ public sealed class ReferenceElementGridTests
         if (shape == "cut word")
         {
             Assert.Contains(CutWord, contents[0], StringComparison.Ordinal);
-            Assert.Contains("/ActualText", string.Join('\n', TaggedLinkSupport.Streams(bytes)), StringComparison.Ordinal);
+            // Two sequences: the target heading holds the same word and is cut too.
+            var streams = string.Join('\n', TaggedLinkSupport.Streams(bytes));
+            Assert.True(Regex.Count(streams, "/ActualText") >= 2, "the label's word has none");
         }
     }
 
@@ -275,6 +278,7 @@ public sealed class ReferenceElementGridTests
         Assert.Equal(2, paragraphs.Count(p => p == "P(Reference(Link))"));
     }
 
+    // The second save wraps the paragraph again, so nothing of the first link is left in it.
     [Fact]
     public void UnderPdfUa1_aKeptParagraphInASecondDocument_hasAReferenceOfItsOwn()
     {
