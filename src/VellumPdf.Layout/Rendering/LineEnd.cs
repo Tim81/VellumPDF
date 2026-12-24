@@ -4,8 +4,8 @@
 namespace VellumPdf.Layout.Rendering;
 
 /// <summary>
-/// Internal: how a wrapped line ended. Nothing reads it when a paragraph is drawn; it records where
-/// each line's end falls.
+/// Internal: how a wrapped line ended. The drawing reads it for the space after a line's last word
+/// and for the words cut over lines.
 /// </summary>
 internal enum LineEnd : byte
 {

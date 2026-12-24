@@ -31,24 +31,28 @@ internal sealed class CellRunLines : List<string>
     /// <summary>True when the cell these lines were wrapped from has a run with ActualText.</summary>
     internal bool Replaces { get; init; }
 
-    private Dictionary<RunReplacement, (int First, int Last, string LastShown)>? _replacements;
+    private Dictionary<RunReplacement, ShownLines>? _replacements;
+
+    /// <summary>Where the lines of one wrap show a replaced run.</summary>
+    internal readonly record struct ShownLines(int First, int Last);
 
     /// <summary>
-    /// For each replacement the first line that shows it, and the last text that does with its line. Read once for
-    /// a wrap and kept with its lines, not with the cell, which two documents may draw at once.
+    /// For each replacement the first and the last line that show it. Read once for a wrap and kept
+    /// with its lines, not with the cell, which two documents may draw at once.
     /// </summary>
-    internal (int First, int Last, string LastShown) Shown(RunReplacement replacement)
+    internal ShownLines Shown(RunReplacement replacement)
     {
         if (_replacements is null)
         {
             _replacements = [];
             for (var line = 0; line < Fragments.Count; line++)
             {
-                foreach (var fragment in Fragments[line])
+                var fragments = Fragments[line];
+                for (var f = 0; f < fragments.Length; f++)
                 {
-                    if (fragment.Style.Replacement is not { } by) continue;
-                    if (!_replacements.TryGetValue(by, out var seen)) seen = (line, line, string.Empty);
-                    _replacements[by] = fragment.Text.Length > 0 ? (seen.First, line, fragment.Text) : seen;
+                    if (fragments[f].Style.Replacement is not { } by) continue;
+                    if (!_replacements.TryGetValue(by, out var seen)) seen = new(line, line);
+                    _replacements[by] = fragments[f].Text.Length > 0 ? new(seen.First, line) : seen;
                 }
             }
         }

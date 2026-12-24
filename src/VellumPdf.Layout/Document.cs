@@ -663,8 +663,9 @@ public sealed class Document : IDisposable
     /// runs. A <see cref="Preformatted"/> block is not one of them and cuts at the glyph. The document puts the value on every <see cref="LayoutContext"/> it hands to a
     /// renderer, and a built-in renderer reads it there; <see cref="LayoutContext.BreakLongWordsAtPlaces"/>
     /// says how a renderer of yours passes it on and what a renderer keeps. No hyphen or other glyph
-    /// is added at the cut, so extracted text has the extractor's line separator between the
-    /// pieces, and a link on the word gets one rectangle per piece. A word that fits its line is
+    /// is added at the cut, so in an untagged document extracted text has the extractor's line
+    /// separator between the pieces (<see cref="Elements.Paragraph"/> says what a tagged one
+    /// writes), and a link on the word gets one rectangle per piece. A word that fits its line is
     /// never cut, and a word with no such place that fits is cut at the character. <c>?</c>,
     /// <c>&amp;</c>, <c>=</c>, <c>.</c>, <c>_</c> and <c>#</c> are not places. A <c>-</c> before a
     /// digit, and a solidus before a digit that follows a digit, are used only when no other place
