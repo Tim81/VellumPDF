@@ -749,8 +749,6 @@ internal static class ContentStreamUsage
                                         mcStack.Push(seq);
                                         markedContentSequences.Add(seq);
                                     }
-                                    pendingBdcTag = null;
-                                    pendingProps = null;
                                 }
                                 break;
 
@@ -760,8 +758,6 @@ internal static class ContentStreamUsage
                                 // Capture the Properties resource name only for the named-resource form.
                                 if (pendingProps is null && lastName is not null && prevName is not null)
                                     usedPropertiesNames.Add(lastName);
-                                pendingBdcTag = null;
-                                pendingProps = null;
                                 break;
 
                             case "EMC":
@@ -784,6 +780,10 @@ internal static class ContentStreamUsage
                         }
 
                         // Keywords (operators) consume all pending operands; clear all tracking state.
+                        // That includes a dictionary: the /DecodeParms of an inline image is no
+                        // property list of the operator that follows it.
+                        pendingBdcTag = null;
+                        pendingProps = null;
                         lastName = null;
                         prevName = null;
                         lastInt = null;

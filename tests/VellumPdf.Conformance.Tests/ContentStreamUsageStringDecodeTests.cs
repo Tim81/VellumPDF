@@ -16,7 +16,7 @@ namespace VellumPdf.Conformance.Tests;
 /// </summary>
 public sealed class ContentStreamUsageStringDecodeTests
 {
-    private static ContentUsage Analyze(string content)
+    internal static ContentUsage Analyze(string content)
     {
         var ms = new MemoryStream();
         void W(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
@@ -30,7 +30,7 @@ public sealed class ContentStreamUsageStringDecodeTests
         W("%PDF-1.7\n");
         Obj("<< /Type /Catalog /Pages 2 0 R >>");
         Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-        Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>");
+        Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> /Properties << /MC0 << /MCID 3 >> >> >> /Contents 4 0 R >>");
         Obj($"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
         Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
         var xref = (int)ms.Position;

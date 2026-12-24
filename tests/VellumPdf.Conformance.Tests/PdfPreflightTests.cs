@@ -11223,6 +11223,19 @@ public sealed partial class PdfPreflightTests
         metadataOverride: UaXmpBytes());
     }
 
+    // The dictionary of an inline image is no property list of the sequence after it.
+    [Fact]
+    public void UaArtifactAfterAnInlineImageWithADictionary_IsStillAnArtifact()
+    {
+        var bytes = BuildUaPdfWithContent(
+            "/Artifact BMC BI /W 1 /H 1 /CS /G /BPC 8 /DecodeParms << /K -1 >> ID x EI EMC "
+            + "/Artifact /MC0 BDC BT (hello) Tj ET EMC");
+
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
+
+        Assert.DoesNotContain(result.Assertions, a => a.RuleId == "ISO14289-1:7.1-3");
+    }
+
     /// <summary>
     /// §7.2-34 FP guard: catalog has /Lang (en-US), so gContainsCatalogLang == true.
     /// Text shows inside a /P BDC with no /Lang: rule must NOT fire (short-circuit).
