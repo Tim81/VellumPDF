@@ -628,6 +628,91 @@ public sealed class ContinuationSplitVerdictTests
         Assert.Contains(cause, report.Message, StringComparison.Ordinal);
     }
 
+    // This split joins the runs "b" and "c " to "bc"; 2.3.3's split, which is drawn, does not.
+    [Fact]
+    public void ACopiedList_describesItsMarkerLinkByTheWordsOfTheCopy()
+    {
+        var document = NewPdf();
+        document.Conformance = PdfConformance.PdfUA1;
+        document.Tagged = true;
+        document.Language = "en-US";
+        document.Info.Title = "links";
+        var style = new TextStyle
+        {
+            FontRef = document.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+            FontSize = 10,
+            Leading = 12,
+            LinkUri = "https://example.org/",
+        };
+        var list = new ListElement(ListStyle.Unordered) { Margins = EdgeInsets.Zero, Indent = 20, DefaultStyle = style };
+        list.Add(new ListItem([new TextRun("b", style), new TextRun("c ", style), new TextRun(Pairs(), style)]));
+        var renderer = Limited233(document, 67);
+        renderer.Add(new ListRenderer(list));
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(2, renderer.SplitProbes);
+        var read = new TaggedLinkSupport(pdf);
+        var text = "b c " + string.Join(" ", Enumerable.Repeat("a", 60));
+        Assert.NotEmpty(read.Elements("Lbl"));
+        Assert.All(read.Annotations(), a => Assert.Equal(text, read.Contents(a)));
+    }
+
+    // A list's count is its lines, 30 here, and two more where it has a caption: the second layout is
+    // made from the limit that count passes.
+    [Theory]
+    [InlineData(true, 31, 1)]
+    [InlineData(true, 32, 0)]
+    [InlineData(false, 31, 0)]
+    public void ACaption_addsToTheCountOfAList(bool captioned, int limit, int splitProbes)
+    {
+        var list = new ListElement(ListStyle.Unordered)
+        {
+            Margins = EdgeInsets.Zero,
+            Indent = 20,
+            Caption = captioned ? new Caption("c", Style) : null,
+        };
+        list.Add(Pairs(), Style);
+        var renderer = new DocumentRenderer(NewPdf(), new PdfRectangle(0, 0, 65, 60), new EdgeInsets(10))
+        {
+            ContinuationLimit = limit,
+        };
+        renderer.Add(new ListRenderer(list));
+
+        PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(splitProbes, renderer.SplitProbes);
+    }
+
+    [Fact]
+    public void ACopiedParagraph_keepsItsLanguage()
+    {
+        var document = NewPdf();
+        document.Tagged = true;
+        var renderer = Limited233(document, 45);
+        renderer.Add(new ParagraphRenderer(Plain(Pairs())) { ElementLanguage = "nl-NL" });
+
+        var pdf = PlacementLoopSupport.Render(renderer);
+
+        Assert.Equal(2, renderer.SplitProbes);
+        Assert.True(ClaimReportSupport.HasLangKey(pdf)); // the document has no language
+    }
+
+    [Fact]
+    public void ACopiedHeading_staysAHeading()
+    {
+        var document = NewPdf();
+        document.Tagged = true;
+        var renderer = Limited233(document, 45);
+        renderer.Add(new HeadingRenderer(new Heading(Pairs(), Style) { Margins = EdgeInsets.Zero }));
+
+        var pdf = Encoding.Latin1.GetString(PlacementLoopSupport.Render(renderer));
+
+        Assert.Equal(2, renderer.SplitProbes);
+        Assert.Matches(@"/S /H1(?![0-9])", pdf);
+        Assert.DoesNotMatch(@"/S /P(?![A-Za-z])", pdf);
+    }
+
     private static DocumentRenderer Limited233(PdfDocument document, double width, int limit = 25) =>
         new(document, new PdfRectangle(0, 0, width, 33), new EdgeInsets(10)) { ContinuationLimit = limit };
 }
