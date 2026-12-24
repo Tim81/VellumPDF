@@ -19,8 +19,8 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <c>Tf</c>-only scope below is not from the text: it was adopted for parity with veraPDF under
 /// issue #118, and re-deriving it is part of #418 rather than done here. The 2026-11-21 audit found
 /// the rule broader than the clause for a font that <c>Tf</c> selects but no text shows with, and
-/// for a font shown only in rendering mode 3; and narrower for fonts used only in forms, patterns,
-/// Type 3 glyph procedures or annotation appearances.
+/// for a font shown only in rendering mode 3; and narrower for fonts used only in forms, patterns or
+/// Type 3 glyph procedures.
 /// <para>
 /// The summary states the clause's obligation, and this rule is stricter than it in one direction. NOTE 2 exempts a
 /// font drawn only in text rendering mode 3, and nothing here implements that, so a font used
@@ -37,11 +37,12 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <para><c>/Type3</c> fonts define their glyphs as content streams and so are embedded by
 /// construction.</para>
 /// <para>
-/// Only fonts that a page actually selects via a <c>Tf</c> operator in its content stream are
-/// validated (matching veraPDF, which validates only the current graphics state — issue #118).
-/// Fonts present in <c>/Resources /Font</c> but never selected are not checked. Fonts used only
-/// within form XObjects, Type 3 glyph procedures, or annotation appearance streams are not detected
-/// here at all, which is tracked as issue #450.
+/// From page content, the fonts that a <c>Tf</c> operator selects are validated (matching veraPDF,
+/// which validates only the current graphics state — issue #118). From the normal appearance stream
+/// of each annotation, hidden ones included, the fonts that show at least one glyph in a rendering
+/// mode other than 3 are validated (#882). Fonts present in <c>/Resources /Font</c> but never
+/// selected are not checked. Fonts used only within form XObjects, Type 3 glyph procedures, or a
+/// rollover or down appearance are not detected here (#450).
 /// </para>
 /// </remarks>
 internal sealed class FontEmbeddingRule : IConformanceRule
@@ -58,8 +59,30 @@ internal sealed class FontEmbeddingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
+        var seen = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         foreach (var font in context.EnumerateUsedFonts())
+        {
+            seen.Add(font);
             CheckFont(context, font);
+        }
+
+        // Appearance streams have their own resources. A font is used there when the stream shows
+        // at least one glyph with it, in a rendering mode other than 3.
+        var appearancesRead = new HashSet<int>();
+        foreach (var page in context.EnumeratePages())
+        {
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
+            {
+                foreach (var entry in fonts.Entries)
+                {
+                    if (usage.TextShows.Any(show => show.FontResourceName == entry.Key.Value
+                            && show.Bytes.Length > 0 && show.RenderingMode is >= 0 and not 3)
+                        && context.Resolve(entry.Value) is PdfDictionary font
+                        && seen.Add(font))
+                        CheckFont(context, font);
+                }
+            }
+        }
     }
 
     private void CheckFont(PreflightContext context, PdfDictionary font)

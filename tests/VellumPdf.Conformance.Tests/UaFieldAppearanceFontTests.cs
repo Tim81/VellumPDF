@@ -9,7 +9,8 @@ using VellumPdf.Forms;
 namespace VellumPdf.Conformance.Tests;
 
 /// <summary>
-/// The fonts of form field appearances under ISO 14289-1:2014, 7.21.4.1 and 7.21.7 (#882):
+/// The fonts of form field appearances under ISO 14289-1:2014, 7.21.4.1 and 7.21.7, and under
+/// ISO 19005-2:2011, 6.2.11.4.1 (#882):
 /// <see cref="PdfPreflight"/> and veraPDF are both asked about each file.
 /// </summary>
 [Collection("veraPDF")]
@@ -53,6 +54,44 @@ public sealed class UaFieldAppearanceFontTests
             Assert.Equal(
                 unmapped,
                 report.Contains("clause=\"7.21.7\" testNumber=\"1\" status=\"failed\"", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("text", true)]
+    [InlineData("multiline text", true)]
+    [InlineData("hidden text", true)]
+    [InlineData("empty text", false)]
+    [InlineData("check box on", true)]
+    [InlineData("check box off", true)]
+    [InlineData("radio group", true)]
+    [InlineData("combo box", true)]
+    [InlineData("list box", true)]
+    [InlineData("push button", true)]
+    public void UnderPdfA2AFieldAppearanceIsAskedForItsFontPrograms(string field, bool unembedded)
+    {
+        var bytes = Saved(field);
+
+        var found = PdfPreflight.Validate(bytes, PdfConformance.PdfA2B).Assertions
+            .Where(a => a.RuleId == "ISO19005-2:6.2.11.4.1-font-embedding");
+
+        Assert.Equal(unembedded, found.Any());
+
+        VeraPdf.EnsureAvailable();
+        var dir = !OperatingSystem.IsWindows() && Directory.Exists("/tmp") ? "/tmp" : Path.GetTempPath();
+        var path = Path.Combine(dir, $"vellum-oracle-882a-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, bytes);
+        try
+        {
+            var report = VeraPdf.Report(path, "2b");
+            Assert.Contains("profileName=\"PDF/A-2b validation profile\"", report, StringComparison.Ordinal);
+            Assert.Equal(
+                unembedded,
+                report.Contains("clause=\"6.2.11.4.1\" testNumber=\"1\" status=\"failed\"", StringComparison.Ordinal));
         }
         finally
         {

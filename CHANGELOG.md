@@ -1379,7 +1379,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   check (7.21.7) did not read, so a file with fields in an unembedded Helvetica or ZapfDingbats was
   not reported. Both now read the normal appearance of every annotation, hidden ones included, and
   the mapping check knows that ZapfDingbats has no Unicode values without a `ToUnicode` entry. Such
-  files now fail preflight. The PDF/A rules still read page content only.
+  files now fail preflight. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same
+  appearances; the other PDF/A font rules still read page content only.
 
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
