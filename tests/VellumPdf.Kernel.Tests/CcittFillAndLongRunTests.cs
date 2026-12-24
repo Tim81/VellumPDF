@@ -69,7 +69,8 @@ public sealed class CcittFillAndLongRunTests
 
         var raster = Raster(strip, 1800, 2, new CcittOptions { K = 0, EncodedByteAlign = true });
 
-        Assert.Equal([.. new byte[225], .. Enumerable.Repeat((byte)0xFF, 225)], raster);
+        byte[] expected = [.. new byte[225], .. Enumerable.Repeat((byte)0xFF, 225)];
+        Assert.Equal(expected, raster);
     }
 
     [Fact]
@@ -81,7 +82,8 @@ public sealed class CcittFillAndLongRunTests
 
         var raster = Raster(strip, 5200, 2, new CcittOptions { K = 0, EncodedByteAlign = true });
 
-        Assert.Equal([.. Enumerable.Repeat((byte)0xFF, 650), .. new byte[650]], raster);
+        byte[] expected = [.. Enumerable.Repeat((byte)0xFF, 650), .. new byte[650]];
+        Assert.Equal(expected, raster);
     }
 
     [Fact]
