@@ -298,7 +298,7 @@ public sealed class TableSplitRuleTests
             return Regex.Matches(kids, @"<<(?<mcr>.*?)>>|(?<ref>\d+) 0 R|(?<mcid>\d+)", RegexOptions.Singleline);
         }
 
-        // The cell an element stands for, from the /Lang the test gave it, written in UTF-16.
+        // The cell an element stands for, from the /Lang the test gave it.
         public int? Id(int element) =>
             Regex.Match(Objects[element].Replace("\0", "", StringComparison.Ordinal), @"x-c(\d+)") is { Success: true } m
                 ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;

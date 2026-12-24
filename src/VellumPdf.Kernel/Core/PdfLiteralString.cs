@@ -18,7 +18,7 @@ public sealed class PdfLiteralString : PdfObject
     /// <summary>
     /// Encodes <paramref name="value"/> as UTF-16BE with a byte order mark, the form of a PDF text
     /// string (ISO 32000-2, 7.9.2.2.1) the document information, outline titles, page-label
-    /// prefixes, the catalog's and a structure element's <c>/Lang</c>, and <c>/Alt</c> use, except where
+    /// prefixes and <c>/Alt</c> use, except where
     /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> says one byte a character.
     /// </summary>
     /// <remarks>
@@ -119,13 +119,18 @@ public sealed class PdfLiteralString : PdfObject
         UnicodeBytes(value) > PdfALimits.MaxStringBytes ? TextStringBytes(value) : UnicodeBytes(value);
 
     /// <summary>
-    /// The plain bytes when every character is U+0020 to U+007E, otherwise UTF-16BE with a byte order mark: the form
-    /// of the strings in a marked-content property list.
+    /// The plain bytes when every character is U+0020 to U+007E, otherwise UTF-16BE with a byte
+    /// order mark: the form of the strings in a marked-content property list, and of the catalog's
+    /// and a structure element's <c>/Lang</c>.
     /// </summary>
     internal static PdfLiteralString FromAsciiOrUnicode(string value) =>
         value.AsSpan().ContainsAnyExceptInRange(' ', '~')
             ? Utf16WithMark(value)
             : new PdfLiteralString(System.Text.Encoding.ASCII.GetBytes(value));
+
+    /// <summary>The bytes of the string <see cref="FromAsciiOrUnicode"/> makes, before the escapes of a literal.</summary>
+    internal static long AsciiOrUnicodeBytes(string value) =>
+        value.AsSpan().ContainsAnyExceptInRange(' ', '~') ? UnicodeBytes(value) : value.Length;
 
     // The encoder writes U+FFFD for a lone surrogate, which a reader shows as a replacement
     // character, where copying the code unit would reach the file as ill-formed UTF-16BE.

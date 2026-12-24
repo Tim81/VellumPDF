@@ -183,7 +183,8 @@ public sealed class StructureKidPinTests
         ["paragraph"] = (Paragraph, false, "AD625BB5FCEF0099F7BC3FE1E7F8258A40B471BC34619398E10986F25E302D0E"),
         ["table"] = (Table, false, "A574BC47C3C0A17394D6E730DE24A74E4645EDB52E7099B184D3EDD98AABAF15"),
         ["list"] = (List, false, "768B1C1AD0CC1E1293C12207516176B27B7442FA97F3BE29A355EF5BFE1677B5"),
-        ["figure-pdfa2a"] = (Figure, false, "ECDDBBF1F1D589B9BE0AF93BBC9E85DFD2EA71A7EE1E32E8CB2F468594C225F7"),
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        ["figure-pdfa2a"] = (Figure, false, "4346F16BF70D6FDB305D840E7DF010D39A6BC84D5747B465483CCEBD94AEE9EB"),
         ["heading"] = (Heading, false, "744A878739B5C64F15FA683DA4231AF6B31E9AFD47D94AE6186326AC954F3B70"),
         // link-ua1 and signed-ua1 hold a link that 7.18.1 exempts, so that a PDF/UA-1 save writes it (#745). The
         // link-ua1 value is what main writes for the same document. signed-ua1 still has the value of main's document,
