@@ -747,7 +747,7 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                 // width to the declared /W value with a tolerance of 1 unit.
                 var declaredWidth = _cidWidths.GetWidth(cid);
                 var programWidth = (int)Math.Round(programWidthRaw);
-                if (Math.Abs(declaredWidth - programWidth) > 1 && reported.Add($"{ProgramObject}:width"))
+                if (Math.Abs((long)declaredWidth - programWidth) > 1 && reported.Add($"{ProgramObject}:width"))
                 {
                     context.Report("ISO19005-2:6.2.11.5-glyph-width", "ISO 19005-2:2011, 6.2.11.5",
                         PreflightSeverity.Error,

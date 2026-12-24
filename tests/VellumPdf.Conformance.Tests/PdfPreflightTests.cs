@@ -430,7 +430,10 @@ public sealed partial class PdfPreflightTests
     /// so that font rules — which now scope to fonts actually used by page content (issue #118) —
     /// still exercise the font.
     /// </summary>
-    private static byte[] BuildFontPdf(params PdfObj[] fontObjects)
+    private static byte[] BuildFontPdf(params PdfObj[] fontObjects) =>
+        BuildFontPdfShowing("BT /F0 12 Tf ET", fontObjects);
+
+    private static byte[] BuildFontPdfShowing(string content, params PdfObj[] fontObjects)
     {
         // Objects: 1=catalog 2=pages 3=page 4=resources-dict 5=font-dict-map 6..=fontObjects
         // The content stream comes after the font objects; its number is 6 + fontObjects.Length.
@@ -444,8 +447,26 @@ public sealed partial class PdfPreflightTests
             new("<< /F0 6 0 R >>"),
         };
         objects.AddRange(fontObjects);
-        objects.Add(new PdfObj(string.Empty, Encoding.ASCII.GetBytes("BT /F0 12 Tf ET")));
+        objects.Add(new PdfObj(string.Empty, Encoding.ASCII.GetBytes(content)));
         return AssemblePdf(objects);
+    }
+
+    // The program's width is the largest int and /W holds -1, so their difference is not an int. Glyph 1
+    // is shown: glyph 0 is reported as .notdef before any width is compared.
+    [Fact]
+    public void Validate_CffWidthFarFromW_ReportsGlyphWidth()
+    {
+        var program = CffWidthsTests.Cff([14], [29, 0x7F, 0xFF, 0xFF, 0xFF], [139], twoGlyphs: true);
+        var bytes = BuildFontPdfShowing(
+            "BT /F0 12 Tf <0001> Tj ET",
+            new PdfObj("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [7 0 R] >>"),
+            new PdfObj("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 8 0 R /W [1 [-1]] >>"),
+            new PdfObj("<< /Type /FontDescriptor /FontName /X /FontFile3 9 0 R >>"),
+            new PdfObj("/Subtype /CIDFontType0C", program));
+
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfA2B);
+
+        Assert.Contains(result.Assertions, a => a.RuleId == "ISO19005-2:6.2.11.5-glyph-width");
     }
 
     /// <summary>

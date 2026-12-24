@@ -1418,6 +1418,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Preflight reads the right CFF width for a glyph that leaves its width out (#1016).** A Type 2
+  charstring holds a width only where it differs from `defaultWidthX`, as one operand more than its
+  first stack-clearing operator takes (Adobe Technical Note 5177, 3.1 and 4.1). The width check of
+  ISO 19005-2, 6.2.11.5 took the first operand for the width in every case, and reported a mismatch
+  on valid files. It now counts the operands, through arithmetic operators too. `defaultWidthX` and
+  `nominalWidthX` written as real numbers, read as 0 before, and negative 16.16 numbers, read as
+  large positive ones, are now right. So is the scale of a CID-keyed CFF font with an identity
+  `FontMatrix` in the Top DICT alone, with a `FontMatrix` in a Font DICT and none in the Top DICT,
+  or with one in a Font DICT whose Private DICT is empty. A glyph whose width cannot be told from the start of its charstring, such as one that
+  begins with a subroutine call, is not judged.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
