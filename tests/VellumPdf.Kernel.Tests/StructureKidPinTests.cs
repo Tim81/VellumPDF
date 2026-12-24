@@ -105,12 +105,15 @@ public sealed class StructureKidPinTests
         return d;
     }
 
+    // Outside the page, which ISO 14289-1, 7.18.1 exempts, so that a PDF/UA-1 save writes the unreferenced link (#745).
+    private static readonly PdfRectangle OffPage = new(700, 700, 800, 720);
+
     private static PdfDocument TaggedPageWithLink()
     {
         var d = New(PdfConformance.PdfUA1);
         var page = d.AddPage();
         d.RegisterStructElem(new PdfStructElem("P") { Page = page, Mcid = 0 });
-        d.RegisterLinkAnnotation(page, new PdfLinkAnnotation { Rect = new PdfRectangle(72, 700, 172, 720), Uri = "https://example.com/" });
+        d.RegisterLinkAnnotation(page, new PdfLinkAnnotation { Rect = OffPage, Uri = "https://example.com/" });
         return d;
     }
 
@@ -170,7 +173,7 @@ public sealed class StructureKidPinTests
         sect.AddChild(new PdfStructElem("P") { Page = p2, Mcid = 0 });
         sect.AddChild(new PdfStructElem("P") { Page = p1, Mcid = 0 });
         d.RegisterStructElem(sect);
-        d.RegisterLinkAnnotation(p1, new PdfLinkAnnotation { Rect = new PdfRectangle(72, 700, 172, 720), Uri = "https://example.com/" });
+        d.RegisterLinkAnnotation(p1, new PdfLinkAnnotation { Rect = OffPage, Uri = "https://example.com/" });
         d.AddTextField(p1, "text", new PdfRectangle(72, 600, 272, 620), "Hello");
         return FormTagging.ForUa1(d, ("text", null));
     }
@@ -182,7 +185,10 @@ public sealed class StructureKidPinTests
         ["list"] = (List, false, "768B1C1AD0CC1E1293C12207516176B27B7442FA97F3BE29A355EF5BFE1677B5"),
         ["figure-pdfa2a"] = (Figure, false, "ECDDBBF1F1D589B9BE0AF93BBC9E85DFD2EA71A7EE1E32E8CB2F468594C225F7"),
         ["heading"] = (Heading, false, "744A878739B5C64F15FA683DA4231AF6B31E9AFD47D94AE6186326AC954F3B70"),
-        ["link-ua1"] = (TaggedPageWithLink, false, "8755FDAADFC010FBB19B530C86717A39818BB744940DBE704F728F69C01D3811"),
+        // link-ua1 and signed-ua1 hold a link that 7.18.1 exempts, so that a PDF/UA-1 save writes it (#745). The
+        // link-ua1 value is what main writes for the same document. signed-ua1 still has the value of main's document,
+        // whose link is on the page; with the link off the page its value has to come from a run.
+        ["link-ua1"] = (TaggedPageWithLink, false, "828398A65D525EF0EAF0612FCD9A70D5D58D4A107FA414A09ED74864517D5C00"),
         // Recorded again after #776: the push button's /AP /N is a subdictionary with the state /Off, and the widget has /AS /Off.
         ["form-pdfa2a"] = (PdfA2aForm, false, "3B15448CB921701417D0B894BAF3AC652EB550B86BA17C8D2CA7B7AC396B3ACB"),
         ["pages-out-of-order"] = (PagesOutOfOrder, false, "82C990414D7432B9BE729D13480ABD45BF21B2FDEDECDAF783956E846CE71E37"),

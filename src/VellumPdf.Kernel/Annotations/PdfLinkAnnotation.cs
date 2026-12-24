@@ -132,11 +132,12 @@ public sealed class PdfLinkAnnotation
     /// string is a valid text string and is accepted too.
     /// <para>ISO 14289-1, 7.18.5 requires a link under PDF/UA-1 to have a description in this entry. A link referenced through
     /// <see cref="PdfStructElem.AddLinkReference"/> with a null, empty or white-space value is refused by <c>Save</c>,
-    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. For a
-    /// link that no structure element references, the entry is written when set, and <c>Save</c> does not refuse a missing one.
-    /// The accessor is <see langword="init"/>-only, so a referenced link that was created without a description cannot be given
-    /// one. Build a new document with a link created with <c>Contents</c> set: the element keeps its kid, and no member
-    /// removes one.</para>
+    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. Under
+    /// that claim a link that no structure element references is refused too, with or without this entry, unless ISO
+    /// 14289-1, 7.18.1 exempts it (<see cref="PdfDocument.Save(System.IO.Stream)"/>). Without the claim the entry is written
+    /// when set, and a missing one is not refused.
+    /// The accessor is <see langword="init"/>-only, so a link that was created without a description cannot be given
+    /// one. Create the link again with <c>Contents</c> set, in a new document where the old one holds it.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value holds an unpaired surrogate, or is longer than 16,382 UTF-16 code
     /// units.</exception>
@@ -171,6 +172,12 @@ public sealed class PdfLinkAnnotation
     /// (ISO 32000-1, 12.5.6.5).
     /// </summary>
     internal double[]? QuadPoints { get; init; }
+
+    /// <summary>
+    /// What the refusal of an untagged link under PDF/UA-1 says to do, for a link whose caller cannot reference it.
+    /// Internal: Layout sets it. Null gives the Kernel's own advice.
+    /// </summary>
+    internal string? UntaggedRemedy { get; init; }
 
     /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
     internal PdfDictionary BuildDictionary(PdfIndirectReference? destPageRef)

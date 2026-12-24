@@ -372,6 +372,64 @@ public sealed class TaggedLinkRefusalTests
         Assert.Equal(Count("BT"), Count("ET"));
     }
 
+    // A link drawn before the refusal is registered on the page and its Link element is not in the tree: the
+    // table and the paragraph are registered after their last link. A renderer that catches the refusal and
+    // lets the save go on meets the Kernel's refusal of that link (#745).
+    [Theory]
+    [InlineData("table", "has no text to describe it")]
+    [InlineData("paragraph", "which no element of this document holds")]
+    public void ACaughtRefusalLeavesNoLinkThatASaveWritesWithoutItsElement(string where, string first)
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var font = doc.UseTrueTypeFont(DejaVuBytes);
+        var good = new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/a" };
+        IRenderer renderer;
+        if (where == "table")
+        {
+            var table = new TableElement();
+            table.SetColumnWidths(100, 100);
+            var row = table.AddRow();
+            row.AddCell(new Cell([new("go", good)]));
+            row.AddCell(new Cell([new("\u00A0", new TextStyle { FontRef = font, FontSize = 11, LinkUri = " " })]));
+            renderer = new TableRenderer(table);
+        }
+        else
+        {
+            var nowhere = new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "nowhere" };
+            renderer = new ParagraphRenderer(new Paragraph([new("go", good), new(" there", nowhere)]));
+        }
+
+        var catches = new Catches(renderer);
+        doc.Add(catches);
+        using var ms = new MemoryStream();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+
+        Assert.Contains(first, Assert.IsType<InvalidOperationException>(catches.Caught).Message, StringComparison.Ordinal);
+        Assert.StartsWith("The link to the URI 'https://example.com/a' on page 1, rectangle ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("is not referenced by a Link element in the structure tree", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ms.Length);
+    }
+
+    private sealed class Catches(IRenderer inner) : IRenderer
+    {
+        public InvalidOperationException? Caught { get; private set; }
+
+        public LayoutResult Layout(LayoutContext context) => inner.Layout(context);
+
+        public void Draw(DrawContext ctx)
+        {
+            try
+            {
+                inner.Draw(ctx);
+            }
+            catch (InvalidOperationException e)
+            {
+                Caught = e;
+            }
+        }
+    }
+
     // A surrogate pair cut over two runs of one style is measured by the wrap as one character, so
     // no run may be measured on its own.
     [Theory]

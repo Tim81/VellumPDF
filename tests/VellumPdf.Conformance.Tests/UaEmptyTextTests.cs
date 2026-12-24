@@ -141,11 +141,19 @@ public sealed class UaEmptyTextTests
         AssertBothAnswer(bytes, Rule(entry), described: false);
     }
 
+    // PDF/UA-1 refuses this link at the save, so the file is written under PDF/A-2a, which does not. Both
+    // validators are still asked for their PDF/UA-1 verdict on it.
     [Theory]
     [InlineData("link contents")]
     [InlineData("annotation contents")]
-    public void AnEmptyContentsAsTheLibraryWritesIt(string entry) =>
-        AssertBothAnswer(Written(linkContents: "", tagLink: false), Rule(entry), described: false);
+    public void AnEmptyContentsAsTheLibraryWritesIt(string entry)
+    {
+        var bytes = Written(linkContents: "", claim: KernelConformance.PdfA2a);
+        var contents = new Editor(bytes).Link().Get(new PdfName("Contents"));
+        Assert.Empty(Assert.IsType<PdfLiteralString>(contents).Bytes.ToArray());
+
+        AssertBothAnswer(bytes, Rule(entry), described: false);
+    }
 
     private static (string Id, string Clause, int Test) Rule(string entry) => entry switch
     {
@@ -189,9 +197,10 @@ public sealed class UaEmptyTextTests
     }
 
     // A tagged figure, a formula element and one link, each with a description unless a case says otherwise.
-    private static byte[] Written(string? emptyAltOn = null, string linkContents = "A link", bool tagLink = true)
+    private static byte[] Written(
+        string? emptyAltOn = null, string linkContents = "A link", KernelConformance claim = KernelConformance.PdfUA1)
     {
-        using var d = new PdfDocument { Conformance = KernelConformance.PdfUA1, Language = "en-US" };
+        using var d = new PdfDocument { Conformance = claim, Language = "en-US" };
         d.Info.Title = "Alternative descriptions";
         var page = d.AddPage();
 
@@ -217,12 +226,9 @@ public sealed class UaEmptyTextTests
             Contents = linkContents,
         };
         d.RegisterLinkAnnotation(page, link);
-        if (tagLink)
-        {
-            var element = new PdfStructElem("Link");
-            element.AddLinkReference(page, link);
-            d.RegisterStructElem(element);
-        }
+        var element = new PdfStructElem("Link");
+        element.AddLinkReference(page, link);
+        d.RegisterStructElem(element);
 
         using var ms = new MemoryStream();
         d.Save(ms);
