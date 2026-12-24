@@ -36,11 +36,11 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// clauses 6.2.11.2-6, 6.2.11.6-2, and 6.2.11.6-3; corrupting a composite font's descendant
 /// reproduces 6.2.11.2-2 and 6.2.11.3.2-1.
 /// <para>
-/// Only fonts that a page actually selects via a <c>Tf</c> operator in its content stream are
-/// validated (matching veraPDF, which validates only the current graphics state — issue #118).
-/// Fonts present in <c>/Resources /Font</c> but never selected are not checked. Fonts used only
-/// within form XObjects, Type 3 glyph procedures, or annotation appearance streams are not detected
-/// here at all, which is tracked as issue #450.
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont(Action{PdfDictionary})"/> gives: the ones a
+/// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
+/// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
+/// are not checked, and neither are fonts used only within form XObjects, Type 3 glyph procedures,
+/// or a rollover or down appearance (#450).
 /// </para>
 /// <para>
 /// Glyph presence (§6.2.11.4.1) and glyph-width consistency (§6.2.11.5) are checked by <see
@@ -115,7 +115,7 @@ internal sealed class FontStructureRule : IConformanceRule
     {
         var checkedFonts = new HashSet<int>();
 
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             CheckType(context, font);
             CheckBaseFont(context, font);
@@ -144,7 +144,7 @@ internal sealed class FontStructureRule : IConformanceRule
                     }
                 }
             }
-        }
+        });
     }
 
     private void CheckSimpleFont(PreflightContext context, PdfDictionary font)

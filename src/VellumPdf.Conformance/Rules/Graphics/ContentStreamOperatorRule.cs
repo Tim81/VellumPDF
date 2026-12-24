@@ -75,7 +75,7 @@ internal sealed class ContentStreamOperatorRule : IConformanceRule
     //   Inline image: BI ID EI
     //   Marked content: MP DP BMC BDC EMC
     //   Compatibility: BX EX
-    private static readonly HashSet<string> Iso32000Operators = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> Iso32000Operators = new(StringComparer.Ordinal)
     {
         // Graphics state
         "q", "Q", "cm", "w", "J", "j", "M", "d", "ri", "i", "gs",

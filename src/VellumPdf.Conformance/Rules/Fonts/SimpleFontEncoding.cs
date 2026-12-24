@@ -95,6 +95,24 @@ internal static class SimpleFontEncoding
         return map;
     }
 
+    // ZapfDingbats with no /Encoding and no font program is shown with its built-in encoding, whose
+    // glyph names (a1, a2, ...) are in neither the Adobe Glyph List nor the Symbol set, so no code
+    // but the space meets a condition of ISO 14289-1, 7.21.7. Codes the encoding leaves undefined stay unnamed.
+    public static string?[]? BuiltInZapfDingbats(PreflightContext context, PdfDictionary font)
+    {
+        if (font.Get(PdfName.Encoding) is not null
+            || (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value != "ZapfDingbats"
+            || context.Resolve(font.Get(new PdfName("FontDescriptor"))) is PdfDictionary)
+            return null;
+
+        var names = new string?[256];
+        names[0x20] = "space";
+        foreach (var (first, last) in new[] { (0x21, 0x7E), (0x80, 0x8D), (0xA1, 0xEF), (0xF1, 0xFE) })
+            for (var code = first; code <= last; code++)
+                names[code] = "a1"; // any of its names: only that it is not in the list matters
+        return names;
+    }
+
     private static string?[] BuildWinAnsi()
     {
         var t = new string?[256];

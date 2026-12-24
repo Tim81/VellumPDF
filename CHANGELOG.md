@@ -1418,6 +1418,86 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The font dictionary checks also judge fonts that only annotation appearances show (#952).** Under
+  PDF/A-2 these are the checks of 6.2.11.2, 6.2.11.3 (the `WMode` and `usecmap` checks of an
+  embedded CMap excepted), 6.2.11.4.2, 6.2.11.6 and, under 2u and 2a,
+  the `ToUnicode` entry of a Type 0 font (6.2.11.7.2). Under PDF/UA-1 they are those of 7.21.3,
+  7.21.4.2 and 7.21.6. A font is judged where the normal appearance of an annotation, hidden ones
+  included, shows at least one glyph with it, in any rendering mode. The finding names the page. A damaged appearance font is
+  skipped. No check reads rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
+
+- **More fonts need a `/ToUnicode` entry under PDF/A-2u and 2a (#970).** Preflight asked only that
+  an `Identity-H` or `Identity-V` font had a CMap. It now also reports a shown code that the CMap
+  does not map, a symbolic TrueType font or a Type 1 or Type 3 glyph name outside the Adobe Glyph
+  List with no entry for a shown code, and a Type 0 font with another CMap and no `/ToUnicode`, as
+  ISO 19005-2, 6.2.11.7.2 asks. The fonts that clause excepts are not asked. A file that passed
+  before can now fail. The PDF/UA-1 check of 7.21.7-1 reads `/ToUnicode` with the same parser, so a
+  code mapped after a comment in the CMap now counts as mapped, and neither check reports a missing
+  code where the CMap is based on another (`/UseCMap` or `usecmap`). Both entries here judge the
+  codes that page content and normal annotation appearances show. Form XObjects, Type 3 procedures,
+  rollover and down appearances and predefined CMaps other than Identity are not read, and a CMap
+  that cannot be read in full is not judged for missing codes. For a string with a code outside every
+  codespace range, the CID limit check (6.1.13-10) and the glyph checks can answer differently: the
+  bytes passed over are those ISO 32000-1, 9.7.6.3 gives.
+
+- **ToUnicode values are checked under PDF/A-2u and 2a (#969).** A shown code whose `/ToUnicode`
+  value holds U+0000, U+FEFF or U+FFFE is now reported (ISO 19005-2, 6.2.11.7.2), as PDF/UA-1
+  already did for Identity TrueType-based fonts. A file that passed before can now fail; one that
+  2.3.4 saved under 2u or 2a with U+FEFF in embedded text can get this finding. The PDF/UA-1 check
+  reads the CMap with the same parser, so it also sees a value in a destination of more than two
+  units or after a comment. Of two entries for one code, the later one holds.
+
+- **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
+  the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs or whose
+  `usecmap` names a CMap that is not predefined, and a forbidden ToUnicode value are now reported
+  where only a normal appearance holds the text or the font. The finding names the page. A .notdef
+  reference of a composite font is also reported in text rendering mode 3 for PDF/A-2 (6.2.11.8),
+  which was skipped before. The PDF/A-2 glyph, width, .notdef, CID and CMap checks now read the text
+  of a page as the other font checks do, which changes some of their answers there too: a rendering
+  mode set before `BT` or restored by `Q` holds, a font restored by `Q` is the font judged, the data
+  of an inline image is not read as operators, and a font that no `Tf` selects is not read. A
+  CID-keyed CFF program maps each CID through its charset under `Identity-H` and `Identity-V` too.
+
+- **How page content is read in some cases (#952).** An inline image ends as before at an `EI`
+  between white space, and also at an `EI` without white space before it, or with a delimiter after
+  it, where readable content follows. Where the `EI` taken has no white space before it and another
+  `EI` comes later, the font of text after that one is unknown until the next `Tf` or `Q`. Where an
+  `EI` was passed over for a later one, the font of text after the later one is unknown until the
+  next `Tf`. After the
+  end mark of ASCIIHex or ASCII85 data, the `EI` that follows the mark ends the image. The rules
+  that look for operators, colours, filters and forms read on after such an image too. A hex string
+  with a wrong digit is read from its valid digits. A string given to `TJ` without an array, or
+  beside an array inside its array, is shown. A real operand of `Tr` with a whole value, such as
+  `3.0`, is that mode, and an operand that is no number leaves the mode as it was. After a `gs` that
+  sets a font (`/Font`) the font is unknown; the font it sets is not followed.
+
+- **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
+  non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering
+  mode 3 only, such as a hidden OCR text layer, is no longer reported, on a page or in an appearance
+  (D14). A page font that is selected and shows no glyph is not reported either. A page font whose use
+  cannot be read in full is judged as used for rendering; a font that only appearances show is judged
+  where preflight reads that they paint it.
+
+- **A Type 0 font of an Adobe CJK collection needs no `ToUnicode` under PDF/A (#952).** Preflight
+  reported a font with `Identity-H` or `Identity-V` and no `ToUnicode` entry under 2u and 2a also
+  where its CIDFont is Adobe-GB1, CNS1, Japan1 or Korea1, which 6.2.11.7.2 exempts. It no longer
+  does, on a page or in an appearance.
+
+- **PDF/UA-1 preflight reads the fonts of annotation appearances (#882).** A form field draws its
+  text in an appearance stream, which the font embedding check (7.21.4.1) and the Unicode mapping
+  check (7.21.7) did not read, so a file with fields in an unembedded Helvetica or ZapfDingbats was
+  not reported. Both now read the normal appearance of every annotation, hidden ones included, where
+  the appearance stream has `/Font` resources of its own; a form drawn inside an appearance is still
+  not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances. A finding for an appearance names the page,
+  and a font gives one finding. A damaged appearance is skipped. A font whose `ToUnicode` map does
+  not decode gets no mapping verdict: where page content shows it, the check reads on and then
+  reports that it failed, as before, and where only an appearance shows it, nothing is reported.
+  ZapfDingbats with no `Encoding` and no font
+  descriptor now has no Unicode values without a `ToUnicode` entry, in page content as in an
+  appearance. Files with an unembedded font in an appearance, or with such a ZapfDingbats font, now
+  fail preflight. A font that an appearance selects for an empty string gives no finding; veraPDF
+  1.30.4 reports it (D13 in `docs/conformance-divergences.md`).
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
@@ -3413,9 +3493,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `6.2.4.4-2`) and two PDF/UA-1 font tests, `7.21.4.1-2` and `7.21.5-1`, that veraPDF does not
     fail inside a form either. `6.2.10-2`, which no rule checks (`BlendModeRule` checks the blend
     mode, not the page group colour space), and `6.2.11.7.3-1`, which no rule implements, are now
-    `Deferred`. `ConformanceCatalog.Coverage` therefore reports 78.0%, 77.9% and 78.0% for
-    PDF/A-2b, 2u and 2a (99.3% at each level before) and 87.7% for PDF/UA-1 (99.5% before), each
-    computed from `Coverage(...).Percent` on the built assembly. The denominator leaves out the
+    `Deferred`. `ConformanceCatalog.Coverage` therefore reports 78.0%, 77.6% and 77.6% for
+    PDF/A-2b, 2u and 2a (99.3% at each level before) and 87.7% for PDF/UA-1 (99.5% before), the
+    2u and 2a figures recounted from the catalogue after #969. The denominator leaves out the
     one PDF/A-2 check marked `OutOfScope` (`6.8-5`); PDF/UA-1 has none. The READMEs' "veraPDF
     parity is about 99%" is replaced by those figures, with a statement of what they measure:
     which veraPDF checks a rule covers, not agreement with the standards' text.

@@ -36,8 +36,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///   <item>7.21.3.3-3 mirrors the <c>CMapContentRule</c> usecmap check.</item>
 /// </list>
 /// <para>
-/// Only fonts actually selected via a <c>Tf</c> operator are evaluated (usage-scoped, matching
-/// veraPDF). The primary <c>RuleId</c> is 7.21.3.3-1; 7.21.3.3-2 and 7.21.3.3-3 are reported
+/// Only fonts that page content selects with a <c>Tf</c> operator, or that a normal annotation
+/// appearance shows a glyph with (#952), are evaluated. The primary <c>RuleId</c> is 7.21.3.3-1; 7.21.3.3-2 and 7.21.3.3-3 are reported
 /// under their own rule ids from the same evaluation pass.
 /// </para>
 /// <para>
@@ -71,10 +71,10 @@ internal sealed class UaCMapRule : IConformanceRule
         var reported2 = new HashSet<int>();
         var reported3 = new HashSet<int>();
 
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             if (context.Resolve(font.Get(PdfName.Subtype)) is not PdfName { Value: "Type0" })
-                continue;
+                return;
 
             var rawEncoding = font.Get(_encoding);
             var encoding = context.Resolve(rawEncoding);
@@ -94,19 +94,19 @@ internal sealed class UaCMapRule : IConformanceRule
                 }
                 // Predefined name (including Identity-H/V): §7.21.3.3-2/-3 have no embedded program
                 // to check — they do not apply to predefined-name encodings.
-                continue;
+                return;
             }
 
             // /Encoding is not a name — must resolve to an embedded CMap stream.
             if (rawEncoding is not PdfIndirectReference cmapRef)
-                continue;
+                return;
             if (context.ResolveStream(cmapRef) is not { } cmapStream)
-                continue; // not a stream reference — cannot check -2/-3 without the stream
+                return; // not a stream reference — cannot check -2/-3 without the stream
 
             // ── §7.21.3.3-2 and §7.21.3.3-3: only check each CMap stream once. ──────────────────
             if (!reported2.Contains(cmapRef.ObjectNumber) || !reported3.Contains(cmapRef.ObjectNumber))
                 CheckEmbeddedCMap(context, cmapRef.ObjectNumber, cmapStream, reported2, reported3);
-        }
+        });
     }
 
     private void CheckEmbeddedCMap(

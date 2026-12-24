@@ -1,7 +1,10 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
+using VellumPdf.Conformance.Rules.Graphics;
 using VellumPdf.Core;
 using VellumPdf.Reader;
 
@@ -223,6 +226,12 @@ internal sealed class ContentUsage
         UsedPropertiesNames = usedPropertiesNames;
     }
 
+    /// <summary>
+    /// True when part of the content may not have been read: the scan stopped before the end, a
+    /// stream was left out, a dictionary did not close, or there is an inline image.
+    /// </summary>
+    public bool Truncated { get; set; }
+
     /// <summary>The ExtGState resource names actually applied by a <c>gs</c> operator.</summary>
     public HashSet<string> AppliedExtGStates { get; }
 
@@ -307,6 +316,32 @@ internal sealed class ContentUsage
 }
 
 /// <summary>
+/// What <see cref="ContentStreamUsage.TellsHowAppearancesArePainted"/> has read, over the pages of
+/// one file.
+/// </summary>
+internal sealed class AskedAppearances
+{
+    /// <summary>The annotations, the <c>/N</c> dictionaries and the streams already read.</summary>
+    public HashSet<object> Seen { get; } = [];
+
+    /// <summary>
+    /// The sets of names applied with <c>gs</c> by each stream without <c>/Resources</c>, under its
+    /// object and generation number, and by all such streams of an <c>/N</c> dictionary, under that
+    /// dictionary.
+    /// </summary>
+    public Dictionary<object, IReadOnlyCollection<HashSet<string>>> Applied { get; } = [];
+
+    /// <summary>The names of each <c>/ExtGState</c> dictionary whose state has a soft mask.</summary>
+    public Dictionary<PdfDictionary, HashSet<string>> Masked { get; } = [];
+
+    /// <summary>
+    /// The sets of names, and the collections of several sets, that have no name of
+    /// <see cref="Masked"/>, for each <c>/ExtGState</c> dictionary.
+    /// </summary>
+    public Dictionary<PdfDictionary, HashSet<object>> Clean { get; } = [];
+}
+
+/// <summary>
 /// A minimal content-stream operator scan. It reports which graphics-state (<c>/ExtGState</c>)
 /// resources a page actually applies (via the <c>gs</c> operator), which XObjects it actually paints
 /// (via the <c>Do</c> operator), which font resource names the page selects (via the <c>Tf</c>
@@ -315,9 +350,10 @@ internal sealed class ContentUsage
 /// </summary>
 /// <remarks>
 /// Best-effort and defensive: the page content is decoded and tokenised with the reader's lexer;
-/// inline-image sample data (<c>ID … EI</c>) is skipped; on any malformed or undecodable content the
-/// scan stops and returns what it gathered. It is not a full content-stream interpreter — it tracks
-/// only the operands needed for the questions above.
+/// inline-image sample data (<c>ID … EI</c>) is skipped; a hex string with a wrong digit is read
+/// from its valid digits; a font that <c>gs</c> sets is not followed, and the font is then unknown;
+/// on other malformed or undecodable content the scan stops and returns what it gathered. It is not
+/// a full content-stream interpreter — it tracks only the operands needed for the questions above.
 /// </remarks>
 internal static class ContentStreamUsage
 {
@@ -326,6 +362,9 @@ internal static class ContentStreamUsage
     private static readonly PdfName _properties = new("Properties");
     private static readonly PdfName _mcidKey = new("MCID");
     private static readonly PdfName _xObject = new("XObject");
+    private static readonly PdfName _extGState = new("ExtGState");
+    private static readonly PdfName _pattern = new("Pattern");
+    private static readonly PdfName _softMask = new("SMask");
     private static readonly PdfName _subtype = new("Subtype");
     private static readonly PdfName _imageSubtype = new("Image");
 
@@ -333,6 +372,392 @@ internal static class ContentStreamUsage
     /// XObject-drawing, rendering-intent, selected-colour-space, selected-font, shading usage,
     /// per-show text rendering mode, and marked-content sequences with their inline properties.</summary>
     public static ContentUsage Analyze(PreflightContext context, PdfDictionary page)
+    {
+        // The named-Properties MCID map resolves /Resources /Properties /Name → /MCID for the
+        // named-reference BDC form (ISO 32000-1 §8.7.3.3). The XObject map says which resource names
+        // are images, since only an image Do creates a content item (§7.1-3).
+        var usage = Scan(
+            GetContentBytes(context, page, out var leftOut),
+            BuildNamedPropertiesMcids(context, page),
+            BuildXObjectImageSet(context, page),
+            SetsFont(context, OrNull(() => context.ResolveInherited(page, _resources) as PdfDictionary)));
+        usage.Truncated |= leftOut;
+        return usage;
+    }
+
+    /// <summary>
+    /// The font resources and the usage of each normal appearance stream of the page's annotations.
+    /// A stream with no <c>/Font</c> resources, and a damaged one, is left out. Hidden annotations are included: ISO
+    /// 14289-1 7.21.4.1 counts a font as used when a content stream references one of its glyphs.
+    /// </summary>
+    /// <param name="context">The file under validation.</param>
+    /// <param name="page">The page whose annotations are read.</param>
+    /// <param name="seen">
+    /// The references already read, each with its generation, and the <c>/N</c> dictionaries.
+    /// </param>
+    public static IEnumerable<(PdfDictionary Fonts, ContentUsage Usage)> AnalyzeAppearances(
+        PreflightContext context, PdfDictionary page, HashSet<object> seen)
+    {
+        if (OrNull(() => context.Resolve(page.Get(_annots)) as PdfArray) is not { } annots)
+            yield break;
+
+        for (var i = 0; i < annots.Count; i++)
+        {
+            foreach (var state in OrNull(() => AppearanceStates(context, annots[i], seen)) ?? [])
+            {
+                if (OrNull(() => ReadAppearance(context, state, seen)) is { } read)
+                    yield return (read.Fonts, Scan(read.Bytes, [], [], SetsFont(context, read.Resources)));
+            }
+        }
+    }
+
+    // The /N streams of one annotation: /N itself, or one stream per appearance state.
+    private static List<PdfObject>? AppearanceStates(
+        PreflightContext context, PdfObject entry, HashSet<object> seen)
+    {
+        if (!IsNew(seen, entry)
+            || context.Resolve(entry) is not PdfDictionary annot
+            || context.Resolve(annot.Get(_ap)) is not PdfDictionary ap
+            || ap.Get(_n) is not { } normal)
+            return null;
+
+        if (context.ResolveStream(normal) is not null)
+            return [normal];
+
+        return context.Resolve(normal) is PdfDictionary byState && seen.Add(byState)
+            ? [.. byState.Entries.Select(e => e.Value)]
+            : null;
+    }
+
+    private static (PdfDictionary Resources, PdfDictionary Fonts, byte[] Bytes)? ReadAppearance(
+        PreflightContext context, PdfObject state, HashSet<object> seen)
+    {
+        if (!IsNew(seen, state)
+            || context.ResolveStream(state) is not { } stream
+            || context.Resolve(stream.Dictionary.Get(_resources)) is not PdfDictionary resources
+            || context.Resolve(resources.Get(_font)) is not PdfDictionary fonts
+            || context.DecodeStream(stream) is not { Length: > 0 } bytes)
+            return null;
+
+        return (resources, fonts, bytes);
+    }
+
+    // Whether a gs name is a graphics state of the resources that sets a font (/Font [font size]).
+    private static Func<string, bool> SetsFont(PreflightContext context, PdfDictionary? resources)
+        => name => name.Length > 0 && OrNull(() =>
+            context.Resolve(resources?.Get(_extGState)) is PdfDictionary states
+            && context.Resolve(states.Get(new PdfName(name))) is PdfDictionary state
+            && context.Resolve(state.Get(_font)) is PdfArray { Count: > 0 } font
+            && context.Resolve(font[0]) is PdfDictionary);
+
+    // True for a direct object, and for a reference that was not seen before.
+    private static bool IsNew(HashSet<object> seen, PdfObject entry)
+        => entry is not PdfIndirectReference r || seen.Add((r.ObjectNumber, r.Generation));
+
+    /// <summary>
+    /// What <paramref name="read"/> returns, or null where a damaged object stops it.
+    /// </summary>
+    public static T? OrNull<T>(Func<T?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
+        {
+            return default;
+        }
+    }
+
+    /// <summary>
+    /// The font resource names that one content stream shows at least one glyph with, in any rendering
+    /// mode.
+    /// </summary>
+    public static HashSet<string> ShownWithGlyph(ContentUsage usage)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var show in usage.TextShows)
+        {
+            if (show is { FontResourceName: { Length: > 0 } name } && show.Bytes.Length > 0)
+                names.Add(name);
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// The font resource names that one content stream shows in a rendering mode other than 3.
+    /// </summary>
+    /// <param name="usage">The usage of the stream.</param>
+    /// <param name="needsGlyph">Whether a show of an empty string is left out.</param>
+    public static HashSet<string> ShownVisibly(ContentUsage usage, bool needsGlyph)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var show in usage.TextShows)
+        {
+            // A mode of -1 is unknown, and does not count.
+            if (show is { FontResourceName: { Length: > 0 } name, RenderingMode: >= 0 and not 3 }
+                && (!needsGlyph || show.Bytes.Length > 0))
+                names.Add(name);
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Whether a page's content can be read in full: how every glyph of its fonts is painted. False
+    /// where a part of it cannot be read, or where it can show text that the scan does not read.
+    /// </summary>
+    public static bool TellsHowTextIsPainted(PreflightContext context, PdfDictionary page, ContentUsage usage)
+        => OrNull(() => ReadsInFull(context, context.ResolveInherited(page, _resources) as PdfDictionary, usage));
+
+    /// <summary>
+    /// <see cref="TellsHowTextIsPainted"/> for the appearances of the page's annotations. False also
+    /// where an annotation has a rollover or down appearance, which is not read. A stream without
+    /// <c>/Resources</c> is passed over where it shows no text, draws nothing with <c>Do</c> and
+    /// applies no soft mask of the page's resources with <c>gs</c>.
+    /// </summary>
+    /// <param name="context">The file under validation.</param>
+    /// <param name="page">The page whose annotations are read.</param>
+    /// <param name="asked">What is already read, over the pages of the file.</param>
+    public static bool TellsHowAppearancesArePainted(
+        PreflightContext context, PdfDictionary page, AskedAppearances asked)
+        => OrNull(() =>
+        {
+            if (context.Resolve(page.Get(_annots)) is not PdfArray annots)
+                return true;
+
+            // The names with a soft mask are read once for each /ExtGState dictionary of a page.
+            var resources = context.ResolveInherited(page, _resources) as PdfDictionary;
+            var graphicsStates = context.Resolve(resources?.Get(_extGState)) as PdfDictionary;
+            var masked = graphicsStates is null ? null : SoftMaskNames(context, graphicsStates, asked);
+
+            var seen = asked.Seen;
+            var again = new List<(int, int)>(); // annotations another page has to look at
+            for (var i = 0; i < annots.Count; i++)
+            {
+                if (!IsNew(seen, annots[i])
+                    || context.Resolve(annots[i]) is not PdfDictionary annot
+                    || annot.Get(_ap) is not { } entry)
+                    continue;
+
+                if (context.Resolve(entry) is not PdfDictionary ap
+                    || ap.Get(_rollover) is not null
+                    || ap.Get(_down) is not null
+                    || ap.Get(_n) is not { } normal)
+                    return false;
+
+                // What the streams of /N take from the page is kept under the /N object.
+                List<PdfObject> states;
+                object? target;
+                if (context.ResolveStream(normal) is not null)
+                {
+                    states = [normal];
+                    target = normal is PdfIndirectReference single
+                        ? (single.ObjectNumber, single.Generation)
+                        : null;
+                }
+                else if (context.Resolve(normal) is PdfDictionary byState)
+                {
+                    target = byState;
+                    states = asked.Applied.ContainsKey(byState) || !seen.Add(byState)
+                        ? []
+                        : [.. byState.Entries.Select(e => e.Value)];
+                }
+                else
+                {
+                    return false;
+                }
+
+                HashSet<HashSet<string>>? gathered = null;
+                if (target is not null && asked.Applied.TryGetValue(target, out var applied))
+                    states = [];
+                else
+                    applied = null;
+
+                foreach (var state in states)
+                {
+                    if (state is PdfIndirectReference known
+                        && asked.Applied.TryGetValue((known.ObjectNumber, known.Generation), out var names))
+                    {
+                        Add(ref gathered, names);
+                        continue;
+                    }
+
+                    if (!IsNew(seen, state))
+                        continue;
+                    if (context.ResolveStream(state) is not { } stream
+                        || context.DecodeStream(stream) is not { } bytes)
+                        return false;
+
+                    var usage = Scan(bytes, [], []);
+                    if (stream.Dictionary.Get(_resources) is not { } given)
+                    {
+                        if (usage.Truncated || usage.TextShows.Count > 0 || usage.DrawnXObjects.Count > 0)
+                            return false;
+
+                        if (usage.AppliedExtGStates.Count == 0)
+                            continue;
+
+                        HashSet<string>[] taken = [usage.AppliedExtGStates];
+                        if (state is PdfIndirectReference own)
+                            asked.Applied[(own.ObjectNumber, own.Generation)] = taken;
+                        Add(ref gathered, taken);
+                    }
+                    else if (context.Resolve(given) is not PdfDictionary streamResources
+                        || !ReadsInFull(context, streamResources, usage))
+                    {
+                        return false;
+                    }
+                }
+
+                applied ??= gathered;
+                if (applied is null)
+                    continue;
+
+                if (target is not null)
+                    asked.Applied[target] = applied;
+                if (masked is { Count: > 0 } && TakesSoftMask(graphicsStates!, masked, applied, asked))
+                    return false;
+
+                // Another page can give the same names another meaning, so it looks at this again.
+                if (annots[i] is PdfIndirectReference reference)
+                    again.Add((reference.ObjectNumber, reference.Generation));
+            }
+
+            // Only now: a reference that /Annots repeats is read once for a page.
+            foreach (var key in again)
+                seen.Remove(key);
+
+            return true;
+        });
+
+    // Whether one content stream, with its resources, shows text only in ways the scan reads.
+    private static bool ReadsInFull(PreflightContext context, PdfDictionary? resources, ContentUsage usage)
+    {
+        if (usage.Truncated)
+            return false;
+
+        var xObjects = usage.DrawnXObjects.Count > 0
+            ? context.Resolve(resources?.Get(_xObject)) as PdfDictionary
+            : null;
+        foreach (var name in usage.DrawnXObjects)
+        {
+            if (!IsImage(context, xObjects?.Get(new PdfName(name))))
+                return false;
+        }
+
+        if (resources is null)
+            return true;
+
+        if (context.Resolve(resources.Get(_pattern)) is PdfDictionary patterns && patterns.Entries.Any())
+            return false;
+
+        foreach (var state in AppliedStates(context, resources, usage))
+        {
+            if (state.Get(_font) is not null)
+                return false;
+        }
+
+        if (AppliesSoftMask(context, resources, usage))
+            return false;
+
+        var fonts = context.Resolve(resources.Get(_font)) as PdfDictionary;
+        foreach (var name in usage.UsedFonts)
+        {
+            if (fonts is not null
+                && context.Resolve(fonts.Get(new PdfName(name))) is PdfDictionary font
+                && context.Resolve(font.Get(_subtype)) is PdfName { Value: "Type3" })
+                return false;
+        }
+
+        return true;
+    }
+
+    // The graphics states of the resources that the content applies with gs.
+    private static IEnumerable<PdfDictionary> AppliedStates(
+        PreflightContext context, PdfDictionary? resources, ContentUsage usage)
+    {
+        if (context.Resolve(resources?.Get(_extGState)) is not PdfDictionary states)
+            yield break;
+
+        foreach (var name in usage.AppliedExtGStates)
+        {
+            if (context.Resolve(states.Get(new PdfName(name))) is PdfDictionary state)
+                yield return state;
+        }
+    }
+
+    private static bool AppliesSoftMask(PreflightContext context, PdfDictionary? resources, ContentUsage usage)
+        => AppliedStates(context, resources, usage)
+            .Any(state => context.Resolve(state.Get(_softMask)) is PdfDictionary);
+
+    // Adds the sets one stream applies, each set once. No set is copied.
+    private static void Add(ref HashSet<HashSet<string>>? gathered, IReadOnlyCollection<HashSet<string>> sets)
+    {
+        gathered ??= new HashSet<HashSet<string>>(ReferenceEqualityComparer.Instance);
+        gathered.UnionWith(sets);
+    }
+
+    private static HashSet<string> SoftMaskNames(
+        PreflightContext context, PdfDictionary states, AskedAppearances asked)
+    {
+        if (!asked.Masked.TryGetValue(states, out var masked))
+        {
+            asked.Masked[states] = masked =
+            [
+                .. states.Entries
+                    .Where(e => context.Resolve(e.Value) is PdfDictionary state
+                        && context.Resolve(state.Get(_softMask)) is PdfDictionary)
+                    .Select(e => e.Key.Value),
+            ];
+        }
+
+        return masked;
+    }
+
+    // Whether one of the sets has one of the masked names of an /ExtGState dictionary. What has
+    // none is remembered for that dictionary, so that each set is asked once.
+    private static bool TakesSoftMask(
+        PdfDictionary states, HashSet<string> masked, IReadOnlyCollection<HashSet<string>> sets,
+        AskedAppearances asked)
+    {
+        if (!asked.Clean.TryGetValue(states, out var clean))
+            asked.Clean[states] = clean = new HashSet<object>(ReferenceEqualityComparer.Instance);
+
+        // A collection of several sets is remembered too, so that its sets are not walked again.
+        if (sets.Count > 1 && clean.Contains(sets))
+            return false;
+
+        foreach (var set in sets)
+        {
+            if (clean.Contains(set))
+                continue;
+            if (masked.Any(set.Contains))
+                return true;
+            clean.Add(set);
+        }
+
+        if (sets.Count > 1)
+            clean.Add(sets);
+        return false;
+    }
+
+    private static bool IsImage(PreflightContext context, PdfObject? entry)
+        => context.Resolve(entry) is PdfDictionary xObject
+            && context.Resolve(xObject.Get(_subtype)) is PdfName subtype
+            && subtype.Value == _imageSubtype.Value;
+
+    /// <summary>
+    /// What tells one font from another: the object number where the resource entry is a reference,
+    /// and the dictionary itself where the font is written directly.
+    /// </summary>
+    public static object FontKey(PdfObject entry, PdfDictionary font)
+        => entry is PdfIndirectReference r ? r.ObjectNumber : font;
+
+    private static ContentUsage Scan(
+        byte[]? content, Dictionary<string, int> namedPropertiesMcids, HashSet<string> xObjectIsImage,
+        Func<string, bool>? setsFont = null)
     {
         var applied = new HashSet<string>(StringComparer.Ordinal);
         var drawnXObjects = new HashSet<string>(StringComparer.Ordinal);
@@ -346,14 +771,20 @@ internal static class ContentStreamUsage
         var usesDeviceRgb = false;
         var usesDeviceCmyk = false;
         var usesDeviceGray = false;
+        var truncated = false;
         var textShows = new List<TextShow>();
         var markedContentSequences = new List<MarkedContentSequence>();
         var textShowContexts = new List<TextShowMcContext>();
         var simpleContentItems = new List<SimpleContentItem>();
 
         // Graphics-state stack for q/Q save-restore. Each entry is (fontResourceName, renderingMode,
-        // fillCs, strokeCs). Default rendering mode = 0 (fill text), default font/CS = null.
-        var gsStack = new Stack<(string? Font, int Mode, string? FillCs, string? StrokeCs)>();
+        // fillCs, strokeCs, fontDoubtFrom). Default rendering mode = 0 (fill text), default font/CS = null.
+        var gsStack = new Stack<(string? Font, int Mode, string? FillCs, string? StrokeCs, int Doubt, int Skips)>();
+        // How many inline images had an EI passed over. A font saved before the last of them, and
+        // one that a Q without a matching q would restore, is unknown.
+        var skips = 0;
+        // Past this position the current font is unknown.
+        var fontDoubtFrom = int.MaxValue;
         var currentFont = (string?)null;
         var currentRenderingMode = 0;
 
@@ -367,20 +798,13 @@ internal static class ContentStreamUsage
         // Each entry is the sequence descriptor for the currently-open MC region.
         var mcStack = new Stack<MarkedContentSequence>();
 
-        // Pre-build the named-Properties MCID map for this page (ISO 32000-1 §8.7.3.3).
-        // Resolves /Resources /Properties /Name → /MCID for the named-reference BDC form.
-        var namedPropertiesMcids = BuildNamedPropertiesMcids(context, page);
-
-        // Pre-build the XObject subtype map: XObject resource name → true when /Subtype == /Image.
-        // Used by the Do-operator content-item check (§7.1-3): only image Do ops create content items.
-        var xObjectIsImage = BuildXObjectImageSet(context, page);
-
-        var content = GetContentBytes(context, page);
         if (content is { Length: > 0 })
         {
             try
             {
                 var lexer = new PdfLexer(content);
+                string? FontHere() => lexer.Position > fontDoubtFrom ? null : currentFont;
+                var lastIsNumber = false; // whether the last operand is a number (for Tr)
                 // lastName tracks the most recent /Name token operand (for gs, Do, ri, cs/CS, Tf, sh).
                 // lastInt tracks the most recent integer operand (for Tr).
                 // lastStringBytes tracks the most recent string operand (for Tj, ', ").
@@ -393,7 +817,7 @@ internal static class ContentStreamUsage
                 byte[]? lastStringBytes = null;
                 // Pending string operands for TJ: collected between [ and ]
                 var tjStrings = new List<byte[]>();
-                var inArray = false;
+                var arrayDepth = 0;
                 // Inline dict collection for BDC property dicts.
                 // When we see DictBegin the preceding lastName is the BDC tag; we collect
                 // key-value pairs until DictEnd.
@@ -469,7 +893,8 @@ internal static class ContentStreamUsage
                             else if (token.Kind is TokenKind.LiteralString or TokenKind.HexString
                                      && currentDictKey is not null)
                             {
-                                var strVal = DecodeStringToUtf16(token);
+                                var strVal = DecodeStringToUtf16(token, out var wrongDigit);
+                                truncated |= wrongDigit;
                                 StoreInlineProp(buildingProps!, currentDictKey, null, strVal, null);
                                 currentDictKey = null;
                             }
@@ -493,6 +918,7 @@ internal static class ContentStreamUsage
                         // Does NOT clear lastInt or lastStringBytes.
                         prevName = lastName;
                         lastName = DecodeName(token.Raw.Span);
+                        lastIsNumber = false;
                         continue;
                     }
 
@@ -500,38 +926,45 @@ internal static class ContentStreamUsage
                     {
                         // Integer token — update lastInt; does NOT clear lastName or lastStringBytes.
                         lastInt = ParseInt(token.Raw.Span);
+                        lastIsNumber = true;
                         // (number elements inside a TJ array are spacing adjustments — not text)
                         continue;
                     }
 
                     if (token.Kind == TokenKind.Real)
                     {
-                        // Real number — Tr only takes an integer, so a real before Tr is not valid;
-                        // clear lastInt so we don't misinterpret it as the Tr mode. Does NOT clear
-                        // lastName or lastStringBytes.
-                        lastInt = null;
+                        // A real with a whole value is that value as the operand of Tr; any other
+                        // real is no rendering mode. Does NOT clear lastName or lastStringBytes.
+                        lastInt = ParseWholeReal(token.Raw.Span);
+                        lastIsNumber = true;
                         continue;
                     }
 
                     if (token.Kind is TokenKind.LiteralString or TokenKind.HexString)
                     {
-                        var bytes = DecodeStringBytes(token);
+                        var bytes = DecodeStringBytes(token, out var wrongDigit);
+                        truncated |= wrongDigit;
                         lastStringBytes = bytes;
-                        if (inArray)
+                        lastIsNumber = false;
+                        if (arrayDepth > 0)
                             tjStrings.Add(bytes);
                         continue;
                     }
 
                     if (token.Kind == TokenKind.ArrayBegin)
                     {
-                        inArray = true;
-                        tjStrings.Clear();
+                        // An array inside the array keeps what is already collected.
+                        if (arrayDepth++ == 0)
+                            tjStrings.Clear();
+                        lastIsNumber = false;
                         continue;
                     }
 
                     if (token.Kind == TokenKind.ArrayEnd)
                     {
-                        inArray = false;
+                        if (arrayDepth > 0)
+                            arrayDepth--;
+                        lastIsNumber = false;
                         continue;
                     }
 
@@ -542,7 +975,13 @@ internal static class ContentStreamUsage
                         {
                             case "gs":
                                 if (lastName is not null)
+                                {
                                     applied.Add(lastName);
+                                    // The font the state sets is not followed: it is unknown.
+                                    if (setsFont?.Invoke(lastName) == true)
+                                        currentFont = null;
+                                }
+
                                 break;
 
                             case "rg" or "RG":
@@ -603,8 +1042,16 @@ internal static class ContentStreamUsage
                                     usedPatterns.Add(lastName);
                                 break;
 
+                            case "BT" or "ET":
+                                arrayDepth = 0;
+                                tjStrings.Clear();
+                                break;
+
                             case "Tf":
                                 // /FontName size Tf — lastName holds the font resource name.
+                                arrayDepth = 0;
+                                tjStrings.Clear();
+                                fontDoubtFrom = int.MaxValue;
                                 if (lastName is not null)
                                 {
                                     usedFonts.Add(lastName);
@@ -621,26 +1068,39 @@ internal static class ContentStreamUsage
                                 break;
 
                             case "Tr":
-                                // integer Tr — sets text rendering mode. lastInt is the operand.
-                                currentRenderingMode = lastInt ?? -1;
+                                // integer Tr — sets text rendering mode. lastInt is the operand. An
+                                // operand that is no number leaves the mode as it was.
+                                if (lastIsNumber)
+                                    currentRenderingMode = lastInt ?? -1;
                                 break;
 
                             case "q":
                                 // Save graphics state.
-                                gsStack.Push((currentFont, currentRenderingMode, currentFillCs, currentStrokeCs));
+                                gsStack.Push(
+                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs, fontDoubtFrom, skips));
                                 break;
 
                             case "Q":
                                 // Restore graphics state.
                                 if (gsStack.Count > 0)
-                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs) = gsStack.Pop();
+                                {
+                                    (currentFont, currentRenderingMode, currentFillCs, currentStrokeCs, fontDoubtFrom,
+                                        var saved) = gsStack.Pop();
+                                    if (saved != skips)
+                                        currentFont = null;
+                                }
+                                else if (skips > 0)
+                                {
+                                    currentFont = null;
+                                }
+
                                 break;
 
                             case "Tj":
                                 // string Tj
                                 if (lastStringBytes is not null)
                                 {
-                                    var show = new TextShow(currentFont, currentRenderingMode, lastStringBytes);
+                                    var show = new TextShow(FontHere(), currentRenderingMode, lastStringBytes);
                                     textShowContexts.Add(BuildMcContext(textShows.Count, mcStack));
                                     textShows.Add(show);
                                     simpleContentItems.Add(BuildSimpleContentItem(mcStack));
@@ -650,21 +1110,26 @@ internal static class ContentStreamUsage
                             case "TJ":
                                 // [ ... ] TJ — emit one TextShow per string element collected;
                                 // emit one content item per string element (each is a separate text item).
+                                // A string given to TJ without an array is shown too.
+                                if (lastStringBytes is not null
+                                    && (tjStrings.Count == 0 || !ReferenceEquals(tjStrings[^1], lastStringBytes)))
+                                    tjStrings.Add(lastStringBytes);
                                 foreach (var bytes in tjStrings)
                                 {
-                                    var show = new TextShow(currentFont, currentRenderingMode, bytes);
+                                    var show = new TextShow(FontHere(), currentRenderingMode, bytes);
                                     textShowContexts.Add(BuildMcContext(textShows.Count, mcStack));
                                     textShows.Add(show);
                                     simpleContentItems.Add(BuildSimpleContentItem(mcStack));
                                 }
                                 tjStrings.Clear();
+                                arrayDepth = 0;
                                 break;
 
                             case "'":
                                 // string ' — move to next line then show string
                                 if (lastStringBytes is not null)
                                 {
-                                    var show = new TextShow(currentFont, currentRenderingMode, lastStringBytes);
+                                    var show = new TextShow(FontHere(), currentRenderingMode, lastStringBytes);
                                     textShowContexts.Add(BuildMcContext(textShows.Count, mcStack));
                                     textShows.Add(show);
                                     simpleContentItems.Add(BuildSimpleContentItem(mcStack));
@@ -675,7 +1140,7 @@ internal static class ContentStreamUsage
                                 // aw ac string " — word spacing, char spacing, then show string.
                                 if (lastStringBytes is not null)
                                 {
-                                    var show = new TextShow(currentFont, currentRenderingMode, lastStringBytes);
+                                    var show = new TextShow(FontHere(), currentRenderingMode, lastStringBytes);
                                     textShowContexts.Add(BuildMcContext(textShows.Count, mcStack));
                                     textShows.Add(show);
                                     simpleContentItems.Add(BuildSimpleContentItem(mcStack));
@@ -779,7 +1244,18 @@ internal static class ContentStreamUsage
                                 // EI is consumed by SkipInlineImageData and not seen as a separate token,
                                 // so we emit here (semantically equivalent: one item per inline image).
                                 simpleContentItems.Add(BuildSimpleContentItem(mcStack));
-                                SkipInlineImageData(lexer, content);
+                                arrayDepth = 0;
+                                tjStrings.Clear();
+                                fontDoubtFrom = Math.Min(
+                                    fontDoubtFrom, SkipInlineImageData(lexer, content, out var passedOver));
+                                if (passedOver)
+                                {
+                                    skips++;
+                                    currentFont = null;
+                                }
+
+                                // The end of inline image data is a guess.
+                                truncated = true;
                                 break;
                         }
 
@@ -788,13 +1264,19 @@ internal static class ContentStreamUsage
                         prevName = null;
                         lastInt = null;
                         lastStringBytes = null;
-                        // Note: inArray is NOT reset here.
+                        lastIsNumber = false;
+                        // Note: arrayDepth is NOT reset here.
                     }
                 }
+
+                // The content ended inside a dictionary, so the operators after it were not read.
+                if (dictDepth > 0)
+                    truncated = true;
             }
             catch
             {
                 // Malformed content — keep whatever was collected before the failure.
+                truncated = true;
             }
         }
 
@@ -802,7 +1284,8 @@ internal static class ContentStreamUsage
             drawnXObjects, renderingIntents,
             selectedColorSpaces, usedFonts, paintedShadings, textShows,
             markedContentSequences, textShowContexts, simpleContentItems,
-            usedPatterns, usedPropertiesNames);
+            usedPatterns, usedPropertiesNames)
+        { Truncated = truncated };
     }
 
     // Build a TextShowMcContext from the current MC stack state.
@@ -932,20 +1415,17 @@ internal static class ContentStreamUsage
     // Builds the set of XObject resource names whose /Subtype is /Image.
     // Used by the Do-operator content-item check: only image-Do creates a content item (not form-Do).
     private static HashSet<string> BuildXObjectImageSet(PreflightContext context, PdfDictionary page)
+        => ImageNames(context, context.ResolveInherited(page, _resources) as PdfDictionary);
+
+    private static HashSet<string> ImageNames(PreflightContext context, PdfDictionary? resources)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
-        if (context.ResolveInherited(page, _resources) is not PdfDictionary resources)
-            return set;
-        if (context.Resolve(resources.Get(_xObject)) is not PdfDictionary xObjects)
+        if (context.Resolve(resources?.Get(_xObject)) is not PdfDictionary xObjects)
             return set;
         foreach (var entry in xObjects.Entries)
         {
-            if (context.Resolve(entry.Value) is PdfDictionary xobj
-                && context.Resolve(xobj.Get(_subtype)) is PdfName subtypeName
-                && subtypeName.Value == _imageSubtype.Value)
-            {
+            if (IsImage(context, entry.Value))
                 set.Add(entry.Key.Value);
-            }
         }
         return set;
     }
@@ -959,6 +1439,8 @@ internal static class ContentStreamUsage
     private static readonly PdfName _annots = new("Annots");
     private static readonly PdfName _ap = new("AP");
     private static readonly PdfName _n = new("N");
+    private static readonly PdfName _rollover = new("R");
+    private static readonly PdfName _down = new("D");
     private static readonly PdfName _form = new("Form");
 
     /// <summary>
@@ -1010,7 +1492,7 @@ internal static class ContentStreamUsage
         // Parse the page content to find all Do-drawn XObjects, then recurse.
         try
         {
-            var pageBytes = GetContentBytes(context, page);
+            var pageBytes = GetPageContent(context, page);
             if (pageBytes is { Length: > 0 })
             {
                 if (context.ResolveInherited(page, _resources) is PdfDictionary pageResources)
@@ -1261,34 +1743,37 @@ internal static class ContentStreamUsage
     /// <summary>The page's concatenated, decoded content-stream bytes (or null when empty/undecodable).
     /// Exposed for rules that need a deeper content scan than the operand tracking above.</summary>
     public static byte[]? GetPageContent(PreflightContext context, PdfDictionary page)
-        => GetContentBytes(context, page);
+        => GetContentBytes(context, page, out _);
 
-    private static byte[]? GetContentBytes(PreflightContext context, PdfDictionary page)
+    // leftOut says that a content stream of the page is not in the bytes.
+    private static byte[]? GetContentBytes(PreflightContext context, PdfDictionary page, out bool leftOut)
     {
+        leftOut = false;
         var contentsObj = page.Get(_contents);
         using var ms = new MemoryStream();
         if (context.Resolve(contentsObj) is PdfArray array)
         {
             for (var i = 0; i < array.Count; i++)
-                AppendStream(context, array[i], ms);
+                leftOut |= !AppendStream(context, array[i], ms);
         }
-        else
+        else if (contentsObj is not null)
         {
-            AppendStream(context, contentsObj, ms);
+            leftOut = !AppendStream(context, contentsObj, ms);
         }
         return ms.Length == 0 ? null : ms.ToArray();
     }
 
-    private static void AppendStream(PreflightContext context, PdfObject? streamRef, MemoryStream ms)
+    private static bool AppendStream(PreflightContext context, PdfObject? streamRef, MemoryStream ms)
     {
         var stream = context.ResolveStream(streamRef);
         if (stream is null)
-            return;
+            return false;
         var bytes = context.DecodeStream(stream);
         if (bytes is null)
-            return;
+            return false;
         ms.Write(bytes);
         ms.WriteByte((byte)'\n'); // separate concatenated content streams (ISO 32000-1 §7.8.2)
+        return true;
     }
 
     private static string DecodeName(ReadOnlySpan<byte> raw)
@@ -1323,25 +1808,45 @@ internal static class ContentStreamUsage
         for (; i < raw.Length; i++)
         {
             if (raw[i] < (byte)'0' || raw[i] > (byte)'9') return null;
-            value = value * 10 + (raw[i] - '0');
+            var digit = raw[i] - '0';
+            if (value > (int.MaxValue - digit) / 10) return null; // too large for an int
+            value = value * 10 + digit;
         }
         return sign * value;
     }
 
-    // Decodes the raw bytes of a LiteralString or HexString token to the content bytes.
-    private static byte[] DecodeStringBytes(Token token)
+    // The value of a real that is a whole number, such as "3.0"; null for any other.
+    private static int? ParseWholeReal(ReadOnlySpan<byte> raw)
+        => double.TryParse(raw, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var value)
+            && value == Math.Floor(value) && value is >= int.MinValue and <= int.MaxValue
+                ? (int)value
+                : null;
+
+    // Decodes the raw bytes of a LiteralString or HexString token to the content bytes. A hex
+    // string with a byte that is no hex digit is read from its valid digits.
+    private static byte[] DecodeStringBytes(Token token, out bool wrongDigit)
     {
+        wrongDigit = false;
         if (token.Kind == TokenKind.LiteralString)
             return PdfObjectParser.DecodeLiteralString(token.Raw).Bytes.ToArray();
-        if (token.Kind == TokenKind.HexString)
-            return PdfObjectParser.DecodeHexString(token.Raw).Bytes.ToArray();
-        return [];
+        if (token.Kind != TokenKind.HexString)
+            return [];
+
+        var raw = token.Raw.Span;
+        foreach (var b in raw[1..^1])
+            wrongDigit |= !IsWhitespace(b) && Hex(b) < 0;
+
+        ReadOnlyMemory<byte> digits = token.Raw;
+        if (wrongDigit)
+            digits = (byte[])[(byte)'<', .. token.Raw.ToArray().Where(b => Hex(b) >= 0), (byte)'>'];
+        return PdfObjectParser.DecodeHexString(digits).Bytes.ToArray();
     }
 
     // Decodes a string token to a UTF-16 / Latin-1 string for property dict values.
-    private static string DecodeStringToUtf16(Token token)
+    private static string DecodeStringToUtf16(Token token, out bool wrongDigit)
     {
-        var bytes = DecodeStringBytes(token);
+        var bytes = DecodeStringBytes(token, out wrongDigit);
         if (bytes.Length == 0) return string.Empty;
         // PDF strings: if starts with BOM (FE FF → UTF-16 BE, FF FE → UTF-16 LE), decode accordingly;
         // otherwise treat as PDFDocEncoding / Latin-1.
@@ -1360,25 +1865,310 @@ internal static class ContentStreamUsage
         _ => -1,
     };
 
-    internal static void SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
+    // How far after an EI the content is looked at.
+    private const int OperatorWindow = 128;
+
+    /// <summary>
+    /// Moves <paramref name="lexer"/> from the end of <c>ID</c> past the <c>EI</c> that ends the data.
+    /// After the end mark of ASCIIHex or ASCII85 data it is the <c>EI</c> that follows the mark. An
+    /// <c>EI</c> with white space before it, and white space or the end of the content after it, ends
+    /// the data. An <c>EI</c> without white space before it (ISO 32000-1, 8.9.7, asks for none), or
+    /// with a delimiter after it, ends the data where readable content follows.
+    /// </summary>
+    /// <returns>
+    /// Where the <c>EI</c> taken has no white space before it and follows no end mark, the position of
+    /// the next <c>EI</c>: past it the graphics state cannot be told for certain.
+    /// <see cref="int.MaxValue"/> otherwise.
+    /// </returns>
+    internal static int SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
+        => SkipInlineImageData(lexer, content, out _);
+
+    // passedOver: an EI was not taken as the end, so the bytes before the one taken may hold
+    // operators that were meant to be read.
+    private static int SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content, out bool passedOver)
     {
-        // After 'ID' a single whitespace precedes the raw samples, which run to a whitespace-delimited
-        // 'EI'. Resume tokenising after that marker so binary samples are not mis-read as operators.
-        var pos = lexer.Position;
-        if (pos < content.Length && IsWhitespace(content[pos]))
-            pos++;
-        for (; pos + 1 < content.Length; pos++)
+        passedOver = false;
+        var search = _inlineImageSearches.GetValue(lexer, _ => new InlineImageSearch());
+        var filter = InlineImageFilter(content, search.DataStart, lexer.Position - 2);
+
+        // A single white space follows ID.
+        var start = lexer.Position;
+        if (start < content.Length && IsWhitespace(content[start]))
+            start++;
+        search.DataStart = start;
+
+        var marked = EndAfterMark(content, start, filter, search);
+        if (marked >= 0)
         {
-            if (content[pos] == (byte)'E' && content[pos + 1] == (byte)'I'
-                && (pos == 0 || IsWhitespace(content[pos - 1]))
-                && (pos + 2 >= content.Length || IsWhitespace(content[pos + 2])))
+            lexer.Seek(marked);
+            return int.MaxValue;
+        }
+
+        for (var i = start; (i = NextEndImage(content, i)) != int.MaxValue; i += 2)
+        {
+            var spacedBefore = i == 0 || IsWhitespace(content[i - 1]);
+            if ((spacedBefore && (i + 2 == content.Length || IsWhitespace(content[i + 2])))
+                || ReadableContentFollows(content, i + 2))
             {
-                lexer.Seek(pos + 2);
-                return;
+                lexer.Seek(i + 2);
+                return spacedBefore ? int.MaxValue : RememberedEndImage(content, i + 2, search);
+            }
+
+            passedOver = true;
+        }
+
+        lexer.Seek(content.Length);
+        return int.MaxValue;
+    }
+
+    // Whether EI stands at i, with white space, a delimiter or the end of the content after it.
+    private static bool IsEndImage(ReadOnlySpan<byte> content, int i)
+        => i + 1 < content.Length && content[i] == (byte)'E' && content[i + 1] == (byte)'I'
+            && (i + 2 == content.Length || IsWhitespace(content[i + 2])
+                || "()<>[]{}/%"u8.Contains(content[i + 2]));
+
+    // The position of the next EI from here that ends a word, int.MaxValue where there is none.
+    private static int NextEndImage(ReadOnlySpan<byte> content, int from)
+    {
+        while (from < content.Length)
+        {
+            var found = content[from..].IndexOf("EI"u8);
+            if (found < 0)
+                break;
+            from += found;
+            if (IsEndImage(content, from))
+                return from;
+            from++;
+        }
+
+        return int.MaxValue;
+    }
+
+    // NextEndImage, remembered between the images of one content stream.
+    private static int RememberedEndImage(ReadOnlySpan<byte> content, int from, InlineImageSearch search)
+    {
+        if (search.NextEnd < from)
+            search.NextEnd = NextEndImage(content, from);
+        return search.NextEnd;
+    }
+
+    // Whether the bytes from here, as far as they are looked at, are white space and printable
+    // ASCII, and the first keyword in them is an operator or the content ends before one. A string or
+    // a comment that does not end in them makes the answer no.
+    private static bool ReadableContentFollows(ReadOnlySpan<byte> content, int from)
+    {
+        var window = content.Slice(from, Math.Min(OperatorWindow, content.Length - from));
+        var cut = from + window.Length < content.Length;
+        foreach (var b in window)
+        {
+            if (b is not (9 or 10 or 12 or 13 or (>= 0x20 and <= 0x7E)))
+                return false;
+        }
+
+        var i = 0;
+        while (i < window.Length)
+        {
+            var b = window[i];
+            if (IsWhitespace(b) || b is (byte)'[' or (byte)']')
+            {
+                i++;
+            }
+            else if (b == (byte)'%')
+            {
+                while (i < window.Length && window[i] is not (10 or 13))
+                    i++;
+                if (i == window.Length && cut)
+                    return false;
+            }
+            else if (b == (byte)'(')
+            {
+                var depth = 0;
+                do
+                {
+                    if (window[i] == (byte)'\\')
+                        i++;
+                    else if (window[i] == (byte)'(')
+                        depth++;
+                    else if (window[i] == (byte)')')
+                        depth--;
+                    i++;
+                }
+                while (depth > 0 && i < window.Length);
+                if (depth > 0)
+                    return false;
+            }
+            else if (window[i..].StartsWith("<<"u8) || window[i..].StartsWith(">>"u8))
+            {
+                i += 2;
+            }
+            else if (b == (byte)'<')
+            {
+                var close = window[i..].IndexOf((byte)'>');
+                if (close < 0)
+                    return false;
+                i += close + 1;
+            }
+            else if (b is (byte)'>' or (byte)')' or (byte)'{' or (byte)'}')
+            {
+                return false;
+            }
+            else
+            {
+                // A name, a number or a keyword: up to white space or a delimiter.
+                var after = window[(i + 1)..].IndexOfAny(" \t\n\f\r()<>[]{}/%"u8);
+                var length = after < 0 ? window.Length - i : after + 1;
+                var word = window.Slice(i, length);
+                i += length;
+                if (b == (byte)'/' || word.IndexOfAnyExcept("0123456789+-."u8) < 0
+                    || word.SequenceEqual("true"u8) || word.SequenceEqual("false"u8)
+                    || word.SequenceEqual("null"u8))
+                    continue;
+
+                // A keyword at the end of the window may be cut short. EI and ID do not follow EI.
+                var op = Encoding.Latin1.GetString(word);
+                return !(cut && i == window.Length) && op is not ("EI" or "ID")
+                    && ContentStreamOperatorRule.Iso32000Operators.Contains(op);
             }
         }
-        lexer.Seek(content.Length);
+
+        return !cut;
     }
+
+    // The first filter of the inline image whose ID starts at idStart, or null. BI is looked for
+    // no further back than floor.
+    private static string? InlineImageFilter(ReadOnlySpan<byte> content, int floor, int idStart)
+    {
+        var begin = idStart - 2;
+        while (begin >= floor
+            && !(content[begin] == (byte)'B' && content[begin + 1] == (byte)'I'
+                && (begin == 0 || IsWhitespace(content[begin - 1]))
+                && (IsWhitespace(content[begin + 2]) || content[begin + 2] == (byte)'/')))
+            begin--;
+        if (begin < floor || begin < 0)
+            return null;
+
+        var dictionary = content[(begin + 2)..idStart];
+        var i = 0;
+        while (TryReadWord(dictionary, ref i, out var key))
+        {
+            if (key[0] != (byte)'/' || DecodeName(key) is not ("F" or "Filter"))
+                continue;
+
+            if (!TryReadWord(dictionary, ref i, out var value)
+                || (value[0] == (byte)'[' && !TryReadWord(dictionary, ref i, out value)))
+                break;
+            return value[0] == (byte)'/' ? DecodeName(value) : null;
+        }
+
+        return null;
+    }
+
+    // The next word of an inline image's dictionary: a name, a literal or hex string, << or >>,
+    // another single delimiter, or a run of regular characters. White space and comments are passed.
+    // False at the end.
+    private static bool TryReadWord(ReadOnlySpan<byte> content, ref int i, out ReadOnlySpan<byte> word)
+    {
+        while (i < content.Length && (IsWhitespace(content[i]) || content[i] == (byte)'%'))
+        {
+            if (content[i] != (byte)'%')
+                i++;
+            else
+                while (i < content.Length && content[i] is not (10 or 13))
+                    i++;
+        }
+
+        word = default;
+        if (i >= content.Length)
+            return false;
+
+        var start = i;
+        var b = content[i];
+        if (b == (byte)'(')
+        {
+            var depth = 0;
+            do
+            {
+                if (content[i] == (byte)'\\')
+                    i++;
+                else if (content[i] == (byte)'(')
+                    depth++;
+                else if (content[i] == (byte)')')
+                    depth--;
+                i++;
+            }
+            while (depth > 0 && i < content.Length);
+        }
+        else if (content[i..].StartsWith("<<"u8) || content[i..].StartsWith(">>"u8))
+        {
+            i += 2;
+        }
+        else if (b == (byte)'<')
+        {
+            var close = content[i..].IndexOf((byte)'>');
+            i = close < 0 ? content.Length : i + close + 1;
+        }
+        else if (b is (byte)'[' or (byte)']' or (byte)'{' or (byte)'}' or (byte)'>' or (byte)')')
+        {
+            i++;
+        }
+        else
+        {
+            var after = content[(i + 1)..].IndexOfAny(" \0\t\n\f\r()<>[]{}/%"u8);
+            i = after < 0 ? content.Length : i + after + 1;
+        }
+
+        i = Math.Min(i, content.Length);
+        word = content[start..i];
+        return true;
+    }
+
+    // Where reading goes on after ASCIIHex or ASCII85 data: past the EI that follows the end mark.
+    // -1 for other data, and where no end mark with EI after it ends the bytes of the alphabet.
+    private static int EndAfterMark(
+        ReadOnlySpan<byte> content, int start, string? filter, InlineImageSearch search)
+    {
+        var i = start;
+        int mark;
+        if (filter is "AHx" or "ASCIIHexDecode")
+        {
+            while (i < content.Length && (IsWhitespace(content[i]) || Hex(content[i]) >= 0))
+                i++;
+            mark = i < content.Length && content[i] == (byte)'>' ? i + 1 : -1;
+        }
+        else if (filter is "A85" or "ASCII85Decode" && start > search.NoBase85MarkTo)
+        {
+            while (i < content.Length
+                && (IsWhitespace(content[i]) || content[i] is >= (byte)'!' and <= (byte)'u' or (byte)'z'))
+                i++;
+            mark = content[i..].StartsWith("~>"u8) ? i + 2 : -1;
+        }
+        else
+        {
+            return -1;
+        }
+
+        if (mark >= 0)
+        {
+            while (mark < content.Length && IsWhitespace(content[mark]))
+                mark++;
+            if (IsEndImage(content, mark))
+                return mark + 2;
+        }
+
+        if (filter is "A85" or "ASCII85Decode")
+            search.NoBase85MarkTo = i;
+        return -1;
+    }
+
+    // What the earlier searches in one content stream found.
+    private sealed class InlineImageSearch
+    {
+        public int DataStart;
+        public int NextEnd = -1;
+        public int NoBase85MarkTo = -1;
+    }
+
+    private static readonly ConditionalWeakTable<PdfLexer, InlineImageSearch> _inlineImageSearches = new();
 
     private static bool IsWhitespace(byte b) => b is 0 or 9 or 10 or 12 or 13 or 32;
 }

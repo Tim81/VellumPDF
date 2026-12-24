@@ -33,16 +33,19 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// the rule. This is deliberately conservative (under-detection preferred over false positive).
 /// </para>
 /// <para>
-/// Only fonts whose resource key appears in a <c>Tf</c> operator in a page content stream are
-/// evaluated (usage-scoped, matching veraPDF). Fonts present in <c>/Resources /Font</c> but never
+/// Only fonts whose resource key appears in a <c>Tf</c> operator in a page content stream or in the
+/// normal appearance stream of an annotation are evaluated (usage-scoped, matching veraPDF). A hidden
+/// annotation is not exempt: the exemption of 7.18.1 is for the requirements of 7.18. A rollover or
+/// down appearance is not read, and an appearance with no <c>/Font</c> resources of its own, or one
+/// that is damaged, is skipped. Fonts present in <c>/Resources /Font</c> but never
 /// selected are not checked. Type0 and Type3 fonts are skipped unconditionally.
 /// </para>
 /// <para>
 /// Cites ISO 14289-1:2014, 7.21.4.1, and takes its predicate from veraPDF 1.30.2 (clause 7.21.4.1,
 /// testNumber 1). It was written from veraPDF's PDF/UA-1 profile and checked against veraPDF,
 /// before ISO 14289-1 was held. The 2026-11-21 audit against the clause text (#428) found it
-/// narrower: it skips every Type 0 font and never examines the descendant CIDFont, and it sees only
-/// fonts that page content selects with <c>Tf</c>. The visible/invisible probe results: (a)
+/// narrower: it skips every Type 0 font and never examines the descendant CIDFont, and it saw only
+/// fonts that page content selects with <c>Tf</c> (annotation appearances are read since #882). The visible/invisible probe results: (a)
 /// non-embedded Helvetica drawn visibly → veraPDF fires 7.21.4.1-1 (exit 1); (b) non-embedded
 /// Helvetica drawn only with 3 Tr → veraPDF does NOT fire 7.21.4.1-1 (3 Tr exemption); (c) embedded
 /// TrueType drawn visibly → veraPDF does not fire 7.21.4.1-1.
@@ -66,85 +69,78 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        // Build a map: page → TextShows, so we can look up shows per page once.
-        // Also track seen font objects (by resolution identity) to avoid duplicate findings.
-        var reportedFonts = new HashSet<int>(); // object numbers already reported
+        var reportedFonts = new HashSet<object>();
+        var appearancesRead = new HashSet<object>();
 
+        var pageNumber = 0;
         foreach (var page in context.EnumeratePages())
         {
-            if (context.ResolveInherited(page, PdfName.Resources) is not PdfDictionary resources)
-                continue;
-            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
-                continue;
+            pageNumber++;
+            if (context.ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+                && context.Resolve(resources.Get(PdfName.Font)) is PdfDictionary pageFonts)
+                Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), reportedFonts, appearancePage: null);
 
-            var usage = ContentStreamUsage.Analyze(context, page);
-            var textShows = usage.TextShows;
-            if (textShows.Count == 0)
-                continue;
+            // An appearance stream has its own resources, not the page's. A widget with no value
+            // shows an empty string there, which references no glyph.
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
+                Check(context, fonts, usage, reportedFonts, pageNumber);
+        }
+    }
 
-            // For each font resource actually used on this page (Tf-selected), check it.
-            foreach (var entry in fontResources.Entries)
+    // Reports each font of fontResources that the usage of one content stream shows visibly.
+    private void Check(
+        PreflightContext context, PdfDictionary fontResources, ContentUsage usage,
+        HashSet<object> reportedFonts, int? appearancePage)
+    {
+        foreach (var name in ContentStreamUsage.ShownVisibly(usage, needsGlyph: appearancePage is not null))
+        {
+            try
             {
-                var resourceName = entry.Key.Value;
-
-                // Only evaluate fonts that were actually selected by a Tf on this page.
-                if (!usage.UsedFonts.Contains(resourceName))
-                    continue;
-
-                if (context.Resolve(entry.Value) is not PdfDictionary font)
-                    continue;
-
-                var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
-
-                // Type3 glyphs are content streams — embedded by construction; skip.
-                // Type0 (composite) fonts are exempt from this rule (separate rule).
-                if (subtype is "Type3" or "Type0")
-                    continue;
-
-                // Only simple fonts: Type1, TrueType, MMType1.
-                if (subtype is not ("Type1" or "TrueType" or "MMType1"))
-                    continue;
-
-                var objectNumber = entry.Value is PdfIndirectReference iref ? iref.ObjectNumber : -1;
-
-                // If this font object was already reported (on an earlier page), skip — but only AFTER
-                // confirming a violation below, so that a font drawn invisibly on one page and visibly
-                // on another is still caught on the page where it is visible (the dedup must not mark a
-                // font seen until it actually fires).
-                if (objectNumber >= 0 && reportedFonts.Contains(objectNumber))
-                    continue;
-
-                // Check whether this font has an embedded program.
-                if (HasEmbeddedProgram(context, font, subtype))
-                    continue; // embedded — compliant by construction
-
-                // Non-embedded simple font: look for a positively-observed visible draw.
-                // A visible draw is a TextShow for this resource name with RenderingMode in 0..8
-                // excluding 3, AND never –1 (unknown).
-                var hasVisibleDraw = false;
-                foreach (var show in textShows)
-                {
-                    if (show.FontResourceName != resourceName)
-                        continue;
-                    // RenderingMode -1 = unknown (parse gap) — treat as NOT a confirmed visible draw.
-                    // RenderingMode 3 = invisible text — exempt.
-                    // Any other determined mode (0–2, 4–8) is visible.
-                    if (show.RenderingMode >= 0 && show.RenderingMode != 3)
-                    {
-                        hasVisibleDraw = true;
-                        break;
-                    }
-                }
-
-                if (!hasVisibleDraw)
-                    continue; // no confirmed visible draw — don't fire (FP-safe)
-
-                // Confirmed violation: mark the font reported (dedup across pages) and emit once.
-                if (objectNumber >= 0)
-                    reportedFonts.Add(objectNumber);
-                Report(context, font);
+                CheckFont(context, fontResources, name, reportedFonts, appearancePage);
+            }
+            catch (Exception e) when (appearancePage is not null && e is not OutOfMemoryException)
+            {
+                // A damaged font object in an appearance is skipped.
             }
         }
+    }
+
+    private void CheckFont(
+        PreflightContext context, PdfDictionary fontResources, string name,
+        HashSet<object> reportedFonts, int? appearancePage)
+    {
+        if (fontResources.Get(new PdfName(name)) is not { } entry)
+            return;
+
+        if (context.Resolve(entry) is not PdfDictionary font)
+            return;
+
+        var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
+
+        // Type3 glyphs are content streams — embedded by construction; skip.
+        // Type0 (composite) fonts are exempt from this rule (separate rule).
+        if (subtype is "Type3" or "Type0")
+            return;
+
+        // Only simple fonts: Type1, TrueType, MMType1.
+        if (subtype is not ("Type1" or "TrueType" or "MMType1"))
+            return;
+
+        var key = ContentStreamUsage.FontKey(entry, font);
+
+        // If this font object was already reported, skip — but only AFTER confirming a
+        // violation below, so that a font drawn invisibly in one stream and visibly in
+        // another is still caught where it is visible.
+        if (reportedFonts.Contains(key))
+            return;
+
+        // Check whether this font has an embedded program.
+        if (HasEmbeddedProgram(context, font, subtype))
+            return; // embedded — compliant by construction
+
+        // Confirmed violation: mark the font reported and emit once.
+        reportedFonts.Add(key);
+        Report(context, font, appearancePage);
     }
 
     // Mirrors FontEmbeddingRule.HasEmbeddedProgram: checks FontFile / FontFile2 / FontFile3 by subtype.
@@ -185,16 +181,20 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
         };
     }
 
-    private void Report(PreflightContext context, PdfDictionary font)
+    private void Report(PreflightContext context, PdfDictionary font, int? appearancePage)
     {
         var name = (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value;
         var which = name is null ? "A font" : $"The font /{name}";
+        var where = appearancePage is null ? "" : $", in the appearance of an annotation on page {appearancePage},";
+        var fix = appearancePage is null
+            ? ""
+            : " Embed the font used by that appearance, or remove the PDF/UA-1 claim.";
         context.Report(
             RuleId,
             Clause,
             PreflightSeverity.Error,
-            $"{which} is a non-embedded simple font drawn with a visible text rendering mode. "
+            $"{which}{where} is a non-embedded simple font drawn with a visible text rendering mode. "
             + "PDF/UA-1 §7.21.4.1 requires a simple font either to embed its font program "
-            + "or to be used only with text rendering mode 3 (invisible text).");
+            + "or to be used only with text rendering mode 3 (invisible text)." + fix);
     }
 }

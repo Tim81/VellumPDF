@@ -1,6 +1,9 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+using System.Runtime.ExceptionServices;
+using VellumPdf.Conformance.Rules.Fonts;
 using VellumPdf.Core;
 using VellumPdf.Reader;
 
@@ -14,6 +17,11 @@ namespace VellumPdf.Conformance.Rules;
 internal sealed class PreflightContext
 {
     private readonly List<PreflightAssertion> _assertions;
+    private List<(object Key, PdfDictionary Font, int Page)>? _appearanceFonts;
+    private HashSet<object>? _renderedFonts;
+    private bool _paintingUnknown;
+    private int? _appearancePage;
+    private bool _findingIsInText;
 
     internal PreflightContext(
         PdfDocumentReader reader,
@@ -375,19 +383,286 @@ internal sealed class PreflightContext
     }
 
     /// <summary>
-    /// Enumerates the distinct font dictionaries that are actually <em>used</em> by page content:
-    /// only fonts whose resource key appears in a <c>Tf</c> text-font operator in that page's
-    /// content stream are yielded. Each font object is yielded once even when shared across pages,
-    /// matching veraPDF's behaviour of validating only fonts selected by the current graphics state
-    /// rather than every font merely present in <c>/Resources /Font</c> (issue #118).
+    /// Runs <paramref name="check"/> on each font dictionary that page content selects or that an
+    /// annotation appearance shows a glyph with.
     /// </summary>
     /// <remarks>
-    /// Limitation: fonts referenced only from form XObjects, Type 3 glyph procedures, or annotation
-    /// appearance streams are not detected here at all, which is tracked as issue #450 and inherited
-    /// by every rule that calls this. Fonts used <em>only</em> in those contexts are therefore
-    /// under-detected rather than over-rejected, which is the conservative direction.
+    /// The page fonts come first, from <see cref="EnumerateUsedFontEntries"/>. Then, for a font that
+    /// no page selects, the normal appearance stream of each annotation is read, as
+    /// <see cref="ContentStreamUsage.AnalyzeAppearances"/> describes: a font is taken where the stream
+    /// shows at least one glyph with it, in any rendering mode. A finding that
+    /// <paramref name="check"/> reports for such a font says so and names the page. Where
+    /// <paramref name="check"/> throws on such a font, that font is skipped, except for the exceptions
+    /// <see cref="PdfPreflight"/> lets through from any rule. A font written as a reference is given
+    /// once. A font written directly in a page's resources is given for each page that selects it.
+    /// A font is named by the <c>Tf</c> operator only: the <c>/Font</c> entry of an ExtGState set with
+    /// <c>gs</c> is not followed, so glyphs shown with it count for the font the last <c>Tf</c> set.
+    /// Fonts used only within form XObjects, Type 3 glyph procedures, or a rollover or down
+    /// appearance are not given (#450).
     /// </remarks>
-    public IEnumerable<PdfDictionary> EnumerateUsedFonts()
+    public void ForEachShownFont(Action<PdfDictionary> check)
+        => ForEachShownFont((font, _) => check(font));
+
+    /// <summary>
+    /// <see cref="ForEachShownFont(Action{PdfDictionary})"/>, with a function that says whether the font
+    /// is used for rendering: page content or a normal appearance shows a glyph with it in a rendering
+    /// mode other than 3, or in a mode that could not be read. A page font whose use cannot be read in
+    /// full is judged as used for rendering.
+    /// </summary>
+    public void ForEachShownFont(Action<PdfDictionary, Func<bool>> check)
+    {
+        var onPages = new HashSet<object>();
+        foreach (var (entry, font) in EnumerateUsedFontEntries())
+        {
+            var key = ContentStreamUsage.FontKey(entry, font);
+            onPages.Add(key);
+            check(font, () => IsUsedForRendering(key));
+        }
+
+        ForEachAppearanceFont(onPages, check);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/> on each font that a normal annotation appearance shows a glyph
+    /// with, as <see cref="ForEachShownFont(Action{PdfDictionary})"/> does for the fonts no page
+    /// selects, without leaving any out.
+    /// </summary>
+    public void ForEachAppearanceFont(Action<PdfDictionary> check)
+        => ForEachAppearanceFont([], (font, _) => check(font));
+
+    private void ForEachAppearanceFont(HashSet<object> skip, Action<PdfDictionary, Func<bool>> check)
+    {
+        foreach (var (key, font, page) in _appearanceFonts ??= ReadAppearanceFonts())
+        {
+            if (skip.Contains(key))
+                continue;
+
+            _appearancePage = page;
+            try
+            {
+                check(font, () => IsPainted(key));
+            }
+            catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
+            {
+                // A damaged font object is skipped.
+            }
+            finally
+            {
+                _appearancePage = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/> on each normal appearance stream of the annotations that has
+    /// <c>/Font</c> resources of its own, hidden annotations included, with those resources and the
+    /// stream's usage. A finding that <paramref name="check"/> reports says that the
+    /// text is in an appearance and names the page. Where <paramref name="check"/> throws, that stream
+    /// is skipped, except for the exceptions <see cref="PdfPreflight"/> lets through from any rule.
+    /// A stream that several annotations share is read once. Forms inside an appearance, and rollover
+    /// and down appearances, are not read (#450).
+    /// </summary>
+    public void ForEachAppearance(Action<PdfDictionary, ContentUsage> check)
+    {
+        var read = new HashSet<object>();
+        var pageNumber = 0;
+        foreach (var page in EnumeratePages())
+        {
+            pageNumber++;
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            {
+                _appearancePage = pageNumber;
+                _findingIsInText = true;
+                try
+                {
+                    check(fonts, usage);
+                }
+                catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
+                {
+                    // A damaged stream or object is skipped.
+                }
+                finally
+                {
+                    _appearancePage = null;
+                    _findingIsInText = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// What <paramref name="read"/> returns. Inside <see cref="ForEachAppearance"/> a damaged object
+    /// gives null, so that one font does not end the check of its stream. Elsewhere it throws.
+    /// </summary>
+    public T? Guarded<T>(Func<T?> read)
+        => _appearancePage is null ? read() : ContentStreamUsage.OrNull(read);
+
+    private static readonly PdfName _useCMap = new("UseCMap");
+
+    private readonly Dictionary<(int, int), ToUnicodeStream> _toUnicodeMaps = [];
+    private readonly Dictionary<(int, int), (ParsedCMap? CMap, ExceptionDispatchInfo? Damaged)> _encodingCMaps = [];
+
+    /// <summary>
+    /// The <c>/ToUnicode</c> CMap that <paramref name="value"/> refers to, read once for each stream,
+    /// or <see langword="null"/> where it refers to none.
+    /// </summary>
+    public ToUnicodeStream? ToUnicodeOf(PdfObject? value)
+    {
+        if (value is not PdfIndirectReference reference || ResolveStream(reference) is not { } stream)
+            return null;
+
+        var key = (reference.ObjectNumber, reference.Generation);
+        if (_toUnicodeMaps.TryGetValue(key, out var read))
+            return read;
+
+        try
+        {
+            read = new ToUnicodeStream(
+                DecodeStream(stream) is { } bytes
+                    ? ToUnicodeMap.Parse(bytes, stream.Dictionary.Get(_useCMap) is not null)
+                    : null,
+                null);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            read = new ToUnicodeStream(null, ExceptionDispatchInfo.Capture(e));
+        }
+
+        _toUnicodeMaps.Add(key, read);
+        return read;
+    }
+
+    /// <summary>
+    /// The embedded CMap that <paramref name="value"/> refers to, read once for each stream, or
+    /// <see langword="null"/> where there is none that can be read. A stream that does not decode
+    /// throws.
+    /// </summary>
+    public ParsedCMap? EncodingCMapOf(PdfObject? value)
+    {
+        if (value is not PdfIndirectReference reference || ResolveStream(reference) is not { } stream)
+            return null;
+
+        var key = (reference.ObjectNumber, reference.Generation);
+        if (!_encodingCMaps.TryGetValue(key, out var read))
+        {
+            try
+            {
+                read = (DecodeStream(stream) is { } bytes
+                    ? EmbeddedCMapParser.Parse(bytes, stream.Dictionary.Get(_useCMap) is not null)
+                    : null, null);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                read = (null, ExceptionDispatchInfo.Capture(e));
+            }
+
+            _encodingCMaps.Add(key, read);
+        }
+
+        read.Damaged?.Throw();
+        return read.CMap;
+    }
+
+    /// <summary>
+    /// What <paramref name="read"/> returns for the font that <paramref name="entry"/> names, read once
+    /// for each font dictionary and kept in <paramref name="cache"/>. A damaged object is treated as
+    /// <see cref="Guarded"/> describes.
+    /// </summary>
+    public T? ForFont<T>(Dictionary<object, T?> cache, PdfObject? entry, Func<T?> read)
+    {
+        if (Guarded(() => Resolve(entry)) is not { } font)
+            return default;
+        if (!cache.TryGetValue(font, out var value))
+            cache.Add(font, value = Guarded(read));
+        return value;
+    }
+
+    // For a page font: painted, or its use cannot be read in full.
+    private bool IsUsedForRendering(object key) => IsPainted(key) || _paintingUnknown;
+
+    private bool IsPainted(object key)
+    {
+        _renderedFonts ??= ReadRenderedFonts();
+        return _renderedFonts.Contains(key);
+    }
+
+    // The fonts that page content or an appearance shows a glyph with, in a mode other than 3.
+    private HashSet<object> ReadRenderedFonts()
+    {
+        var rendered = new HashSet<object>();
+        var read = new HashSet<object>();
+        var asked = new AskedAppearances();
+        foreach (var page in EnumeratePages())
+        {
+            var onPage = ContentStreamUsage.OrNull(() => ContentStreamUsage.Analyze(this, page));
+            // Once the answer is "unknown" it stays, so nothing more is asked.
+            if (!_paintingUnknown
+                && (onPage is null
+                    || !ContentStreamUsage.TellsHowTextIsPainted(this, page, onPage)
+                    || !ContentStreamUsage.TellsHowAppearancesArePainted(this, page, asked)))
+                _paintingUnknown = true;
+
+            if (onPage is not null && ContentStreamUsage.OrNull(() => ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
+                    ? Resolve(resources.Get(PdfName.Font)) as PdfDictionary
+                    : null) is { } pageFonts)
+                AddRendered(rendered, pageFonts, onPage);
+
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+                AddRendered(rendered, fonts, usage);
+        }
+
+        return rendered;
+    }
+
+    private void AddRendered(HashSet<object> rendered, PdfDictionary fonts, ContentUsage usage)
+    {
+        foreach (var show in usage.TextShows)
+        {
+            // A mode of -1 is unknown, and counts: the finding stays where the mode is not certain.
+            if (show is { FontResourceName: { Length: > 0 } name, RenderingMode: not 3 }
+                && show.Bytes.Length > 0
+                && ContentStreamUsage.OrNull(() => fonts.Get(new PdfName(name)) is { } entry
+                    && Resolve(entry) is PdfDictionary font
+                        ? ContentStreamUsage.FontKey(entry, font)
+                        : null) is { } key)
+                rendered.Add(key);
+        }
+    }
+
+    // The fonts that annotation appearances show a glyph with, each once, with the first page that does.
+    private List<(object Key, PdfDictionary Font, int Page)> ReadAppearanceFonts()
+    {
+        var found = new List<(object Key, PdfDictionary Font, int Page)>();
+        var keys = new HashSet<object>();
+        var read = new HashSet<object>();
+        var pageNumber = 0;
+        foreach (var page in EnumeratePages())
+        {
+            pageNumber++;
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            {
+                foreach (var name in ContentStreamUsage.ShownWithGlyph(usage))
+                {
+                    var font = ContentStreamUsage.OrNull(() => fonts.Get(new PdfName(name)) is { } entry
+                        && Resolve(entry) is PdfDictionary dictionary
+                            ? Tuple.Create(ContentStreamUsage.FontKey(entry, dictionary), dictionary)
+                            : null);
+                    if (font is not null && keys.Add(font.Item1))
+                        found.Add((font.Item1, font.Item2, pageNumber));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The distinct font dictionaries that page content selects, each with the resource entry that
+    /// names it: only a font whose resource key appears in a <c>Tf</c> operator in that page's
+    /// content stream. Each font object is given once even when shared across pages, matching
+    /// veraPDF, which validates only the fonts the graphics state selects (issue #118).
+    /// </summary>
+    public IEnumerable<(PdfObject Entry, PdfDictionary Font)> EnumerateUsedFontEntries()
     {
         var seen = new HashSet<int>();
         foreach (var page in EnumeratePages())
@@ -404,7 +679,7 @@ internal sealed class PreflightContext
                 if (entry.Value is PdfIndirectReference r && !seen.Add(r.ObjectNumber))
                     continue;
                 if (Resolve(entry.Value) is PdfDictionary font)
-                    yield return font;
+                    yield return (entry.Value, font);
             }
         }
     }
@@ -527,7 +802,8 @@ internal sealed class PreflightContext
     /// without this cut one
     /// 900,000-byte /Filter name shared by 400 pages retained 705.7 MiB (GC delta) of message text
     /// from a 990 KB file (measured in #403). 1024 characters is comfortably above the longest
-    /// message any rule composes on its own, remeasured on this branch at 408 characters in
+    /// message any rule composes on its own, remeasured on this branch at 408 characters, before the
+    /// sentence of about 150 characters that a finding on an appearance font adds, in
     /// A2aContentItemTaggingRule, whose message #418 rewrote twice; the runner-up is 385 in
     /// UaFormXObjectSemanticParentRule. It is short enough that a result list of thousands of
     /// findings stays a few megabytes.
@@ -562,6 +838,19 @@ internal sealed class PreflightContext
         string message,
         string? objectRef = null)
     {
+        if (_appearancePage is { } page)
+        {
+            message += _findingIsInText
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" The text is in the appearance of an annotation on page {page} ({clause}). "
+                    + $"Change that appearance or its font, or remove the conformance claim.")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" The font is used in the appearance of an annotation on page {page} ({clause}). "
+                    + $"Change that font, or remove the conformance claim.");
+        }
+
         if (message is { Length: > MaxMessageChars })
         {
             // A message can end mid-surrogate-pair when the producer value came from UTF-16BE
@@ -578,3 +867,9 @@ internal sealed class PreflightContext
         _assertions.Add(new PreflightAssertion(ruleId, clause, severity, message, objectRef));
     }
 }
+
+/// <summary>
+/// A <c>/ToUnicode</c> stream as read: its map, or none where it does not decode, with what decoding
+/// threw.
+/// </summary>
+internal sealed record ToUnicodeStream(ToUnicodeMap? Map, ExceptionDispatchInfo? Damaged);

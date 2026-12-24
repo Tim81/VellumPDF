@@ -39,6 +39,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <para>
 /// Scope is usage-based: only fonts whose resource name appears in a Tf operator on the page are
 /// evaluated. A font present in /Resources/Font but never selected is not checked.
+/// Page content and normal annotation appearances are read, not form XObjects (#450).
 /// </para>
 /// <para>
 /// FP-safety invariants:
@@ -77,6 +78,8 @@ internal sealed class UaGlyphPresenceRule : IConformanceRule
     {
         var reported = false; // fire at most once per document
 
+        var cache = new Dictionary<object, (int ProgramObj, SfntMetrics Metrics)?>(ReferenceEqualityComparer.Instance);
+
         foreach (var page in context.EnumeratePages())
         {
             if (reported) break;
@@ -86,22 +89,31 @@ internal sealed class UaGlyphPresenceRule : IConformanceRule
             if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontResources)
                 continue;
 
-            var usage = ContentStreamUsage.Analyze(context, page);
+            Check(fontResources, ContentStreamUsage.Analyze(context, page));
+        }
+
+        context.ForEachAppearance(Check);
+
+        void Check(PdfDictionary fontResources, ContentUsage usage)
+        {
+            if (reported)
+                return;
+
             if (usage.TextShows.Count == 0)
-                continue;
+                return;
 
             // Build a map: resource name → (programObjectNumber, SfntMetrics) for each in-scope font.
             // In-scope = Identity-H/V CIDFontType2 with an embedded /FontFile2 whose program parses.
             var inScopeFonts = new Dictionary<string, (int ProgramObj, SfntMetrics Metrics)>(StringComparer.Ordinal);
-            foreach (var entry in fontResources.Entries)
+            foreach (var name in usage.UsedFonts)
             {
-                if (!usage.UsedFonts.Contains(entry.Key.Value))
+                if (name.Length == 0 || fontResources.Get(new PdfName(name)) is not { } value)
                     continue;
-                if (TryGetInScopeFont(context, entry.Value) is { } info)
-                    inScopeFonts[entry.Key.Value] = info;
+                if (context.ForFont(cache, value, () => TryGetInScopeFont(context, value)) is { } info)
+                    inScopeFonts[name] = info;
             }
             if (inScopeFonts.Count == 0)
-                continue;
+                return;
 
             // Check every TextShow for this page whose font resource is in-scope.
             foreach (var show in usage.TextShows)

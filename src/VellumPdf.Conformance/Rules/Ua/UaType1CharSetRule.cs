@@ -24,8 +24,9 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <para>
 /// Only subset-tagged fonts (a <c>XXXXXX+Name</c> BaseFont) with an embedded <c>/FontFile</c>
 /// that carry a <c>/CharSet</c> are checked. A missing or parse-failing program degrades to no
-/// finding (under-detection preferred over false positive). Only fonts actually selected via
-/// a <c>Tf</c> operator are evaluated (usage-scoped, matching veraPDF).
+/// finding (under-detection preferred over false positive). Only fonts that page content
+/// selects with a <c>Tf</c> operator, or that a normal annotation appearance shows a glyph with
+/// (#952), are evaluated.
 /// </para>
 /// <para>
 /// veraPDF probe: a subset Type 1 font with an <em>incomplete</em> CharSet (omitting one present
@@ -51,29 +52,29 @@ internal sealed class UaType1CharSetRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
             if (subtype is not ("Type1" or "MMType1"))
-                continue;
+                return;
 
             var baseFont = (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value;
             if (baseFont is null || !IsSubsetTag(baseFont))
-                continue; // CharSet-completeness constraint applies only to subset fonts.
+                return; // CharSet-completeness constraint applies only to subset fonts.
 
             if (context.Resolve(font.Get(_fontDescriptor)) is not PdfDictionary descriptor)
-                continue;
+                return;
 
             if (CharSetNames(context, descriptor) is not { } declared)
-                continue; // /CharSet is optional — no CharSet, no check.
+                return; // /CharSet is optional — no CharSet, no check.
 
             if (context.ResolveStream(descriptor.Get(_fontFile)) is not { } fontFile
                 || context.DecodeStream(fontFile) is not { } programBytes)
-                continue; // only an embedded Type 1 program (/FontFile) is constrained here.
+                return; // only an embedded Type 1 program (/FontFile) is constrained here.
 
             var length1 = context.Resolve(fontFile.Dictionary.Get(_length1)) is PdfInteger l ? (int)l.Value : -1;
             if (Type1Glyphs.TryEnumerate(programBytes, length1) is not { Count: > 0 } programGlyphs)
-                continue; // an unparseable program degrades to no finding.
+                return; // an unparseable program degrades to no finding.
 
             foreach (var glyph in programGlyphs)
             {
@@ -88,7 +89,7 @@ internal sealed class UaType1CharSetRule : IConformanceRule
                     break; // one finding per font
                 }
             }
-        }
+        });
     }
 
     // Parses a FontDescriptor /CharSet string ("/name/name…") into its set of glyph names, or null

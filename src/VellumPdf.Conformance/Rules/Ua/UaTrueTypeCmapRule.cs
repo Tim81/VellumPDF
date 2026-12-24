@@ -55,7 +55,12 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// bits set) are not checked (FP-safe).
 /// </para>
 /// <para>
-/// Only fonts actually selected via <c>Tf</c> in page content are evaluated.
+/// Only fonts that page content selects with <c>Tf</c>, or that a normal annotation appearance shows a
+/// glyph with (#952), are evaluated. 7.21.6 asks the cmap entries of 7.21.6-1 for a font "used for
+/// rendering", so it is judged where page content or an appearance shows a glyph with the font in a
+/// rendering mode other than 3, and wherever that cannot be told
+/// (<see cref="ContentStreamUsage.TellsHowTextIsPainted"/>). veraPDF's profile has no condition on the
+/// mode (D14).
 /// </para>
 /// <para>
 /// A font shown only inside a form XObject is not examined, and veraPDF 1.30.2 and 1.30.4
@@ -90,14 +95,14 @@ internal sealed class UaTrueTypeCmapRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont((font, isRendered) =>
         {
             if ((context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value != "TrueType")
-                continue;
+                return;
 
             var isSymbolic = DetermineSymbolic(context, font);
             if (isSymbolic is null)
-                continue; // ambiguous or no descriptor — skip, FP-safe
+                return; // ambiguous or no descriptor — skip, FP-safe
 
             if (isSymbolic.Value)
             {
@@ -125,7 +130,7 @@ internal sealed class UaTrueTypeCmapRule : IConformanceRule
                 if (EmbeddedProgram(context, font) is { } prog1)
                 {
                     var needsMoreThanOne = prog1.HasSymbolCmap;
-                    if (needsMoreThanOne ? prog1.CmapSubtableCount <= 1 : prog1.CmapSubtableCount <= 0)
+                    if ((needsMoreThanOne ? prog1.CmapSubtableCount <= 1 : prog1.CmapSubtableCount <= 0) && isRendered())
                     {
                         var name1 = (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value;
                         context.Report(
@@ -140,7 +145,7 @@ internal sealed class UaTrueTypeCmapRule : IConformanceRule
                 // must be in the AGL AND the embedded program must have a Microsoft Unicode (3,1) cmap.
                 CheckNonSymbolicEncoding(context, font);
             }
-        }
+        });
     }
 
     private void CheckNonSymbolicEncoding(PreflightContext context, PdfDictionary font)

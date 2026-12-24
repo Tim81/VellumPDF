@@ -21,11 +21,14 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other eight are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
-veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
+veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds. D13
+is a finding veraPDF gives and this library does not. D14 is one that veraPDF's profile is expected to
+give and this library does not; that is not measured yet. D15 is a finding veraPDF gives and this
+library does not.
 
 ---
 
@@ -86,7 +89,7 @@ Checkable: the PDF/UA-1 half, yes. The PDF/A-2 half rests on the viewer.
 
 The clause scopes embedding to fonts "used for rendering", and its NOTE 2 exempts a font referenced
 solely in text rendering mode 3, which is invisible. veraPDF exempts it too. This library exempts
-nothing: `FontEmbeddingRule` enumerates through `PreflightContext.EnumerateUsedFonts()`, and that
+it in annotation appearances and not in page content, where `FontEmbeddingRule` enumerates through `PreflightContext.EnumerateUsedFontEntries()`, and that
 set is populated in `ContentStreamUsage` on the `Tf` operator alone, with no reference to the
 rendering mode the same pass already tracks.
 
@@ -221,6 +224,78 @@ profile of veraPDF 1.30.4 has no such check and passes the file.
 Checkable: the veraPDF side, yes, with
 `Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
 standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D13 — A font selected for an empty string in an annotation appearance
+
+- Rules: `UaFontEmbeddingRule`, `FontEmbeddingRule`, and for appearance fonts the font dictionary
+  rules: `FontStructureRule`, `ToUnicodeRule`, `UaCMapRule`, `UaCidSetRule`, `UaCidSystemInfoRule`,
+  `UaCidToGidMapRule`, `UaSymbolicFontRule`, `UaTrueTypeCmapRule`, `UaType1CharSetRule`,
+  `CMapContentRule`
+- Clauses: ISO 14289-1 7.21.4.1, ISO 19005-2 6.2.11.4.1
+- Status: not gated
+
+ISO 14289-1 7.21.4.1 asks for the program of every font used for rendering, and says: "A font is
+considered to be used if at least one of its glyphs is referenced from a content stream". An empty
+string references no glyph. veraPDF 1.30.4 reports 7.21.4.1-1 (PDF/UA-1) and 6.2.11.4.1-1 (PDF/A-2b)
+all the same for a text field without text, saved with no claim, whose appearance selects Helvetica
+and shows `()`. This library reports no finding for that appearance. For ISO 19005-2, which is not
+held, this rests on a reading of 6.2.11.4.1 by which a font is used where a content stream references
+one of its glyphs. The font dictionary checks that read appearances (#952) use the same test. What veraPDF does was
+measured for the two embedding rules.
+
+A file that has to pass veraPDF as well:
+
+- Saved by this library: set `PdfDocument.Conformance` to the claim. An empty field is then written
+  with no font operator.
+- From another writer: take the `Tf` operator and the empty string out of the appearance, or embed
+  the font.
+
+Giving the field a value does not help with a file this library saves: its field appearances use
+Helvetica, which is not embedded, so both tools then report the font.
+
+Checkable: the veraPDF side, yes, with `UaFieldAppearanceFontTests`. The PDF/UA-1 clause rests on
+the held copy of ISO 14289-1, and the PDF/A-2 half on a reading.
+
+---
+
+## D14 — A cmap requirement for text that is not rendered
+
+- Rule: `UaTrueTypeCmapRule` (7.21.6-1)
+- Clause: ISO 14289-1 7.21.6
+- Status: not gated
+
+The first paragraph of 7.21.6 asks for non-symbolic cmap entries in the embedded program of "all
+non-symbolic TrueType fonts used for rendering", and NOTE 2 of 7.21.4.1 says that a font used in
+rendering mode 3 only is not rendered. veraPDF 1.30.4's test for 7.21.6-1 has no condition on the
+rendering mode. This library reports 7.21.6-1 where page content or a normal annotation appearance
+shows a glyph with the font in a mode other than 3, or in a mode it cannot read. A page font whose
+use cannot be read in full is judged as used for rendering. A font that only appearances show is
+reported where preflight reads that they paint it. A font that is selected and shows nothing is not reported.
+The PDF/A check of the same cmap entries, 6.2.11.6-1, stays judged in every mode on purpose: the
+notes of that clause give no rendering condition, and ISO 19005-2 is not held.
+
+Checkable: the veraPDF side, yes, with `AppearanceFontDictionaryTests`; not measured yet, and neither
+is veraPDF's answer for the five rows there on Adobe CJK collections without `ToUnicode`. The clause
+rests on the held copy of ISO 14289-1.
+
+---
+
+## D15 — Symbol without a ToUnicode CMap
+
+- Rules: `ToUnicodeRule`, `UaToUnicodeCharMappingRule`
+- Clauses: ISO 19005-2 6.2.11.7.2, ISO 14289-1 7.21.7
+- Status: not gated
+
+6.2.11.7.2 asks for no `ToUnicode` CMap where the glyph names of a Type 1 font are those of the Adobe
+Glyph List or of the Symbol font, and ISO 14289-1, 7.21.7 excepts the same names. veraPDF 1.30.4
+reports 6.2.11.7.2-1 for Symbol with no `ToUnicode`, as measured on this library's Standard 14
+fixture, and `conformance-v2.4.md` records the same for 7.21.7-1. This library reports nothing under
+either rule: neither reads the built-in encoding of a Type 1 font that has no `/Encoding`. That
+fixture fails 6.2.11.4.1 in both tools, since its Symbol is not embedded.
+
+Checkable: the veraPDF side, yes. ISO 19005-2 is not held, so the PDF/A clause side is a reading.
 
 ---
 

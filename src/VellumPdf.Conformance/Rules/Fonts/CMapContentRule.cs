@@ -27,7 +27,7 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <para>
 /// <strong>Scope:</strong> only composite (Type 0) fonts with an embedded CMap stream (not
 /// Identity-H/V or a predefined named CMap) that are actually selected via a <c>Tf</c> operator
-/// in page content are evaluated. veraPDF evaluates these rules on the <c>CMapFile</c> /
+/// in page content, or that a normal annotation appearance shows, are evaluated. veraPDF evaluates these rules on the <c>CMapFile</c> /
 /// <c>PDReferencedCMap</c> objects reachable from rendered text operators, which includes a font
 /// shown inside a form XObject; this rule does not read one there, so a mismatched <c>/WMode</c>
 /// in such a font passes here and fails veraPDF 1.30.2 and 1.30.4 (#418). Unused fonts present in
@@ -89,24 +89,27 @@ internal sealed class CMapContentRule : IConformanceRule
             if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontsDict)
                 continue;
 
-            // Collect embedded CMaps for Type0 fonts in this page's resources.
-            var embeddedCMaps = new Dictionary<string, EmbeddedCMapInfo>(StringComparer.Ordinal);
-            foreach (var entry in fontsDict.Entries)
+            if (!fontsDict.Entries.Any())
+                continue;
+
+            // The fonts that the content selects with Tf.
+            foreach (var name in ContentStreamUsage.Analyze(context, page).UsedFonts)
             {
-                if (TryGetEmbeddedCMap(context, entry.Value) is { } info)
-                    embeddedCMaps[entry.Key.Value] = info;
+                // "/ 12 Tf" selects an empty name, which names no font.
+                if (name.Length == 0)
+                    continue;
+
+                var entry = fontsDict.Get(new PdfName(name));
+                if (entry is not null && TryGetEmbeddedCMap(context, entry) is { } info)
+                    CheckCMap(context, info, reported2, reported3);
             }
-
-            if (embeddedCMaps.Count == 0)
-                continue;
-
-            // Walk the content stream to find fonts actually selected via Tf.
-            var content = ContentStreamUsage.GetPageContent(context, page);
-            if (content is null)
-                continue;
-
-            ScanContent(context, content, embeddedCMaps, reported2, reported3);
         }
+
+        context.ForEachAppearanceFont(font =>
+        {
+            if (TryGetEmbeddedCMap(context, font) is { } info)
+                CheckCMap(context, info, reported2, reported3);
+        });
     }
 
     // Resolves a font reference to an EmbeddedCMapInfo when it is a Type0 font with an embedded
@@ -147,57 +150,6 @@ internal sealed class CMapContentRule : IConformanceRule
             return null; // malformed — defensive skip
 
         return new EmbeddedCMapInfo(cmapRef.ObjectNumber, (int)dictWMode, parsed);
-    }
-
-    // Walks the content stream, tracking the font resource name via the Tf operator, and evaluates
-    // each embedded CMap's WMode and usecmap constraints on first selection.
-    private static void ScanContent(
-        PreflightContext context,
-        byte[] content,
-        Dictionary<string, EmbeddedCMapInfo> embeddedCMaps,
-        HashSet<int> reported2,
-        HashSet<int> reported3)
-    {
-        try
-        {
-            var lexer = new PdfLexer(content);
-            string? lastName = null;
-
-            while (!lexer.AtEnd)
-            {
-                var token = lexer.NextToken();
-                if (token.Kind == TokenKind.EndOfInput)
-                    break;
-
-                switch (token.Kind)
-                {
-                    case TokenKind.Name:
-                        lastName = DecodeName(token.Raw.Span);
-                        break;
-
-                    case TokenKind.Keyword:
-                        {
-                            var op = Encoding.Latin1.GetString(token.Raw.Span);
-                            if (op == "Tf" && lastName is not null
-                                && embeddedCMaps.TryGetValue(lastName, out var info))
-                            {
-                                CheckCMap(context, info, reported2, reported3);
-                            }
-
-                            lastName = null;
-                            break;
-                        }
-
-                    default:
-                        // Numerics and other operands do not affect font-name tracking.
-                        break;
-                }
-            }
-        }
-        catch
-        {
-            // Malformed content stream — stop scanning; keep any findings already emitted.
-        }
     }
 
     // Runs both clause checks for a single embedded CMap the first time it is selected via Tf.

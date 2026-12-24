@@ -61,7 +61,7 @@ public sealed class ConformanceCatalogTests
             // Infeasible residual (#139).
             "6.1.13-10", "6.2.11.3.1-1", "7.21.3.1-1",
             // PDF/A-2: a construct the rule accepts and veraPDF refuses (#418).
-            "6.1.2-1", "6.1.13-2", "6.1.13-5", "6.2.3-1", "6.2.6-1", "6.2.11.7.2-1", "6.2.11.8-1",
+            "6.1.2-1", "6.1.13-2", "6.1.13-5", "6.2.3-1", "6.2.6-1", "6.2.11.7.2-1", "6.2.11.7.2-2", "6.2.11.8-1",
             "6.3.1-1", "6.3.3-1", "6.5.1-1", "6.6.2.1-2", "6.6.2.3.1-1", "6.6.2.3.1-2", "6.7.4-1",
             // PDF/A-2: rules that read only what page content reaches, so a form XObject escapes
             // them (#418).

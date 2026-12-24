@@ -39,8 +39,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </list>
 /// </para>
 /// <para>
-/// Only fonts actually selected via a <c>Tf</c> operator are evaluated (usage-scoped, matching
-/// veraPDF). An embedded CMap whose own <c>/CMapName</c> is <c>Identity-H</c> / <c>Identity-V</c>
+/// Only fonts that page content selects with a <c>Tf</c> operator, or that a normal annotation
+/// appearance shows a glyph with (#952), are evaluated. An embedded CMap whose own <c>/CMapName</c> is <c>Identity-H</c> / <c>Identity-V</c>
 /// is also exempt, consistent with veraPDF's exemption.
 /// </para>
 /// <para>
@@ -68,13 +68,13 @@ internal sealed class UaCidSystemInfoRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             if (context.Resolve(font.Get(PdfName.Subtype)) is not PdfName { Value: "Type0" })
-                continue;
+                return;
 
             CheckCidSystemInfo(context, font);
-        }
+        });
     }
 
     private void CheckCidSystemInfo(PreflightContext context, PdfDictionary font)
