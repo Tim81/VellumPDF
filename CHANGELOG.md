@@ -1383,9 +1383,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A font written whole is Symbolic when it holds a glyph outside the standard Latin set that no
   character reaches (#855).** A program is written whole when the font's `fsType` forbids subsetting,
   and when a CFF table is CID-keyed or does not parse. Only the glyphs its cmap reached were judged
-  (ISO 32000-1 and ISO 32000-2, 9.8.2). Now each glyph but 0 is, except a component of a set glyph.
-  The change is to `/Flags`, from 32 to 4 plus the FixedPitch and Italic bits, in a file whose whole
-  program holds such a glyph and whose cmap and drawn text had reached none.
+  (ISO 32000-1 and ISO 32000-2, 9.8.2). Now a glyph no cmap entry reaches counts unless it is, in a
+  glyf program, a component of glyph 0 or of the glyph of a set character. A glyph with no outline,
+  such as `.null` or `nonmarkingreturn`, counts like any other. `/Flags` goes from 32 to 4, and the
+  FixedPitch and Italic bits stay as they were, in a file whose whole program holds such a glyph and
+  whose cmap and drawn text had reached none.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
@@ -1609,7 +1611,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
   components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
   for, which it blanks. In a program embedded whole (a CID-keyed CFF, one that does not parse, or a font that forbids subsetting)
-  the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
+  the glyphs its cmap reaches count, and so does a glyph no cmap entry reaches unless it is, in a
+  glyf program, a component of glyph 0 or of the glyph of a set character (#855). The set is the 229
   characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
   members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
   (octal), the duplicate codes of the space and the hyphen, with the no-break space and the soft
@@ -1620,8 +1623,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A font that forbids subsetting is embedded whole (#267).** When bit 0x0100 of a font's OS/2
   `fsType` is set, in a table of version 2 or later, the file now holds every glyph and the font's
   name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
-  the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
-  reaches, as for any font embedded whole (#753).
+  the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged as for any font embedded
+  whole (#753, #855).
 - **A restricted or bitmap-only font is reported under a PDF/A or PDF/UA claim (#267).**
   `LayoutDiagnosticCode.FontEmbeddingRestricted` (606) is an error for a font a page uses whose OS/2
   `fsType` states Restricted License embedding (bits 0 to 3 equal to 2) or bitmap-only embedding (bit

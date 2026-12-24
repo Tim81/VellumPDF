@@ -376,11 +376,12 @@ public sealed class TrueTypeFontEmbedder
     }
 
     // For a program written whole, after the cmap's own glyphs are judged: whether it holds a glyph,
-    // other than 0, that is neither the glyph of a character of the set nor a component of one. A
-    // component is part of a character's glyph, as in a subset.
+    // other than 0, that is neither the glyph of a character of the set nor, in a glyf program, a
+    // component of that glyph or of glyph 0. A component is part of another glyph, as in a subset. A
+    // glyph with no outline is a glyph of the program too.
     private bool HoldsAGlyphBesidesTheLatinOnes(HashSet<ushort> latinGlyphs)
     {
-        var latin = new HashSet<int>();
+        var latin = new HashSet<int> { 0 };
         foreach (var gid in latinGlyphs) latin.Add(gid);
         if (!_sfnt.IsCff)
         {
@@ -388,10 +389,11 @@ public sealed class TrueTypeFontEmbedder
             {
                 new GlyfSubsetter(_sfnt).ExpandComposites(latin);
             }
-            catch (InvalidDataException)
+            catch (Exception e) when (e is InvalidDataException or InvalidOperationException)
             {
-                // The descriptor is not where a glyph's data is refused. The components found so far
-                // count; any other glyph is judged as not part of a set character.
+                // The descriptor is not where a glyph's data, or a missing glyf or loca table, is
+                // refused. The components found so far count; any other glyph is judged as no part of
+                // a set character.
             }
         }
         for (var gid = 1; gid < _maxp.NumGlyphs; gid++)
@@ -592,8 +594,9 @@ public sealed class TrueTypeFontEmbedder
     /// parts of that character's glyph and are not judged on their own. In a subset, the glyphs
     /// no character asked for are not judged either, although a CFF subset keeps their ids. In a
     /// program embedded whole (a CID-keyed CFF, or one that does not parse) every glyph but 0 is
-    /// judged, a glyph no cmap entry reaches included: it counts unless it is the glyph of a
-    /// character of the set or, in a glyf program, a component of one. The fallback is known only
+    /// judged: a glyph no cmap entry reaches counts unless it is, in a glyf program, a component of
+    /// glyph 0 or of the glyph of a character of the set. That holds for a glyph with no outline as
+    /// well, such as <c>.null</c> or <c>nonmarkingreturn</c>. The fallback is known only
     /// after <see cref="BuildFontFileStream"/>, so a direct call before it judges the subset
     /// case. A font whose <c>fsType</c> forbids subsetting is judged as embedded whole from the
     /// start.</para>

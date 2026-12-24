@@ -310,10 +310,45 @@ public sealed class FontDescriptorSymbolicFlagTests
     public void AComponentOfASetGlyphDoesNotMakeAWholeProgramSymbolic(int numGlyphs, long expected)
     {
         // Glyph 1, which 'A' maps to, is a composite of glyph 2, which no character reaches. A fourth glyph is
-        // neither.
-        var font = FontEmbeddingPermissionTests.WithOs2(CompositeA(numGlyphs), 3, 0x0100);
+        // neither, and counts although it has no outline.
+        var cmap = new Dictionary<int, ushort> { ['A'] = 1 };
+        var font = FontEmbeddingPermissionTests.WithOs2(CompositeA(numGlyphs, composite: 1, cmap), 3, 0x0100);
 
         Assert.Equal(expected, SavedFlags(font));
+    }
+
+    [Fact]
+    public void AComponentThatACharacterOutsideTheSetReachesMakesAWholeProgramSymbolic()
+    {
+        // As above, but U+03A9 maps to glyph 2 as well, so it is a character of its own. 'A' alone is drawn.
+        var cmap = new Dictionary<int, ushort> { ['A'] = 1, [0x3A9] = 2 };
+        var font = FontEmbeddingPermissionTests.WithOs2(CompositeA(3, composite: 1, cmap), 3, 0x0100);
+
+        Assert.Equal(Symbolic, SavedFlags(font));
+    }
+
+    [Fact]
+    public void AComponentOfGlyphZeroDoesNotMakeAWholeProgramSymbolic()
+    {
+        // Glyph 0 is the composite of glyph 2. Every character of the set maps to glyph 1, so no character
+        // maps to glyph 0 for want of a glyph.
+        var cmap = StandardLatinCharacterSet.Scalars.ToDictionary(c => c, _ => (ushort)1);
+        var font = FontEmbeddingPermissionTests.WithOs2(CompositeA(3, composite: 0, cmap), 3, 0x0100);
+
+        Assert.Equal(Nonsymbolic, SavedFlags(font));
+    }
+
+    [Fact]
+    public void ADamagedGlyphThatNothingDrawsDoesNotStopAWholeProgramFromBeingSaved()
+    {
+        // The flag's component walk reads the glyph of every set character, drawn or not. The cmap is format 4,
+        // as a format 12 one alone would have every glyph checked when the font is loaded.
+        var source = new TrueTypeFontEmbedder(DejaVu, "TT1");
+        var cut = StandardLatinCharacterSet.Scalars.ToDictionary(c => c, c => source.PeekGlyphId(c));
+        Assert.True(cut['C'] > cut['A'] + 1, "Breaking the glyph of 'C' would break the glyph of 'A' too.");
+        var broken = FontEmbeddingPermissionTests.WithBrokenGlyph(WithBmpCmap(DejaVu, cut), cut['C']);
+
+        Assert.Equal(Symbolic, SavedFlags(FontEmbeddingPermissionTests.WithOs2(broken, 3, 0x0100)));
     }
 
     [Fact]
@@ -322,7 +357,11 @@ public sealed class FontDescriptorSymbolicFlagTests
         // The other way into a program written whole, which a CID-keyed CFF shares.
         var source = new TrueTypeFontEmbedder(SourceSans, "TT1");
         var cut = StandardLatinCharacterSet.Scalars.ToDictionary(c => c, c => source.PeekGlyphId(c));
-        var embedder = WholeProgram(WithCmap(SourceSans, cut));
+        var broken = EmbeddedFontFixtures.WithTables(SourceSans, add: new Dictionary<string, byte[]> { ["CFF "] = [1, 2, 3] });
+        var embedder = new TrueTypeFontEmbedder(WithBmpCmap(broken, cut), "TT1");
+        embedder.GetGlyphId('A');
+        embedder.BuildFontFileStream();
+        Assert.False(embedder.ReservesSubsetTag, "the program was not embedded whole");
 
         Assert.Equal(Symbolic, Assert.IsType<PdfInteger>(
             embedder.BuildFontDescriptor(new PdfIndirectReference(1)).Get(N("Flags"))).Value);
@@ -334,16 +373,16 @@ public sealed class FontDescriptorSymbolicFlagTests
         return Assert.IsType<PdfInteger>(Assert.Single(EmbeddedFonts(pdf)).Descriptor.Get(N("Flags"))).Value;
     }
 
-    // Liberation Sans cut to numGlyphs glyphs: glyph 1 is a composite with the one component glyph 2, the
-    // others are empty, and 'A' is the one character of the cmap.
-    private static byte[] CompositeA(int numGlyphs)
+    // Liberation Sans cut to numGlyphs glyphs: the glyph named composite has the one component glyph 2, and
+    // the others are empty.
+    private static byte[] CompositeA(int numGlyphs, int composite, IReadOnlyDictionary<int, ushort> cmap)
     {
         var font = Standard14Substitutes.GetFontProgram(Standard14.Helvetica);
 
-        byte[] composite = [0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00, 0x00, 0x02, 0, 0];
+        byte[] glyph = [0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00, 0x00, 0x02, 0, 0];
         var loca = new byte[(numGlyphs + 1) * 4];
-        for (var gid = 2; gid <= numGlyphs; gid++)
-            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(gid * 4), (uint)composite.Length);
+        for (var gid = composite + 1; gid <= numGlyphs; gid++)
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(gid * 4), (uint)glyph.Length);
 
         var maxp = EmbeddedFontFixtures.Table(font, "maxp");
         EmbeddedFontFixtures.PutI16(maxp, 4, numGlyphs);
@@ -352,10 +391,37 @@ public sealed class FontDescriptorSymbolicFlagTests
 
         var cut = EmbeddedFontFixtures.WithTables(font, new Dictionary<string, byte[]>
         {
-            ["glyf"] = composite, ["loca"] = loca, ["maxp"] = maxp, ["hhea"] = hhea,
+            ["glyf"] = glyph, ["loca"] = loca, ["maxp"] = maxp, ["hhea"] = hhea,
         });
         cut = EmbeddedFontFixtures.WithHead(cut, head => EmbeddedFontFixtures.PutI16(head, 50, 1));
-        return WithCmap(cut, new Dictionary<int, ushort> { ['A'] = 1 });
+        return WithCmap(cut, cmap);
+    }
+
+    // The font with its cmap replaced by one format 4 subtable (platform 3, encoding 1), a segment per entry.
+    private static byte[] WithBmpCmap(byte[] font, IReadOnlyDictionary<int, ushort> map)
+    {
+        var entries = map.Where(e => e.Value != 0).OrderBy(e => e.Key).ToList();
+        var segments = entries.Count + 1; // the last is the one for U+FFFF that the format asks for
+        var table = new byte[12 + 16 + segments * 8];
+        void U16(int at, int v) => BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(at), (ushort)v);
+        U16(2, 1); // numTables
+        U16(4, 3);
+        U16(6, 1);
+        U16(10, 12); // subtable offset
+        U16(12, 4); // format
+        U16(14, 16 + segments * 8);
+        U16(18, segments * 2);
+        var ends = 26;
+        var starts = ends + segments * 2 + 2; // past reservedPad
+        var deltas = starts + segments * 2;
+        for (var i = 0; i < segments; i++)
+        {
+            var (code, gid) = i < entries.Count ? (entries[i].Key, entries[i].Value) : (0xFFFF, (ushort)0);
+            U16(ends + i * 2, code);
+            U16(starts + i * 2, code);
+            U16(deltas + i * 2, gid - code);
+        }
+        return EmbeddedFontFixtures.WithTables(font, add: new Dictionary<string, byte[]> { ["cmap"] = table });
     }
 
     [Fact]
@@ -393,7 +459,8 @@ public sealed class FontDescriptorSymbolicFlagTests
             var before = GC.GetAllocatedBytesForCurrentThread();
             var descriptor = embedder.BuildFontDescriptor(reference);
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-            // No cmap entry ends the scan early: the flag comes from the glyphs no entry reaches.
+            // Every entry of the fixture maps to the glyph of a set character, so the cmap scan runs to its end,
+            // and the flag comes from the glyphs no entry reaches.
             Assert.Equal(Symbolic, Assert.IsType<PdfInteger>(descriptor.Get(N("Flags"))).Value);
         }
 
