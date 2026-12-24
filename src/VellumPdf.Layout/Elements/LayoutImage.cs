@@ -643,7 +643,7 @@ public sealed class LayoutImage
     /// element for it.
     /// </summary>
     /// <param name="data">
-    /// The whole file: PNG, JPEG, TIFF, BMP, GIF, JBIG2 with its 8-byte file header, or JPEG 2000
+    /// The whole file: PNG, JPEG, TIFF, BMP, GIF, JBIG2 with its 8-byte ID string, or JPEG 2000
     /// as a JP2 file or as a bare codestream.
     /// </param>
     /// <returns>An element with the default size, margins and alignment.</returns>

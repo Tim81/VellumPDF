@@ -10,9 +10,10 @@ namespace VellumPdf.Images;
 /// (D.2) organisation, and returns its segments in the order PDF embeds them: each header followed by its data.
 /// </summary>
 /// <remarks>
-/// A file is accepted only when it keeps the rules checked here. They are container rules: those that can be
-/// judged from the file header, the segment headers, the region information fields and the page information and
-/// end-of-stripe data. The coded data of the segments is not decoded, so no rule about it is checked.
+/// A file is accepted only when it keeps the rules checked here: the list is in the remarks on
+/// <see cref="Jbig2ImageLoader"/>, with what is left unchecked. They are read from the file header, the segment
+/// headers, the region information fields, the generic region flags and the page information and end-of-stripe
+/// data. The coded data of the segments is not decoded. Where T.88 can be read two ways, the laxer reading is used.
 /// </remarks>
 internal static class Jbig2AnnexD
 {
@@ -30,6 +31,7 @@ internal static class Jbig2AnnexD
     {
         public uint Number;
         public int Type;
+        public bool Deferred;
         public uint Page;
         public uint[] Referred = [];
         public byte[] Retain = [];
@@ -44,6 +46,7 @@ internal static class Jbig2AnnexD
     private sealed class Page
     {
         public int Flags;
+        public long Width;
         public bool Striped;
         public int MaxStripe;
         public long Height;
@@ -64,6 +67,7 @@ internal static class Jbig2AnnexD
             throw Broken($"the file header flags 0x{flags:X2} set a reserved bit (D.4.2)");
         if ((flags & 0x08) != 0)
             throw Colour("the file header says a region is coloured (D.4.2)");
+        var twelvePixelTemplates = (flags & 0x04) != 0;
 
         var sequential = (flags & 0x01) != 0;
         long pageCount = -1;
@@ -100,14 +104,14 @@ internal static class Jbig2AnnexD
                 throw Broken("data follows the last segment (D.2)");
         }
 
-        Check(file, segments, pageCount);
+        Check(file, segments, pageCount, twelvePixelTemplates);
         return InEmbeddedOrder(file, segments);
     }
 
     private static ReadOnlySpan<byte> Take(ReadOnlySpan<byte> file, ref int position, long count)
     {
         if (count > file.Length - position)
-            throw Broken($"the file ends inside a field at offset {position}");
+            throw Broken($"the file ends inside a field at offset {position} (7.2)");
         var taken = file.Slice(position, (int)count);
         position += (int)count;
         return taken;
@@ -122,10 +126,11 @@ internal static class Jbig2AnnexD
         var segment = new Segment { HeaderStart = position };
         segment.Number = BinaryPrimitives.ReadUInt32BigEndian(Take(file, ref position, 4));
         if (segment.Number > int.MaxValue)
-            throw Broken($"segment number {segment.Number} is beyond the largest this loader reads");
+            throw Broken($"segment number {segment.Number} is beyond the largest this loader reads, {int.MaxValue} (7.2.2)");
 
         var headerFlags = Take(file, ref position, 1)[0];
         segment.Type = headerFlags & 0x3F;
+        segment.Deferred = (headerFlags & 0x80) != 0;
 
         var first = Take(file, ref position, 1)[0];
         var referred = first >> 5;
@@ -164,7 +169,11 @@ internal static class Jbig2AnnexD
             ? BinaryPrimitives.ReadUInt32BigEndian(Take(file, ref position, 4))
             : Take(file, ref position, 1)[0];
         if (segment.Page > int.MaxValue)
-            throw Broken($"segment {segment.Number} is on page {segment.Page}, beyond the largest this loader reads");
+        {
+            throw Broken(
+                $"segment {segment.Number} is on page {segment.Page}, beyond the largest this loader reads, " +
+                $"{int.MaxValue} (7.2.6)");
+        }
 
         var length = BinaryPrimitives.ReadUInt32BigEndian(Take(file, ref position, 4));
         if (length == 0xFFFF_FFFF)
@@ -175,14 +184,14 @@ internal static class Jbig2AnnexD
         }
 
         if (length > (uint)file.Length)
-            throw Broken($"segment {segment.Number} gives a data length of {length}, longer than the file");
+            throw Broken($"segment {segment.Number} gives a data length of {length}, longer than the file (7.2.7)");
 
         segment.DataLength = (int)length;
         segment.HeaderLength = position - segment.HeaderStart;
         return segment;
     }
 
-    private static void Check(ReadOnlySpan<byte> file, List<Segment> segments, long pageCount)
+    private static void Check(ReadOnlySpan<byte> file, List<Segment> segments, long pageCount, bool twelvePixelTemplates)
     {
         var byNumber = new Dictionary<uint, Segment>();
         var released = new HashSet<uint>();
@@ -243,7 +252,15 @@ internal static class Jbig2AnnexD
 
             if (IsRegion(segment.Type))
             {
-                CheckRegion(segment, data, page);
+                // The reference rules above leave a refinement region at most one segment to refer to, a region.
+                var refinedRegion = ReadOnlySpan<byte>.Empty;
+                if (IsRefinement(segment.Type) && segment.Referred.Length == 1)
+                {
+                    var target = byNumber[segment.Referred[0]];
+                    refinedRegion = file.Slice(target.DataStart, target.DataLength);
+                }
+
+                CheckRegion(segment, data, refinedRegion, page, twelvePixelTemplates);
             }
             else if (segment.Type == EndOfPage)
             {
@@ -291,6 +308,8 @@ internal static class Jbig2AnnexD
 
     private static bool IsIntermediate(int type) => type is 4 or 20 or 36 or 40;
 
+    private static bool IsRefinement(int type) => type is 40 or 42 or 43;
+
     // 7.2.4, 7.2.5, 7.3.1 and 7.3.2.
     private static void CheckReferences(
         Segment segment, Dictionary<uint, Segment> byNumber, HashSet<uint> released, HashSet<uint> refined)
@@ -305,6 +324,15 @@ internal static class Jbig2AnnexD
                 throw Broken($"segment {segment.Number} refers to {number} after its release (7.2.4)");
             if (target.Page != 0 && target.Page != segment.Page)
                 throw Broken($"segment {segment.Number} refers to {number} of another page (7.3.2)");
+
+            // 7.2.3: a deferred non-retain segment is kept for its attached extension segments only. An attached one
+            // refers to it alone. What may stand between the two is not checked.
+            if (target.Deferred && (segment.Type != Extension || segment.Referred.Length != 1))
+            {
+                throw Broken(
+                    $"segment {segment.Number} refers to {number}, which only its attached extension segments may " +
+                    "refer to (7.2.3)");
+            }
 
             var allowed = segment.Type switch
             {
@@ -360,14 +388,16 @@ internal static class Jbig2AnnexD
         return new Page
         {
             Flags = data[16],
+            Width = width,
             Striped = (striping & 0x8000) != 0,
             MaxStripe = striping & 0x7FFF,
             Height = height,
         };
     }
 
-    // 7.4.1, 7.4.6.2 and 7.4.8.5.
-    private static void CheckRegion(Segment segment, ReadOnlySpan<byte> data, Page page)
+    // 7.4.1, 7.4.6.2, 7.4.7.5, 7.4.8.5 and 7.4.10.
+    private static void CheckRegion(
+        Segment segment, ReadOnlySpan<byte> data, ReadOnlySpan<byte> refined, Page page, bool twelvePixelTemplates)
     {
         var generic = segment.Type is 36 or 38 or 39;
         if (data.Length < (generic ? 18 : 17))
@@ -384,25 +414,54 @@ internal static class Jbig2AnnexD
         if (generic && (data[17] & 0xE0) != 0)
             throw Broken($"generic region segment {segment.Number} sets a reserved flag bit (7.4.6.2)");
 
-        var refinement = segment.Type is 40 or 42 or 43;
+        // Bit 0 is MMR, bits 1 and 2 the template, bit 4 EXTTEMPLATE.
+        if (generic && (data[17] & 0x01) != 0 && (data[17] & 0x06) != 0)
+            throw Broken($"generic region segment {segment.Number} uses MMR with a template (7.4.6.2)");
+        if (generic && (data[17] & 0x17) == 0x10 && !twelvePixelTemplates)
+        {
+            throw Broken(
+                $"generic region segment {segment.Number} uses a 12-pixel template and the file header says none " +
+                "does (D.4.2)");
+        }
+
+        var refinement = IsRefinement(segment.Type);
+        if (refinement && segment.Referred.Length == 0 && combination != 4)
+            throw Broken($"refinement region segment {segment.Number} refers to no region and does not use REPLACE (7.4.7.5)");
+
+        // Width, height, position and operator are the 17 bytes of the region information field.
+        if (!refined.IsEmpty && !data[..17].SequenceEqual(refined[..17]))
+        {
+            throw Broken(
+                $"refinement region segment {segment.Number} differs in size, location or operator from the region " +
+                "it refines (7.4.7.5)");
+        }
+
         if (refinement && (page.Flags & 0x02) == 0)
             throw Broken($"segment {segment.Number} refines a page that says it has no refinements (7.4.8.5)");
         if (IsIntermediate(segment.Type) && (page.Flags & 0x20) == 0)
             throw Broken($"segment {segment.Number} needs a buffer on a page that says it needs none (7.4.8.5)");
-        if ((page.Flags & 0x40) == 0)
+        // A refinement of no region has to use REPLACE whatever bit 6 says, which is checked above.
+        if ((page.Flags & 0x40) == 0 && !(refinement && segment.Referred.Length == 0)
+            && combination != ((page.Flags >> 3) & 0x03))
         {
-            var required = refinement && segment.Referred.Length == 0 ? 4 : (page.Flags >> 3) & 0x03;
-            if (combination != required)
-                throw Broken($"region segment {segment.Number} overrides an operator its page does not let it override (7.4.8.5)");
+            throw Broken($"region segment {segment.Number} overrides an operator its page does not let it override (7.4.8.5)");
         }
-
-        long height = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
-        long top = BinaryPrimitives.ReadUInt32BigEndian(data[12..]);
 
         // An intermediate region is not drawn on the page, so a stripe does not bound it.
         if (IsIntermediate(segment.Type))
             return;
-        if (top <= page.LastStripeEnd)
+
+        long width = BinaryPrimitives.ReadUInt32BigEndian(data);
+        long height = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
+
+        // The position is read as signed, as the raster decoder reads it.
+        long left = BinaryPrimitives.ReadInt32BigEndian(data[8..]);
+        long top = BinaryPrimitives.ReadInt32BigEndian(data[12..]);
+
+        // A region that touches no pixel of the page does not modify it, so no stripe bounds it.
+        if (width == 0 || height == 0 || left >= page.Width || left + width <= 0 || top >= page.Height || top + height <= 0)
+            return;
+        if (Math.Max(top, 0) <= page.LastStripeEnd)
             throw Broken($"region segment {segment.Number} draws into a finished stripe (7.4.10)");
         page.LowestRow = Math.Max(page.LowestRow, Math.Min(top + height, page.Height) - 1);
     }
@@ -416,7 +475,8 @@ internal static class Jbig2AnnexD
             throw Broken($"end of stripe segment {segment.Number} does not have 4 data bytes (7.4.10)");
 
         long end = BinaryPrimitives.ReadUInt32BigEndian(data);
-        if (end <= page.LastStripeEnd || end >= page.Height || end - page.LastStripeEnd > page.MaxStripe)
+        // 7.4.8.6 measures a stripe from the previous end row, "or 0 in the case of the first end of stripe segment".
+        if (end <= page.LastStripeEnd || end >= page.Height || end - Math.Max(page.LastStripeEnd, 0) > page.MaxStripe)
             throw Broken($"end of stripe segment {segment.Number} gives row {end} (7.4.8.6, 7.4.10)");
         if (page.LowestRow > end)
             throw Broken($"a region before end of stripe segment {segment.Number} reaches below row {end} (7.4.10)");
@@ -443,9 +503,10 @@ internal static class Jbig2AnnexD
     }
 
     private static InvalidDataException Broken(string what)
-        => new($"JBIG2: the file is not a T.88 Annex D file that can be loaded: {what}.");
+        => new($"JBIG2: the file is not a T.88 Annex D file that can be loaded: {what}. Correct the file, or pass its " +
+            "segments in the embedded form (T.88 D.3).");
 
     private static InvalidDataException Colour(string what)
         => new($"JBIG2: the file is not a T.88 Annex D file that can be loaded: {what}, and a 1-bit /DeviceGray " +
-            "image cannot hold colour.");
+            "image cannot hold colour. Supply a bilevel file.");
 }

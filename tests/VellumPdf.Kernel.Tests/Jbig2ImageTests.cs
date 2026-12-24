@@ -1998,6 +1998,20 @@ public sealed class Jbig2ImageTests
         Assert.Equal(globals, img.Jbig2Globals);
     }
 
+    /// <summary>The page field stands after the referred-to numbers, and is found from the end of the header.</summary>
+    [Fact]
+    public void Load_PageSevenSegmentWithAReference_IsWrittenAsPageOne()
+    {
+        var img = Jbig2ImageLoader.Load(Embedded(
+        [
+            Seg(1, 48, 7, BuildPageInfoSegmentData(8, 1)),
+            Seg(2, 62, 7, [0xC1], [1]),
+        ]));
+
+        byte[] expected = [.. Seg(1, 48, 1, BuildPageInfoSegmentData(8, 1)), .. Seg(2, 62, 1, [0xC1], [1])];
+        Assert.Equal(expected, ExtractStreamBody(Serialize(img)));
+    }
+
     // ── Page composition (#620) ──
 
     // A page 16 wide and 1 high, and one 8x1 region at x = 0 with pixels 2 to 4 black (0x38 as T.88 codes it).
@@ -2266,63 +2280,304 @@ public sealed class Jbig2ImageTests
         Assert.Equal(segments[0].Concat(segments[1]).ToArray(), ExtractStreamBody(Serialize(img)));
     }
 
-    /// <summary>One page with one 16x8 region, then its end of page and the end of file.</summary>
-    private static byte[][] OnePage(int page = 1, byte pageFlags = 0, byte regionFlags = 0, byte genericFlags = 1)
+    // ── Annex D: segments with every header field ──
+
+    // A segment header with the fields the file reader reads (T.88 7.2). Every retain bit is set unless countByte
+    // says otherwise, and the referred-to numbers are as wide as the segment's own number asks (7.2.5).
+    private static byte[] Seg(
+        long number, int type, long page, byte[] data, long[]? refs = null, int? countByte = null,
+        bool longForm = false, bool widePage = false, bool deferred = false)
     {
-        var pageInfo = BuildPageInfoSegmentData(16, 8);
-        pageInfo[16] = pageFlags;
-        var region = RegionWithTail([0xFF, 0xFF]);
-        WriteInt32(region, 0, 16);
-        WriteInt32(region, 4, 8);
-        region[16] = regionFlags;
-        region[17] = genericFlags;
-        return [BuildSegment(0, 48, page, pageInfo), BuildSegment(1, 39, page, region),
-            BuildSegment(2, 49, page, []), BuildSegment(3, 51, 0, [])];
+        refs ??= [];
+        var bytes = new List<byte>();
+        void Put(long value, int width)
+        {
+            for (var shift = (width - 1) * 8; shift >= 0; shift -= 8)
+                bytes.Add((byte)(value >> shift));
+        }
+
+        Put(number, 4);
+        bytes.Add((byte)(type | (widePage ? 0x40 : 0) | (deferred ? 0x80 : 0)));
+        if (longForm)
+        {
+            Put(0xE000_0000L | (uint)refs.Length, 4);
+            var retain = new byte[(refs.Length + 8) / 8];
+            for (var i = 0; i <= refs.Length; i++)
+                retain[i / 8] |= (byte)(1 << (i % 8));
+            bytes.AddRange(retain);
+        }
+        else
+        {
+            bytes.Add((byte)(countByte ?? ((refs.Length << 5) | ((1 << (refs.Length + 1)) - 1))));
+        }
+
+        foreach (var referred in refs)
+            Put(referred, number <= 256 ? 1 : number <= 65536 ? 2 : 4);
+        Put(page, widePage ? 4 : 1);
+        Put(data.Length, 4);
+        bytes.AddRange(data);
+        return [.. bytes];
     }
 
-    /// <summary>Files that break one rule each, and a part of the message that names the rule.</summary>
+    private static byte[] PageData(long width = 16, long height = 16, int flags = 0, int striping = 0)
+    {
+        var data = BuildPageInfoSegmentData(unchecked((int)width), unchecked((int)height));
+        data[16] = (byte)flags;
+        data[17] = (byte)(striping >> 8);
+        data[18] = (byte)striping;
+        return data;
+    }
+
+    // The region information field (7.4.1), 17 bytes.
+    private static byte[] RegionData(int width = 8, int height = 1, int x = 0, int y = 0, int flags = 0)
+    {
+        var data = new byte[17];
+        WriteInt32(data, 0, width);
+        WriteInt32(data, 4, height);
+        WriteInt32(data, 8, x);
+        WriteInt32(data, 12, y);
+        data[16] = (byte)flags;
+        return data;
+    }
+
+    private static byte[] GenericData(
+        int width = 8, int height = 1, int x = 0, int y = 0, int flags = 0, int generic = 1)
+        => [.. RegionData(width, height, x, y, flags), (byte)generic, 0xFF, 0xFF];
+
+    private static byte[] StripeData(int endRow)
+    {
+        var data = new byte[4];
+        WriteInt32(data, 0, endRow);
+        return data;
+    }
+
+    private static byte[] With(byte[] segment, int index, params byte[] values)
+    {
+        byte[] copy = [.. segment];
+        values.CopyTo(copy, index);
+        return copy;
+    }
+
+    // Page information, a generic region, end of page: segments 0 to 2 of page 1, then the end of file.
+    private static byte[] P(int flags = 0, int striping = 0, long number = 0)
+        => Seg(number, 48, 1, PageData(flags: flags, striping: striping));
+
+    private static byte[] G(long number = 1) => Seg(number, 39, 1, GenericData());
+
+    private static byte[] Eop(long number, int page = 1) => Seg(number, 49, page, []);
+
+    private static byte[] Eof(long number) => Seg(number, 51, 0, []);
+
+    private static byte[] Ext(long number, long[]? refs = null) => Seg(number, 62, 0, [], refs);
+
+    private static byte[] Built(params byte[][] segments) => Sequential(0x01, PageCountOne, segments);
+
+    /// <summary>One row for each refusal of the file reader, and the words the message gives for it.</summary>
     public static TheoryData<string, byte[], string> BrokenFiles()
     {
-        var good = OnePage();
-        var regionData = good[1][PlainHeaderLength..];
-        byte[] unknownLength = [.. good[1]];
-        for (var i = 7; i < 11; i++) unknownLength[i] = 0xFF;
-        byte[] Built(params byte[][] segments) => Sequential(0x01, PageCountOne, segments);
+        byte[][] good = [P(), G(), Eop(2), Eof(3)];
+        const int Striped = 0x8008;    // striped, at most 8 rows a stripe
+        long[] five = [1, 2, 3, 4, 5];
+        byte[] longForm = Seg(6, 62, 0, [], five, longForm: true);
         return new TheoryData<string, byte[], string>
         {
-            { "reserved header bit", Sequential(0x11, PageCountOne, good), "D.4.2" },
-            { "coloured header", Sequential(0x09, PageCountOne, good), "colour" },
-            { "wrong page count", Sequential(0x01, [0, 0, 0, 2], good), "D.4.3" },
-            { "no end of page", Built(good[0], good[1], good[3]), "7.4.9" },
-            { "segment after end of page", Built(good[0], good[2], BuildSegment(3, 39, 1, regionData)), "7.4.9" },
-            { "numbers out of order", Built(good[0], good[2], good[1]), "D.1" },
-            { "end of file not last", Built([.. good, BuildSegment(4, 62, 0, [])]), "7.4.11" },
-            // Without an end of file the header reading runs into the data: the first bytes of the page information
-            // read as a segment with a length of 0x08000000.
-            { "random access without end of file", RandomAccess(0x00, PageCountOne, good[..3]), "longer than the file" },
-            { "random access with data left", [.. RandomAccess(0x00, PageCountOne, good), 0], "D.2" },
-            { "no page 1", Built(OnePage(page: 2)), "7.2.6" },
-            { "reserved type", Built(good[0], BuildSegment(1, 63, 1, []), BuildSegment(2, 49, 1, [])), "7.3" },
-            { "region of no page", Built(good[0], BuildSegment(1, 39, 0, regionData), good[2]), "7.3.2" },
-            { "generic region with a reference", Built(good[0], BuildSegmentWithRef(1, 39, 1, 0, regionData), good[2]), "7.3.1" },
-            { "operator not allowed", Built(OnePage(regionFlags: 2)), "7.4.8.5" },
-            { "reserved operator", Built(OnePage(pageFlags: 0x40, regionFlags: 5)), "7.4.1.5" },
-            { "coloured region", Built(OnePage(regionFlags: 8)), "colour" },
-            { "reserved generic flag", Built(OnePage(genericFlags: 0x21)), "7.4.6.2" },
-            { "unknown length", Built(good[0], unknownLength, good[2]), "7.2.7" },
+            { "reserved header bit", Sequential(0x11, PageCountOne, good), "the file header flags 0x11 set a reserved bit (D.4.2)" },
+            { "coloured header", Sequential(0x09, PageCountOne, good), "the file header says a region is coloured (D.4.2)" },
+            { "cut inside a header", [.. Built(P()), 0, 0, 0], "the file ends inside a field at offset 43 (7.2)" },
+            { "random access, data left", [.. RandomAccess(0x00, PageCountOne, [P(), G(), Eop(2), Eof(3)]), 0], "data follows the last segment (D.2)" },
+            // Without an end of file the header reading runs into the data: the page information's first bytes
+            // read as segment 16 with a length of 0x10000000.
+            { "random access, no end of file", RandomAccess(0x00, PageCountOne, [P(), G(), Eop(2)]), "segment 16 gives a data length of 268435456, longer than the file (7.2.7)" },
+            { "segment number too large", Built(P(), Ext(0x8000_0000)), "segment number 2147483648 is beyond the largest this loader reads, 2147483647 (7.2.2)" },
+            { "page number too large", Built(P(), Seg(1, 62, 0x8000_0000, [], widePage: true)), "segment 1 is on page 2147483648, beyond the largest this loader reads, 2147483647 (7.2.6)" },
+            { "retain bit, short form", Built(P(), Seg(1, 62, 0, [], countByte: 0x02)), "segment 1 sets a retain bit for a segment it does not refer to (7.2.4)" },
+            { "retain bit, long form", Built(P(), Ext(1), Ext(2), Ext(3), Ext(4), Ext(5), With(longForm, 9, 0xBF)), "segment 6 sets a retain bit for a segment it does not refer to (7.2.4)" },
+            { "count 5", Built(P(), Seg(1, 62, 0, [], countByte: 0xA0)), "segment 1 gives a referred-to segment count of 5, which 7.2.4 forbids" },
+            { "count 6", Built(P(), Seg(1, 62, 0, [], countByte: 0xC0)), "segment 1 gives a referred-to segment count of 6, which 7.2.4 forbids" },
+            { "unknown length", Built(P(), With(G(), 7, 0xFF, 0xFF, 0xFF, 0xFF), Eop(2)), "segment 1 has an unknown data length (7.2.7), which this loader cannot use" },
+            { "length past the file", Built(P(), With(G(), 7, 0x7F, 0xFF, 0xFF, 0xFF), Eop(2)), "segment 1 gives a data length of 2147483647, longer than the file (7.2.7)" },
+            { "numbers out of order", Built(P(), Eop(2), G(1)), "segment 1 does not follow a lower number (D.1, D.2)" },
+            { "colour palette", Built(P(), Seg(1, 54, 1, []), Eop(2)), "segment 1 is a colour palette (7.4.16)" },
+            { "reserved type", Built(P(), Seg(1, 63, 1, []), Eop(2)), "segment 1 has the reserved type 63 (7.3)" },
+            { "reference to no earlier segment", Built(P(), Ext(1, [7])), "segment 1 refers to 7, which is not an earlier segment (7.2.5)" },
+            { "reference after release", Built(P(), Seg(1, 62, 0, [], countByte: 0x00), Ext(2, [1])), "segment 2 refers to 1 after its release (7.2.4)" },
+            { "reference to another page", Built(P(), Seg(1, 62, 1, []), Seg(2, 48, 2, PageData()), Seg(3, 62, 2, [], [1])), "segment 3 refers to 1 of another page (7.3.2)" },
+            { "reference to a deferred non-retain segment", Built(P(), Seg(1, 0, 1, [], deferred: true), Seg(2, 6, 1, RegionData(), [1]), Eop(3)), "segment 2 refers to 1, which only its attached extension segments may refer to (7.2.3)" },
+            { "generic region with a reference", Built(P(), Seg(1, 39, 1, GenericData(), [0]), Eop(2)), "segment 1 of type 39 refers to type 48 (7.3.1)" },
+            { "intermediate region referred to twice", Built(P(0x22), Seg(1, 36, 1, GenericData()), Seg(2, 42, 1, RegionData(), [1]), Seg(3, 42, 1, RegionData(), [1])), "intermediate region 1 is referred to twice (7.3.1)" },
+            { "halftone without a dictionary", Built(P(), Seg(1, 22, 1, RegionData()), Eop(2)), "segment 1 of type 22 refers to 0 segments (7.3.1)" },
+            { "dictionary with five tables", Built(P(), Seg(1, 53, 0, []), Seg(2, 53, 0, []), Seg(3, 53, 0, []), Seg(4, 53, 0, []), Seg(5, 53, 0, []), Seg(6, 0, 1, [], five)), "segment 6 of type 0 refers to 5 segments (7.3.1)" },
+            { "end of file not last", Built([.. good, Ext(4)]), "the end of file segment 3 is not an empty last segment of no page (7.4.11)" },
+            { "profiles of no page, not first", Built(P(), Seg(1, 52, 0, [0, 0, 0, 0]), Eop(2)), "profiles segment 1 has no page and is not the first segment (7.4.12)" },
+            { "region of no page", Built(P(), Seg(1, 39, 0, GenericData()), Eop(2)), "segment 1 of type 39 has no page (7.3.2)" },
+            { "two page information segments", Built(P(), P(number: 1), Eop(2)), "page 1 has two page information segments (7.4.8)" },
+            { "page not starting with its information", Built(Seg(0, 62, 1, []), P(number: 1), Eop(2)), "page 1 does not start with a page information segment (7.4.8)" },
+            { "segment after end of page", Built(P(), Eop(2), Seg(3, 39, 1, GenericData())), "segment 3 follows the end of page 1 (7.4.9)" },
+            { "end of page with data", Built(P(), G(), Seg(2, 49, 1, [0])), "end of page segment 2 has data (7.4.9)" },
+            { "two profiles segments on a page", Built(Seg(0, 52, 0, [0, 0, 0, 0]), P(number: 1), Seg(2, 52, 1, [0, 0, 0, 0]), Seg(3, 52, 1, [0, 0, 0, 0]), Eop(4)), "page 1 has two profiles segments (7.4.12)" },
+            { "first segment not the profiles", Built(P(), Seg(1, 52, 1, [0, 0, 0, 0]), Eop(2)), "the first segment is not the profiles segment (7.4.12)" },
+            { "no page 1", Built(Seg(0, 48, 2, PageData()), Eop(1, page: 2)), "there is no page 1 (7.2.6)" },
+            { "no end of page", Built(P(), G(), Eof(3)), "page 1 has no end of page segment (7.4.9)" },
+            { "wrong page count", Sequential(0x01, [0, 0, 0, 2], good), "the file header gives 2 pages and the file holds 1 (D.4.3)" },
+            { "page information of 18 bytes", Built(Seg(0, 48, 1, PageData()[..18]), Eop(1)), "page information segment 0 has 18 data bytes, not 19 (7.4.8)" },
+            { "page of no width", Built(Seg(0, 48, 1, PageData(width: 0)), Eop(1)), "page 1 has no width or no height (7.4.8)" },
+            { "unknown page height", Built(Seg(0, 48, 1, PageData(height: 0xFFFF_FFFF)), Eop(1)), "page 1 has an unknown height (7.4.8.2), which this loader cannot use" },
+            { "region too short", Built(P(), Seg(1, 39, 1, RegionData()), Eop(2)), "region segment 1 is too short (7.4.1)" },
+            { "reserved region flag", Built(P(), Seg(1, 39, 1, GenericData(flags: 0x10)), Eop(2)), "region segment 1 sets a reserved flag bit (7.4.1.5)" },
+            { "coloured region", Built(P(), Seg(1, 39, 1, GenericData(flags: 0x08)), Eop(2)), "region segment 1 is coloured (7.4.1.5)" },
+            { "reserved operator", Built(P(0x40), Seg(1, 39, 1, GenericData(flags: 5)), Eop(2)), "region segment 1 has the reserved combination operator 5 (7.4.1.5)" },
+            { "reserved generic flag", Built(P(), Seg(1, 39, 1, GenericData(generic: 0x21)), Eop(2)), "generic region segment 1 sets a reserved flag bit (7.4.6.2)" },
+            { "MMR with a template", Built(P(), Seg(1, 39, 1, GenericData(generic: 0x03)), Eop(2)), "generic region segment 1 uses MMR with a template (7.4.6.2)" },
+            { "12-pixel template not declared", Built(P(), Seg(1, 39, 1, GenericData(generic: 0x10)), Eop(2)), "generic region segment 1 uses a 12-pixel template and the file header says none does (D.4.2)" },
+            { "refinement on a page without any", Built(P(0x20), Seg(1, 36, 1, GenericData()), Seg(2, 42, 1, RegionData(), [1]), Eop(3)), "segment 2 refines a page that says it has no refinements (7.4.8.5)" },
+            { "intermediate on a page without buffers", Built(P(), Seg(1, 36, 1, GenericData()), Eop(2)), "segment 1 needs a buffer on a page that says it needs none (7.4.8.5)" },
+            { "operator override", Built(P(), Seg(1, 39, 1, GenericData(flags: 2)), Eop(2)), "region segment 1 overrides an operator its page does not let it override (7.4.8.5)" },
+            { "refinement of no region without REPLACE", Built(P(0x42), Seg(1, 42, 1, RegionData()), Eop(2)), "refinement region segment 1 refers to no region and does not use REPLACE (7.4.7.5)" },
+            { "refinement unlike its region", Built(P(0x22), Seg(1, 36, 1, GenericData()), Seg(2, 42, 1, RegionData(x: 8), [1]), Eop(3)), "refinement region segment 2 differs in size, location or operator from the region it refines (7.4.7.5)" },
+            { "region in a finished stripe", Built(P(striping: Striped), G(), Seg(2, 50, 1, StripeData(7)), Seg(3, 39, 1, GenericData(y: 4)), Eop(4)), "region segment 3 draws into a finished stripe (7.4.10)" },
+            { "stripe on a page without stripes", Built(P(), Seg(1, 50, 1, StripeData(7)), Eop(2)), "segment 1 ends a stripe of a page that is not striped (7.4.8.6)" },
+            { "end of stripe of 3 bytes", Built(P(striping: Striped), Seg(1, 50, 1, [0, 0, 7]), Eop(2)), "end of stripe segment 1 does not have 4 data bytes (7.4.10)" },
+            { "stripe too tall", Built(P(striping: Striped), Seg(1, 50, 1, StripeData(9)), Eop(2)), "end of stripe segment 1 gives row 9 (7.4.8.6, 7.4.10)" },
+            { "region below its stripe", Built(P(striping: Striped), Seg(1, 39, 1, GenericData(y: 9)), Seg(2, 50, 1, StripeData(7)), Eop(3)), "a region before end of stripe segment 2 reaches below row 7 (7.4.10)" },
         };
     }
 
-    [Theory]
-    [MemberData(nameof(BrokenFiles))]
-    public void Load_AnnexDFileThatBreaksARule_IsRefusedInBothModes(string what, byte[] file, string says)
+    private static void AssertRefused(string what, byte[] file, string says)
     {
         foreach (var mode in new[] { ImageDecodeMode.Passthrough, ImageDecodeMode.DecodeToRaster })
         {
             var refused = Assert.Throws<InvalidDataException>(
                 () => Jbig2ImageLoader.Load(file, new ImageLoadOptions { DecodeMode = mode }));
-            Assert.True(refused.Message.Contains(says, StringComparison.Ordinal), $"{what}: {refused.Message}");
+            Assert.True(
+                refused.Message.Contains($"can be loaded: {says}", StringComparison.Ordinal), $"{what}: {refused.Message}");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(BrokenFiles))]
+    public void Load_AnnexDFileThatBreaksARule_IsRefusedInBothModes(string what, byte[] file, string says)
+        => AssertRefused(what, file, says);
+
+    [Fact]
+    public void Load_AnnexDFileWithMoreThan65536Segments_IsRefused()
+    {
+        // The first number is 65280, so that the same bytes do not read as segments after the ID string either.
+        var segments = new List<byte[]> { P(number: 65280) };
+        for (var i = 1; i <= 65536; i++)
+            segments.Add(Ext(65280 + i));
+
+        AssertRefused("too many segments", Built([.. segments]), "the segment count exceeds the safety limit of 65536");
+    }
+
+    /// <summary>A refusal says what to do, and the failure of the other reading follows it.</summary>
+    [Fact]
+    public void Load_RefusedAnnexDFile_SaysWhatToDoAndWhatElseWasTried()
+    {
+        var refused = Assert.Throws<InvalidDataException>(() => Jbig2ImageLoader.Load(Built(P(), G())));
+
+        Assert.StartsWith(
+            "JBIG2: the file is not a T.88 Annex D file that can be loaded: page 1 has no end of page segment (7.4.9). "
+            + "Correct the file, or pass its segments in the embedded form (T.88 D.3). "
+            + "Read as segments directly after the ID string, it fails too: ",
+            refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Files that use the rules rather than break them. The page stream is the segments of page 1 but its end of
+    /// page, header then data, and the global stream those of no page.
+    /// </summary>
+    public static TheoryData<string, byte[], byte[][], byte[][]> ValidFiles()
+    {
+        var data = new TheoryData<string, byte[], byte[][], byte[][]>();
+        void Add(string what, byte flags, byte[][] page, byte[][] globals, params byte[][] file)
+            => data.Add(what, Sequential(flags, PageCountOne, file), page, globals);
+
+        {
+            byte[] p = P(), tables = Seg(1, 53, 0, []), shared = Seg(2, 0, 0, [], [1]), own = Seg(3, 0, 1, [], [2]);
+            var text = Seg(4, 6, 1, RegionData(), [2, 3], countByte: 0x41);
+            Add("references and retain bits", 0x01, [p, own, text], [tables, shared], p, tables, shared, own, text, Eop(5), Eof(6));
+        }
+
+        {
+            byte[] p = P(0x22), held = Seg(1, 36, 1, GenericData()), refinement = Seg(2, 42, 1, RegionData(), [1]);
+            Add("a refinement", 0x01, [p, held, refinement], [], p, held, refinement, Eop(3), Eof(4));
+        }
+
+        {
+            byte[] p = P(0x02), refinement = Seg(1, 42, 1, RegionData(flags: 4));
+            Add("a refinement of no region", 0x01, [p, refinement], [], p, refinement, Eop(2));
+        }
+
+        {
+            // The first end row equals the maximum stripe size. After the second stripe come a region off the page
+            // to the right, one below it, and one that ends above row 0.
+            byte[] p = P(striping: 0x8008), first = G(), end8 = Seg(2, 50, 1, StripeData(8)),
+                second = Seg(3, 39, 1, GenericData(y: 9)), end15 = Seg(4, 50, 1, StripeData(15)),
+                right = Seg(5, 39, 1, GenericData(x: 16)), below = Seg(6, 39, 1, GenericData(y: 20)),
+                above = Seg(7, 39, 1, GenericData(y: -1));
+            Add("stripes", 0x01, [p, first, end8, second, end15, right, below, above], [],
+                p, first, end8, second, end15, right, below, above, Eop(8));
+        }
+
+        {
+            byte[] all = Seg(0, 52, 0, [0, 0, 0, 0]), p = P(number: 1), own = Seg(2, 52, 1, [0, 0, 0, 0]);
+            Add("profiles", 0x01, [p, own], [all], all, p, own, Eop(3));
+        }
+
+        {
+            byte[] p = P(), region = G();
+            data.Add(
+                "a second page",
+                Sequential(0x01, [0, 0, 0, 2], [p, region, Eop(2), Seg(3, 48, 2, PageData()), Seg(4, 39, 2, GenericData()), Eop(5, page: 2), Eof(6)]),
+                [p, region], []);
+        }
+
+        {
+            byte[] p = P(), many = Seg(6, 62, 0, [], [1, 2, 3, 4, 5], longForm: true);
+            byte[][] ext = [Ext(1), Ext(2), Ext(3), Ext(4), Ext(5)];
+            Add("the long form", 0x01, [p], [.. ext, many], [p, .. ext, many, Eop(7)]);
+        }
+
+        {
+            byte[] p = P(), a = Ext(256), b = Ext(257, [256]), c = Ext(65537, [257]),
+                region = Seg(65538, 39, 1, GenericData(), widePage: true);
+            Add("2 and 4 byte numbers, a 4-byte page", 0x01, [p, region], [a, b, c], p, a, b, c, region, Eop(65539));
+        }
+
+        {
+            byte[] p = P(), dictionary = Seg(1, 0, 1, [], deferred: true), attached = Seg(2, 62, 1, [], [1]);
+            Add("an attached extension segment", 0x01, [p, dictionary, attached], [], p, dictionary, attached, Eop(3));
+        }
+
+        {
+            byte[] p = P(), region = Seg(1, 39, 1, GenericData(generic: 0x10));
+            Add("a declared 12-pixel template", 0x05, [p, region], [], p, region, Eop(2));
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidFiles))]
+    public void Load_ValidAnnexDFile_EmbedsItsSegments(string what, byte[] file, byte[][] page, byte[][] globals)
+    {
+        var img = Jbig2ImageLoader.Load(file);
+
+        var expected = page.SelectMany(x => x).ToArray();
+        Assert.True(expected.AsSpan().SequenceEqual(ExtractStreamBody(Serialize(img))), what);
+        Assert.Equal(globals.SelectMany(x => x).ToArray(), img.Jbig2Globals ?? []);
+    }
+
+    /// <summary>A segment numbered from 2^31 has 4-byte references in the embedded form too (7.2.2, 7.2.5).</summary>
+    [Fact]
+    public void Load_EmbeddedSegmentNumberedFromTwoToThe31_IsReadWithFourByteReferences()
+    {
+        byte[] p = P(), extension = Seg(0x8000_0000, 62, 0, [0xAB], [0]), region = Seg(0x8000_0001, 39, 1, GenericData());
+
+        var img = Jbig2ImageLoader.Load(Embedded([p, extension, region]));
+
+        Assert.Equal([.. p, .. region], ExtractStreamBody(Serialize(img)));
+        Assert.Equal(extension, img.Jbig2Globals);
     }
 
     /// <summary>A file that is only the ID string, or the ID string and a flags byte, is refused cleanly.</summary>

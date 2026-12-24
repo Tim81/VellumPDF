@@ -17,30 +17,41 @@ namespace VellumPdf.Images;
 /// <para><b>Files:</b> a file with the ID string is first read as a T.88 Annex D file, in the sequential (D.1) or
 /// random-access (D.2) organisation: flags byte, page count unless the flags say it is unknown, then the segments.
 /// Failing that, the bytes after the ID string are read as segments, a form T.88 does not define and this loader
-/// has taken since 2.0.</para>
+/// has taken since before 2.0.</para>
 ///
-/// <para><b>A file of Annex D that breaks a rule is refused with <see cref="InvalidDataException"/></b> in both
-/// <see cref="ImageDecodeMode"/>s, unless its bytes after the ID string read as segments. The rules checked are
-/// those of the file header (D.4), the segment headers, references and page numbers (7.2, 7.3, D.1, D.2), the
-/// region information fields (7.4.1, 7.4.6.2), and the page information, stripes, end of page, end of file and
-/// profiles segments (7.4.8 to 7.4.12). The coded data is not decoded, so no rule about it is checked. A coloured
-/// file is refused, because a 1-bit <c>/DeviceGray</c> image cannot hold colour, and so is a segment of unknown
-/// length, whose end this loader does not look for. Input without the ID string is not checked against these
-/// rules.</para>
+/// <para><b>A file of Annex D that breaks a rule below is refused with <see cref="InvalidDataException"/></b> in both
+/// <see cref="ImageDecodeMode"/>s, unless its bytes after the ID string read as segments. Checked: the reserved bits of
+/// the file header flags, the page count, and bit 2 for 12-pixel templates (D.4.2, D.4.3); an end of file segment in
+/// random access, with no data after the last segment (D.2); increasing segment numbers (D.1, D.2); segment types
+/// (7.3); referred-to counts, retain bits and earlier, existing segments (7.2.4, 7.2.5); which type refers to which,
+/// how many, and across which pages (7.3.1, 7.3.2); that only an extension segment referring to it alone refers to a
+/// deferred non-retain segment (7.2.3); reserved bits and operators of region and generic region flags, and no
+/// template with MMR (7.4.1, 7.4.6.2); the operator, size and location of a refinement region (7.4.7.5); the page
+/// information segment, first and once on each page, 19 bytes, and what its flags allow (7.4.8); stripes (7.4.8.6,
+/// 7.4.10); end of page and end of file (7.4.9, 7.4.11); where profiles segments stand (7.4.12); and a page 1.</para>
+///
+/// <para><b>Not checked</b> in such a file: the coded data of any segment; the profiles a profiles segment lists
+/// (7.4.12); what stands between a deferred non-retain segment and its extension segments; that the first page in the
+/// file is page 1; and that a count of four or fewer referred-to segments uses the one-byte field (7.2.4). Input
+/// without the ID string is checked against none of the rules above.</para>
+///
+/// <para><b>Also refused in such a file:</b> colour, because a 1-bit <c>/DeviceGray</c> image cannot hold it; a segment
+/// of unknown length, whose end this loader does not look for; an unknown page height; a segment or page number above
+/// 2147483647; and more than 65536 segments.</para>
 ///
 /// <para><b>One page:</b> a PDF image is one page, so only the first page of a multi-page stream is
 /// embedded. The first page is the one named by the page association of the first
 /// page-information segment (type 48). Its segments are kept, with the segments that belong to no
 /// page (page association 0), and the segments of every other page are dropped. The width and height
 /// are the first page's. A first page-information segment with page association 0 names no page, so
-/// every segment is kept. A PDF image uses page 1 (ISO 32000-1 7.4.7), so the embedded segments of a first page
-/// with another number are written with page association 1. <see cref="ImageDecodeMode.DecodeToRaster"/> still decodes the regions of
+/// every segment is kept and no page association is rewritten. A PDF image uses page 1 (ISO 32000-1 7.4.7), so the
+/// embedded segments of a first page with another number are written with page association 1. <see cref="ImageDecodeMode.DecodeToRaster"/> still decodes the regions of
 /// the other pages and discards the result, so a later page with a region this loader cannot decode, or
 /// whose data length is unknown, refuses the file there. <b>Do not pass</b> a multi-page stream: the
 /// other pages are lost without a word, and 3.0 refuses it.</para>
 ///
-/// <para><b>Unknown segment length:</b> a segment whose data length field is 0xFFFFFFFF (ITU-T T.88
-/// 7.2.7) is not embedded, because this loader does not scan the data for the end marker that clause
+/// <para><b>Unknown segment length:</b> in embedded form, or after the ID string alone, a segment whose data length
+/// field is 0xFFFFFFFF (ITU-T T.88 7.2.7) is not embedded, because this loader does not scan the data for the end marker that clause
 /// describes and so cannot say where such a segment ends.
 /// <see cref="ImageDecodeMode.Passthrough"/> drops it, which can leave a page blank without a word;
 /// <b>do not pass</b> such a segment, because 3.0 refuses it and nothing reports it.
@@ -119,7 +130,7 @@ public static class Jbig2ImageLoader
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="InvalidDataException">
     /// Thrown on malformed or truncated input, and for a T.88 Annex D file that breaks a rule listed in the
-    /// remarks on this type. A segment whose
+    /// remarks on this type. In embedded form, or after the ID string alone, a segment whose
     /// data length is unknown (0xFFFFFFFF, ITU-T T.88 7.2.7) is dropped, not refused, because this
     /// loader does not scan for the end marker 7.2.7 describes and so cannot say where the segment
     /// ends. <b>Do not pass</b> such a segment: the image is embedded without it, which can leave no
@@ -164,8 +175,8 @@ public static class Jbig2ImageLoader
     /// remarks on this type. Under
     /// <see cref="ImageDecodeMode.DecodeToRaster"/> it is also thrown for a generic region whose data
     /// length is unknown (0xFFFFFFFF, ITU-T T.88 7.2.7), which this loader cannot decode; the message
-    /// names the segment number. Under <see cref="ImageDecodeMode.Passthrough"/> such a segment is
-    /// dropped; see <see cref="Load(byte[])"/>. Only the first page of a multi-page stream is embedded,
+    /// names the segment number. Under <see cref="ImageDecodeMode.Passthrough"/>, in embedded form or after
+    /// the ID string alone, such a segment is dropped; see <see cref="Load(byte[])"/>. Only the first page of a multi-page stream is embedded,
     /// under either mode, unless the first page-information segment has page association 0, which keeps
     /// every segment. Under <see cref="ImageDecodeMode.DecodeToRaster"/> the other pages are decoded and
     /// discarded, so a region on them that cannot be decoded refuses the file.
@@ -311,7 +322,8 @@ public static class Jbig2ImageLoader
 
             // §7.2.5 Referred-to segment numbers.
             // Each entry is 1, 2, or 4 bytes depending on the current segment number.
-            int refEntryBytes = segNumber <= 256 ? 1 : segNumber <= 65536 ? 2 : 4;
+            // A segment number is unsigned (7.2.2), so one from 2^31 takes 4-byte references too.
+            int refEntryBytes = (uint)segNumber <= 256 ? 1 : (uint)segNumber <= 65536 ? 2 : 4;
             var refSectionBytes = (long)refCount * refEntryBytes;
             if (pos + refSectionBytes > data.Length)
                 throw new InvalidDataException("JBIG2: truncated referred-to segment numbers.");
