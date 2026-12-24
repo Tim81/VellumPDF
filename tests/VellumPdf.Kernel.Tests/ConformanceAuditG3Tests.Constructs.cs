@@ -488,7 +488,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTablePerPageOfThCells(PdfConformance claim)
+    public void Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTableOfThCells(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("table-all-header", claim));
         var (scan, structure) = Read(pdf);
@@ -497,9 +497,9 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(3, pdf.Reader.PageCount);
         var tables = structure.OfType("Table").ToList();
 
-        // A pin (#285): one Table for each page. Every cell of every page is a TH with Scope, so an
+        // One Table over all its pages (#285). Every cell of every page is a TH with Scope, so an
         // all-header table has no TD (the cut slice of a row #516 splits is the only TD there can be).
-        Assert.Equal([0, 1, 2], tables.Select(t => t.Page!.Value));
+        Assert.Single(tables);
         Assert.Equal(40, tables.Sum(t => t.Children.Count));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children), c => Assert.Equal("TH", c.Type));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children),
@@ -586,12 +586,12 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a header row and 60 data rows over four pages.
         Assert.Equal(4, pdf.Reader.PageCount);
         var tables = structure.OfType("Table").ToList();
-        Assert.Equal(4, tables.Count);
+        var table = Assert.Single(tables);
 
         // A pin of what #582 describes: the header row is drawn again on the continuation pages and
         // written as a TR of TH with real content (MCIDs, not an artifact), so "H1" and "H2" are in the tree
         // four times. 14289-1 7.5 does not forbid it.
-        Assert.All(tables, t => Assert.Equal(["TH", "TH"], t.Children[0].Children.Select(c => c.Type)));
+        Assert.Equal(4, table.Children.Count(r => r.Children.All(c => c.Type == "TH")));
         Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1"));
     }
 

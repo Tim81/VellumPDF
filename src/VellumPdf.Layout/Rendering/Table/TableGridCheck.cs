@@ -7,7 +7,7 @@ namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>
 /// Looks at the rows of one <c>Table</c> element as they are written and reports a table that is not
-/// a regular grid (#900).
+/// a regular grid (#900). An element that pages share is read a page at a time, and reported once (#285).
 /// </summary>
 /// <remarks>
 /// A cell takes the first free column of its row, then as many columns and rows as its
@@ -16,22 +16,31 @@ namespace VellumPdf.Layout.Rendering.Table;
 /// cell, in tree order, that reaches past the width of the first row or that overlaps, else the first
 /// row that is narrower.
 /// </remarks>
-internal static class TableGridCheck
+internal sealed class TableGridCheck
 {
-    public static void Report(
-        LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows, int columns,
+    // For each column, the index of the first row in the tree that it is free in, and the table
+    // row of the cell that holds it until then.
+    private readonly List<int> _until = [];
+    private readonly List<int> _owner = [];
+    private int _rows;
+    private int _firstRow;
+    private int _first;
+    private bool _reported;
+
+    /// <summary>Reads <paramref name="rows"/>, the rows added to the element since the last call.</summary>
+    public void Report(
+        LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows,
         Func<int, int> cutHeaderOver)
     {
-        // For each column, the index of the first row in the tree that it is free in, and the table
-        // row of the cell that holds it until then.
-        var until = new List<int>(columns);
-        var owner = new List<int>(columns);
-        var first = 0;
+        if (_reported) return;
+        var until = _until;
+        var owner = _owner;
         (int Row, int Filled)? narrower = null;
 
-        for (var i = 0; i < rows.Count; i++)
+        foreach (var (tr, row) in rows)
         {
-            var (tr, row) = rows[i];
+            var i = _rows++;
+            if (i == 0) _firstRow = row;
             var column = 0;
             var wider = false;
             for (var c = 0; c < tr.Children.Count; c++)
@@ -41,12 +50,13 @@ internal static class TableGridCheck
 
                 var end = column + (cell.TableColSpan ?? 1);
                 // Once a cell of this row reaches past the first row, what overlaps after it is not named.
-                wider |= i > 0 && end > first;
+                wider |= i > 0 && end > _first;
                 for (; column < end; column++)
                 {
                     if (column == until.Count) { until.Add(0); owner.Add(0); }
                     if (until[column] > i && !wider)
                     {
+                        _reported = true;
                         ReportOverlap(sink, table, row, c, owner[column]);
                         return;
                     }
@@ -64,22 +74,24 @@ internal static class TableGridCheck
                 width = k + 1;
             }
 
-            if (i == 0) first = width;
+            if (i == 0) _first = width;
             if (wider)
             {
-                ReportRagged(sink, table, rows[0].Row, first, row, filled, wider: true);
+                _reported = true;
+                ReportRagged(sink, table, _firstRow, _first, row, filled, wider: true);
                 return;
             }
 
-            if (width < first || filled < width) narrower ??= (row, filled);
+            if (width < _first || filled < width) narrower ??= (row, filled);
         }
 
         if (narrower is not { } n)
             return;
-        else if (cutHeaderOver(n.Row) is var header && header >= 0)
-            ReportCutHeader(sink, table, header, n.Row, n.Filled, first);
+        _reported = true;
+        if (cutHeaderOver(n.Row) is var header && header >= 0)
+            ReportCutHeader(sink, table, header, n.Row, n.Filled, _first);
         else
-            ReportRagged(sink, table, rows[0].Row, first, n.Row, n.Filled, wider: false);
+            ReportRagged(sink, table, _firstRow, _first, n.Row, n.Filled, wider: false);
     }
 
     private static void ReportOverlap(LayoutDiagnosticSink sink, object table, int row, int cell, int from) =>

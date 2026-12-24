@@ -498,12 +498,12 @@ public sealed class TableRowSplitTests : IDisposable
     // ── Tagged structure ─────────────────────────────────────────────────────
 
     /// <summary>
-    /// A tagged cut row is one Table per page fragment, one TR per row and slice, and one TD per cell
-    /// of each slice: the first cell's text is in a TD on each page, and the second cell, which has no
-    /// line on page 2, is an empty TD. Page 1 has two paragraphs and page 2 one.
+    /// A tagged cut row is one TR with one TD per cell, however many pages it takes (#285). The first
+    /// cell's one paragraph has content on both pages, and the second cell, which has no line on page
+    /// 2, keeps the paragraph of page 1.
     /// </summary>
     [Fact]
-    public void ATaggedCutRow_isOneTablePerPage_withATdPerCellOfEachSlice()
+    public void ATaggedCutRow_isOneRow_withOneTdPerCell()
     {
         using var doc = new Document
         {
@@ -518,14 +518,14 @@ public sealed class TableRowSplitTests : IDisposable
 
         var flat = Regex.Replace(Encoding.Latin1.GetString(Save(doc)), @"\s+", " ");
 
-        Assert.Equal(2, PdfTestUtil.CountOccurrences(flat, "/S /Table"));
-        Assert.Equal(2, PdfTestUtil.CountOccurrences(flat, "/S /TR"));
-        Assert.Equal(4, PdfTestUtil.CountOccurrences(flat, "/S /TD"));
+        Assert.Equal(1, PdfTestUtil.CountOccurrences(flat, "/S /Table"));
+        Assert.Equal(1, PdfTestUtil.CountOccurrences(flat, "/S /TR"));
+        Assert.Equal(2, PdfTestUtil.CountOccurrences(flat, "/S /TD"));
         Assert.Equal(0, PdfTestUtil.CountOccurrences(flat, "/S /TH"));
-        Assert.Equal(3, PdfTestUtil.CountOccurrences(flat, "/S /P "));
+        Assert.Equal(2, PdfTestUtil.CountOccurrences(flat, "/S /P "));
     }
 
-    /// <summary>A header row's cells stay TH on every page of the cut row, and the slice's are TD.</summary>
+    /// <summary>The header row is a row of the one Table on every page, and the cut row is one row.</summary>
     [Fact]
     public void ATaggedCutRow_underAHeader_repeatsTheThOnEveryPage()
     {
@@ -543,9 +543,9 @@ public sealed class TableRowSplitTests : IDisposable
 
         var flat = Regex.Replace(Encoding.Latin1.GetString(Save(doc)), @"\s+", " ");
 
-        Assert.Equal(3, PdfTestUtil.CountOccurrences(flat, "/S /Table"));
+        Assert.Equal(1, PdfTestUtil.CountOccurrences(flat, "/S /Table"));
         Assert.Equal(6, PdfTestUtil.CountOccurrences(flat, "/S /TH"));
-        Assert.Equal(6, PdfTestUtil.CountOccurrences(flat, "/S /TD"));
+        Assert.Equal(2, PdfTestUtil.CountOccurrences(flat, "/S /TD"));
     }
 
     /// <summary>
@@ -1029,7 +1029,8 @@ public sealed class TableRowSplitTests : IDisposable
         var path = Path.Combine(_tempDir, "cut-ua1.pdf");
         File.WriteAllBytes(path, bytes);
         var flat = Regex.Replace(Encoding.Latin1.GetString(bytes), @"\s+", " ");
-        Assert.True(PdfTestUtil.CountOccurrences(flat, "/S /Table") >= 2, "the row was not cut");
+        Assert.Equal(1, PdfTestUtil.CountOccurrences(flat, "/S /Table"));
+        Assert.True(PlacementLoopSupport.PageCount(bytes) >= 2, "the row was not cut");
 
         AssertVeraPdf(path, "ua1");
     }

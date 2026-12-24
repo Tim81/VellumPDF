@@ -1359,6 +1359,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A table that a page end splits is one `Table` in a tagged file (#285).** It was one `Table` for each
+  page. A row cut between its lines is one `TR`, with one `TH` or `TD` for each cell and one `P` that
+  has content on every page. A repeated header row is still a `TR` of its own on each page (#582).
+  - **Output change** for tagged files in which a table splits. A row that draws a cell of its own
+    gets an empty `TD` for every column that no cell and no span covers, so that rows of different
+    widths on different pages do not make the one table irregular under PDF/UA-1.
+  - `IrregularTable` (303) reports such a table once, not once for each page, and no longer reports
+    rows that the empty cells fill, the case of a page end inside a header cell's `RowSpan` included
+    (#877 stays open: the cells there are still drawn under the wrong column).
 - **A paragraph, heading, preformatted block or list that splits over pages is one structure element
   (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
   structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item

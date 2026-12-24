@@ -183,14 +183,14 @@ public enum LayoutDiagnosticCode
     /// </summary>
     /// <remarks>
     /// The message names the page, the rows and, for an overlap, the cell, counted from 0. There is
-    /// one item for each table and page, for the first fault found on it, so correcting it can show
-    /// another. The rows of one page are compared with each other, and each page's <c>Table</c>
-    /// element by itself.
+    /// one item for each <c>Table</c> element, for the first fault found in it, so correcting it can show
+    /// another. A table that a page end splits is one element, read as its pages are drawn. In it, a row
+    /// with a cell of its own is given an empty <c>TD</c> for every column that no cell and no span
+    /// covers, so rows of different widths are not reported there.
     /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
-    /// cell is reported here when a row on the later page then fills fewer columns than the first
-    /// row there. The data rows the cell still covers on that page are laid out without it, so any
-    /// cell to its
-    /// right moves left, out of its column.</para>
+    /// cell still lays the data rows the cell covers on the later page out without it, so any cell to
+    /// their right moves left, out of its column (#877). The empty cells keep the grid regular, so this
+    /// is not reported for a table the document splits.</para>
     /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
     /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
     /// </remarks>

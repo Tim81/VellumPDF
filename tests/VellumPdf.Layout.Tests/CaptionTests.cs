@@ -233,7 +233,7 @@ public sealed class CaptionTests
         Assert.Equal(2, pages.Count);
         Assert.Equal(["R01", "R02"], pages[0].Skip(12));
         Assert.Equal(["R03", "Table 1. Totals"], pages[1]);
-        Assert.Equal(["Table(TR(TD(P)),TR(TD(P)))", "Table(TR(TD(P)),Caption(P))"], Subtrees(pdf, "Table"));
+        Assert.Equal(["Table(TR(TD(P)),TR(TD(P)),TR(TD(P)),Caption(P))"], Subtrees(pdf, "Table"));
     }
 
     /// <summary>A list's caption moves with its first item.</summary>
