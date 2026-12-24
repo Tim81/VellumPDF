@@ -560,5 +560,5 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// The style a reference's label is drawn in: <see cref="Style"/> with the link added. One
     /// instance per reference, so its label never joins a run of another style instance.
     /// </summary>
-    internal TextStyle LinkedStyle => _linkedStyle ??= Style.WithLinkAnchor(ReferenceAnchor!);
+    internal TextStyle LinkedStyle => _linkedStyle ??= Style.WithLinkAnchor(ReferenceAnchor!, isCitation: true);
 }

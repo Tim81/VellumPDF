@@ -244,6 +244,8 @@ internal sealed class CellRunText
 
             if (Replaces) text = AsRead(open.First, open.Last, honourBreaks);
             link.Contents = LinkDescription.Of(text, link.Target);
+            for (var seg = open.First; seg <= open.Last; seg++)
+                link.IsCitation |= _styles[seg].IsCitation;
             links ??= new LinkSpan?[_styles.Length];
             Array.Fill(links, link, open.First, open.Last - open.First + 1);
         }

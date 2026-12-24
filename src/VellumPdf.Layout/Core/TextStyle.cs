@@ -577,21 +577,29 @@ public sealed class TextStyle
         LinkAnchor = LinkAnchor,
         _fallbackFonts = _fallbackFonts,
         _fallbackView = _fallbackView,
+        IsCitation = IsCitation,
         Replacement = new RunReplacement(actualText),
     };
+
+    /// <summary>
+    /// True on the style a page, heading or caption reference draws its label in. The link such a
+    /// label makes is a citation, which PDF/UA-1 tags as a <c>Reference</c> (ISO 14289-1, 7.9).
+    /// </summary>
+    internal bool IsCitation { get; private init; }
 
     /// <summary>
     /// A copy of this style that links to <paramref name="anchor"/>. It copies every public
     /// property that can be set, and clears <see cref="LinkUri"/>, which a link to an
     /// anchor replaces.
     /// </summary>
-    internal TextStyle WithLinkAnchor(string anchor) => new()
+    internal TextStyle WithLinkAnchor(string anchor, bool isCitation = false) => new()
     {
         FontRef = FontRef,
         FontSize = FontSize,
         Leading = Leading,
         Color = Color,
         LinkAnchor = anchor,
+        IsCitation = isCitation,
         _fallbackFonts = _fallbackFonts,
         _fallbackView = _fallbackView,
     };

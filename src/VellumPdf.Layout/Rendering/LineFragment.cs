@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 
 namespace VellumPdf.Layout.Rendering;
@@ -39,6 +40,12 @@ internal sealed class LinkSpan(string? uri, string? anchor)
     public string? Contents { get; set; }
 
     public string Target => Uri ?? Anchor!;
+
+    /// <summary>True when the label of a page, heading or caption reference is part of the link.</summary>
+    public bool IsCitation { get; set; }
+
+    /// <summary>The <c>Reference</c> element the link of a citation was last put in.</summary>
+    public PdfStructElem? Reference { get; set; }
 
     public bool HasTargetOf(TextStyle style) =>
         style.LinkUri is { } other

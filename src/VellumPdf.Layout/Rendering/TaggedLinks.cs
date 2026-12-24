@@ -61,7 +61,7 @@ internal sealed class TaggedLinks(
             {
                 var link = new PdfStructElem("Link");
                 if (linkLanguage is not null) link.Language = linkLanguage;
-                Element.AddChild(link);
+                Holder(span).AddChild(link);
                 _links.Add((span, link, []));
             }
 
@@ -71,6 +71,22 @@ internal sealed class TaggedLinks(
         element.AddMarkedContent(ctx.Page!, canvas.BeginMarkedContent(span is null ? type : "Link"));
         canvas.BeginText();
         (_current, _open) = (span, true);
+    }
+
+    // What a new Link element stands in: the piece's element, or for a citation a Reference of it
+    // (ISO 14289-1, 7.9). One Reference holds the citation's links on all its pages: a later piece
+    // finds it as the last child of the element it continues.
+    private PdfStructElem Holder(LinkSpan span)
+    {
+        if (!span.IsCitation) return Element;
+        var children = Element.Children;
+        if (span.Reference is { } held && children.Count > 0 && ReferenceEquals(children[^1], held))
+            return held;
+
+        var reference = new PdfStructElem("Reference");
+        Element.AddChild(reference);
+        span.Reference = reference;
+        return reference;
     }
 
     // Adds what the fragment covers on its line to its link: one box for each stretch of the
