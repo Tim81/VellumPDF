@@ -70,7 +70,7 @@ public sealed class RunsHeadingListItemTests
 
         // One BT..ET, with the regular font, then the bold one, then the regular one again.
         Assert.Matches(
-            @"/F1 14 Tf\n0 0 0 rg\n1 0 0 1 0 286 Tm\n\(De \) Tj\n/F2 14 Tf\n1 0 0 1 [\d.]+ 286 Tm\n\(Save\) Tj\n/F1 14 Tf\n1 0 0 1 [\d.]+ 286 Tm\n\(-methode\) Tj\nET\nEMC",
+            @"/F1 14 Tf\n0 0 0 rg\n1 0 0 1 0 286 Tm\n\(De \) Tj\n/F2 14 Tf\n1 0 0 1 [\d.]+ 286 Tm\n\(Save\) Tj\n/F1 14 Tf\n1 0 0 1 [\d.]+ 286 Tm\n\(-methode \) Tj\nET\nEMC",
             content);
         Assert.Equal(1, Count(content, "BT\n"));
     }
@@ -141,7 +141,7 @@ public sealed class RunsHeadingListItemTests
         doc.Add(new Heading([new TextRun("Bold", Bold14), new TextRun("er", Plain14)]));
         var content = Content(Save(doc));
 
-        var m = Regex.Match(content, @"\(Bold\) Tj\n/F2 14 Tf\n1 0 0 1 ([\d.]+) 286 Tm\n\(er\) Tj");
+        var m = Regex.Match(content, @"\(Bold\) Tj\n/F2 14 Tf\n1 0 0 1 ([\d.]+) 286 Tm\n\(er \) Tj");
         Assert.True(m.Success, content);
         var x = Num(m.Groups[1].Value);
         Assert.Equal(Bold14.MeasureString("Bold"), x, 3);
@@ -191,7 +191,7 @@ public sealed class RunsHeadingListItemTests
 
         // Marker paragraph, then one paragraph holding both runs.
         Assert.Equal(2, Count(content, "BDC"));
-        Assert.Matches(@"\(Zie \) Tj\n/F2 14 Tf\n1 0 0 1 [\d.]+ [\d.]+ Tm\n\(vet\) Tj", content);
+        Assert.Matches(@"\(Zie \) Tj\n/F2 14 Tf\n1 0 0 1 [\d.]+ [\d.]+ Tm\n\(vet \) Tj", content);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class RunsHeadingListItemTests
             new ListItem([new TextRun("kind ", Plain12), new TextRun("vet", Bold14)]))));
         var content = Content(Save(doc));
 
-        Assert.Matches(@"\(kind \) Tj\n/F2 14 Tf\n1 0 0 1 [\d.]+ [\d.]+ Tm\n\(vet\) Tj", content);
+        Assert.Matches(@"\(kind \) Tj\n/F2 14 Tf\n1 0 0 1 [\d.]+ [\d.]+ Tm\n\(vet \) Tj", content);
     }
 
     // The gutter is widened for a long marker only while the widest word still fits next to it. A
@@ -447,8 +447,8 @@ public sealed class RunsHeadingListItemTests
 
         var content = Content(Save(doc));
 
-        Assert.Contains("(a) Tj", content, StringComparison.Ordinal);
-        Assert.Contains("(b) Tj", content, StringComparison.Ordinal);
+        Assert.Contains("(a ) Tj", content, StringComparison.Ordinal);
+        Assert.Contains("(b ) Tj", content, StringComparison.Ordinal);
     }
 
     [Fact]

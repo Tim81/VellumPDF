@@ -674,11 +674,19 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             // Check if ANY fragment on this line uses an embedded font.
             var hasEmbedded = fragments.Any(f => f.Style.FontRef.IsEmbedded);
 
+            // Tagged PDF asks for the space between two words to be in the text, at the end of a
+            // show string too (ISO 32000-1, 14.8.2.5; ISO 32000-2, 14.8.2.6.2). The wrap keeps none at a line's
+            // end, and an element's last word has none after it; a line that ends inside a word
+            // needs none. It is added to the string shown and to no width.
+            var wordEndAt = ctx.Tagged && _lineEnds![lineIdx] != LineEnd.Forced
+                ? Array.FindLastIndex(fragments, f => f.Text.Length > 0)
+                : -1;
+
             if (isJustified && hasEmbedded)
             {
                 // Embedded fonts: Tw does not work with 2-byte CID encoding.
                 // Position each word-token explicitly with Tm.
-                var spans = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, ref currentFont, ref currentColor, links);
+                var spans = DrawJustifiedEmbeddedLine(canvas, ctx, fragments, curX, linePdfY, area.Width, slack, wordEndAt, ref currentFont, ref currentColor, links);
                 if (links is null)
                     RegisterLineLinks(ctx, fragments, spans, lineLayoutTop, leading);
                 else
@@ -693,8 +701,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     canvas.SetWordSpacing(wordSpacing);
 
                 var linkStartX = curX;
-                foreach (var frag in fragments)
+                for (var i = 0; i < fragments.Length; i++)
                 {
+                    var frag = fragments[i];
                     if (frag.StartX is { } placedX)
                         curX = area.X + placedX;
                     if (frag.Leader is { } leader)
@@ -704,11 +713,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     if (frag.Text.Length > 0)
                     {
                         links?.Enter(frag, frag.Width);
-                        TextEmitter.SelectFont(ctx, canvas, frag.Style, frag.Text, ref currentFont);
+                        var shown = i == wordEndAt ? WithWordSpace(frag.Text, frag.Style) : frag.Text;
+                        TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
                         SwitchColor(canvas, frag.Style, ref currentColor);
 
                         canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                        TextEmitter.Show(ctx, canvas, frag.Style, frag.Text, ref currentFont);
+                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length);
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -831,6 +841,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         double linePdfY,
         double lineAreaWidth,
         double slack,
+        int wordEndAt,
         ref TextEmitter.SelectedFont? currentFont,
         ref ColorRgb? currentColor,
         TaggedLinks? links)
@@ -860,6 +871,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         var spans = new FragmentSpan[fragments.Length];
         var open = -1;
 
+        // A space token that the word before it has already written.
+        var written = false;
+
         for (var t = 0; t < tokens.Count; t++)
         {
             var (text, style, width) = tokens[t];
@@ -873,10 +887,29 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 open = owner;
             }
 
-            TextEmitter.SelectFont(ctx, canvas, style, text, ref currentFont);
-            SwitchColor(canvas, style, ref currentColor);
-            canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-            TextEmitter.Show(ctx, canvas, style, text, ref currentFont);
+            if (written)
+            {
+                written = false;
+            }
+            else
+            {
+                // In a tagged document a word and its space are one string: the space that
+                // follows in the same fragment, or the one that ends the line.
+                var shown = text;
+                if (ctx.Tagged && text != " ")
+                {
+                    var followed = t + 1 < tokens.Count && tokens[t + 1].Text == " " && owners[t + 1] == owner;
+                    if (followed || (t == tokens.Count - 1 && owner == wordEndAt))
+                        shown = WithWordSpace(text, style);
+                    written = followed && shown.Length > text.Length;
+                }
+
+                TextEmitter.SelectFont(ctx, canvas, style, shown, ref currentFont);
+                SwitchColor(canvas, style, ref currentColor);
+                canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
+                TextEmitter.Show(ctx, canvas, style, shown, ref currentFont, shown.Length > text.Length);
+            }
+
             curX += width;
 
             // A fragment ends where its last glyph ends, until a later fragment starts.
@@ -889,6 +922,20 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
         return spans;
     }
+
+    // The string shown for the text that ends a word. None is added to a string that ends in a
+    // space, nor where no font of the style has a space glyph: glyph 0 would be drawn instead
+    // (ISO 19005-2, 6.2.11.8).
+    private static string WithWordSpace(string text, TextStyle style)
+    {
+        if (text.EndsWith(' ') || FontPieces.IsUncovered(style, ' ')) return text;
+        WordSpacesAdded++;
+        return text + " ";
+    }
+
+    // The spaces this thread has added, for the test that holds an untagged file to adding none.
+    [ThreadStatic]
+    internal static int WordSpacesAdded;
 
     // ── Font / colour switching helpers ──────────────────────────────────────
 
