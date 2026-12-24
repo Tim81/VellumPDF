@@ -364,7 +364,8 @@ break no shall. 6.7.5 and 6.7.6 are shoulds as well. None are left unread in G3.
 
 ### PdfCanvas property lists (#605)
 
-The Kernel members that write a property list. Layout calls one of them, for a decorative image (#583); the band
+The Kernel members that write a property list. Layout calls two of them: the artifact member for a decorative image (#583) and
+`BeginSpanMarkedContent` for the replacement text of a run (#602); the band
 artifacts of a PDF/UA-1 file are written by an internal member, and the gaps above that concern the rest of what Layout writes stay with #303. Tests: `PdfCanvasPropertyListTests` in `tests/VellumPdf.Kernel.Tests`,
 `PdfCanvasPropertyListSaveTests` and `PdfCanvasPropertyListOracleTests` in `tests/VellumPdf.Conformance.Tests`.
 

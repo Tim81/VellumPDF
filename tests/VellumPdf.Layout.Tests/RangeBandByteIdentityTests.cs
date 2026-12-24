@@ -86,8 +86,9 @@ public sealed class RangeBandByteIdentityTests
         // The corpus is not mostly refusals: it saves most of its documents, and refuses some.
         Assert.InRange(refused, 20, RangeBandCorpus.Count / 3);
         Assert.True(spent > 0, "no strict refusal made after the layout in the corpus");
-        // The tagged documents of the corpus that draw an image or a chart without text (#583).
-        Assert.Equal(149, figureDocuments.Count);
+        // The tagged documents of the corpus that draw an image or a chart without text (#583). Strict documents
+        // refused for a band token before the layout draw nothing and are not counted.
+        Assert.Equal(146, figureDocuments.Count);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(lines.ToString())));
         Assert.True(CorpusDigest == digest, $"computed {digest} over {RangeBandCorpus.Count} documents, {refused} refused");
     }

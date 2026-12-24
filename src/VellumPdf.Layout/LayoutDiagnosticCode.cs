@@ -444,8 +444,8 @@ public enum LayoutDiagnosticCode
     /// in an element; <see cref="LayoutDiagnostic.Count"/> counts the times it is drawn.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused: the file is written, with the word <c>Figure</c>, the words <c>Pie
-    /// chart</c> or the value given as <c>/Alt</c>, and does not comply.</b> This is an error, so
+    /// <b>Nothing is refused: the file is written, with the word <c>Figure</c>, a text that begins
+    /// with <c>Pie chart</c>, or the value given as <c>/Alt</c>, and does not comply.</b> This is an error, so
     /// <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>, <c>SaveAsync</c> and
     /// the signing calls. Set the text, or set <c>Decorative</c> on an image or chart that carries no
     /// meaning. Not reported: a band's logo, an image or chart in an artifact block, a decorative one,
@@ -459,8 +459,8 @@ public enum LayoutDiagnosticCode
 
     /// <summary>
     /// The same Figure as <see cref="FigureWithoutAltText"/>, in a tagged document that does not claim
-    /// PDF/UA-1. It is a warning: PDF/A-2a recommends a description (ISO 19005-2, 6.7.5), and no other
-    /// claim asks for one.
+    /// PDF/UA-1. It is a warning: PDF/A-2a recommends a description (ISO 19005-2, 6.7.5), and
+    /// PDF/A-2b and PDF/A-2u ask for none.
     /// </summary>
     /// <remarks>
     /// <b>Nothing is refused</b>, and <see cref="Document.StrictDiagnostics"/> saves. An untagged
