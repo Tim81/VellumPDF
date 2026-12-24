@@ -299,7 +299,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         var objects = Objects(json);
         var dests = NamedDestinations(objects);
 
-        // Every anchor the sample sets is there, and every one lands on a real page.
+        // The names below are there, and every named destination lands on a real page.
         foreach (var name in new[] { "contents", "commands", "index", "fig-exploded-view", "legend", "clearances",
                      "firmware-files", "tech-data", "error-codes", "command-table" })
             Assert.True(dests.ContainsKey(name), $"The named destination {name} is missing.");
@@ -453,8 +453,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
     {
         Assert.Contains(Squash(ManualDocument.ColophonLine), Squash(Text(2)), StringComparison.Ordinal);
 
-        // The name the colophon credits is read from the colophon line, so it is written in one
-        // place.
+        // The name the colophon credits is read from the colophon line, so it is written once.
         var name = Regex.Match(ManualDocument.ColophonLine, @"courtesy of the (\w+) team").Groups[1].Value;
         Assert.NotEmpty(name);
         Assert.DoesNotContain(name, Squash(Text(1)), StringComparison.Ordinal);
@@ -884,7 +883,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
 
     [Theory]
     [InlineData("section")]
-    [InlineData("table")]
+    [InlineData("caption")]
     [InlineData("page")]
     public void AReferenceToANameThatNothingHas_isRefusedByTheSave_whichSaysTheName(string kind)
     {
@@ -1011,8 +1010,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
             || r.Type.StartsWith("VellumPdf.Layout.Rendering.", StringComparison.Ordinal)).ToArray();
         Assert.Empty(forbidden);
 
-        // The sample does not declare a type that implements an interface of the Layout.Core
-        // namespace.
+        // No type of the sample implements an interface of the Layout.Core namespace.
         var sample = typeof(ManualDocument).Assembly;
         Assert.DoesNotContain(sample.GetTypes(), t => t.GetInterfaces()
             .Any(i => i.Namespace == "VellumPdf.Layout.Core"));

@@ -99,8 +99,9 @@ doc.Info.Keywords = "air purifier, user manual, sample document, PDF/A-2u";
 `EdgeInsets` takes top, right, bottom, left. With `MirrorMargins`, left is the binding side, so the two
 sides change places on a left-hand page.
 
-`Timestamp` takes a `DateTimeOffset` and `DocumentId` 16 bytes. The sample fixes both, so that two runs
-write the same bytes. Leave them out if you do not need that.
+`Timestamp` takes a `DateTimeOffset` and `DocumentId` 16 bytes. The sample has a fixed value for each,
+`IssueDate` and `DefaultDocumentId()`, so that two runs write the same bytes. Leave both out if you do not
+need that.
 
 With `StrictDiagnostics`, `Save` refuses a document for which the layout reports an error, such as a
 character the font has no glyph for. The two switches after it are off by default in 2.x, because they can
@@ -108,8 +109,8 @@ change where the lines and pages of an existing document break.
 
 ## 2. Embed the fonts and make the styles
 
-PDF/A needs every font in the file. `UseTrueTypeFont` takes the bytes of a font and returns the
-`FontReference` a `TextStyle` draws with. This is in `ManualStyles.cs`.
+PDF/A needs every font in the file. `UseTrueTypeFont` takes the bytes of a font and returns a handle,
+which converts to the `FontReference` a `TextStyle` draws with. This is in `ManualStyles.cs`.
 
 <!-- from ManualStyles.cs -->
 ```csharp
@@ -117,15 +118,30 @@ private static FontReference Load(LayoutDocument doc, Standard14 face) =>
     doc.UseTrueTypeFont(Standard14Substitutes.GetFontProgram(face));
 ```
 
-For a font of your own, pass the bytes of its file. A colour is a `ColorRgb` with three values from 0 to 1:
+For a font of your own, pass the bytes of its file.
+
+A colour is a `ColorRgb` with three values from 0 to 1. These are the five colours:
 
 <!-- from ManualStyles.cs -->
 ```csharp
 public static readonly ColorRgb Brand = new(0.05, 0.36, 0.42);
+
+/// <summary>A light tint of the brand colour for note boxes.</summary>
+public static readonly ColorRgb Tint = new(0.90, 0.95, 0.96);
+
+/// <summary>The shade of every second table row.</summary>
+public static readonly ColorRgb Stripe = new(0.96, 0.97, 0.97);
+
+/// <summary>The grey of rules, table borders and running text.</summary>
+public static readonly ColorRgb Grey = new(0.45, 0.48, 0.50);
+
+/// <summary>The colour of a link.</summary>
+public static readonly ColorRgb LinkBlue = new(0.05, 0.25, 0.65);
 ```
 
 There are no named styles yet (#292), so make one `TextStyle` for each kind of text and use it
-everywhere. These are the styles of the manual:
+everywhere. `ManualStyles` makes them in its constructor, which takes the document, and has a read-only
+property for each:
 
 <!-- from ManualStyles.cs -->
 ```csharp
@@ -218,14 +234,27 @@ doc.Footer = new RunningBand(
 can carry bands of its own or none. The front matter has roman labels, and the title page has no band.
 The body starts again at 1 on a right-hand page, and `{rangepages}` counts its pages alone.
 
+The steps come together at the end of `ManualDocument.Build`, after the properties of step 1:
+
 <!-- from ManualDocument.cs -->
 ```csharp
+var styles = new ManualStyles(doc);
+SetNumbering(doc);
+SetBands(doc, styles);
+
+// The front matter is numbered i, ii, iii, and the range that starts here draws no band. The
+// body starts again at 1 where the first chapter begins and draws the document's bands, with
+// its own page count.
 doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoHeader = true, NoFooter = true };
 FrontMatter.Write(doc, styles);
 doc.Add(new PageBreak { Recto = true, PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) });
+
+WriteBody(new ManualWriter(doc, styles));
+return doc;
 ```
 
-`FrontMatter.Write` adds the pages of steps 5 and 6.
+`SetNumbering` holds the code of step 3 and `SetBands` the two bands above. `FrontMatter.Write` adds the
+pages of steps 5 and 6, and `WriteBody` calls the chapters of step 7.
 
 ## 5. Place the title page and the colophon
 
@@ -269,7 +298,8 @@ doc.Add(foot);
 ```
 
 A `PageBreak` starts the next page, which is ii and has no band either. It holds the colophon. One run of
-its last paragraph is a link, made by the `LinkUri` that `Copy` of step 2 sets.
+its last paragraph is a link, made by the `LinkUri` that `Copy` of step 2 sets. `ColophonAddress` is a
+constant with a web address, and `ColophonLine` one with a sentence that holds this address.
 
 <!-- from FrontMatter.cs -->
 ```csharp
@@ -359,8 +389,8 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
 {
     // The index entries so far: a term and the name of the section or of the word it is about.
     private readonly List<(string Term, string Anchor)> _index = [];
-    private char _appendix = '@';
-    private int _appendixSection;
+    private int _appendices;
+    private int _appendixSections;
 ```
 
 <!-- from ManualWriter.cs -->
@@ -529,7 +559,7 @@ private static TextRun[] Reference(string kind, string name, TextStyle style)
             new TextRun(", pagina ", style), TextRun.PageReference(name, link),
         ],
         "chapter" => [TextRun.HeadingReference(name, link)],
-        "table" => [TextRun.CaptionReference(name, link)],
+        "caption" => [TextRun.CaptionReference(name, link)],
         "number" => [TextRun.CaptionReference(name, link, includeLabel: false)],
         "page" => [TextRun.PageReference(name, link)],
         _ => throw new ArgumentException($"\"{kind}\" is no kind of reference (to \"{name}\").", nameof(kind)),
@@ -641,12 +671,7 @@ private void AddBodyRow(TableElement table, string[] cells, bool shaded, int cod
 }
 ```
 
-The runs of a cell come from the same markup, in the styles of a table:
-
-<!-- from ManualWriter.cs -->
-```csharp
-private List<TextRun> CellRuns(string markup, TextStyle style) => Runs(markup, style, s.TableBold, style, s.TableCode);
-```
+The runs of a cell come from `CellRuns` of step 7.
 
 ## 11. Add a figure
 
@@ -712,12 +737,12 @@ tab at the margin and dots in between.
 ```csharp
 public void LeaderLines(params (string Left, string Right)[] lines)
 {
-    foreach (var line in lines)
+    for (var i = 0; i < lines.Length; i++)
     {
-        doc.Add(new Paragraph($"{line.Left}\t{line.Right}", s.Body)
+        doc.Add(new Paragraph($"{lines[i].Left}\t{lines[i].Right}", s.Body)
         {
             TabStops = [new TabStop(PageGeometry.TextWidth, TabAlignment.Right, TabLeader.Dots)],
-            SpaceAfter = line == lines[^1] ? 8 : 2.5,
+            SpaceAfter = i == lines.Length - 1 ? 8 : 2.5,
         });
     }
 }
@@ -726,7 +751,7 @@ public void LeaderLines(params (string Left, string Right)[] lines)
 ## 14. Add the appendices
 
 The heading numbers cannot start again in letters (#286). So an appendix has `Numbered = false` and its
-letter in the title. The writer counts the letters.
+letter in the title. The writer counts the appendices.
 
 <!-- from ManualWriter.cs -->
 ```csharp
@@ -734,9 +759,9 @@ public void Appendix(string title, string name, bool newPage = true)
 {
     // The document counts every numbered level-0 heading in one run, and a heading cannot start
     // a run of its own in letters (#286), so the letter of an appendix is part of its title.
-    _appendix++;
-    _appendixSection = 0;
-    doc.Add(new Heading($"Appendix {_appendix}. {title}", s.Chapter)
+    _appendices++;
+    _appendixSections = 0;
+    doc.Add(new Heading($"Appendix {AppendixLetter}. {title}", s.Chapter)
     {
         Level = 0,
         Numbered = false,
@@ -747,6 +772,9 @@ public void Appendix(string title, string name, bool newPage = true)
         SpaceAfter = 10,
     });
 }
+
+// A for the first appendix.
+private char AppendixLetter => (char)('A' + _appendices - 1);
 ```
 
 A section of an appendix does the same with a title such as "A.1 Status and settings":
@@ -757,7 +785,8 @@ public void AppendixSection(string title, string name, string[]? index = null)
 {
     foreach (var term in index ?? [])
         _index.Add((term, name));
-    doc.Add(new Heading($"{_appendix}.{++_appendixSection} {title}", s.Section)
+    _appendixSections++;
+    doc.Add(new Heading($"{AppendixLetter}.{_appendixSections} {title}", s.Section)
     {
         Level = 1,
         Numbered = false,
@@ -818,8 +847,14 @@ public void Index()
 ## 16. Mark text in another language
 
 Set `Language` on each heading, paragraph, list item and cell that is not in the language of the document.
-Chapter 2 is in Dutch, so it passes `nl-NL` to each method. For a list that is `BulletsIn`, which hands
-the language to `AddList` of step 9. This is in `Safety.cs`.
+A list hands the language to each item:
+
+<!-- from ManualWriter.cs -->
+```csharp
+public void BulletsIn(string language, params Item[] items) => AddList(ListStyle.Unordered, language, items);
+```
+
+Chapter 2 is in Dutch, so it passes `nl-NL` to each method. This is in `Safety.cs`.
 
 <!-- from Safety.cs -->
 ```csharp

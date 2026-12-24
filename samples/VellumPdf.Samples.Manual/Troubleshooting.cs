@@ -13,7 +13,7 @@ public static class Troubleshooting
         w.Chapter("Troubleshooting", "troubleshooting");
         w.P("""
             Most problems have a simple cause. Work through the quick checks first. If the unit shows an
-            error, find the code in [[table:error-codes]], in [[section:reading-error-codes]], and follow
+            error, find the code in [[caption:error-codes]], in [[section:reading-error-codes]], and follow
             the remedy.
             """);
 

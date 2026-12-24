@@ -20,7 +20,7 @@ namespace VellumPdf.Samples.Manual;
 /// figure was given, and the library prints the number or the page and links it:
 /// <c>section</c> is "section 3.4, page 8" and <c>paragraaf</c> the same in Dutch;
 /// <c>chapter</c> is the number of a chapter;
-/// <c>table</c> is the label and number of a table or figure, and <c>number</c> the number alone;
+/// <c>caption</c> is the label and number of a table or figure, and <c>number</c> the number alone;
 /// <c>page</c> is the page of any name.
 /// The save refuses a name that nothing in the document has.
 /// </remarks>
@@ -30,8 +30,8 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
 {
     // The index entries so far: a term and the name of the section or of the word it is about.
     private readonly List<(string Term, string Anchor)> _index = [];
-    private char _appendix = '@';
-    private int _appendixSection;
+    private int _appendices;
+    private int _appendixSections;
 
     /// <summary>Starts a chapter on the next right-hand page.</summary>
     /// <param name="title">The chapter title.</param>
@@ -88,9 +88,9 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
     {
         // The document counts every numbered level-0 heading in one run, and a heading cannot start
         // a run of its own in letters (#286), so the letter of an appendix is part of its title.
-        _appendix++;
-        _appendixSection = 0;
-        doc.Add(new Heading($"Appendix {_appendix}. {title}", s.Chapter)
+        _appendices++;
+        _appendixSections = 0;
+        doc.Add(new Heading($"Appendix {AppendixLetter}. {title}", s.Chapter)
         {
             Level = 0,
             Numbered = false,
@@ -102,6 +102,9 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
         });
     }
 
+    // A for the first appendix.
+    private char AppendixLetter => (char)('A' + _appendices - 1);
+
     /// <summary>Adds a section heading in an appendix, with its number in the title.</summary>
     /// <param name="title">The section title.</param>
     /// <param name="name">The name references use.</param>
@@ -110,7 +113,8 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
     {
         foreach (var term in index ?? [])
             _index.Add((term, name));
-        doc.Add(new Heading($"{_appendix}.{++_appendixSection} {title}", s.Section)
+        _appendixSections++;
+        doc.Add(new Heading($"{AppendixLetter}.{_appendixSections} {title}", s.Section)
         {
             Level = 1,
             Numbered = false,
@@ -282,12 +286,12 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
     /// <param name="lines">The text at the left and at the right margin of each line.</param>
     public void LeaderLines(params (string Left, string Right)[] lines)
     {
-        foreach (var line in lines)
+        for (var i = 0; i < lines.Length; i++)
         {
-            doc.Add(new Paragraph($"{line.Left}\t{line.Right}", s.Body)
+            doc.Add(new Paragraph($"{lines[i].Left}\t{lines[i].Right}", s.Body)
             {
                 TabStops = [new TabStop(PageGeometry.TextWidth, TabAlignment.Right, TabLeader.Dots)],
-                SpaceAfter = line == lines[^1] ? 8 : 2.5,
+                SpaceAfter = i == lines.Length - 1 ? 8 : 2.5,
             });
         }
     }
@@ -379,7 +383,7 @@ public sealed partial class ManualWriter(LayoutDocument doc, ManualStyles s)
                 new TextRun(", pagina ", style), TextRun.PageReference(name, link),
             ],
             "chapter" => [TextRun.HeadingReference(name, link)],
-            "table" => [TextRun.CaptionReference(name, link)],
+            "caption" => [TextRun.CaptionReference(name, link)],
             "number" => [TextRun.CaptionReference(name, link, includeLabel: false)],
             "page" => [TextRun.PageReference(name, link)],
             _ => throw new ArgumentException($"\"{kind}\" is no kind of reference (to \"{name}\").", nameof(kind)),

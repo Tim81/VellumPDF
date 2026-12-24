@@ -31,7 +31,7 @@ public static class Installation
             part of the room you use most.
             """);
         w.Bullets(
-            "Leave at least 20 cm free behind and beside the unit, and 100 cm above it. See [[table:clearances]].",
+            "Leave at least 20 cm free behind and beside the unit, and 100 cm above it. See [[caption:clearances]].",
             "Use a flat, dry and stable surface. A floor or a low table is better than a shelf.",
             "Keep the unit away from radiators, stoves and direct sunlight. Heat disturbs the gas sensor.",
             "Do not place it in a bathroom or any room where it can get wet.");
@@ -55,14 +55,14 @@ public static class Installation
             "Check the other two filters. They must sit flat in their bays.",
             "Put the top cover back. It clicks into place when it is aligned.");
         w.P("""
-            If the filter lamp stays lit after you close the cover, one of the filters is not seated
+            If the filter lamp keeps blinking after you close the cover, one of the filters is not seated
             correctly. Open the cover again and press each filter down until it is level with the frame.
             """);
 
         w.Section("Connecting the power", "power");
         w.P("""
-            Connect the mains cable to the inlet in the base, then plug it into a wall socket. The ring
-            around the power button glows white for two seconds and the fan makes a short test run. The
+            Connect the mains cable to the inlet in the base, then plug it into a wall socket. The lamp
+            ring around the **Power** button glows white for two seconds and the fan makes a short test run. The
             unit then waits in standby.
             """);
         w.P("""
@@ -79,7 +79,7 @@ public static class Installation
         w.Steps(
             "Press **Power** to start the unit. Wait for the **Air quality** lamp to stop blinking.",
             "Press **Mode** a few times to try the fan speeds. Hold it for three seconds to return to Auto mode.",
-            "Hold **Timer** for three seconds to set the language of the prompts. The lamp shows the choice.",
+            "Hold **Timer** for three seconds to set the language of the prompts. The unit says the name of the language.",
             "Join a network if you want to use the app. See chapter [[chapter:network]].");
         w.P("""
             The sensor needs about a day to adapt to the room. During that time its readings can be

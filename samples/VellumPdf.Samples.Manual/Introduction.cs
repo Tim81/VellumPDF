@@ -74,8 +74,8 @@ public static class Introduction
         w.P("""
             The AL-5 draws air in at the sides, pushes it through three filters from bottom to top and
             blows it out of the round outlet on the top cover. A fan and a sensor module sit between
-            the filters and the outlet. [[table:legend]] names the layers from the top down, and
-            [[table:fig-exploded-view]], on page [[page:fig-exploded-view]], shows them pulled apart.
+            the filters and the outlet. [[caption:legend]] names the layers from the top down, and
+            [[caption:fig-exploded-view]], on page [[page:fig-exploded-view]], shows them pulled apart.
             """);
         w.Table(
             [38, 120, 301],
@@ -89,7 +89,7 @@ public static class Introduction
                 ["6", "Base", "Carries the unit and holds the mains inlet, the service port and the rubber feet."],
             ],
             name: "legend",
-            caption: "Legend to [[table:fig-exploded-view]]");
+            caption: "Legend to [[caption:fig-exploded-view]]");
         w.FigurePage(
             DiagramImage.Png(),
             "Exploded view of the AL-5, with the layers numbered 1 to 6 from the top: the cover with the round " +

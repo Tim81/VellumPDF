@@ -113,7 +113,7 @@ public static class Network
         w.Sub("Updating from the console");
         w.P("""
             Without a network, you can load a firmware file over the service port. Download the file to
-            your computer from the address in [[table:firmware-files]], then use the commands that
+            your computer from the address in [[caption:firmware-files]], then use the commands that
             follow the table. The transfer takes about eight minutes.
             """, keepWithNext: true);
         w.Table(

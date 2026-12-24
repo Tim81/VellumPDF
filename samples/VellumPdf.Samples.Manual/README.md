@@ -50,27 +50,33 @@ A reference is one run. This is how the inline markup of the chapters becomes on
 <!-- from ManualWriter.cs -->
 ```csharp
 "chapter" => [TextRun.HeadingReference(name, link)],
-"table" => [TextRun.CaptionReference(name, link)],
+"caption" => [TextRun.CaptionReference(name, link)],
 "number" => [TextRun.CaptionReference(name, link, includeLabel: false)],
 "page" => [TextRun.PageReference(name, link)],
 ```
 
 ## What it cannot do yet
 
-These are the limits that this manual meets:
+The manual meets these limits, among others:
 
 - A bottom margin adds no space under a paragraph, a heading, a list, a command block or a table. The
   sample uses `SpaceAfter` (#704).
-- There are no named styles, so every element is given its style (#292).
+- There are no named styles, so every element is given its style (#292). A `TextStyle` cannot be copied
+  with one value changed, so `ManualStyles.Copy` copies each member for a link or another colour (#709).
+- The column widths of a table are points and not shares of the width. The sample scales its shares to the
+  width of the text, which it works out from the page size and the margins (#317).
 - A program that uses Layout alone still names seven types of the Kernel package, such as
   `PdfConformance` and `PageSize`. A test pins the list (#706).
 - The heading numbers cannot start again in letters, so the sample puts "Appendix A" and "A.1" in
-  the titles (#286).
+  the titles. A reference cannot print the letter either, because a `HeadingReference` needs a heading
+  with a number. The text refers to an appendix by its page (#286).
 - A page label range with other bands than the range before it cannot go on counting. The contents draw
-  a footer and the pages before them do not, so the 3 of their first page, iii, is typed.
+  a footer and the pages before them do not, so the 3 of their first page, iii, is typed
+  (#1048).
 - A language belongs to a whole paragraph, heading, list item or cell. A Dutch word inside an English
   paragraph cannot be marked (#584). A caption and a line of the contents have no language either, so
   those of the Dutch chapter are tagged as English, and its tables are labelled "Table" (#813, #814).
+  The Dutch text types the word "Tabel" itself and takes only the number from the reference.
   The chapter title in the running header (#962) and the bookmarks (#963) declare no language either.
 - There is no list of figures or tables (#599).
 - The contents and the index are tagged as paragraphs and not as a table of contents and an index

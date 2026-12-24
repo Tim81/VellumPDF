@@ -15,15 +15,15 @@ public static class DailyUse
         w.Chapter("Daily use", "daily-use");
         w.P("""
             In daily use the AL-5 looks after itself. It measures the air, chooses a fan speed and
-            reports its state with four lamps. This chapter explains the controls for the times you
-            want to take over.
+            reports its state with four lamps and a lamp ring. This chapter explains the controls for the
+            times you want to take over.
             """);
 
         w.Section("The control panel", "control-panel");
         w.P("""
-            The control panel is on the top cover, to the left of the outlet. It has four buttons and
-            four lamps. The buttons respond to a short press, and each has a second function on a long
-            press of three seconds.
+            The control panel is on the top cover, to the left of the outlet. It has four buttons, four
+            lamps and a lamp ring around the **Power** button. The buttons respond to a short press, and
+            each has a second function on a long press of three seconds.
             """, keepWithNext: true);
         w.Table(
             [80, 90, 289],
@@ -53,6 +53,10 @@ public static class DailyUse
                 ["**Network**", "Green", "The unit is connected and is reporting to the app."],
                 ["**Network**", "Green, blinking", "The unit is looking for a network or has lost its connection."],
                 ["**Lock**", "White", "The child lock is on."],
+                ["**Lamp ring**", "White, for two seconds", "The unit has power and tests the fan."],
+                ["**Lamp ring**", "White, part or whole", "The time chosen with the **Timer** button."],
+                ["**Lamp ring**", "White, moving", "A filter counter has been reset."],
+                ["**Lamp ring**", "White, a pattern", "An error, see [[section:reading-error-codes]]."],
             ],
             caption: "Lamps on the panel");
 
