@@ -1216,6 +1216,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A table of contents line stays on the page of a deeper line after it (#1041).** A page no longer
+  ends between a chapter's line and the first section under it: the lines of such a group start the
+  next page together. A group that no empty page holds breaks where it did. This changes against
+  2.4.0-preview.1: a list whose page ended inside a group now ends it earlier, which can add a page
+  and change the page labels. No stable release has `TableOfContents`.
+
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as

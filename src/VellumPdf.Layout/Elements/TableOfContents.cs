@@ -34,6 +34,11 @@ namespace VellumPdf.Layout.Elements;
 /// and the table splits between two lines. A line taller than a page, which a long title in a large
 /// style can make, is refused after the layout has started, so the document cannot be saved
 /// again.</para>
+/// <para><b>A line stays with a deeper line after it.</b> A page does not end between a line and
+/// a deeper one that follows it, nor inside a longer run of such lines: they start the
+/// next page together, and a paragraph before the table that sets
+/// <see cref="Paragraph.KeepWithNext"/> moves with the first of them. Lines that no empty page
+/// holds together break where the room ends, and no diagnostic reports it.</para>
 /// <para><b>A table whose numbers never settle is refused.</b> Page numbers change how many
 /// lines wrap, and that can move a heading to another page, so a label can alternate between two
 /// values. When what a layout pass prints and links, for the page references and the indexes of the
