@@ -111,5 +111,5 @@ public sealed class PreformattedPrivateUseTests
             var ex = Assert.IsType<InvalidOperationException>(outcome.Refusal);
             Assert.Equal(Expected(0xEF00, 1, 1), ex.Message);
             Assert.Equal(0, outcome.BytesWritten);
-        });
+        }, builderRefusal: claim == PdfConformance.PdfA2a ? typeof(InvalidOperationException) : null);
 }

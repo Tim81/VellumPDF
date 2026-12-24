@@ -338,7 +338,10 @@ public sealed class FormFieldRefusalTests
                 Assert.Equal(0, outcome.BytesWritten);
                 Assert.StartsWith("The form field 'text' on page 1 has no Form structure element", outcome.Refusal!.Message);
             }
-        });
+        },
+        builderRefusal: SaveMatrix.ExpectedRefusal(claim, call, settings) is null && claim == PdfConformance.PdfUA1
+            ? typeof(InvalidOperationException)
+            : null);
 
     [Theory]
     [MemberData(nameof(SaveMatrix.KernelCells), MemberType = typeof(SaveMatrix))]
