@@ -315,6 +315,8 @@ internal sealed class LayoutDiagnosticSink
             (LayoutDiagnosticCode.FontEmbeddingRestricted, PdfConformance.None) => null,
             (LayoutDiagnosticCode.FontEmbeddingRestricted, PdfConformance.PdfUA1) => "ISO 14289-1:2014, 7.21.4.1",
             (LayoutDiagnosticCode.FontEmbeddingRestricted, _) => "ISO 19005-2:2011, 6.2.11.4.1",
+            (LayoutDiagnosticCode.PrivateUseWithoutActualText, PdfConformance.PdfA2a) =>
+                "ISO 19005-2:2011, 6.2.11.7.3",
             _ => null,
         };
 
