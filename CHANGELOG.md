@@ -1357,6 +1357,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is a title label whose heading has a well-formed `Language` (#957).
   Running bands, the table of contents and the index are unchanged; the next entry says what happens to
   the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
+- **Under PDF/A-2, a save refuses a link whose flags the claim forbids (#613, item U6).**
+  **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
+  before anything is written, under PDF/A-2a, 2b or 2u, for a link from
+  `PdfDocument.RegisterLinkAnnotation` whose `Flags` break ISO 19005-2, 6.3.2, where 2.3.4 wrote a file
+  that did not comply. The clause requires `Print` set and `Hidden`, `Invisible`, `ToggleNoView` and
+  `NoView` clear. Leave `Flags` at its default, or set `Conformance` to `None`. `Flags` is set when a
+  link is created, so another value needs a new document. Without a PDF/A claim nothing changes, and
+  PDF/UA-1 still exempts a hidden link.
 - **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
   **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
   before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the
@@ -1531,6 +1539,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **`RegisterLinkAnnotation` refuses a null annotation on a page of the document (#613, item 33).** It
+  was stored, and the save then threw `NullReferenceException` after it had marked the document
+  written. The call now throws `ArgumentNullException` and stores nothing, so the document can still be
+  saved.
 
 - **A refusal for a character that no font of a fallback chain covers, raised while a page-label
   range's header or footer is drawn, names that range (#613).** It said "Header band" or "Footer

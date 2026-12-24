@@ -381,18 +381,11 @@ public sealed partial class PdfDocument
         for (var k = 0; k < links.Count; k++)
         {
             var link = links[k];
-            if (link?.Rect is not { } rect
-                || !double.IsFinite(rect.LlX) || !double.IsFinite(rect.LlY)
-                || !double.IsFinite(rect.UrX) || !double.IsFinite(rect.UrY))
-            {
+            var direct = link is { Uri: null, DestName: null, DestPage: { } target } && IsLinkTargetHere(target);
+            if (FailsWhereItIsWritten(link, direct))
                 continue;
-            }
 
-            // DestLeft and DestTop are written only for a destination page of this document.
-            var direct = link.Uri is null && link.DestName is null
-                && link.DestPage is { } target && IsLinkTargetHere(target);
-            if (direct && (!double.IsFinite(link.DestLeft) || !double.IsFinite(link.DestTop)))
-                continue;
+            var rect = link.Rect;
 
             var what = string.Create(CultureInfo.InvariantCulture, $"Link {k + 1} on page {number} has");
             RefuseReal(rect.LlX, $"{what} Rect.LlX", "Use a smaller value", EntryStays);
@@ -406,6 +399,15 @@ public sealed partial class PdfDocument
             }
         }
     }
+
+    // A link with no rectangle, or with a number that is not finite among those that are written, fails in the
+    // write with an exception of its own, so the size check and the flag check leave it to the
+    // write. DestLeft and DestTop are written only when `writesDestination`: no Uri, no DestName and a
+    // destination page of this document.
+    private static bool FailsWhereItIsWritten(PdfLinkAnnotation? link, bool writesDestination) =>
+        link?.Rect is not { } r
+        || !double.IsFinite(r.LlX) || !double.IsFinite(r.LlY) || !double.IsFinite(r.UrX) || !double.IsFinite(r.UrY)
+        || (writesDestination && (!double.IsFinite(link.DestLeft) || !double.IsFinite(link.DestTop)));
 
     // AddPage sets the owner of each page it puts in the list, so no search of the list is needed.
     private bool IsLinkTargetHere(PdfPage target)
