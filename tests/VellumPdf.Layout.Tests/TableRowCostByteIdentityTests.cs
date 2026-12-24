@@ -68,6 +68,7 @@ public sealed class TableRowCostByteIdentityTests
     [Theory]
     [InlineData("none", "431DE8E3F8DB742F61E2E7B63183C928B64EA4E896546D1EE320E462DA709797")]
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+    // #285: re-recorded; a table that a page end splits is one Table.
     [InlineData("tagged", "C3F1735CEC544FDC7DE092C13A93FF897090D40BE77D0FD71BF214D8454F21C6")]
     [InlineData("PdfA2b", "F205E99E4E9E228D318E4BFFBB57EEED794759C59330F3A1D38D9C5312AA052D")]
     [InlineData("PdfA2u", "117012692BE02415A8DB67222A6683B85696FAB082B788F95000A4E9EA6FC37C")]
