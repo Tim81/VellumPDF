@@ -12,33 +12,34 @@ public static class Introduction
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
     {
-        w.Chapter("Introduction");
+        w.Chapter("Introduction", "introduction");
 
-        w.Section("About this manual");
+        w.Section("About this manual", "about");
         w.P("""
             This manual explains how to set up, use and look after the **Aerolith AL-5**, a room air
             purifier with a three-stage filter and a built-in air quality sensor. It is written for
             the person who owns the device. It is not a service manual.
             """);
         w.P("""
-            Read chapter [[c:2]] before you plug the purifier in. It is written in Dutch because the device
-            is sold with Dutch safety text in the Netherlands and Belgium. The English summary at the
-            start of that chapter lists the same warnings in one place.
+            Read chapter [[chapter:safety]] before you plug the purifier in. It is written in Dutch because
+            the device is sold with Dutch safety text in the Netherlands and Belgium. The English summary at
+            the start of that chapter lists the same warnings in one place.
             """);
         w.P("""
-            The manual follows the order in which you will use the device. Chapter [[c:3]] covers
-            installation and the first start. Chapter [[c:4]] covers daily use. Chapter [[c:5]] explains how to
-            join the device to a Wi-Fi network and how to reach the service console. Chapter [[c:6]] covers
-            care and filter changes, chapter [[c:7]] lists what to do when something goes wrong, and
-            chapter [[c:8]] gives the technical data and the warranty terms. The commands of the console are
-            listed in [[a:A]].
+            The manual follows the order in which you will use the device. Chapter [[chapter:installation]]
+            covers installation and the first start. Chapter [[chapter:daily-use]] covers daily use. Chapter
+            [[chapter:network]] explains how to join the device to a Wi-Fi network and how to reach the
+            service console. Chapter [[chapter:care]] covers care and filter changes, chapter
+            [[chapter:troubleshooting]] lists what to do when something goes wrong, and chapter
+            [[chapter:specifications]] gives the technical data and the warranty terms. The commands of the
+            console are listed in the command reference, on page [[page:commands]].
             """);
         w.Callout("NOTE", """
             Everything in this manual is invented. There is no Aerolith company, no AL-5 purifier and
             no support line. The document exists to exercise a PDF library.
             """);
 
-        w.Section("Conventions");
+        w.Section("Conventions", "conventions");
         w.P("""
             The manual uses a few typographic conventions. They are applied the same way in every
             chapter, so a quick look at the page tells you what kind of text you are reading.
@@ -50,31 +51,31 @@ public static class Introduction
             "A shaded **NOTE** box holds background information that is useful but not essential.",
             "A shaded **CAUTION** box is about something that can damage the device or its filters.",
             "A shaded **WARNING** box is about a risk of injury. Never skip these.",
-            "A reference such as [[6.2]] points to another part of the manual. The section number is a link, " +
-            "and the page number after it is a link too.");
+            "A reference such as [[section:cleaning-pre-filter]] points to another part of the manual. The " +
+            "section number is a link, and the page number after it is a link too.");
         w.P("""
             Measurements are metric. Where a figure depends on the room, the manual says which room
             size it assumes. Times are given in 24-hour notation.
             """);
 
-        w.Section("What is in the box");
+        w.Section("What is in the box", "box-contents");
         w.P("Check that the box holds the following parts. If something is missing, keep the packaging " +
             "and contact the shop where you bought the device.", keepWithNext: true);
         w.Bullets(
             "The Aerolith AL-5 main unit, with the pre-filter and the carbon filter already fitted.",
             "One H13 HEPA filter in a sealed bag. Take it out of the bag only at the moment you fit it.",
-            "A mains cable of 1.8 m with a plug for your country.",
+            "A mains cable of 1.8 m with a Europlug.",
             "A remote control with two AAA batteries.",
             "This manual, and a one-page quick start guide.",
-            "A serial service adapter. You need it only for the service console, [[5.3]], and only if you " +
-            "want to use it.");
+            "A serial service adapter. You need it only if you want to use the service console, " +
+            "[[section:service-console]].");
 
-        w.Section("Product overview");
+        w.Section("Product overview", "overview");
         w.P("""
             The AL-5 draws air in at the sides, pushes it through three filters from bottom to top and
             blows it out of the round outlet on the top cover. A fan and a sensor module sit between
-            the filters and the outlet. [[t:legend]] names the layers from the top down, and
-            [[t:fig-exploded-view]], on page [[p:fig-exploded-view]], shows them pulled apart.
+            the filters and the outlet. [[table:legend]] names the layers from the top down, and
+            [[table:fig-exploded-view]], on page [[page:fig-exploded-view]], shows them pulled apart.
             """);
         w.Table(
             [38, 120, 301],
@@ -87,12 +88,13 @@ public static class Introduction
                 ["5", "Pre-filter", "A washable mesh that catches hair and coarse dust before it reaches the other filters."],
                 ["6", "Base", "Carries the unit and holds the mains inlet, the service port and the rubber feet."],
             ],
-            anchor: "legend",
-            caption: "Legend to [[t:fig-exploded-view]]");
+            name: "legend",
+            caption: "Legend to [[table:fig-exploded-view]]");
         w.FigurePage(
             DiagramImage.Png(),
-            "Exploded view of the AL-5. From the top: the cover with the round air outlet, the fan and " +
-            "sensor module, the HEPA filter, the carbon filter, the pre-filter and the base.",
+            "Exploded view of the AL-5, with the layers numbered 1 to 6 from the top: the cover with the round " +
+            "air outlet, the fan and sensor module, the HEPA filter, the carbon filter, the pre-filter and " +
+            "the base. Arrows on both sides point up, the way the air flows.",
             "fig-exploded-view",
             "Exploded view of the AL-5");
     }

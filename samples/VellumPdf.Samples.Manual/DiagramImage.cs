@@ -7,7 +7,7 @@ namespace VellumPdf.Samples.Manual;
 
 /// <summary>
 /// Draws the exploded-view figure into a pixel buffer and encodes it as a PNG, so the sample ships
-/// no binary asset. The layers match the legend table in chapter 1.
+/// no binary asset. The layers and their numbers match the legend table in chapter 1.
 /// </summary>
 public static class DiagramImage
 {
@@ -15,15 +15,13 @@ public static class DiagramImage
     public const int Width = 360;
 
     /// <summary>
-    /// Height of the figure in pixels. At the width of the content box the figure is taller than
-    /// an A4 page, so the sample asks the image element to fit it to the page.
+    /// Height of the figure in pixels. At the width of the text the figure is taller than the text
+    /// area of an A4 page, so the sample asks the image element to fit it to the page.
     /// </summary>
     public const int Height = 640;
 
-    /// <summary>
-    /// The fill colour of each layer, top to bottom, used by the figure and its legend.
-    /// </summary>
-    public static IReadOnlyList<(byte R, byte G, byte B)> LayerColours { get; } =
+    // The fill colour of each layer, top to bottom.
+    private static readonly (byte R, byte G, byte B)[] LayerColours =
     [
         (60, 66, 74),
         (22, 120, 132),
@@ -33,18 +31,29 @@ public static class DiagramImage
         (96, 102, 110),
     ];
 
+    // The digits 1 to 6, five rows of three pixels each, the left pixel in the highest bit.
+    private static readonly byte[][] Digits =
+    [
+        [0b010, 0b110, 0b010, 0b010, 0b111],
+        [0b111, 0b001, 0b111, 0b100, 0b111],
+        [0b111, 0b001, 0b111, 0b001, 0b111],
+        [0b101, 0b101, 0b111, 0b001, 0b001],
+        [0b111, 0b100, 0b111, 0b001, 0b111],
+        [0b111, 0b100, 0b111, 0b101, 0b111],
+    ];
+
     /// <summary>Returns the figure as the bytes of an 8-bit RGB PNG.</summary>
     public static byte[] Png()
     {
         var pixels = new byte[Width * Height * 3];
         Fill(pixels, 0, 0, Width, Height, (246, 248, 249));
 
-        // Airflow arrows on both sides, drawn first so the layers cover their stems.
+        // Airflow arrows on both sides, pointing up.
         var flow = (R: (byte)40, G: (byte)130, B: (byte)190);
         foreach (var x in new[] { 28, 332 })
         {
-            Fill(pixels, x - 3, 70, 6, 480, flow);
-            Triangle(pixels, x, 560, 14, flow);
+            Fill(pixels, x - 3, 84, 6, 480, flow);
+            Triangle(pixels, x, 84, 14, flow);
         }
 
         // Layer 1: the top cover, with the outlet ring.
@@ -56,8 +65,8 @@ public static class DiagramImage
         RoundRect(pixels, 85, 118, 190, 70, 10, LayerColours[1]);
         Circle(pixels, 130, 153, 20, (10, 70, 80));
         Circle(pixels, 130, 153, 7, (200, 230, 234));
-        Fill(pixels, 190, 140, 60, 10, (10, 70, 80));
-        Fill(pixels, 190, 158, 60, 10, (10, 70, 80));
+        Fill(pixels, 182, 140, 56, 10, (10, 70, 80));
+        Fill(pixels, 182, 158, 56, 10, (10, 70, 80));
 
         // Layers 3 to 5: the HEPA filter, the carbon filter and the pre-filter, each with a
         // pattern that tells them apart in a greyscale print.
@@ -79,6 +88,11 @@ public static class DiagramImage
         RoundRect(pixels, 65, 516, 230, 64, 16, LayerColours[5]);
         Fill(pixels, 90, 580, 30, 12, (40, 44, 48));
         Fill(pixels, 240, 580, 30, 12, (40, 44, 48));
+
+        // The number of each layer, as in the legend.
+        int[] middles = [59, 153, 257, 365, 460, 548];
+        for (var i = 0; i < middles.Length; i++)
+            Number(pixels, 258, middles[i], Digits[i]);
 
         return Encode(pixels);
     }
@@ -132,10 +146,25 @@ public static class DiagramImage
         }
     }
 
-    private static void Triangle(byte[] px, int cx, int tipY, int half, (byte R, byte G, byte B) c)
+    // A dark digit in a white disc.
+    private static void Number(byte[] px, int cx, int cy, byte[] rows)
+    {
+        Circle(px, cx, cy, 13, (255, 255, 255));
+        for (var row = 0; row < rows.Length; row++)
+        {
+            for (var column = 0; column < 3; column++)
+            {
+                if ((rows[row] & (0b100 >> column)) != 0)
+                    Fill(px, cx - 4 + (3 * column), cy - 7 + (3 * row), 3, 3, (20, 24, 28));
+            }
+        }
+    }
+
+    // A triangle that points up, with its base at baseY.
+    private static void Triangle(byte[] px, int cx, int baseY, int half, (byte R, byte G, byte B) c)
     {
         for (var k = 0; k <= half; k++)
-            Fill(px, cx - (half - k), tipY - k, 2 * (half - k) + 1, 1, c);
+            Fill(px, cx - (half - k), baseY - k, 2 * (half - k) + 1, 1, c);
     }
 
     private static byte[] Encode(byte[] pixels)

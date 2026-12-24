@@ -12,17 +12,17 @@ public static class DailyUse
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
     {
-        w.Chapter("Daily use");
+        w.Chapter("Daily use", "daily-use");
         w.P("""
             In daily use the AL-5 looks after itself. It measures the air, chooses a fan speed and
-            reports its state with one lamp. This chapter explains the controls for the times you
+            reports its state with four lamps. This chapter explains the controls for the times you
             want to take over.
             """);
 
-        w.Section("The control panel");
+        w.Section("The control panel", "control-panel");
         w.P("""
             The control panel is on the top cover, to the left of the outlet. It has four buttons and
-            four lamps. The buttons respond to a short press, and some have a second function on a long
+            four lamps. The buttons respond to a short press, and each has a second function on a long
             press of three seconds.
             """, keepWithNext: true);
         w.Table(
@@ -47,14 +47,16 @@ public static class DailyUse
                 ["**Air quality**", "Blue", "The air is clean. Particles stay below 12 µg/m³."],
                 ["**Air quality**", "Yellow", "The air is moderate. The fan speeds up."],
                 ["**Air quality**", "Red", "The air is poor. The fan runs at its highest Auto speed."],
+                ["**Air quality**", "Blue, blinking", "The sensors are warming up after a start."],
                 ["**Filter**", "White, steady", "A filter has less than 10 percent of its life left."],
                 ["**Filter**", "White, blinking", "A filter is missing or not seated. The unit will not start."],
                 ["**Network**", "Green", "The unit is connected and is reporting to the app."],
                 ["**Network**", "Green, blinking", "The unit is looking for a network or has lost its connection."],
+                ["**Lock**", "White", "The child lock is on."],
             ],
             caption: "Lamps on the panel");
 
-        w.Section("Operating modes");
+        w.Section("Operating modes", "modes");
         w.P("""
             The AL-5 has five modes. You select them with the **Mode** button, from the app or from the
             remote control. The mode stays set after a power cut.
@@ -76,7 +78,7 @@ public static class DailyUse
             speed for ten minutes before it pauses. It starts again as soon as a reading rises.
             """, index: ["Auto mode"]);
 
-        w.Section("The timer", index: ["timer"]);
+        w.Section("The timer", "timer", index: ["timer"]);
         w.P("""
             The timer switches the unit to standby after the chosen time. It works in every mode. Press
             **Timer** to step through one, two, four and eight hours. The lamp ring shows the choice by
@@ -88,18 +90,18 @@ public static class DailyUse
             up in the app or with the console command `aerolith schedule`.
             """);
 
-        w.Section("Night mode", index: ["Night mode"]);
+        w.Section("Night mode", "night-mode", index: ["Night mode"]);
         w.P("""
-            Night mode runs the fan at its lowest useful speed, at most 20 percent, and dims every lamp.
-            It keeps measuring. If the air quality becomes poor while the room is occupied, the unit raises
-            the speed for as long as needed and returns to the night speed afterwards.
+            Night mode runs the fan at its lowest useful speed, at most 20 percent, and dims every lamp. It
+            keeps measuring. If the air quality becomes poor, the lamp shows it but the fan stays at its
+            night speed. Switch to **Auto** if you want the unit to clean faster.
             """);
         w.Callout("NOTE", """
             Night mode does not make the unit silent. At 20 dB(A) the sound is comparable to a quiet
             whisper at one metre distance.
             """);
 
-        w.Section("Child lock", index: ["child lock"]);
+        w.Section("Child lock", "child-lock", index: ["child lock"]);
         w.P("""
             With the child lock on, the buttons on the unit do nothing. The remote control and the app keep
             working, so you stay in control. Hold **Lock** for three seconds to switch the lock on. The

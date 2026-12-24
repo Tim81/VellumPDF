@@ -14,12 +14,11 @@ public static class FrontMatter
     /// <summary>Adds the front matter, which the document numbers i, ii and iii.</summary>
     /// <param name="doc">The document to fill.</param>
     /// <param name="s">The styles to draw with.</param>
-    /// <param name="footer">The footer of the contents pages: the page label alone.</param>
-    public static void Write(LayoutDocument doc, ManualStyles s, RunningBand footer)
+    public static void Write(LayoutDocument doc, ManualStyles s)
     {
         TitlePage(doc, s);
         Colophon(doc, s);
-        Contents(doc, s, footer);
+        Contents(doc, s);
     }
 
     // The title page is two blocks placed against the content area, so no gap on it is a top margin
@@ -27,8 +26,12 @@ public static class FrontMatter
     // the bottom.
     private static void TitlePage(LayoutDocument doc, ManualStyles s)
     {
-        var width = ContentWidth(doc);
-        var head = new AnchoredBlock(width) { RelativeTo = AnchorFrame.ContentArea, Position = AnchorPosition.TopLeft, OffsetY = 120 };
+        var head = new AnchoredBlock(PageGeometry.TextWidth)
+        {
+            RelativeTo = AnchorFrame.ContentArea,
+            Position = AnchorPosition.TopLeft,
+            OffsetY = 120,
+        };
         head.Add(new Paragraph("AEROLITH", s.TitleLine) { SpaceAfter = 6 });
         head.Add(new Paragraph("AL-5", s.TitleName) { SpaceAfter = 4 });
         head.Add(new Paragraph("Air purifier", s.TitleKind) { SpaceAfter = 18 });
@@ -42,7 +45,11 @@ public static class FrontMatter
         head.Add(new Paragraph("User manual", s.TitleKind));
         doc.Add(head);
 
-        var foot = new AnchoredBlock(width) { RelativeTo = AnchorFrame.ContentArea, Position = AnchorPosition.BottomLeft };
+        var foot = new AnchoredBlock(PageGeometry.TextWidth)
+        {
+            RelativeTo = AnchorFrame.ContentArea,
+            Position = AnchorPosition.BottomLeft,
+        };
         foot.Add(new Paragraph("Models AL-5 and AL-5W", s.TitleLine) { SpaceAfter = 3 });
         foot.Add(new Paragraph("Firmware 3.2 and later", s.TitleLine) { SpaceAfter = 3 });
         foot.Add(new Paragraph("Edition 4, November 2026", s.TitleLine) { SpaceAfter = 90 });
@@ -53,14 +60,12 @@ public static class FrontMatter
         doc.Add(foot);
     }
 
-    // The colophon stands at the bottom of the reverse of the title page, as a colophon does.
+    // The colophon stands at the bottom of the reverse of the title page. The break sets no label,
+    // so the page is ii and has no band, like the title page.
     private static void Colophon(LayoutDocument doc, ManualStyles s)
     {
-        doc.Add(new PageBreak
-        {
-            PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, null, 2) { NoHeader = true, NoFooter = true },
-        });
-        var block = new AnchoredBlock(ContentWidth(doc))
+        doc.Add(new PageBreak());
+        var block = new AnchoredBlock(PageGeometry.TextWidth)
         {
             RelativeTo = AnchorFrame.ContentArea,
             Position = AnchorPosition.BottomLeft,
@@ -80,7 +85,7 @@ public static class FrontMatter
         // address, the address as a link, and the text after it.
         var line = ManualDocument.ColophonLine;
         var at = line.IndexOf(ManualDocument.ColophonAddress, StringComparison.Ordinal);
-        var link = ManualStyles.WithLink(s.Small, ManualDocument.ColophonAddress);
+        var link = ManualStyles.Copy(s.Small, ManualStyles.LinkBlue, ManualDocument.ColophonAddress);
         block.Add(new Paragraph(
         [
             new TextRun(line[..at], s.Small),
@@ -90,12 +95,18 @@ public static class FrontMatter
         doc.Add(block);
     }
 
-    private static void Contents(LayoutDocument doc, ManualStyles s, RunningBand footer)
+    // The contents draw the page label alone. A range with other bands cannot go on counting, so its
+    // first number, iii, is typed: the title page and its reverse are two pages.
+    private static void Contents(LayoutDocument doc, ManualStyles s)
     {
         doc.Add(new PageBreak
         {
             Recto = true,
-            PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, null, 3) { NoHeader = true, Footer = footer },
+            PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, firstNumber: 3)
+            {
+                NoHeader = true,
+                Footer = new RunningBand("{page}", s.Small),
+            },
         });
         // This heading titles the list and is not a chapter, so it takes no number and no line.
         doc.Add(new Heading("Contents", s.Chapter)
@@ -116,7 +127,4 @@ public static class FrontMatter
             EntrySpacing = 2.5,
         });
     }
-
-    private static double ContentWidth(LayoutDocument doc) =>
-        doc.PageSize.Width - doc.Margins.Left - doc.Margins.Right;
 }

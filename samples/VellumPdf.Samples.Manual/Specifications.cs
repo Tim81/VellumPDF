@@ -10,14 +10,14 @@ public static class Specifications
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
     {
-        w.Chapter("Specifications and warranty");
+        w.Chapter("Specifications and warranty", "specifications");
         w.P("""
-            This chapter gives the technical data of the AL-5 and the terms of the warranty. The figures
-            in [[t:tech-data]] and [[t:cleaning-performance]] were measured by the maker in a closed test
-            room of 30 m³ and are rounded.
+            This chapter gives the technical data of the AL-5 and the terms of the warranty. The figures in
+            [[table:tech-data]] and [[table:cleaning-performance]] were measured by the maker in a closed
+            test room of 30 m³ and are rounded.
             """);
 
-        w.Section("Technical data");
+        w.Section("Technical data", "technical-data");
         w.Table(
             [180, 279],
             ["Item", "Value"],
@@ -38,10 +38,10 @@ public static class Specifications
                 ["Storage conditions", "-10 to 50 °C, 10 to 90 percent relative humidity"],
                 ["Noise level", "20 to 52 dB(A), measured at 1 m"],
             ],
-            anchor: "tech-data",
+            name: "tech-data",
             caption: "Technical data");
 
-        w.Section("Performance");
+        w.Section("Performance", "performance");
         w.P("""
             The clean air delivery rate, or CADR, is the volume of purified air that the unit produces per
             hour. It is measured with fine smoke particles, with pollen-sized dust and with a reference
@@ -56,14 +56,14 @@ public static class Specifications
                 ["Medium", "190", "200", "210", "105"],
                 ["High", "330", "345", "360", "180"],
             ],
-            anchor: "cleaning-performance",
+            name: "cleaning-performance",
             caption: "Air cleaning performance by mode");
         w.P("""
-            At the High setting the unit exchanges the air of a room of 40 m² about five times per hour.
-            In a room of 20 m², the unit reaches the same exchange at the Medium setting.
+            At the High setting the unit exchanges the air of a room of 40 m² more than three times per hour.
+            In a room of 20 m², the Medium setting gives at least the same exchange.
             """);
 
-        w.Section("Filters and spare parts");
+        w.Section("Filters and spare parts", "spare-parts");
         w.Table(
             [90, 130, 120, 119],
             ["Part", "Order code", "Life", "Washable"],
@@ -80,7 +80,7 @@ public static class Specifications
             seal, which lets unfiltered air past the frame. The unit reports such a filter as error E406.
             """);
 
-        w.Section("Warranty");
+        w.Section("Warranty", "warranty");
         w.P("""
             Aerolith Appliances gives a warranty of 24 months from the date of purchase. The warranty
             covers defects in material and workmanship. It does not cover filters, which are consumables,
@@ -92,7 +92,7 @@ public static class Specifications
             error code if the unit shows one. Do not send the unit without agreeing it first.
             """);
 
-        w.Section("Declaration of conformity");
+        w.Section("Declaration of conformity", "conformity");
         w.P("""
             Aerolith Appliances declares that the AL-5 meets the requirements of the directives that apply
             to it. The full declaration is available from the maker on request. Because the company is

@@ -12,14 +12,14 @@ public static class Care
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
     {
-        w.Chapter("Care and maintenance");
+        w.Chapter("Care and maintenance", "care");
         w.P("""
             An air purifier is only as good as its filters. The AL-5 counts the running hours of each
             filter and tells you when one is due. This chapter lists the jobs, explains how to do them
             and says what happens if you skip them.
             """);
 
-        w.Section("Maintenance schedule");
+        w.Section("Maintenance schedule", "maintenance-schedule");
         w.P("""
             The list below shows how often each job comes round in a normal household. If you smoke
             indoors, keep pets or live near a busy road, expect to replace the filters sooner. The
@@ -39,7 +39,7 @@ public static class Care
             calendar time, so a unit that runs less lasts longer.
             """);
 
-        w.Section("Cleaning the pre-filter", index: ["pre-filter"]);
+        w.Section("Cleaning the pre-filter", "cleaning-pre-filter", index: ["pre-filter"]);
         w.P("""
             The pre-filter is the grey mesh at the bottom of the unit. It catches hair and coarse dust
             and keeps the other filters clean for longer. Clean it every two weeks, or every week if you
@@ -56,7 +56,7 @@ public static class Care
             filter that can be washed.
             """);
 
-        w.Section("Replacing the HEPA and carbon filters", index: ["HEPA filter", "carbon filter"]);
+        w.Section("Replacing the HEPA and carbon filters", "replacing-filters", index: ["HEPA filter", "carbon filter"]);
         w.P("""
             When the **Filter** lamp turns steady white, one of the filters has less than ten percent of
             its life left. The app says which one. Order a replacement now, because the unit continues to
@@ -76,7 +76,7 @@ public static class Care
             `aerolith filter reset hepa` and `aerolith filter reset carbon`.
             """);
 
-        w.Section("Cleaning the sensors");
+        w.Section("Cleaning the sensors", "cleaning-sensors");
         w.P("""
             The air quality sensor has two windows on the side of the fan module. Dust that settles on
             them makes the readings drift upward, so the unit runs faster than it should. Clean the windows
@@ -88,13 +88,13 @@ public static class Care
             module, and do not use compressed air, which can damage the sensor.
             """);
 
-        w.Section("Cleaning the housing");
+        w.Section("Cleaning the housing", "cleaning-housing");
         w.P("""
             Wipe the outside with a soft, dry cloth. For a stain, use a cloth that is barely damp. Do not
             spray liquid onto the unit and do not let water run into the openings.
             """);
 
-        w.Section("Storing the unit");
+        w.Section("Storing the unit", "storing");
         w.P("""
             If you do not use the unit for more than a month, take the filters out and put each in its own
             plastic bag. Store the unit upright in a dry place, in its box if you still have it. The filters
@@ -102,7 +102,7 @@ public static class Care
             """);
         w.P("""
             When you take the unit back into use, check that the filters are dry and have no musty smell.
-            Replace a filter that smells of mould. Then follow the first start in [[3.4]].
+            Replace a filter that smells of mould. Then follow the first start in [[section:first-start]].
             """);
     }
 }

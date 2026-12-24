@@ -5,8 +5,8 @@ namespace VellumPdf.Samples.Manual;
 
 /// <summary>
 /// Chapter 2, the safety instructions, in Dutch. Every heading, paragraph, list item and table
-/// cell in it carries the language tag <c>nl-NL</c>, so a screen reader switches voice and a
-/// text extractor can tell the passage apart.
+/// cell in it except the English summary box carries the language tag <c>nl-NL</c>, so a screen
+/// reader switches voice and a text extractor can tell the passage apart.
 /// </summary>
 public static class Safety
 {
@@ -23,15 +23,16 @@ public static class Safety
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
     {
-        w.Chapter("Veiligheidsinstructies", Dutch);
+        w.Chapter("Veiligheidsinstructies", "safety", Dutch);
 
         w.Callout("SUMMARY", """
-            This chapter is in Dutch. In short: use the purifier indoors only, on a flat surface, with
-            at least 20 cm of free space on every side. Unplug it before you open it. Do not use it with a
-            damaged cable, do not let it get wet, and keep children away from the filters.
+            This chapter is in Dutch. In short: use the purifier indoors only, on a flat surface, with at
+            least 20 cm of free space behind and beside it and 100 cm above it. Unplug it before you open
+            it. Do not use it with a damaged cable, do not let it get wet, and keep children away from the
+            filters.
             """);
 
-        w.Section("Lees dit eerst", Dutch);
+        w.Section("Lees dit eerst", "read-first", Dutch);
         w.P($"""
             {Safety.FirstSentence} Bewaar de handleiding, zodat u er later iets in kunt opzoeken en zodat
             een volgende gebruiker haar ook kan lezen. Het apparaat is bedoeld voor gebruik binnenshuis in
@@ -45,7 +46,7 @@ public static class Safety
             over.
             """, Dutch);
 
-        w.Section("Waarschuwingen", Dutch);
+        w.Section("Waarschuwingen", "warnings", Dutch);
         w.P("Volg altijd de onderstaande regels. Ze gelden voor elke situatie waarin u het apparaat " +
             "gebruikt.", Dutch, keepWithNext: true);
         w.BulletsIn(Dutch,
@@ -67,10 +68,10 @@ public static class Safety
             winkel waar u het apparaat hebt gekocht.
             """, Dutch);
 
-        w.Section("Elektrische veiligheid", Dutch);
+        w.Section("Elektrische veiligheid", "electrical-safety", Dutch);
         w.P("""
             De Aerolith AL-5 werkt op een netspanning van 220 tot 240 volt en een frequentie van 50 hertz.
-            Sluit het apparaat alleen aan op een geaard stopcontact dat voor deze spanning geschikt is. Het
+            Sluit het apparaat alleen aan op een stopcontact dat voor deze spanning geschikt is. Het
             vermogen is laag, maar het stopcontact moet wel tijdens het gebruik goed bereikbaar blijven,
             zodat u de stekker snel kunt verwijderen.
             """, Dutch);
@@ -84,11 +85,11 @@ public static class Safety
             stekker niet aan met natte handen.
             """, Dutch);
 
-        w.Section("Plaatsing", Dutch);
+        w.Section("Plaatsing", "placement", Dutch);
         w.P("""
             Zet de purifier op een vlakke, stabiele en droge ondergrond. Het apparaat zuigt de lucht aan
             via de zijkanten en blaast haar naar boven weg. Houd daarom rondom voldoende ruimte vrij.
-            Tabel [[n:clearances]] geeft de minimale afstanden.
+            Tabel [[number:clearances]] geeft de minimale afstanden.
             """, Dutch, keepWithNext: true);
         w.Table(
             [120, 90, 249],
@@ -99,32 +100,32 @@ public static class Safety
                 ["Gordijnen en kleding", "50 cm", "Stof en vezels kunnen worden aangezogen."],
                 ["Warmtebronnen", "100 cm", "Radiatoren en kachels verstoren de sensor."],
             ],
-            anchor: "clearances",
             language: Dutch,
+            name: "clearances",
             caption: "Minimale afstanden");
         w.P("""
             Plaats het apparaat niet in direct zonlicht en niet vlak naast een raam dat vaak openstaat.
             De luchtkwaliteitssensor reageert dan op de buitenlucht en niet op de lucht in de kamer.
             """, Dutch);
 
-        w.Section("Kinderen en huisdieren", Dutch);
+        w.Section("Kinderen en huisdieren", "children-and-pets", Dutch);
         w.P("""
-            Het apparaat is geen speelgoed. De uitlaat is zo ontworpen dat vingers er niet
-            gemakkelijk in kunnen, maar toezicht blijft nodig bij jonge kinderen. Schakel de
-            kinderbeveiliging in als kinderen bij het bedieningspaneel kunnen komen. In hoofdstuk [[c:4]] staat
-            hoe dat werkt, in [[nl:4.5]].
+            Het apparaat is geen speelgoed. De uitlaat is zo ontworpen dat vingers er niet gemakkelijk in
+            kunnen, maar toezicht blijft nodig bij jonge kinderen. Schakel de kinderbeveiliging in als
+            kinderen bij het bedieningspaneel kunnen komen. In hoofdstuk [[chapter:daily-use]] staat hoe dat
+            werkt, in [[paragraaf:child-lock]].
             """, Dutch);
         w.P("""
             Huisdieren veroorzaken haar en huidschilfers. Het voorfilter vangt het grootste deel op. Maak
             het voorfilter vaker schoon als er huisdieren in huis zijn, bijvoorbeeld elke week.
             """, Dutch);
 
-        w.Section("Symbolen op het apparaat", Dutch);
+        w.Section("Symbolen op het apparaat", "symbols", Dutch);
         w.Table(
             [140, 319],
             ["Symbool", "Betekenis"],
             [
-                ["Doorgestreepte afvalbak", "Gooi het apparaat niet bij het gewone huisvuil. Zie [[nl:2.7]]."],
+                ["Doorgestreepte afvalbak", "Gooi het apparaat niet bij het gewone huisvuil. Zie [[paragraaf:disposal]]."],
                 ["Boek met een i", "Lees de handleiding voordat u het apparaat gebruikt."],
                 ["Dubbel vierkant", "Beschermingsklasse II: het apparaat heeft dubbele isolatie en geen aardingsdraad."],
                 ["CE", "Het apparaat voldoet aan de Europese richtlijnen die voor dit product gelden."],
@@ -132,7 +133,7 @@ public static class Safety
             language: Dutch,
             caption: "Symbolen op het apparaat");
 
-        w.Section("Afvoer", Dutch);
+        w.Section("Afvoer", "disposal", Dutch);
         w.P("""
             Gooi het apparaat aan het einde van zijn levensduur niet bij het gewone huisvuil. Lever het in
             bij een inzamelpunt voor elektrische en elektronische apparatuur, of breng het terug naar de

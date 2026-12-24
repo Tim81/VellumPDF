@@ -635,8 +635,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2u file. The library numbers its headings, tables and figure, prints and links the contents, the
   index and every reference, and draws the note boxes, the nested lists and the running bands of each
   part. Its README lists what the Layout API cannot do yet for such a document. The new page
-  `docs/build-a-manual.md` recreates the manual step by step, and a test compares its code with the
-  sample's. `SampleManualTests` in the Layout test project builds the manual and checks it with veraPDF,
+  `docs/build-a-manual.md` recreates the manual step by step. A test compares its code with the
+  sample's, and another fails when the page does not name a type of Layout that the sample uses. `SampleManualTests` in the Layout test project builds the manual and checks it with veraPDF,
   qpdf and pdftotext, and fails if the compiled sample names `IRenderer`, `PdfCanvas` or `PdfDocument`.
   The sample assembly is left out of the coverage scope. There is no change to any package.
 

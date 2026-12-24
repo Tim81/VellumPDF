@@ -8,9 +8,6 @@ namespace VellumPdf.Samples.Manual;
 /// <summary>The appendices: the console command reference, the glossary and the index.</summary>
 public static class Appendices
 {
-    /// <summary>The anchor of the command reference table.</summary>
-    public const string CommandTableAnchor = "command-reference";
-
     /// <summary>Adds the appendices.</summary>
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
@@ -22,19 +19,19 @@ public static class Appendices
 
     private static void Commands(ManualWriter w)
     {
-        w.Appendix("Console command reference");
+        w.Appendix("Console command reference", "commands");
         w.P("""
             This appendix describes every command of the service console. Commands are lower case.
             Arguments in angle brackets are required and arguments in square brackets are optional. A
             command that changes a setting prints the new value and, in brackets, the old one.
             """);
 
-        w.Section("Status and settings");
+        w.AppendixSection("Status and settings", "settings-commands");
         w.Table(
             [150, 309],
             ["Command", "Effect"],
             [
-                ["aerolith status", "Prints the model, the firmware, the mode, the fan speed, the readings, the filter life and the network state."],
+                ["aerolith status", "Prints the model, the firmware, the mode, the fan speed, the uptime, the readings, the filter life and the network state."],
                 ["aerolith set mode <name>", "Selects a mode: auto, low, medium, high or night."],
                 ["aerolith set timer <hours>", "Sets the timer to 0, 1, 2, 4 or 8 hours. Zero cancels it."],
                 ["aerolith set report-interval <s>", "Sets how often the unit reports to the app, from 10 to 900 seconds."],
@@ -45,10 +42,10 @@ public static class Appendices
                 ["aerolith schedule delete <n>", "Deletes the switching time with the number n."],
             ],
             codeColumn: 0,
-            anchor: Appendices.CommandTableAnchor,
+            name: "command-table",
             caption: "Status and settings commands");
 
-        w.Section("Filters and history");
+        w.AppendixSection("Filters and history", "filter-commands");
         w.Table(
             [150, 309],
             ["Command", "Effect"],
@@ -61,7 +58,7 @@ public static class Appendices
             codeColumn: 0,
             caption: "Filter and history commands");
 
-        w.Section("Network and system", index: ["firmware"]);
+        w.AppendixSection("Network and system", "network-commands", index: ["firmware"]);
         w.Table(
             [150, 309],
             ["Command", "Effect"],
@@ -76,7 +73,7 @@ public static class Appendices
             codeColumn: 0,
             caption: "Network and system commands");
 
-        w.Section("Example: a weekday schedule");
+        w.AppendixSection("Example: a weekday schedule", "schedule-example");
         w.P("""
             The session below sets the unit to run at medium speed on weekday mornings and to switch to
             night mode at 22:30 every day. The columns in the listing are separated by tabs.
@@ -94,7 +91,7 @@ public static class Appendices
 
     private static void Glossary(ManualWriter w)
     {
-        w.Appendix("Glossary");
+        w.Appendix("Glossary", "glossary");
         w.P("""
             These terms are used in the manual. Each is explained the way it is meant here.
             """, keepWithNext: true);
@@ -116,19 +113,10 @@ public static class Appendices
             caption: "Glossary");
     }
 
-    /// <summary>The terms of the index, in the order they are printed.</summary>
-    public static readonly string[] IndexTerms =
-    [
-        "app", "Auto mode", "carbon filter", "child lock", "console", "error codes", "factory reset",
-        "firmware", "HEPA filter", "Night mode", "pre-filter", "privacy", "service port", "timer",
-        "Wi-Fi",
-    ];
-
-    // Each term is registered on the element that explains it, as the chapters are written. The index
-    // lists the page of each, in the order of its own comparer.
+    // The terms were registered as the chapters were written.
     private static void Index(ManualWriter w)
     {
-        w.Appendix("Index", PageBreakMode.None);
-        w.Index(IndexTerms);
+        w.Appendix("Index", "index", newPage: false);
+        w.Index();
     }
 }

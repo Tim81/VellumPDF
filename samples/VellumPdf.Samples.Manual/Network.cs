@@ -8,14 +8,11 @@ namespace VellumPdf.Samples.Manual;
 /// </summary>
 public static class Network
 {
-    /// <summary>The anchor of the first console block, so a test can check it resolves.</summary>
-    public const string ConsoleAnchor = "console-session";
-
     /// <summary>Adds the chapter.</summary>
     /// <param name="w">The writer for the body.</param>
     public static void Write(ManualWriter w)
     {
-        w.Chapter("Network and service console");
+        w.Chapter("Network and service console", "network");
         w.P("""
             The AL-5 works without a network. A connection adds three things: control from the app, a
             history of the air quality in your home, and automatic firmware updates. This chapter shows
@@ -23,7 +20,7 @@ public static class Network
             not offer.
             """);
 
-        w.Section("Joining a Wi-Fi network", index: ["Wi-Fi"]);
+        w.Section("Joining a Wi-Fi network", "joining-wifi", index: ["Wi-Fi"]);
         w.P("""
             The unit supports 2.4 GHz networks with WPA2 or WPA3. It cannot join a 5 GHz network or a
             network that asks for a login on a web page, such as a hotel network.
@@ -38,7 +35,7 @@ public static class Network
             weak. Move the unit closer to the router for the setup. You can move it back afterwards.
             """);
 
-        w.Section("The companion app", index: ["app"]);
+        w.Section("The companion app", "companion-app", index: ["app"]);
         w.P("""
             The app shows the particle and gas readings as a graph, lets you change the mode and the timer,
             and warns you when a filter needs replacing. It also holds the daily schedule. It does not
@@ -50,7 +47,7 @@ public static class Network
             "**Schedule** sets up to eight daily or weekly switching times.",
             "**Filters** shows the remaining life of each filter and links to the order page.");
 
-        w.Section("The service console", index: ["console"]);
+        w.Section("The service console", "service-console", index: ["console"]);
         w.P("""
             For settings that the app does not offer, the unit has a text console on its service port. The
             port is a small round socket under the mains inlet in the base. Connect the serial service
@@ -71,9 +68,9 @@ public static class Network
             caption: "Settings of the service port");
         w.P("""
             When the terminal connects, press **Enter**. The unit answers with its prompt. Type `help` to
-            see the list of commands. Every command is described in [[a:A]]. The block below shows a
-            typical first session: the unit is asked for its status and then told to use a shorter
-            reporting interval.
+            see the list of commands. Every command is described in the command reference, on page
+            [[page:commands]]. The block below shows a typical first session: the unit is asked for its
+            status and then told to use a shorter reporting interval.
             """, keepWithNext: true);
         w.CommandBlock(
             "al5> aerolith status\n" +
@@ -90,8 +87,7 @@ public static class Network
             "al5> aerolith set report-interval 60\n" +
             "report-interval\t60 s\t(was 300 s)\n" +
             "ok\n" +
-            "al5> _",
-            Network.ConsoleAnchor);
+            "al5> _");
         w.P("""
             Columns in the output are separated by tab characters, not by spaces. The block above keeps
             them exactly as the unit prints them, with tab stops at every eighth column, so the columns
@@ -103,7 +99,7 @@ public static class Network
             network settings to the state they had when the unit left the factory.
             """);
 
-        w.Section("Firmware updates", index: ["firmware"]);
+        w.Section("Firmware updates", "firmware-updates", index: ["firmware"]);
         w.P("""
             When the unit is connected, it checks once a day for a new firmware version. If one is
             available, the app asks you to confirm the update. The unit downloads the file, checks its
@@ -117,7 +113,7 @@ public static class Network
         w.Sub("Updating from the console");
         w.P("""
             Without a network, you can load a firmware file over the service port. Download the file to
-            your computer from the address in [[t:firmware-files]], then use the commands that
+            your computer from the address in [[table:firmware-files]], then use the commands that
             follow the table. The transfer takes about eight minutes.
             """, keepWithNext: true);
         w.Table(
@@ -128,7 +124,7 @@ public static class Network
                 ["Release notes", "https://downloads.aerolith.example/al-5/firmware/3.3.0/release-notes.txt"],
             ],
             codeColumn: 1,
-            anchor: "firmware-files",
+            name: "firmware-files",
             caption: "Firmware files");
         w.CommandBlock(
             "al5> firmware load xmodem\n" +
@@ -140,7 +136,7 @@ public static class Network
             "al5> firmware apply\n" +
             "the unit restarts in 5 s");
 
-        w.Section("Privacy", index: ["privacy"]);
+        w.Section("Privacy", "privacy", index: ["privacy"]);
         w.P("""
             The unit sends readings to the app only over your own network, unless you switch on remote
             access in the app. With remote access on, the readings pass through a relay server. They are
