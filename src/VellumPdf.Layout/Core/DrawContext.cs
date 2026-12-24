@@ -504,12 +504,14 @@ public sealed class DrawContext
 
     // The bounding box of a figure or table drawn at these PDF coordinates, or null where the numbers are not
     // known to be default user space: under a transform of the caller's, or not finite (each operand
-    // can be finite and a sum of two not) (#587).
+    // can be finite and a sum of two not) (#587). Takes any two opposite corners: a negative image width
+    // or height, which is accepted until 3.0, puts them the other way round (#996).
     internal VellumPdf.Document.PdfRectangle? ElementBox(double llx, double lly, double urx, double ury) =>
         Canvas.HasTransform
             || !double.IsFinite(llx) || !double.IsFinite(lly) || !double.IsFinite(urx) || !double.IsFinite(ury)
             ? null
-            : new VellumPdf.Document.PdfRectangle(llx, lly, urx, ury);
+            : new VellumPdf.Document.PdfRectangle(
+                Math.Min(llx, urx), Math.Min(lly, ury), Math.Max(llx, urx), Math.Max(lly, ury));
 
     /// <summary>
     /// Registers a structure element with the document's structure tree.

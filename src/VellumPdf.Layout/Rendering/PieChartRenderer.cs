@@ -25,6 +25,8 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
     private readonly PieChart _chart;
     private LayoutBox _occupied;
 
+    internal PieChart Element => _chart;
+
     // The diameter actually used to place and draw the chart, computed once in Layout from
     // _chart.Diameter and the area Layout was handed. See the clamp in Layout for why it is
     // measured against that area rather than against the width left after deflating the
@@ -281,10 +283,17 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
             if (mcid >= 0)
             {
                 var half = BoxHalfSide(radius, total, drawable);
+                var alt = _chart.AltText ?? BuildAltText(total);
+                // The composed text names the slices by their labels; with no label that holds text it
+                // says nothing about this chart (#583).
+                if (_chart.AltText is null
+                        ? _chart.Slices.All(s => string.IsNullOrWhiteSpace(s.Label))
+                        : string.IsNullOrWhiteSpace(alt))
+                    FigureTextDiagnostics.ReportPieChart(ctx.Diagnostics, _chart);
                 ctx.RegisterStructElem(new PdfStructElem("Figure")
                 {
                     Mcid = mcid,
-                    AltText = _chart.AltText ?? BuildAltText(total),
+                    AltText = alt,
                     BoundingBox = ctx.ElementBox(cx - half, cy - half, cx + half, cy + half),
                 });
             }

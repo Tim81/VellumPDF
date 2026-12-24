@@ -15,7 +15,8 @@ namespace VellumPdf.Layout.Tests;
 /// The documents of the byte-identity corpus for #789. Each is built from members that existed before
 /// page-label ranges could carry bands, and none holds a range band or the token <c>{rangepages}</c>
 /// switched on, so a build that predates the feature and one that has it must save the same file,
-/// raise the same exception and report the same diagnostics for every index. The corpus is read by
+/// raise the same exception and report the same diagnostics for every index, except the #583 items, which
+/// the test counts. The corpus is read by
 /// <see cref="RangeBandByteIdentityTests"/>, which pins the digest of a build without the feature, and
 /// by a probe that runs two builds side by side.
 /// </summary>
@@ -230,9 +231,13 @@ internal static class RangeBandCorpus
 
     /// <summary>
     /// One line per document: the SHA-256 of the whole file, or the exception's type and message, then
-    /// the diagnostics and band reports the save left. Equal lines mean equal behaviour.
+    /// the diagnostics and band reports the save left. Equal lines mean equal behaviour, except the #583
+    /// items, which are left out of the line and handed to <paramref name="figure"/> with the document's
+    /// claim and whether it is tagged.
     /// </summary>
-    internal static string Outcome(int i, string dejaVuPath, byte[] png, Func<byte[], string> hash)
+    internal static string Outcome(
+        int i, string dejaVuPath, byte[] png, Func<byte[], string> hash,
+        Action<PdfConformance, bool, LayoutDiagnosticCode>? figure = null)
     {
         var sb = new StringBuilder();
         sb.Append(i).Append(' ');
@@ -260,8 +265,19 @@ internal static class RangeBandCorpus
         {
             sb.Append(" | ");
             foreach (var d in doc.Diagnostics)
+            {
+                if (d.Code is LayoutDiagnosticCode.FigureWithoutAltText or LayoutDiagnosticCode.FigureWithPlaceholderAltText)
+                {
+                    // These report what the documents already wrote, so they stay out of the line and the
+                    // pin keeps proving that the bytes and every earlier report are unchanged.
+                    figure?.Invoke(doc.Conformance, doc.Tagged, d.Code);
+                    continue;
+                }
+
                 sb.Append(d.Code).Append('/').Append(d.ElementKind).Append('/').Append(d.ElementIndex).Append('/').Append(d.PageNumber)
                     .Append('/').Append(d.Count).Append('/').Append(d.Message).Append(';');
+            }
+
             sb.Append(" | ");
             foreach (var w in doc.BandTruncations) sb.Append(w).Append(';');
             doc.Dispose();

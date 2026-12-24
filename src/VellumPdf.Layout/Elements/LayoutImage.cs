@@ -254,6 +254,8 @@ public sealed class LayoutImage
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
     /// element starts on.</para>
+    /// <para><b>Refused together with <see cref="Decorative"/></b>, when the image is added; see
+    /// that member.</para>
     /// </remarks>
     /// <inheritdoc cref="Paragraph.Anchor" path="/exception"/>
     public string? Anchor
@@ -304,6 +306,8 @@ public sealed class LayoutImage
     /// hold or that two placements both draw, because it would carry one number in two places. Give
     /// each element its own caption, or set <see cref="Elements.Caption.Numbered"/> to false.
     /// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
+    /// <para><b>Refused together with <see cref="Decorative"/></b>, when the image is added; see
+    /// that member.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
@@ -355,6 +359,13 @@ public sealed class LayoutImage
     /// If null, a generic fallback "Figure" is used.
     /// </summary>
     /// <remarks>Null becomes <c>Figure</c> when tagged. Empty is an empty <c>/Alt</c>.
+    /// <para><b>A figure with no text of its own is reported, and the file is written.</b> In a tagged
+    /// document a null, empty or white-space value gives
+    /// <see cref="LayoutDiagnosticCode.FigureWithoutAltText"/>, an error, under PDF/UA-1, and
+    /// <see cref="LayoutDiagnosticCode.FigureWithPlaceholderAltText"/>, a warning, otherwise.
+    /// <b>Do not pass</b> no text for an image that carries meaning under PDF/UA-1: version 3.0 will
+    /// refuse it. For an image that carries none, set <see cref="Decorative"/>. A value that is set
+    /// together with <see cref="Decorative"/> is refused; see that member.</para>
     /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a text
     /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of. <b>Do not
     /// pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
@@ -366,6 +377,61 @@ public sealed class LayoutImage
     /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
     /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     public string? AltText { get; init; }
+
+    /// <summary>
+    /// Whether the image carries no meaning. In tagged output it is then written as a layout
+    /// artifact and gets no <c>Figure</c> (ISO 14289-1, 7.3; ISO 32000-1, 14.8.2.2). False by
+    /// default.
+    /// </summary>
+    /// <remarks>
+    /// <b>A decorative image with <see cref="AltText"/>, <see cref="Caption"/> or
+    /// <see cref="Anchor"/> set is refused.</b> <see cref="Rendering.LayoutImageRenderer"/>'s
+    /// constructor, and so <see cref="Document.Add(LayoutImage)"/>, and
+    /// <see cref="AnchoredBlock.Add(LayoutImage)"/> throw <see cref="ArgumentException"/> naming the
+    /// member; an empty <see cref="AltText"/> counts as set. An artifact is not in the structure
+    /// tree, so it has no alternative text, is not the figure a caption accompanies, and is no
+    /// content for an anchor to name.
+    /// <para>The artifact is <c>/Artifact</c> with <c>/Type /Layout</c> and, unless a transform from
+    /// <c>PdfCanvas.Concat</c> applies to the canvas, a <c>/BBox</c> of the rectangle the image is
+    /// drawn in. In an untagged document, in an <see cref="AnchoredBlock.IsArtifact"/> block and in
+    /// a <see cref="BandZone.Logo"/>, the file is the same as without it.</para>
+    /// <para><b>Do not</b> draw a decorative image while a renderer of your own has a path open on the
+    /// canvas: in a tagged document the save throws <see cref="InvalidOperationException"/>, where an
+    /// image that is a Figure is written.</para>
+    /// <para><b>Do not</b> draw a decorative image from a renderer of your own inside a
+    /// marked-content sequence with an MCID under PDF/UA-1: an artifact is not tagged
+    /// (ISO 14289-1, 7.1).</para>
+    /// </remarks>
+    public bool Decorative { get; init; }
+
+    /// <summary>
+    /// Refuses <see cref="Decorative"/> together with a member that needs a Figure (#583).
+    /// </summary>
+    internal void RefuseDecorativeConflict(string paramName)
+    {
+        if (!Decorative) return;
+
+        var message =
+            AltText is not null
+                ? $"The image has Decorative true and AltText \"{Cut(AltText)}\". A decorative image is written " +
+                  "as an artifact (ISO 32000-1, 14.8.2.2), which is not in the structure tree and has no " +
+                  "alternative text, so the text would be lost. Remove AltText, or set Decorative to false."
+            : Caption is not null
+                ? "The image has Decorative true and a Caption. A caption accompanies a figure (ISO 14289-1:2014, " +
+                  "7.3), and a decorative image is written as an artifact, not as a figure. Remove Caption, or set " +
+                  "Decorative to false."
+            : Anchor is not null
+                ? $"The image has Decorative true and Anchor \"{Cut(Anchor)}\". An anchor names a place in the " +
+                  "document's content, and a decorative image is written as an artifact, which is not part of " +
+                  "that content (ISO 32000-1, 14.8.2.2). Remove Anchor, or set Decorative to false."
+            : null;
+        if (message is not null)
+            throw new ArgumentException(message, paramName);
+    }
+
+    // The first 40 UTF-16 units, without a lone high surrogate at the cut.
+    private static string Cut(string text) =>
+        text.Length <= 40 ? text : text[..(char.IsHighSurrogate(text[39]) ? 39 : 40)] + "...";
 
     /// <summary>Creates a flow image element for the given image.</summary>
     /// <remarks>

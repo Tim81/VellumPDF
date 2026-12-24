@@ -195,8 +195,9 @@ public sealed partial class DocumentRenderer
         AnchoredBlockRenderer a => AnchoredBlockHoldsUndeclaredText(a.Element) ? "the text" : null,
         PreformattedRenderer pre => Has(pre.Element.Text) ? "the text" : null,
         // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
-        LayoutImageRenderer => "the alternate text",
-        PieChartRenderer => "the alternate text",
+        // A decorative image or chart is an artifact and writes no text.
+        LayoutImageRenderer { Element.Decorative: false } => "the alternate text",
+        PieChartRenderer { Element.Decorative: false } => "the alternate text",
         _ => null,
     };
 
@@ -205,7 +206,7 @@ public sealed partial class DocumentRenderer
     private static bool AnchoredBlockHoldsUndeclaredText(AnchoredBlock block) => block.Content.Any(c => c switch
     {
         Paragraph p => HasText(p.Text, p.Runs) && (block.IsArtifact || !Declares(p.Language)),
-        LayoutImage => !block.IsArtifact,
+        LayoutImage image => !block.IsArtifact && !image.Decorative,
         _ => false,
     });
 

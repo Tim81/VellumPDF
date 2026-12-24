@@ -437,6 +437,39 @@ public enum LayoutDiagnosticCode
     JpxImageNotAllowedByPdfA = 501,
 
     /// <summary>
+    /// A tagged PDF/UA-1 document writes a Figure that has no alternative text of its own: an image whose
+    /// <see cref="Elements.LayoutImage.AltText"/> is null, empty or white space, or a pie chart with no
+    /// slice label that holds text and no <see cref="Elements.PieChart.AltText"/>, or with one that is
+    /// empty or white space. ISO 14289-1, 7.3 requires a text that represents the contents. One item per image or chart
+    /// in an element; <see cref="LayoutDiagnostic.Count"/> counts the times it is drawn.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused: the file is written, with the word <c>Figure</c>, a text that begins
+    /// with <c>Pie chart</c>, or the value given as <c>/Alt</c>, and does not comply.</b> This is an error, so
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>, <c>SaveAsync</c> and
+    /// the signing calls. Set the text, or set <c>Decorative</c> on an image or chart that carries no
+    /// meaning. Not reported: a band's logo, an image or chart in an artifact block, a decorative one,
+    /// and a renderer drawn with a <see cref="Core.DrawContext"/> you construct. A barcode is not
+    /// reported either: its <c>/Alt</c> is composed from its symbology and its content, and one made from
+    /// bytes gets only the symbology's name. A text that is present and does not describe the figure is
+    /// not detected.
+    /// <para><b>Do not pass</b> a figure with no text under PDF/UA-1; version 3.0 will refuse it.</para>
+    /// </remarks>
+    FigureWithoutAltText = 502,
+
+    /// <summary>
+    /// The same Figure as <see cref="FigureWithoutAltText"/>, in a tagged document that does not claim
+    /// PDF/UA-1. It is a warning: PDF/A-2a recommends a description (ISO 19005-2, 6.7.5), and
+    /// PDF/A-2b and PDF/A-2u ask for none.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused</b>, and <see cref="Document.StrictDiagnostics"/> saves. An untagged
+    /// document writes no Figure and reports nothing. There is one item for each image or chart, so
+    /// many of them can fill the channel's 1,000 items and leave later reports dropped.
+    /// </remarks>
+    FigureWithPlaceholderAltText = 503,
+
+    /// <summary>
     /// An element wrote a font selection for a named Standard 14 font while
     /// <see cref="Document.Conformance"/> is not
     /// <see cref="VellumPdf.Document.PdfConformance.None"/>, so the file refers to a font that is
@@ -536,8 +569,8 @@ public enum LayoutDiagnosticCode
     /// only white space, a <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/>
     /// through its paragraphs, a <see cref="Elements.Preformatted"/> block and a
     /// <see cref="Elements.Caption"/> (none of which has a <c>Language</c>), and the alternate text of a
-    /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/>, which is written whether or
-    /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
+    /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/> that is not decorative, which
+    /// is written whether or not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
     /// content only, so a marker written as characters, in a <c>Lbl</c>, never carries it: a list
     /// with such a marker writes undeclared text. A marker drawn as a path, and the missing marker of
     /// <see cref="Elements.ListStyle.UnorderedNone"/>, are no text. With

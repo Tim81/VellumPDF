@@ -20,7 +20,7 @@ public sealed class RangeBandByteIdentityTests
 {
     // The digest of every line of RangeBandCorpus.Outcome: the normalised SHA-256 of the file with a
     // pinned timestamp and document id, the exception type and message of each refused document, and
-    // each diagnostic and band report. Computed on this branch; the same corpus run through origin/main
+    // each diagnostic and band report, except the #583 items, which the test counts. Computed on this branch; the same corpus run through origin/main
     // at c108a11, which has no range band, gave the same whole-file SHA-256, exception and report on
     // every one of its documents when the two builds were run side by side.
     // #598 changed the digest: the corpus holds literal brace tokens, which now add an UnknownBandToken
@@ -52,9 +52,21 @@ public sealed class RangeBandByteIdentityTests
         var lines = new StringBuilder();
         var refused = 0;
         var spent = 0;
+        var figureDocuments = new HashSet<int>();
         for (var i = 0; i < RangeBandCorpus.Count; i++)
         {
-            var line = RangeBandCorpus.Outcome(i, DejaVuPath, png, b => PlacementLoopSupport.NormalisedSha256(b, foldToUnicodeLineEnds: true));
+            var line = RangeBandCorpus.Outcome(
+                i, DejaVuPath, png, b => PlacementLoopSupport.NormalisedSha256(b, foldToUnicodeLineEnds: true),
+                (claim, tagged, code) =>
+                {
+                    Assert.True(tagged, $"document {i} is untagged and reports {code}");
+                    Assert.Equal(
+                        claim == PdfConformance.PdfUA1
+                            ? LayoutDiagnosticCode.FigureWithoutAltText
+                            : LayoutDiagnosticCode.FigureWithPlaceholderAltText,
+                        code);
+                    figureDocuments.Add(i);
+                });
             if (line.Contains(" EX ", StringComparison.Ordinal)) refused++;
             Assert.DoesNotContain("This report was dropped past the channel's limit", line, StringComparison.Ordinal);
             // Only at the end of a strict refusal's message, and never where a band token refused the save
@@ -74,6 +86,9 @@ public sealed class RangeBandByteIdentityTests
         // The corpus is not mostly refusals: it saves most of its documents, and refuses some.
         Assert.InRange(refused, 20, RangeBandCorpus.Count / 3);
         Assert.True(spent > 0, "no strict refusal made after the layout in the corpus");
+        // The tagged documents of the corpus that draw an image or a chart without text (#583). Strict documents
+        // refused for a band token before the layout draw nothing and are not counted.
+        Assert.Equal(146, figureDocuments.Count);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(lines.ToString())));
         Assert.True(CorpusDigest == digest, $"computed {digest} over {RangeBandCorpus.Count} documents, {refused} refused");
     }
