@@ -1245,8 +1245,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ActualText` in its place, or the URI or anchor name when that text is blank; white space and control characters become single spaces. A link to an
   anchor, a page reference, and a heading or caption reference in these places are now accepted under
   the claim, except a heading or caption reference inside a heading, which every document refuses.
-  Such a reference is also a `Reference` element that holds its `Link` (ISO 14289-1, 7.9; #954), one
-  over all the pages its label takes. A link of yours to the same anchor directly before or after it,
+  Under the claim a page, heading or caption reference is a `Reference` element that holds its `Link`
+  (ISO 14289-1, 7.9; #954), one element also where a page end splits the label; a header row that
+  repeats holds one on each page. A link of yours to the same anchor directly before or after it,
   or with only white space between, is in the same `Link` and `Reference`. A link you write yourself
   gets no `Reference`, because the library cannot tell whether it cites a place: use
   `TextRun.PageReference`, `HeadingReference` or `CaptionReference` for a cross-reference. A label that

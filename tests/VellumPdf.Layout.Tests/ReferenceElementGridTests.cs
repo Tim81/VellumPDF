@@ -6,6 +6,7 @@ using VellumPdf.Document;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Elements.Table;
+using VellumPdf.Layout.Rendering;
 using static VellumPdf.Layout.Tests.FontReportSupport;
 
 namespace VellumPdf.Layout.Tests;
@@ -31,7 +32,10 @@ public sealed class ReferenceElementGridTests
     private static readonly string[] Kinds = ["page", "heading", "title", "caption", "caption count"];
 
     private static readonly string[] Shapes =
-        ["one line", "wraps", "two pages", "actual text", "cut word", "two targets", "one target twice", "beside a link"];
+    [
+        "one line", "wraps", "two pages", "actual text", "cut word", "two targets", "one target twice", "beside a link",
+        "before a link", "a space after a link", "a space before a styled link",
+    ];
 
     private static bool IsTitleShape(string shape) => shape is "wraps" or "two pages" or "actual text" or "cut word";
 
@@ -76,12 +80,18 @@ public sealed class ReferenceElementGridTests
 
     private static TextRun[] TitleOf(string shape, TextStyle style) => shape switch
     {
+        // In DejaVu Sans at 11 pt, "1 " and 30 words take 3 lines at each width a place gives the
+        // text, 280 to 320 points. With 200 words they take 20 to 23 lines, and a page of 160
+        // points holds 12 lines of 13.2 points, so the label is on two pages.
         "wraps" => [new(Words(30), style)],
-        "two pages" => [new(Words(120), style)],
+        "two pages" => [new(Words(200), style)],
         "actual text" => [new("alpha ", style), new("beta", style) { ActualText = "gamma" }],
-        "cut word" => [new(new string('m', 80), style) { ActualText = "gamma" }],
+        // 857 points of one word, wider than any place, with no ActualText: the cut word of #941.
+        "cut word" => [new(CutWord, style)],
         _ => [new("head", style)],
     };
+
+    private static readonly string CutWord = new('m', 80);
 
     private static string Words(int count) => string.Join(' ', Enumerable.Range(1, count).Select(i => "w" + i));
 
@@ -151,11 +161,21 @@ public sealed class ReferenceElementGridTests
     private static TextRun[] Runs(string kind, string shape, TextStyle plain)
     {
         TextStyle Own() => new() { FontRef = plain.FontRef, FontSize = plain.FontSize, LinkAnchor = Anchor(kind) };
+        TextStyle Styled() => new()
+        {
+            FontRef = plain.FontRef,
+            FontSize = 9,
+            Color = new ColorRgb(1, 0, 0),
+            LinkAnchor = Anchor(kind),
+        };
         return shape switch
         {
             "two targets" => [Reference(kind, plain), TextRun.PageReference("u", plain)],
             "one target twice" => [Reference(kind, plain), new(" ", plain), Reference(kind, plain)],
             "beside a link" => [new("see", Own()), Reference(kind, plain)],
+            "before a link" => [Reference(kind, plain), new("see", Own())],
+            "a space after a link" => [new("see", Own()), new(" ", plain), Reference(kind, plain)],
+            "a space before a styled link" => [Reference(kind, plain), new(" ", plain), new("see", Styled())],
             _ => [Reference(kind, plain)],
         };
     }
@@ -203,8 +223,109 @@ public sealed class ReferenceElementGridTests
             case "caption count": Assert.DoesNotContain("Table", contents[0], StringComparison.Ordinal); break;
         }
 
-        if (shape == "beside a link") Assert.StartsWith("see", contents[0], StringComparison.Ordinal);
-        if (shape is "actual text" or "cut word") Assert.Contains("gamma", contents[0], StringComparison.Ordinal);
+        if (shape is "beside a link" or "a space after a link") Assert.StartsWith("see", contents[0], StringComparison.Ordinal);
+        if (shape is "before a link" or "a space before a styled link") Assert.EndsWith("see", contents[0], StringComparison.Ordinal);
+        if (shape == "actual text") Assert.Contains("gamma", contents[0], StringComparison.Ordinal);
+        if (shape == "cut word")
+        {
+            Assert.Contains(CutWord, contents[0], StringComparison.Ordinal);
+            Assert.Contains("/ActualText", string.Join('\n', TaggedLinkSupport.Streams(bytes)), StringComparison.Ordinal);
+        }
+    }
+
+    // A page end after the caller's link, then a no-break space of a run without a link, which the
+    // paragraph shows itself, and then the label. All three are one link. The Reference of the first
+    // page does not take the label's Link, which would put it in front of the space.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnderPdfUa1_aCallersLinkOnPageOne_andTheReferenceOnPageTwo(bool spaceBetween)
+    {
+        // Eleven lines, then "see" on the twelfth, the last of the first page.
+        var bytes = Save(PdfConformance.PdfUA1, false, "paragraph", "one line", plain =>
+        {
+            var own = new TextStyle { FontRef = plain.FontRef, FontSize = plain.FontSize, LinkAnchor = "h" };
+            List<TextRun> runs = [new(string.Concat(Enumerable.Repeat("x\n", 11)), plain), new("see\n", own)];
+            if (spaceBetween) runs.Add(new("\u00A0 ", plain));
+            runs.Add(Reference("heading", plain));
+            return [.. runs];
+        });
+
+        Assert.Equal(2, new TaggedLinkSupport(bytes).Annotations().Count);
+        string[] expected = spaceBetween ? ["Reference(Link)", "Reference(Link)"] : ["Reference(Link,Link)"];
+        Assert.Equal(expected, CaptionSupport.Subtrees(bytes, "Reference"));
+    }
+
+    // Each draw of one laid-out paragraph makes a P of its own, and the Link goes into a Reference of
+    // that P, not into the one the first draw made.
+    [Fact]
+    public void UnderPdfUa1_aParagraphDrawnTwice_hasAReferenceInEachP()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 };
+        var piece = new ParagraphRenderer(new Paragraph([TextRun.PageReference("t", style)]));
+        doc.Add(piece);
+        doc.Add(new DrawAgain(piece));
+        doc.Add(new Paragraph("target", style) { Anchor = "t" });
+
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+
+        var paragraphs = CaptionSupport.Subtrees(ms.ToArray(), "P");
+        Assert.Equal(2, paragraphs.Count(p => p == "P(Reference(Link))"));
+    }
+
+    [Fact]
+    public void UnderPdfUa1_aKeptParagraphInASecondDocument_hasAReferenceOfItsOwn()
+    {
+        ParagraphRenderer? kept = null;
+        for (var n = 0; n < 2; n++)
+        {
+            using var doc = NewDocument(PdfConformance.PdfUA1);
+            var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 };
+            kept ??= new ParagraphRenderer(new Paragraph([TextRun.PageReference("t", style)]));
+            doc.Add(kept);
+            doc.Add(new Paragraph("target", style) { Anchor = "t" });
+
+            using var ms = new MemoryStream();
+            doc.Save(ms);
+
+            Assert.Equal(["Reference(Link)"], CaptionSupport.Subtrees(ms.ToArray(), "Reference"));
+        }
+    }
+
+    [Fact]
+    public void UnderPdfUa1_aRepeatedHeaderRow_holdsOneReferenceOnEachPage()
+    {
+        using var doc = NewDocument(PdfConformance.PdfUA1);
+        doc.PageSize = new PdfRectangle(0, 0, 360, 200);
+        doc.Margins = new EdgeInsets(20);
+        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 };
+        var table = new TableElement { DefaultCellStyle = style }.SetColumnWidths(300);
+        table.AddHeaderRow().AddCell(new Cell([TextRun.PageReference("t", style)]));
+        // More rows than the 160 points of one page hold.
+        for (var i = 0; i < 20; i++)
+            table.AddRow().AddCell("row");
+        doc.Add(table);
+        doc.Add(new Paragraph("target", style) { Anchor = "t" });
+
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        var bytes = ms.ToArray();
+
+        var pages = new TaggedLinkSupport(bytes).Annotations().Count;
+        Assert.True(pages >= 2, $"the header row is on {pages} page");
+        Assert.Equal(Enumerable.Repeat("Reference(Link)", pages), CaptionSupport.Subtrees(bytes, "Reference"));
+    }
+
+    // Draws a piece that the document holds a second time, as it was laid out. The document resolves
+    // the reference for the piece; it would refuse one that only this renderer held.
+    private sealed class DrawAgain(IRenderer laidOut) : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) =>
+            LayoutResult.Full(new LayoutBox(context.Area.X, context.Area.Y, context.Area.Width, 30));
+
+        public void Draw(DrawContext ctx) => laidOut.Draw(ctx);
     }
 
     // A caller's own link with the same text makes the same page content, the same annotation and no

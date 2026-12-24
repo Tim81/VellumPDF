@@ -343,10 +343,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// checked as it is drawn, and a label the chain cannot draw correctly is refused after the
     /// layout started, which leaves the document unsaveable a second time.</para>
     /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
-    /// (ISO 14289-1, 7.9), one element over all the pages the label takes. A link of yours to the
-    /// same anchor directly before or after it, or with only white space between, is in the same
-    /// <c>Link</c> and <c>Reference</c>. A label that lies wholly outside its table cell gets neither
-    /// element.</para>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
     /// </remarks>
     /// <param name="anchor">The anchor to print the page of.</param>
     /// <param name="style">The style of the label.</param>
@@ -412,10 +412,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
     /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
     /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
-    /// (ISO 14289-1, 7.9), one element over all the pages the label takes. A link of yours to the
-    /// same anchor directly before or after it, or with only white space between, is in the same
-    /// <c>Link</c> and <c>Reference</c>. A label that lies wholly outside its table cell gets neither
-    /// element.</para>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
     /// </remarks>
     /// <param name="anchor">The <see cref="Heading.Anchor"/> of the heading.</param>
     /// <param name="style">The style of the label.</param>
@@ -504,10 +504,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
-    /// (ISO 14289-1, 7.9), one element over all the pages the label takes. A link of yours to the
-    /// same anchor directly before or after it, or with only white space between, is in the same
-    /// <c>Link</c> and <c>Reference</c>. A label that lies wholly outside its table cell gets neither
-    /// element.</para>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
     /// </remarks>
     /// <param name="anchor">The <c>Anchor</c> of the table, list or image.</param>
     /// <param name="style">The style of the label.</param>

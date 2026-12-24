@@ -75,12 +75,13 @@ internal sealed class TaggedLinks(
 
     // What a new Link element stands in: the piece's element, or for a citation a Reference of it
     // (ISO 14289-1, 7.9). One Reference holds the citation's links on all its pages: a later piece
-    // finds it as the last child of the element it continues.
+    // finds it as the last kid of the element it continues. Where marked content came after it, a
+    // new one is made, so that the link stays after that content in reading order.
     private PdfStructElem Holder(LinkSpan span)
     {
         if (!span.IsCitation) return Element;
-        var children = Element.Children;
-        if (span.Reference is { } held && children.Count > 0 && ReferenceEquals(children[^1], held))
+        var last = Element.KidCount - 1;
+        if (span.Reference is { } held && last >= 0 && ReferenceEquals(Element.KidAt(last).Element, held))
             return held;
 
         var reference = new PdfStructElem("Reference");
