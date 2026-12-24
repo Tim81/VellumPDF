@@ -14,15 +14,20 @@ public sealed class PdfOutlineEntry
 {
     /// <summary>Bookmark title displayed in the reader's outline panel.</summary>
     /// <remarks>
-    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The title is a text string written as
-    /// UTF-16BE (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
-    /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its bytes.
+    /// <b>A lone UTF-16 surrogate is written as U+FFFD.</b> The title is a text string
+    /// (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so
+    /// <c>Save</c> writes U+FFFD in its place. A title without one keeps its characters.
     /// <para><b>A null title is accepted here and makes the save throw.</b> The property is
     /// <c>required</c> and not nullable, but a null-forgiving assignment compiles, and
     /// <see cref="VellumPdf.Document.PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/> stores it. <b>Do
     /// not pass</b> a null title or a lone surrogate. The surrogate is substituted today, and
     /// version 3.0 will refuse both.</para>
+    /// <para><b>Under a PDF/A-2 claim a title over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="NullReferenceException">
     /// Raised from <c>Save</c> and the other save overloads of the
     /// <see cref="VellumPdf.Document.PdfDocument"/> the entry was added to, not from this property,

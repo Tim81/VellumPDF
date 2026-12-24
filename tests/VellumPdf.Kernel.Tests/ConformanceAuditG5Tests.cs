@@ -930,10 +930,10 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.True(compliant, string.Join(",", failed));
     }
 
-    [Fact(Skip = "Gap #666: a string of 32768 bytes or more (Info text, OutputConditionIdentifier, Lang) is written under a PDF/A claim and fails 6.1.13 (veraPDF 6.1.13-3); the class is #666.")]
+    [Fact]
     public void Iso19005_2_6_1_13_StringsOver32767BytesAreNotWrittenUnderAPdfAClaim()
     {
-        // Each source named in the skip reason: an Info text key, the output intent identifier, and the catalog /Lang.
+        // An Info text entry, the output intent identifier and the catalog /Lang.
         // 16383 UTF-16 characters are 32768 bytes with the mark; 32768 Latin-1 characters are 32768 bytes.
         var builds = new Action<PdfDocument>[]
         {
@@ -954,7 +954,7 @@ public sealed partial class ConformanceAuditG5Tests
                 if (p.Tokens.Any(t => t.Kind == 'S' && t.Length > 32767))
                     failures.Add($"source {i} wrote a string over 32767 bytes");
             }
-            catch (ArgumentException)
+            catch (InvalidOperationException)
             {
                 // A refusal is the other way to meet the clause.
             }
@@ -1245,12 +1245,16 @@ public sealed partial class ConformanceAuditG5Tests
         }
     }
 
-    [Fact(Skip = "Gap #666: nothing bounds the number of indirect objects (8388607, veraPDF 6.1.13-7); the writer reserves object numbers without a check and two objects a page reach it at 4,194,304 pages; not measured at the boundary.")]
+    [Fact]
     public void Iso19005_2_6_1_13_AtMost8388607IndirectObjectsAreWrittenUnderAPdfAClaim()
     {
-        // Left as a statement of the requirement: building the 4.2 million pages it takes needs several
-        // gigabytes, which the shared test machines do not have.
-        Assert.Fail("Not run.");
+        // Building the 4.2 million pages the limit takes needs several gigabytes, so the limit is lowered here.
+        // PdfAStringLimitTests pins the number itself and every save path.
+        using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2b, Timestamp = Pinned, DocumentId = PinnedId };
+        doc.MaxIndirectObjects = 2;
+        doc.AddPage();
+
+        Assert.Throws<InvalidOperationException>(() => Save(doc));
     }
 
     // ── ISO 19005-2, 6.6.2.1, 6.6.2.3.1, 6.6.3, 6.6.4; ISO 32000-1, 14.3 ──────────────────────
