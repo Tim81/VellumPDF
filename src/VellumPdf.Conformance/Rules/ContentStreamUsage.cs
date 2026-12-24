@@ -1824,9 +1824,6 @@ internal static class ContentStreamUsage
     // How far after an EI the content is looked at.
     private const int OperatorWindow = 128;
 
-    // How many EI of one image are asked what follows them.
-    private const int MaxTestedEnds = 1000;
-
     /// <summary>
     /// Moves <paramref name="lexer"/> from the end of <c>ID</c> past the <c>EI</c> that ends the data.
     /// After the end mark of ASCIIHex or ASCII85 data it is the <c>EI</c> that follows the mark. An
@@ -1835,9 +1832,10 @@ internal static class ContentStreamUsage
     /// with a delimiter after it, ends the data where readable content follows.
     /// </summary>
     /// <returns>
-    /// Where the <c>EI</c> taken has no white space before it and follows no end mark, the position of
-    /// the next <c>EI</c>: past it the graphics state cannot be told for certain.
-    /// <see cref="int.MaxValue"/> otherwise.
+    /// A position past which the graphics state cannot be told for certain, or
+    /// <see cref="int.MaxValue"/>. It is the end of the <c>EI</c> taken where an <c>EI</c> without
+    /// white space before it was passed over. Otherwise, where the <c>EI</c> taken has no white space
+    /// before it, it is the next <c>EI</c>. After an end mark there is no such position.
     /// </returns>
     internal static int SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
     {
@@ -1857,25 +1855,21 @@ internal static class ContentStreamUsage
             return int.MaxValue;
         }
 
-        var tested = 0;
+        var passed = false; // an EI without white space before it was not taken
         for (var i = start; (i = NextEndImage(content, i)) != int.MaxValue; i += 2)
         {
             var spacedBefore = i == 0 || IsWhitespace(content[i - 1]);
-            if (spacedBefore && (i + 2 == content.Length || IsWhitespace(content[i + 2])))
+            if ((spacedBefore && (i + 2 == content.Length || IsWhitespace(content[i + 2])))
+                || ReadableContentFollows(content, i + 2))
             {
                 lexer.Seek(i + 2);
-                return int.MaxValue;
+                if (passed)
+                    return i + 2;
+
+                return spacedBefore ? int.MaxValue : RememberedEndImage(content, i + 2, search);
             }
 
-            if (tested < MaxTestedEnds)
-            {
-                tested++;
-                if (ReadableContentFollows(content, i + 2))
-                {
-                    lexer.Seek(i + 2);
-                    return spacedBefore ? int.MaxValue : RememberedEndImage(content, i + 2, search);
-                }
-            }
+            passed |= !spacedBefore;
         }
 
         lexer.Seek(content.Length);
@@ -2008,27 +2002,79 @@ internal static class ContentStreamUsage
         if (begin < floor || begin < 0)
             return null;
 
-        try
+        var dictionary = content[(begin + 2)..idStart];
+        var i = 0;
+        while (TryReadWord(dictionary, ref i, out var key))
         {
-            var lexer = new PdfLexer(content[(begin + 2)..idStart].ToArray());
-            while (!lexer.AtEnd)
-            {
-                var token = lexer.NextToken();
-                if (token.Kind != TokenKind.Name || DecodeName(token.Raw.Span) is not ("F" or "Filter"))
-                    continue;
+            if (key[0] != (byte)'/' || DecodeName(key) is not ("F" or "Filter"))
+                continue;
 
-                var value = lexer.NextToken();
-                if (value.Kind == TokenKind.ArrayBegin)
-                    value = lexer.NextToken();
-                return value.Kind == TokenKind.Name ? DecodeName(value.Raw.Span) : null;
-            }
-        }
-        catch (InvalidDataException)
-        {
-            // A dictionary that does not lex names no filter.
+            if (!TryReadWord(dictionary, ref i, out var value)
+                || (value[0] == (byte)'[' && !TryReadWord(dictionary, ref i, out value)))
+                break;
+            return value[0] == (byte)'/' ? DecodeName(value) : null;
         }
 
         return null;
+    }
+
+    // The next word of an inline image's dictionary: a name, a literal or hex string, << or >>,
+    // another single delimiter, or a run of regular characters. White space and comments are passed.
+    // False at the end.
+    private static bool TryReadWord(ReadOnlySpan<byte> content, ref int i, out ReadOnlySpan<byte> word)
+    {
+        while (i < content.Length && (IsWhitespace(content[i]) || content[i] == (byte)'%'))
+        {
+            if (content[i] != (byte)'%')
+                i++;
+            else
+                while (i < content.Length && content[i] is not (10 or 13))
+                    i++;
+        }
+
+        word = default;
+        if (i >= content.Length)
+            return false;
+
+        var start = i;
+        var b = content[i];
+        if (b == (byte)'(')
+        {
+            var depth = 0;
+            do
+            {
+                if (content[i] == (byte)'\\')
+                    i++;
+                else if (content[i] == (byte)'(')
+                    depth++;
+                else if (content[i] == (byte)')')
+                    depth--;
+                i++;
+            }
+            while (depth > 0 && i < content.Length);
+        }
+        else if (content[i..].StartsWith("<<"u8) || content[i..].StartsWith(">>"u8))
+        {
+            i += 2;
+        }
+        else if (b == (byte)'<')
+        {
+            var close = content[i..].IndexOf((byte)'>');
+            i = close < 0 ? content.Length : i + close + 1;
+        }
+        else if (b is (byte)'[' or (byte)']' or (byte)'{' or (byte)'}' or (byte)'>' or (byte)')')
+        {
+            i++;
+        }
+        else
+        {
+            var after = content[(i + 1)..].IndexOfAny(" \0\t\n\f\r()<>[]{}/%"u8);
+            i = after < 0 ? content.Length : i + after + 1;
+        }
+
+        i = Math.Min(i, content.Length);
+        word = content[start..i];
+        return true;
     }
 
     // Where reading goes on after ASCIIHex or ASCII85 data: past the EI that follows the end mark.

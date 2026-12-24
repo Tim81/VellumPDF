@@ -20,6 +20,8 @@ public sealed class ContentStreamUsageReadTests
     [InlineData("/W 1 ID x EI", "F1:a")]
     [InlineData("/W 1 ID xEI", "F1:a")]
     [InlineData("/W 1 ID xEI\nBI /W 1 ID y EI", "?:a")]
+    [InlineData("/W 1 ID xEI BT /F2 12 Tf (\u0001\u0002) Tj ET\nBI /W 1 ID y EI", "?:a")]
+    [InlineData("/DP << /K (/F /AHx) >> /F /A85 ID a EI (b) Tj ~>\nEI", "F1:a")]
     [InlineData("/F /A85 ID a EI (b) Tj ~>\nEI", "F1:a")]
     [InlineData("/Filter [/AHx] ID 00>EI", "F1:a")]
     [InlineData("/W 1 ID x EI/F1 12 Tf", "F1:a")]
@@ -39,19 +41,45 @@ public sealed class ContentStreamUsageReadTests
         Assert.Equal(["F2:a", "F2:b"], Shows(content));
     }
 
-    // /F is sound, /G has a program that does not decode and no Tf selects it.
+    // An EI without white space before it is taken where content that reads follows it in 128 bytes.
+    // What follows here is some spaces and then an item that ends inside those bytes, or past them.
+    [Theory]
+    [InlineData(125, "", 0, "BT", true)]
+    [InlineData(126, "", 0, "BT", false)]
+    [InlineData(1, "/", 100, " gs", true)]
+    [InlineData(1, "/", 130, " gs", false)]
+    [InlineData(1, "(", 100, ") Tj", true)]
+    [InlineData(1, "(", 130, ") Tj", false)]
+    [InlineData(1, "%", 100, "\n", true)]
+    [InlineData(1, "%", 130, "\n", false)]
+    [InlineData(100, "/Tag << >> BDC", 0, "", true)]
+    [InlineData(122, "/Tag << >> BDC", 0, "", false)]
+    public void TheContentAfterEiIsLookedAtFor128Bytes(int spaces, string open, int length, string close, bool taken)
+    {
+        var content = "BT /F1 12 Tf ET BI /W 1 ID xEI" + new string(' ', spaces) + open
+            + new string('x', length) + close + " BT (z) Tj ET";
+
+        Assert.Equal(taken, Shows(content).Contains("F1:z"));
+    }
+
+    // /F is sound. No Tf selects /G or /H: /G has a program and a /ToUnicode that do not decode, and
+    // /H an /Encoding stream that does not decode.
     [Theory]
     [InlineData(PdfConformance.PdfA2B)]
     [InlineData(PdfConformance.PdfUA1)]
-    public void AnUnselectedDamagedFontAndAnEmptyFontNameFailNoRule(PdfConformance level)
+    public void AnUnselectedDamagedFontAndAnEmptyFontNameFailNoGlyphOrCMapRule(PdfConformance level)
     {
         var file = new HandFile();
         var sound = file.Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        var broken = file.AddStream("/Filter /NoSuchFilter", [1, 2, 3, 4]);
         var damaged = AppearanceFontDictionaryTests.CidFont(
-            file, "DejaVuSans", file.AddStream("/Filter /NoSuchFilter", [1, 2, 3, 4]), "/CIDToGIDMap /Identity");
-        var unselected = AppearanceFontDictionaryTests.Type0(file, "/Identity-H", damaged);
+            file, "DejaVuSans", broken, "/CIDToGIDMap /Identity");
+        var unselected = file.Add(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /DejaVuSans /Encoding /Identity-H "
+            + $"/DescendantFonts [{damaged} 0 R] /ToUnicode {broken} 0 R >>");
+        var unencoded = AppearanceFontDictionaryTests.Type0(file, $"{broken} 0 R", damaged);
         file.PageShowingWith(
-            $"<< /Font << /F {sound} 0 R /G {unselected} 0 R >> >>", "BT /F 12 Tf (a) Tj / 12 Tf (b) Tj ET");
+            $"<< /Font << /F {sound} 0 R /G {unselected} 0 R /H {unencoded} 0 R >> >>", "BT /F 12 Tf (a) Tj / 12 Tf (b) Tj ET");
 
         string[] rules =
         [
@@ -98,13 +126,15 @@ public sealed class ContentStreamUsageReadTests
         Assert.Equal(mode, Assert.Single(usage.TextShows).RenderingMode);
     }
 
-    [Fact]
-    public void AFontSetByGsIsUnknown()
+    [Theory]
+    [InlineData("/Font [5 0 R 12]", null)]
+    [InlineData("/CA 1", "F1")]
+    public void TheFontIsUnknownAfterAGsThatSetsAFont(string state, string? after)
     {
         var usage = ContentStreamUsageStringDecodeTests.Analyze(
-            "BT /F1 12 Tf (a) Tj /G gs (b) Tj ET", "/ExtGState << /G << /Font [5 0 R 12] >> >>");
+            "BT /F1 12 Tf (a) Tj /G gs (b) Tj ET", $"/ExtGState << /G << {state} >> >>");
 
-        Assert.Equal(["F1", null], usage.TextShows.Select(show => show.FontResourceName));
+        Assert.Equal(["F1", after], usage.TextShows.Select(show => show.FontResourceName));
     }
 
     [Fact]

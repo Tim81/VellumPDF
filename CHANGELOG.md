@@ -1402,7 +1402,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **How page content is read in some cases (#952).** An inline image ends as before at an `EI`
   between white space, and also at an `EI` without white space before it, or with a delimiter after
   it, where readable content follows. Where the `EI` taken has no white space before it and another
-  `EI` comes later, the font of text after that one is unknown until the next `Tf` or `Q`. After the
+  `EI` comes later, the font of text after that one is unknown until the next `Tf` or `Q`. Where an
+  `EI` without white space before it was passed over for a later one, the font of text after the
+  later one is unknown in the same way. After the
   end mark of ASCIIHex or ASCII85 data, the `EI` that follows the mark ends the image. The rules
   that look for operators, colours, filters and forms read on after such an image too. A hex string
   with a wrong digit is read from its valid digits. A string given to `TJ` without an array, or
