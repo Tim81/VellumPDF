@@ -132,7 +132,8 @@ public sealed class UaEmptyTextTests
     //
     // The last row differs only in a language escape sequence (ISO 32000-1, 7.9.2.2). The clause
     // says the sequence gives the language of the text after it, and does not say whether two such
-    // strings are one name. Expected: both report, as the text is the same.
+    // strings are one name. veraPDF 1.30.4 does not report 6.9-2 for this pair (measured in CI), and
+    // preflight counts the sequence as part of the name, so it does not either.
     [Theory]
     [InlineData("4465736372697074696F6E", "FEFF004400650073006300720069007000740069006F006E", false, true)]
     [InlineData("4465736372697074696F6E", "EFBBBF4465736372697074696F6E", false, true)]
@@ -146,7 +147,7 @@ public sealed class UaEmptyTextTests
         "FEFF004400650073006300720069007000740069006F006E",
         "FEFF001B656E001B004400650073006300720069007000740069006F006E",
         false,
-        true)]
+        false)]
     public void TwoConfigurationNamesInTwoEncodings(string first, string second, bool secondIsHex, bool same)
     {
         var editor = new Editor(Written());

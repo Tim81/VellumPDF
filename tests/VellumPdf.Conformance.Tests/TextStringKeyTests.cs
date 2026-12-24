@@ -27,11 +27,8 @@ public sealed class TextStringKeyTests
     [InlineData("E9", "FEFF00E9")]
     // Outside the basic plane.
     [InlineData("FEFFD83DDE00", "EFBBBFF09F9880")]
-    // A language escape sequence, "en" and "enUS".
-    [InlineData("41", "FEFF001B656E001B0041")]
-    [InlineData("41", "FEFF001B656E5553001B0041")]
-    [InlineData("41", "EFBBBF1B656E1B41")]
-    [InlineData("41", "EFBBBF1B656E55531B41")]
+    // The same bytes with a language escape sequence.
+    [InlineData("FEFF001B656E001B0041", "FEFF001B656E001B0041")]
     public void SameText(string first, string second) => Assert.Equal(Key(first), Key(second));
 
     [Theory]
@@ -50,9 +47,11 @@ public sealed class TextStringKeyTests
     [InlineData("FEFFD800", "FEFFD801")]
     [InlineData("EFBBBFFF", "EFBBBFFE")]
     [InlineData("EFBBBFFF", "EFBBBFEFBFBD")]
-    // No escape sequence: unterminated, or no language code between the two.
-    [InlineData("41", "FEFF001B656E0041")]
-    [InlineData("41", "EFBBBF1B311B41")]
+    // A language escape sequence, "en" and "enUS", is counted as part of the text.
+    [InlineData("41", "FEFF001B656E001B0041")]
+    [InlineData("41", "FEFF001B656E5553001B0041")]
+    [InlineData("41", "EFBBBF1B656E1B41")]
+    [InlineData("FEFF001B656E001B0041", "FEFF001B6465001B0041")]
     public void DifferentText(string first, string second) => Assert.NotEqual(Key(first), Key(second));
 
     private static string Key(string hex) => TextString.ComparisonKey(Convert.FromHexString(hex));
