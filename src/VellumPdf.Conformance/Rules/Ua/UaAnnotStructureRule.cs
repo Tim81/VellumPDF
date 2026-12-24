@@ -94,6 +94,7 @@ internal sealed class UaAnnotStructureRule : IConformanceRule
             if (context.Resolve(page.Get(PdfName.Annots)) is not PdfArray annots)
                 continue;
 
+            var cropBox = new UaAnnotationHelper.PageCropBox(context, page);
             for (var i = 0; i < annots.Count; i++)
             {
                 if (context.Resolve(annots[i]) is not PdfDictionary annot)
@@ -102,7 +103,7 @@ internal sealed class UaAnnotStructureRule : IConformanceRule
                 var subtype = (context.Resolve(annot.Get(PdfName.Subtype)) as PdfName)?.Value;
 
                 // Exempt: hidden (F&2), a Popup, or entirely outside the crop box.
-                if (UaAnnotationHelper.IsExempt(context, annot, page))
+                if (UaAnnotationHelper.IsExempt(context, annot, cropBox))
                     continue;
 
                 // Resolve the annotation's /StructParent key → enclosing StructElem node.
