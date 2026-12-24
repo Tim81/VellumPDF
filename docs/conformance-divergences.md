@@ -230,8 +230,8 @@ standard on 2026-12-22 and is not held, so the clause side is a reading, not a q
 
 - Rules: `UaFontEmbeddingRule`, `FontEmbeddingRule`, and for appearance fonts the font dictionary
   rules: `FontStructureRule`, `ToUnicodeRule`, `UaCMapRule`, `UaCidSetRule`, `UaCidSystemInfoRule`,
-  `UaCidToGidMapRule`, `UaSymbolicFontRule`, `UaTrueTypeCmapRule`, `UaType1CharSetRule`; and the glyph
-  and CMap rules that read appearances
+  `UaCidToGidMapRule`, `UaSymbolicFontRule`, `UaTrueTypeCmapRule`, `UaType1CharSetRule`,
+  `CMapContentRule`
 - Clauses: ISO 14289-1 7.21.4.1, ISO 19005-2 6.2.11.4.1
 - Status: not gated
 

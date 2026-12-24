@@ -1386,14 +1386,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the `ToUnicode` entry of a Type 0 font (6.2.11.7.2). Under PDF/UA-1 they are those of 7.21.3,
   7.21.4.2 and 7.21.6. A font is judged where the normal appearance of an annotation, hidden ones
   included, shows at least one glyph with it, in any rendering mode. The finding names the page. A damaged appearance font is
-  skipped. The checks of glyphs and widths still read page content only, and no check reads
-  rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
+  skipped. No check reads rollover or down appearances. Files with such a fault in an appearance font now fail preflight.
 
 - **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
-  the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs, and a
-  forbidden ToUnicode value are now reported where only a normal appearance holds the text or the
-  font. The finding names the page. A .notdef reference is also reported in text rendering mode 3 for
-  PDF/A-2 (6.2.11.8), which was skipped before.
+  the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs or whose
+  `usecmap` names a CMap that is not predefined, and a forbidden ToUnicode value are now reported where only a normal appearance holds the text or the
+  font. The finding names the page. A .notdef reference of a composite font is also reported in text
+  rendering mode 3 for PDF/A-2 (6.2.11.8), which was skipped before. These checks now read the text
+  of a page as the other font checks do, which changes some answers there too: a rendering mode set
+  before `BT` or restored by `Q` holds, a font restored by `Q` is the font judged, the data of an
+  inline image is not read as operators, and a font that no `Tf` selects is not read. A CID-keyed
+  CFF program maps each CID through its charset under `Identity-H` and `Identity-V` too.
 
 - **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
   non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering
@@ -1412,8 +1415,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   check (7.21.7) did not read, so a file with fields in an unembedded Helvetica or ZapfDingbats was
   not reported. Both now read the normal appearance of every annotation, hidden ones included, where
   the appearance stream has `/Font` resources of its own; a form drawn inside an appearance is still
-  not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances; the
-  glyph, width and CMap content checks still read page content only. A finding for an appearance names the page,
+  not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances. A finding for an appearance names the page,
   and a font gives one finding. A damaged appearance is skipped. A font whose `ToUnicode` map does
   not decode gets no mapping verdict: where page content shows it, the check reads on and then
   reports that it failed, as before, and where only an appearance shows it, nothing is reported.

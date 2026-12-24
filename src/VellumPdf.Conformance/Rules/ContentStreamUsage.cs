@@ -352,7 +352,7 @@ internal static class ContentStreamUsage
     }
 
     /// <summary>
-    /// The font resources, the usage and the content of each normal appearance stream of the page's annotations.
+    /// The font resources and the usage of each normal appearance stream of the page's annotations.
     /// A stream with no <c>/Font</c> resources, and a damaged one, is left out. Hidden annotations are included: ISO
     /// 14289-1 7.21.4.1 counts a font as used when a content stream references one of its glyphs.
     /// </summary>
@@ -361,7 +361,7 @@ internal static class ContentStreamUsage
     /// <param name="seen">
     /// The references already read, each with its generation, and the <c>/N</c> dictionaries.
     /// </param>
-    public static IEnumerable<(PdfDictionary Fonts, ContentUsage Usage, byte[] Content)> AnalyzeAppearances(
+    public static IEnumerable<(PdfDictionary Fonts, ContentUsage Usage)> AnalyzeAppearances(
         PreflightContext context, PdfDictionary page, HashSet<object> seen)
     {
         if (OrNull(() => context.Resolve(page.Get(_annots)) as PdfArray) is not { } annots)
@@ -372,7 +372,7 @@ internal static class ContentStreamUsage
             foreach (var state in OrNull(() => AppearanceStates(context, annots[i], seen)) ?? [])
             {
                 if (OrNull(() => ReadAppearance(context, state, seen)) is { } read)
-                    yield return (read.Fonts, Scan(read.Bytes, [], []), read.Bytes);
+                    yield return (read.Fonts, Scan(read.Bytes, [], []));
             }
         }
     }

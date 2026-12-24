@@ -70,7 +70,7 @@ public sealed class CffWidthsTests
 
     // Builds a minimal but valid CFF binary with 2 glyphs and either a 2000-unit-em FontMatrix
     // (matrix[0]=0.0005, scale=0.5) or no FontMatrix (defaults to standard 1000-em, scale=1.0).
-    private static byte[] BuildSynthCff(bool withFontMatrix)
+    internal static byte[] BuildSynthCff(bool withFontMatrix)
     {
         // CharStrings:
         //   GID 0: [14] (endchar — defaultWidthX = 0)

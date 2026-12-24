@@ -1,11 +1,9 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
 using VellumPdf.Core;
 using VellumPdf.Fonts.Cff;
 using VellumPdf.Fonts.Sfnt;
-using VellumPdf.Reader;
 
 namespace VellumPdf.Conformance.Rules.Fonts;
 
@@ -23,10 +21,12 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// checked against veraPDF's PDF/A-2 profile, and ISO 19005-2 was not held when it was written. The
 /// 2026-11-21 audit against the clause text (#418) found it narrower: it read page content only, and
 /// judged nothing in text rendering mode 3, where 6.2.11.8 refuses a reference to <c>.notdef</c> in any
-/// mode. It now judges <c>.notdef</c> in every mode, and reads normal annotation appearances too
-/// (#952). The embedded program's glyph count comes from <see
-/// cref="SfntMetrics"/> (the maxp table); the glyph indices used are read from the page content
-/// streams. Cross-validated against veraPDF (a Type0/Identity-H font shown a glyph index beyond its
+/// mode. It now judges <c>.notdef</c> of a composite font in every mode, and reads normal annotation
+/// appearances too (#952). A simple font whose <c>/Differences</c> maps a shown code to .notdef still
+/// passes. The embedded program's glyph count comes from <see
+/// cref="SfntMetrics"/> (the maxp table); the glyph indices used are read from the text shows of
+/// <see cref="ContentStreamUsage"/>, which follows <c>q</c>, <c>Q</c> and <c>Tr</c>.
+/// Cross-validated against veraPDF (a Type0/Identity-H font shown a glyph index beyond its
 /// TrueType program's glyph count fails clause 6.2.11.4.1-2).
 /// <para>
 /// Wave 2a coverage (implemented paths):
@@ -76,32 +76,34 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         {
             if (context.ResolveInherited(page, PdfName.Resources) is not PdfDictionary resources)
                 continue;
-            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fonts)
+            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fonts || !fonts.Entries.Any())
                 continue;
 
-            var fontMap = FontMap(context, fonts, cache);
-            if (fontMap.Count == 0)
-                continue;
-
-            var content = ContentStreamUsage.GetPageContent(context, page);
-            if (content is null)
-                continue;
-
-            ScanContent(context, content, fontMap, reported);
+            Judge(fonts, ContentStreamUsage.Analyze(context, page));
         }
 
-        context.ForEachAppearance((fonts, _, content) =>
-            ScanContent(context, content, FontMap(context, fonts, cache), reported));
-    }
+        context.ForEachAppearance(Judge);
 
-    private static Dictionary<string, CheckedFont> FontMap(
-        PreflightContext context, PdfDictionary fonts, Dictionary<object, CheckedFont?> cache)
-    {
-        var fontMap = new Dictionary<string, CheckedFont>(StringComparer.Ordinal);
-        foreach (var entry in fonts.Entries)
-            if (context.ForFont(cache, entry.Value, () => TryGetCheckedFont(context, entry.Value)) is { } font)
-                fontMap[entry.Key.Value] = font;
-        return fontMap;
+        void Judge(PdfDictionary fonts, ContentUsage usage)
+        {
+            var fontMap = new Dictionary<string, CheckedFont>(StringComparer.Ordinal);
+            foreach (var name in usage.UsedFonts)
+            {
+                var entry = fonts.Get(new PdfName(name));
+                if (entry is not null
+                    && context.ForFont(cache, entry, () => TryGetCheckedFont(context, entry)) is { } font)
+                    fontMap[name] = font;
+            }
+
+            foreach (var show in usage.TextShows)
+            {
+                // Text rendering mode 3 (invisible): a glyph is not rendered, so presence and width
+                // are not judged, nor where the mode could not be read (-1). 6.2.11.8 refuses a
+                // reference to .notdef in any mode.
+                if (show.FontResourceName is { } name && fontMap.TryGetValue(name, out var font))
+                    font.CheckStrings(context, [show.Bytes], reported, this, invisible: show.RenderingMode is 3 or < 0);
+            }
+        }
     }
 
     // ── Font resolution ───────────────────────────────────────────────────────────────────────────
@@ -229,12 +231,21 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         var rawEncoding = font.Get(_encoding);
         var encoding = context.Resolve(rawEncoding);
 
+        // A CID-keyed program maps a CID to a glyph through its charset, with any encoding
+        // (ISO 32000-1, 9.7.4.2). Without that map nothing is judged. In a program that is not
+        // CID-keyed the CID is the glyph index.
+        Dictionary<int, int>? cidToGid = null;
+        if (cff.IsCidKeyed)
+        {
+            cidToGid = CffWidths.TryBuildCidToGidMap(cff);
+            if (cidToGid is null)
+                return null;
+        }
+
         if (encoding is PdfName { Value: "Identity-H" or "Identity-V" })
         {
-            // Identity-H/V: code == CID. For CIDFontType0 embedded by VellumPdf (and most
-            // real-world producers), GIDs are used as codes so CID == GID. Passing cidToGid=null
-            // makes CheckCid use gid=cid directly, which is correct for Identity encoding.
-            return new CidFontType0CFont(fontFile3Ref.ObjectNumber, cffWidths, cidWidths, cidToGid: null, cmap: null);
+            // Identity-H/V: code == CID.
+            return new CidFontType0CFont(fontFile3Ref.ObjectNumber, cffWidths, cidWidths, cidToGid, cmap: null);
         }
 
         // Embedded CMap stream path: code → CID via CMap, then CID → GID via CFF charset.
@@ -249,11 +260,6 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         var parsedCMap = EmbeddedCMapParser.Parse(cmapBytes);
         if (parsedCMap is null)
             return null;
-
-        // For embedded CMap path, build CID→GID map from the CFF charset if CID-keyed.
-        Dictionary<int, int>? cidToGid = cff.IsCidKeyed
-            ? CffWidths.TryBuildCidToGidMap(cff)
-            : null;
 
         return new CidFontType0CFont(fontFile3Ref.ObjectNumber, cffWidths, cidWidths, cidToGid, parsedCMap);
     }
@@ -477,80 +483,6 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         }
 
         return new SimpleType1Font(fontFileRef.ObjectNumber, glyphNames, widths, codeToName, firstChar, lastChar, widthArray);
-    }
-
-    // ── Content stream scanner ────────────────────────────────────────────────────────────────────
-
-    private void ScanContent(
-        PreflightContext context, byte[] content, Dictionary<string, CheckedFont> fontMap, HashSet<string> reported)
-    {
-        CheckedFont? current = null;
-        var tr = 0; // current text rendering mode (Tr); 3 = invisible, exempt per ISO 19005-2 §6.2.11
-        try
-        {
-            var lexer = new PdfLexer(content);
-            string? lastName = null;
-            var pending = new List<byte[]>();
-            var pendingNumbers = new List<double>();
-
-            while (!lexer.AtEnd)
-            {
-                var token = lexer.NextToken();
-                if (token.Kind == TokenKind.EndOfInput)
-                    break;
-
-                switch (token.Kind)
-                {
-                    case TokenKind.Name:
-                        lastName = DecodeName(token.Raw.Span);
-                        break;
-                    case TokenKind.LiteralString:
-                    case TokenKind.HexString:
-                        pending.Add(DecodeString(token.Raw.Span, token.Kind == TokenKind.HexString));
-                        break;
-                    case TokenKind.Integer:
-                        if (int.TryParse(Encoding.Latin1.GetString(token.Raw.Span), out var iv))
-                            pendingNumbers.Add(iv);
-                        break;
-                    case TokenKind.Real:
-                        if (double.TryParse(Encoding.Latin1.GetString(token.Raw.Span),
-                            System.Globalization.NumberStyles.Float,
-                            System.Globalization.CultureInfo.InvariantCulture, out var rv))
-                            pendingNumbers.Add(rv);
-                        break;
-                    case TokenKind.Keyword:
-                        var op = Encoding.Latin1.GetString(token.Raw.Span);
-                        if (op == "Tf")
-                            current = lastName is not null && fontMap.TryGetValue(lastName, out var f) ? f : null;
-                        else if (op == "Tr" && pendingNumbers.Count > 0)
-                            tr = (int)pendingNumbers[pendingNumbers.Count - 1];
-                        else if (op == "BT")
-                            tr = 0; // reset Tr to default at start of text object
-                        else if (op is "Tj" or "TJ" or "'" or "\"")
-                            ConsumeGlyphs(context, current, pending, reported, tr);
-                        pending.Clear();
-                        pendingNumbers.Clear();
-                        lastName = null;
-                        break;
-                    default:
-                        break;
-                }
-            }
-        }
-        catch
-        {
-            // Malformed content — stop scanning this page; rules degrade rather than abort.
-        }
-    }
-
-    private void ConsumeGlyphs(
-        PreflightContext context, CheckedFont? current, List<byte[]> strings, HashSet<string> reported, int tr)
-    {
-        if (current is null)
-            return;
-        // Text rendering mode 3 (invisible): a glyph is not rendered, so presence and width are not
-        // judged. 6.2.11.8 refuses a reference to .notdef in any mode.
-        current.CheckStrings(context, strings, reported, this, invisible: tr == 3);
     }
 
     // ── Shared glyph-level checks ─────────────────────────────────────────────────────────────────
@@ -978,64 +910,4 @@ internal sealed class GlyphPresenceRule : IConformanceRule
     }
 
     // ── Content stream helpers ────────────────────────────────────────────────────────────────────
-
-    private static string DecodeName(ReadOnlySpan<byte> raw)
-    {
-        var sb = new StringBuilder(raw.Length);
-        for (var i = 1; i < raw.Length; i++) // skip leading '/'
-        {
-            if (raw[i] == (byte)'#' && i + 2 < raw.Length && Hex(raw[i + 1]) >= 0 && Hex(raw[i + 2]) >= 0)
-            {
-                sb.Append((char)((Hex(raw[i + 1]) << 4) | Hex(raw[i + 2])));
-                i += 2;
-            }
-            else
-            {
-                sb.Append((char)raw[i]);
-            }
-        }
-        return sb.ToString();
-    }
-
-    internal static byte[] DecodeString(ReadOnlySpan<byte> raw, bool hex)
-    {
-        var bytes = new List<byte>(raw.Length);
-        if (hex)
-        {
-            var hi = -1;
-            for (var i = 1; i < raw.Length && raw[i] != (byte)'>'; i++)
-            {
-                var v = Hex(raw[i]);
-                if (v < 0)
-                    continue;
-                if (hi < 0)
-                {
-                    hi = v;
-                }
-                else
-                {
-                    bytes.Add((byte)((hi << 4) | v));
-                    hi = -1;
-                }
-            }
-            if (hi >= 0)
-                bytes.Add((byte)(hi << 4)); // odd final digit is padded with a trailing zero
-            return bytes.ToArray();
-        }
-
-        // The reader's own decode, so a nested balanced parenthesis, an unescaped end-of-line marker
-        // (ISO 32000-2, 7.3.4.2) and the escapes come out as they do everywhere else. This used to be a
-        // private copy that stopped at the first closing parenthesis, which truncated (a(b)c) after
-        // "a(b", and kept a raw CR.
-        return PdfObjectParser.DecodeLiteralString(raw.ToArray()).Bytes.ToArray();
-    }
-
-    private static int Hex(byte b) => b switch
-    {
-        >= (byte)'0' and <= (byte)'9' => b - '0',
-        >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
-        >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
-        _ => -1,
-    };
-
 }

@@ -90,7 +90,7 @@ internal sealed class UaGlyphWidthRule : IConformanceRule
             Check(fontResources, ContentStreamUsage.Analyze(context, page));
         }
 
-        context.ForEachAppearance((fonts, usage, _) => Check(fonts, usage));
+        context.ForEachAppearance(Check);
 
         void Check(PdfDictionary fontResources, ContentUsage usage)
         {

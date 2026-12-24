@@ -1,9 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
 using VellumPdf.Core;
-using VellumPdf.Reader;
 
 namespace VellumPdf.Conformance.Rules.Fonts;
 
@@ -70,33 +68,31 @@ internal sealed class CidRangeRule : IConformanceRule
         {
             if (context.ResolveInherited(page, PdfName.Resources) is not PdfDictionary resources)
                 continue;
-            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fontsDict)
+            if (context.Resolve(resources.Get(PdfName.Font)) is not PdfDictionary fonts || !fonts.Entries.Any())
                 continue;
 
-            var embeddedCMaps = CMaps(context, fontsDict, cache);
-            if (embeddedCMaps.Count == 0)
-                continue;
-
-            var content = ContentStreamUsage.GetPageContent(context, page);
-            if (content is null)
-                continue;
-
-            ScanContent(context, content, embeddedCMaps, reported);
+            Judge(fonts, ContentStreamUsage.Analyze(context, page));
         }
 
-        context.ForEachAppearance((fonts, _, content) =>
-            ScanContent(context, content, CMaps(context, fonts, cache), reported));
-    }
+        context.ForEachAppearance(Judge);
 
-    // The embedded CMaps of the Type 0 fonts in one font resource dictionary.
-    private static Dictionary<string, EmbeddedCMapEntry> CMaps(
-        PreflightContext context, PdfDictionary fonts, Dictionary<object, EmbeddedCMapEntry?> cache)
-    {
-        var embeddedCMaps = new Dictionary<string, EmbeddedCMapEntry>(StringComparer.Ordinal);
-        foreach (var entry in fonts.Entries)
-            if (context.ForFont(cache, entry.Value, () => TryGetEmbeddedCMap(context, entry.Value)) is { } cmap)
-                embeddedCMaps[entry.Key.Value] = cmap;
-        return embeddedCMaps;
+        void Judge(PdfDictionary fonts, ContentUsage usage)
+        {
+            var embeddedCMaps = new Dictionary<string, EmbeddedCMapEntry>(StringComparer.Ordinal);
+            foreach (var name in usage.UsedFonts)
+            {
+                var entry = fonts.Get(new PdfName(name));
+                if (entry is not null
+                    && context.ForFont(cache, entry, () => TryGetEmbeddedCMap(context, entry)) is { } cmap)
+                    embeddedCMaps[name] = cmap;
+            }
+
+            foreach (var show in usage.TextShows)
+            {
+                if (show.FontResourceName is { } name && embeddedCMaps.TryGetValue(name, out var cmap))
+                    CheckCids(context, cmap, [show.Bytes], reported);
+            }
+        }
     }
 
     // Resolves a font dictionary reference to an EmbeddedCMapEntry descriptor when it is a Type0 font
@@ -135,77 +131,13 @@ internal sealed class CidRangeRule : IConformanceRule
         return new EmbeddedCMapEntry(cmapRef.ObjectNumber, parsedCMap);
     }
 
-    // Walks the content stream, tracking the current font via Tf, and for each text-show operator
-    // resolves the character codes to CIDs using the embedded CMap.
-    private void ScanContent(
-        PreflightContext context,
-        byte[] content,
-        Dictionary<string, EmbeddedCMapEntry> embeddedCMaps,
-        HashSet<int> reported)
-    {
-        EmbeddedCMapEntry? current = null;
-
-        try
-        {
-            var lexer = new PdfLexer(content);
-            string? lastName = null;
-            var pending = new List<byte[]>();
-
-            while (!lexer.AtEnd)
-            {
-                var token = lexer.NextToken();
-                if (token.Kind == TokenKind.EndOfInput)
-                    break;
-
-                switch (token.Kind)
-                {
-                    case TokenKind.Name:
-                        lastName = DecodeName(token.Raw.Span);
-                        break;
-
-                    case TokenKind.LiteralString:
-                    case TokenKind.HexString:
-                        pending.Add(DecodeString(token.Raw.Span, token.Kind == TokenKind.HexString));
-                        break;
-
-                    case TokenKind.Keyword:
-                        var op = Encoding.Latin1.GetString(token.Raw.Span);
-                        if (op == "Tf")
-                        {
-                            current = lastName is not null && embeddedCMaps.TryGetValue(lastName, out var f)
-                                ? f
-                                : null;
-                        }
-                        else if (op is "Tj" or "TJ" or "'" or "\"")
-                        {
-                            CheckCids(context, current, pending, reported);
-                        }
-                        pending.Clear();
-                        lastName = null;
-                        break;
-
-                    default:
-                        // Numerics and array delimiters are operands; keep pending strings.
-                        break;
-                }
-            }
-        }
-        catch
-        {
-            // Malformed content — stop scanning; keep findings collected so far.
-        }
-    }
-
     // Checks all CIDs produced from the pending strings against the 65,535 limit.
     private void CheckCids(
         PreflightContext context,
-        EmbeddedCMapEntry? current,
+        EmbeddedCMapEntry current,
         List<byte[]> strings,
         HashSet<int> reported)
     {
-        if (current is null)
-            return;
-
         foreach (var bytes in strings)
         {
             // Split the string into the SAME character codes veraPDF decodes, using the CMap's
@@ -231,63 +163,6 @@ internal sealed class CidRangeRule : IConformanceRule
             Clause,
             PreflightSeverity.Error,
             $"A CID value ({cid}) in an embedded CMap exceeds 65,535, which §6.1.13 prohibits.");
-
-    private static string DecodeName(ReadOnlySpan<byte> raw)
-    {
-        var sb = new StringBuilder(raw.Length);
-        for (var i = 1; i < raw.Length; i++) // skip leading '/'
-        {
-            if (raw[i] == (byte)'#' && i + 2 < raw.Length && Hex(raw[i + 1]) >= 0 && Hex(raw[i + 2]) >= 0)
-            {
-                sb.Append((char)((Hex(raw[i + 1]) << 4) | Hex(raw[i + 2])));
-                i += 2;
-            }
-            else
-            {
-                sb.Append((char)raw[i]);
-            }
-        }
-        return sb.ToString();
-    }
-
-    internal static byte[] DecodeString(ReadOnlySpan<byte> raw, bool hex)
-    {
-        var bytes = new List<byte>(raw.Length);
-        if (hex)
-        {
-            var hi = -1;
-            for (var i = 1; i < raw.Length && raw[i] != (byte)'>'; i++)
-            {
-                var v = Hex(raw[i]);
-                if (v < 0)
-                    continue;
-                if (hi < 0)
-                    hi = v;
-                else
-                {
-                    bytes.Add((byte)((hi << 4) | v));
-                    hi = -1;
-                }
-            }
-            if (hi >= 0)
-                bytes.Add((byte)(hi << 4));
-            return bytes.ToArray();
-        }
-
-        // The reader's own decode, so a nested balanced parenthesis, an unescaped end-of-line marker
-        // (ISO 32000-2, 7.3.4.2) and the escapes come out as they do everywhere else. This used to be a
-        // private copy that stopped at the first closing parenthesis, which truncated (a(b)c) after
-        // "a(b", and kept a raw CR.
-        return PdfObjectParser.DecodeLiteralString(raw.ToArray()).Bytes.ToArray();
-    }
-
-    private static int Hex(byte b) => b switch
-    {
-        >= (byte)'0' and <= (byte)'9' => b - '0',
-        >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
-        >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
-        _ => -1,
-    };
 
     // Associates a CMap stream object number with its parsed CMap content.
     private sealed class EmbeddedCMapEntry(int cmapObjectNumber, ParsedCMap cmap)

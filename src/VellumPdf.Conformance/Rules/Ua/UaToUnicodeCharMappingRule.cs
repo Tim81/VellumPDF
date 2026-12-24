@@ -106,7 +106,7 @@ internal sealed class UaToUnicodeCharMappingRule : IConformanceRule
             if (reported)
                 continue;
 
-            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
                 reported = Check(context, fonts, usage, models, pageNumber, report: true, ref damaged);
                 if (reported) break;

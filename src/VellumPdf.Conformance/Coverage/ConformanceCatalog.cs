@@ -245,7 +245,8 @@ public static class ConformanceCatalog
             "/ToUnicode passes here and fails veraPDF, and so does an Identity-H font with no " +
             "/ToUnicode shown inside a form XObject (#418).",
         ["6.2.11.8-1"] =
-            "A .notdef glyph shown inside a form XObject passes here and fails veraPDF (#418).",
+            "A .notdef glyph shown inside a form XObject passes here and fails veraPDF, and so does " +
+            "a /Differences entry that maps a shown code to .notdef in a simple font (#418).",
         ["6.3.1-1"] = "An annotation of an unknown subtype passes here and fails veraPDF (#418).",
         ["6.3.3-1"] =
             "A rectangle with one zero dimension is exempt from the appearance requirement here, " +

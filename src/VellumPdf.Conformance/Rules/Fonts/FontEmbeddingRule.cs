@@ -74,7 +74,7 @@ internal sealed class FontEmbeddingRule : IConformanceRule
         foreach (var page in context.EnumeratePages())
         {
             pageNumber++;
-            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
                 foreach (var name in ContentStreamUsage.ShownVisibly(usage, needsGlyph: true))
                 {

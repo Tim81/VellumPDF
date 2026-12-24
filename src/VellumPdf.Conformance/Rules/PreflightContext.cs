@@ -453,27 +453,27 @@ internal sealed class PreflightContext
 
     /// <summary>
     /// Runs <paramref name="check"/> on each normal appearance stream of the annotations that has
-    /// <c>/Font</c> resources of its own, hidden annotations included, with those resources, the
-    /// stream's usage and its content. A finding that <paramref name="check"/> reports says that the
+    /// <c>/Font</c> resources of its own, hidden annotations included, with those resources and the
+    /// stream's usage. A finding that <paramref name="check"/> reports says that the
     /// text is in an appearance and names the page. Where <paramref name="check"/> throws, that stream
     /// is skipped, except for the exceptions <see cref="PdfPreflight"/> lets through from any rule.
     /// A stream that several annotations share is read once. Forms inside an appearance, and rollover
     /// and down appearances, are not read (#450).
     /// </summary>
-    public void ForEachAppearance(Action<PdfDictionary, ContentUsage, byte[]> check)
+    public void ForEachAppearance(Action<PdfDictionary, ContentUsage> check)
     {
         var read = new HashSet<object>();
         var pageNumber = 0;
         foreach (var page in EnumeratePages())
         {
             pageNumber++;
-            foreach (var (fonts, usage, content) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
             {
                 _appearancePage = pageNumber;
                 _findingIsInText = true;
                 try
                 {
-                    check(fonts, usage, content);
+                    check(fonts, usage);
                 }
                 catch (Exception e) when (e is not (OutOfMemoryException or UnsupportedPdfFeatureException or PdfPasswordException))
                 {
@@ -539,7 +539,7 @@ internal sealed class PreflightContext
                     : null) is { } pageFonts)
                 AddRendered(rendered, pageFonts, onPage);
 
-            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
                 AddRendered(rendered, fonts, usage);
         }
 
@@ -571,7 +571,7 @@ internal sealed class PreflightContext
         foreach (var page in EnumeratePages())
         {
             pageNumber++;
-            foreach (var (fonts, usage, _) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
             {
                 foreach (var name in ContentStreamUsage.ShownWithGlyph(usage))
                 {
