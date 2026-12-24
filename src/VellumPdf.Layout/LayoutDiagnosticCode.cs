@@ -574,6 +574,30 @@ public enum LayoutDiagnosticCode
     LanguageNotATag = 605,
 
     /// <summary>
+    /// A page uses an embedded font whose OS/2 <c>fsType</c> states Restricted License embedding or
+    /// bitmap-only embedding, and the document claims PDF/A or PDF/UA-1. Both standards allow only
+    /// a font program that may legally be embedded in a file for unlimited, universal rendering
+    /// (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1). One item per font, with
+    /// <see cref="LayoutDiagnostic.ElementKind"/> <see cref="LayoutElementKind.Document"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>The font is embedded and the file is written.</b> This is an error, so
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>, <c>SaveAsync</c>
+    /// and the signing calls. A licence that permits the embedding is not recorded in the font file,
+    /// so a caller who holds one can leave strict mode off. A font that no page uses is not
+    /// reported, and neither is one without the claim.
+    /// <para>A page uses a font when it selects it, also when no glyph of it is shown, as for a
+    /// table cell with an empty text. A restricted font that is loaded and not used is still written
+    /// into the file, so do not load one that the document does not need.</para>
+    /// <para><see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/> gives the same facts
+    /// before anything is drawn. A save through <see cref="VellumPdf.Document.PdfDocument"/> alone
+    /// has no diagnostics, so it reports nothing.</para>
+    /// <para><b>Do not pass</b> such a font under a claim without the licence; a later major version
+    /// refuses it.</para>
+    /// </remarks>
+    FontEmbeddingRestricted = 606,
+
+    /// <summary>
     /// Text that holds a character of the Private Use Area (U+E000 to U+F8FF, U+F0000 to U+FFFFD,
     /// U+100000 to U+10FFFD) is drawn with no <see cref="Elements.TextRun.ActualText"/>, and the
     /// document claims PDF/A-2a, which asks for one (ISO 19005-2, 6.2.11.7.3). One item per element
