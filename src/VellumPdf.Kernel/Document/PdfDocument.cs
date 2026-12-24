@@ -184,6 +184,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="Save(System.IO.Stream)"/> describes.</para>
     /// <para><b>A form field that shows text is refused at the save under a claim without
     /// <see cref="SetFormFont"/>.</b></para>
+    /// <para><b>A link whose flags ISO 19005-2, 6.3.2 does not allow is refused at the save under a PDF/A-2
+    /// claim:</b> one without <see cref="PdfAnnotationFlags.Print"/>, or with <see cref="PdfAnnotationFlags.Hidden"/>,
+    /// <see cref="PdfAnnotationFlags.Invisible"/>, <see cref="PdfAnnotationFlags.ToggleNoView"/> or
+    /// <see cref="PdfAnnotationFlags.NoView"/>. See <see cref="PdfLinkAnnotation.Flags"/>.</para>
     /// </remarks>
     public PdfConformance Conformance { get; set; } = PdfConformance.None;
 
@@ -734,6 +738,40 @@ public sealed partial class PdfDocument : IDisposable
     private static string Shorten(string value) =>
         value.Length <= 40 ? value : value[..(char.IsHighSurrogate(value[39]) ? 39 : 40)] + "...";
 
+    // ISO 19005-2, 6.3.2: every annotation but a Popup has Print set and Hidden, Invisible, ToggleNoView and
+    // NoView clear. Under a PDF/A-2 claim a link that breaks this is refused; a link is the only annotation whose
+    // flags a caller sets. It runs last of the checks before the write, so that a document that a check before
+    // the write refused keeps that exception.
+    private void RefuseLinkFlags()
+    {
+        if (!PdfALimits.Applies(Conformance))
+            return;
+
+        const PdfAnnotationFlags Judged = PdfAnnotationFlags.Print | PdfAnnotationFlags.Hidden
+            | PdfAnnotationFlags.Invisible | PdfAnnotationFlags.ToggleNoView | PdfAnnotationFlags.NoView;
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            if (!_pageAnnotations.TryGetValue(_pages[i], out var links))
+                continue;
+            for (var k = 0; k < links.Count; k++)
+            {
+                var link = links[k];
+                if ((link.Flags & Judged) == PdfAnnotationFlags.Print)
+                    continue;
+
+                // Such a link keeps the exception it has always had.
+                var direct = link is { Uri: null, DestName: null, DestPage: { } target }
+                    && ReferenceEquals(target.Owner, this);
+                if (FailsWhereItIsWritten(link, direct))
+                    continue;
+
+                throw new InvalidOperationException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Link {k + 1} on page {i + 1} has the annotation flags {link.Flags}. The document claims {PdfALimits.ClaimName(Conformance)}, and ISO 19005-2, 6.3.2 requires the Print flag set and the Hidden, Invisible, ToggleNoView and NoView flags clear, so the saved file would not comply. A registered link cannot be changed or removed. Set Conformance to None and save this document again, or create a new document and leave Flags at its default, PdfAnnotationFlags.Print. Nothing was written."));
+            }
+        }
+    }
+
     // ISO 14289-1, 7.18.5 puts every link in a Link element, and 7.18.1 exempts a hidden annotation and one outside the
     // page box (#745). It runs after RefuseUnresolvableStructure, which collects what the tree references and answers for
     // a referenced link without Contents, and before anything is written.
@@ -750,7 +788,7 @@ public sealed partial class PdfDocument : IDisposable
                 continue;
             foreach (var link in links)
             {
-                // A null annotation or rectangle fails where it is written, with the exception it has always had.
+                // A null rectangle fails where it is written, with the exception it has always had.
                 if (link?.Rect is null || referenced.Contains((page, link)) || IsExemptFromLinkRules(link.Rect, link.Flags, page.MediaBox))
                     continue;
 
@@ -1163,12 +1201,16 @@ public sealed partial class PdfDocument : IDisposable
     /// The annotation is written as an indirect object during <see cref="Save"/>.
     /// </summary>
     /// <remarks>
-    /// <b>A link that sets <see cref="PdfLinkAnnotation.DestName"/> together with
+    /// <b>A null annotation on one of this document's pages is refused at this call,</b> with
+    /// <see cref="ArgumentNullException"/>, because no save could write it. Nothing is stored, so the document
+    /// can still be saved. <b>Do not pass</b> null for a page of another document or after the save: it is
+    /// accepted today and never written.
+    /// <para><b>A link that sets <see cref="PdfLinkAnnotation.DestName"/> together with
     /// <see cref="PdfLinkAnnotation.Uri"/> (an empty string counts) or
     /// <see cref="PdfLinkAnnotation.DestPage"/> is refused at this call,</b> before the annotation
     /// is stored. ISO 32000-2, Table 176 does not permit <c>Dest</c> beside an <c>A</c> entry, and
     /// a page and a name would both fill <c>Dest</c>. A link without a <c>DestName</c> is not
-    /// checked here.
+    /// checked here.</para>
     /// <para><b>Silently ignored:</b> a link registered on a page that is not one of this
     /// document's pages is never written, <c>DestName</c> included. A
     /// <see cref="PdfLinkAnnotation.DestPage"/> that is not one of the document's pages gives a
@@ -1190,6 +1232,11 @@ public sealed partial class PdfDocument : IDisposable
     /// link is created, because it cannot be added later.</para>
     /// <para><b>Under a PDF/A-2 claim a <see cref="PdfLinkAnnotation.Uri"/> over 32,767 bytes as written, which is
     /// percent-encoded, is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
+    /// <para><b>Under a PDF/A-2 claim a link without <see cref="PdfAnnotationFlags.Print"/>, or with
+    /// <see cref="PdfAnnotationFlags.Hidden"/>, <see cref="PdfAnnotationFlags.Invisible"/>,
+    /// <see cref="PdfAnnotationFlags.ToggleNoView"/> or <see cref="PdfAnnotationFlags.NoView"/>, is refused by
+    /// <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c></b> with <see cref="InvalidOperationException"/>,
+    /// before anything is written (ISO 19005-2, 6.3.2), because the file would not comply.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
     /// for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
@@ -1203,14 +1250,16 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is
     /// <see langword="null"/>; its <c>ParamName</c> is <c>key</c>, from the lookup that stores the
     /// link, not <c>page</c>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="annotation"/> is <see langword="null"/>,
+    /// <paramref name="page"/> is one of this document's pages and the document is not written yet
+    /// (<c>ParamName</c> <c>annotation</c>).</exception>
     /// <exception cref="ArgumentException"><paramref name="annotation"/> sets
     /// <see cref="PdfLinkAnnotation.DestName"/> together with <see cref="PdfLinkAnnotation.Uri"/>
     /// or <see cref="PdfLinkAnnotation.DestPage"/> (<c>ParamName</c>
     /// <c>annotation</c>).</exception>
     public void RegisterLinkAnnotation(PdfPage page, PdfLinkAnnotation annotation)
     {
-        // A null annotation is not refused: on a page this document does not own it never reaches a
-        // save loop, so a document that holds one still saves.
+        RefuseNullAnnotation(page, annotation);
         if (annotation is { DestName: not null } named)
         {
             if (named.Uri is not null)
@@ -1225,6 +1274,15 @@ public sealed partial class PdfDocument : IDisposable
             _pageAnnotations[page] = list;
         }
         list.Add(annotation);
+    }
+
+    // A null annotation on a page of this document would fail the save once it had marked the document
+    // written. On another document's page, or after the write, it never reaches a save loop, so it is accepted
+    // there. A method of its own, so that the test for null does not mark the parameters as maybe null.
+    private void RefuseNullAnnotation(PdfPage? page, PdfLinkAnnotation? annotation)
+    {
+        if (annotation is null && !_written && ReferenceEquals(page?.Owner, this))
+            throw new ArgumentNullException(nameof(annotation));
     }
 
     /// <summary>
@@ -2348,6 +2406,8 @@ public sealed partial class PdfDocument : IDisposable
     /// reading and not the clause's text. Nothing is written. A link that has <c>Contents</c> and is registered
     /// once can be referenced and the document saved again; for the others a new document is needed.</para>
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A-2 claim, a link has annotation flags that ISO 19005-2,
+    /// 6.3.2 does not allow; see <see cref="PdfLinkAnnotation.Flags"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
     /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
     /// field on a page of another document.</exception>
@@ -2369,6 +2429,7 @@ public sealed partial class PdfDocument : IDisposable
         RefuseLimits();
         RefuseUntaggedOrUnnamedWidgets();
         RefuseUnusableFormFont();
+        RefuseLinkFlags();
 
         // All preconditions passed — mark written only now, so a recoverable precondition
         // failure (no pages, incompatible options) leaves the document usable for a retry.
@@ -2751,6 +2812,8 @@ public sealed partial class PdfDocument : IDisposable
     /// is not looked at while the serialisation runs, and during the copy
     /// <paramref name="destination"/> receives it and decides.
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A-2 claim, a link has annotation flags that ISO 19005-2,
+    /// 6.3.2 does not allow; see <see cref="PdfLinkAnnotation.Flags"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
     /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
     /// field on a page of another document.</exception>
@@ -2914,6 +2977,8 @@ public sealed partial class PdfDocument : IDisposable
     /// contact are held to the string limit (<see cref="SignaturePlaceholderOptions"/>). A refusal for the object
     /// count spends this document. Objects the signing package adds after this call are not counted.</para>
     /// </exception>
+    /// <exception cref="InvalidOperationException">Under a PDF/A-2 claim, a link has annotation flags that ISO 19005-2,
+    /// 6.3.2 does not allow; see <see cref="PdfLinkAnnotation.Flags"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Under a PDF/A or PDF/UA-1 claim, a form field shows text and
     /// there is no <see cref="SetFormFont"/>, or the form font may not be embedded; see <see cref="SetFormFont"/> for a
     /// field on a page of another document.</exception>
@@ -2953,6 +3018,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             RefuseUntaggedOrUnnamedWidgets();
             RefuseUnusableFormFont();
+            RefuseLinkFlags();
         }
 
         // All preconditions passed — mark written only now, so a recoverable precondition

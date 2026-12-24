@@ -459,8 +459,8 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         // table header and table cell, and the note box's paragraph. The counts are those of chapter 2;
         // a Dutch element left untagged lowers one. Two Dutch things carry none, and the counts show
         // it: the contents lines for the chapter and its seven sections are tagged as English
-        // paragraphs (#814), and the two Dutch table captions are tagged as English too (#813), because
-        // neither a contents line nor a caption can be given a language.
+        // paragraphs (#814), because a contents line cannot be given a language, and the two Dutch table
+        // captions are tagged as English too, because the sample does not set Caption.Language yet.
         using var json = QpdfJson();
         var objects = Objects(json);
         Assert.Equal("u:en-US", RootDictionary(objects).GetProperty("/Lang").GetString());

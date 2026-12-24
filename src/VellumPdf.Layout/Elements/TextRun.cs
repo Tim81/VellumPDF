@@ -475,21 +475,25 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <paramref name="anchor"/>, and links to that element.
     /// </summary>
     /// <remarks>
-    /// The label is <c>Label LabelSeparator</c> and the count of the element's caption, as in
-    /// <c>Figuur 2.3</c>: the counter's <see cref="CaptionCounter.Label"/> and
-    /// <see cref="CaptionCounter.LabelSeparator"/> (left out when <c>Label</c> is empty or
-    /// <paramref name="includeLabel"/> is <see langword="false"/>), then the count, led by the
+    /// The label is a word, <see cref="CaptionCounter.LabelSeparator"/> and the count of the
+    /// element's caption, as in <c>Figuur 2.3</c>. The word is the caption's
+    /// <see cref="Caption.Label"/>, or the counter's <see cref="CaptionCounter.Label"/> when that is
+    /// null. The word and the separator are left out when the word is empty or
+    /// <paramref name="includeLabel"/> is <see langword="false"/>. The count is led by the
     /// chapter part and <see cref="CaptionCounter.ChapterSeparator"/> when the counter has a
     /// <see cref="CaptionCounter.ChapterLevel"/>. It does not print <see cref="CaptionCounter.Suffix"/>
     /// or <see cref="CaptionCounter.TextSeparator"/>. It is fixed before any layout and does not change
     /// with the pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/>
     /// does, in <paramref name="style"/> with the link added; it is a link under PDF/A and without a
-    /// claim. A caption has no language, so the counter's word is in the document's. In a tagged
-    /// document, where the element that holds the label has another language and the label prints
-    /// that word, the label declares the document's: on a <c>Span</c> sequence, or under PDF/UA-1 on
-    /// a <c>Link</c> that holds nothing else (ISO 14289-1, 7.2). A label of numbers alone declares
-    /// nothing, and neither does a label when <see cref="Document.Language"/> is not set or is not a
-    /// language tag by RFC 5646.
+    /// claim.
+    /// <para><b>The word is in the language of whoever set it.</b> The counter's word is in the
+    /// document's language, whatever the caption's <c>Language</c> is. A caption's own
+    /// <c>Label</c> is in the caption's <c>Language</c>, or the document's when it has none. In a
+    /// tagged document, where the label prints a word and the element that holds it has another
+    /// language, the label declares the word's: on a <c>Span</c> sequence, or under PDF/UA-1 on a
+    /// <c>Link</c> that holds nothing else (ISO 14289-1, 7.2). A label of numbers alone declares
+    /// nothing. Neither does a label whose word's language is not set or is not a language tag by
+    /// RFC 5646: for the counter's word that language is <see cref="Document.Language"/>.</para>
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
     /// the run, except as the next paragraph says:</b> an anchor that starts with
@@ -528,7 +532,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// </remarks>
     /// <param name="anchor">The <c>Anchor</c> of the table, list or image.</param>
     /// <param name="style">The style of the label.</param>
-    /// <param name="includeLabel">Whether the counter's label and its separator come before the
+    /// <param name="includeLabel">Whether the word and the counter's label separator come before the
     /// count.</param>
     /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
     /// <paramref name="style"/> is <see langword="null"/>.</exception>
@@ -572,7 +576,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <summary>For a heading reference, whether the heading's text follows the number.</summary>
     internal bool IncludesTitle { get; private init; }
 
-    /// <summary>For a caption reference, whether the counter's label and its separator come first.</summary>
+    /// <summary>For a caption reference, whether the word and the label separator come first.</summary>
     internal bool IncludesLabel { get; private init; }
 
     /// <summary>The anchor a page, heading or caption reference names, or null for any other run.</summary>

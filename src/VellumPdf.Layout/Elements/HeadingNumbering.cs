@@ -64,8 +64,8 @@ namespace VellumPdf.Layout.Elements;
 /// and, with the title, <see cref="TitleSeparator"/> and the heading's text, drawn in the
 /// reference's own style, and for the label of a
 /// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/>, which holds the count of a
-/// caption and, unless it leaves the label out, the word before it, the counter's or the caption's
-/// own. A <see cref="TableOfContents"/> line draws the number's text too, in the
+/// caption and, unless it leaves the label out, the word before it, the counter's or the caption's own.
+/// A <see cref="TableOfContents"/> line draws the number's text too, in the
 /// table's entry style, which is checked as a paragraph's style is. The table sets out what each
 /// source meets. A character the style cannot
 /// draw, where no row refuses it, is drawn as a run draws it.</para>

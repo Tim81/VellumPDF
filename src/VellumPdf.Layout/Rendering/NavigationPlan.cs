@@ -603,11 +603,13 @@ internal sealed class NavigationPlan
                 $"{start}, a placement that draws no caption with a number, so there is none to print.{Ending}" +
                 "the placement draws its caption or the reference is removed.");
 
-        if (!run.IncludesLabel || counter.Label.Length == 0) return number.Count;
+        var word = numbers.WordOf(holder.Caption, holder.Kind);
+        if (!run.IncludesLabel || word.Length == 0) return number.Count;
 
-        // The counter's word is in the document's language: a caption has none of its own (#957).
-        language = "";
-        return counter.Label + counter.LabelSeparator + number.Count;
+        // A word is in the language of whoever set it: the caption's own word in the caption's, the
+        // counter's in the document's, which "" stands for (#813, #957, #1056).
+        language = holder.Caption.Label is null ? "" : holder.Caption.Language ?? "";
+        return word + counter.LabelSeparator + number.Count;
     }
 
     private static InvalidOperationException UnderUa(string name, ElementSite site) =>
@@ -664,7 +666,13 @@ internal sealed class NavigationPlan
         var style = CheckNumberStyle(first, $"The style the number of {where} is drawn in, that of its first run,");
         var chapterLevel = numbers.CounterOf(placement.Kind)!.ChapterLevel;
         var count = numbers.Assign(placement.Kind, where, chapterLevel is { } level ? Numbers!.PrefixThrough(level) : null);
-        var prefix = numbers.PrefixOf(placement.Kind, count);
+        var prefix = numbers.PrefixOf(caption, placement.Kind, count);
+        // In a caption with a language of its own, the counter's word is still the document's
+        // (#813; #957). The caption's own word is in the caption's (#1056), and a number with no
+        // word has no language.
+        if (!string.IsNullOrWhiteSpace(caption.Language) && caption.Label is null
+            && numbers.CounterOf(placement.Kind)!.Label.Length > 0)
+            style = style.WithLabelLanguage("");
         var body = caption.NumberedBody(new TextRun(prefix, style));
         NoteChain(style, prefix, FallbackTextRule.Paragraph,
             new FallbackSite(site, Label: $"{site}, the number drawn before its text"));

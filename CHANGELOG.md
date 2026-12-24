@@ -15,6 +15,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   prints the number alone. Both are off by default. The save refuses `Numbering` below level 0 or
   without `Document.HeadingNumbering`.
 
+- **A word of its own for one caption: `Caption.Label` (#1056).** It replaces the counter's
+  `Label` for that caption, so a Dutch chapter can read "Tabel 2" between "Table 1" and "Table 3":
+  the count stays one per kind of element. An empty string draws the number alone. A caption
+  reference prints the same word. The word is in the caption's `Language`, and a reference in text
+  of another language declares it (ISO 14289-1, 7.2). Where the caption sets `Language`, a
+  paragraph of only such a reference is not reported as `MissingDocumentLanguage`. A numbered
+  caption with no `Language` draws a number with no language declared, so it is reported also when
+  its own runs are such references. The `init`
+  accessor refuses white space only, a control character and half a surrogate pair. A file that
+  does not set the property keeps its bytes.
+
+- **A language for a caption: `Caption.Language` (#813).** In a tagged document the value is
+  written as `/Lang` on the `P` inside the `Caption` element (ISO 32000-1, 14.9.2.3). A counter's
+  word, such as "Table", stays in the document's language: where the two differ and the counter
+  gives the word, the number drawn before the caption's text is written in a `Span` that declares
+  `Document.Language`. A caption reference that prints the counter's word does not take this language. A PDF/UA-1
+  document with no `Document.Language` no longer reports the text of such a caption as
+  `MissingDocumentLanguage`. The `init` accessor refuses a value that is not a well-formed language
+  tag (BCP 47: RFC 5646, section 2.1), such as `en_US` or `en-1`. The older `Language` members
+  accept every value. Under PDF/A-2a and PDF/UA-1 the save reports one that is not a tag by RFC
+  3066 as `LanguageNotATag`; `en-1` is a tag by that grammar and is not reported. Null, an empty
+  string and white space write nothing, and a file that does not set the property keeps its bytes.
+
 - **`Document.KeepSpacesInTheirRun` draws the space between two words in the run it is written in
   (#1039).** With `"help"` in one run and `" to"` in the next, the space otherwise takes the style
   of `"help"`. With the setting on it takes the second run's font, size, colour and link. Off by
@@ -1338,11 +1361,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   wholly outside the page is exempt (ISO 14289-1, 7.18.1), and one that only touches its edge counts as outside; it saves as
   an untagged annotation. A run of only spaces, no-break spaces aside, is no link and is not refused.
   A `Link` takes the `Language` of its element, or of its cell, except one that holds only a title
-  label or a caption's counter word (#957); veraPDF 7.2-24 asks for a language on a `Link` when the
+  label or a caption reference with its word (#957, #1056); veraPDF 7.2-24 asks for a language on a `Link` when the
   document sets no `Language`. The report of a missing language (604) counts a text that is only a page, heading or caption reference, unless it
-  is a title label whose heading has a well-formed `Language` (#957).
+  is a title label whose heading has a well-formed `Language` (#957), or prints the own `Label` of a
+  caption with a `Language` (#1056).
   Running bands, the table of contents and the index are unchanged; the next entry says what happens to
   the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
+- **Under PDF/A-2, a save refuses a link whose flags the claim forbids (#613, item U6).**
+  **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
+  before anything is written, under PDF/A-2a, 2b or 2u, for a link from
+  `PdfDocument.RegisterLinkAnnotation` whose `Flags` break ISO 19005-2, 6.3.2, where 2.3.4 wrote a file
+  that did not comply. The clause requires `Print` set and `Hidden`, `Invisible`, `ToggleNoView` and
+  `NoView` clear. Leave `Flags` at its default, or set `Conformance` to `None`. `Flags` is set when a
+  link is created, so another value needs a new document. Without a PDF/A claim nothing changes, and
+  PDF/UA-1 still exempts a hidden link.
 - **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
   **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
   before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the
@@ -1359,7 +1391,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The words a reference shows are declared in their own language (#957; ISO 14289-1, 7.2).** In a
   tagged document the label of a `TextRun.HeadingReference` with the title is in the heading's
   `Language`, or in the document's when the heading has none, and the label of a
-  `TextRun.CaptionReference` that prints the counter's word is in the document's. Where the element
+  `TextRun.CaptionReference` that prints the counter's word is in the document's (a caption's own
+  word is in the caption's: #1056). Where the element
   that holds the label has another language, the label declares its own, on a `Span` sequence, or
   under PDF/UA-1 on a `Link` that holds only the label. A label of numbers alone declares nothing,
   and a value that is not a language tag by RFC 5646 is not declared. A word cut over lines that runs
@@ -1367,6 +1400,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   languages differ. **Attention:** a title label changes the file against 2.4.0-preview.1, which has
   no `CaptionReference`. No stable release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
   round such a reference has a `Language` keeps its bytes.
+- **The release workflow checks the release notes before it pushes to NuGet (#1054).** A tag whose
+  CHANGELOG section is missing, blank or over 125,000 characters now stops the job before anything
+  is built or published, and the release no longer falls back to generated notes.
 - **CI retries the veraPDF image pull.** The `build` job pulls the same `verapdf/cli` tag up to
   seven times, stops a try after 40 seconds, pauses 9 minutes 45 seconds in all, and logs one short
   line for each failed try. A single refusal from Docker Hub ended a job before any test ran.
@@ -1517,6 +1553,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **`RegisterLinkAnnotation` refuses a null annotation on a page of the document (#613, item 33).** It
+  was stored, and the save then threw `NullReferenceException` after it had marked the document
+  written. The call now throws `ArgumentNullException` and stores nothing, so the document can still be
+  saved.
 
 - **A refusal for a character that no font of a fallback chain covers, raised while a page-label
   range's header or footer is drawn, names that range (#613).** It said "Header band" or "Footer

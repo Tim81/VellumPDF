@@ -56,7 +56,7 @@ public sealed class TaggedLinkLanguageReportTests
                 break;
             case "table caption":
                 kind = LayoutElementKind.Table;
-                var table = new TableElement { Caption = new Caption(Runs()) };
+                var table = new TableElement { Caption = new Caption(Runs()) { Language = language } };
                 table.AddRow().AddCell(new Cell("x") { Style = style, Language = "en-US" });
                 doc.Add(table);
                 break;
@@ -68,7 +68,7 @@ public sealed class TaggedLinkLanguageReportTests
                 break;
             case "list caption":
                 kind = LayoutElementKind.List;
-                doc.Add(new ListElement { Caption = new Caption(Runs()) });
+                doc.Add(new ListElement { Caption = new Caption(Runs()) { Language = language } });
                 break;
         }
 
@@ -109,12 +109,13 @@ public sealed class TaggedLinkLanguageReportTests
         Assert.Contains("7.2-34", FailedRules(VeraPdf("ua1", bytes)));
     }
 
-    // A caption has no language of its own, so it is not among these.
     [Theory]
     [InlineData("paragraph")]
     [InlineData("note")]
     [InlineData("anchored")]
     [InlineData("cell")]
+    [InlineData("table caption")]
+    [InlineData("list caption")]
     public void AReferenceInAnElementWithALanguage_isNotReported(string holder)
     {
         using var doc = Build(holder, "page", "nl", "t", out var kind);

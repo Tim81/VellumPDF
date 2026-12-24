@@ -148,6 +148,10 @@ public sealed partial class DocumentRenderer
             .Select(h => h.Element)
             .Where(h => h.Anchor is not null && h.Language?.Trim() is { Length: > 0 } tag && Rfc5646.IsWellFormed(tag))
             .Select(h => h.Anchor!)];
+        _captionWordsWithALanguage = [.. _renderers.SelectMany(CaptionNumberTable.CaptionsOf)
+            .Where(c => c.Placement.Caption is { Label.Length: > 0 } caption && Declares(caption.Language))
+            .Select(c => AnchorOf(c.Placement.Element))
+            .OfType<string>()];
 
         for (var i = 0; i < _renderers.Count; i++)
         {
@@ -174,11 +178,25 @@ public sealed partial class DocumentRenderer
     // The anchors of the headings whose title a reference declares in the heading's language (#957).
     private HashSet<string> _titlesWithALanguage = [];
 
+    // The anchors of the captioned elements whose caption has a word and a language of its own,
+    // which a reference to them declares when it prints the word (#1056).
+    private HashSet<string> _captionWordsWithALanguage = [];
+
+    private static string? AnchorOf(object captioned) => captioned switch
+    {
+        TableElement table => table.Anchor,
+        ListElement list => list.Anchor,
+        LayoutImage image => image.Anchor,
+        _ => null,
+    };
+
     // A reference run has no text before the layout and prints a label all the same. A label with the
-    // title of a heading that has a language is not text without one.
+    // title of a heading that has a language, or with a caption's own word and language, is not text
+    // without one.
     private bool HasText(string text, IReadOnlyList<TextRun> runs) =>
         Has(text) || runs.Any(r => r is { IsReference: true }
-            && !(r.IncludesTitle && _titlesWithALanguage.Contains(r.ReferenceAnchor!)));
+            && !(r.IncludesTitle && _titlesWithALanguage.Contains(r.ReferenceAnchor!))
+            && !(r.ReferencesCaption && r.IncludesLabel && _captionWordsWithALanguage.Contains(r.ReferenceAnchor!)));
 
     private static bool Declares(string? language) => !string.IsNullOrWhiteSpace(language);
 
@@ -227,7 +245,7 @@ public sealed partial class DocumentRenderer
     // path or not drawn, so what its children take from its style is the same on every visit.
     private bool ListWritesText(ListElement list)
     {
-        if (list.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
+        if (list.Caption is { } caption && CaptionHoldsUndeclaredText(caption)) return true;
 
         var marker = list.FormatMarker(1);
         var defaultStyle = list.DefaultStyle ?? TextStyle.Default;
@@ -255,9 +273,15 @@ public sealed partial class DocumentRenderer
         return false;
     }
 
+    // A counted caption draws its number in its own P, so without a Language it has undeclared text
+    // even when all the runs of the caller declare theirs (#1056). The walk has numbered by now.
+    private bool CaptionHoldsUndeclaredText(Caption caption) =>
+        !Declares(caption.Language)
+        && (_navigation.CaptionNumbers?.NumberOf(caption) is not null || HasText(caption.Text, caption.Runs));
+
     private bool TableHoldsUndeclaredText(TableElement table)
     {
-        if (table.Caption is { } caption && HasText(caption.Text, caption.Runs)) return true;
+        if (table.Caption is { } caption && CaptionHoldsUndeclaredText(caption)) return true;
         foreach (var row in table.Rows)
         {
             foreach (var cell in row.Cells)
@@ -305,8 +329,9 @@ public sealed partial class DocumentRenderer
     // is a language identifier, which ISO 32000-1:2008, 14.9.2.2 defines as the empty string or a
     // Language-Tag as RFC 3066 defines it; see LanguageTags. The value read is the one the writer
     // writes, which is the string after Trim, and a value that trims to nothing is not written, so
-    // it is not read. Every Language member of Layout is read: the document's, and those of
-    // Paragraph, Heading, ListItem and Cell, reached through the elements Document.Add creates.
+    // it is not read. Every Language member of Layout is read except Caption.Language, which refuses
+    // a bad value: the document's, and those of Paragraph, Heading, ListItem and Cell, reached
+    // through the elements Document.Add creates.
     private bool ReportLanguageTags()
     {
         if (_pdf.Conformance is not (PdfConformance.PdfUA1 or PdfConformance.PdfA2a)) return false;
@@ -359,7 +384,8 @@ public sealed partial class DocumentRenderer
 
     // Every Language the save writes for the element and what it holds, in document order. A running
     // band has none, an artifact block writes no structure element, and a list level the layout does
-    // not draw writes nothing.
+    // not draw writes nothing. Caption.Language is written and not read here: its init accessor
+    // refuses every value that this check would report.
     private IEnumerable<string?> LanguagesOf(IRenderer renderer)
     {
         switch (renderer)
