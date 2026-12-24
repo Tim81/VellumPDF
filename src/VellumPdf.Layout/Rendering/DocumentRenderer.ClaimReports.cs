@@ -348,7 +348,8 @@ public sealed partial class DocumentRenderer
 
     // Every Language the save writes for the element and what it holds, in document order. A running
     // band has none, an artifact block writes no structure element, and a list level the layout does
-    // not draw writes nothing.
+    // not draw writes nothing. Preformatted.Language is written and not read here: its init accessor
+    // refuses every value that this check would report.
     private IEnumerable<string?> LanguagesOf(IRenderer renderer)
     {
         switch (renderer)
