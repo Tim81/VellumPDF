@@ -47,6 +47,10 @@ public sealed class PdfStructElem
     /// -1 means this is a grouping element (e.g. Table, TR) with no direct MCID.
     /// </summary>
     /// <remarks>
+    /// <para><b>The number is one canvas's.</b> Every <see cref="Canvas.PdfCanvas"/> counts from 0, and the page holds
+    /// the content of the canvas finished last only. A page drawn again with the same sequences in the same order
+    /// gets the same numbers, so a value set before still matches. <b>Do not</b> set numbers from two canvases of one
+    /// page; see <see cref="AddMarkedContent"/>.</para>
     /// <b>An element whose Mcid is 0 or more takes no kid from <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or
     /// <see cref="AddFormFieldReference(string)"/>.</b> They throw <see cref="InvalidOperationException"/> at the call for such an
     /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
@@ -419,6 +423,12 @@ public sealed class PdfStructElem
     /// any bytes, so nothing here can tell whether the page's content stream draws a sequence with this MCID. <b>Do not pass</b>
     /// an MCID the page never draws: the file then holds a structure kid with no content, and a validator reports it. Pass the MCID that
     /// a <c>BeginMarkedContent</c> call of <see cref="Canvas.PdfCanvas"/> returned.</para>
+    /// <para><b>Pass the number that the kept canvas gave.</b> Every canvas counts from 0, and the page holds the
+    /// content of the canvas finished last only. A page drawn again on a new canvas, with the same sequences in the
+    /// same order, gets the same numbers, so kids added before still match. <b>Do not</b> register elements from two
+    /// canvases of one page: a number from a canvas whose content was replaced names another sequence, or none. The
+    /// save refuses two elements that claim one number, and reports nothing for one element that claims the wrong
+    /// one.</para>
     /// </remarks>
     /// <param name="page">The page whose content stream holds the sequence.</param>
     /// <param name="mcid">The marked-content identifier, unique within that page's content stream.</param>
