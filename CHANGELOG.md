@@ -1380,6 +1380,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A font written whole is Symbolic when it holds a glyph outside the standard Latin set that no
+  character reaches (#855).** A program is written whole when the font's `fsType` forbids subsetting,
+  and when a CFF table is CID-keyed or does not parse. Only the glyphs its cmap reached were judged
+  (ISO 32000-1 and ISO 32000-2, 9.8.2). Now each glyph but 0 is, except a component of a set glyph.
+  The change is to `/Flags`, from 32 to 4 plus the FixedPitch and Italic bits, in a file whose whole
+  program holds such a glyph and whose cmap and drawn text had reached none.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
