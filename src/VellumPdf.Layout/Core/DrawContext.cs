@@ -386,8 +386,8 @@ public sealed class DrawContext
     /// up, and to the top level at level 0 or with no such entry, as long as the outline then lists
     /// every entry in the order they were added; for <see cref="int.MinValue"/> the level one up wraps
     /// to <see cref="int.MaxValue"/>. Where that would list one out of order, every entry of the
-    /// outline instead goes under the nearest earlier one with a lower level that is still open: an
-    /// entry closes those at its level or deeper, and level 0 closes all.
+    /// outline instead goes under the nearest earlier one with a lower level that is still open, or to
+    /// the top level with none: an entry closes those at its level or deeper, and level 0 closes all.
     /// <para>A null <paramref name="title"/> and a non-finite <paramref name="layoutY"/> are
     /// accepted here and make the save throw when it writes the outline.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is written as U+FFFD.</b> The
@@ -443,7 +443,8 @@ public sealed class DrawContext
     /// then lists every entry in the order they were added; for <see cref="int.MinValue"/> the level
     /// one up wraps to <see cref="int.MaxValue"/>. Where that would list one out of order, every
     /// entry of the outline instead goes under the nearest earlier one with a lower level that is
-    /// still open: an entry closes those at its level or deeper, and level 0 closes all.</para>
+    /// still open, or to the top level with none: an entry closes those at its level or deeper, and
+    /// level 0 closes all.</para>
     /// <para><paramref name="expanded"/> is not refused. <see langword="false"/> writes a negative
     /// <c>/Count</c> (ISO 32000-2:2020, 12.3.3, Table 151), but only on an entry that has
     /// children, and the value is not written otherwise. Which entries have children follows from the

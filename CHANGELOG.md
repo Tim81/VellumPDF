@@ -1203,7 +1203,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   B, then C with children D and E. This is a deliberate change of output, under every conformance claim
   and under none, and only for outlines that read out of order before. In such an outline bookmarks that
   were not out of order can move too: a level 2 bookmark that directly followed a level 0 one was beside
-  it and is now under it.
+  it and is now under it, and out of sight while that one is closed.
 
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the

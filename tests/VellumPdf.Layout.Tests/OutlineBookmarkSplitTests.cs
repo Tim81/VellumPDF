@@ -290,7 +290,7 @@ public sealed class OutlineBookmarkSplitTests
     }
 
     [Fact]
-    public void LevelMinusOneBookmark_neverGetsChildren_soCollapsedIsNotWritten()
+    public void LevelMinusOneBookmark_beforeLevelZero_hasNoChildren_soCollapsedIsNotWritten()
     {
         using var doc = NewDoc();
         doc.Add(new Heading("Below") { Level = -1, BookmarkExpanded = false });
