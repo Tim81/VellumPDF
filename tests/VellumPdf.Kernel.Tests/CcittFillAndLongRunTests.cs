@@ -58,16 +58,86 @@ public sealed class CcittFillAndLongRunTests
             Raster(strip, 8, 1, new CcittOptions { K = 0, EndOfLine = true }));
     }
 
+    // White 10, black 6, then white 13, black 3, byte aligned and without an EOL: the second row is
+    // seven padding bits and a code that starts with four zeros. EndOfLine true says EOLs are
+    // there; 2.3 decoded the data without them.
+    [Fact]
+    public void Padding_and_a_code_with_four_zeros_are_not_read_as_an_EOL()
+    {
+        var raster = Raster([0x39, 0x00, 0x0E], 16, 2,
+            new CcittOptions { K = 0, EndOfLine = true, EncodedByteAlign = true });
+
+        Assert.Equal([0xFF, 0xC0, 0xFF, 0xF8], raster);
+    }
+
+    // Padding of 1-bits, and then an EOL that starts on the byte boundary.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_EOL_after_padding_that_is_not_zero_is_read(bool endOfLine)
+    {
+        var strip = Pack(ThreeBlack + "11" + Eol + ThreeBlack);
+
+        var raster = Raster(strip, 8, 2,
+            new CcittOptions { K = 0, EndOfLine = endOfLine, EncodedByteAlign = true });
+
+        Assert.Equal([0x1F, 0x1F], raster);
+    }
+
+    // The first row ends four bits into a byte, so the EOL that ends on the next boundary but one
+    // has seven zeros past the first. No white code below 1,792 starts with so many.
+    [Fact]
+    public void An_aligned_EOL_is_read_without_EndOfLine_after_a_row_that_ends_mid_byte()
+    {
+        var raster = Raster([0x00, 0x01, 0x1F, 0xC0, 0x01, 0x1F, 0xC0], 8, 2,
+            new CcittOptions { K = 0, EncodedByteAlign = true });
+
+        Assert.Equal([0x9F, 0x9F], raster);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_aligned_EOL_is_read_after_a_row_that_ends_three_bits_into_a_byte(bool endOfLine)
+    {
+        var whiteOneBlackSeven = "000111" + "00011";
+
+        var raster = Raster(Strip(tag: "", whiteOneBlackSeven, whiteOneBlackSeven), 8, 2,
+            new CcittOptions { K = 0, EndOfLine = endOfLine, EncodedByteAlign = true });
+
+        Assert.Equal([0x80, 0x80], raster);
+    }
+
+    // At 1,800 columns the bits before the second EOL could be padding and the make-up code of
+    // 1,792. EndOfLine true and an EOL in front of the first row settle it.
+    [Fact]
+    public void A_wide_strip_with_EOLs_is_read_after_a_row_that_ends_mid_byte()
+    {
+        var strip = Strip(
+            tag: "",
+            "00110101" + "00000001000" + "000101", // white 0, black 1792, black 8
+            "00000001000" + "10011"); // white 1792, white 8
+
+        var raster = Raster(strip, 1800, 2,
+            new CcittOptions { K = 0, EndOfLine = true, EncodedByteAlign = true });
+
+        byte[] expected = [.. new byte[225], .. Enumerable.Repeat((byte)0xFF, 225)];
+        Assert.Equal(expected, raster);
+    }
+
     // The first row ends one bit into a byte, so seven padding bits stand in front of the make-up
     // code of 1,792, which starts with seven zeros of its own. Together they are not an EOL.
-    [Fact]
-    public void Padding_and_a_code_that_starts_with_zeros_are_not_read_as_an_EOL()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Padding_and_a_code_that_starts_with_zeros_are_not_read_as_an_EOL(bool endOfLine)
     {
         var first = "00110101" + "00000001000" + "000101"; // white 0, black 1792, black 8
         var second = "00000001000" + "10011"; // white 1792, white 8
         var strip = Pack(first + "0000000" + second);
 
-        var raster = Raster(strip, 1800, 2, new CcittOptions { K = 0, EncodedByteAlign = true });
+        var raster = Raster(strip, 1800, 2,
+            new CcittOptions { K = 0, EndOfLine = endOfLine, EncodedByteAlign = true });
 
         byte[] expected = [.. new byte[225], .. Enumerable.Repeat((byte)0xFF, 225)];
         Assert.Equal(expected, raster);
@@ -91,8 +161,14 @@ public sealed class CcittFillAndLongRunTests
     {
         var strip = Pack(White2560 + "10010" + "00110101"); // 2688 in a row of 2600
 
-        Assert.Throws<InvalidDataException>(() =>
+        var refused = Assert.Throws<InvalidDataException>(() =>
             Raster(strip, 2600, 1, new CcittOptions { K = 0 }));
+
+        Assert.Equal(
+            "CCITT T.4: the make-up codes of a white run add up to 2688 pixels at column 0, which is past "
+            + "the 2600 columns of the row (ITU-T T.4, 4.1.1). Give the columns the data was encoded with, "
+            + "or leave DecodeMode at its default, which passes the data through undecoded.",
+            refused.Message);
     }
 
     // Poppler decodes the passed-through strip itself, so this compares our decoder with another.
