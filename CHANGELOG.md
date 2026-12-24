@@ -1399,15 +1399,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of an inline image is not read as operators, and a font that no `Tf` selects is not read. A
   CID-keyed CFF program maps each CID through its charset under `Identity-H` and `Identity-V` too.
 
-- **How page content is read in some cases (#952).** An `EI` with no white space before it ends an
-  inline image where an operator follows it; where another `EI` comes later, the font of text after
-  that one is unknown until the next `Tf` or `Q`. After the end mark of ASCIIHex or ASCII85 data,
-  the `EI` that follows the mark ends the image. The rules that look for operators, colours, filters
-  and forms read on after such an image too. A hex string with a wrong digit is read from its valid
-  digits. A string given to `TJ` without an array, or beside an array inside its array, is shown. A
-  real operand of `Tr` with a whole value, such as `3.0`, is that mode, and an operand that is no
-  number leaves the mode as it was. After a `gs` that sets a font (`/Font`) the font is unknown;
-  the font it sets is not followed.
+- **How page content is read in some cases (#952).** An inline image ends as before at an `EI`
+  between white space, and also at an `EI` without white space before it, or with a delimiter after
+  it, where readable content follows. Where the `EI` taken has no white space before it and another
+  `EI` comes later, the font of text after that one is unknown until the next `Tf` or `Q`. After the
+  end mark of ASCIIHex or ASCII85 data, the `EI` that follows the mark ends the image. The rules
+  that look for operators, colours, filters and forms read on after such an image too. A hex string
+  with a wrong digit is read from its valid digits. A string given to `TJ` without an array, or
+  beside an array inside its array, is shown. A real operand of `Tr` with a whole value, such as
+  `3.0`, is that mode, and an operand that is no number leaves the mode as it was. After a `gs` that
+  sets a font (`/Font`) the font is unknown; the font it sets is not followed.
 
 - **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
   non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering

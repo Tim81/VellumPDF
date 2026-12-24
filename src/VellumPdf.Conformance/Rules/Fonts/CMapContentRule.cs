@@ -95,6 +95,10 @@ internal sealed class CMapContentRule : IConformanceRule
             // The fonts that the content selects with Tf.
             foreach (var name in ContentStreamUsage.Analyze(context, page).UsedFonts)
             {
+                // "/ 12 Tf" selects an empty name, which names no font.
+                if (name.Length == 0)
+                    continue;
+
                 var entry = fontsDict.Get(new PdfName(name));
                 if (entry is not null && TryGetEmbeddedCMap(context, entry) is { } info)
                     CheckCMap(context, info, reported2, reported3);

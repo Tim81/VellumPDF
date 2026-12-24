@@ -434,12 +434,13 @@ internal static class ContentStreamUsage
         return (resources, fonts, bytes);
     }
 
-    // Whether a gs name is a graphics state of the resources that sets a font (/Font).
+    // Whether a gs name is a graphics state of the resources that sets a font (/Font [font size]).
     private static Func<string, bool> SetsFont(PreflightContext context, PdfDictionary? resources)
         => name => name.Length > 0 && OrNull(() =>
             context.Resolve(resources?.Get(_extGState)) is PdfDictionary states
             && context.Resolve(states.Get(new PdfName(name))) is PdfDictionary state
-            && state.Get(_font) is not null);
+            && context.Resolve(state.Get(_font)) is PdfArray { Count: > 0 } font
+            && context.Resolve(font[0]) is PdfDictionary);
 
     // True for a direct object, and for a reference that was not seen before.
     private static bool IsNew(HashSet<object> seen, PdfObject entry)
@@ -1748,16 +1749,14 @@ internal static class ContentStreamUsage
         if (token.Kind != TokenKind.HexString)
             return [];
 
-        try
-        {
-            return PdfObjectParser.DecodeHexString(token.Raw).Bytes.ToArray();
-        }
-        catch (InvalidDataException)
-        {
-            wrongDigit = true;
-            byte[] digits = [(byte)'<', .. token.Raw.ToArray().Where(b => Hex(b) >= 0), (byte)'>'];
-            return PdfObjectParser.DecodeHexString(digits).Bytes.ToArray();
-        }
+        var raw = token.Raw.Span;
+        foreach (var b in raw[1..^1])
+            wrongDigit |= !IsWhitespace(b) && Hex(b) < 0;
+
+        ReadOnlyMemory<byte> digits = token.Raw;
+        if (wrongDigit)
+            digits = (byte[])[(byte)'<', .. token.Raw.ToArray().Where(b => Hex(b) >= 0), (byte)'>'];
+        return PdfObjectParser.DecodeHexString(digits).Bytes.ToArray();
     }
 
     // Decodes a string token to a UTF-16 / Latin-1 string for property dict values.
@@ -1782,16 +1781,18 @@ internal static class ContentStreamUsage
         _ => -1,
     };
 
-    // How far after an EI the next operator is looked for.
+    // How far after an EI the content is looked at.
     private const int OperatorWindow = 128;
+
+    // How many EI of one image are asked what follows them.
+    private const int MaxTestedEnds = 1000;
 
     /// <summary>
     /// Moves <paramref name="lexer"/> from the end of <c>ID</c> past the <c>EI</c> that ends the data.
-    /// After the end mark of ASCIIHex or ASCII85 data it is the <c>EI</c> that follows the mark.
-    /// Otherwise it is the first <c>EI</c> that white space, a delimiter or the end of the content
-    /// follows, and after which an operator of ISO 32000-1, Annex A, comes within a few bytes or
-    /// the content ends. ISO 32000-1, 8.9.7, asks for no white space before <c>EI</c>. Where no
-    /// <c>EI</c> has an operator after it and there is only one, that one is taken.
+    /// After the end mark of ASCIIHex or ASCII85 data it is the <c>EI</c> that follows the mark. An
+    /// <c>EI</c> with white space before it, and white space or the end of the content after it, ends
+    /// the data. An <c>EI</c> without white space before it (ISO 32000-1, 8.9.7, asks for none), or
+    /// with a delimiter after it, ends the data where readable content follows.
     /// </summary>
     /// <returns>
     /// Where the <c>EI</c> taken has no white space before it and follows no end mark, the position of
@@ -1816,32 +1817,29 @@ internal static class ContentStreamUsage
             return int.MaxValue;
         }
 
-        var candidates = 0;
-        var end = -1;
-        for (var i = start; i + 1 < content.Length; i++)
+        var tested = 0;
+        for (var i = start; (i = NextEndImage(content, i)) != int.MaxValue; i += 2)
         {
-            if (!IsEndImage(content, i))
-                continue;
-
-            candidates++;
-            end = i;
-            if (OperatorFollows(content, i + 2))
+            var spacedBefore = i == 0 || IsWhitespace(content[i - 1]);
+            if (spacedBefore && (i + 2 == content.Length || IsWhitespace(content[i + 2])))
             {
-                candidates = 1;
-                break;
+                lexer.Seek(i + 2);
+                return int.MaxValue;
+            }
+
+            if (tested < MaxTestedEnds)
+            {
+                tested++;
+                if (ReadableContentFollows(content, i + 2))
+                {
+                    lexer.Seek(i + 2);
+                    return spacedBefore ? int.MaxValue : RememberedEndImage(content, i + 2, search);
+                }
             }
         }
 
-        if (candidates != 1)
-        {
-            lexer.Seek(content.Length);
-            return int.MaxValue;
-        }
-
-        lexer.Seek(end + 2);
-        return end > 0 && !IsWhitespace(content[end - 1])
-            ? NextEndImage(content, end + 2, search)
-            : int.MaxValue;
+        lexer.Seek(content.Length);
+        return int.MaxValue;
     }
 
     // Whether EI stands at i, with white space, a delimiter or the end of the content after it.
@@ -1850,50 +1848,111 @@ internal static class ContentStreamUsage
             && (i + 2 == content.Length || IsWhitespace(content[i + 2])
                 || "()<>[]{}/%"u8.Contains(content[i + 2]));
 
-    // The position of the next EI from here, int.MaxValue where there is none.
-    private static int NextEndImage(ReadOnlySpan<byte> content, int from, InlineImageSearch search)
+    // The position of the next EI from here that ends a word, int.MaxValue where there is none.
+    private static int NextEndImage(ReadOnlySpan<byte> content, int from)
     {
-        if (search.NextEnd < from)
+        while (from < content.Length)
         {
-            var i = from;
-            while (i + 1 < content.Length && !IsEndImage(content, i))
-                i++;
-            search.NextEnd = i + 1 < content.Length ? i : int.MaxValue;
+            var found = content[from..].IndexOf("EI"u8);
+            if (found < 0)
+                break;
+            from += found;
+            if (IsEndImage(content, from))
+                return from;
+            from++;
         }
 
+        return int.MaxValue;
+    }
+
+    // NextEndImage, remembered between the images of one content stream.
+    private static int RememberedEndImage(ReadOnlySpan<byte> content, int from, InlineImageSearch search)
+    {
+        if (search.NextEnd < from)
+            search.NextEnd = NextEndImage(content, from);
         return search.NextEnd;
     }
 
-    // Whether the next keyword from here, looked for in a few bytes, is an operator, or the content
-    // ends before one.
-    private static bool OperatorFollows(ReadOnlySpan<byte> content, int from)
+    // Whether the bytes from here, as far as they are looked at, are white space and printable
+    // ASCII, and the first keyword in them is an operator or the content ends before one. A string or
+    // a comment that does not end in them makes the answer no.
+    private static bool ReadableContentFollows(ReadOnlySpan<byte> content, int from)
     {
-        var length = Math.Min(OperatorWindow, content.Length - from);
-        var cut = from + length < content.Length;
-        try
+        var window = content.Slice(from, Math.Min(OperatorWindow, content.Length - from));
+        var cut = from + window.Length < content.Length;
+        foreach (var b in window)
         {
-            var lexer = new PdfLexer(content.Slice(from, length).ToArray());
-            while (!lexer.AtEnd)
-            {
-                var token = lexer.NextToken();
-                if (token.Kind != TokenKind.Keyword)
-                    continue;
+            if (b is not (9 or 10 or 12 or 13 or (>= 0x20 and <= 0x7E)))
+                return false;
+        }
 
-                var op = Encoding.Latin1.GetString(token.Raw.Span);
-                if (op is "true" or "false" or "null")
+        var i = 0;
+        while (i < window.Length)
+        {
+            var b = window[i];
+            if (IsWhitespace(b) || b is (byte)'[' or (byte)']')
+            {
+                i++;
+            }
+            else if (b == (byte)'%')
+            {
+                while (i < window.Length && window[i] is not (10 or 13))
+                    i++;
+                if (i == window.Length && cut)
+                    return false;
+            }
+            else if (b == (byte)'(')
+            {
+                var depth = 0;
+                do
+                {
+                    if (window[i] == (byte)'\\')
+                        i++;
+                    else if (window[i] == (byte)'(')
+                        depth++;
+                    else if (window[i] == (byte)')')
+                        depth--;
+                    i++;
+                }
+                while (depth > 0 && i < window.Length);
+                if (depth > 0)
+                    return false;
+            }
+            else if (window[i..].StartsWith("<<"u8) || window[i..].StartsWith(">>"u8))
+            {
+                i += 2;
+            }
+            else if (b == (byte)'<')
+            {
+                var close = window[i..].IndexOf((byte)'>');
+                if (close < 0)
+                    return false;
+                i += close + 1;
+            }
+            else if (b is (byte)'>' or (byte)')' or (byte)'{' or (byte)'}')
+            {
+                return false;
+            }
+            else
+            {
+                // A name, a number or a keyword: up to white space or a delimiter.
+                var after = window[(i + 1)..].IndexOfAny(" \t\n\f\r()<>[]{}/%"u8);
+                var length = after < 0 ? window.Length - i : after + 1;
+                var word = window.Slice(i, length);
+                i += length;
+                if (b == (byte)'/' || word.IndexOfAnyExcept("0123456789+-."u8) < 0
+                    || word.SequenceEqual("true"u8) || word.SequenceEqual("false"u8)
+                    || word.SequenceEqual("null"u8))
                     continue;
 
                 // A keyword at the end of the window may be cut short. EI and ID do not follow EI.
-                return (!cut || !lexer.AtEnd) && op is not ("EI" or "ID")
+                var op = Encoding.Latin1.GetString(word);
+                return !(cut && i == window.Length) && op is not ("EI" or "ID")
                     && ContentStreamOperatorRule.Iso32000Operators.Contains(op);
             }
+        }
 
-            return !cut;
-        }
-        catch (InvalidDataException)
-        {
-            return false;
-        }
+        return !cut;
     }
 
     // The first filter of the inline image whose ID starts at idStart, or null. BI is looked for

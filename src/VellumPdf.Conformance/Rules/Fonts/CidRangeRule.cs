@@ -81,6 +81,10 @@ internal sealed class CidRangeRule : IConformanceRule
             var embeddedCMaps = new Dictionary<string, EmbeddedCMapEntry>(StringComparer.Ordinal);
             foreach (var name in usage.UsedFonts)
             {
+                // "/ 12 Tf" selects an empty name, which names no font.
+                if (name.Length == 0)
+                    continue;
+
                 var entry = fonts.Get(new PdfName(name));
                 if (entry is not null
                     && context.ForFont(cache, entry, () => TryGetEmbeddedCMap(context, entry)) is { } cmap)
