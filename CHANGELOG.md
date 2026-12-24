@@ -1389,6 +1389,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of unknown length are still refused. The ID string followed directly by
   segments, and the segments alone, give the same output as before.
 
+- **Every JBIG2 image decoded with `ImageDecodeMode.DecodeToRaster` was a negative and is now the
+  right way round (#619).** Black pixels were stored as sample 1 in `/DeviceGray`, where 1 is white.
+  They are now stored as 0, so every byte of the raster is the complement of what it was. Padding
+  bits at the end of a row change with it. `Passthrough` output does not change.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

@@ -48,11 +48,10 @@ namespace VellumPdf.Images;
 /// <see cref="InvalidDataException"/> naming the segment. A stream takes the rest of the data as an
 /// unknown-length segment's own, so what follows one is not seen.</para>
 ///
-/// <para><b>Polarity:</b> <see cref="ImageDecodeMode.DecodeToRaster"/> stores the decoded bits unchanged as
-/// <c>/DeviceGray</c> without <c>/Decode</c>, whose default maps sample 0 to black (ISO 32000-2 8.9.5.2),
-/// while T.88 (clause 3, NOTE 1; 5.6) gives 1 as black as the typical reading, so the raster renders as a
-/// negative. <see cref="ImageDecodeMode.Passthrough"/> embeds the segments as they are and has no such
-/// inversion.</para>
+/// <para><b>Polarity:</b> under <see cref="ImageDecodeMode.DecodeToRaster"/> a black pixel is stored as sample 0 and
+/// a white pixel as sample 1, because the image is <c>/DeviceGray</c> without <c>/Decode</c>, where sample 0 is black
+/// (ISO 32000-1 8.9.5.2). T.88 itself codes black as 1; the raster is inverted once, after the page is composed.
+/// Under <see cref="ImageDecodeMode.Passthrough"/> the segments are embedded and the viewer's decoder does this.</para>
 ///
 /// <para>When the input has no global segments the resulting XObject carries no
 /// <c>/JBIG2Globals</c> entry and is self-contained.</para>
@@ -139,7 +138,7 @@ public static class Jbig2ImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with the appropriate filter.</returns>
     /// <remarks>
     /// <see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component in both
-    /// modes.
+    /// modes. Under <see cref="ImageDecodeMode.DecodeToRaster"/> the stored sample of a black pixel is 0.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException">
@@ -552,6 +551,10 @@ public static class Jbig2ImageLoader
 
             DecodeGenericRegion(seg, data, target, width, height, rowBytes);
         }
+
+        // T.88 codes black as 1; in /DeviceGray with the default /Decode, 0 is black (#619).
+        for (var i = 0; i < raster.Length; i++)
+            raster[i] = (byte)~raster[i];
 
         return new PdfImageXObject(
             width, height, raster,

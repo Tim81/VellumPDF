@@ -640,7 +640,7 @@ public sealed class Jbig2ImageTests
         // which is why it stayed green while the table was wrong. It is kept as a regression on the
         // all-white encoder rather than as evidence about Table 1/T.6. The known-answer vectors
         // below are what carry that.
-        Assert.All(CcittImageTests.DecompressFlateStream(img.BuildStream()), b => Assert.Equal(0, b));
+        Assert.All(CcittImageTests.DecompressFlateStream(img.BuildStream()), b => Assert.Equal(0xFF, b));
     }
 
     // ── MmrDecoder: truncated MMR data throws ─────────────────────────────────
@@ -1460,7 +1460,8 @@ public sealed class Jbig2ImageTests
     /// by inflating the <c>/FlateDecode</c> stream it re-encodes them into. Rows are packed
     /// MSB-first with <c>rowBytes = (width + 7) / 8</c> bytes each; at width 8 that is exactly
     /// one byte per row, so most vectors below read a single raster byte as the whole row, and
-    /// the width-72 make-up vector reads nine.
+    /// the width-72 make-up vector reads nine. The result is the complement of the stored samples, so
+    /// the vectors read as T.88 codes them, 1 for black.
     /// </summary>
     private static byte[] DecodeMmrRaster(int width, int height, byte[] mmr)
     {
@@ -1471,7 +1472,7 @@ public sealed class Jbig2ImageTests
 
         Assert.Equal(width, img.Width);
         Assert.Equal(height, img.Height);
-        return CcittImageTests.DecompressFlateStream(img.BuildStream());
+        return [.. CcittImageTests.DecompressFlateStream(img.BuildStream()).Select(b => (byte)~b)];
     }
     // ── MmrDecoder: run-length known-answer vectors (ITU-T T.4 Table 2) ───────
 
@@ -1944,6 +1945,28 @@ public sealed class Jbig2ImageTests
         return buf;
     }
 
+    // ── DecodeToRaster polarity (#619) ──
+
+    /// <summary>
+    /// In /DeviceGray the sample 0 is black, so a black pixel is stored as a 0 bit. The first region is one black
+    /// run of 8; the second is white 0 to 2, black 2 to 5, white 5 to 8 (horizontal mode, then V0).
+    /// </summary>
+    [Fact]
+    public void Load_DecodeToRaster_StoresABlackPixelAsZero()
+    {
+        var allBlack = PackMsbFirst((0b001, 3), (0b00110101, 8), (0b000101, 6));
+        var threeBlack = PackMsbFirst((0b001, 3), (0b0111, 4), (0b10, 2), (0b1, 1));
+
+        foreach (var (mmr, stored) in new[] { (allBlack, (byte)0x00), (threeBlack, (byte)0xC7) })
+        {
+            var img = Jbig2ImageLoader.Load(
+                BuildJbig2WithMmrRegion(8, 1, mmr), new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+            Assert.Equal([stored], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+            Assert.DoesNotContain("/Decode [", DictText(img));
+        }
+    }
+
     // ── Files with the Annex D header (#570) ──
     //
     // ITU-T T.88 Annex D: after the 8-byte ID string a file has a flags byte (bit 0 set: sequential,
@@ -2306,7 +2329,7 @@ public sealed class Jbig2ImageTests
         Assert.Equal(8, passthrough.Width);
         Assert.Equal(1, passthrough.Height);
         Assert.Equal(segments[0].Concat(segments[1]).Concat(segments[2]).ToArray(), ExtractStreamBody(Serialize(passthrough)));
-        Assert.Equal([0xFF], CcittImageTests.DecompressFlateStream(raster.BuildStream()));
+        Assert.Equal([0x00], CcittImageTests.DecompressFlateStream(raster.BuildStream()));
     }
 
     private static byte[] MmrRegionData()
@@ -2377,7 +2400,7 @@ public sealed class Jbig2ImageTests
 
         var img = Jbig2ImageLoader.Load(Embedded(segments), opts);
 
-        Assert.Equal([0xFF], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+        Assert.Equal([0x00], CcittImageTests.DecompressFlateStream(img.BuildStream()));
     }
 
     [Fact]
@@ -2432,7 +2455,7 @@ public sealed class Jbig2ImageTests
 
         var raster = Jbig2ImageLoader.Load(Embedded(segments), new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
 
-        Assert.Equal([0x00], CcittImageTests.DecompressFlateStream(raster.BuildStream()));
+        Assert.Equal([0xFF], CcittImageTests.DecompressFlateStream(raster.BuildStream()));
     }
 
     /// <summary>The end-of-page segment is framing and stays exempt under DecodeToRaster too.</summary>
@@ -2451,7 +2474,7 @@ public sealed class Jbig2ImageTests
 
         var img = Jbig2ImageLoader.Load(Embedded(segments), opts);
 
-        Assert.Equal([0xFF], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+        Assert.Equal([0x00], CcittImageTests.DecompressFlateStream(img.BuildStream()));
     }
 
     /// <summary>A segment of no page with an unknown length, such as a trailing tables segment, is skipped, as in 2.3.3.</summary>

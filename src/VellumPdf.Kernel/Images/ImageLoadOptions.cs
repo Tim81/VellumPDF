@@ -46,7 +46,7 @@ public enum ImageDecodeMode
     /// <see cref="Jbig2ImageLoader"/> and, for a Group 3 strip, <see cref="TiffImageLoader"/> throw
     /// that for a coding they do not decode, and <see cref="System.IO.InvalidDataException"/> for
     /// data that does not decode. Not every loader reads the mode; see
-    /// <see cref="ImageLoadOptions.DecodeMode"/>.
+    /// <see cref="ImageLoadOptions.DecodeMode"/>. <see cref="Jbig2ImageLoader"/> stores a black pixel as sample 0.
     /// </summary>
     DecodeToRaster,
 }
