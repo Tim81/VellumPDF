@@ -2636,8 +2636,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         var described = !tags ? null
             : slice is null ? CellLinks.Describe(cell, cs, HonoursBreaks(rowIndex, cellIndex))
             : slice.Source.Links[cellIndex] ??= CellLinks.Describe(cell, cs, HonoursBreaks(rowIndex, cellIndex));
+        // The paragraph an earlier page made for this cell of a cut row. The cell keeps it, with links
+        // or without them.
+        var continued = cutRow is not null && cutRow.Cells.TryGetValue(cellIndex, out var earlier)
+            ? earlier.Paragraph
+            : null;
         var links = described is null ? null
-            : CellLinks.For(ctx, described, cell.Language, (rowIndex, cellIndex), cellX, cellY, colW, h);
+            : CellLinks.For(
+                ctx, described, cell.Language, (rowIndex, cellIndex), cellX, cellY, colW, h, continued);
         int mcid = -1;
         if (ctx.Tagged && links is null)
             mcid = ctx.Canvas.BeginMarkedContent("P");
@@ -2846,7 +2852,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (links is not null)
         {
             links.Finish();
-            trElem?.AddChild(NewCellElement(cell, row, rowSpan, colSpan, links.Element));
+            if (cutRow is null)
+                trElem?.AddChild(NewCellElement(cell, row, rowSpan, colSpan, links.Element));
+            else
+                HoldCellElement(cutRow, cellIndex, trElem!, cell, row, rowSpan, colSpan, links.Element);
             return;
         }
 
@@ -2865,24 +2874,28 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 return;
             }
 
-            // A cell of a cut row is one TH or TD with one P, which has content on every page that
-            // draws a line of it.
-            var paragraph = new PdfStructElem("P");
-            PdfStructElem cellElem;
-            if (!cutRow.Cells.TryGetValue(cellIndex, out var held))
-            {
-                cellElem = NewCellElement(cell, row, rowSpan, colSpan, paragraph);
-                trElem!.AddChild(cellElem);
-            }
-            else
-            {
-                cellElem = held.Cell;
-                if (held.Paragraph is { } earlier) paragraph = earlier;
-                else cellElem.AddChild(paragraph);
-            }
-
+            var paragraph = continued ?? new PdfStructElem("P");
             paragraph.AddMarkedContent(ctx.Page!, mcid);
-            cutRow.Cells[cellIndex] = (cellElem, paragraph);
+            HoldCellElement(cutRow, cellIndex, trElem!, cell, row, rowSpan, colSpan, paragraph);
+        }
+    }
+
+    // A cell of a cut row is one TH or TD with one P, which has content on every page that draws a
+    // line of it. The first piece that has the paragraph attaches it.
+    private static void HoldCellElement(
+        CutRowElements cutRow, int cellIndex, PdfStructElem trElem, Cell cell, Row row, int rowSpan, int colSpan,
+        PdfStructElem paragraph)
+    {
+        if (!cutRow.Cells.TryGetValue(cellIndex, out var held))
+        {
+            var cellElem = NewCellElement(cell, row, rowSpan, colSpan, paragraph);
+            trElem.AddChild(cellElem);
+            cutRow.Cells.Add(cellIndex, (cellElem, paragraph));
+        }
+        else if (held.Paragraph is null)
+        {
+            held.Cell.AddChild(paragraph);
+            cutRow.Cells[cellIndex] = (held.Cell, paragraph);
         }
     }
 

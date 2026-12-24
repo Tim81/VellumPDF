@@ -8,7 +8,8 @@ using VellumPdf.Layout.Elements.Table;
 namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>
-/// Internal: the tagged links of one table cell as one page draws it. Made for each draw. What the
+/// Internal: the tagged links of one table cell as one page draws it. Made for each draw, and for a
+/// later piece of a cut row it writes into the paragraph the cell already has. What the
 /// links of a cell are (<see cref="Described"/>) is read at each draw too, except for a cut row, which
 /// keeps it with its lines.
 /// </summary>
@@ -34,9 +35,9 @@ internal sealed class CellLinks
 
     private CellLinks(
         DrawContext ctx, string? language, Described links, (int Row, int Cell) at,
-        double cellX, double cellY, double colW, double h)
+        double cellX, double cellY, double colW, double h, PdfStructElem? continued)
     {
-        _writer = new TaggedLinks(ctx, "P", language, LinkOwner.Cell, at);
+        _writer = new TaggedLinks(ctx, "P", language, LinkOwner.Cell, at, continued);
         (_runs, _whole) = (links.Runs, links.Whole);
         (_cellX, _cellY, _cellRight, _cellBottom) = (cellX, cellY, cellX + colW, cellY + h);
     }
@@ -77,13 +78,14 @@ internal sealed class CellLinks
 
     /// <summary>
     /// Null when the cell has no tagged link. <paramref name="at"/> names the cell in a refusal.
+    /// <paramref name="continued"/> is the paragraph an earlier page made for the cell, or null.
     /// </summary>
     internal static CellLinks? For(
         DrawContext ctx, Described links, string? language, (int Row, int Cell) at,
-        double cellX, double cellY, double colW, double h) =>
+        double cellX, double cellY, double colW, double h, PdfStructElem? continued) =>
         links.Runs is null && links.Whole is null
             ? null
-            : new CellLinks(ctx, language, links, at, cellX, cellY, colW, h);
+            : new CellLinks(ctx, language, links, at, cellX, cellY, colW, h, continued);
 
     /// <summary>The cell's paragraph, which holds its marked content and its Link elements.</summary>
     internal PdfStructElem Element => _writer.Element;
