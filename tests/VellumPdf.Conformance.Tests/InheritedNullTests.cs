@@ -120,8 +120,13 @@ public sealed class InheritedNullTests
         // The page shows text in the parent's Helvetica, and has no Resources dictionary of its own.
         Assert.Contains(found, a => a.RuleId == PdfAEmbedding);
         Assert.Contains(found, a => a.RuleId == InheritedResources);
-        AssertVeraPdf(bytes, "2b", "6.2.11.4.1", 1, failed: true);
-        AssertVeraPdf(bytes, "2b", "6.2.2", 2, failed: true);
+        // ISO 32000-1, 7.3.7 and 7.3.10 make all three forms the same as no entry. veraPDF 1.30.4
+        // does not report 6.2.11.4.1 for a reference to a null object or to a missing one; that is
+        // asserted too, so that a change of veraPDF is seen. It is asked about 6.2.2 for the
+        // literal null only, the one form for which CI has shown an answer.
+        AssertVeraPdf(bytes, "2b", "6.2.11.4.1", 1, failed: value == Null);
+        if (value == Null)
+            AssertVeraPdf(bytes, "2b", "6.2.2", 2, failed: true);
     }
 
     [Theory]
