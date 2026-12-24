@@ -439,6 +439,37 @@ public sealed class AppearanceFontDictionaryTests
             Found(file.ToBytes(), PdfConformance.PdfUA1).Count(a => a.RuleId == "ISO14289-1:7.21.6-1"));
     }
 
+    // Both states of one appearance take a name from the page; only /H can have a soft mask.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void TheNamesOfBothStatesOfAnAppearanceAreAskedOfThePage(bool secondPageMasks, int findings)
+    {
+        var file = new HandFile();
+        var font = TrueType(file, SymbolOnlyProgram(file), flags: 32, "/WinAnsiEncoding");
+        var group = file.AddStream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /DeviceGray >> "
+            + "/Resources << >>",
+            "0 0 1 1 re f"u8.ToArray());
+        var first = file.AddStream("/Type /XObject /Subtype /Form /BBox [0 0 90 30]", "/G gs"u8.ToArray());
+        var second = file.AddStream("/Type /XObject /Subtype /Form /BBox [0 0 90 30]", "/H gs"u8.ToArray());
+        int[] annots =
+        [
+            file.Add(
+                "<< /Type /Annot /Subtype /Stamp /Rect [0 0 90 30] /F 4 /AS /On "
+                + $"/AP << /N << /On {first} 0 R /Off {second} 0 R >> >> >>"),
+        ];
+        const string plain = "/ExtGState << /G << /CA 1 >> /H << /CA 1 >> >>";
+        var masked =
+            $"/ExtGState << /G << /CA 1 >> /H << /SMask << /S /Luminosity /G {group} 0 R >> >> >>";
+        file.PageShowing(font, "3 Tr (A) Tj", annots: annots, resources: plain);
+        file.PageShowing(font, "3 Tr (A) Tj", annots: annots, resources: secondPageMasks ? masked : plain);
+
+        Assert.Equal(
+            findings,
+            Found(file.ToBytes(), PdfConformance.PdfUA1).Count(a => a.RuleId == "ISO14289-1:7.21.6-1"));
+    }
+
     [Fact]
     public void APageFontIsJudgedWhereAContentStreamIsAnImage()
     {
