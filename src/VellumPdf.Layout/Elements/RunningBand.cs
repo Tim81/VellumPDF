@@ -44,14 +44,15 @@ namespace VellumPdf.Layout.Elements;
 /// <para><b>The text box is the one measure of height.</b> Its height is the largest ascent plus the
 /// largest descent over the runs of the band, each taken from the font's own bounding box and scaled
 /// by the run's font size. All the text of the band sits on one baseline, with that box centred in
-/// what a <see cref="Rule"/> leaves of the band. A rule occupies <see cref="BandRule.Width"/> points
-/// at its edge and keeps a clearance of 1 point from the text box and the logos. The band's height
-/// must be at least the box height plus the rule's width and clearance, so the rule never touches
+/// what a <see cref="Rule"/> leaves of the band. A rule occupies <see cref="BandRule.Width"/> points,
+/// <see cref="BandRule.EdgeGap"/> in from its edge, and keeps a clearance of 1 point from the text box
+/// and the logos. The band's height must be at least the box height plus the rule's width, clearance
+/// and edge gap, so the rule never touches
 /// text drawn inside the font's own bounding box: an embedded font's <c>head</c> box, or Adobe's AFM
 /// <c>FontBBox</c> for a Standard 14 face. A Standard 14 face is not embedded, so a viewer that draws
 /// it in a font of its own can draw glyphs past that box, and nothing here bounds them. Embed a font
-/// where the rule must stay clear. A logo is as tall as the band less the rule's width and
-/// clearance. The box is the largest the font's box makes it, so the glyphs of ordinary text are
+/// where the rule must stay clear. A logo is as tall as the band less the rule's width,
+/// clearance and edge gap. The box is the largest the font's box makes it, so the glyphs of ordinary text are
 /// smaller and the visible gap to a rule is usually larger.</para>
 /// <para><b>Zones that would overlap are decided by priority and cut, not overprinted.</b> A logo is
 /// never cut. A text zone takes the room the zones before it in this order left it, with a gap of
@@ -71,7 +72,7 @@ namespace VellumPdf.Layout.Elements;
 /// the page that lost the most; its counts are the characters of every zone of that page added together.
 /// <b>The save refuses these before it draws:</b> logos that cannot stand side by side with the
 /// gap between them, a logo wider than the content box or that would be written with no area, and a
-/// height below the text box plus the rule's width and clearance. Each throws
+/// height below the text box plus the rule's width, clearance and edge gap. Each throws
 /// <see cref="InvalidOperationException"/> naming the band. Runs that together resolve to more than
 /// <see cref="int.MaxValue"/> characters on one page, which a template repeating <c>{chapter}</c> can
 /// reach, are refused where the band is drawn with the same exception.</para>
@@ -318,12 +319,13 @@ public sealed class RunningBand
     /// not a finite number above zero, or is below the text box (the largest ascent plus the largest
     /// descent of the band's runs, from the fonts' bounding boxes), throws
     /// <see cref="ArgumentOutOfRangeException"/> from this property. With a <see cref="Rule"/> the
-    /// save also needs the height to be at least the text box plus the rule's width plus 1 point of
-    /// clearance, and throws <see cref="InvalidOperationException"/> naming the band when it is not,
-    /// because the rule would then touch the text box. The default is the largest of the runs' leading
-    /// plus 4 (<see cref="TextStyle.Default"/>'s leading plus 4 for a band with no text) and that
-    /// minimum, so a default height never trips the refusal. A logo is as tall as the band less the
-    /// rule's width and clearance, so its width follows the height.</para>
+    /// save also needs the height to be at least the text box plus the rule's width, 1 point of
+    /// clearance and <see cref="BandRule.EdgeGap"/>, and throws <see cref="InvalidOperationException"/>
+    /// naming the band when it is not, because the text, the rule and the gap do not fit. The default
+    /// is the larger of the runs' largest leading plus 4 (<see cref="TextStyle.Default"/>'s leading
+    /// plus 4 for a band with no text) and the text box plus the rule's width and clearance, and then
+    /// the edge gap on top, so a default height never trips the refusal. A logo is as tall as the band
+    /// less the rule's width, clearance and edge gap, so its width follows the height.</para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this property on a zoned band when the value is not a finite number above zero or
@@ -582,8 +584,16 @@ public sealed class RunningBand
     /// <summary>The height of the text box: the largest ascent plus the largest descent.</summary>
     internal double TextHeight => TextExtent.Ascent + TextExtent.Descent;
 
-    /// <summary>What the rule takes from the band on its side: its width and the clearance, or zero.</summary>
-    internal double RuleClearance => Rule is { } rule ? rule.Width + RuleGap : 0;
+    /// <summary>What the rule takes from the band on its side: its width, clearance and edge gap, or zero.</summary>
+    internal double RuleClearance => RuleRoom + RuleEdgeGap;
+
+    private double RuleRoom => Rule is { } rule ? rule.Width + RuleGap : 0;
+
+    private double RuleEdgeGap => Rule?.EdgeGap ?? 0;
+
+    // The least height that holds the text and the rule. The gap is added last here and in the default
+    // height, so that rounding cannot put the default below it.
+    private double ContentHeight => TextHeight + RuleRoom + RuleEdgeGap;
 
     // The runs are immutable, so the largest leading is read once; EffectiveHeight is read for every
     // element placed, and a band of many runs would otherwise be scanned each time.
@@ -592,9 +602,9 @@ public sealed class RunningBand
     private double ZonedDefaultHeight =>
         Math.Max(
             _leadingHeight ??= AllRuns().Select(r => r.Style.EffectiveLeading).DefaultIfEmpty(TextStyle.Default.EffectiveLeading).Max() + 4,
-            TextHeight + RuleClearance);
+            TextHeight + RuleRoom) + RuleEdgeGap;
 
-    /// <summary>The height a logo is drawn at: the band less the rule and its clearance.</summary>
+    /// <summary>The height a logo is drawn at: the band less what the rule takes.</summary>
     internal double LogoHeight => EffectiveHeight - RuleClearance;
 
     private BandTemplate[][]? _zoneTemplates;
@@ -642,15 +652,19 @@ public sealed class RunningBand
         var name = kind == RunningBandKind.Header ? "header" : "footer";
         string Of(string thing) => owner is null ? $"The {name} band's {thing}" : $"The {thing} of {owner}";
         var height = EffectiveHeight;
-        var need = TextHeight + RuleClearance;
+        var need = ContentHeight;
         if (height < need)
             throw new InvalidOperationException(
                 (owner is null
                     ? FormattableString.Invariant($"The {name} band's height ({height}) cannot hold its content: its text box is {TextHeight} tall")
                     : FormattableString.Invariant($"The height ({height}) of {owner} cannot hold its content: its text box is {TextHeight} tall")) +
-                (Rule is { } r
-                    ? FormattableString.Invariant($" and its rule is {r.Width} wide with a clearance of {RuleGap}, which needs {need}.")
-                    : FormattableString.Invariant($", which needs {need}.")));
+                (Rule switch
+                {
+                    { EdgeGap: > 0 } r => FormattableString.Invariant(
+                        $" and its rule is {r.Width} wide with a clearance of {RuleGap} and an edge gap of {r.EdgeGap}, which needs {need}. Give the band a height of at least {need}, leave Height unset, or use a smaller BandRule.EdgeGap."),
+                    { } r => FormattableString.Invariant($" and its rule is {r.Width} wide with a clearance of {RuleGap}, which needs {need}."),
+                    null => FormattableString.Invariant($", which needs {need}."),
+                }));
 
         var widths = new[] { LogoWidth(0), LogoWidth(1), LogoWidth(2) };
         for (var z = 0; z < 3; z++)
@@ -685,7 +699,7 @@ public sealed class RunningBand
     /// <remarks>
     /// <see cref="Height"/> when set. Otherwise, for a string band, <see cref="Style"/>'s leading plus
     /// 4, and for a zoned band the largest leading of its runs plus 4, raised to hold the text box and
-    /// the rule; see <see cref="Height"/>. A set non-finite or negative
+    /// the rule, plus <see cref="BandRule.EdgeGap"/>; see <see cref="Height"/>. A set non-finite or negative
     /// <see cref="Height"/> is returned as given.
     /// </remarks>
     public double EffectiveHeight => Height ?? (IsZoned ? ZonedDefaultHeight : Style.EffectiveLeading + 4);
