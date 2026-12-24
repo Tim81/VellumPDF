@@ -3428,8 +3428,7 @@ public sealed partial class PdfDocument : IDisposable
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap)
     {
         // We model outline items at each level as a doubly-linked list.
-        // Algorithm: walk entries in order, keeping the path from the root to the last item, so that
-        // /Parent, /Prev and /Next can be wired.
+        // Algorithm: choose every item's parent first, then wire /Parent, /Prev and /Next from that.
 
         // Reserve refs for every item up front so we can set back-links.
         var itemRefs = new PdfIndirectReference[_outlineEntries.Count];
@@ -3438,38 +3437,25 @@ public sealed partial class PdfDocument : IDisposable
 
         var outlinesRef = registry.Reserve();
 
+        // Each entry's parent is the latest entry one level up, at level 0 and with none the outline
+        // dictionary. Where that lists an entry ahead of one added before it, the reading order that
+        // ISO 14289-1, 7.17 asks of an outline is lost, and every entry is placed by the second rule.
+        var parentItemIndex = ParentsByLevel(_outlineEntries); // -1 means root
+        if (!ListsInTheOrderAdded(parentItemIndex))
+            parentItemIndex = ParentsByNearestShallower(_outlineEntries);
+
         // Children: each item that has children gets /First, /Last, /Count set.
         // We accumulate a list of direct children refs per parent entry index.
         var childrenOf = new Dictionary<int, List<int>>(); // parent entry index → list of child entry indices
-
-        // The entry added last and its ancestors, outermost first; their levels rise by one from
-        // path[0]'s. Only these can take another child without listing it ahead of an entry that was
-        // added before it, so a reader of the outline meets the entries in the order they were added
-        // (ISO 14289-1, 7.17). An entry whose parent is not on the path, and every level 0 entry, is
-        // a top-level item.
-        var path = new List<int>();
-        var parentItemIndex = new int[_outlineEntries.Count]; // -1 means root
-        for (var i = 0; i < _outlineEntries.Count; i++)
+        for (var i = 0; i < parentItemIndex.Length; i++)
         {
-            var level = _outlineEntries[i].Level;
-            // Where the level one up sits on the path. In long, so that for int.MinValue it does not
-            // wrap round to int.MaxValue.
-            var depth = level == 0 || path.Count == 0 ? -1L : (long)level - 1 - _outlineEntries[path[0]].Level;
-            if (depth < 0 || depth >= path.Count)
-                path.Clear();
-            else
-                path.RemoveRange((int)depth + 1, path.Count - (int)depth - 1);
-
-            // Register as child of parent
-            var pid = path.Count == 0 ? -1 : path[^1];
-            parentItemIndex[i] = pid;
+            var pid = parentItemIndex[i];
             if (!childrenOf.TryGetValue(pid, out var list))
             {
                 list = [];
                 childrenOf[pid] = list;
             }
             list.Add(i);
-            path.Add(i);
         }
 
         // Wire /Prev and /Next among siblings (entries that share the same parent).
@@ -3555,6 +3541,55 @@ public sealed partial class PdfDocument : IDisposable
 
         registry.SetValue(outlinesRef, outlinesDict);
         return outlinesRef;
+    }
+
+    // The parent of each entry, -1 for the outline dictionary: the latest earlier entry one level up.
+    // For int.MinValue the level one up wraps to int.MaxValue.
+    private static int[] ParentsByLevel(IReadOnlyList<PdfOutlineEntry> entries)
+    {
+        var latestAtLevel = new Dictionary<int, int>();
+        var parents = new int[entries.Count];
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var level = entries[i].Level;
+            parents[i] = level != 0 && latestAtLevel.TryGetValue(unchecked(level - 1), out var parent) ? parent : -1;
+            latestAtLevel[level] = i;
+        }
+        return parents;
+    }
+
+    // Whether a depth-first walk of the tree meets the entries in the order they were added: each
+    // entry's parent is then the entry before it, one of that one's ancestors, or the dictionary.
+    private static bool ListsInTheOrderAdded(int[] parents)
+    {
+        var path = new Stack<int>();
+        for (var i = 0; i < parents.Length; i++)
+        {
+            while (path.Count > 0 && path.Peek() != parents[i])
+                path.Pop();
+            if (parents[i] != -1 && path.Count == 0)
+                return false;
+            path.Push(i);
+        }
+        return true;
+    }
+
+    // The parent of each entry: the nearest earlier entry with a lower level that no entry between
+    // them has closed. An entry closes those at its level or deeper, and level 0 closes all. Every
+    // tree this gives lists the entries in the order they were added.
+    private static int[] ParentsByNearestShallower(IReadOnlyList<PdfOutlineEntry> entries)
+    {
+        var open = new Stack<int>();
+        var parents = new int[entries.Count];
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var level = entries[i].Level;
+            while (open.Count > 0 && (level == 0 || entries[open.Peek()].Level >= level))
+                open.Pop();
+            parents[i] = open.Count > 0 ? open.Peek() : -1;
+            open.Push(i);
+        }
+        return parents;
     }
 
     /// <summary>

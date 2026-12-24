@@ -1027,9 +1027,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keeping the outline entry, that the five `Document.Add` overloads that carry a `TextStyle` defer a
   non-finite font size (NaN, positive and negative infinity) and an unnamed `Standard14` value to
   the save, where a nested list's indent is refused (451.2799 saves, 451.28 throws, and the boundary
-  moves with the list's margins), how a heading's level places its bookmark (level 0 is always a
-  top-level entry, and any other level hangs under the most recent earlier entry at exactly one
-  level below it, or at the top level when there is none), and that Symbol and ZapfDingbats measure
+  moves with the list's margins), how a heading's level places its bookmark in an outline that reads
+  in order (level 0 is always a top-level entry, and any other level hangs under the most recent
+  earlier entry at exactly one level below it, or at the top level when there is none), and that
+  Symbol and ZapfDingbats measure
   every non-surrogate Basic Multilingual Plane character as zero at every size probed.
 
   Documentation goes stale silently: #542's review rounds kept re-measuring partitions an earlier
@@ -1193,14 +1194,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **The outline lists bookmarks in the order they were added (#736).** A bookmark went under the most
-  recent earlier one a level up, even when other bookmarks had been added in between, so a reader of the
-  outline met it ahead of them: with headings A, B, C, D, E at levels 0, 1, 0, 2, 1 the outline read
-  A, B, D, C, E. ISO 14289-1, 7.17 says an outline should match the reading order. A bookmark now goes
-  under that entry only when it is the one added just before or one of its ancestors, and is a top-level
-  item otherwise. The same file now holds A with child B, then C, D and E at the top level. This is a
-  deliberate change of output, under every conformance claim and under none. It changes only outlines
-  that read out of order before; an outline that was in order is written as before.
+- **The outline lists bookmarks in the order they were added (#736).** A bookmark went under the latest
+  earlier one a level up, even when other bookmarks had been added in between, so a reader of the outline
+  could meet it ahead of them: with headings A, B, C, D, E at levels 0, 1, 0, 2, 1 the outline read
+  A, B, D, C, E. ISO 14289-1, 7.17 says an outline should match the reading order. Where that rule keeps
+  the order, the outline is written as before. Where it does not, every bookmark of the outline now goes
+  under the nearest earlier one with a lower level that is still open, so the same file holds A with child
+  B, then C with children D and E. This is a deliberate change of output, under every conformance claim
+  and under none, and only for outlines that read out of order before. In such an outline bookmarks that
+  were not out of order can move too: a level 2 bookmark that directly followed a level 0 one was beside
+  it and is now under it.
 
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the

@@ -305,10 +305,11 @@ public sealed class BoundaryContractTests
 
     /// <summary>
     /// A heading registers its outline entry through <see cref="DrawContext.AddOutlineEntry"/>, and
-    /// the outline builder places it by level. Level 0 is always a top-level entry. Any other level
-    /// hangs under the most recent earlier entry at exactly <c>Level - 1</c>, or at the top level
-    /// when there is none. So consecutive levels nest and a jump does not: after a level 0
-    /// heading, level 5 and level 500 both land beside it.
+    /// the outline builder places it by level. Level 0 is always a top-level entry. In an outline that
+    /// reads in order that way, any other level hangs under the most recent earlier entry at exactly
+    /// <c>Level - 1</c>, or at the top level when there is none, so consecutive levels nest and a jump
+    /// does not: after a level 0 heading, level 5 and level 500 both land beside it. The outlines here
+    /// all read in order; <c>OutlineOrderTests</c> holds the ones that would not.
     /// <see cref="Heading.Level"/> claimed the outline "still nests on the number you gave" until
     /// a measurement showed otherwise.
     /// </summary>

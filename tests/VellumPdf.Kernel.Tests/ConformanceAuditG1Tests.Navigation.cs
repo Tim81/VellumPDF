@@ -554,7 +554,7 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_17_AHeadingThatWouldBeListedOutOfOrderIsATopLevelItem()
+    public void Iso14289_1_7_17_AnOutlineThatWouldReadOutOfOrderNestsUnderTheShallowerHeadingStillOpen()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2u);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
@@ -565,11 +565,11 @@ public sealed partial class ConformanceAuditG1Tests
 
         var (_, top) = ReadOutline(pdf);
 
-        // D and E are one level below B, the latest entry that could take them, but C has been added
-        // since: under B they would be listed ahead of C. So they are top-level items, and the level
-        // they were given is not matched.
-        Assert.Equal(["A", "C", "D", "E"], top.Select(i => i.Title));
+        // Under "one level up" D would be a child of B and be listed ahead of C. So every heading
+        // goes under the nearest earlier one with a lower level that is still open: D and E under C.
+        Assert.Equal(["A", "C"], top.Select(i => i.Title));
         Assert.Equal(["B"], top[0].Children.Select(i => i.Title));
+        Assert.Equal(["D", "E"], top[1].Children.Select(i => i.Title));
     }
 
     [Fact]
