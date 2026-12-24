@@ -67,6 +67,9 @@ public sealed class PdfPage
     /// even when the bytes set are ones a canvas wrote. A font name given to
     /// <see cref="Canvas.PdfCanvas.SetFont"/> stays among the page's resources and is still
     /// checked.</para>
+    /// <para>It discards as well where a long shown string is divided. Bytes set here are written as they are, so
+    /// under a PDF/A-2 claim a string over 32,767 bytes in them is neither divided nor refused, even when they are the
+    /// bytes this property returned. <b>Do not pass</b> one.</para>
     /// <para>Setting it leaves the page's graphics states and shadings as they are, so a name such as
     /// <c>GS1</c> or <c>Sh1</c> in bytes set here stands for the value of the canvas finished last on the
     /// page, where that canvas used the name. <b>Do not pass</b> bytes joined from two canvases: every
@@ -102,6 +105,29 @@ public sealed class PdfPage
     /// PDF/A save judges. Cleared when <see cref="ContentBytes"/> is set directly.
     /// </summary>
     internal Canvas.ContentLimits ContentLimits { get; private set; }
+
+    /// <summary>
+    /// The content bytes a save writes. Under a PDF/A claim each shown string over 32,767 bytes is written as
+    /// several <c>Tj</c> operators, which draw the same (ISO 19005-2, 6.1.13; ISO 32000-1, 9.4.3).
+    /// </summary>
+    internal byte[] ContentToSave(bool limitApplies)
+    {
+        var content = _contentBytes ?? [];
+        if (!limitApplies || ContentLimits.Splits is not { Count: > 0 } splits)
+            return content;
+
+        using var buffer = new MemoryStream(content.Length + (splits.Count * 7));
+        var written = 0;
+        foreach (var split in splits)
+        {
+            buffer.Write(content, written, split.Offset - written);
+            buffer.Write(split.Hex ? "> Tj\n<"u8 : ") Tj\n("u8);
+            written = split.Offset;
+        }
+
+        buffer.Write(content, written, content.Length - written);
+        return buffer.ToArray();
+    }
 
     /// <summary>The inline graphics states and shadings of this page, for a PDF/A save to
     /// judge.</summary>

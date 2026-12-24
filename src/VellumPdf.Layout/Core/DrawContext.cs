@@ -217,7 +217,12 @@ public sealed class DrawContext
     /// ones whose sum overflows. The save throws when it writes the annotation's rectangle.</para>
     /// <para>Do not pass a null or relative <paramref name="uri"/>. A later major version will
     /// refuse a value that is not an absolute URI.</para>
+    /// <para><b>Under a PDF/A-2 claim a URI over 32,767 bytes as written, which is percent-encoded, is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
     /// save overloads, not from this call, when a value written into the rectangle is not finite.
@@ -389,14 +394,18 @@ public sealed class DrawContext
     /// <para>A null <paramref name="title"/> and a non-finite <paramref name="layoutY"/> are
     /// accepted here and make the save throw when it writes the outline.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is written as U+FFFD.</b> The
-    /// title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
-    /// be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse
-    /// it.</para>
+    /// title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part
+    /// of. <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
     /// <para>Do not pass a null title or a non-finite position. A later major version will refuse
     /// both from this call. This overload is equivalent to
     /// <see cref="AddOutlineEntry(string, int, double, bool)"/> with <c>expanded</c> true, without
     /// that overload's refusals at the call.</para>
+    /// <para><b>Under a PDF/A-2 claim a title over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when this context was constructed with a null document. Also raised
     /// from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save
@@ -443,13 +452,18 @@ public sealed class DrawContext
     /// has a parent. So an entry at level -1 never has children: the entries after it at level 0
     /// are top-level.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is not refused; it is written as
-    /// U+FFFD.</b> The title is a UTF-16BE text string (ISO 32000-2, 7.9.2.2.1), which an unpaired
+    /// U+FFFD.</b> The title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired
     /// surrogate cannot be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0
     /// will refuse it.</para>
     /// <para>These refusals are raised from the <c>Draw</c> of the renderer that calls this
     /// method, which <see cref="VellumPdf.Layout.Document"/> runs inside its save, so a throw
     /// leaves that document unable to be saved again.</para>
+    /// <para><b>Under a PDF/A-2 claim a title over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// Raised from this call when <paramref name="title"/> is <see langword="null"/>. Also raised
     /// from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save
