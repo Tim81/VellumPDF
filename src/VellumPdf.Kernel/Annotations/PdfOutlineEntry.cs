@@ -67,8 +67,12 @@ public sealed class PdfOutlineEntry
     /// Nesting level. 0 = top-level; each increment adds one level of indentation.
     /// </summary>
     /// <remarks>
-    /// The parent of an entry is the nearest earlier entry one level lower. With no such entry it is
-    /// written as a top-level item, and level 0 is always top level. No level is refused.
+    /// <b>No level is refused.</b> An entry goes under the latest earlier entry one level lower, and to
+    /// the top level at level 0 or with no such entry, as long as the outline then lists every entry
+    /// in the order they were added. Where that would list one out of order, every entry of the
+    /// outline instead goes under the nearest earlier one with a lower level that is still open, or to
+    /// the top level with none: an entry closes those at its level or deeper, and level 0 closes all. For
+    /// <see cref="int.MinValue"/> "one level lower" in the first rule wraps to <see cref="int.MaxValue"/>.
     /// <para><b>Do not</b> skip a level or pass a negative one, and do not rely on where such an entry
     /// is placed.</para>
     /// </remarks>

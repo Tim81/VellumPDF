@@ -496,11 +496,12 @@ doc.AddOutlineEntry(new PdfOutlineEntry
 Outline titles are stored as UTF-16BE and displayed verbatim by viewers. Under a
 PDF/A-2 claim a title whose UTF-16BE form is over 32,767 bytes is written one byte
 a character if its characters allow that and it then fits. Otherwise `Save` refuses it.
-Setting `Level` controls nesting: `0` is a root item; `1` is a child of the
-nearest preceding `Level 0` entry, and so on. An entry with no earlier entry one
-level lower is written as a top-level item, and `0` is always top level. Do not
-skip a level or pass a negative one, and do not rely on where such an entry is
-placed.
+Setting `Level` controls nesting. An entry goes under the latest earlier entry one level lower, and to
+the top level at level 0 or with no such entry, as long as the outline then lists every entry in the
+order they were added. Where that would list one out of order, every entry of the outline instead goes
+under the nearest earlier one with a lower level that is still open, or to the top level with none: an
+entry closes those at its level or deeper, and level 0 closes all. No level is refused. Do not skip a
+level or pass a negative one, and do not rely on where such an entry is placed.
 
 ---
 

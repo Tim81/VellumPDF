@@ -382,10 +382,12 @@ public sealed class DrawContext
     /// <paramref name="layoutY"/> is the layout-space Y of the target position.
     /// </summary>
     /// <remarks>
-    /// <paramref name="level"/> is not refused. Level 0 is a top-level entry. Any other level,
-    /// negative included, nests under the most recent earlier entry one level up, and goes to the
-    /// top level when there is none. For <see cref="int.MinValue"/> the level one up wraps to
-    /// <see cref="int.MaxValue"/>.
+    /// <paramref name="level"/> is not refused. The entry goes under the latest earlier entry one level
+    /// up, and to the top level at level 0 or with no such entry, as long as the outline then lists
+    /// every entry in the order they were added; for <see cref="int.MinValue"/> the level one up wraps
+    /// to <see cref="int.MaxValue"/>. Where that would list one out of order, every entry of the
+    /// outline instead goes under the nearest earlier one with a lower level that is still open, or to
+    /// the top level with none: an entry closes those at its level or deeper, and level 0 closes all.
     /// <para>A null <paramref name="title"/> and a non-finite <paramref name="layoutY"/> are
     /// accepted here and make the save throw when it writes the outline.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is written as U+FFFD.</b> The
@@ -436,16 +438,17 @@ public sealed class DrawContext
     /// <b>A position that does not map to a finite destination is refused</b> the same way, with
     /// <see cref="ArgumentOutOfRangeException"/>, because a non-finite <c>/XYZ</c> operand is not a
     /// valid PDF number.
-    /// <para><paramref name="level"/> is not refused. Level 0 is a top-level entry. Any other
-    /// level, negative included, nests under the most recent earlier entry at exactly one level
-    /// less, and goes to the top level when there is none. For <see cref="int.MinValue"/> the level
-    /// one less wraps to <see cref="int.MaxValue"/>.</para>
+    /// <para><paramref name="level"/> is not refused. The entry goes under the latest earlier entry
+    /// one level up, and to the top level at level 0 or with no such entry, as long as the outline
+    /// then lists every entry in the order they were added; for <see cref="int.MinValue"/> the level
+    /// one up wraps to <see cref="int.MaxValue"/>. Where that would list one out of order, every
+    /// entry of the outline instead goes under the nearest earlier one with a lower level that is
+    /// still open, or to the top level with none: an entry closes those at its level or deeper, and
+    /// level 0 closes all.</para>
     /// <para><paramref name="expanded"/> is not refused. <see langword="false"/> writes a negative
     /// <c>/Count</c> (ISO 32000-2:2020, 12.3.3, Table 151), but only on an entry that has
-    /// children, and the value is not written otherwise. An entry has children when a later entry
-    /// at its level + 1 finds it as the most recent earlier entry at its level, and level 0 never
-    /// has a parent. So an entry at level -1 never has children: the entries after it at level 0
-    /// are top-level.</para>
+    /// children, and the value is not written otherwise. Which entries have children follows from the
+    /// levels of the whole outline, as above.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is not refused; it is written as
     /// U+FFFD.</b> The title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired
     /// surrogate cannot be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0

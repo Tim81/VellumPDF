@@ -554,7 +554,7 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_17_AnOutlineWhoseLevelsSkipIsNestedUnderTheEarlierItemOfTheLevelAbove()
+    public void Iso14289_1_7_17_AnOutlineThatWouldReadOutOfOrderNestsUnderTheShallowerHeadingStillOpen()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2u);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
@@ -565,14 +565,14 @@ public sealed partial class ConformanceAuditG1Tests
 
         var (_, top) = ReadOutline(pdf);
 
-        // What the file holds today: D is a child of B, which is under A, although C comes between B
-        // and D in the document. Valid under 12.3.3 (the order of a linked list is the list's own);
-        // it does not match the reading order that 7.17 asks of an outline. See the skipped test.
+        // Under "one level up" D would be a child of B and be listed ahead of C. So every heading
+        // goes under the nearest earlier one with a lower level that is still open: D and E under C.
         Assert.Equal(["A", "C"], top.Select(i => i.Title));
-        Assert.Equal(["A", "B", "D", "C", "E"], Flatten(top).Select(i => i.Title));
+        Assert.Equal(["B"], top[0].Children.Select(i => i.Title));
+        Assert.Equal(["D", "E"], top[1].Children.Select(i => i.Title));
     }
 
-    [Fact(Skip = "#736: an outline whose level skips lists a heading before an earlier one; ISO 14289-1, 7.17 (should)")]
+    [Fact]
     public void Iso14289_1_7_17_TheOutlineListsHeadingsInTheOrderTheyOccur()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2u);
