@@ -11029,6 +11029,26 @@ public sealed partial class PdfPreflightTests
     }
 
     /// <summary>
+    /// 7.4.3: H7 and up are read at their own level, although the role map sends them to H6.
+    /// </summary>
+    [Theory]
+    [InlineData("H7", "H8", false)]
+    [InlineData("H8", "H9", true)]
+    [InlineData("H7", "H9", true)]
+    public void UaHeadingPastTheSixth_IsReadAtItsOwnLevel(string seventh, string eighth, bool fires)
+    {
+        var headings = new[] { "H1", "H2", "H3", "H4", "H5", "H6", seventh, eighth };
+        var bytes = BuildUaPdfWithStructTree(
+        [
+            "<< /Type /StructTreeRoot /K [5 0 R] /RoleMap << /H7 /H6 /H8 /H6 /H9 /H6 >> >>",
+            "<< /Type /StructElem /S /Document /P 4 0 R /K [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R] >>",
+            .. headings.Select(h => $"<< /Type /StructElem /S /{h} /P 5 0 R >>"),
+        ]);
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
+        Assert.Equal(fires, result.Assertions.Any(a => a.RuleId == "ISO14289-1:7.4.2-1"));
+    }
+
+    /// <summary>
     /// §7.4.2-1 FP guard: H1→H2→H3 in document order must NOT fire 7.4.2-1 — each heading
     /// advances by exactly one level.
     /// Cross-validated against veraPDF 1.30.2: 742-h1-h2-h3-ok → PASS (exit 0).
