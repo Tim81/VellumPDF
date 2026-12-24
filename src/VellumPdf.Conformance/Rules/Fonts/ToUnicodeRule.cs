@@ -22,11 +22,11 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// derivable from a standard encoding, and Type 0 fonts using a predefined non-Identity CMap, are
 /// mappable without a <c>/ToUnicode</c> entry and are not checked here.
 /// <para>
-/// Only fonts that a page actually selects via a <c>Tf</c> operator in its content stream are
-/// validated (matching veraPDF, which validates only the current graphics state — issue #118).
-/// Fonts present in <c>/Resources /Font</c> but never selected are not checked. Fonts used only
-/// within form XObjects, Type 3 glyph procedures, or annotation appearance streams are not detected
-/// here at all, which is tracked as issue #450.
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont"/> gives: the ones a
+/// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
+/// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
+/// are not checked, and neither are fonts used only within form XObjects, Type 3 glyph procedures,
+/// or a rollover or down appearance (#450).
 /// </para>
 /// </remarks>
 internal sealed class ToUnicodeRule : IConformanceRule
@@ -39,14 +39,14 @@ internal sealed class ToUnicodeRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             if ((context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value != "Type0")
-                continue;
+                return;
 
             var encoding = (context.Resolve(font.Get(PdfName.Encoding)) as PdfName)?.Value;
             if (encoding is not ("Identity-H" or "Identity-V"))
-                continue;
+                return;
 
             // A valid /ToUnicode is a CMap *stream*; a missing, null, non-stream, or predefined
             // /Identity (a name, not a stream) value provides no real mapping and is rejected.
@@ -61,6 +61,6 @@ internal sealed class ToUnicodeRule : IConformanceRule
                     $"{which} uses Identity encoding and shall provide a /ToUnicode CMap "
                     + "for PDF/A-2u conformance.");
             }
-        }
+        });
     }
 }

@@ -237,7 +237,7 @@ string references no glyph. veraPDF 1.30.4 reports 7.21.4.1-1 (PDF/UA-1) and 6.2
 all the same for a text field without text, saved with no claim, whose appearance selects Helvetica
 and shows `()`. This library reports no finding for that appearance. For ISO 19005-2, which is not
 held, this rests on a reading of 6.2.11.4.1 by which a font is used where a content stream references
-one of its glyphs.
+one of its glyphs. The font dictionary checks that read appearances (#952) use the same test.
 
 A file that has to pass veraPDF as well:
 

@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using VellumPdf.Core;
 using VellumPdf.Reader;
 
@@ -14,6 +15,8 @@ namespace VellumPdf.Conformance.Rules;
 internal sealed class PreflightContext
 {
     private readonly List<PreflightAssertion> _assertions;
+    private List<(object Key, PdfDictionary Font, int Page)>? _appearanceFonts;
+    private int? _appearancePage;
 
     internal PreflightContext(
         PdfDocumentReader reader,
@@ -375,24 +378,80 @@ internal sealed class PreflightContext
     }
 
     /// <summary>
-    /// Enumerates the distinct font dictionaries that are actually <em>used</em> by page content:
-    /// only fonts whose resource key appears in a <c>Tf</c> text-font operator in that page's
-    /// content stream are yielded. Each font object is yielded once even when shared across pages,
-    /// matching veraPDF's behaviour of validating only fonts selected by the current graphics state
-    /// rather than every font merely present in <c>/Resources /Font</c> (issue #118).
+    /// Runs <paramref name="check"/> on each font dictionary that page content selects or that an
+    /// annotation appearance shows a glyph with. Each font is given once.
     /// </summary>
     /// <remarks>
-    /// Limitation: fonts referenced only from form XObjects, Type 3 glyph procedures, or annotation
-    /// appearance streams are not returned here, which is tracked as issue #450. A rule that reads
-    /// appearances does so itself, with <see cref="ContentStreamUsage.AnalyzeAppearances"/>. For a
-    /// rule that does not, fonts used <em>only</em> in those contexts are under-detected rather than
-    /// over-rejected, which is the conservative direction.
+    /// The page fonts come first, from <see cref="EnumerateUsedFontEntries"/>. Then, for a font that
+    /// no page selects, the normal appearance stream of each annotation is read, as
+    /// <see cref="ContentStreamUsage.AnalyzeAppearances"/> describes: a font is taken where the stream
+    /// shows at least one glyph with it, in any rendering mode. A finding that
+    /// <paramref name="check"/> reports for such a font says so and names the page. Where
+    /// <paramref name="check"/> throws on such a font, that font is skipped. Fonts used only within
+    /// form XObjects, Type 3 glyph procedures, or a rollover or down appearance are not given (#450).
     /// </remarks>
-    public IEnumerable<PdfDictionary> EnumerateUsedFonts()
-        => EnumerateUsedFontEntries().Select(f => f.Font);
+    public void ForEachShownFont(Action<PdfDictionary> check)
+    {
+        var onPages = new HashSet<object>();
+        foreach (var (entry, font) in EnumerateUsedFontEntries())
+        {
+            onPages.Add(ContentStreamUsage.FontKey(entry, font));
+            check(font);
+        }
+
+        foreach (var (key, font, page) in _appearanceFonts ??= ReadAppearanceFonts())
+        {
+            if (onPages.Contains(key))
+                continue;
+
+            _appearancePage = page;
+            try
+            {
+                check(font);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // A damaged font object is skipped.
+            }
+            finally
+            {
+                _appearancePage = null;
+            }
+        }
+    }
+
+    // The fonts that annotation appearances show a glyph with, each once, with the first page that does.
+    private List<(object Key, PdfDictionary Font, int Page)> ReadAppearanceFonts()
+    {
+        var found = new List<(object Key, PdfDictionary Font, int Page)>();
+        var keys = new HashSet<object>();
+        var read = new HashSet<object>();
+        var pageNumber = 0;
+        foreach (var page in EnumeratePages())
+        {
+            pageNumber++;
+            foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(this, page, read))
+            {
+                foreach (var name in ContentStreamUsage.ShownWithGlyph(usage))
+                {
+                    var font = ContentStreamUsage.OrNull(() => fonts.Get(new PdfName(name)) is { } entry
+                        && Resolve(entry) is PdfDictionary dictionary
+                            ? Tuple.Create(ContentStreamUsage.FontKey(entry, dictionary), dictionary)
+                            : null);
+                    if (font is not null && keys.Add(font.Item1))
+                        found.Add((font.Item1, font.Item2, pageNumber));
+                }
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>
-    /// <see cref="EnumerateUsedFonts"/> with the resource entry that names each font.
+    /// The distinct font dictionaries that page content selects, each with the resource entry that
+    /// names it: only a font whose resource key appears in a <c>Tf</c> operator in that page's
+    /// content stream. Each font object is given once even when shared across pages, matching
+    /// veraPDF, which validates only the fonts the graphics state selects (issue #118).
     /// </summary>
     public IEnumerable<(PdfObject Entry, PdfDictionary Font)> EnumerateUsedFontEntries()
     {
@@ -569,6 +628,14 @@ internal sealed class PreflightContext
         string message,
         string? objectRef = null)
     {
+        if (_appearancePage is { } page)
+        {
+            message += string.Create(
+                CultureInfo.InvariantCulture,
+                $" The font is used in the appearance of an annotation on page {page} ({clause}). "
+                + $"Change that font, or remove the conformance claim.");
+        }
+
         if (message is { Length: > MaxMessageChars })
         {
             // A message can end mid-surrogate-pair when the producer value came from UTF-16BE

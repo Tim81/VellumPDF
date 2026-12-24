@@ -1380,6 +1380,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The font dictionary checks also judge fonts that only annotation appearances show (#952).** Under
+  PDF/A-2 these are the checks of 6.2.11.2, 6.2.11.3, 6.2.11.4.2, 6.2.11.6 and, under 2u and 2a,
+  the `ToUnicode` entry of a Type 0 font (6.2.11.7.2). Under PDF/UA-1 they are those of 7.21.3,
+  7.21.4.2 and 7.21.6. A font is judged where the normal appearance of an annotation, hidden ones
+  included, shows at least one glyph with it, in any rendering mode. The finding names the page. A
+  damaged appearance font is skipped. Checks that read glyphs, widths and rollover or down
+  appearances are unchanged. Files with such a fault in an appearance font now fail preflight.
+
 - **PDF/UA-1 preflight reads the fonts of annotation appearances (#882).** A form field draws its
   text in an appearance stream, which the font embedding check (7.21.4.1) and the Unicode mapping
   check (7.21.7) did not read, so a file with fields in an unembedded Helvetica or ZapfDingbats was

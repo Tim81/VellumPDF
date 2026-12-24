@@ -25,8 +25,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// Only subset-tagged CIDFontType2 fonts with an Identity <c>/CIDToGIDMap</c> (or none) are
 /// checked. A non-Identity stream CIDToGIDMap makes the present-CID set depend on that map, so
 /// the check is skipped there (deferred edge). A missing or unparseable program degrades to no
-/// finding. Only fonts actually selected via a <c>Tf</c> operator are evaluated (usage-scoped,
-/// matching veraPDF).
+/// finding. Only fonts that page content selects with a <c>Tf</c>
+/// operator, or that a normal annotation appearance shows a glyph with (#952), are evaluated.
 /// </para>
 /// <para>
 /// veraPDF probe: a subset CIDFontType2 with an incorrect /CIDSet (marking too few bits) →
@@ -54,14 +54,14 @@ internal sealed class UaCidSetRule : IConformanceRule
     {
         var reported = new HashSet<int>();
 
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             if (context.Resolve(font.Get(PdfName.Subtype)) is not PdfName { Value: "Type0" })
-                continue;
+                return;
 
             if (context.Resolve(font.Get(_descendantFonts)) is not PdfArray descendants
                 || descendants.Count == 0)
-                continue;
+                return;
 
             for (var i = 0; i < descendants.Count; i++)
             {
@@ -74,7 +74,7 @@ internal sealed class UaCidSetRule : IConformanceRule
 
                 CheckCidFont(context, cidFont);
             }
-        }
+        });
     }
 
     private void CheckCidFont(PreflightContext context, PdfDictionary cidFont)

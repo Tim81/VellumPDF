@@ -240,7 +240,8 @@ public static class ConformanceCatalog
             "An Interpolate true image drawn from a form XObject, and an inline image with /I " +
             "true, pass here and fail veraPDF (#418).",
         ["6.2.11.7.2-1"] =
-            "Only Type 0 fonts using Identity-H or Identity-V that page content selects with Tf " +
+            "Only Type 0 fonts using Identity-H or Identity-V that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, " +
             "are checked: a Type 3 font with glyph names outside the Adobe Glyph List and no " +
             "/ToUnicode passes here and fails veraPDF, and so does an Identity-H font with no " +
             "/ToUnicode shown inside a form XObject (#418).",
@@ -371,34 +372,43 @@ public static class ConformanceCatalog
             "Only ExtGStates that page content applies are checked: /BM /Bogus applied inside a " +
             "form passes here and fails veraPDF (#418).",
         ["6.2.11.2-1"] =
-            "Only fonts that page content selects with Tf are checked: a font dictionary with no " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a font dictionary with no " +
             "/Type, shown inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.2-2"] =
-            "Only fonts that page content selects with Tf are checked: a Type 0 font whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a Type 0 font whose " +
             "descendant has /Subtype /Foo, shown inside a form XObject, passes here and fails " +
             "veraPDF (#418).",
         ["6.2.11.2-3"] =
-            "Only fonts that page content selects with Tf are checked: a TrueType font with no " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a TrueType font with no " +
             "/BaseFont, shown inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.2-4"] =
-            "Only fonts that page content selects with Tf are checked: a simple font with no " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a simple font with no " +
             "/FirstChar, shown inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.2-5"] =
-            "Only fonts that page content selects with Tf are checked: a simple font with no " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a simple font with no " +
             "/LastChar, shown inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.2-6"] =
-            "Only fonts that page content selects with Tf are checked: a simple font with no " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a simple font with no " +
             "/Widths, shown inside a form XObject, passes here and fails veraPDF (#418).",
         ["6.2.11.2-7"] =
-            "Only fonts that page content selects with Tf are checked: an embedded /FontFile3 " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: an embedded /FontFile3 " +
             "with /Subtype /Foo, in a font shown inside a form XObject, passes here and fails " +
             "veraPDF (#418).",
         ["6.2.11.3.2-1"] =
-            "Only fonts that page content selects with Tf are checked: an embedded CIDFontType2 " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: an embedded CIDFontType2 " +
             "with no /CIDToGIDMap, shown inside a form XObject, passes here and fails veraPDF " +
             "(#418).",
         ["6.2.11.3.3-1"] =
-            "Only fonts that page content selects with Tf are checked: a Type 0 font whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a Type 0 font whose " +
             "/Encoding names no predefined CMap, shown inside a form XObject, passes here and " +
             "fails veraPDF (#418).",
         ["6.2.11.3.3-2"] =
@@ -414,11 +424,13 @@ public static class ConformanceCatalog
             "count of an embedded CIDFontType2, shown inside a form XObject, passes here and " +
             "fails veraPDF (#418).",
         ["6.2.11.4.2-1"] =
-            "Only fonts that page content selects with Tf are checked: a Type 1 subset whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a Type 1 subset whose " +
             "/CharSet omits a glyph, shown inside a form XObject, passes here and fails veraPDF " +
             "(#418).",
         ["6.2.11.4.2-2"] =
-            "Only fonts that page content selects with Tf are checked: an embedded CIDFontType2 " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: an embedded CIDFontType2 " +
             "whose /CIDSet omits a shown CID, shown inside a form XObject, passes here and fails " +
             "veraPDF (#418).",
         ["6.2.11.5-1"] =
@@ -426,19 +438,23 @@ public static class ConformanceCatalog
             "/Widths differ from the embedded program, shown inside a form XObject, passes here " +
             "and fails veraPDF (#418).",
         ["6.2.11.6-1"] =
-            "Only fonts that page content selects with Tf are checked: a non-symbolic TrueType " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a non-symbolic TrueType " +
             "program with no cmap table, in a font shown inside a form XObject, passes here and " +
             "fails veraPDF (#418).",
         ["6.2.11.6-2"] =
-            "Only fonts that page content selects with Tf are checked: a non-symbolic TrueType " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a non-symbolic TrueType " +
             "font with /Encoding /MacExpertEncoding, shown inside a form XObject, passes here " +
             "and fails veraPDF (#418).",
         ["6.2.11.6-3"] =
-            "Only fonts that page content selects with Tf are checked: a symbolic TrueType font " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a symbolic TrueType font " +
             "with an /Encoding entry, shown inside a form XObject, passes here and fails veraPDF " +
             "(#418).",
         ["6.2.11.6-4"] =
-            "Only fonts that page content selects with Tf are checked: a symbolic TrueType font " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are checked: a symbolic TrueType font " +
             "whose program has several cmap subtables and no (3,0), shown inside a form XObject, " +
             "passes here and fails veraPDF (#418).",
         // 6.1.8-1 moved to Implemented (NameUtf8Rule: CheckStructureTypeNames now delegates to
@@ -762,39 +778,48 @@ public static class ConformanceCatalog
             "Only page content streams are scanned: text shown inside a form XObject with no " +
             "determinable language passes here and fails veraPDF (#428).",
         ["7.21.3.2-1"] =
-            "Only fonts that page content selects with Tf are examined: an embedded CIDFontType2 " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: an embedded CIDFontType2 " +
             "with no /CIDToGIDMap, shown inside a form XObject, passes here and fails veraPDF " +
             "(#428).",
         ["7.21.3.3-1"] =
-            "Only fonts that page content selects with Tf are examined: a Type 0 font whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: a Type 0 font whose " +
             "/Encoding names no predefined CMap, shown inside a form XObject, passes here and " +
             "fails veraPDF (#428).",
         ["7.21.3.3-2"] =
-            "Only fonts that page content selects with Tf are examined: an embedded CMap whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: an embedded CMap whose " +
             "/WMode differs between its stream dictionary and its program, in a font shown " +
             "inside a form XObject, passes here and fails veraPDF (#428).",
         ["7.21.4.2-1"] =
-            "Only fonts that page content selects with Tf are examined: a Type 1 subset whose " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: a Type 1 subset whose " +
             "/CharSet omits a glyph, shown inside a form XObject, passes here and fails veraPDF " +
             "(#428).",
         ["7.21.4.2-2"] =
-            "Only fonts that page content selects with Tf are examined: an embedded CIDFontType2 " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: an embedded CIDFontType2 " +
             "whose /CIDSet omits a shown CID, shown inside a form XObject, passes here and fails " +
             "veraPDF (#428).",
         ["7.21.6-1"] =
-            "Only fonts that page content selects with Tf are examined: a non-symbolic TrueType " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: a non-symbolic TrueType " +
             "program with no cmap table, in a font shown inside a form XObject, passes here and " +
             "fails veraPDF (#428).",
         ["7.21.6-2"] =
-            "Only fonts that page content selects with Tf are examined: a non-symbolic TrueType " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: a non-symbolic TrueType " +
             "font with /Encoding /MacExpertEncoding, shown inside a form XObject, passes here " +
             "and fails veraPDF (#428).",
         ["7.21.6-3"] =
-            "Only fonts that page content selects with Tf are examined: a symbolic TrueType font " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: a symbolic TrueType font " +
             "with an /Encoding entry, shown inside a form XObject, passes here and fails veraPDF " +
             "(#428).",
         ["7.21.6-4"] =
-            "Only fonts that page content selects with Tf are examined: a symbolic TrueType font " +
+            "Only fonts that page content selects with Tf, or that a normal annotation appearance " +
+            "shows, are examined: a symbolic TrueType font " +
             "whose program has several cmap subtables and no (3,0), shown inside a form XObject, " +
             "passes here and fails veraPDF (#428).",
         ["7.1-3"] =

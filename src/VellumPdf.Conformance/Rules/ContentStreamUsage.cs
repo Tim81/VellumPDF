@@ -418,6 +418,22 @@ internal static class ContentStreamUsage
     }
 
     /// <summary>
+    /// The font resource names that one content stream shows at least one glyph with, in any rendering
+    /// mode.
+    /// </summary>
+    public static HashSet<string> ShownWithGlyph(ContentUsage usage)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var show in usage.TextShows)
+        {
+            if (show is { FontResourceName: { Length: > 0 } name } && show.Bytes.Length > 0)
+                names.Add(name);
+        }
+
+        return names;
+    }
+
+    /// <summary>
     /// The font resource names that one content stream shows in a rendering mode other than 3.
     /// </summary>
     /// <param name="usage">The usage of the stream.</param>

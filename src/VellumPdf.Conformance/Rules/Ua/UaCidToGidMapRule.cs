@@ -17,7 +17,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// veraPDF, before ISO 14289-1 was held. The 2026-11-21 audit against the clause text (#428) found
 /// it narrower: 7.21.3.2 requires a stream or the name <c>Identity</c>, and this rule checks only
 /// that the key is present, so <c>/CIDToGIDMap /Foo</c> passes. Only fonts that page content
-/// selects with <c>Tf</c> are examined.
+/// selects with <c>Tf</c>, or that a normal annotation appearance shows a glyph with (#952), are
+/// examined.
 /// <para>
 /// The rule fires only when: (a) the font's <c>/Subtype</c> is <c>CIDFontType2</c>, AND (b) the
 /// descendant CIDFont has an embedded font program (i.e. <c>containsFontFile == true</c>), AND
@@ -26,9 +27,10 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// descendant (e.g. <c>CIDFontType0</c>) is also exempt.
 /// </para>
 /// <para>
-/// Only fonts that a page actually selects via a <c>Tf</c> operator in its content stream are
-/// validated (matching veraPDF, which validates only the current graphics state — issue #118).
-/// Fonts present in <c>/Resources /Font</c> but never selected are not checked.
+/// The fonts validated are those <see cref="PreflightContext.ForEachShownFont"/> gives: the ones a
+/// <c>Tf</c> operator selects in page content (issue #118), and the ones a normal annotation
+/// appearance shows a glyph with (#952). Fonts present in <c>/Resources /Font</c> but never selected
+/// are not checked.
 /// </para>
 /// <para>
 /// A font shown only inside a form XObject is not examined, and veraPDF 1.30.2 and 1.30.4
@@ -49,26 +51,26 @@ internal sealed class UaCidToGidMapRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        foreach (var font in context.EnumerateUsedFonts())
+        context.ForEachShownFont(font =>
         {
             if ((context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value != "Type0")
-                continue;
+                return;
 
             if (context.Resolve(font.Get(_descendantFonts)) is not PdfArray descendants
                 || descendants.Count == 0
                 || context.Resolve(descendants[0]) is not PdfDictionary cidFont)
-                continue;
+                return;
 
             if ((context.Resolve(cidFont.Get(PdfName.Subtype)) as PdfName)?.Value != "CIDFontType2")
-                continue;
+                return;
 
             // Only embedded CIDFontType2 fonts are required to carry /CIDToGIDMap (veraPDF predicate:
             // containsFontFile == false → exempt). Check for either FontFile2 or FontFile3 presence.
             if (context.Resolve(cidFont.Get(_fontDescriptor)) is not PdfDictionary descriptor)
-                continue;
+                return;
             if (context.ResolveStream(descriptor.Get(_fontFile2)) is null
                 && context.ResolveStream(descriptor.Get(_fontFile3)) is null)
-                continue; // not embedded, exempt
+                return; // not embedded, exempt
 
             // The /CIDToGIDMap entry must be present (any value — Identity name or stream both satisfy).
             if (cidFont.Get(_cidToGidMap) is null)
@@ -84,6 +86,6 @@ internal sealed class UaCidToGidMapRule : IConformanceRule
                     + "requires every embedded CIDFontType2 to carry a /CIDToGIDMap (name /Identity "
                     + "or a stream mapping CIDs to glyph indices).");
             }
-        }
+        });
     }
 }

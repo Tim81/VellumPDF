@@ -309,7 +309,7 @@ public sealed class AppearanceFontInputTests
     }
 
     // Objects 1 and 2 are the catalog and the page tree; the rest are numbered as they are added.
-    private sealed class HandFile
+    internal sealed class HandFile
     {
         private readonly List<byte[]> _objects = [[], []];
         private readonly List<int> _pages = [];
@@ -327,8 +327,8 @@ public sealed class AppearanceFontInputTests
 
         public int StampWith(int resources, string text) => Annotation(Form($"{resources} 0 R", text, 0));
 
-        public int Annotation(int appearance) => Add(
-            $"<< /Type /Annot /Subtype /Stamp /Rect [10 10 100 40] /F 4 /AP << /N {appearance} 0 R >> >>");
+        public int Annotation(int appearance, int flags = 4) => Add(
+            $"<< /Type /Annot /Subtype /Stamp /Rect [10 10 100 40] /F {flags} /AP << /N {appearance} 0 R >> >>");
 
         public void Page(int? font = null, string? text = null, int[]? annots = null)
         {
