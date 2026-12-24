@@ -11,7 +11,7 @@ public sealed class ContentStreamUsageInlineImageTests
 {
     private const string Image = "BI /W 1 /H 1 /CS /G /BPC 8 /DecodeParms << /K -1 >> ID x EI ";
 
-    // The page's resources name one property list, /MC0, with /MCID 3.
+    // The page's resources name two property lists: /MC0 with /MCID 3 and /MC1 with /MCID 4.
     [Theory]
     [InlineData("/Artifact /MC0 BDC EMC", "Artifact", 3, "MC0")]
     [InlineData("/P << /MCID 0 >> BDC EMC", "P", 0, null)]
@@ -25,14 +25,28 @@ public sealed class ContentStreamUsageInlineImageTests
         Assert.Equal(named, usage.UsedPropertiesNames.SingleOrDefault());
     }
 
+    // The sequence after the point shows that the scan went on and that the point used up its list.
     [Theory]
-    [InlineData("/Tag /MC0 DP", "MC0")]
-    [InlineData("/Tag << /MCID 0 >> DP", null)]
-    public void APointAfterTheImageKeepsItsList(string point, string? named)
+    [InlineData("/Tag /MC0 DP", new[] { "MC0", "MC1" })]
+    [InlineData("/Tag << /MCID 0 >> DP", new[] { "MC1" })]
+    public void APointAfterTheImageKeepsItsList(string point, string[] named)
     {
-        var usage = ContentStreamUsageStringDecodeTests.Analyze(Image + point);
+        var usage = ContentStreamUsageStringDecodeTests.Analyze(Image + point + " /P /MC1 BDC EMC");
 
-        Assert.Empty(usage.MarkedContentSequences);
-        Assert.Equal(named, usage.UsedPropertiesNames.SingleOrDefault());
+        var read = Assert.Single(usage.MarkedContentSequences);
+        Assert.Equal(("P", 4), (read.Tag, read.Mcid));
+        Assert.Equal(named, usage.UsedPropertiesNames.Order(StringComparer.Ordinal));
+    }
+
+    // {I} is the image. A dictionary is used up by the operator it precedes, whatever that is.
+    [Theory]
+    [InlineData("/P << /MCID 0 >> BDC EMC /Artifact /MC0 BDC EMC", "P 0, Artifact 3")]
+    [InlineData("/P BMC EMC {I}/Artifact BMC EMC /P /MC0 BDC EMC", "P , Artifact , P 3")]
+    [InlineData("/X << /MCID 5 >> n /P /MC0 BDC EMC", "P 3")]
+    public void SequencesEachReadTheirOwnList(string content, string read)
+    {
+        var usage = ContentStreamUsageStringDecodeTests.Analyze(content.Replace("{I}", Image, StringComparison.Ordinal));
+
+        Assert.Equal(read, string.Join(", ", usage.MarkedContentSequences.Select(s => $"{s.Tag} {s.Mcid}")));
     }
 }

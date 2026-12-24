@@ -11584,6 +11584,20 @@ public sealed partial class PdfPreflightTests
         Assert.Contains(result.Assertions, a => a.RuleId == "ISO14289-1:7.2-34");
     }
 
+    // The language of this text stands on the structure element only, which the MCID of the named
+    // list leads to.
+    [Fact]
+    public void UaNamedListAfterAnInlineImageWithADictionary_KeepsItsMcid()
+    {
+        var bytes = BuildUaPdfWithNamedRefBdc(
+            "/Artifact BMC BI /W 1 /H 1 /CS /G /BPC 8 /DecodeParms << /K -1 >> ID x EI EMC "
+            + "/P /MC0 BDC BT (hello) Tj ET EMC");
+
+        var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
+
+        Assert.DoesNotContain(result.Assertions, a => a.RuleId == "ISO14289-1:7.2-34");
+    }
+
     // ── §7.1-1/-2 (UaArtifactTaggingRule) ───────────────────────────────────────────────────────
 
     // Builds a UA-1 PDF with the given content stream, a /P struct element (MCID 0 → obj 8 0 R)
