@@ -38,6 +38,15 @@ public sealed record CcittOptions
     /// <summary>
     /// Whether encoded lines carry end-of-line bit patterns. Defaults to <see langword="false"/>.
     /// </summary>
+    /// <remarks>
+    /// Passthrough writes it as <c>/EndOfLine</c>. <see cref="ImageDecodeMode.DecodeToRaster"/>
+    /// reads an end-of-line pattern with either value (ISO 32000-1, Table 11), with one limit. With
+    /// <see cref="EncodedByteAlign"/> and 1,792 columns or more, padding and a code can look like a
+    /// pattern that ends on a byte boundary. After a row that leaves 4 to 7 bits of its last byte
+    /// unused, such a pattern is recognised only when this is <see langword="true"/> and the first
+    /// row starts with one. <b>Do not leave it false</b> for such data, and do not set it for data
+    /// in which only some rows have a pattern.
+    /// </remarks>
     public bool EndOfLine { get; init; }
 
     /// <summary>The defaults: Group 4, 0-is-black, no byte alignment, no end-of-line patterns.</summary>

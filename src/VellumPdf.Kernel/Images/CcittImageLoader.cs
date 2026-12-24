@@ -414,6 +414,9 @@ public static class CcittImageLoader
     // An EOL is 000000000001. No run code starts with this many zeros.
     private const int EolZeros = 11;
 
+    // The shortest run of the make-up codes that start with seven zeros.
+    private const int FirstExtendedRun = 1792;
+
     /// <summary>
     /// Decodes a CCITT T.4 1-D (Modified Huffman) stream to a 1-bpp packed raster (MSB-first,
     /// rows padded to byte boundaries).
@@ -442,18 +445,34 @@ public static class CcittImageLoader
         var raster = new byte[(long)rows * rowBytes];
         var reader = new BitReader(data);
 
+        // An EOL is optional in front of a row, fill, which is zeros, may stand in front of it (ITU-T
+        // T.4, 4.1.3: never within a line), and the filter accepts one whatever EndOfLine says (ISO
+        // 32000-1, Table 11). With byte alignment the zeros up to the boundary may be padding. Below
+        // 1,792 columns no white code starts with more than 6 zeros, so 7 past the boundary belong to
+        // an EOL. From 1,792 up a make-up code starts with 7, so an EOL needs 11 there, unless
+        // EndOfLine is true and the first row has one.
+        var firstRowHasEol = false;
         for (var row = 0; row < rows; row++)
         {
-            // An EOL is optional in front of a row, and fill, which is zeros, may stand in front of
-            // it (ITU-T T.4, 4.1.3: between a line of data and an EOL, never within a line).
-            // A byte-aligned row with no EOL declared can have up to 7 padding bits in front of a
-            // code that starts with up to 7 zeros, so only the zeros past the boundary count there.
-            var padding = encodedByteAlign && !endOfLine ? reader.BitsToByteBoundary : 0;
+            var padding = encodedByteAlign ? reader.BitsToByteBoundary : 0;
             var zeros = reader.ZerosBeforeOne();
-            if (zeros - padding >= EolZeros)
-                reader.Skip(zeros + 1);
-            else if (encodedByteAlign)
+            var pastBoundary = columns < FirstExtendedRun || firstRowHasEol ? 7 : EolZeros;
+            var eol = zeros >= EolZeros && zeros - padding >= pastBoundary;
+
+            // An EOL that begins on the boundary, after padding of any value.
+            if (!eol && encodedByteAlign)
+            {
                 reader.ByteAlign();
+                zeros = reader.ZerosBeforeOne();
+                eol = zeros >= EolZeros;
+            }
+
+            if (eol)
+            {
+                reader.Skip(zeros + 1);
+                if (row == 0)
+                    firstRowHasEol = endOfLine;
+            }
 
             // Check for 2D row indicator bit when k > 0.
             if (k > 0)
@@ -489,7 +508,7 @@ public static class CcittImageLoader
 
         while (col < columns)
         {
-            int runLength = ReadRunLength(ref reader, white, columns - col);
+            int runLength = ReadRunLength(ref reader, white, col, columns);
 
             // Bound: total run cannot exceed remaining pixels.
             if (runLength < 0 || col + runLength > columns)
@@ -538,7 +557,7 @@ public static class CcittImageLoader
     /// Returns the total run length. Throws <see cref="InvalidDataException"/> on truncation
     /// or unrecognised code.
     /// </summary>
-    private static int ReadRunLength(ref BitReader reader, bool white, int maxRun)
+    private static int ReadRunLength(ref BitReader reader, bool white, int column, int columns)
     {
         var total = 0;
 
@@ -562,9 +581,10 @@ public static class CcittImageLoader
 
             // A run of 2,624 or more repeats the make-up code of 2,560 (T.4, the note under the
             // table of make-up codes), so the width of the row is the bound.
-            if (total > maxRun)
-                throw new InvalidDataException(
-                    "CCITT T.4: make-up code sequence exceeds what is left of the row.");
+            if (total > columns - column)
+                throw new InvalidDataException(string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"CCITT T.4: the make-up codes of a {(white ? "white" : "black")} run add up to {total} pixels at column {column}, which is past the {columns} columns of the row (ITU-T T.4, 4.1.1). Give the columns the data was encoded with, or leave DecodeMode at its default, which passes the data through undecoded."));
         }
     }
 
@@ -690,11 +710,11 @@ public static class CcittImageLoader
         /// Counts the zero bits in front of the next one bit, without advancing. Returns -1 when
         /// no one bit is left.
         /// </summary>
-        public readonly int ZerosBeforeOne()
+        public readonly long ZerosBeforeOne()
         {
             var bp = _bytePos;
             var bit = _bitPos;
-            var zeros = 0;
+            var zeros = 0L;
             while (bp < _data.Length)
             {
                 if (((_data[bp] >> (7 - bit)) & 1) != 0)
@@ -705,13 +725,13 @@ public static class CcittImageLoader
             return -1;
         }
 
-        public void Skip(int bits) => Advance(bits);
+        public void Skip(long bits) => Advance(bits);
 
-        private void Advance(int bits)
+        private void Advance(long bits)
         {
-            _bitPos += bits;
-            _bytePos += _bitPos / 8;
-            _bitPos %= 8;
+            var position = _bitPos + bits;
+            _bytePos += (int)(position / 8);
+            _bitPos = (int)(position % 8);
         }
     }
 }

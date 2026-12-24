@@ -1386,8 +1386,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on Group 3 strips in that mode. If you inverted these images yourself, remove that step (#972).
 - **`DecodeToRaster` decodes two kinds of Group 3 data it refused (#971):** rows with fill in front
   of the EOL, which TIFF's `T4Options` bit 2 asks for, and runs of 2,688 pixels or more, such as a
-  blank row of an A4 page at 400 dpi. 2.3 raised `InvalidDataException` for both. Zeros inside a
-  row are still refused.
+  blank row of an A4 page at 400 dpi. 2.3 refused both. Zeros inside a row are still refused. One
+  case stays open: with byte alignment and 1,792 columns or more, an EOL that ends on a byte
+  boundary, after a row that leaves 4 to 7 bits of a byte unused, looks like padding and a code.
+  It is read as an EOL only with `EndOfLine` true and an EOL in front of the first row.
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
