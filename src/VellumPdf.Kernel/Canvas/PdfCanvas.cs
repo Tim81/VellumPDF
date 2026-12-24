@@ -61,6 +61,10 @@ public sealed partial class PdfCanvas
     // Keys use format "ca:0.5" or "CA:0.5" or "ca:0.5;CA:0.75".
     private readonly Dictionary<string, string> _extGStateIndex = new(StringComparer.Ordinal);
     private int _extGStateCounter;
+    // What this canvas registered on the page, restored there by Finish (#966).
+    private readonly object _resourceToken = new();
+    private List<(string Name, PdfDictionary Value)>? _extGStates;
+    private List<(string Name, PdfDictionary Value)>? _shadings;
 
     // Current font retained for measurement (set by SetFont; null when only SetFontByName was used).
     private PdfFontResource? _currentFont;
@@ -409,7 +413,8 @@ public sealed partial class PdfCanvas
         if (strokeAlpha.HasValue)
             dict.Set(new PdfName("CA"), new PdfReal(strokeAlpha.Value));
 
-        _page.RegisterExtGState(name, dict);
+        (_extGStates ??= []).Add((name, dict));
+        _page.RegisterExtGState(name, dict, _resourceToken);
         return name;
     }
 
@@ -605,7 +610,8 @@ public sealed partial class PdfCanvas
             .Set(PdfName.Function, fn)
             .Set(PdfName.Extend, new PdfArray([PdfBoolean.True, PdfBoolean.True]));
 
-        _page.RegisterShading(name, shading);
+        (_shadings ??= []).Add((name, shading));
+        _page.RegisterShading(name, shading, _resourceToken);
         return name;
     }
 
@@ -632,7 +638,8 @@ public sealed partial class PdfCanvas
             .Set(PdfName.Function, fn)
             .Set(PdfName.Extend, new PdfArray([PdfBoolean.True, PdfBoolean.True]));
 
-        _page.RegisterShading(name, shading);
+        (_shadings ??= []).Add((name, shading));
+        _page.RegisterShading(name, shading, _resourceToken);
         return name;
     }
 
@@ -1049,10 +1056,12 @@ public sealed partial class PdfCanvas
     /// snapshot replaces whatever an earlier canvas finished on the same page stored, as the
     /// content bytes replace the earlier canvas's bytes. Drawing after <c>Finish</c> is not part of
     /// the snapshot until <c>Finish</c> runs again.
+    /// <para>The graphics states and shadings the content names are this canvas's own, as the content is.
+    /// Every canvas numbers them from 1. After a canvas has been finished on a page, another canvas drawn
+    /// there replaces none of the page's graphics states and shadings until it is finished itself.</para>
     /// <para><b>A canvas with a font resource name that is written as the same bytes as a different font
     /// name the page already holds is refused</b> with <see cref="InvalidOperationException"/>, and the
-    /// call changes nothing. Graphics states and shadings are registered on the page as they are drawn,
-    /// so those of the refused canvas are already there. The page holds the names of every canvas finished on it, replaced content
+    /// call changes nothing. The page holds the names of every canvas finished on it, replaced content
     /// included, and of the embedded fonts registered for it with
     /// <see cref="Document.PdfDocument.RegisterEmbeddedFontUsage"/>. A character above U+00FF is written
     /// as one Latin-1 byte, the closest one or <c>?</c>, so two such names would be one key of the page's
@@ -1076,12 +1085,13 @@ public sealed partial class PdfCanvas
                 throw new InvalidOperationException(
                     $"Finish cannot add this canvas to {_page.Describe()}: the font resource name " +
                     $"{Core.NameRules.PageFontClash(used, other)} Name the PdfFontResource differently. This call changed " +
-                    $"nothing; graphics states and shadings were registered on the page as they were drawn.{after}");
+                    $"nothing.{after}");
             }
         }
 
         foreach (var (name, font) in _usedFonts)
             _page.RegisterStandard14FontUsage(name, font);
+        _page.KeepResourcesOf(_resourceToken, _extGStates, _shadings);
         _page.SetContent(_ops.ToArray(), _notdef?.Snapshot(), _longestTag, _extremes, _limits);
     }
 

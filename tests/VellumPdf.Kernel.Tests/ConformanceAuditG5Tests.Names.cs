@@ -447,8 +447,7 @@ public sealed partial class ConformanceAuditG5Tests
         " A character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per key (ISO 32000-2, 7.3.7).";
 
     private const string FinishAdvice =
-        " Name the PdfFontResource differently. This call changed nothing; graphics states and shadings were registered "
-        + "on the page as they were drawn.";
+        " Name the PdfFontResource differently. This call changed nothing.";
 
     private static Scan.PDict FontBehind(byte[] pdf, string written)
     {

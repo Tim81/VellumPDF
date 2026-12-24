@@ -1640,6 +1640,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keeps its bytes; the member documentation says so and names 3.0. Radio export values have their
   own entry below.
 
+- **A second canvas no longer changes the alpha or gradient of the content a page keeps (#966).**
+  Every `PdfCanvas` names its graphics states and shadings from `GS1` and `Sh1`, and registered them
+  on the page as they were drawn. A second canvas on a page replaced the first one's entries, also
+  when the first canvas was finished last or the second never, so the kept content was drawn with the
+  other canvas's values. The names in the kept content now stand for its own canvas's values. A page
+  with one canvas is written as before.
+
 - **Two font names of one page that are written as the same bytes are refused (#856).** `PdfPage`
   merges the font names of all its canvases and of its embedded fonts, and only the names of one
   canvas were compared, so a `PdfFontResource` named with a character above U+00FF could leave the

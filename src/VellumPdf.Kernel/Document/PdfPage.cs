@@ -17,6 +17,8 @@ public sealed class PdfPage
     // The names the page's font dictionary will hold (#856), and the written form of each to the name itself.
     private HashSet<string>? _fontNames;
     private Dictionary<string, string>? _fontKeys;
+    // Stands for the canvas whose content the page keeps (#966). A token, so the page holds no canvas and its buffer.
+    private object? _contentCanvas;
     private readonly PdfDictionary _xObjectResources = new();
     private readonly PdfDictionary _extGStateResources = new();
     private readonly PdfDictionary _shadingResources = new();
@@ -169,9 +171,9 @@ public sealed class PdfPage
     /// Registers an inline /ExtGState entry (e.g. <c>&lt;&lt; /ca 0.5 &gt;&gt;</c>).
     /// Called by <see cref="Canvas.PdfCanvas"/> when setting alpha.
     /// </summary>
-    internal void RegisterExtGState(string resourceName, PdfDictionary stateDict)
+    internal void RegisterExtGState(string resourceName, PdfDictionary stateDict, object canvas)
     {
-        _extGStateResources.Set(new PdfName(resourceName), stateDict);
+        SetCanvasResource(_extGStateResources, resourceName, stateDict, canvas);
         _hasExtGState = true;
     }
 
@@ -179,10 +181,33 @@ public sealed class PdfPage
     /// Registers an inline /Shading entry for a gradient shading dictionary.
     /// Called by <see cref="Canvas.PdfCanvas"/> when painting a gradient.
     /// </summary>
-    internal void RegisterShading(string resourceName, PdfDictionary shadingDict)
+    internal void RegisterShading(string resourceName, PdfDictionary shadingDict, object canvas)
     {
-        _shadingResources.Set(new PdfName(resourceName), shadingDict);
+        SetCanvasResource(_shadingResources, resourceName, shadingDict, canvas);
         _hasShading = true;
+    }
+
+    // Every canvas numbers its states and shadings from 1. Once a canvas has been finished, its content is the
+    // page's, and another canvas may add a name but not replace the entry that content uses.
+    private void SetCanvasResource(PdfDictionary target, string resourceName, PdfDictionary value, object canvas)
+    {
+        var key = new PdfName(resourceName);
+        if (_contentCanvas is null || ReferenceEquals(_contentCanvas, canvas) || !target.TryGet(key, out _))
+            target.Set(key, value);
+    }
+
+    // Called by PdfCanvas.Finish(): the finished canvas's content is the page's, so its entries are the ones the
+    // names stand for, whatever was registered under them since.
+    internal void KeepResourcesOf(
+        object canvas,
+        List<(string Name, PdfDictionary Value)>? states,
+        List<(string Name, PdfDictionary Value)>? shadings)
+    {
+        _contentCanvas = canvas;
+        foreach (var (name, value) in states ?? [])
+            RegisterExtGState(name, value, canvas);
+        foreach (var (name, value) in shadings ?? [])
+            RegisterShading(name, value, canvas);
     }
 
     /// <summary>
