@@ -1378,6 +1378,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as the counting runs did. Removed with no effect on output: `DocumentRenderer.PendingBookmarks`
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
+- **Saving is faster for documents with many bookmarks.** The bytes written are the same.
+
 ### Fixed
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
