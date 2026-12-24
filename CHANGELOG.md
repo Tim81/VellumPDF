@@ -1454,6 +1454,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A structure element under two parents is refused with a message that says so (#613, items 11 and 24).** A tagged
+  document whose tree holds one `PdfStructElem` under two parents, or twice under one, failed with `Object 8 was
+  reserved but never assigned a value`, or with a message about a duplicate MCID. `Save`, `SaveAsync` and
+  `PrepareForSigning` now throw `InvalidOperationException` before anything is written, naming the element's type
+  and its `AltText` where set (ISO 32000-1, 14.7.2, Table 323, `/P`), and the document is unchanged. No document that
+  saved before is refused, and no bytes change.
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

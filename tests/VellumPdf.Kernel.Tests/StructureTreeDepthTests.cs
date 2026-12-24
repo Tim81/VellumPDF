@@ -377,6 +377,13 @@ public sealed class StructureTreeDepthTests
     private const string CycleMessage = "The structure tree contains a cycle: an element is its own ancestor, so the tree cannot be walked.";
     private const string NullMessage = "A structure element has a null child. (Parameter 'child')";
 
+    private static string Shared(string type) =>
+        $"The {type} structure element is in the structure tree more than once: it has more than one parent or was added to " +
+        "one parent twice. An element has one parent, which its /P entry names (ISO 32000-1, 14.7.2, Table 323), so the file " +
+        "would not be valid. Add each element to one parent, once, and make a new element for every other place. Nothing was " +
+        "written, and the document is unchanged. No member removes a kid from an element or an element from the document, so " +
+        "build a new document.";
+
     private static PdfStructElem Cyclic(int n, PdfPage page)
     {
         var root = Chain(n, page);
@@ -516,10 +523,10 @@ public sealed class StructureTreeDepthTests
         { "null-then-cycle", typeof(ArgumentNullException), NullMessage },
         { "null-child", typeof(ArgumentNullException), NullMessage },
         { "null-deep", typeof(ArgumentNullException), NullMessage },
-        { "shared-no-leaf-4", typeof(InvalidOperationException), "Object 8 was reserved but never assigned a value." },
-        { "shared-no-leaf-20", typeof(InvalidOperationException), "Object 8 was reserved but never assigned a value." },
-        { "shared-leaf", typeof(InvalidOperationException), "Structure element on page 0 has duplicate MCID 0. Two structure elements claim the same MCID on the same page." },
-        { "diamond-with-leaf", typeof(InvalidOperationException), "Structure element on page 0 has duplicate MCID 0. Two structure elements claim the same MCID on the same page." },
+        { "shared-no-leaf-4", typeof(InvalidOperationException), Shared("Div") },
+        { "shared-no-leaf-20", typeof(InvalidOperationException), Shared("Div") },
+        { "shared-leaf", typeof(InvalidOperationException), Shared("P") },
+        { "diamond-with-leaf", typeof(InvalidOperationException), Shared("Div") },
         { "duplicate-mcid", typeof(InvalidOperationException), "Structure element on page 0 has duplicate MCID 0. Two structure elements claim the same MCID on the same page." },
         { "mcid-too-large", typeof(InvalidOperationException), "Structure element on page 0 has MCID 1000001, which exceeds the maximum supported value (1000000). This indicates a malformed structure tree." },
         { "non-standard-type", typeof(InvalidOperationException), "Structure type 'Foo' is not a standard type and has no role mapping." },

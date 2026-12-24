@@ -1391,6 +1391,11 @@ public sealed partial class PdfDocument : IDisposable
     /// Registers a structure element for the structure tree (PDF §14.7).
     /// Only has an effect when <see cref="Tagged"/> is true; ignored otherwise.
     /// </summary>
+    /// <remarks>
+    /// <b>An element has one parent.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
+    /// <see cref="InvalidOperationException"/> before anything is written for an element registered twice, or registered
+    /// and also added to another element. Do not register one element twice.
+    /// </remarks>
     public void RegisterStructElem(PdfStructElem elem)
     {
         if (Tagged)
@@ -2283,11 +2288,14 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="PdfStructElem.AddLinkReference"/> or <see cref="PdfStructElem.AddFormFieldReference(string)"/> makes this call
     /// throw, before anything is written, for a page that is not one of the document's pages, a link not registered once on its
     /// page, a form field reference that does not name one widget on a page of the document, an annotation or an MCID claimed by
-    /// two elements, such an element reached by more than one path or as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
+    /// two elements, such an element reached as its own ancestor, an <see cref="PdfStructElem.Mcid"/> set after kids
     /// were added, and the <c>Form</c> and PDF/UA-1 link rules those members list. The message names a structure element type,
     /// except the one for a cycle that no element with such a kid is on; do not rely on it to name the kid. Registering the link, adding the field or setting <see cref="PdfStructElem.Mcid"/> back
     /// to -1 fixes those three refusals on the same document. For the rest the structure is built again, because no member
     /// removes a kid.</para>
+    /// <para><b>A structure element under two parents, or twice under one, is refused the same way,</b> with or without
+    /// such a kid: an element has one parent (ISO 32000-1, 14.7.2, Table 323, <c>/P</c>). The message names the element's
+    /// type, and its <see cref="PdfStructElem.AltText"/> where set.</para>
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
     /// written, for a value over a limit of ISO 19005-2, 6.1.13, since the file would not comply: a
     /// page side outside 3 to 14,400 units; a number beyond 3.403 × 10^38 written by a
