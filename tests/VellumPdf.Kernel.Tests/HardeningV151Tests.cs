@@ -77,7 +77,7 @@ public sealed class HardeningV151Tests
 
     /// <summary>
     /// A valid 1D T.4 (Group 3 1D, K=0) byte-aligned stream for an 8×2 all-white image must
-    /// decode to the correct all-zero raster. This verifies that bit-position advances are not
+    /// decode to the correct all-white raster. This verifies that bit-position advances are not
     /// lost (the by-value pass-through bug would have produced garbage or hung).
     ///
     /// Uses encodedByteAlign=true so each row occupies exactly one byte; the helper
@@ -94,9 +94,9 @@ public sealed class HardeningV151Tests
         var raster = CcittImageLoader.DecodeCcittToRaster(stream, columns: 8, rows: 2, k: 0,
             blackIs1: false, encodedByteAlign: true);
 
-        // All-white in CCITTFaxDecode BlackIs1=false means all-zero bits in the raster.
+        // With BlackIs1=false the filter gives 1 for white (ISO 32000-1, Table 11).
         Assert.Equal(2, raster.Length); // 8 columns → 1 byte/row × 2 rows
-        Assert.All(raster, b => Assert.Equal(0, b));
+        Assert.All(raster, b => Assert.Equal(0xFF, b));
     }
 
     /// <summary>
@@ -107,9 +107,9 @@ public sealed class HardeningV151Tests
     /// Stream layout (MSB-first, <c>encodedByteAlign=false</c>):
     /// <list type="bullet">
     ///   <item>Row 0 — black-leading: white=0 (8 bits), black=3 (2 bits), white=5 (4 bits).
-    ///         Total = 14 bits. Expected raster byte = 0xE0 (3 MSBs set).</item>
+    ///         Total = 14 bits. Expected raster byte = 0x1F (3 MSBs clear).</item>
     ///   <item>Row 1 — all-white: white=8 (5 bits), starting at bit offset 14.
-    ///         Expected raster byte = 0x00.</item>
+    ///         Expected raster byte = 0xFF.</item>
     /// </list>
     /// </para>
     ///
@@ -118,8 +118,8 @@ public sealed class HardeningV151Tests
     /// <see cref="BitReader"/> by value, advancing the reader inside row 0's decode did not
     /// update the outer loop variable.  For row 1 the loop re-issued a fresh copy of the
     /// <em>original</em> reader (bit offset 0), causing row 1 to re-read the same bits as
-    /// row 0 and produce raster byte 0xE0 instead of 0x00.  The assertion
-    /// <c>raster[1] == 0x00</c> therefore FAILS pre-fix and PASSES post-fix.
+    /// row 0 and produce raster byte 0x1F instead of 0xFF.  The assertion
+    /// <c>raster[1] == 0xFF</c> therefore FAILS pre-fix and PASSES post-fix.
     /// </para>
     ///
     /// <para>
@@ -153,19 +153,19 @@ public sealed class HardeningV151Tests
 
         Assert.Equal(2, raster.Length);
 
-        // Row 0: pixels 0-2 black → MSBs set; pixels 3-7 white → lower bits clear.
-        // BlackIs1=false: black→bit=1, white→bit=0.
-        // bits 7,6,5 set = 0b11100000 = 0xE0.
-        Assert.Equal(0xE0, raster[0]);
+        // Row 0: pixels 0-2 black → MSBs clear; pixels 3-7 white → lower bits set.
+        // BlackIs1=false: black→bit=0, white→bit=1.
+        // bits 4 to 0 set = 0b00011111 = 0x1F.
+        Assert.Equal(0x1F, raster[0]);
 
-        // Row 1: all-white → all bits 0 = 0x00.
-        // Pre-fix (by-value reader) this would be 0xE0 because row 1 re-reads from bit 0.
-        Assert.Equal(0x00, raster[1]);
+        // Row 1: all-white → all bits 1 = 0xFF.
+        // Pre-fix (by-value reader) this would be 0x1F because row 1 re-reads from bit 0.
+        Assert.Equal(0xFF, raster[1]);
     }
 
     /// <summary>
     /// A 1D T.4 stream encoding a single white pixel (1-pixel-wide, 1-row image, white run=1)
-    /// decodes correctly to a zero raster byte (BlackIs1=false: white→bit=0).
+    /// decodes correctly to one set bit (BlackIs1=false: white→bit=1).
     /// This exercises the core decode path without zero-run complications.
     /// </summary>
     [Fact]
@@ -181,8 +181,8 @@ public sealed class HardeningV151Tests
             blackIs1: false, encodedByteAlign: false);
 
         Assert.Single(raster);
-        // BlackIs1=false: white run → bit=0, raster byte = 0x00.
-        Assert.Equal(0x00, raster[0]);
+        // BlackIs1=false: white run → bit=1; the seven padding bits stay 0.
+        Assert.Equal(0x80, raster[0]);
     }
 
     /// <summary>

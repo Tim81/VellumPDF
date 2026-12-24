@@ -1880,6 +1880,21 @@ public sealed class TiffImageTests
         Assert.DoesNotContain("/CCITTFaxDecode", dict);
         Assert.Equal(8, img.Width);
         Assert.Equal(2, img.Height);
+        Assert.Equal([0xFF, 0xFF], CcittImageTests.DecompressFlateStream(img.BuildStream()));
+    }
+
+    // PhotometricInterpretation 0 is passed through with BlackIs1 false and 1 with it true, and the
+    // raster holds the samples the filter gives for that. The stream: white 0, black 3, white 5.
+    [Theory]
+    [InlineData(0, 0x1F)]
+    [InlineData(1, 0xE0)]
+    public void Tiff_G3_DecodeToRaster_holdsTheSamplesOfThePassedThroughStrip(int photometric, int expected)
+    {
+        var tiff = BuildTiffG3(8, 1, photometric: photometric, compression: 2, t4Options: 0, [0x35, 0xB0]);
+
+        var img = TiffImageLoader.Load(tiff, new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal([(byte)expected], CcittImageTests.DecompressFlateStream(img.BuildStream()));
     }
 
     [Fact]

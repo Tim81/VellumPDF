@@ -32,8 +32,8 @@ public sealed class RegressionV151bTests
     ///   Row: white run = 0  (T.4 white terminating code for 0: 00110101, 8 bits)
     ///        black run = 8  (T.4 black terminating code for 8: 000101, 6 bits)
     ///   Packed MSB-first: 00110101 00010100  padded to byte = 0x35 0x14
-    ///   With blackIs1=false the black pixels map to raster bit 1, so the output
-    ///   byte for 8 contiguous black pixels is 0xFF.
+    ///   With blackIs1=false the black pixels map to raster bit 0, so the output
+    ///   byte for 8 contiguous black pixels is 0x00.
     /// </summary>
     [Fact]
     public void Ccitt1D_blackLeadingRow_decodesCorrectly()
@@ -45,14 +45,14 @@ public sealed class RegressionV151bTests
         // Byte 1: 000101 + 00 (pad) = 00010100 = 0x14
         var stream = new byte[] { 0x35, 0x14 };
 
-        // k=0 (T.4 1D), blackIs1=false: black run → raster bit=1.
+        // k=0 (T.4 1D), blackIs1=false: black run → raster bit=0.
         var raster = CcittImageLoader.DecodeCcittToRaster(
             stream, columns: 8, rows: 1, k: 0,
             blackIs1: false, encodedByteAlign: false);
 
-        // 8 columns → 1 byte per row; all-black → all bits set = 0xFF.
+        // 8 columns → 1 byte per row; all-black → all bits clear.
         Assert.Single(raster);
-        Assert.Equal(0xFF, raster[0]);
+        Assert.Equal(0x00, raster[0]);
     }
 
     /// <summary>
@@ -62,7 +62,7 @@ public sealed class RegressionV151bTests
     /// black run=3 code: 10        (2 bits)
     /// white run=5 code: 1100      (4 bits)
     /// Bit stream: 00110101 10 1100 [00 pad] = 00110101 10110000 = 0x35 0xB0
-    /// Expected raster: bits 0-2 set (black), bits 3-7 clear (white) = 0b11100000 = 0xE0.
+    /// Expected raster: bits 7-5 clear (black), bits 4-0 set (white) = 0b00011111 = 0x1F.
     /// </summary>
     [Fact]
     public void Ccitt1D_blackThenWhiteRow_decodesCorrectly()
@@ -79,9 +79,9 @@ public sealed class RegressionV151bTests
             stream, columns: 8, rows: 1, k: 0,
             blackIs1: false, encodedByteAlign: false);
 
-        // Pixels 0-2 black → bits 7,6,5 set; pixels 3-7 white → bits 4-0 clear.
+        // Pixels 0-2 black → bits 7,6,5 clear; pixels 3-7 white → bits 4-0 set.
         Assert.Single(raster);
-        Assert.Equal(0xE0, raster[0]);
+        Assert.Equal(0x1F, raster[0]);
     }
 
     // ── Test 3: Signing a multi-page doc keeps a form field on page 2 ──────────

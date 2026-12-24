@@ -362,6 +362,22 @@ public sealed class CcittImageTests
         Assert.DoesNotContain("/CCITTFaxDecode", dict);
     }
 
+    // ISO 32000-1, Table 11: with BlackIs1 false the filter gives 0 for a black pixel and 1 for a
+    // white one, and with BlackIs1 true the reverse. The raster holds the same samples, so the two
+    // modes show one picture. The stream: white 0, black 3, white 5.
+    [Theory]
+    [InlineData(false, 0x1F)]
+    [InlineData(true, 0xE0)]
+    public void CcittLoad_decodeToRaster_holdsTheSamplesTheFilterWouldGive(bool blackIs1, int expected)
+    {
+        var img = CcittImageLoader.Load(
+            [0x35, 0xB0], columns: 8, rows: 1,
+            new CcittOptions { K = 0, BlackIs1 = blackIs1 },
+            new ImageLoadOptions { DecodeMode = ImageDecodeMode.DecodeToRaster });
+
+        Assert.Equal([(byte)expected], DecompressFlateStream(img.BuildStream()));
+    }
+
     // ── All-white 1D MH stream builder ────────────────────────────────────────
 
     /// <summary>
