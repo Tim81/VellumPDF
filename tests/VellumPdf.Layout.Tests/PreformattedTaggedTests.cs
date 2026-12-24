@@ -12,7 +12,7 @@ using static VellumPdf.Layout.Tests.PreformattedSupport;
 
 namespace VellumPdf.Layout.Tests;
 
-/// <summary>A tagged document draws each piece of a preformatted block as one P structure element, with the continuation markers outside it as artifacts (#591).</summary>
+/// <summary>A tagged document draws a preformatted block as one P structure element, with the continuation markers outside it as artifacts (#591).</summary>
 public sealed class PreformattedTaggedTests
 {
     private static string Digits(int n) => string.Concat(Enumerable.Range(0, n).Select(i => (char)('0' + i % 10)));
@@ -24,7 +24,7 @@ public sealed class PreformattedTaggedTests
         [.. Regex.Matches(Everything(pdf), @"/S /(\w+)").Select(m => m.Groups[1].Value)];
 
     [Fact]
-    public void EachPiece_isOneParagraphElementUnderDocument_withItsOwnMcid()
+    public void ABlockOverThreePages_isOneParagraphElementUnderDocument_withAnMcidOnEachPage()
     {
         using var doc = new Document { Tagged = true, Language = "en-US" };
         doc.Info.Title = "t";
@@ -36,7 +36,7 @@ public sealed class PreformattedTaggedTests
         Assert.Equal(3, pages.Count);
         Assert.All(pages, p => Assert.StartsWith("/P <</MCID 0>> BDC\nBT\n", p, StringComparison.Ordinal));
         Assert.All(pages, p => Assert.EndsWith("ET\nEMC\n", p, StringComparison.Ordinal));
-        Assert.Equal(["Document", "P", "P", "P"], StructureTypes(pdf).Where(t => t is "Document" or "P" or "Code"));
+        Assert.Equal(["Document", "P"], StructureTypes(pdf).Where(t => t is "Document" or "P" or "Code"));
     }
 
     [Fact]

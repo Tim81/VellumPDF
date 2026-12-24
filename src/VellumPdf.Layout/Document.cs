@@ -63,7 +63,8 @@ public sealed class Document : IDisposable
     /// A save before an element is added throws <see cref="InvalidOperationException"/>, unless a
     /// check the save runs earlier fails first; see <see cref="Save(System.IO.Stream)"/>.
     /// </remarks>
-    public Document() { }
+    public Document() =>
+        _pdf.LimitRetryNote = " This Document cannot be saved again, so build a new one with the corrected value.";
 
     private readonly PdfDocument _pdf = new();
     private readonly List<IRenderer> _content = [];
@@ -159,6 +160,8 @@ public sealed class Document : IDisposable
     /// other control white space left out of what is drawn; also a warning),
     /// <see cref="LayoutDiagnosticCode.SurplusCell"/> (a table cell not drawn because it got no
     /// column),
+    /// <see cref="LayoutDiagnosticCode.IrregularTable"/> (under a PDF/UA-1 claim, a table whose
+    /// cells are not a regular grid; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.KeepWithNextRelaxed"/>,
     /// <see cref="LayoutDiagnosticCode.KeepTogetherRelaxed"/> and
     /// <see cref="LayoutDiagnosticCode.MinLinesRelaxed"/> (a request to keep elements together or
@@ -305,6 +308,10 @@ public sealed class Document : IDisposable
     /// and how many an element needs is itself a function of this size. The content area can also
     /// leave an image a width or height at which the image cannot be drawn; see
     /// <see cref="LayoutImage.Width"/>.
+    /// <para><b>Under a PDF/A-2 claim a width or height, as written, under 3 or over 14,400 units
+    /// is refused</b>, before any layout, because ISO 19005-2, 6.1.13 allows no other page boundary
+    /// and the file would not comply. So is a written coordinate beyond 3.403 × 10^38. The document
+    /// stays saveable: choose another size. <b>Do not pass</b> such a size without a claim.</para>
     /// </exception>
     public PdfRectangle PageSize
     {
@@ -1915,6 +1922,24 @@ public sealed class Document : IDisposable
         _pdf.EnsureCanSave(destination, pagesKnown: empty, asynchronous: asynchronous);
         ThrowIfLayoutFailed();
         _pdf.ValidateSaveOptions();
+        RefusePageSizeLimit();
+    }
+
+    // Under a PDF/A claim a page side outside ISO 19005-2, 6.1.13 is refused here, before any
+    // layout, so the document stays usable. A size that is not a positive finite number, and margins
+    // that leave no content area, are left to the layout. Header and footer bands are not measured
+    // here, so a page over a limit that they also do not fit is refused for its size.
+    private void RefusePageSizeLimit()
+    {
+        var size = _pdf.DefaultPageSize;
+        if (size is null || !(size.Width > 0 && size.Height > 0)
+            || !double.IsFinite(size.Width) || !double.IsFinite(size.Height)
+            || Margins.Horizontal >= size.Width || Margins.Vertical >= size.Height)
+        {
+            return;
+        }
+
+        _pdf.RefusePageBoundary(size, "PageSize", retry: null);
     }
 
     // ── Saving to a path ─────────────────────────────────────────────────────
@@ -2300,7 +2325,11 @@ public sealed class Document : IDisposable
     /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
     /// claim, for a character the chain cannot draw correctly: before any layout for
     /// the text of an element, so the document stays saveable, and as it is drawn for a running
-    /// band or a page reference, after which it cannot be saved again.
+    /// band or a page reference, after which it cannot be saved again. Under a PDF/A-2
+    /// <see cref="Conformance"/> it is also raised for a value over a limit of ISO 19005-2, 6.1.13,
+    /// since the file would not comply: a <see cref="PageSize"/> outside the limits, before any
+    /// layout, and after the layout a value that <see cref="PdfDocument.Save(System.IO.Stream)"/>
+    /// lists, after which the document cannot be saved again.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Many unrelated conditions share this type, so <b>do not</b> switch on the parameter name to
@@ -2727,6 +2756,7 @@ public sealed class Document : IDisposable
         // it did before the pre-check existed, and nothing is laid out or marked as failed.
         _pdf.EnsureCanPrepareForSigning(options, pagesKnown: HasNoContent);
         ThrowIfLayoutFailed();
+        RefusePageSizeLimit();
 
         var renderer = CreateRenderer();
         byte[] prepared = [];
