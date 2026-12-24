@@ -3382,8 +3382,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   point. It has none of the AToB, BToA and gamut tags that ICC.1:2010, 8.5.2 requires of a CMYK
   output profile, so neither a printer nor a reader can convert a colour with it. veraPDF accepts
   it, because its rules do not ask for those tags. The remarks of both `UseCmykOutputIntent`
-  methods, of `GenericCmyk` and of both `SetPdfAOutputIntent` methods say so, the Layout
-  capability table no longer calls it proven, and `docs/conformance-v2.4.md` lists it as a gap.
+  methods and of `GenericCmyk` say so, those of both `SetPdfAOutputIntent` methods name the tags
+  that a CMYK output profile needs, the Layout capability table no longer calls the built-in
+  profile proven, and `docs/conformance-v2.4.md` lists it as a gap.
   For a file that will be printed or archived, pass the profile of your printing condition to
   `SetPdfAOutputIntent`. No bytes change.
 

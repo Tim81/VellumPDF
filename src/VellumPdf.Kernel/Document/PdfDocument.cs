@@ -1458,7 +1458,8 @@ public sealed partial class PdfDocument : IDisposable
     /// uses BToA (ISO 32000-1, 14.11.5). Where a page has transparency, a reader takes the output intent as the
     /// default blending space (ISO 19005-2, 6.2.10), and that needs both AToB and BToA (ISO 32000-1, 11.3.4).
     /// veraPDF accepts the profile all the same: its rules ask for the device class, colour space, version
-    /// and component count, not for the tables.</para>
+    /// and component count, not for the tables. A file that claims PDF/A with this profile does not comply
+    /// (ISO 19005-2, 6.2.3).</para>
     /// <para><b>Do not use this method for a file that will be printed or archived.</b> Pass the profile of your
     /// printing condition, which your print provider can name, to <see cref="SetPdfAOutputIntent"/>.
     /// <paramref name="outputConditionIdentifier"/> does not choose a profile. <b>Do not pass</b> the name of a
@@ -1509,6 +1510,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <para><b>Do not pass</b> a character above U+00FF, or one from U+0080 to U+00FF. The first is written as
     /// the closest Latin-1 byte or <c>?</c>, the second as one Latin-1 byte (<c>#XX</c>), which is not UTF-8. Both are accepted today, and
     /// version 3.0 will refuse them.</para>
+    /// <para><b>Do not pass</b> a CMYK profile without AToB information, such as <see cref="IccProfiles.GenericCmyk"/>:
+    /// the profile is not read, and a reader cannot compute a colour with it (ISO 32000-1, 8.6.5.5).</para>
     /// </remarks>
     /// <param name="page">The page on which the colour space will be used.</param>
     /// <param name="iccProfile">The raw ICC profile bytes.</param>

@@ -8,7 +8,8 @@ namespace VellumPdf.Document;
 /// a name, a copyright text and a white point, without the colour tables. ICC.1:2010, 8.5.2
 /// requires AToB0 to AToB2, BToA0 to BToA2 and gamut of such a profile, so this one cannot convert
 /// a colour, neither as a <c>/DestOutputProfile</c> (ISO 32000-1, 14.11.5) nor as an ICCBased
-/// colour space (8.6.5.5).
+/// colour space (8.6.5.5). The header says version 2.1.0, and ICC.1:2001-04, Table 27, of the
+/// version 2 series, requires the same seven tags.
 ///
 /// <para>
 /// veraPDF's PDF/A DestOutputProfile rule checks device class ∈ {prtr,mntr}, colour

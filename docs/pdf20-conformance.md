@@ -99,7 +99,7 @@ ISO 32000-2 cites **79** documents directly. What this library does with each:
 | ISO 14492/IEC 14492 | Information technology - Lossy/lossless coding of bi-level images | Implemented | JBIG2 decoder. #44 |
 | ISO 14496-22/IEC 14496-22 | Information technology - Coding of audio-visual objects - Part 22: Open Font F | Partial | OpenType embedding via /FontFile3 /Subtype /OpenType. No CFF2, no variable or colour fonts. #263 |
 | ISO 14739-1 | Document management - 3D use of Product Representation Compact (PRC) format -  | Out of scope | PRC 3D artwork. Blocks PDF/A-4E. #353 |
-| ISO 15076-1 | Image technology colour management – Architecture, profile format and data str | Partial | ICCBased colour spaces and output intents; synthesized sRGB and CMYK profiles. #42 |
+| ISO 15076-1 | Image technology colour management – Architecture, profile format and data str | Partial | ICCBased colour spaces and output intents; a synthesized sRGB profile and a CMYK placeholder without colour tables (#1030). #42 |
 | ISO 15444-1/IEC 15444-1 | Information technology - JPEG 2000 image coding system: Core coding system | Implemented | JPXDecode. #91 |
 | ISO 15948/IEC 15948 | Information technology - Computer graphics and image processing - Portable Net | Implemented | PNG predictors for Flate and LZW. |
 | ISO 16684-1 | Extensible metadata platform (XMP) specification - Part 1: Data model, seriali | Implemented | XMP packet written for every document, including Info.Keywords mirrored into pdf:Keywords. |

@@ -5,7 +5,8 @@ namespace VellumPdf.Document;
 
 /// <summary>
 /// Built-in ICC colour profiles VellumPdf can embed as PDF/A OutputIntents or
-/// ICCBased colour space streams.
+/// ICCBased colour space streams. <see cref="GenericCmyk"/> is a placeholder that converts no colour;
+/// see its remarks.
 /// </summary>
 public static class IccProfiles
 {

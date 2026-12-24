@@ -1876,7 +1876,8 @@ public sealed class Document : IDisposable
     /// uses BToA (ISO 32000-1, 14.11.5). Where a page has transparency, a reader takes the output intent as the
     /// default blending space (ISO 19005-2, 6.2.10), and that needs both AToB and BToA (ISO 32000-1, 11.3.4).
     /// veraPDF accepts the profile all the same: its rules ask for the device class, colour space, version
-    /// and component count, not for the tables.</para>
+    /// and component count, not for the tables. A file that claims PDF/A with this profile does not comply
+    /// (ISO 19005-2, 6.2.3).</para>
     /// <para><b>Do not use this method for a file that will be printed or archived.</b> Pass the profile of your
     /// printing condition, which your print provider can name, to <see cref="SetPdfAOutputIntent"/>.
     /// <paramref name="outputConditionIdentifier"/> does not choose a profile. <b>Do not pass</b> the name of a
