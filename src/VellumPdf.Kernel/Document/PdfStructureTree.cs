@@ -23,6 +23,10 @@ public sealed class PdfStructElem
     /// </remarks>
     public string StructType { get; }
 
+    // #514: the standard type that a non-standard StructType is mapped to in /RoleMap. Only Layout
+    // sets it, on its headings past H6, so a caller's own non-standard type is refused at the save.
+    internal string? RoleMapsTo { get; init; }
+
     /// <summary>The page that owns this element's marked content.</summary>
     /// <remarks>
     /// The page the element's <c>/Pg</c> names when set; without it, the page of the element's first marked-content kid, then of its
@@ -1003,28 +1007,30 @@ internal sealed class PdfStructureTree
         var parentTreeRef = registry.Reserve();
         registry.SetValue(parentTreeRef, parentTreeDict);
 
-        // Validate that all used structure types are standard ISO 32000-1 types.
-        // Standard types must NOT appear in /RoleMap — mapping a standard type to itself
-        // is a circular mapping and fails ISO 14289-1 (PDF/UA-1) clause 7.1.
-        // VellumPdf emits only standard types, so no /RoleMap is written at all.
-        var usedTypes = new HashSet<string>();
-        CollectStructTypes(_documentRoot, usedTypes);
-
-        foreach (var type in usedTypes)
+        // Every structure type is a standard ISO 32000-1 type or says which one it maps to
+        // (ISO 14289-1, 7.1). A standard type is never in /RoleMap: mapping it to itself is circular.
+        var roleMap = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        PreOrder(_documentRoot, guard: false, (node, _) =>
         {
-            if (!StandardStructureTypes.Contains(type))
-                throw new InvalidOperationException(
-                    $"Structure type '{type}' is not a standard type and has no role mapping.");
-        }
+            if (StandardStructureTypes.Contains(node.StructType)) return;
+            roleMap[node.StructType] = node.RoleMapsTo ?? throw new InvalidOperationException(
+                $"Structure type '{node.StructType}' is not a standard type and has no role mapping.");
+        });
 
-        // Write /StructTreeRoot. /RoleMap is intentionally omitted: all used types are
-        // standard PDF structure types, and a standard type mapped to itself constitutes
-        // a circular mapping that violates ISO 14289-1 clause 7.1.
+        // Write /StructTreeRoot, with a /RoleMap only when a type needs one.
         var structTreeRoot = new PdfDictionary()
             .Set(PdfName.Type, new PdfName("StructTreeRoot"))
             .Set(new PdfName("K"), docRootRef)
             .Set(new PdfName("ParentTree"), parentTreeRef)
             .Set(new PdfName("ParentTreeNextKey"), new PdfInteger(pageOrder.Count + annotationEntries.Count));
+        if (roleMap.Count > 0)
+        {
+            var map = new PdfDictionary();
+            foreach (var (type, standard) in roleMap)
+                map.Set(new PdfName(type), new PdfName(standard));
+            structTreeRoot.Set(new PdfName("RoleMap"), map);
+        }
+
         registry.SetValue(structTreeRootRef, structTreeRoot);
 
         return structTreeRootRef;
@@ -1444,7 +1450,7 @@ internal sealed class PdfStructureTree
     // A walk over a cycle would not stop until it ran out of memory, so the walks refuse it with
     // the cycle error first. Three of them, CollectElems, CollectPages and CollectLeavesByPage, keep
     // the elements on their current path and refuse to enter one twice. The other three,
-    // BuildParentMap, FirstLeafPages and CollectStructTypes, keep no path: they are safe only
+    // BuildParentMap, FirstLeafPages and the role-map walk, keep no path: they are safe only
     // because each runs after CollectPages has walked the same tree from the document root and
     // refused a cycle. Reorder them and a graph put together some other way would run until memory
     // ran out instead of raising the cycle error.
@@ -1683,6 +1689,4 @@ internal sealed class PdfStructureTree
             .Set(new PdfName("Pg"), page)
             .Set(new PdfName("Obj"), obj);
 
-    private void CollectStructTypes(PdfStructElem elem, HashSet<string> types)
-        => PreOrder(elem, guard: false, (node, _) => types.Add(node.StructType));
 }

@@ -24,7 +24,8 @@ public sealed partial class DocumentRenderer
 
     // Every report this claim makes before the layout: the title and the language, then the language
     // tags, then the heading levels; the list of codes in the Document.Diagnostics remarks is ordered
-    // differently. Returns whether anything was reported.
+    // differently. Returns whether an error was reported: under StrictDiagnostics that stops the save
+    // before the layout, so a warning must not count.
     private bool ReportClaimGaps()
     {
         var reported = false;
@@ -38,27 +39,66 @@ public sealed partial class DocumentRenderer
         return reported;
     }
 
-    // ISO 14289-1:2014, 7.4.2, for a document that is not strongly structured: H1 is the first
+    // The tags of one save are decided together, from the claim of the save and all the headings in
+    // the order they are drawn, so that headings of one level always get one tag (#514). Under
+    // PDF/UA-1, if any level past the sixth would skip when every heading takes its own tag, every
+    // level past the sixth is H6, as 2.3 wrote it: ISO 14289-1, 7.4.3 puts H7 and up under the
+    // rules of 7.4.2, so writing those levels would turn a file that complied into one that does not.
+    private void TagHeadings()
+    {
+        var headings = _renderers.OfType<HeadingRenderer>().ToArray();
+        var pastSixthAsH6 = false;
+        if (_pdf.Conformance == PdfConformance.PdfUA1)
+        {
+            long previous = -1;
+            foreach (var heading in headings)
+            {
+                var own = HeadingRenderer.OwnTag(heading.Element.Level);
+                pastSixthAsH6 |= heading.Element.Level > 5 && own > previous + 1;
+                previous = own;
+            }
+        }
+
+        foreach (var heading in headings)
+            heading.ApplyTag(pastSixthAsH6);
+    }
+
+    // A level below 0 has no heading tag, so it is reported under PDF/A-2a and PDF/UA-1, the claims
+    // that write tags. The rest is ISO 14289-1:2014, 7.4.2, for PDF/UA-1 alone, for a document that is not strongly structured: H1 is the first
     // heading, and a descent never skips a level. The only heading writer is HeadingRenderer, which
     // Document.Add(Heading) creates at the top level, so the headings are the HeadingRenderer
     // entries of the renderer list, in the order they are drawn. A list item, a table cell, a band,
     // an anchored block, a note block and a generated table of contents hold no Heading and write
-    // no Hn. The tag is the one HeadingRenderer chooses. With HeadingNumbering set, the walk of
+    // no Hn. The tag is the one TagHeadings chooses. With HeadingNumbering set, the walk of
     // NavigationPlan refuses the same two cases before this runs, so a document that reaches here
-    // with numbering has none to report.
+    // with numbering has neither to report. An unnumbered negative level is still reported.
     private bool ReportHeadingLevels()
     {
-        if (_pdf.Conformance != PdfConformance.PdfUA1) return false;
+        var ua = _pdf.Conformance == PdfConformance.PdfUA1;
+        if (!ua && _pdf.Conformance != PdfConformance.PdfA2a) return false;
 
         var reported = false;
-        var previous = -1;
+        long previous = -1;
         for (var i = 0; i < _renderers.Count; i++)
         {
-            if (_renderers[i] is not HeadingRenderer { Element: var heading }) continue;
+            if (_renderers[i] is not HeadingRenderer { Element: var heading } drawn) continue;
 
-            var tag = HeadingRenderer.TagIndex(heading.Level);
+            var tag = drawn.Tag;
             var first = previous < 0;
-            if (first ? tag != 0 : tag > previous + 1)
+            if (heading.Level < 0)
+            {
+                _sink.CurrentKind = LayoutElementKind.Heading;
+                _sink.CurrentIndex = i;
+                _sink.Report(
+                    LayoutDiagnosticCode.NegativeHeadingLevel,
+                    i,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The heading \"{Cut(heading.Text, QuotedHeadingLimit)}\" (level {heading.Level}) is tagged H6, ") +
+                    "because there is no heading tag for a level below 0. Give it a level of 0 or more.");
+            }
+
+            if (ua && (first ? tag != 0 : tag > previous + 1))
             {
                 _sink.CurrentKind = LayoutElementKind.Heading;
                 _sink.CurrentIndex = i;

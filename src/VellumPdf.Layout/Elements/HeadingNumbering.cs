@@ -21,16 +21,16 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="Heading.Numbered"/> false on it.
 /// <para><b>These are refused when the document is saved, before any layout, so the document can
 /// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
-/// is negative or 6 or more, because its number would have a part per level while the structure
-/// type stops at <c>H6</c>; a value above 3999 in a Roman level; a numbered heading whose first
+/// is negative or 6 or more, because numbering stops at the sixth level; a value above 3999 in a Roman level; a numbered heading whose first
 /// run has a style the number cannot be drawn in, which is a font size or a colour channel that
 /// is not finite, a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name,
 /// or an embedded font another document made; a character of the number's text that the
 /// fallback chain of the number's style refuses, as set out below; and, under
 /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, any heading (numbered or not) whose
 /// tag skips a level below the previous heading's, or a first heading whose tag is not <c>H1</c>,
-/// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
-/// to 4 are <c>H1</c> to <c>H5</c>, and every other level, negative ones included, is <c>H6</c>.
+/// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: level
+/// n is <c>H</c>(n+1), a negative level is <c>H6</c>, and under PDF/UA-1, where any level past the
+/// sixth would skip, every level past the sixth is <c>H6</c>.
 /// All throw <see cref="InvalidOperationException"/> naming the
 /// heading. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.

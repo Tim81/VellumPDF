@@ -1175,16 +1175,24 @@ public sealed class HeadingNumberingTests
     }
 
     [Fact]
-    public void UnderUa_aHeadingsTagSkippingALevel_isWhatIsRefused_notItsLevel()
+    public void UnderUa_aNumberedDocument_takesH7AfterH6_andWritesASkipPastItAsH6()
     {
-        using var doc = FontReportSupport.NewDocument(PdfConformance.PdfUA1);
-        doc.HeadingNumbering = Numbering();
-        var style = new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
-        for (var level = 0; level <= 5; level++) doc.Add(new Heading("L" + level, style) { Level = level });
+        Document Build(int last)
+        {
+            var doc = FontReportSupport.NewDocument(PdfConformance.PdfUA1);
+            doc.HeadingNumbering = Numbering();
+            var style = new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
+            for (var level = 0; level <= 5; level++) doc.Add(new Heading("L" + level, style) { Level = level });
+            doc.Add(new Heading("Past", style) { Level = last, Numbered = false });
+            return doc;
+        }
 
-        // Level 6 is skipped, but levels 5 and 7 are both tagged H6, so no tag level is skipped.
-        doc.Add(new Heading("Seven", style) { Level = 7, Numbered = false });
-        Assert.NotEmpty(Save(doc));
+        using var next = Build(6);
+        Assert.Equal("H7", ClaimReportSupport.HeadingTypes(Save(next))[^1]);
+
+        // Level 7 would be H8 after H6.
+        using var skips = Build(7);
+        Assert.Equal("H6", ClaimReportSupport.HeadingTypes(Save(skips))[^1]);
     }
 
     // ── What a reference does not disturb ────────────────────────────────────

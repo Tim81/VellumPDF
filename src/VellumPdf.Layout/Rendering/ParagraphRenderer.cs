@@ -535,9 +535,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     /// <summary>
     /// Structure type used when tagging is enabled. "P" for normal paragraphs.
-    /// Set to "H1"…"H6" by <see cref="HeadingRenderer"/> before calling Draw.
+    /// Set to "H1", "H2" and so on by <see cref="HeadingRenderer"/> before calling Draw.
     /// </summary>
     internal string StructType { get; set; } = "P";
+
+    // The structure element of this paragraph, role mapped where its type needs it.
+    private PdfStructElem NewElement() => new(StructType) { RoleMapsTo = HeadingRenderer.RoleOf(StructType) };
 
     // The structure element this piece of a split shares with the others, and the piece's place
     // among them (#285). Null for a paragraph that was not split.
@@ -876,11 +879,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 canvas.EndMarkedContent();
                 if (tags is null)
                 {
-                    Register(ctx, new PdfStructElem(StructType) { Mcid = mcid });
+                    var only = NewElement();
+                    only.Mcid = mcid;
+                    Register(ctx, only);
                 }
                 else
                 {
-                    var element = continued ?? new PdfStructElem(StructType);
+                    var element = continued ?? NewElement();
                     if (continued is null) Register(ctx, element);
                     element.AddMarkedContent(ctx.Page!, mcid);
                     tags.Drew(ctx, ParentStructElem, element, PieceNumber);

@@ -143,7 +143,7 @@ to retrofit:
    with this seam and never emits an incremental update.
 2. **Marked-content + structure-tree channel** (for PDF/UA and PDF/A-2a). The
    low-level canvas exposes marked-content operators; renderers register
-   structure elements (P, H1–H6, Table/TR/TD, Figure+Alt, L/LI, Link, Artifact)
+   structure elements (P, H1 and up, Table/TR/TD, Figure+Alt, L/LI, Link, Artifact)
    in reading order as they draw. Tagging off = no-ops.
 3. **Annotation + widget/AcroForm plumbing** (for interactive forms). Pages own
    an `/Annots` collection; the catalog can hold `/AcroForm`. Hyperlinks reuse

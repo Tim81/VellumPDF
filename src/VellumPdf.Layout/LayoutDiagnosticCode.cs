@@ -675,22 +675,39 @@ public enum LayoutDiagnosticCode
     /// </summary>
     /// <remarks>
     /// <b>Strict mode refuses it.</b> The save writes the file as the levels say, and veraPDF
-    /// refuses that file under its UA-1 rule 7.4.2-1. Only a document whose
+    /// refuses that file under its UA-1 rule 7.4.2-1; the tag reported is one of H2 to H6. Only a document whose
     /// <see cref="Document.Conformance"/> is <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>
-    /// is read. PDF/A-2a has no such rule, so it reports nothing. The headings read are the ones
+    /// is read; PDF/A-2a has no such rule. The headings read are the ones
     /// added with <see cref="Document.Add(Elements.Heading)"/>, in the order added; a heading
     /// holds no other element and no element holds one, so a list, a table, a running band, an
     /// anchored block, a note block and a generated table of contents contribute none. The tag is
-    /// the one <see cref="Elements.Heading.Level"/> gives: levels 0 to 4 are <c>H1</c> to
-    /// <c>H5</c>, and every other level, negative ones included, is <c>H6</c>. Each heading is
+    /// the one <see cref="Elements.Heading.Level"/> gives: level 0 is <c>H1</c>, each level above
+    /// it is one tag deeper, past <c>H6</c> too, and a negative level is <c>H6</c>. Where any level
+    /// past the sixth would skip, every level past the sixth is <c>H6</c>, so level 7 after level 5
+    /// reports nothing. Each heading is
     /// compared with the tag of the one before it, whether or not that one was reported, so
     /// <c>H3, H1, H3</c> reports the first and the last. Moving to a shallower level, or repeating
     /// one, is allowed. A document whose <see cref="Document.HeadingNumbering"/> is set is refused
     /// by the save before any layout for the same two defects, with
     /// <see cref="InvalidOperationException"/>, so this item is not reached for it.
-    /// <b>Do not give a PDF/UA-1 document a first heading below level 0, or a tag more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6)</b>; a later major version refuses it.
+    /// <b>Do not give a PDF/UA-1 document a first heading other than level 0, or a tag more than one level below the previous heading's</b>; a later major version refuses it.
     /// </remarks>
     HeadingLevelNotAllowedByPdfUa = 702,
+
+    /// <summary>
+    /// A <see cref="Elements.Heading"/> with a <see cref="Elements.Heading.Level"/> below 0, in a
+    /// PDF/A-2a or PDF/UA-1 document. There is no heading tag for such a level, and the save writes
+    /// <c>H6</c>. The message names the heading's text, cut after 40 characters, and its level.
+    /// The item's element is the heading, <see cref="LayoutDiagnostic.Count"/> is 1 and
+    /// <see cref="LayoutDiagnostic.Clause"/> is null.
+    /// </summary>
+    /// <remarks>
+    /// This is a warning, so strict mode saves. The headings read are the ones added with
+    /// <see cref="Document.Add(Elements.Heading)"/>. A numbered heading at such a level, in a
+    /// document with <see cref="Document.HeadingNumbering"/> set, is refused by the save before
+    /// this is read. <b>Do not pass</b> a level below 0; 3.0 refuses it.
+    /// </remarks>
+    NegativeHeadingLevel = 703,
 
     /// <summary>
     /// A run of elements that asked to stay with the element after it, by

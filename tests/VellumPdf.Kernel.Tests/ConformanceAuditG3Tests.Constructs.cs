@@ -227,37 +227,97 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
-    [Fact]
-    public void Iso14289_1_7_4_AHeadingLevelBecomesTheNumberedTypeAndLevelsPastTheFifthAreWrittenAsH6()
+    private static LayoutDocument NineLevels(PdfConformance claim) => G3Fixtures.Probe(claim, (d, font) =>
     {
-        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
-        {
-            var style = new TextStyle { FontRef = font, FontSize = 11 };
-            for (var level = 0; level <= 6; level++)
-                d.Add(new Heading("h" + level, style) { Level = level });
-        });
-        using var pdf = new Pdf(Save(doc));
+        var style = new TextStyle { FontRef = font, FontSize = 11 };
+        for (var level = 0; level <= 8; level++)
+            d.Add(new Heading("h" + level, style) { Level = level });
+    });
+
+    // ISO 14289-1, 7.4.3 has H7 and up; 7.1 maps a non-standard type to the nearest standard one in
+    // the role map, which is H6, the last heading type of ISO 32000-1.
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1)]
+    [InlineData(PdfConformance.PdfA2a)]
+    public void Iso14289_1_7_4_3_AHeadingPastTheSixthLevelIsNumberedAndRoleMappedToH6(PdfConformance claim)
+    {
+        using var pdf = new Pdf(Save(NineLevels(claim)));
         var (_, structure) = Read(pdf);
 
-        // The construct: seven headings. Level 0 is H1 and so on up to H6; a level of 6 is H6 as well (#514),
-        // where ISO 14289-1 7.4.3 would let it be H7. The pin is of today's output, not a verdict.
-        Assert.Equal(["H1", "H2", "H3", "H4", "H5", "H6", "H6"],
+        Assert.Equal(["H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9"],
             structure.All.Where(e => e.Type.StartsWith('H')).Select(e => e.Type));
+        var roleMap = pdf.Dict(structure.Root.Get(N("RoleMap")));
+        Assert.Equal(["H7", "H8", "H9"], roleMap.Entries.Select(e => e.Key.Value).Order());
+        Assert.All(roleMap.Entries, e => Assert.Equal("H6", Assert.IsType<PdfName>(e.Value).Value));
     }
 
-    [Fact(Skip = "Gap #514: a heading level past the fifth is written as H6; ISO 14289-1 7.4.3 has H7 and up for " +
-        "a heading that needs them.")]
-    public void Iso14289_1_7_4_3_AHeadingPastTheSixthLevelIsAnH7()
+    // veraPDF 1.30.4 passes both files, with H7 to H9 mapped to H6.
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    public void Iso14289_1_7_4_3_VeraPdfAcceptsARoleMappedH7(PdfConformance claim, string flavour) =>
+        Assert.Empty(VeraPdfFailures(flavour, Save(NineLevels(claim))));
+
+    // The role map is for Layout's own headings: an H7 of a caller's is refused, beside one too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Iso14289_1_7_1_ACallersH7IsStillRefused(bool besideALayoutH7)
     {
         var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
         {
             var style = new TextStyle { FontRef = font, FontSize = 11 };
-            for (var level = 0; level <= 6; level++)
+            if (besideALayoutH7)
+            {
+                for (var level = 0; level <= 6; level++)
+                    d.Add(new Heading("h" + level, style) { Level = level });
+            }
+
+            d.Add(new CallersElement());
+        });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Equal("Structure type 'H7' is not a standard type and has no role mapping.", ex.Message);
+    }
+
+    private sealed class CallersElement : IRenderer
+    {
+        public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area.WithHeight(10));
+
+        public void Draw(DrawContext ctx) => ctx.RegisterStructElem(new PdfStructElem("H7"));
+    }
+
+    // An H8 after an H6 skips a level (ISO 14289-1, 7.4.2 and 7.4.3), and veraPDF 1.30.4 does not
+    // report it (docs/conformance-divergences.md, D16). Layout writes that sequence outside PDF/UA-1
+    // alone, so the file is a PDF/A-2a one checked against the UA-1 profile, and what veraPDF does
+    // report, 5-1 and 7.1-10, is what such a file lacks.
+    [Fact]
+    public void Iso14289_1_7_4_2_VeraPdfDoesNotReportAnH8AfterAnH6()
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            foreach (var level in (int[])[0, 1, 2, 3, 4, 5, 7])
+                d.Add(new Heading("h" + level, style) { Level = level });
+        });
+
+        Assert.Equal(["5-1", "7.1-10"], VeraPdfFailures("ua1", Save(doc)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Iso14289_1_7_4_AHeadingLevelUpToTheSixthWritesNoRoleMap()
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            for (var level = 0; level <= 5; level++)
                 d.Add(new Heading("h" + level, style) { Level = level });
         });
         using var pdf = new Pdf(Save(doc));
         var (_, structure) = Read(pdf);
-        Assert.Equal("H7", structure.All.Last(e => e.Type.StartsWith('H')).Type);
+
+        Assert.Null(structure.Root.Get(N("RoleMap")));
     }
 
     [Fact]

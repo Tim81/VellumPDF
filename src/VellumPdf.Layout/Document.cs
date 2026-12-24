@@ -105,6 +105,7 @@ public sealed class Document : IDisposable
     /// <para>The order is drawing order, except that
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
     /// and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>,
+    /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>,
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
@@ -139,6 +140,8 @@ public sealed class Document : IDisposable
     /// running band that a PDF/UA-1 claim left unwritten),
     /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
     /// or a descent that skips a level, under a PDF/UA-1 claim),
+    /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/> (a heading level below 0, under
+    /// PDF/A-2a or PDF/UA-1; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
     /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> (a PDF/UA-1 document with no
     /// <c>dc:title</c>, or with no language declared for some text),
@@ -176,7 +179,8 @@ public sealed class Document : IDisposable
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
     /// text beyond the one code point it names, the token of a
     /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
-    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> or
+    /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/> item's heading,
     /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, the font name of a
     /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item and the drawn string of a
     /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut after 40.</para>
@@ -348,10 +352,13 @@ public sealed class Document : IDisposable
     /// each piece of text to declare its own; see that code for which text counts.
     /// <b>Do not claim PDF/UA-1</b> without a title and a language; a later major version refuses it.</para>
     /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
-    /// whose tag is more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6), is written as given and
+    /// whose tag is more than one level below the previous heading's tag (level n is H(n+1), a negative level is H6, and where a level past the sixth would skip, every level past the sixth is H6), is written as given and
     /// reported as <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, which
     /// <see cref="StrictDiagnostics"/> refuses. <b>Do not pass</b> such a sequence of levels, such
-    /// as 0, 2; a later major version refuses it. PDF/A-2a reports nothing here.</para>
+    /// as 0, 2; a later major version refuses it. PDF/A-2a reports no skipped level. A heading
+    /// level below 0 is reported under both claims, as
+    /// <see cref="LayoutDiagnosticCode.NegativeHeadingLevel"/>, a warning, which
+    /// <see cref="StrictDiagnostics"/> saves; 3.0 refuses such a level.</para>
     /// <para>Combined with <see cref="Encrypt"/>, the save throws
     /// <see cref="InvalidOperationException"/> for every PDF/A level, because ISO 19005-2 §6.1.3
     /// forbids the <c>Encrypt</c> key in a PDF/A file. For PDF/UA-1 it throws only when the

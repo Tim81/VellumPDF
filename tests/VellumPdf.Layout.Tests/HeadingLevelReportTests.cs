@@ -19,14 +19,20 @@ public sealed class HeadingLevelReportTests
 {
     private const string Clause = "ISO 14289-1:2014, 7.4.2";
 
-    // The tag a level is written as: 0 to 4 are H1 to H5, any other level is H6.
-    private static int TagOf(int level) => level is >= 0 and <= 4 ? level + 1 : 6;
+    // The tags under PDF/UA-1, 1 for H1: level n is H(n+1) and a level below 0 is H6. Where any level
+    // past the sixth would skip with those tags, every level past the sixth is H6.
+    private static int[] TagsOf(int[] levels)
+    {
+        var own = levels.Select(l => l < 0 ? 6 : l + 1).ToArray();
+        var skips = own.Where((tag, i) => tag > 6 && tag > (i == 0 ? 0 : own[i - 1]) + 1).Any();
+        return skips ? [.. own.Select(tag => Math.Min(tag, 6))] : own;
+    }
 
     // The clause, applied to a list of tags: the headings that are the first and not H1, and those
     // whose tag is more than one below the one before.
     private static int[] BreakingIndexes(int[] levels)
     {
-        var tags = levels.Select(TagOf).ToArray();
+        var tags = TagsOf(levels);
         var found = new List<int>();
         for (var i = 0; i < tags.Length; i++)
         {
@@ -46,7 +52,9 @@ public sealed class HeadingLevelReportTests
         { new[] { 0, 1, 2, 2, 1 } },
         // The clause's own notes: H1 H2 H3 H4 H3 H4 H3 H4 H2 H3 is permissible.
         { new[] { 0, 1, 2, 3, 2, 3, 2, 3, 1, 2 } },
-        // A level of 9, a negative one and level 5 are all H6; H5 to H6 descends by one.
+        // H1 to H6 and on to H8, one level at a time; level 7 after level 5 would skip and makes both H6.
+        { new[] { 0, 1, 2, 3, 4, 5, 6, 7 } },
+        { new[] { 0, 1, 2, 3, 4, 5, 7 } },
         { new[] { 0, 1, 2, 3, 4, 5 } },
         { new[] { 0, 9 } },
         // A break moves the baseline: H4 after the H3 that skipped is one level down and allowed.
@@ -80,24 +88,25 @@ public sealed class HeadingLevelReportTests
             Assert.Equal(1, d.Count);
             Assert.Contains($"\"h{d.ElementIndex}\"", d.Message);
             Assert.Contains($"(level {levels[d.ElementIndex!.Value]})", d.Message);
-            Assert.Contains($"H{TagOf(levels[d.ElementIndex!.Value])}", d.Message);
+            Assert.Contains($"H{TagsOf(levels)[d.ElementIndex!.Value]}", d.Message);
         });
 
-        // Nothing else is reported, and the headings are written as given.
-        Assert.Equal(reported.Count, doc.Diagnostics.Count);
-        Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(bytes));
+        // Nothing else is reported but the negative levels, and the headings are written as given.
+        Assert.Equal(reported.Count + levels.Count(l => l < 0), doc.Diagnostics.Count);
+        Assert.Equal(TagsOf(levels).Select(t => "H" + t), HeadingTypes(bytes));
     }
 
     [Theory]
     [MemberData(nameof(Sequences))]
     public void Strict_refusesExactlyTheSequencesThatAreReported_beforeAnyLayout(int[] levels)
     {
+        // A negative level is a warning, which strict mode saves.
         var broken = BreakingIndexes(levels).Length > 0;
         var strict = WithLevels(PdfConformance.PdfUA1, levels, strict: true);
 
         if (!broken)
         {
-            Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(Save(strict)));
+            Assert.Equal(TagsOf(levels).Select(t => "H" + t), HeadingTypes(Save(strict)));
             return;
         }
 
@@ -105,11 +114,13 @@ public sealed class HeadingLevelReportTests
         Assert.Contains("StrictDiagnostics refused the save", ex.Message);
         Assert.Contains(nameof(LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), ex.Message);
         Assert.Contains(Clause, ex.Message);
-        Assert.Equal(BreakingIndexes(levels), strict.Diagnostics.Select(d => d.ElementIndex!.Value));
+        Assert.Equal(
+            BreakingIndexes(levels),
+            strict.Diagnostics.Where(d => d.Severity == LayoutDiagnosticSeverity.Error).Select(d => d.ElementIndex!.Value));
 
         // The refusal came before any layout, so the document still saves once the switch is off.
         strict.StrictDiagnostics = false;
-        Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(Save(strict)));
+        Assert.Equal(TagsOf(levels).Select(t => "H" + t), HeadingTypes(Save(strict)));
     }
 
     [Theory]
@@ -126,6 +137,84 @@ public sealed class HeadingLevelReportTests
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
         // Only a tagged document writes the Hn types: PDF/A-2a does, 2b, 2u and no claim do not.
         Assert.Equal(claim == PdfConformance.PdfA2a ? ["H3", "H1", "H5"] : [], HeadingTypes(bytes));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, true)]
+    [InlineData(PdfConformance.PdfUA1, true)]
+    [InlineData(PdfConformance.PdfA2u, false)]
+    [InlineData(PdfConformance.None, false)]
+    public void ANegativeLevel_isReportedUnderPdfA2aAndPdfUa1(PdfConformance claim, bool reported)
+    {
+        var doc = WithLevels(claim, [0, 1, 2, 3, 4, -1], strict: true);
+
+        // A warning does not stop the save: the headings are in the file.
+        var bytes = Save(doc);
+        Assert.Equal(reported ? ["H1", "H2", "H3", "H4", "H5", "H6"] : [], HeadingTypes(bytes));
+
+        if (!reported)
+        {
+            Assert.Empty(doc.Diagnostics);
+            return;
+        }
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NegativeHeadingLevel, item.Code);
+        Assert.Equal(LayoutDiagnosticSeverity.Warning, item.Severity);
+        Assert.Equal(5, item.ElementIndex);
+        Assert.Null(item.Clause);
+        Assert.Contains("(level -1) is tagged H6", item.Message);
+        Assert.Contains("Give it a level of 0 or more.", item.Message);
+    }
+
+    // Under PDF/UA-1 one level past the sixth that would skip makes every level past the sixth H6,
+    // as 2.3 wrote it, so headings of one level get one tag. PDF/A-2a writes the level.
+    [Theory]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7 }, "H1 H2 H3 H4 H5 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 6 }, "H1 H2 H3 H4 H5 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 7, 6 }, "H1 H2 H3 H4 H5 H6 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 6, 6 }, "H1 H2 H3 H4 H5 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 6, 7, 9 }, "H1 H2 H3 H4 H5 H6 H6 H6 H6")]
+    [InlineData(PdfConformance.PdfUA1, new[] { 0, 1, 2, 3, 4, 5, 6, 7 }, "H1 H2 H3 H4 H5 H6 H7 H8")]
+    [InlineData(PdfConformance.PdfA2a, new[] { 0, 1, 2, 3, 4, 5, 7 }, "H1 H2 H3 H4 H5 H6 H8")]
+    [InlineData(PdfConformance.PdfA2a, new[] { 0, 1, 2, 3, 4, 6 }, "H1 H2 H3 H4 H5 H7")]
+    public void ALevelPastTheSixthThatWouldSkip_isH6UnderPdfUa1(PdfConformance claim, int[] levels, string tags)
+    {
+        var doc = WithLevels(claim, levels, strict: true);
+
+        Assert.Equal(tags.Split(' '), HeadingTypes(Save(doc)));
+        Assert.Empty(doc.Diagnostics);
+    }
+
+    // H(n+1) for the largest level there is, in a tagged document without a claim.
+    [Fact]
+    public void TheLargestLevel_isWrittenWithItsNumber()
+    {
+        var doc = WithLevels(PdfConformance.None, [int.MaxValue]);
+        doc.Tagged = true;
+
+        Assert.Equal(["H2147483648"], HeadingTypes(Save(doc)));
+    }
+
+    // The heading's element is made where its links are written, and its pieces share it.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://example.com/a")]
+    public void AHeadingPastTheSixth_thatAPageEndSplits_isOneH7(string? link)
+    {
+        var doc = WithLevels(PdfConformance.PdfUA1, [0, 1, 2, 3, 4, 5]);
+        var style = new TextStyle
+        {
+            FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes),
+            FontSize = 12,
+            LinkUri = link,
+        };
+        doc.Add(new Heading(string.Join(' ', Enumerable.Repeat("word", 3000)), style) { Level = 6 });
+
+        var bytes = Save(doc);
+
+        Assert.True(PlacementLoopSupport.PageCount(bytes) > 1);
+        Assert.Equal(["H1", "H2", "H3", "H4", "H5", "H6", "H7"], HeadingTypes(bytes));
     }
 
     [Fact]

@@ -378,7 +378,7 @@ public sealed class TableOfContentsNumbersTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
 
-        Assert.Contains("is numbered, but a level below 0 or above 5", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is numbered, but heading numbering covers levels 0 to 5 only", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

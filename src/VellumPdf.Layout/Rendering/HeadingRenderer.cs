@@ -38,10 +38,12 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     {
         ArgumentNullException.ThrowIfNull(heading);
         _heading = heading;
-        _inner = BuildInner(heading, heading.Runs);
+        // The tag of a renderer that no document tags: the one its level gives.
+        Tag = OwnTag(heading.Level);
+        _inner = BuildInner(heading, heading.Runs, Tag);
     }
 
-    private static ParagraphRenderer BuildInner(Heading heading, IEnumerable<TextRun> runs)
+    private static ParagraphRenderer BuildInner(Heading heading, IEnumerable<TextRun> runs, long tag)
     {
         var para = new Paragraph(runs)
         {
@@ -50,7 +52,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         };
         return new ParagraphRenderer(para)
         {
-            StructType = HeadingStructType(heading.Level),
+            StructType = StructTypeOf(tag),
             ElementLanguage = heading.Language,
             RunOwner = "A heading",
             AnchorOwner = heading,
@@ -66,7 +68,7 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     {
         if (prefix is null && _numberPrefix is null) return;
         _numberPrefix = prefix?.Text;
-        _inner = BuildInner(_heading, prefix is null ? _heading.Runs : [prefix, .. _heading.Runs]);
+        _inner = BuildInner(_heading, prefix is null ? _heading.Runs : [prefix, .. _heading.Runs], Tag);
     }
 
     /// <summary>
@@ -93,21 +95,32 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     bool IKeepSource.KeepTogether => _heading.KeepTogether;
 
     /// <summary>
-    /// The zero-based number of the Hn tag a heading level is written as: 0 to 4 for H1 to H5, and 5,
-    /// which is H6, for every other level, negative ones included.
+    /// The zero-based number of the Hn tag of this heading in the save under way: the heading is
+    /// <c>H</c>(Tag + 1).
     /// </summary>
-    internal static int TagIndex(int level) => level is >= 0 and <= 4 ? level : 5;
+    internal long Tag { get; private set; }
 
-    /// <summary>Maps a heading level (0-based) to a PDF structure type.</summary>
-    private static string HeadingStructType(int level) => level switch
+    /// <summary>
+    /// Sets the tag; <paramref name="pastSixthAsH6"/> writes a level past the sixth as <c>H6</c>.
+    /// Called for every heading of every save before anything reads a tag.
+    /// </summary>
+    internal void ApplyTag(bool pastSixthAsH6)
     {
-        0 => "H1",
-        1 => "H2",
-        2 => "H3",
-        3 => "H4",
-        4 => "H5",
-        _ => "H6",
-    };
+        Tag = pastSixthAsH6 && _heading.Level > 5 ? 5 : OwnTag(_heading.Level);
+        _inner.StructType = StructTypeOf(Tag);
+    }
+
+    // The tag a level has by itself: the level, and H6 for a negative one (#514). A long, so that
+    // the number of the largest level can be composed.
+    internal static long OwnTag(int level) => level < 0 ? 5 : level;
+
+    private static string StructTypeOf(long tag) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"H{tag + 1}");
+
+    // ISO 14289-1, 7.1: a non-standard type is mapped to the nearest standard one. H7 and up are not
+    // types of ISO 32000-1, and H6 is its last heading type (#514). Null for every other type.
+    internal static string? RoleOf(string structType) =>
+        structType is ['H', _, ..] and not ("H1" or "H2" or "H3" or "H4" or "H5" or "H6") ? "H6" : null;
 
     // Private constructor used by the split path (inner already has StructType set). The split piece
     // draws the bookmark, so it carries the box it was placed in; without it the entry would target

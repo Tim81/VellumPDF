@@ -84,9 +84,8 @@ public sealed class TableOfContents
     /// <summary>The number of heading levels listed, counted from level 0. The default is 3.</summary>
     /// <remarks>
     /// <b>A depth below 1 or above 6 is refused.</b> This <c>init</c> accessor throws
-    /// <see cref="ArgumentOutOfRangeException"/>, because six is the deepest heading tag the
-    /// library writes (<see cref="Heading.Level"/>). A depth of 2 lists the headings of level 0 and
-    /// level 1.
+    /// <see cref="ArgumentOutOfRangeException"/>, because a table of contents lists levels 0 to 5
+    /// only. A depth of 2 lists the headings of level 0 and level 1.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from this <c>init</c> accessor when the value is outside 1 to 6.

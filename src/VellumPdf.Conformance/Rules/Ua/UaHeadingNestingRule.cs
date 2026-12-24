@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using VellumPdf.Conformance.Rules.Structure;
 
 namespace VellumPdf.Conformance.Rules.Ua;
@@ -14,8 +15,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// </summary>
 /// <remarks>
 /// <para><strong>Predicate — hasCorrectNestingLevel.</strong>
-/// The check applies only to the numbered heading types H1–H6, which ISO 32000-1 14.8.4.3.5 assigns
-/// to the weakly structured paradigm. The type H, which that clause assigns to the strongly
+/// The check applies to the numbered heading types: H1–H6, which ISO 32000-1 14.8.4.3.5 assigns
+/// to the weakly structured paradigm, and H7 and up. The type H, which that clause assigns to the strongly
 /// structured paradigm, is handled by §7.4.4-2/-3 (UaHeadingRule) and is exempt from nesting-level
 /// requirements.
 /// </para>
@@ -55,23 +56,40 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// any out-of-sequence H1–H6 heading regardless of whether the document uses strongly-structured
 /// headings; the nesting rule applies to the Hn heading types unconditionally.</para>
 /// <para><strong>FP-safety — null StandardType.</strong> Elements whose /S is non-standard and
-/// unmapped (StandardType == null) are skipped, preserving the invariant that unknown structure
+/// unmapped (StandardType == null) are skipped, H7 and up excepted, preserving the invariant that unknown structure
 /// types do not trigger rules.</para>
 /// <para>Cross-validated against veraPDF 1.30.2 for each probe (violating + compliant fixtures).</para>
 /// <para>Its behaviour was checked against veraPDF's PDF/UA-1 profile, and ISO 14289-1 was not
 /// held when it was written. The 2026-11-21 audit against the clause text (#428) found it
 /// unsure and narrower. 7.4.2 scopes the requirement to documents that are not strongly
 /// structured, and ISO 32000-1 14.8.4.3.5 gives no decidable test, yet the rule applies it to
-/// every document; an interpretation of the clause would settle that. It also stops at H6, so
-/// the H7 and higher that 7.4.3 subjects to the same usage requirements go unchecked.</para>
+/// every document; an interpretation of the clause would settle that.</para>
+/// <para>An element typed H7 or higher is read at that level, as 7.4.3 subjects it to the same
+/// usage requirements, unless the role map sends it to a type other than H1 to H6. A name of
+/// another form that reaches H7 through the role map is read at the standard type's level. veraPDF
+/// 1.30.4 passes H1 to H9 in order with H7 to H9 mapped to H6, and does not report 7.4.2-1 for an H8
+/// after an H6 (docs/conformance-divergences.md, D16). Other role maps are not probed against it.</para>
 /// </remarks>
 internal sealed class UaHeadingNestingRule : IConformanceRule
 {
     public string RuleId => "ISO14289-1:7.4.2-1";
     public string Clause => "ISO 14289-1:2014, 7.4.2";
 
-    // Maps heading standard type → integer level (H1=1 … H6=6).
-    private static int? HnLevel(string? standardType) => standardType switch
+    // The level of a heading element: its own type where that is H7 or higher (7.4.3) and it maps to
+    // one of H1 to H6 or to nothing, and otherwise the standard type it resolves to. An H7 that the
+    // role map sends to P is a paragraph (7.1).
+    private static long? HnLevel(StructureTreeNode node)
+    {
+        var standard = StandardLevel(node.StandardType);
+        if (standard is null && node.StandardType is not null) return null;
+        return node.RawType is ['H', >= '1' and <= '9', ..] raw
+            && long.TryParse(raw.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var own)
+            && own > 6
+                ? own
+                : standard;
+    }
+
+    private static long? StandardLevel(string? standardType) => standardType switch
     {
         "H1" => 1,
         "H2" => 2,
@@ -90,15 +108,15 @@ internal sealed class UaHeadingNestingRule : IConformanceRule
 
         // Walk heading elements in document order (AllNodes is depth-first pre-order).
         // previousLevel starts at 0: the first heading must be H1 (level 1 = 0+1).
-        var previousLevel = 0;
+        long previousLevel = 0;
 
         foreach (var node in tree.AllNodes)
         {
-            var level = HnLevel(node.StandardType);
+            var level = HnLevel(node);
             if (level is null)
                 continue; // not an Hn heading — skip
 
-            if (level.Value > previousLevel + 1)
+            if (level.Value - 1 > previousLevel)
             {
                 context.Report(
                     "ISO14289-1:7.4.2-1",
