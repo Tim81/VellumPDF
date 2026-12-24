@@ -74,7 +74,7 @@ public sealed partial class PdfDocument
                 : "";
             throw Refusal(
                 $"The {NameRules.Quote(figure.Element.StructType)} structure element{on} has a BoundingBox with {figure.Name} = {PdfALimits.Show(figure.Value)}.",
-                RealAllows, "Set a smaller BoundingBox", retry: null);
+                RealAllows, "Set a smaller BoundingBox, or, where Layout set it, keep the element within the page", retry: null);
         }
     }
 
