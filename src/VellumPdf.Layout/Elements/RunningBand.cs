@@ -488,15 +488,17 @@ public sealed class RunningBand
     public BandZone? Right => _zones?[2];
 
     /// <summary>
-    /// A line along the band's top or bottom edge, or <see langword="null"/> (the default) for none.
+    /// A line along the band's top or bottom edge, or <see cref="BandRule.EdgeGap"/> in from it, or
+    /// <see langword="null"/> (the default) for none.
     /// </summary>
     /// <remarks>
     /// Nothing is refused here, because a <see cref="BandRule"/> is checked when it is built. A string
-    /// band may carry a rule too, drawn at its edge as on a zoned band; a string band's height is not
-    /// checked against it, so a rule wider than the band is drawn past the band's edge and one wider
-    /// than the room around the text overlaps the text. A zoned band's save checks the height, as
-    /// <see cref="Height"/> says. The rule is drawn on every page that has the band, including one
-    /// where the band draws no text; a blank page a recto break inserts has no band and no rule.
+    /// band may carry a rule too, drawn from its edge as on a zoned band; a string band's height is not
+    /// checked against it, so a rule whose width and <see cref="BandRule.EdgeGap"/> pass the band's
+    /// height is drawn past the band, and one wider than the room around the text, or moved into it by
+    /// the gap, overlaps the text. A zoned band's save checks the height, as <see cref="Height"/> says.
+    /// The rule is drawn on every page that has the band, including one where the band draws no text; a
+    /// blank page a recto break inserts has no band and no rule.
     /// </remarks>
     public BandRule? Rule
     {
@@ -661,7 +663,9 @@ public sealed class RunningBand
                 (Rule switch
                 {
                     { EdgeGap: > 0 } r => FormattableString.Invariant(
-                        $" and its rule is {r.Width} wide with a clearance of {RuleGap} and an edge gap of {r.EdgeGap}, which needs {need}. Give the band a height of at least {need}, leave Height unset, or use a smaller BandRule.EdgeGap."),
+                        $" and its rule is {r.Width} wide with a clearance of {RuleGap} and an edge gap of {r.EdgeGap}, which needs {need}. Give the band a height of at least {need}, ") +
+                        // A smaller gap helps only where the height holds the text and the rule without one.
+                        (height >= TextHeight + RuleRoom ? "leave Height unset, or use a smaller BandRule.EdgeGap." : "or leave Height unset."),
                     { } r => FormattableString.Invariant($" and its rule is {r.Width} wide with a clearance of {RuleGap}, which needs {need}."),
                     null => FormattableString.Invariant($", which needs {need}."),
                 }));

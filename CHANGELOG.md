@@ -11,10 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A running band's rule can stand off the page's content (#1040).** `BandRule.EdgeGap` is the
   distance in points between the line and the band edge that the rule's position names: a header's
   `Below` line moves up into the band, a footer's `Above` line moves down. On a zoned band an
-  automatic height grows by the gap, which moves the content by as much, and a set `Height` keeps
-  the content where it is and takes the gap from the band. The save refuses a height that cannot
-  hold the text, the line and the gap. A string band moves the line alone. The default, 0, keeps
-  every byte.
+  automatic height grows by the gap: a header then starts the page's content that much lower and a
+  footer ends it that much higher, so a page holds less and the page count can change. Where a
+  page-label range has a taller band, that band sets the room. A set `Height` keeps the content
+  where it is and takes the gap from the band, and the save refuses one that cannot hold the text,
+  the line, its 1 point clearance and the gap. A string band moves the line alone. The default, 0,
+  keeps every byte.
 
 - **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
   font that draws text field values, choice field options and push button captions. The program is

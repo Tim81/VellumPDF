@@ -542,7 +542,9 @@ public sealed partial class DocumentRenderer
                 FormattableString.Invariant(
                     $"The computed content area has no positive size ({contentArea.Width:F1}×{contentArea.Height:F1}pt). ") +
                 "The margins, header, and footer together exceed the page dimensions." + RangeReserveSentence() +
-                " Reduce the margins or band heights.",
+                (HasAutomaticEdgeGap()
+                    ? " Reduce the margins, the band heights or BandRule.EdgeGap, which an automatic band height includes."
+                    : " Reduce the margins or band heights."),
                 "margins");
 
         // The generated elements are built from the headings and refused here, before any renderer
@@ -767,6 +769,15 @@ public sealed partial class DocumentRenderer
     }
 
     private bool HasRangeBands => _rangeBands is { Sites.Count: > 0 };
+
+    // Whether a band's height grows with its rule's edge gap, so that the gap can be what leaves the
+    // content area no size.
+    private bool HasAutomaticEdgeGap()
+    {
+        static bool Grows(RunningBand? band) => band is { IsZoned: true, Height: null, Rule.EdgeGap: > 0 };
+
+        return Grows(Header) || Grows(Footer) || (_rangeBands is { } set && set.Sites.Any(site => Grows(site.Band)));
+    }
 
     // Names the band that sets a kind's reserve when it is a range's: the one strictly taller than
     // the document's, so a tie names the document's band. Empty otherwise, which keeps the messages

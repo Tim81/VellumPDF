@@ -61,9 +61,10 @@ public sealed partial class DocumentRenderer
         }
     }
 
-    // A rule lies inside the band: its centre is its edge gap plus half its width from the band's edge,
-    // so a zoned band's reserved height holds it. A string band's height is not checked against its
-    // rule, which can be wider than the band or lie outside it. The state is saved because a stroke colour and a line width otherwise stay
+    // A rule lies inside the band: its centre is its edge gap plus half its width from the band's
+    // edge, so a zoned band's reserved height holds it. A string band's height is not checked against
+    // its rule, which can be wider than the band or lie outside it.
+    // The state is saved because a stroke colour and a line width otherwise stay
     // set for what the page draws next.
     private void DrawBandRule(
         DrawContext ctx, PdfCanvas canvas, BandRule rule, int pageNumber, double bandY, double bandHeight,

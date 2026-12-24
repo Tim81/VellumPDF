@@ -31,16 +31,27 @@ public sealed class BandRuleEdgeGapTests
 
     private static BandRule Rule(BandRulePosition position, double gap) => new(position) { EdgeGap = gap };
 
-    private static byte[] Save(RunningBand band, bool header, bool tagged = false)
+    private static Document Page(RunningBand? band, bool header)
     {
-        using var doc = new Document { PageSize = new PdfRectangle(0, 0, 300, 300), Margins = new EdgeInsets(20) };
-        doc.Tagged = tagged;
+        var doc = new Document { PageSize = new PdfRectangle(0, 0, 300, 300), Margins = new EdgeInsets(20) };
         if (header) doc.Header = band;
         else doc.Footer = band;
-        doc.Add(new Heading("H1", Courier10));
+        return doc;
+    }
+
+    private static byte[] Bytes(Document doc)
+    {
         using var ms = new MemoryStream();
         doc.Save(ms);
         return ms.ToArray();
+    }
+
+    private static byte[] Save(RunningBand band, bool header, bool tagged = false)
+    {
+        using var doc = Page(band, header);
+        doc.Tagged = tagged;
+        doc.Add(new Heading("H1", Courier10));
+        return Bytes(doc);
     }
 
     // The rule's y, the band text's baseline and the body's baseline, in PDF coordinates.
@@ -51,8 +62,9 @@ public sealed class BandRuleEdgeGapTests
         return (N(Assert.Single(Line.Matches(content)).Groups["y"].Value), shown["band"], shown["H1"]);
     }
 
-    // With an automatic height the band grows by the gap: the content moves by it, and the rule and the
-    // band's text stay where they were on a header's content-side rule and a footer's.
+    // With an automatic height the band grows by the gap: a header starts the content that much lower
+    // and a footer ends it that much higher, which moves no line of a page this empty. A header's
+    // Below rule and a footer's Above rule stay where they were on the page.
     [Theory]
     [InlineData(true, BandRulePosition.Below, 264.25, 264.25, -3)]
     [InlineData(false, BandRulePosition.Above, 35.75, 35.75, 0)]
@@ -130,14 +142,29 @@ public sealed class BandRuleEdgeGapTests
             refused.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AZeroGap_writesWhatNoGapWrites()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void AZeroGap_writesTheBytesThatNoGapWrites(bool header, bool zoned)
     {
-        var without = At(Save(Zoned(new BandRule(BandRulePosition.Below)), true));
+        var position = header ? BandRulePosition.Below : BandRulePosition.Above;
+        byte[] Written(BandRule rule)
+        {
+            var band = zoned ? Zoned(rule) : new RunningBand("band", Courier10) { Rule = rule };
+            using var doc = Page(band, header);
+            doc.Timestamp = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+            doc.DocumentId = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
+            doc.Add(new Heading("H1", Courier10));
+            return Bytes(doc);
+        }
 
-        foreach (var zero in new[] { 0.0, -0.0 })
-            Assert.Equal(without, At(Save(Zoned(Rule(BandRulePosition.Below, zero)), true)));
-        Assert.Equal(0, new BandRule(BandRulePosition.Below).EdgeGap);
+        var without = Written(new BandRule(position));
+
+        Assert.Equal(without, Written(Rule(position, 0.0)));
+        Assert.Equal(without, Written(Rule(position, -0.0)));
+        Assert.Equal(0, new BandRule(position).EdgeGap);
     }
 
     [Fact]
@@ -153,6 +180,19 @@ public sealed class BandRuleEdgeGapTests
             refused.Message);
         // The same height holds the band without the gap.
         Save(Zoned(Rule(BandRulePosition.Below, 0), 14), true);
+    }
+
+    [Fact]
+    public void AHeightThatNoSmallerGapWouldHelp_isNotAdvisedOne()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Save(Zoned(Rule(BandRulePosition.Below, 3), 11), true));
+
+        var need = FormattableString.Invariant($"{Text + 1.5 + 3}");
+        Assert.Equal(
+            FormattableString.Invariant(
+                $"The header band's height (11) cannot hold its content: its text box is {Text} tall and its rule is 0.5 wide with a clearance of 1 and an edge gap of 3, which needs {need}. Give the band a height of at least {need}, or leave Height unset."),
+            refused.Message);
     }
 
     [Fact]
@@ -190,23 +230,136 @@ public sealed class BandRuleEdgeGapTests
         }
     }
 
-    // A logo is as tall as the band less the rule, its clearance and the gap.
-    [Fact]
-    public void ALogo_keepsItsHeightInAnAutomaticBand_andGivesTheGapInAFixedOne()
+    // A logo is as tall as the band less the rule, its clearance and the gap: an automatic band of 16,
+    // or 19 with the gap, draws it 14.5 tall, and a set height of 24 draws it 22.5 and then 19.5.
+    [Theory]
+    [InlineData(BandRulePosition.Below, 0.0, null, 14.5)]
+    [InlineData(BandRulePosition.Below, 3.0, null, 14.5)]
+    [InlineData(BandRulePosition.Below, 0.0, 24.0, 22.5)]
+    [InlineData(BandRulePosition.Below, 3.0, 24.0, 19.5)]
+    [InlineData(BandRulePosition.Above, 3.0, 24.0, 19.5)]
+    public void ALogo_keepsItsHeightInAnAutomaticBand_andGivesTheGapInASetOne(
+        BandRulePosition position, double gap, double? height, double expected)
     {
-        RunningBand Band(double gap, double? height) =>
-            Zoned(Rule(BandRulePosition.Below, gap), height);
+        var band = new RunningBand(
+            BandZone.Logo(LayoutImage.FromBytes(ImageFixtures.Jpeg(8, 4))), BandZone.Empty, new BandZone("band", Courier10))
+        {
+            Rule = Rule(position, gap),
+            Height = height,
+        };
 
-        Assert.Equal(Band(0, null).LogoHeight, Band(3, null).LogoHeight, 1e-9);
-        Assert.Equal(Band(0, 24).LogoHeight - 3, Band(3, 24).LogoHeight, 1e-9);
+        var content = Assert.Single(PageContents(Save(band, true)));
+
+        var drawn = Assert.Single(Regex.Matches(content, @"(?m)^(\S+) 0 0 (\S+) \S+ \S+ cm$"));
+        Assert.Equal(expected, N(drawn.Groups[2].Value), 1e-5);
+        Assert.Equal(expected * 2, N(drawn.Groups[1].Value), 1e-5);
     }
 
+    // With nothing but a rule the automatic height is the default style's leading plus 4, 18.4, and the
+    // gap on top: the line stays on the page and the content starts 3 lower.
     [Fact]
-    public void ATaggedDocument_keepsTheMovedRuleInTheBandsArtifact()
+    public void ABandOfARuleAlone_growsByTheGap()
     {
-        var content = Assert.Single(PageContents(Save(Zoned(Rule(BandRulePosition.Below, 3)), true, tagged: true)));
+        (double Line, double Body) Written(double gap)
+        {
+            var band = new RunningBand(BandZone.Empty, BandZone.Empty, BandZone.Empty)
+            {
+                Rule = Rule(BandRulePosition.Below, gap),
+            };
+            var content = Assert.Single(PageContents(Save(band, true)));
+            return (N(Assert.Single(Line.Matches(content)).Groups["y"].Value),
+                N(Shown.Match(content).Groups["y"].Value));
+        }
+
+        var (without, with) = (Written(0), Written(3));
+
+        Assert.Equal(261.85, without.Line, 1e-5);
+        Assert.Equal(261.85, with.Line, 1e-5);
+        Assert.Equal(-3, with.Body - without.Body, 1e-5);
+    }
+
+    // Nineteen lines of 12 points fit the 244 that a footer of 16 leaves. With a gap of 20 it leaves
+    // 224, and a line goes to a second page.
+    [Fact]
+    public void AFootersGap_sendsALineToTheNextPage()
+    {
+        int Pages(double gap)
+        {
+            using var doc = Page(Zoned(Rule(BandRulePosition.Above, gap)), header: false);
+            doc.Add(new Paragraph(string.Join(' ', Enumerable.Repeat(new string('x', 40), 19)), Courier10));
+            return PageContents(Bytes(doc)).Count;
+        }
+
+        Assert.Equal(1, Pages(0));
+        Assert.Equal(2, Pages(20));
+    }
+
+    // Every page reserves the tallest header. A range's band of 40 sets the room on the first page too,
+    // so the gap of the document's 16 point band moves nothing; a gap that makes the range's band the
+    // tallest moves the content of the first page, which draws the document's band.
+    [Fact]
+    public void TheTallestBand_setsTheRoomOnEveryPage()
+    {
+        double FirstBody(double documentGap, double? rangeHeight, double rangeGap)
+        {
+            using var doc = Page(Zoned(Rule(BandRulePosition.Below, documentGap)), header: true);
+            doc.Add(new Heading("H1", Courier10));
+            doc.Add(new PageBreak
+            {
+                PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal)
+                {
+                    Header = Zoned(Rule(BandRulePosition.Below, rangeGap), rangeHeight),
+                },
+            });
+            doc.Add(new Heading("H2", Courier10));
+            var first = PageContents(Bytes(doc))[0];
+            return N(Shown.Matches(first).Single(m => m.Groups["t"].Value == "H1").Groups["y"].Value);
+        }
+
+        Assert.Equal(FirstBody(0, 40, 0), FirstBody(3, 40, 0), 1e-5);
+        Assert.Equal(-30, FirstBody(0, null, 30) - FirstBody(0, null, 0), 1e-5);
+    }
+
+    // A set height that holds the gap still has to leave the page room, and keeps the old message.
+    [Fact]
+    public void ASetHeightThatUsesUpThePage_keepsTheOldMessage()
+    {
+        var refused = Assert.Throws<ArgumentException>(
+            () => Save(Zoned(Rule(BandRulePosition.Below, 3), 260), true));
+
+        Assert.Equal(
+            "The computed content area has no positive size (260.0×0.0pt). The margins, header, and footer together exceed the page dimensions. Reduce the margins or band heights. (Parameter 'margins')",
+            refused.Message);
+    }
+
+    // The page's content box is 260 tall without bands. An automatic height of 16 plus 244 leaves none,
+    // and plus 239 leaves 5, which the heading does not fit.
+    [Fact]
+    public void AGapThatUsesUpThePage_isRefusedByTheSave()
+    {
+        var none = Assert.Throws<ArgumentException>(() => Save(Zoned(Rule(BandRulePosition.Below, 244)), true));
+
+        Assert.Equal(
+            "The computed content area has no positive size (260.0×0.0pt). The margins, header, and footer together exceed the page dimensions. Reduce the margins, the band heights or BandRule.EdgeGap, which an automatic band height includes. (Parameter 'margins')",
+            none.Message);
+        Assert.Throws<InvalidOperationException>(() => Save(Zoned(Rule(BandRulePosition.Below, 239)), true));
+    }
+
+    // The line moves inside the artifact that holds the band: a zoned band's own, and on a string band
+    // the rule's.
+    [Theory]
+    [InlineData(true, 259.25)]
+    [InlineData(false, 267.25)]
+    public void ATaggedDocument_keepsTheMovedRuleInTheBandsArtifact(bool zoned, double expected)
+    {
+        var band = zoned
+            ? Zoned(Rule(BandRulePosition.Below, 3), 24)
+            : new RunningBand("band", Courier10) { Rule = Rule(BandRulePosition.Below, 3) };
+
+        var content = Assert.Single(PageContents(Save(band, true, tagged: true)));
 
         var rule = Assert.Single(Line.Matches(content));
+        Assert.Equal(expected, N(rule.Groups["y"].Value), 1e-5);
         var opened = content.LastIndexOf("/Artifact", rule.Index, StringComparison.Ordinal);
         Assert.True(opened >= 0, content);
         Assert.DoesNotContain("EMC", content[opened..rule.Index], StringComparison.Ordinal);
