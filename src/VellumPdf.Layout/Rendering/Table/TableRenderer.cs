@@ -2092,8 +2092,15 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             var trElem = cutRow?.Tr ?? (tableElem is not null ? new PdfStructElem("TR") : null);
             if (cutRow is null && shared is not null && SliceOf(r) is not null)
                 cutRow = shared.CutRow = new CutRowElements(r, trElem!);
+            // A row that a page end leaves under a header cell's RowSpan is drawn in the columns that
+            // are free on this page. Its TR keeps the columns the author gave its cells: an empty TD
+            // stands where the header cell holds one (#877 is the drawing).
+            var author = shared is not null && !resumed && SliceOf(r) is null && _startRow > headerRowIndices.Count
+                && CutHeaderOver(r, dataStartRow) >= 0
+                    ? shared.Author(rows, headerRowIndices.Count, r, _colWidths.Length)
+                    : null;
             DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report,
-                fill: shared is not null && !resumed, cutRow: cutRow);
+                author: author, fill: shared is not null && !resumed, cutRow: cutRow);
             if (!resumed && trElem is not null && trElem.Children.Count > 0)
             {
                 tableElem!.AddChild(trElem);
@@ -2191,7 +2198,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
         PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null,
-        bool reportSurplus = true, bool surplusOnce = false, bool fill = false, CutRowElements? cutRow = null)
+        bool reportSurplus = true, bool surplusOnce = false, bool fill = false, CutRowElements? cutRow = null,
+        AuthorRow? author = null)
     {
         var x = startX;
         var col = 0;
@@ -2200,6 +2208,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // We iterate columns the same way as the source row's cells, but skip occupied slots.
         var cellIdx = 0;
         var cells = row.Cells;
+        var heldTds = 0;
 
         // Build a column-x map for this row to resolve span-origin x positions.
         var colXPositions = new double[_colWidths.Length + 1];
@@ -2240,7 +2249,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 // In a table that pages share, a row with a cell of its own has one for every
                 // column that no cell and no span covers, so that the one Table stays a regular
                 // grid where its pages' rows were not the same width.
-                if (!fill || cellIdx == 0) break;
+                if (!fill || cellIdx == 0 || author is not null) break;
                 trElem?.AddChild(new PdfStructElem("TD"));
                 col++;
                 continue;
@@ -2248,6 +2257,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
             var cell = cells[cellIdx++];
             if (col >= _colWidths.Length) break;
+            for (; author is not null && heldTds < author.HeldBefore[cellIdx - 1]; heldTds++)
+                trElem?.AddChild(new PdfStructElem("TD"));
 
             // The rows and columns this cell actually covers, which is what both the paint and the
             // structure attribute are taken from. A declared span is a request: ColSpanWidth and the
@@ -2295,6 +2306,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (report is null && reportSurplus)
             for (var i = cellIdx; i < cells.Count; i++)
                 ReportSurplusCell(ctx, cells[i], rowIdx, i, surplusOnce);
+
+        // What the author's row holds after its last cell: the columns header cells hold, and the
+        // ones nothing covers.
+        if (author is not null && cellIdx > 0)
+        {
+            for (var k = author.Held - heldTds + author.Free; k > 0; k--)
+                trElem?.AddChild(new PdfStructElem("TD"));
+        }
     }
 
     private static void ReportSurplusCell(DrawContext ctx, Cell cell, int rowIndex, int cellIndex, bool once)

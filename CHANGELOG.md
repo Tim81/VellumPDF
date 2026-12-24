@@ -1367,8 +1367,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     widths on different pages do not make the one table irregular under PDF/UA-1.
   - `IrregularTable` (303) reports such a table once, not once for each page, and no longer reports
     rows that the empty cells fill. A page end inside a header cell's `RowSpan` is still reported,
-    with a message of its own: the cells there are still drawn, and tagged, under the wrong column
-    (#877).
+    with a message of its own: the cells there are still drawn under the wrong column (#877). The
+    structure tree keeps them in the column their author gave them, with an empty `TD` in the column
+    the header cell holds.
 - **A paragraph, heading, preformatted block or list that splits over pages is one structure element
   (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
   structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item

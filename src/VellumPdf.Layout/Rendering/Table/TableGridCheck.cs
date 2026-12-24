@@ -118,8 +118,8 @@ internal sealed class TableGridCheck
         Add(sink, table, string.Create(
             CultureInfo.InvariantCulture,
             $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
-            $"data rows it still covers on this page are laid out without it, so any cell to its right moves left, " +
-            $"out of its column, and is read under the header of the column it lands in. End the RowSpan on the " +
+            $"data rows it still covers on this page are laid out without it, so any cell to its right is drawn moved " +
+            $"left, out of its column. The structure tree keeps each cell in its column. End the RowSpan on the " +
             $"page it starts on, or remove it."));
 
     private static void ReportOverlap(LayoutDiagnosticSink sink, object table, int row, int cell, int from) =>

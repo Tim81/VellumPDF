@@ -73,6 +73,40 @@ public sealed class TableSplitTagsTests
             StringComparison.Ordinal);
     }
 
+    // Rows 1 to 4 are meant for the second column. Those on a later page are drawn in the first, and
+    // tagged in the second.
+    [Fact]
+    public void ARowUnderACutHeaderSpan_isTaggedInItsAuthorsColumn()
+    {
+        var table = NewTable(60, 60);
+        table.AddHeaderRow().AddCell(new Cell("Name") { RowSpan = 5 }).AddCell("Value");
+        for (var i = 0; i < 4; i++)
+            table.AddRow().AddCell("x");
+        for (var i = 0; i < 6; i++)
+            table.AddRow().AddCell("a").AddCell("b");
+
+        var pdf = Save(table);
+
+        Assert.True(PlacementLoopSupport.PageCount(pdf) > 1);
+        var rows = CaptionSupport.Subtrees(pdf, "TR");
+        Assert.Contains("TR(TD,TD(P))", rows);
+        Assert.DoesNotContain("TR(TD(P),TD)", rows);
+    }
+
+    // A row short by itself, under no header span, is filled at its end.
+    [Fact]
+    public void ARowShortByItself_isFilledAtItsEnd()
+    {
+        var table = NewTable(60, 60);
+        for (var i = 0; i < 12; i++)
+        {
+            var row = table.AddRow().AddCell("a");
+            if (i != 9) row.AddCell("b");
+        }
+
+        Assert.Equal("TR(TD(P),TD)", CaptionSupport.Subtrees(Save(table), "TR")[9]);
+    }
+
     // The two pieces of a six-row table in a box that holds some of them, drawn by hand onto pages of
     // their own in the order given (0 the part that fits, 1 the rest).
     private static List<int> RowsPerTable(params int[] order)

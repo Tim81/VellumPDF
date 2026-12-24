@@ -45,8 +45,8 @@ public sealed class IrregularTableReportTests
 
     private const string FilledCutHeader =
         "Page 2: a page break cut the RowSpan of a header cell in table row 0. The data rows it still covers " +
-        "on this page are laid out without it, so any cell to its right moves left, out of its column, and is " +
-        "read under the header of the column it lands in. End the RowSpan on the page it starts on, or remove it.";
+        "on this page are laid out without it, so any cell to its right is drawn moved left, out of " +
+        "its column. The structure tree keeps each cell in its column. End the RowSpan on the page it starts on, or remove it.";
 
     // A header row with a cell that spans five rows, four rows under it and three full ones.
     private static string[] Cut(string header, string covered) =>
