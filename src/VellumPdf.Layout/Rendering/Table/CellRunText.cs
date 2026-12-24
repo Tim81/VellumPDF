@@ -493,8 +493,6 @@ internal sealed class CellRunText
         return total;
     }
 
-    internal bool HoldsSymbolFont => Array.Exists(_styles, static style => style.FontRef.IsSymbolFont);
-
     private double SpaceWidth(int index)
     {
         var seg = SegmentAt(index);

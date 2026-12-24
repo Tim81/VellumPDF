@@ -89,7 +89,8 @@ public enum LayoutDiagnosticCode
     /// <see cref="LayoutDiagnostic.Count"/> is the number of times it was substituted. It mirrors
     /// <see cref="Document.TextEncodingWarnings"/>, except that it leaves out the characters past
     /// the channel's limit of 1,000 items, which <see cref="DiagnosticsDropped"/> counts, and the
-    /// text the library wrote itself.
+    /// text the library wrote itself, except the number of a numbered list with
+    /// <see cref="Document.UseSymbolFontEncodings"/> on.
     /// </summary>
     /// <remarks>
     /// A character outside the Basic Multilingual Plane is one item and is written as two question

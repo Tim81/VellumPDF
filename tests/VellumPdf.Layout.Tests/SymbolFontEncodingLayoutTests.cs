@@ -117,6 +117,28 @@ public sealed class SymbolFontEncodingLayoutTests
     }
 
     [Fact]
+    public void AKeptParagraphWithNoSymbolFontKeepsItsLines()
+    {
+        var text = string.Join(' ', Enumerable.Repeat("a", 60));
+        var style = new TextStyle { Font = Standard14.Helvetica, FontSize = 10 };
+        var renderer = new ParagraphRenderer(new Paragraph(text, style));
+        using var off = Page(on: false);
+        off.Add(renderer);
+        var first = Lines(Content(off));
+        using var on = Page(on: true);
+        on.PageSize = new PdfRectangle(0, 0, 300, 200);
+        on.Add(renderer);
+        using var fresh = Page(on: true);
+        fresh.PageSize = new PdfRectangle(0, 0, 300, 200);
+        fresh.Add(new Paragraph(text, style));
+
+        // 60 words are about 500 points: four lines of 160, two of 260.
+        Assert.Equal(4, first);
+        Assert.Equal(4, Lines(Content(on)));
+        Assert.Equal(2, Lines(Content(fresh)));
+    }
+
+    [Fact]
     public void ATableOfRunsKeptAcrossTwoDocumentsIsMeasuredForEach()
     {
         var table = MakeTable();

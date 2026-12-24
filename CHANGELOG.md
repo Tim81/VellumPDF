@@ -17,13 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the space: it stays unbreakable, and a justified line with no embedded font on it stretches it.
   U+202F and U+2007 are replaced and reported. The glyph list decides which phi is which: U+03C6
   draws `phi` and U+03D5 draws `phi1`, and Table D.5 shows their shapes the other way round. A
-  numbered list whose font has no digits or letters for its numbers is reported too. The message
-  with which `Preformatted` refuses these two fonts changed, so that it holds with either setting. A character the font does not have
+  numbered list whose font has no digits or letters for its numbers is reported too. A character the font does not have
   is written as `?` in Symbol and as a space in ZapfDingbats, listed in `TextEncodingWarnings`, and
   reported by Layout as `UnencodableCharacter`, which `StrictDiagnostics` refuses. Lines and page
   counts can change. The property cannot be changed once the document has used either font. With
   it off, the bytes are as before. `TextStyle.MeasureString` and `Standard14Metrics` still return 0
-  for these fonts.
+  for these fonts. The message with which `Preformatted` refuses the two fonts changed, so that it
+  holds with the setting on or off.
 
 - **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
   character from a font's private use area, can name the text a reader extracts or speaks instead.

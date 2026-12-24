@@ -156,23 +156,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // table's stamp is in the key because the table can change while a caller keeps the renderer,
     // between two saves or between two pages of one. The save is in it too for a table that holds
     // a reference: the epoch starts over in every save, so it does not tell two saves' labels
-    // apart (#894). And whether a symbol font in the table has widths, which a renderer a caller
-    // keeps can meet both ways, in two documents.
-    private bool HoldsSymbolFont()
-    {
-        var fallback = _table.DefaultCellStyle ?? TextStyle.Default;
-        foreach (var row in _table.Rows)
-        {
-            foreach (var cell in row.Cells)
-            {
-                if (cell?.RunText is { } runs ? runs.HoldsSymbolFont : (cell?.Style ?? fallback).FontRef.IsSymbolFont)
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
+    // apart (#894). And whether symbol fonts have widths, which a renderer a caller keeps can meet
+    // both ways, in two documents.
     private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels,
         (int, int, long) Table, long Save, bool SymbolWidths)? _decidedFor;
 
@@ -492,8 +477,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // over stands: the cells it read unbroken are the cells this layout reads unbroken.
             var key = fresh is { Length: 2 }
                 ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp,
-                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0,
-                    FontReference.BuiltInSymbolEncodings && HoldsSymbolFont())
+                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0, FontReference.BuiltInSymbolEncodings)
                 : ((double, double, double, double, double, long, (int, int, long), long, bool)?)null;
             var decided = key is not null && _decidedFor is { } was && was.Equals(key.Value);
             if (!decided)
@@ -2738,7 +2722,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// "Start of a fresh line" is tested on <c>lineBuilder.Length == 0</c>, not on <c>lineW == 0</c>
     /// as an earlier version of this method did: <c>lineW</c> is a measured advance, not an
     /// emptiness flag, and a character whose advance is zero — 38 of the first 256 codes in the
-    /// Helvetica and Times faces, 32 in Courier, and every one of the 256 in Symbol and
+    /// Helvetica and Times faces, 32 in Courier, and, while
+    /// PdfDocument.UseSymbolFontEncodings is off, every one of the 256 in Symbol and
     /// ZapfDingbats, which is the metrics gap #470 is about — leaves the buffer holding a
     /// pending, un-flushed line while <c>lineW</c> still reads 0. Testing <c>lineW</c> there made
     /// the next over-wide word believe it was starting fresh too, so it pushed its own hard-break

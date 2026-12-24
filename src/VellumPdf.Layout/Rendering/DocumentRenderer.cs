@@ -2613,7 +2613,7 @@ public sealed partial class DocumentRenderer
     /// footer on a 300pt page emits all 500 glyphs and reports no truncation. They are a supported
     /// configuration rather than a dead corner, since PdfFontResource omits /Encoding for exactly
     /// them so their symbolic encoding applies and their glyphs carry real advances in a viewer.
-    /// The metrics gap is #470; this method cannot close it, having no width to work from.
+    /// The metrics gap is #470; with the setting off this method has no width to work from.
     ///
     /// Two subtleties. It advances two UTF-16 units for a well-formed surrogate pair, so for
     /// well-formed input every candidate cut lands on a code-point boundary. Malformed input is a

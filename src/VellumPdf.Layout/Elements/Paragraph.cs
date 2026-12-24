@@ -62,8 +62,8 @@ namespace VellumPdf.Layout.Elements;
 /// embedded font they use the font's own glyph, or U+00A0's, or a plain space's, when the font
 /// lacks it. They are not stretched by <see cref="HorizontalAlignment.Justify"/>, as U+00A0 never
 /// was. <see cref="Document.UseSymbolFontEncodings"/> changes this for Symbol and ZapfDingbats:
-/// there U+00A0 is written as the space and stretched like one, and U+202F and U+2007 are
-/// replaced and reported.</para>
+/// there U+00A0 is written as the space, and a justified line with no embedded font on it stretches
+/// it, and U+202F and U+2007 are replaced and reported.</para>
 /// <para>A paragraph whose text holds no character other than white space, where the no-break
 /// spaces count as characters other than white space, is laid out at the leading of
 /// <see cref="TextStyle.Default"/>, whatever its style: one line for each line break it holds, and

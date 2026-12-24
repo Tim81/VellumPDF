@@ -188,7 +188,8 @@ public sealed class Document : IDisposable
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
     /// canvas after each element is drawn, whichever renderer wrote it. The one exception is text
     /// the library wrote itself: the marker of a built-in list is not listed when the document
-    /// draws the list, and through a context you built it can be. Glyph 0 that a custom renderer
+    /// draws the list, except the number of a numbered list with
+    /// <see cref="UseSymbolFontEncodings"/> on, and through a context you built it can be. Glyph 0 that a custom renderer
     /// writes with <see cref="PdfCanvas.ShowGlyphs(System.ReadOnlySpan{ushort})"/> on the
     /// document's canvas is listed as <see cref="LayoutDiagnosticCode.NotdefGlyph"/>, with the
     /// character unknown, whichever renderer wrote it. A context you construct reports no
