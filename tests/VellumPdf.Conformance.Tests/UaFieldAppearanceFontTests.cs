@@ -18,19 +18,24 @@ public sealed class UaFieldAppearanceFontTests
 {
     private const string Embedding = "ISO14289-1:7.21.4.1-1";
     private const string Mapping = "ISO14289-1:7.21.7-1";
+    private const string Embedding2b = "ISO19005-2:6.2.11.4.1-font-embedding";
 
+    // The last column is veraPDF 1.30.4's answer on embedding. It differs for "empty text": veraPDF counts a font
+    // that is selected for an empty string. ISO 14289-1:2014, 7.21.4.1 does not: "A font is considered to be used
+    // if at least one of its glyphs is referenced from a content stream". See D13 in docs/conformance-divergences.md.
     [Theory]
-    [InlineData("text", true, false)]
-    [InlineData("multiline text", true, false)]
-    [InlineData("hidden text", true, false)]
-    [InlineData("empty text", false, false)]
-    [InlineData("check box on", true, true)]
-    [InlineData("check box off", true, true)]
-    [InlineData("radio group", true, true)]
-    [InlineData("combo box", true, false)]
-    [InlineData("list box", true, false)]
-    [InlineData("push button", true, false)]
-    public void AFieldAppearanceIsAskedForItsFonts(string field, bool unembedded, bool unmapped)
+    [InlineData("text", true, false, true)]
+    [InlineData("multiline text", true, false, true)]
+    [InlineData("hidden text", true, false, true)]
+    [InlineData("empty text", false, false, true)]
+    [InlineData("check box on", true, true, true)]
+    [InlineData("check box off", true, true, true)]
+    [InlineData("radio group", true, true, true)]
+    [InlineData("combo box", true, false, true)]
+    [InlineData("list box", true, false, true)]
+    [InlineData("push button", true, false, true)]
+    public void AFieldAppearanceIsAskedForItsFonts(
+        string field, bool unembedded, bool unmapped, bool unembeddedForVeraPdf)
     {
         var bytes = Saved(field);
 
@@ -49,7 +54,7 @@ public sealed class UaFieldAppearanceFontTests
             var report = VeraPdf.Report(path, "ua1");
             Assert.Contains("profileName=\"PDF/UA-1 validation profile\"", report, StringComparison.Ordinal);
             Assert.Equal(
-                unembedded,
+                unembeddedForVeraPdf,
                 report.Contains("clause=\"7.21.4.1\" testNumber=\"1\" status=\"failed\"", StringComparison.Ordinal));
             Assert.Equal(
                 unmapped,
@@ -62,17 +67,18 @@ public sealed class UaFieldAppearanceFontTests
     }
 
     [Theory]
-    [InlineData("text", true)]
-    [InlineData("multiline text", true)]
-    [InlineData("hidden text", true)]
-    [InlineData("empty text", false)]
-    [InlineData("check box on", true)]
-    [InlineData("check box off", true)]
-    [InlineData("radio group", true)]
-    [InlineData("combo box", true)]
-    [InlineData("list box", true)]
-    [InlineData("push button", true)]
-    public void UnderPdfA2AFieldAppearanceIsAskedForItsFontPrograms(string field, bool unembedded)
+    [InlineData("text", true, true)]
+    [InlineData("multiline text", true, true)]
+    [InlineData("hidden text", true, true)]
+    [InlineData("empty text", false, true)]
+    [InlineData("check box on", true, true)]
+    [InlineData("check box off", true, true)]
+    [InlineData("radio group", true, true)]
+    [InlineData("combo box", true, true)]
+    [InlineData("list box", true, true)]
+    [InlineData("push button", true, true)]
+    public void UnderPdfA2AFieldAppearanceIsAskedForItsFontPrograms(
+        string field, bool unembedded, bool unembeddedForVeraPdf)
     {
         var bytes = Saved(field);
 
@@ -90,8 +96,46 @@ public sealed class UaFieldAppearanceFontTests
             var report = VeraPdf.Report(path, "2b");
             Assert.Contains("profileName=\"PDF/A-2b validation profile\"", report, StringComparison.Ordinal);
             Assert.Equal(
-                unembedded,
+                unembeddedForVeraPdf,
                 report.Contains("clause=\"6.2.11.4.1\" testNumber=\"1\" status=\"failed\"", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // What D13 tells a caller to do: under a claim the empty field is written with no font operator.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, "2b", "6.2.11.4.1", Embedding2b)]
+    [InlineData(PdfConformance.PdfUA1, "ua1", "7.21.4.1", Embedding)]
+    public void AnEmptyFieldSavedUnderTheClaimPassesBothToolsOnEmbedding(
+        PdfConformance claim, string profile, string clause, string rule)
+    {
+        using var d = new PdfDocument { Tagged = true, Language = "en-US", Conformance = claim };
+        d.Info.Title = "Empty field";
+        var page = d.AddPage();
+        d.AddTextField(
+            page, "f", new PdfRectangle(100, 600, 300, 620), "", new FormFieldOptions { Description = "Name" });
+        var form = new PdfStructElem("Form");
+        form.AddFormFieldReference("f");
+        d.RegisterStructElem(form);
+        using var ms = new MemoryStream();
+        d.Save(ms);
+        var bytes = ms.ToArray();
+
+        Assert.DoesNotContain(PdfPreflight.Validate(bytes, claim).Assertions, a => a.RuleId == rule);
+
+        VeraPdf.EnsureAvailable();
+        var dir = !OperatingSystem.IsWindows() && Directory.Exists("/tmp") ? "/tmp" : Path.GetTempPath();
+        var path = Path.Combine(dir, $"vellum-oracle-882c-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, bytes);
+        try
+        {
+            var report = VeraPdf.Report(path, profile);
+            Assert.Contains("validation profile\"", report, StringComparison.Ordinal);
+            Assert.DoesNotContain(
+                $"clause=\"{clause}\" testNumber=\"1\" status=\"failed\"", report, StringComparison.Ordinal);
         }
         finally
         {

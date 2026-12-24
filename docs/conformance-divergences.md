@@ -21,11 +21,12 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other six are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
-veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
+veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds. D13
+is a finding veraPDF gives and this library does not.
 
 ---
 
@@ -221,6 +222,35 @@ profile of veraPDF 1.30.4 has no such check and passes the file.
 Checkable: the veraPDF side, yes, with
 `Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
 standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D13 — A font selected for an empty string in an annotation appearance
+
+- Rules: `UaFontEmbeddingRule`, `FontEmbeddingRule`
+- Clauses: ISO 14289-1 7.21.4.1, ISO 19005-2 6.2.11.4.1
+- Status: not gated
+
+ISO 14289-1 7.21.4.1 asks for the program of every font used for rendering, and says: "A font is
+considered to be used if at least one of its glyphs is referenced from a content stream". An empty
+string references no glyph. veraPDF 1.30.4 reports 7.21.4.1-1 (PDF/UA-1) and 6.2.11.4.1-1 (PDF/A-2b)
+all the same for a text field without text, saved with no claim, whose appearance selects Helvetica
+and shows `()`. This library reports no finding for that appearance. For ISO 19005-2, which is not
+held, this rests on a reading of 6.2.11.4.1 by which a font is used where a content stream references
+one of its glyphs.
+
+A file that has to pass veraPDF as well:
+
+- Saved by this library: set `PdfDocument.Conformance` to the claim. An empty field is then written
+  with no font operator.
+- From another writer: take the `Tf` operator and the empty string out of the appearance, or embed
+  the font.
+
+Giving the field a value does not help with a file this library saves: its field appearances use
+Helvetica, which is not embedded, so both tools then report the font.
+
+Checkable: the veraPDF side, yes, with `UaFieldAppearanceFontTests`. The PDF/UA-1 clause rests on
+the held copy of ISO 14289-1, and the PDF/A-2 half on a reading.
 
 ---
 

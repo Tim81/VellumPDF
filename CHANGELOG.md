@@ -1393,7 +1393,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ZapfDingbats with no `Encoding` and no font
   descriptor now has no Unicode values without a `ToUnicode` entry, in page content as in an
   appearance. Files with an unembedded font in an appearance, or with such a ZapfDingbats font, now
-  fail preflight.
+  fail preflight. A font that an appearance selects for an empty string gives no finding; veraPDF
+  1.30.4 reports it (D13 in `docs/conformance-divergences.md`).
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
