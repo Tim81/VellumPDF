@@ -44,9 +44,8 @@ public sealed class CaptionTests
     }
 
     /// <summary>
-    /// A table that splits shows the caption once. Over two pages and over three, the caption is in
-    /// the first Table when placed before and in the last when placed after, and the Table of every
-    /// other page holds rows only.
+    /// A table that splits shows the caption once. Over two pages and over three, the caption is at the
+    /// front of the one Table when placed before and at its end when placed after.
     /// </summary>
     [Theory]
     [InlineData(20, 2)]
@@ -58,7 +57,7 @@ public sealed class CaptionTests
         var pdfBefore = Save(before);
         var tablesBefore = Subtrees(pdfBefore, "Table");
         Assert.Equal(pages, PageTexts(pdfBefore).Count);
-        Assert.Equal(pages, tablesBefore.Count);
+        Assert.Single(tablesBefore);
         Assert.StartsWith("Table(Caption(P),TR(", tablesBefore[0], StringComparison.Ordinal);
         Assert.Single(Regex.Matches(string.Concat(tablesBefore), "Caption"));
         Assert.Equal(1, PageTexts(pdfBefore).SelectMany(p => p).Count(t => t == "Table 1. Totals"));
@@ -67,7 +66,7 @@ public sealed class CaptionTests
         after.Add(Table(rows, Cap(), CaptionPlacement.After));
         var pdfAfter = Save(after);
         var tablesAfter = Subtrees(pdfAfter, "Table");
-        Assert.Equal(pages, tablesAfter.Count);
+        Assert.Single(tablesAfter);
         Assert.EndsWith("TR(TD(P)),Caption(P))", tablesAfter[^1], StringComparison.Ordinal);
         Assert.Single(Regex.Matches(string.Concat(tablesAfter), "Caption"));
         var texts = PageTexts(pdfAfter);
@@ -89,10 +88,11 @@ public sealed class CaptionTests
         using var split = Doc();
         split.Add(List(40, Cap("List 1")));
         var pdf = Save(split);
-        var lists = Subtrees(pdf, "L");
-        Assert.True(lists.Count >= 2);
-        Assert.StartsWith("L(Caption(P),LI(", lists[0], StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(string.Concat(lists), "Caption"));
+        Assert.True(PageTexts(pdf).Count > 1, "the list has to split");
+        var list = Assert.Single(Subtrees(pdf, "L"));
+        Assert.StartsWith("L(Caption(P),LI(", list, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(list, "Caption"));
+        Assert.Equal(40, Regex.Matches(list, @"LI\(").Count);
         Assert.Equal(1, PageTexts(pdf).SelectMany(p => p).Count(t => t == "List 1"));
     }
 
@@ -232,7 +232,7 @@ public sealed class CaptionTests
         Assert.Equal(2, pages.Count);
         Assert.Equal(["R01", "R02"], pages[0].Skip(12));
         Assert.Equal(["R03", "Table 1. Totals"], pages[1]);
-        Assert.Equal(["Table(TR(TD(P)),TR(TD(P)))", "Table(TR(TD(P)),Caption(P))"], Subtrees(pdf, "Table"));
+        Assert.Equal(["Table(TR(TD(P)),TR(TD(P)),TR(TD(P)),Caption(P))"], Subtrees(pdf, "Table"));
     }
 
     /// <summary>A list's caption moves with its first item.</summary>

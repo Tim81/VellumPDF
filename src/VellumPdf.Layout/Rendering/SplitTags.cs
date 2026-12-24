@@ -6,9 +6,8 @@ using VellumPdf.Layout.Core;
 
 namespace VellumPdf.Layout.Rendering;
 
-// The structure element that the pieces of one split share, so that a paragraph, heading or
-// preformatted block that a page end splits is one element with marked content on each page
-// (#285). Layout makes one where it splits and numbers the pieces: the part that fits keeps the
+// The structure element that the pieces of one split share, so that a paragraph, heading,
+// preformatted block, list or table that a page end splits is one element (#285). Layout makes one where it splits and numbers the pieces: the part that fits keeps the
 // number of the renderer that was split, and the overflow takes the next one. A piece joins the
 // element only when it follows the piece drawn before it, so a piece drawn twice or out of order
 // starts an element of its own, as every piece did before.
@@ -23,6 +22,12 @@ internal sealed class SplitTags
     private PdfPage? _page;
     private PdfCanvas? _canvas;
     private int _next;
+
+    // The number of the piece that follows the one drawn last.
+    internal int Next => _next;
+
+    // Whether everything drawn into the element so far is on this page.
+    internal bool IsOnlyOn(PdfPage page) => _pages.Count == 1 && _pages.Contains(page);
 
     /// <summary>
     /// The holder the piece joins, or null when it is drawn as it is without one: untagged, or

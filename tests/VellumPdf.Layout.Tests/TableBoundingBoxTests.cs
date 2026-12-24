@@ -113,24 +113,24 @@ public sealed class TableBoundingBoxTests
         Assert.Equal(["40 301.75 150 360"], BoxesOf(Fill(Table(new Caption("T", Ten), CaptionPlacement.After), 2)));
 
     [Fact]
-    public void ASplitTableHasOneBoxForEachPage() =>
-        Assert.Equal(["40 40 150 360", "40 280 150 360"], BoxesOf(Fill(Table(), 20)));
+    public void ATableOverTwoPagesHasNoBox() =>
+        Assert.Equal(["none"], BoxesOf(Fill(Table(), 20)));
 
     [Fact]
-    public void ARepeatedHeaderIsInTheBoxOfEachPage()
+    public void ATableOverTwoPagesWithARepeatedHeaderHasNoBox()
     {
         var table = Table();
         table.AddHeaderRow().AddCell("h").AddCell("i");
-        Assert.Equal(["40 40 150 360", "40 240 150 360"], BoxesOf(Fill(table, 20)));
+        Assert.Equal(["none"], BoxesOf(Fill(table, 20)));
     }
 
     [Fact]
-    public void ACutRowHasTheBoxOfItsPartOnEachPage()
+    public void ARowCutOverTwoPagesLeavesNoBox()
     {
         var table = Table();
         table.AddRow().AddCell(string.Join("\n", Enumerable.Repeat("x", 40))).AddCell("b");
         // 26 lines fit the 320 of the first page, 8 of padding included; the other 14 follow.
-        Assert.Equal(["40 40 150 360", "40 184 150 360"], BoxesOf(table));
+        Assert.Equal(["none"], BoxesOf(table));
     }
 
     [Fact]
@@ -277,10 +277,33 @@ public sealed class TableBoundingBoxTests
         Assert.Equal(["40 289.75 150 360"], BoxesOf(Fill(Table(new Caption("T\nU", Ten), CaptionPlacement.After), 2)));
 
     [Theory]
-    [InlineData(CaptionPlacement.Before, "40 42 150 360", "40 260 150 360")]
-    [InlineData(CaptionPlacement.After, "40 40 150 360", "40 261.75 150 360")]
-    public void TheCaptionOfASplitTableIsInTheBoxOfItsOwnPageOnly(CaptionPlacement placement, string first, string second) =>
-        Assert.Equal([first, second], BoxesOf(Fill(Table(new Caption("T", Ten), placement), 20)));
+    [InlineData(CaptionPlacement.Before)]
+    [InlineData(CaptionPlacement.After)]
+    public void ACaptionedTableOverTwoPagesHasNoBox(CaptionPlacement placement) =>
+        Assert.Equal(["none"], BoxesOf(Fill(Table(new Caption("T", Ten), placement), 20)));
+
+    // Two pieces of 40 points each, two rows to a piece.
+    [Theory]
+    [InlineData(false, "40 320 150 360")]
+    [InlineData(true, "40 260 150 360")]
+    public void PiecesOnOnePageShareOneBox(bool drawBoth, string expected)
+    {
+        var first = new LayoutBox(40, 40, 220, 45);
+        var second = new LayoutBox(40, 100, 220, 200);
+        var split = new TableRenderer(Fill(Table(), 4)).Layout(new LayoutContext(first));
+        Assert.Equal(LayoutResult.Outcome.Partial, split.Status);
+        Assert.Equal(LayoutResult.Outcome.Full, split.OverflowRenderer!.Layout(new LayoutContext(second)).Status);
+        using var pdf = new PdfDocument { Tagged = true };
+        var page = pdf.AddPage(new PdfRectangle(0, 0, 300, 400));
+        var canvas = new PdfCanvas(page);
+        split.SplitRenderer!.Draw(new DrawContext(canvas, first, new RendererContext(page, pdf), pdf, page));
+        if (drawBoth)
+            split.OverflowRenderer!.Draw(new DrawContext(canvas, second, new RendererContext(page, pdf), pdf, page));
+        canvas.Finish();
+        using var ms = new MemoryStream();
+        pdf.Save(ms);
+        Assert.Equal([expected], Boxes(ms.ToArray()));
+    }
 
     private sealed class Twice(IRenderer inner) : IRenderer
     {

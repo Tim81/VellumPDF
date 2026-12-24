@@ -76,6 +76,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private RowSlice? _headSlice;
     private RowSlice? _tailSlice;
 
+    // What this piece shares with the other pieces of its split, and its number among them (#285).
+    private SplitTableTags? _tags;
+    private int _pieceNumber;
+
+    // Whether another piece of the table follows this one.
+    private bool _more;
+
     // The cells, as (row, cell) in authoring order, that this table lays out unbroken: wrapped at
     // spaces alone and measured with their control characters, and drawn without them. Cell.Content
     // says why. Layout writes it and gives it to the renderers that draw the pages; null when every
@@ -334,7 +341,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     IRenderer IContinuationTwin.Twin() =>
         _readsUnbrokenForTheLimit
             ? this
-            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true, _origin = Origin, _stampAtStart = _stampAtStart };
+            : _twin ??= new TableRenderer(_table, _startRow) { _continuation = _continuation, _readsUnbrokenForTheLimit = true, _origin = Origin, _stampAtStart = _stampAtStart, _tags = _tags, _pieceNumber = _pieceNumber };
 
     /// <summary>Resolves column widths and row heights, fitting as many rows as possible and splitting at row boundaries on overflow, or between the lines of a row that fits no fresh page.</summary>
     /// <remarks>
@@ -745,7 +752,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             return LayoutResult.Full(_caption is null ? _occupied : WithCaptionAbove(_occupied));
         }
 
-        // Partial
+        // Partial. A table that a page end splits is one Table (#285).
+        var tags = _tags ?? new SplitTableTags();
         var split = Carrying(new TableRenderer(_table, _startRow)
         {
             _continuation = _continuation,
@@ -753,6 +761,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             _headSlice = head,
             _tailSlice = tail,
             _caption = _caption,
+            _tags = tags,
+            _pieceNumber = _pieceNumber,
+            _more = true,
         });
         var overflow = tail is null
             ? Carrying(new TableRenderer(_table, lastFit + 1) { _continuation = true })
@@ -762,6 +773,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 _resumeLines = tail.Source,
                 _resumeFrom = tail.Next(),
             });
+        overflow._tags = tags;
+        overflow._pieceNumber = _pieceNumber + 1;
         return LayoutResult.Partial(_caption is null ? _occupied : WithCaptionAbove(_occupied), split, overflow);
     }
 
@@ -1913,8 +1926,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <summary>Draws cell backgrounds, borders and text (repeating header rows) and builds the tagged Table struct tree when tagging is enabled.</summary>
     /// <remarks>
     /// See <see cref="IRenderer.Draw"/>.
-    /// <para><b>In a tagged document each page's Table element carries a
-    /// <see cref="PdfStructElem.BoundingBox"/>:</b> the cells the page draws and the caption, without
+    /// <para><b>In a tagged document a Table element that lies on one page carries a
+    /// <see cref="PdfStructElem.BoundingBox"/>, and one that continues on another page carries
+    /// none</b> (ISO 32000-1, Table 344). The box holds the cells drawn and the caption, without
     /// borders and backgrounds, made larger where a cell line's advance width, or the font bounding box
     /// of a cell or caption line above or below, reaches past them. The font bounding boxes are those of
     /// the style's font and of its <see cref="TextStyle.FallbackFonts"/> that draw the line. It is not
@@ -2011,10 +2025,21 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
 
         // Tagged PDF: build the Table → TR → TH/TD → P hierarchy.
         PdfStructElem? tableElem = null;
+        SplitTags? tableTags = null;
+        SplitTableTags? shared = null;
+        PdfStructElem? continued = null;
         if (ctx is { Tagged: true })
-            tableElem = new PdfStructElem("Table");
+        {
+            tableTags = SplitTags.For(_tags?.Table, ctx);
+            shared = tableTags is null ? null : _tags;
+            continued = tableTags?.Continued(ctx, null, _pieceNumber);
+            tableElem = continued ?? new PdfStructElem("Table");
+            // A piece drawn out of turn starts a Table of its own, which is read by itself.
+            if (shared is not null && continued is null)
+                (shared.Grid, shared.CutRow) = (new TableGridCheck(), null);
+        }
 
-        // What this page's Table element draws, for its BBox; null when no element is written.
+        // What this piece draws, for the Table's BBox; null when no element is written.
         var extent = tableElem is not null ? new TableExtent() : null;
 
         // A caption placed before the rows is the first thing drawn, and the first child of Table.
@@ -2033,7 +2058,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // time rather than summing them, because a sum starting from zero and a running total
         // starting from the area's own Y can differ in the last bits and so disagree about a row
         // sitting exactly on the boundary.
-        var changed = _continuation && _stampAtStart is { } start && !start.Equals(_table.RowStamp);
+        var stamp = _table.RowStamp;
+        var changed = _continuation && _stampAtStart is { } start && !start.Equals(stamp);
+        HashSet<int>? authored = null;
         var drawnRows = new HashSet<int>(headerRowIndices);
         var probeY = rowY;
         foreach (var hi in headerRowIndices)
@@ -2063,6 +2090,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
             DrawRow(ctx!, rows[hi], hi, rowY, area.X, style, spanMap, trElem, headerSpans, report,
+                fill: shared is not null,
                 // A repeated header row loses the same cells on every page: listed on the first.
                 // A cell added to a header row after the first page can be left without a column
                 // here and on no page where the table is read again, so it is listed once.
@@ -2080,9 +2108,31 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         for (var r = dataStartRow; r < rows.Count; r++)
         {
             if (rowY >= _occupied.Bottom - 0.001) break;
-            var trElem = tableElem is not null ? new PdfStructElem("TR") : null;
-            DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report, extent: extent);
-            if (trElem is not null && trElem.Children.Count > 0)
+            // A cut row is one TR over its pages. A row resumed with no line drawn before, as at
+            // another width, starts again with a TR of its own.
+            CutRowElements? cutRow = null;
+            var resumed = false;
+            if (shared is not null && SliceOf(r) is not null)
+            {
+                resumed = continued is not null && shared.CutRow?.Row == r
+                    && SliceOf(r)!.First.Any(first => first > 0);
+                cutRow = resumed ? shared.CutRow : null;
+            }
+
+            var trElem = cutRow?.Tr ?? (tableElem is not null ? new PdfStructElem("TR") : null);
+            if (cutRow is null && shared is not null && SliceOf(r) is not null)
+                cutRow = shared.CutRow = new CutRowElements(r, trElem!);
+            // A row that a page end leaves under a header cell's RowSpan is drawn in the columns that
+            // are free on this page. Its TR keeps the columns the author gave its cells: an empty TD
+            // stands where the header cell holds one (#877 is the drawing).
+            var author = shared is not null && !resumed && SliceOf(r) is null && _startRow > headerRowIndices.Count
+                ? shared.Author(rows, headerRowIndices.Count, stamp, r, _colWidths.Length)
+                : null;
+            if (author is not null) (authored ??= []).Add(r);
+            DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report,
+                author: author, fill: shared is not null && !resumed, cutRow: cutRow,
+                extent: extent);
+            if (!resumed && trElem is not null && trElem.Children.Count > 0)
             {
                 tableElem!.AddChild(trElem);
                 trRows!.Add((trElem, r));
@@ -2098,24 +2148,32 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         {
             CountRowSpansInTrs(trRows);
             if (ctx!.Diagnostics is { Conformance: VellumPdf.Document.PdfConformance.PdfUA1 } sink)
-                TableGridCheck.Report(
-                    sink, _table, trRows, _colWidths.Length, row => CutHeaderOver(row, dataStartRow));
+                (shared?.Grid ?? new TableGridCheck()).Report(
+                    sink, _table, trRows,
+                    shared is null ? null : FilledUnderCutSpan(shared, trRows, headerRowIndices, dataStartRow, authored),
+                    more: shared is not null && _more);
         }
 
         // Register the complete Table struct elem tree with the document.
         if (tableElem is not null)
         {
-            SetBoundingBox(ctx!, tableElem, extent!);
-            ctx!.RegisterStructElemTree(tableElem);
+            SetBoundingBox(ctx!, tableElem, extent!, joined: continued is null ? null : tableTags);
+            if (continued is null) ctx!.RegisterStructElemTree(tableElem);
+            tableTags?.Drew(ctx!, null, tableElem, _pieceNumber);
         }
     }
 
-    // The one place that decides a Table's BBox (#587). Each page writes its own Table element today, so
-    // each element lies on one page and takes the box of what that page draws. Once the pieces of a table are
-    // one element over several pages, the piece that joins it sets BoundingBox to null, because ISO 32000-1,
-    // Table 344 gives the attribute to an element that lies on a single page.
-    private void SetBoundingBox(DrawContext ctx, PdfStructElem table, TableExtent extent)
+    // The one place that decides a Table's BBox (#587). ISO 32000-1, Table 344 gives the attribute to
+    // an element that lies on a single page. A piece that joins the element of an earlier one adds its
+    // box to it where they are all on this page, and removes it where one is on another page (#285).
+    private void SetBoundingBox(DrawContext ctx, PdfStructElem table, TableExtent extent, SplitTags? joined)
     {
+        if (joined is not null && !joined.IsOnlyOn(ctx.Page!))
+        {
+            table.BoundingBox = null;
+            return;
+        }
+
         if (_caption is { } caption)
         {
             var (above, below) = caption.Overhang;
@@ -2123,21 +2181,54 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             extent.Add(box.X, box.Y - above, box.X + box.Width, box.Bottom + below);
         }
 
-        table.BoundingBox = extent.Box(ctx);
+        var drawn = extent.Box(ctx);
+        if (joined is not null)
+        {
+            drawn = drawn is { } b && table.BoundingBox is { } a
+                ? new VellumPdf.Document.PdfRectangle(
+                    Math.Min(a.LlX, b.LlX), Math.Min(a.LlY, b.LlY), Math.Max(a.UrX, b.UrX), Math.Max(a.UrY, b.UrY))
+                : null;
+        }
+
+        table.BoundingBox = drawn;
     }
 
     // The first repeated header row holding a RowSpan that covers the given data row of a later
     // page, or -1. The row is laid out without it here. A row that a span covers is never split, so
     // a later page under such a header starts below the first data row.
-    private int CutHeaderOver(int row, int dataStartRow)
+    private int CutHeaderOver(int row, int dataStartRow, IReadOnlyList<int> headerRows)
     {
         if (!_continuation || row < dataStartRow) return -1;
 
-        foreach (var header in Facts.HeaderRows)
+        foreach (var header in headerRows)
             foreach (var cell in _table.Rows[header].Cells)
                 if (cell.RowSpan > 1 && (long)header + cell.RowSpan > row)
                     return header;
         return -1;
+    }
+
+    // The first row of this page that was given an empty TD while a cell's cut RowSpan covers it: the
+    // grid is regular, and the row's cells can still stand under the wrong columns (#877). Only the
+    // fill writes a TD with no kid in a row that is not cut. A header cell's span is cut by any later
+    // page; a data cell's only when its last row overflows int, which leaves its rows unblocked.
+    private (int Row, bool Header, bool Kept)? FilledUnderCutSpan(
+        SplitTableTags shared, List<(PdfStructElem Tr, int Row)> trRows, IReadOnlyList<int> headerRows,
+        int dataStartRow, HashSet<int>? authored)
+    {
+        foreach (var (tr, row) in trRows)
+        {
+            if (SliceOf(row) is not null || !tr.Children.Any(cell => cell.StructType == "TD" && cell.Children.Count == 0))
+                continue;
+            if (CutHeaderOver(row, dataStartRow, headerRows) is var header && header >= 0)
+                return (header, true, authored?.Contains(row) == true);
+            if (shared.OverflowingSpan(_table.Rows, headerRows.Count, _table.RowStamp) is var origin && origin >= 0
+                && origin < dataStartRow && row >= dataStartRow && _continuation)
+            {
+                return (origin, false, false);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2173,11 +2264,19 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <summary>The height row <paramref name="r"/> takes on this page.</summary>
     private double HeightOf(int r) => SliceOf(r)?.Height ?? _rowHeights[r];
 
+    private static PdfStructElem EmptyCell(int columns)
+    {
+        var cell = new PdfStructElem("TD");
+        if (columns > 1) cell.TableColSpan = columns;
+        return cell;
+    }
+
     private void DrawRow(DrawContext ctx, Row row, int rowIdx, double rowY, double startX,
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
         PdfStructElem? trElem, HashSet<int> drawnRows, PlacementSink? report = null,
-        bool reportSurplus = true, bool surplusOnce = false, TableExtent? extent = null)
+        bool reportSurplus = true, bool surplusOnce = false, bool fill = false, CutRowElements? cutRow = null,
+        AuthorRow? author = null, TableExtent? extent = null)
     {
         var x = startX;
         var col = 0;
@@ -2186,6 +2285,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // We iterate columns the same way as the source row's cells, but skip occupied slots.
         var cellIdx = 0;
         var cells = row.Cells;
+        var gap = 0;
 
         // Build a column-x map for this row to resolve span-origin x positions.
         var colXPositions = new double[_colWidths.Length + 1];
@@ -2221,9 +2321,24 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             }
 
             // No span — process the next cell from this row
-            if (cellIdx >= cells.Count) break;
+            if (cellIdx >= cells.Count)
+            {
+                // In a table that pages share, a row with a cell of its own has one for every
+                // column that no cell and no span covers, so that the one Table stays a regular
+                // grid where its pages' rows were not the same width.
+                if (!fill || cellIdx == 0 || author is not null) break;
+                var free = 1;
+                while (col + free < _colWidths.Length && !spanMap.ContainsKey((rowIdx, col + free)))
+                    free++;
+                trElem?.AddChild(EmptyCell(free));
+                col += free;
+                continue;
+            }
+
             var cell = cells[cellIdx++];
             if (col >= _colWidths.Length) break;
+            for (; author is not null && gap < author.Gaps.Count && author.Gaps[gap].Before < cellIdx; gap++)
+                trElem?.AddChild(EmptyCell(author.Gaps[gap].Width));
 
             // The rows and columns this cell actually covers, which is what both the paint and the
             // structure attribute are taken from. A declared span is a request: ColSpanWidth and the
@@ -2246,7 +2361,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             {
                 // Normal single-row cell — draw immediately
                 DrawCell(ctx, cell, row, col, colXPositions[col], rowY, colW, h, style, trElem,
-                    rowSpan, colSpan, rowIdx, cellIdx - 1, slice, report, extent);
+                    rowSpan, colSpan, rowIdx, cellIdx - 1, slice, report, cutRow, extent);
             }
             else
             {
@@ -2257,7 +2372,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     totalSpanH += HeightOf(sr);
 
                 DrawCell(ctx, cell, row, col, colXPositions[col], rowY, colW, totalSpanH, style,
-                    trElem, rowSpan, colSpan, rowIdx, cellIdx - 1, null, report, extent);
+                    trElem, rowSpan, colSpan, rowIdx, cellIdx - 1, null, report, extent: extent);
 
                 for (var sr = rowIdx + 1; sr < rowIdx + rowSpan; sr++)
                     for (var sc = col; sc < col + colSpan; sc++)
@@ -2271,6 +2386,14 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         if (report is null && reportSurplus)
             for (var i = cellIdx; i < cells.Count; i++)
                 ReportSurplusCell(ctx, cells[i], rowIdx, i, surplusOnce);
+
+        // What the author's row holds after its last cell: the columns header cells hold, and the
+        // ones nothing covers.
+        if (author is not null && cellIdx > 0)
+        {
+            for (; gap < author.Gaps.Count; gap++)
+                trElem?.AddChild(EmptyCell(author.Gaps[gap].Width));
+        }
     }
 
     private static void ReportSurplusCell(DrawContext ctx, Cell cell, int rowIndex, int cellIndex, bool once)
@@ -2409,7 +2532,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     private void DrawCell(DrawContext ctx, Cell cell, Row row, int colIdx,
         double cellX, double cellY, double colW, double h,
         TextStyle style, PdfStructElem? trElem, int rowSpan, int colSpan,
-        int rowIndex, int cellIndex, RowSlice? slice, PlacementSink? report = null, TableExtent? extent = null)
+        int rowIndex, int cellIndex, RowSlice? slice, PlacementSink? report = null, CutRowElements? cutRow = null,
+        TableExtent? extent = null)
     {
         var cs = cell.Style ?? style;
         if (report is not null)
@@ -2491,8 +2615,16 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // an empty cell: a marked-content sequence around nothing would describe nothing.
         if (lineCount == 0)
         {
-            if (ctx.Tagged)
-                trElem?.AddChild(NewCellElement(cell, row, rowSpan, colSpan, null));
+            // A cell of a cut row that an earlier page tagged has nothing to add. TH or TD is decided
+            // by the cell's text, not by what the first page of the row shows.
+            if (ctx.Tagged && cutRow?.Cells.ContainsKey(cellIndex) != true)
+            {
+                var empty = NewCellElement(
+                    cell, row, rowSpan, colSpan, null, header: cutRow is not null && row.IsHeader && wrappedLines.Count > 0);
+                trElem?.AddChild(empty);
+                cutRow?.Cells.Add(cellIndex, (empty, null));
+            }
+
             return;
         }
 
@@ -2725,9 +2857,32 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             ctx.Canvas.EndMarkedContent();
 
             // Build: TR → TH/TD → P
-            var pElem = new PdfStructElem("P") { Mcid = mcid };
-            ctx.StampStructElemPage(pElem);
-            trElem?.AddChild(NewCellElement(cell, row, rowSpan, colSpan, pElem));
+            if (cutRow is null)
+            {
+                var pElem = new PdfStructElem("P") { Mcid = mcid };
+                ctx.StampStructElemPage(pElem);
+                trElem?.AddChild(NewCellElement(cell, row, rowSpan, colSpan, pElem));
+                return;
+            }
+
+            // A cell of a cut row is one TH or TD with one P, which has content on every page that
+            // draws a line of it.
+            var paragraph = new PdfStructElem("P");
+            PdfStructElem cellElem;
+            if (!cutRow.Cells.TryGetValue(cellIndex, out var held))
+            {
+                cellElem = NewCellElement(cell, row, rowSpan, colSpan, paragraph);
+                trElem!.AddChild(cellElem);
+            }
+            else
+            {
+                cellElem = held.Cell;
+                if (held.Paragraph is { } earlier) paragraph = earlier;
+                else cellElem.AddChild(paragraph);
+            }
+
+            paragraph.AddMarkedContent(ctx.Page!, mcid);
+            cutRow.Cells[cellIndex] = (cellElem, paragraph);
         }
     }
 
@@ -2773,11 +2928,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// The TH or TD for a cell, with its attributes and the paragraph it holds. A cell that holds
     /// nothing is always a TD, never a TH: the table checklist in the Tagged PDF Best Practice
     /// Guide (4.2.6.2) says "empty cells are always &lt;TD&gt; cells, never &lt;TH&gt; cells".
-    /// Only a slice with no line left passes no paragraph.
+    /// Only a slice with no line on its page passes no paragraph; a header cell of a cut row whose
+    /// lines come on a later page is a TH there.
     /// </summary>
-    private static PdfStructElem NewCellElement(Cell cell, Row row, int rowSpan, int colSpan, PdfStructElem? paragraph)
+    private static PdfStructElem NewCellElement(
+        Cell cell, Row row, int rowSpan, int colSpan, PdfStructElem? paragraph, bool header = false)
     {
-        var header = row.IsHeader && paragraph is not null;
+        header |= row.IsHeader && paragraph is not null;
         var cellElem = new PdfStructElem(header ? "TH" : "TD");
         if (cell.Language is not null)
             cellElem.Language = cell.Language;

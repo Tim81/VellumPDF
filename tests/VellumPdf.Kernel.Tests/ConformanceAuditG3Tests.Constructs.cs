@@ -376,20 +376,20 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_6_AnItemThatSplitsContinuesInALBodyAloneInAnotherL(PdfConformance claim)
+    public void Iso14289_1_7_6_AnItemThatSplitsIsOneLiWithOneLBody(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-list", claim));
         var (scan, structure) = Read(pdf);
 
         // The construct: one ordered item whose text the page end cuts.
         Assert.Equal(2, pdf.Reader.PageCount);
-        var lists = structure.OfType("L").ToList();
+        var list = Assert.Single(structure.OfType("L"));
 
-        // A pin (#285): the continuation is a second L > LI > LBody with no Lbl, on the next page. LI may
-        // hold LBody alone (14289-1 7.6 says Lbl and LBody "may be included"; veraPDF 7.2-20 passes).
-        Assert.Equal(2, lists.Count);
-        Assert.Equal(["Lbl", "LBody"], lists[0].Children.Single().Children.Select(c => c.Type));
-        Assert.Equal(["LBody"], lists[1].Children.Single().Children.Select(c => c.Type));
+        // One L > LI > Lbl, LBody > P, whose text stands on both pages (#285).
+        var item = Assert.Single(list.Children);
+        Assert.Equal(["Lbl", "LBody"], item.Children.Select(c => c.Type));
+        var body = Assert.Single(item.Children[1].Children);
+        Assert.Equal([0, 1], SequencesOf(scan, body).Select(s => s.Page));
         MatchContentToStructure(pdf, scan, structure);
     }
 
@@ -400,9 +400,9 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(G3Fixtures.File("split-list", claim));
         var (_, structure) = Read(pdf);
 
-        // The construct: an ordered list with the label "1.", split over two pages into two L elements.
+        // The construct: an ordered list with the label "1.", split over two pages and one L element.
         var lists = structure.OfType("L").ToList();
-        Assert.Equal(2, lists.Count);
+        Assert.Single(lists);
         Assert.NotEmpty(lists[0].Children);
 
         // 14289-1 7.6 wants ListNumbering on the L of an ordered list, and ISO 32000-1 14.8.5.5 Table 347
@@ -488,7 +488,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTablePerPageOfThCells(PdfConformance claim)
+    public void Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTableOfThCells(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("table-all-header", claim));
         var (scan, structure) = Read(pdf);
@@ -497,9 +497,9 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(3, pdf.Reader.PageCount);
         var tables = structure.OfType("Table").ToList();
 
-        // A pin (#285): one Table for each page. Every cell of every page is a TH with Scope, so an
-        // all-header table has no TD (the cut slice of a row #516 splits is the only TD there can be).
-        Assert.Equal([0, 1, 2], tables.Select(t => t.Page!.Value));
+        // One Table over all its pages (#285). Every cell of every page is a TH with Scope, so an
+        // all-header table has no TD, the cells of a row #516 cuts included.
+        Assert.Single(tables);
         Assert.Equal(40, tables.Sum(t => t.Children.Count));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children), c => Assert.Equal("TH", c.Type));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children),
@@ -571,12 +571,12 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a header row and 60 data rows over four pages.
         Assert.Equal(4, pdf.Reader.PageCount);
         var tables = structure.OfType("Table").ToList();
-        Assert.Equal(4, tables.Count);
+        var table = Assert.Single(tables);
 
         // A pin of what #582 describes: the header row is drawn again on the continuation pages and
         // written as a TR of TH with real content (MCIDs, not an artifact), so "H1" and "H2" are in the tree
         // four times. 14289-1 7.5 does not forbid it.
-        Assert.All(tables, t => Assert.Equal(["TH", "TH"], t.Children[0].Children.Select(c => c.Type)));
+        Assert.Equal(4, table.Children.Count(r => r.Children.All(c => c.Type == "TH")));
         Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1 "));
     }
 
