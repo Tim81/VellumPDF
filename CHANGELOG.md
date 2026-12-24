@@ -711,13 +711,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
 - **A PDF/UA-1 claim now reports a table that is not a regular grid (#900).**
-  `LayoutDiagnosticCode.IrregularTable` (303) names a `TableElement` page whose `Table` element
+  `LayoutDiagnosticCode.IrregularTable` (303) names a `Table` element that
   veraPDF 1.30.4 refuses under its rule 7.2-15, 7.2-42 or 7.2-43: a cell that overlaps another, or
-  rows that fill different numbers of columns, including where a page break inside the `RowSpan` of
-  a header cell leaves a row on the later page with fewer filled columns (#877). The message names the row and the rule and says what to change. The text of
+  rows that fill different numbers of columns. It also names a page break inside the `RowSpan` of a
+  header cell, which leaves the cells below drawn under the wrong column (#877). The message names the row and says what to change, and names the rule where the validator refuses
+  the file. The text of
   ISO 14289-1 has no rule for this, so the item is a warning with no `Clause`, `StrictDiagnostics`
-  saves the file, and the bytes are unchanged. A table gets one item per page with a fault, naming
-  one fault. A structure tree you build yourself is not checked.
+  saves the file, and the bytes are unchanged. A `Table` element gets one item, for its first fault. A structure tree you build yourself is not checked.
 - **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
   no column (#487).** The XML documentation of the code states the rule under which a row loses no
   cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
@@ -1450,6 +1450,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   32000-1, 14.9.2.3). A file from any producer no longer gets these findings for such a sequence,
   and `IsCompliant` can turn from `false` to `true` (#602).
 
+- **A table that a page end splits is one `Table` in a tagged file (#285).** It was one `Table` for each
+  page. A row cut between its lines is one `TR`, with one `TH` or `TD` for each cell and one `P` that
+  has content on every page. A repeated header row is still a `TR` of its own on each page (#582).
+  A `Table` over several pages has no `/BBox`, which ISO 32000-1, Table 344 gives to an element on
+  a single page (#587).
+  - **Output change** for tagged files in which a table splits. A row that draws a cell of its own
+    gets an empty `TD`, one for each stretch of columns that no cell and no span covers, so that rows of different
+    widths on different pages do not make the one table irregular under PDF/UA-1.
+  - `IrregularTable` (303) reports such a table once, not once for each page, and no longer reports
+    rows that the empty cells fill. A page end inside a header cell's `RowSpan` is still reported,
+    with a message of its own: the cells there are still drawn under the wrong column (#877). The
+    structure tree keeps them in the column their author gave them, with an empty `TD` in the column
+    the header cell holds, when every cell of the rows the span reaches, and of the rows a data
+    cell's `RowSpan` joins to them, fits the columns free there.
 - **A paragraph, heading, preformatted block or list that splits over pages is one structure element
   (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
   structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item
@@ -1457,8 +1471,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   content of every page the text is on, and stands where its first part was drawn. A paragraph of a
   note block that splits is one `P` of the block's `Div`. A tagged file in which one of these splits
   has a different structure tree, and so different bytes. Its pages are drawn as before. An
-  untagged file, and a tagged file in which none splits, is unchanged. A table that splits is still
-  tagged for each page.
+  untagged file, and a tagged file in which none splits, is unchanged.
 
 - **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
   rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
@@ -1621,9 +1634,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
   takes in its printed text, down to the foot of the font's bounding box. A stroked pie's box takes
   in the stroke and the miter tips of its narrow wedges. A figure drawn
-  under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. Each page's
-  `Table` element takes the box of the cells that page draws and of its caption, without borders and
-  backgrounds. The box grows where a cell line's advance width, or the height of the font bounding
+  under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. A `Table`
+  element that lies on one page takes the box of its cells and of its caption, without borders and
+  backgrounds, and one that continues on another page carries none (#285). The box grows where a cell line's advance width, or the height of the font bounding
   box of a cell or caption line, reaches past them, fallback fonts included. Ink leaning past an
   advance width, the width of Symbol or ZapfDingbats text (measured as 0, #470) and the width of a
   caption line are not counted. The new
@@ -3278,8 +3291,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   splits between rows like any other. On 2.3.3 a table of one, two or three header rows, or of
   thirty, threw `InvalidOperationException` ("An element is too tall to fit on a single page") from
   `Save` on a page of any size, because the header run covered every row and nothing was left to
-  fit. A cell of those rows that holds a line is still tagged `TH` with `/Scope /Column`; only the
-  empty slice cell of a row that #516 cuts is a `TD`. Output for a table
+  fit. A cell of those rows that holds a line is still tagged `TH` with `/Scope /Column`. Output for a table
   with a data row after its header rows, or a header row after a data row, is unchanged. This is a
   deliberate change of behaviour for the input that used to throw, and three outputs change with it.
   `TableRenderer.Layout` returns `Full` or `Partial` for such a table where 2.3.3 returned `Nothing`
@@ -3306,10 +3318,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   header row, a 47-line row (572 pt) on a 580 pt page is cut, as is the same row in a table with
   `Margins` of 10.
   - **Deliberate output change:** every input that threw the too-tall exception because of a row
-    that can be cut now saves. A tagged table gets one `Table` per page and a cell element per cell
-    of each slice, so a cut cell is tagged on each page it spans. A cell that holds a line is a
-    `TD`, or a `TH` in a header row, and a cell with no line on a page is an empty `TD`, also in a
-    header row.
+    that can be cut now saves. A tagged table is one `Table` over its pages, and a cut cell one
+    element (#285). A cell that holds text is a
+    `TD`, or a `TH` in a header row.
   - **Still refused,** with the same exception type and a message that starts with the old text and
     ends with a sentence naming what cannot be cut: repeated header rows that do not fit a page, a
     row that declares a `RowSpan` or lies under one, and a row with a cell that cannot hold one line

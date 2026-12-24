@@ -7,7 +7,7 @@ namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>
 /// Looks at the rows of one <c>Table</c> element as they are written and reports a table that is not
-/// a regular grid (#900).
+/// a regular grid (#900). An element that pages share is read a page at a time, and reported once (#285).
 /// </summary>
 /// <remarks>
 /// A cell takes the first free column of its row, then as many columns and rows as its
@@ -16,22 +16,35 @@ namespace VellumPdf.Layout.Rendering.Table;
 /// cell, in tree order, that reaches past the width of the first row or that overlaps, else the first
 /// row that is narrower.
 /// </remarks>
-internal static class TableGridCheck
+internal sealed class TableGridCheck
 {
-    public static void Report(
-        LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows, int columns,
-        Func<int, int> cutHeaderOver)
+    // For each column, the index of the first row in the tree that it is free in, and the table
+    // row of the cell that holds it until then.
+    private readonly List<int> _until = [];
+    private readonly List<int> _owner = [];
+    private int _rows;
+    private int _firstRow;
+    private int _first;
+    private bool _reported;
+
+    // A narrower row or a cut header, found on a page and kept until the last one: a wider row or an
+    // overlap anywhere in the element is named before it.
+    private (int? Page, Action Report)? _pending;
+
+    /// <summary>Reads <paramref name="rows"/>, the rows added to the element since the last call.</summary>
+    public void Report(
+        LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows,
+        (int Row, bool Header, bool Kept)? filledCut = null, bool more = false)
     {
-        // For each column, the index of the first row in the tree that it is free in, and the table
-        // row of the cell that holds it until then.
-        var until = new List<int>(columns);
-        var owner = new List<int>(columns);
-        var first = 0;
+        if (_reported) return;
+        var until = _until;
+        var owner = _owner;
         (int Row, int Filled)? narrower = null;
 
-        for (var i = 0; i < rows.Count; i++)
+        foreach (var (tr, row) in rows)
         {
-            var (tr, row) = rows[i];
+            var i = _rows++;
+            if (i == 0) _firstRow = row;
             var column = 0;
             var wider = false;
             for (var c = 0; c < tr.Children.Count; c++)
@@ -41,12 +54,13 @@ internal static class TableGridCheck
 
                 var end = column + (cell.TableColSpan ?? 1);
                 // Once a cell of this row reaches past the first row, what overlaps after it is not named.
-                wider |= i > 0 && end > first;
+                wider |= i > 0 && end > _first;
                 for (; column < end; column++)
                 {
                     if (column == until.Count) { until.Add(0); owner.Add(0); }
                     if (until[column] > i && !wider)
                     {
+                        _reported = true;
                         ReportOverlap(sink, table, row, c, owner[column]);
                         return;
                     }
@@ -64,23 +78,49 @@ internal static class TableGridCheck
                 width = k + 1;
             }
 
-            if (i == 0) first = width;
+            if (i == 0) _first = width;
             if (wider)
             {
-                ReportRagged(sink, table, rows[0].Row, first, row, filled, wider: true);
+                _reported = true;
+                ReportRagged(sink, table, _firstRow, _first, row, filled, wider: true);
                 return;
             }
 
-            if (width < first || filled < width) narrower ??= (row, filled);
+            if (width < _first || filled < width) narrower ??= (row, filled);
         }
 
-        if (narrower is not { } n)
-            return;
-        else if (cutHeaderOver(n.Row) is var header && header >= 0)
-            ReportCutHeader(sink, table, header, n.Row, n.Filled, first);
-        else
-            ReportRagged(sink, table, rows[0].Row, first, n.Row, n.Filled, wider: false);
+        if (_pending is null)
+        {
+            var page = sink.CurrentPage;
+            if (filledCut is { } cut)
+                _pending = (page, () => ReportFilledCut(sink, table, cut.Row, cut.Header, cut.Kept));
+            else if (narrower is { } n)
+            {
+                var (firstRow, first) = (_firstRow, _first);
+                _pending = (page, () => ReportRagged(sink, table, firstRow, first, n.Row, n.Filled, wider: false));
+            }
+        }
+
+        if (more || _pending is not { } pending) return;
+
+        // Reported as of the page it was found on.
+        _reported = true;
+        var current = sink.CurrentPage;
+        sink.CurrentPage = pending.Page;
+        pending.Report();
+        sink.CurrentPage = current;
     }
+
+    // The empty cells of a split table make its grid regular, so no validator rule is named.
+    private static void ReportFilledCut(
+        LayoutDiagnosticSink sink, object table, int row, bool header, bool kept) =>
+        Add(sink, table, string.Create(
+            CultureInfo.InvariantCulture,
+            $"Page {sink.CurrentPage}: a page break cut the RowSpan of a {(header ? "header cell" : "cell")} in table " +
+            $"row {row}. The rows it still covers on this page are laid out without it, so any cell to its right is " +
+            $"drawn moved left, out of its column.{(kept ? " The structure tree keeps each cell in its column." : "")} " +
+            $"End the RowSpan on the page it starts on, or remove it, and give each row it no longer covers a cell " +
+            $"for its column."));
 
     private static void ReportOverlap(LayoutDiagnosticSink sink, object table, int row, int cell, int from) =>
         Add(sink, table, string.Create(
@@ -98,16 +138,7 @@ internal static class TableGridCheck
             $"{(wider ? "7.2-42" : "7.2-43")}. Give every row cells for the same number of columns, an empty " +
             $"cell where it has nothing to say."));
 
-    private static void ReportCutHeader(
-        LayoutDiagnosticSink sink, object table, int header, int row, int filled, int first) =>
-        Add(sink, table, string.Create(
-            CultureInfo.InvariantCulture,
-            $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
-            $"data rows it still covers on this page are laid out without it, so any cell to its right moves left, out of " +
-            $"its column, and row {row} fills only {filled} of {first} column(s). The validator veraPDF " +
-            $"refuses the file under its rule 7.2-43. End the RowSpan on the page it starts on, or remove it."));
-
-    // One item for each table and page: an element of a caller's renderer can hold several tables.
+    // The key holds the page and the table: an element of a caller's renderer can hold several tables.
     private static void Add(LayoutDiagnosticSink sink, object table, string message) =>
         sink.Report(
             LayoutDiagnosticCode.IrregularTable,

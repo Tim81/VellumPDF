@@ -43,8 +43,9 @@ public sealed class Row
     /// that is not a header follows it. A header row after a data row is drawn once, where it is.
     /// A table whose rows are all headers has no run to repeat: each row is drawn once, in order,
     /// and the table splits between rows like any other. A tagged table marks a header row's
-    /// cells that hold a line as header cells either way; a cell of a cut row that has no line on
-    /// a page is tagged as an empty data cell there, see <see cref="TableElement"/>.
+    /// cells that hold a line as header cells either way. A cell of a cut row is one cell over its
+    /// pages, and a header cell whose lines start on a later page is a header cell too; see
+    /// <see cref="TableElement"/>.
     /// <para><b>A run with a <see cref="TextRun.Anchor"/> in a row that repeats is refused.</b> The
     /// save throws <see cref="InvalidOperationException"/> naming the run before any layout, because
     /// the row would be drawn on every page and a name has one place. A header row that does not repeat

@@ -7,7 +7,7 @@ using VellumPdf.Layout.Elements;
 namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>
-/// The rectangle that holds what the Table element of one page draws, in layout coordinates (y down): its
+/// The rectangle that holds what one piece of a table draws on its page, in layout coordinates (y down): its
 /// cells, its caption, and any line of text that reaches past them (#587; ISO 32000-1, Table 344: the box
 /// encloses the visible content). Borders and backgrounds are artifacts and are not counted.
 /// </summary>
