@@ -186,14 +186,20 @@ public enum LayoutDiagnosticCode
     /// one item for each <c>Table</c> element, for the first fault found in it, so correcting it can show
     /// another. A table that a page end splits is one element, read as its pages are drawn. In it, a row
     /// with a cell of its own is given an empty <c>TD</c> for every column that no cell and no span
-    /// covers, so rows of different widths are not reported there.
+    /// covers, one for each stretch of them, so rows of different widths are not reported there.
+    /// A wider row or an overlap is reported where it is found. A cut span is held until the last
+    /// piece of the table is drawn, so a <see cref="Rendering.Table.TableRenderer"/> of yours that
+    /// drops that piece, or draws a piece out of turn, does not report it.
     /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
     /// cell still lays the data rows the cell covers on the later page out without it, so any cell to
     /// their right is drawn moved left, out of its column (#877). In a table the document splits, the
     /// structure tree keeps each cell in its column, with an empty <c>TD</c> where the header cell holds
-    /// one; a row whose cells do not fit the columns free in the whole table is tagged as it is drawn.
-    /// It is still reported, with a message that names no validator rule. A wider row or an overlap
-    /// found on any page of the table is named instead.</para>
+    /// one. That holds for the rows the header spans reach and the rows a data cell's RowSpan joins to
+    /// them, when every cell of them fits the columns free in the whole table; otherwise all of them
+    /// are tagged as they are drawn. A row that is given an empty <c>TD</c> under a cut span is
+    /// reported, with a message that names no validator rule. A data cell whose RowSpan ends past
+    /// <see cref="int.MaxValue"/> does not hold its rows on one page, and is reported the same way. A
+    /// wider row or an overlap found on any page of the table is named instead.</para>
     /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
     /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
     /// </remarks>

@@ -28,10 +28,11 @@ namespace VellumPdf.Layout.Elements.Table;
 /// fits one of the boxes moves to the next page whole. A cut row starts on the page the rows
 /// before it are on when at least one line of it fits there. Each cell is cut at its own line,
 /// every slice is drawn as a whole cell with its background, border and padding, and the
-/// repeated header rows are drawn above each slice. A tagged table gets one <c>Table</c> per
-/// page, so the cells of a cut row appear on each page it spans: a cell that holds a line on the
-/// page is a <c>TD</c>, or a <c>TH</c> in a header row, and a cell with no line on the page is an
-/// empty <c>TD</c>, also in a header row.</para>
+/// repeated header rows are drawn above each slice. A tagged table is one <c>Table</c> over its
+/// pages, and a cut row one <c>TR</c> with one <c>TH</c> or <c>TD</c> for each cell. A piece that a
+/// renderer of yours draws twice, out of order or into another document starts a <c>Table</c> of
+/// its own. In a table that splits, a row with a cell of its own has an empty <c>TD</c> for the
+/// columns that no cell and no span covers, one for each stretch of them.</para>
 /// <para>A carriage return or line feed in a cell ends a line, so it makes the row taller. A
 /// table can make some cells give up their breaks and tabs, among them cells in rows that are
 /// neither header rows nor joined by a <see cref="Cell.RowSpan"/>, and the save lists each as
@@ -289,8 +290,8 @@ public sealed class TableElement
     /// bottom of a page without the first row, and a caption placed after is not left at the top of
     /// a page without the last row, so that row moves with it.</para>
     /// <para>In a tagged document the <c>Caption</c> element is the first or last child of the
-    /// <c>Table</c> element of the part that shows it, as ISO 32000-1, Table 337 allows. The
-    /// <c>Table</c> element of each other part is as it was without a caption.</para>
+    /// <c>Table</c> element, as ISO 32000-1, Table 337 allows. A table that splits is one
+    /// <c>Table</c>.</para>
     /// <para><b>The save refuses a table whose caption leaves an empty page no room for the rows
     /// held with it.</b> It throws <see cref="InvalidOperationException"/> as the remarks of
     /// <see cref="Elements.Caption"/> give, which also say which rows are held. Below other content

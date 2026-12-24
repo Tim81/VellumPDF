@@ -34,7 +34,7 @@ internal sealed class TableGridCheck
     /// <summary>Reads <paramref name="rows"/>, the rows added to the element since the last call.</summary>
     public void Report(
         LayoutDiagnosticSink sink, object table, List<(PdfStructElem Tr, int Row)> rows,
-        Func<int, int> cutHeaderOver, (int Header, int Row)? filledCut = null, bool more = false)
+        (int Row, bool Header, bool Kept)? filledCut = null, bool more = false)
     {
         if (_reported) return;
         var until = _until;
@@ -93,14 +93,11 @@ internal sealed class TableGridCheck
         {
             var page = sink.CurrentPage;
             if (filledCut is { } cut)
-                _pending = (page, () => ReportFilledCutHeader(sink, table, cut.Header));
+                _pending = (page, () => ReportFilledCut(sink, table, cut.Row, cut.Header, cut.Kept));
             else if (narrower is { } n)
             {
                 var (firstRow, first) = (_firstRow, _first);
-                if (cutHeaderOver(n.Row) is var header && header >= 0)
-                    _pending = (page, () => ReportCutHeader(sink, table, header, n.Row, n.Filled, first));
-                else
-                    _pending = (page, () => ReportRagged(sink, table, firstRow, first, n.Row, n.Filled, wider: false));
+                _pending = (page, () => ReportRagged(sink, table, firstRow, first, n.Row, n.Filled, wider: false));
             }
         }
 
@@ -114,13 +111,16 @@ internal sealed class TableGridCheck
         sink.CurrentPage = current;
     }
 
-    private static void ReportFilledCutHeader(LayoutDiagnosticSink sink, object table, int header) =>
+    // The empty cells of a split table make its grid regular, so no validator rule is named.
+    private static void ReportFilledCut(
+        LayoutDiagnosticSink sink, object table, int row, bool header, bool kept) =>
         Add(sink, table, string.Create(
             CultureInfo.InvariantCulture,
-            $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
-            $"data rows it still covers on this page are laid out without it, so any cell to its right is drawn moved " +
-            $"left, out of its column. The structure tree keeps each cell in its column. End the RowSpan on the " +
-            $"page it starts on, or remove it."));
+            $"Page {sink.CurrentPage}: a page break cut the RowSpan of a {(header ? "header cell" : "cell")} in table " +
+            $"row {row}. The rows it still covers on this page are laid out without it, so any cell to its right is " +
+            $"drawn moved left, out of its column.{(kept ? " The structure tree keeps each cell in its column." : "")} " +
+            $"End the RowSpan on the page it starts on, or remove it, and give each row it no longer covers a cell " +
+            $"for its column."));
 
     private static void ReportOverlap(LayoutDiagnosticSink sink, object table, int row, int cell, int from) =>
         Add(sink, table, string.Create(
@@ -137,15 +137,6 @@ internal sealed class TableGridCheck
             $"The validator veraPDF refuses the file under its rule " +
             $"{(wider ? "7.2-42" : "7.2-43")}. Give every row cells for the same number of columns, an empty " +
             $"cell where it has nothing to say."));
-
-    private static void ReportCutHeader(
-        LayoutDiagnosticSink sink, object table, int header, int row, int filled, int first) =>
-        Add(sink, table, string.Create(
-            CultureInfo.InvariantCulture,
-            $"Page {sink.CurrentPage}: a page break cut the RowSpan of a header cell in table row {header}. The " +
-            $"data rows it still covers on this page are laid out without it, so any cell to its right moves left, out of " +
-            $"its column, and row {row} fills only {filled} of {first} column(s). The validator veraPDF " +
-            $"refuses the file under its rule 7.2-43. End the RowSpan on the page it starts on, or remove it."));
 
     // One item for each table and page: an element of a caller's renderer can hold several tables.
     private static void Add(LayoutDiagnosticSink sink, object table, string message) =>

@@ -2030,7 +2030,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // time rather than summing them, because a sum starting from zero and a running total
         // starting from the area's own Y can differ in the last bits and so disagree about a row
         // sitting exactly on the boundary.
-        var changed = _continuation && _stampAtStart is { } start && !start.Equals(_table.RowStamp);
+        var stamp = _table.RowStamp;
+        var changed = _continuation && _stampAtStart is { } start && !start.Equals(stamp);
+        HashSet<int>? authored = null;
         var drawnRows = new HashSet<int>(headerRowIndices);
         var probeY = rowY;
         foreach (var hi in headerRowIndices)
@@ -2085,7 +2087,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             if (shared is not null && SliceOf(r) is not null)
             {
                 resumed = continued is not null && shared.CutRow?.Row == r
-                    && _headSlice?.Row == r && _headSlice.First.Any(first => first > 0);
+                    && SliceOf(r)!.First.Any(first => first > 0);
                 cutRow = resumed ? shared.CutRow : null;
             }
 
@@ -2096,9 +2098,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // are free on this page. Its TR keeps the columns the author gave its cells: an empty TD
             // stands where the header cell holds one (#877 is the drawing).
             var author = shared is not null && !resumed && SliceOf(r) is null && _startRow > headerRowIndices.Count
-                && CutHeaderOver(r, dataStartRow) >= 0
-                    ? shared.Author(rows, headerRowIndices.Count, r, _colWidths.Length)
-                    : null;
+                ? shared.Author(rows, headerRowIndices.Count, stamp, r, _colWidths.Length)
+                : null;
+            if (author is not null) (authored ??= []).Add(r);
             DrawRow(ctx!, rows[r], r, rowY, area.X, style, spanMap, trElem, drawnRows, report,
                 author: author, fill: shared is not null && !resumed, cutRow: cutRow);
             if (!resumed && trElem is not null && trElem.Children.Count > 0)
@@ -2118,8 +2120,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             CountRowSpansInTrs(trRows);
             if (ctx!.Diagnostics is { Conformance: VellumPdf.Document.PdfConformance.PdfUA1 } sink)
                 (shared?.Grid ?? new TableGridCheck()).Report(
-                    sink, _table, trRows, row => CutHeaderOver(row, dataStartRow),
-                    shared is null ? null : FilledUnderCutHeader(trRows, dataStartRow), more: _more);
+                    sink, _table, trRows,
+                    shared is null ? null : FilledUnderCutSpan(shared, trRows, headerRowIndices, dataStartRow, authored),
+                    more: shared is not null && _more);
         }
 
         // Register the complete Table struct elem tree with the document.
@@ -2133,28 +2136,35 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // The first repeated header row holding a RowSpan that covers the given data row of a later
     // page, or -1. The row is laid out without it here. A row that a span covers is never split, so
     // a later page under such a header starts below the first data row.
-    private int CutHeaderOver(int row, int dataStartRow)
+    private int CutHeaderOver(int row, int dataStartRow, IReadOnlyList<int> headerRows)
     {
         if (!_continuation || row < dataStartRow) return -1;
 
-        foreach (var header in Facts.HeaderRows)
+        foreach (var header in headerRows)
             foreach (var cell in _table.Rows[header].Cells)
                 if (cell.RowSpan > 1 && (long)header + cell.RowSpan > row)
                     return header;
         return -1;
     }
 
-    // The first row of this page that was given an empty TD while a header cell's cut RowSpan covers
-    // it: the grid is regular, and the row's cells can still stand under the wrong columns (#877).
-    // Only the fill writes a TD with no kid in a row that is not cut.
-    private (int Header, int Row)? FilledUnderCutHeader(List<(PdfStructElem Tr, int Row)> trRows, int dataStartRow)
+    // The first row of this page that was given an empty TD while a cell's cut RowSpan covers it: the
+    // grid is regular, and the row's cells can still stand under the wrong columns (#877). Only the
+    // fill writes a TD with no kid in a row that is not cut. A header cell's span is cut by any later
+    // page; a data cell's only when its last row overflows int, which leaves its rows unblocked.
+    private (int Row, bool Header, bool Kept)? FilledUnderCutSpan(
+        SplitTableTags shared, List<(PdfStructElem Tr, int Row)> trRows, IReadOnlyList<int> headerRows,
+        int dataStartRow, HashSet<int>? authored)
     {
         foreach (var (tr, row) in trRows)
         {
-            if (SliceOf(row) is null && CutHeaderOver(row, dataStartRow) is var header && header >= 0
-                && tr.Children.Any(cell => cell.StructType == "TD" && cell.Children.Count == 0))
+            if (SliceOf(row) is not null || !tr.Children.Any(cell => cell.StructType == "TD" && cell.Children.Count == 0))
+                continue;
+            if (CutHeaderOver(row, dataStartRow, headerRows) is var header && header >= 0)
+                return (header, true, authored?.Contains(row) == true);
+            if (shared.OverflowingSpan(_table.Rows, headerRows.Count) is var origin && origin >= 0
+                && origin < dataStartRow && row >= dataStartRow && _continuation)
             {
-                return (header, row);
+                return (origin, false, false);
             }
         }
 
@@ -2194,6 +2204,13 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// <summary>The height row <paramref name="r"/> takes on this page.</summary>
     private double HeightOf(int r) => SliceOf(r)?.Height ?? _rowHeights[r];
 
+    private static PdfStructElem EmptyCell(int columns)
+    {
+        var cell = new PdfStructElem("TD");
+        if (columns > 1) cell.TableColSpan = columns;
+        return cell;
+    }
+
     private void DrawRow(DrawContext ctx, Row row, int rowIdx, double rowY, double startX,
         TextStyle style,
         Dictionary<(int row, int col), (Cell cell, Row originRow, double startY, int remainingRows)> spanMap,
@@ -2208,7 +2225,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // We iterate columns the same way as the source row's cells, but skip occupied slots.
         var cellIdx = 0;
         var cells = row.Cells;
-        var heldTds = 0;
+        var gap = 0;
 
         // Build a column-x map for this row to resolve span-origin x positions.
         var colXPositions = new double[_colWidths.Length + 1];
@@ -2250,15 +2267,18 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                 // column that no cell and no span covers, so that the one Table stays a regular
                 // grid where its pages' rows were not the same width.
                 if (!fill || cellIdx == 0 || author is not null) break;
-                trElem?.AddChild(new PdfStructElem("TD"));
-                col++;
+                var free = 1;
+                while (col + free < _colWidths.Length && !spanMap.ContainsKey((rowIdx, col + free)))
+                    free++;
+                trElem?.AddChild(EmptyCell(free));
+                col += free;
                 continue;
             }
 
             var cell = cells[cellIdx++];
             if (col >= _colWidths.Length) break;
-            for (; author is not null && heldTds < author.HeldBefore[cellIdx - 1]; heldTds++)
-                trElem?.AddChild(new PdfStructElem("TD"));
+            for (; author is not null && gap < author.Gaps.Count && author.Gaps[gap].Before < cellIdx; gap++)
+                trElem?.AddChild(EmptyCell(author.Gaps[gap].Width));
 
             // The rows and columns this cell actually covers, which is what both the paint and the
             // structure attribute are taken from. A declared span is a request: ColSpanWidth and the
@@ -2311,8 +2331,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // ones nothing covers.
         if (author is not null && cellIdx > 0)
         {
-            for (var k = author.Held - heldTds + author.Free; k > 0; k--)
-                trElem?.AddChild(new PdfStructElem("TD"));
+            for (; gap < author.Gaps.Count; gap++)
+                trElem?.AddChild(EmptyCell(author.Gaps[gap].Width));
         }
     }
 
