@@ -260,18 +260,16 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_1_13_PinsTodayAValueOver32767BytesIsWritten()
+    public void Iso19005_2_6_1_13_AValueOver32767BytesIsRefused()
     {
         var value = NewDocument(PdfConformance.PdfA2b);
         value.AddTextField(value.AddPage(), "t", Box(700), new string('a', 40000));
-        var valueBytes = Save(value);
+        using var ms = new MemoryStream();
 
-        // The construct: /V is 40000 bytes.
-        var v = Assert.IsType<Scan.PStr>(Scan.Parse(valueBytes).Widgets().Single().Dict!["V"]);
-        Assert.Equal(40000, v.Bytes.Length);
+        var refusal = Assert.Throws<InvalidOperationException>(() => value.Save(ms));
 
-        // veraPDF 2b: 6.1.13-3 (a string over 32767 bytes), with the font rule.
-        Assert.Equal(["6.1.13-3", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, valueBytes));
+        Assert.StartsWith("The value of the form field 't' is 40000 bytes as written.", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ms.Length);
     }
 
     [Fact]
@@ -285,7 +283,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Equal(0, ms.Length);
     }
 
-    [Fact(Skip = "Gap #666: a field value over 32767 bytes is written under a PDF/A claim and fails 6.1.13 (veraPDF 6.1.13-3).")]
+    [Fact]
     public void Iso19005_2_6_1_13_AFormFileKeepsEveryRealAndStringWithinTheLimits()
     {
         var failures = new List<string>();
