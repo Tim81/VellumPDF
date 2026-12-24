@@ -143,6 +143,11 @@ public sealed class PdfStructElem
     /// Table 344; ISO 32000-2, Table 379). Null, the default, writes none.
     /// </summary>
     /// <remarks>
+    /// <b>Under a PDF/A-2 claim the save of a tagged document refuses a number of magnitude above
+    /// 3.403 × 10^38</b> with <see cref="InvalidOperationException"/>, before anything is written,
+    /// because ISO 19005-2, 6.1.13 allows no larger real and the file would not comply. The setter
+    /// accepts it.
+    /// <para/>
     /// <b>A box with a number that is not finite, with its left edge right of its right edge, or with
     /// its bottom edge above its top edge is refused</b> by the setter with
     /// <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>), and the value is not changed.
@@ -152,9 +157,8 @@ public sealed class PdfStructElem
     /// <para><b>Do not set</b> it on an element whose content is on more than one page, or is not one
     /// rectangle: Table 344 gives the attribute to an element that lies on a single page and occupies
     /// a single rectangle. Nothing checks this.</para>
-    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38. The setter takes it and it is
-    /// written, but it lies outside the real range of ISO 19005-2, 6.1.13, so a PDF/A file that holds it
-    /// fails validation.</para>
+    /// <para><b>Do not pass</b> a number of magnitude above 3.403 × 10^38, the real range of ISO 19005-2,
+    /// 6.1.13. Without a PDF/A claim it is written; do not rely on that.</para>
     /// <para>Layout sets it on the <c>Figure</c> of an image and a pie chart, and VellumPdf.Barcodes on
     /// that of a barcode, except under a transform from <c>PdfCanvas.Concat</c>. The library does not
     /// work out a box for an element you register yourself, so set it on your own
@@ -164,6 +168,13 @@ public sealed class PdfStructElem
     /// not default user space; transform them first.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The box is refused, as the remarks give.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="PdfDocument.Save(System.IO.Stream)"/>,
+    /// <see cref="PdfDocument.SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/> or
+    /// <see cref="PdfDocument.PrepareForSigning(SignaturePlaceholderOptions)"/>, not from this property, when a tagged
+    /// document with a PDF/A-2 claim holds the element in its structure tree and a number of the box has a magnitude
+    /// above 3.403 × 10^38.
+    /// </exception>
     public PdfRectangle? BoundingBox
     {
         get => _boundingBox;
@@ -622,6 +633,37 @@ internal sealed class PdfStructureTree
         }
 
         return longest;
+    }
+
+    /// <summary>
+    /// The first element, in document order, whose <see cref="PdfStructElem.BoundingBox"/> holds a
+    /// number beyond the largest real of a PDF/A claim, with that number, or null.
+    /// </summary>
+    internal (PdfStructElem Element, string Name, double Value)? BoundingBoxOverLimit()
+    {
+        var seen = new HashSet<PdfStructElem>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<PdfStructElem>();
+        stack.Push(_documentRoot);
+        while (stack.Count > 0)
+        {
+            var elem = stack.Pop();
+            if (elem is null || !seen.Add(elem))
+                continue;
+            if (elem.BoundingBox is { } box)
+            {
+                foreach (var (name, value) in new[] { ("LlX", box.LlX), ("LlY", box.LlY), ("UrX", box.UrX), ("UrY", box.UrY) })
+                {
+                    if (PdfALimits.RealExceeds(value))
+                        return (elem, name, value);
+                }
+            }
+
+            // Pushed last to first, so that the first child is read first.
+            foreach (var child in elem.Children.Reverse())
+                stack.Push(child);
+        }
+
+        return null;
     }
 
     // IsEmpty was removed with #120: its only two callers were the Save-time gates that decided
