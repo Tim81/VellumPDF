@@ -44,6 +44,15 @@ internal static class NameRules
         }
     }
 
+    /// <summary>
+    /// The sentence both page font refusals give: <paramref name="name"/> and <paramref name="other"/> would be one key
+    /// of the page's font dictionary. The names of several canvases, and of the embedded fonts, meet there (#856).
+    /// </summary>
+    internal static string PageFontClash(string name, string other) =>
+        $"'{Quote(name)}' is written as the same bytes as '{Quote(other)}', which the page already holds. " +
+        "A character above U+00FF is written as one Latin-1 byte, and a dictionary holds one entry per key " +
+        "(ISO 32000-2, 7.3.7).";
+
     /// <summary>ISO 32000-2, 7.3.5: a name holds any character code except null (U+0000).</summary>
     internal static void RefuseNull(string? name, string paramName)
     {

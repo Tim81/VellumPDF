@@ -847,7 +847,15 @@ public sealed partial class PdfDocument : IDisposable
     /// dictionary, and the text drawn through the handle is shown in this document's font of that name,
     /// with the wrong glyphs. Nothing reports it, and 3.0 refuses a foreign handle whatever
     /// this document holds.</para>
+    /// <para><b>A handle whose resource name is written as the same bytes as a different font name the
+    /// page already holds is refused at this call</b> with <see cref="ArgumentException"/>
+    /// (<c>ParamName</c> <c>handle</c>), and nothing is registered. That name comes from a
+    /// <see cref="PdfFontResource"/> the caller named, on a canvas finished on the page. A character above
+    /// U+00FF is written as one Latin-1 byte, so the two names would be one key of the page's font
+    /// dictionary, and ISO 32000-2, 7.3.7 allows a key once. A page of another document is not judged,
+    /// because this document does not write it.</para>
     /// </remarks>
+    /// <exception cref="ArgumentException">The collision above.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="page"/> or <paramref name="handle"/> is <see langword="null"/>.
     /// </exception>
@@ -855,6 +863,22 @@ public sealed partial class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(handle);
+        if (ReferenceEquals(page.Owner, this))
+        {
+            if (page.OtherFontNameWrittenAs(handle.ResourceName) is { } other)
+            {
+                var after = LimitRetryNote
+                    ?? " This document can still be saved: draw this font on another page, or build a new document.";
+                throw new ArgumentException(
+                    $"The embedded font cannot be added to {page.Describe()}: its resource name " +
+                    $"{NameRules.PageFontClash(handle.ResourceName, other)} Name the PdfFontResource that holds " +
+                    $"'{NameRules.Quote(other)}' differently. Nothing was registered.{after}",
+                    nameof(handle));
+            }
+
+            page.ClaimFontName(handle.ResourceName);
+        }
+
         if (!ReferenceEquals(handle.Owner, this) && !_foreignFontHandles.Contains(handle))
             _foreignFontHandles.Add(handle);
 

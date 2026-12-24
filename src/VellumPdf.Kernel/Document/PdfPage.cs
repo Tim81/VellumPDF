@@ -14,6 +14,9 @@ public sealed class PdfPage
 {
     private readonly PdfDictionary _fontResources = new();
     private readonly List<(string ResourceName, PdfFontResource Font)> _pendingStandard14Fonts = [];
+    // The names the page's font dictionary will hold (#856), and the written form of each to the name itself.
+    private HashSet<string>? _fontNames;
+    private Dictionary<string, string>? _fontKeys;
     private readonly PdfDictionary _xObjectResources = new();
     private readonly PdfDictionary _extGStateResources = new();
     private readonly PdfDictionary _shadingResources = new();
@@ -143,11 +146,38 @@ public sealed class PdfPage
         ContentLimits = contentLimits;
     }
 
+    // A different font name of this page that is written as the same bytes as this one, or null. The same name
+    // twice is one dictionary entry, and the later font replaces the earlier one, which leaves a valid file.
+    // Layout asks at every font selection, so a name the page already holds returns before the written form is made.
+    internal string? OtherFontNameWrittenAs(string name) =>
+        _fontNames is null || _fontNames.Contains(name) ? null : _fontKeys!.GetValueOrDefault(NameRules.WrittenForm(name));
+
+    internal void ClaimFontName(string name)
+    {
+        if ((_fontNames ??= new(StringComparer.Ordinal)).Add(name))
+            (_fontKeys ??= new(StringComparer.Ordinal)).TryAdd(NameRules.WrittenForm(name), name);
+    }
+
+    // How a refusal names this page. A page made with the public constructor belongs to no document and has no number.
+    internal string Describe()
+    {
+        for (var i = 0; Owner is not null && i < Owner.Pages.Count; i++)
+        {
+            if (ReferenceEquals(Owner.Pages[i], this))
+                return $"page {i + 1}";
+        }
+
+        return "the page";
+    }
+
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared
     // indirect object (once per face, document-wide) by PdfDocument.Save() before the
     // page dictionary is built; see RegisterFontRef and PendingStandard14Fonts below.
-    internal void RegisterStandard14FontUsage(string resourceName, PdfFontResource font) =>
+    internal void RegisterStandard14FontUsage(string resourceName, PdfFontResource font)
+    {
+        ClaimFontName(resourceName);
         _pendingStandard14Fonts.Add((resourceName, font));
+    }
 
     // Consumed by PdfDocument.Save() to allocate the shared font objects and wire them
     // in via RegisterFontRef.
