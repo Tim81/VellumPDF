@@ -168,7 +168,8 @@ public sealed class Heading
     /// "See " and " end" around a reference give the title <c>See</c> and <c>end</c> joined by two
     /// spaces. Set this property to give the outline the title you want.</para>
     /// <para>With <see cref="Document.HeadingNumbering"/> on, a null value gives an outline title of
-    /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
+    /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text, with
+    /// <see cref="HeadingNumbering.Prefix"/> before the number at level 0. A value
     /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
     /// number before either, so <b>do not put the number in this property</b>.</para>
     /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
@@ -194,8 +195,8 @@ public sealed class Heading
     /// <remarks>
     /// <b>Nothing is refused by this setter.</b> A heading with this false is not refused for a
     /// level below 0 or above 5, because it gets no number to compose from the level. The property
-    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A
-    /// <see cref="TableOfContents"/> line prints the number of a numbered heading and none for a heading
+    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. With it false,
+    /// <see cref="Numbering"/> is ignored. A <see cref="TableOfContents"/> line prints the number of a numbered heading and none for a heading
     /// with this false: set it false on the heading that titles the contents. A heading with this false is still read by the
     /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> to its anchor is refused at the
@@ -370,6 +371,34 @@ public sealed class Heading
     /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
     /// </exception>
     public string? Language { get; init; }
+
+    /// <summary>
+    /// The numbering run this level-0 heading belongs to. <see langword="null"/>, the default, is the
+    /// run of <see cref="Document.HeadingNumbering"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>On a numbered heading it is refused when the document has no
+    /// <see cref="Document.HeadingNumbering"/>, or when <see cref="Level"/> is 1 to 5.</b> The save
+    /// throws <see cref="InvalidOperationException"/> naming the heading, before any layout. Without the
+    /// document's numbering no heading is numbered, and only a heading of level 0 chooses a run: a
+    /// deeper one takes the run of the last numbered level-0 heading above it, or the document's when
+    /// there is none. A level below 0 or above 5 on a numbered heading is refused for the level, as
+    /// without this property.
+    /// <para>The object is the run. All numbered level-0 headings that hold the same
+    /// <see cref="HeadingNumbering"/> instance count in one sequence, and a run goes on where it left
+    /// off after headings of another run: a chapter after an appendix follows the last chapter. All
+    /// settings of the numbers, the <see cref="HeadingNumbering.Prefix"/> among them, come from the
+    /// run. The levels below 0 start again after every numbered level-0 heading.</para>
+    /// <para><b>Do not</b> make a new <see cref="HeadingNumbering"/> for each appendix: each object is a
+    /// run of its own, so every one reads <c>Appendix A</c>.</para>
+    /// <para>It is ignored on a heading with <see cref="Numbered"/> false, which starts no run, and on a
+    /// heading that a renderer of yours holds.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from
+    /// this property, as described above.
+    /// </exception>
+    public HeadingNumbering? Numbering { get; init; }
 
     /// <summary>Creates a heading with the given text and optional style (defaults to 14pt).</summary>
     /// <remarks>

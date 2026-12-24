@@ -409,6 +409,10 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// layout.</para>
     /// <para>The run is refused in a running band, as a page reference is, by the constructor of
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
+    /// <para><b>The number is printed alone</b>, <c>A</c> or <c>A.1</c>, without
+    /// <see cref="HeadingNumbering.Prefix"/>: the sentence supplies the word, as in "see appendix A".
+    /// The number and the separator before a title are those of the run of the heading the anchor
+    /// names; see <see cref="Heading.Numbering"/>.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
     /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
     /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>

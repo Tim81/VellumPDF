@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Appendices can be numbered in a run of their own (#1055).** `Heading.Numbering` puts a level-0
+  heading in a run apart from `Document.HeadingNumbering`, and the headings below it follow.
+  `HeadingNumbering.Prefix` is drawn before the number at level 0, in the heading, the contents line
+  and the bookmark, so the headings read "Appendix A", "A.1", "Appendix B". A heading reference
+  prints the number alone. Both are off by default. The save refuses `Numbering` below level 0 or
+  without `Document.HeadingNumbering`.
+
 - **`Document.KeepSpacesInTheirRun` draws the space between two words in the run it is written in
   (#1039).** With `"help"` in one run and `" to"` in the next, the space otherwise takes the style
   of `"help"`. With the setting on it takes the second run's font, size, colour and link. Off by

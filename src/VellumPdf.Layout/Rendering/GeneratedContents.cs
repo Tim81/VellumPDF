@@ -96,8 +96,9 @@ internal static class GeneratedContents
         {
             if (renderers[i] is not HeadingRenderer { Element: { Numbered: true, Level: >= 0 and <= 5 } heading })
                 continue;
-            var number = table.Assign(heading.Level, NavigationPlan.Describe(heading, new ElementSite(LayoutElementKind.Heading, i)));
-            prefixes[i] = table.PrefixOf(number);
+            var number = table.Assign(
+                heading.Level, NavigationPlan.Describe(heading, new ElementSite(LayoutElementKind.Heading, i)), heading.Numbering);
+            prefixes[i] = table.PrefixOf(number, heading.Level);
         }
 
         return prefixes;

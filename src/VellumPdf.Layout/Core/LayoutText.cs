@@ -37,6 +37,23 @@ internal static class LayoutText
         return value;
     }
 
+    /// <summary>Returns <paramref name="value"/>, or throws <see cref="ArgumentException"/> naming
+    /// <paramref name="member"/> and the first character of it that cannot be drawn.</summary>
+    internal static string RequireDrawable(string value, string owner, string member)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1])) { i++; continue; }
+            var at = FormattableString.Invariant($"U+{(int)value[i]:X4} at index {i}");
+            if (char.IsSurrogate(value[i]))
+                throw new ArgumentException($"{owner}.{member} holds an unpaired surrogate, {at}, which is half a character and cannot be drawn. Remove it, or write the whole pair.", member);
+            if (char.IsControl(value[i]))
+                throw new ArgumentException($"{owner}.{member} holds a control character, {at}. The fonts of this library have no glyph for it, and a PDF/UA-1 file may not show the .notdef glyph in its place (ISO 14289-1, 7.21.8). Remove it, or write a space.", member);
+        }
+
+        return value;
+    }
+
     /// <summary>
     /// True for a white-space character that no font draws a glyph for: every character for which
     /// <see cref="char.IsWhiteSpace(char)"/> is true except the space separators (U+0020, the
