@@ -84,15 +84,16 @@ public sealed class IrregularTableReportTests
     private static string[] CutHeaderRows =>
         ["H5*1 1*1", "1*1", "1*1", "1*1", "1*1", "1*1 1*1", "1*1 1*1", "1*1 1*1"];
 
-    // A data cell whose RowSpan ends past int.MaxValue leaves its rows free to be cut.
+    // A data cell whose RowSpan puts its last row past int.MaxValue leaves its rows free to be cut. The
+    // cell is in row 2: from row 1 the last row is int.MaxValue, which keeps the rows together.
     private const string FilledCutCell =
-        "Page 2: a page break cut the RowSpan of a cell in table row 1. The rows it still covers " +
+        "Page 2: a page break cut the RowSpan of a cell in table row 2. The rows it still covers " +
         "on this page are laid out without it, so any cell to its right is drawn moved left, out of " +
         "its column. End the RowSpan on the page it starts on, or remove it, " +
         "and give each row it no longer covers a cell for its column.";
 
     private static string[] OverflowingSpanRows =>
-        ["H1*1 1*1", "2147483647*1 1*1", "1*1", "1*1", "1*1", "1*1", "1*1", "1*1"];
+        ["H1*1 1*1", "1*1 1*1", "2147483647*1 1*1", "1*1", "1*1", "1*1", "1*1", "1*1"];
 
     public static TheoryData<string, double, string[], string?, int> Tables => new()
     {

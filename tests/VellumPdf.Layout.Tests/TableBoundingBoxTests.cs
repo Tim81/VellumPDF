@@ -296,9 +296,11 @@ public sealed class TableBoundingBoxTests
         using var pdf = new PdfDocument { Tagged = true };
         var page = pdf.AddPage(new PdfRectangle(0, 0, 300, 400));
         var canvas = new PdfCanvas(page);
-        split.SplitRenderer!.Draw(new DrawContext(canvas, first, new RendererContext(page, pdf), pdf, page));
+        // A DrawContext takes the bounds of the page, not the box the piece was laid out in.
+        var bounds = new LayoutBox(0, 0, 300, 400);
+        split.SplitRenderer!.Draw(new DrawContext(canvas, bounds, new RendererContext(page, pdf), pdf, page));
         if (drawBoth)
-            split.OverflowRenderer!.Draw(new DrawContext(canvas, second, new RendererContext(page, pdf), pdf, page));
+            split.OverflowRenderer!.Draw(new DrawContext(canvas, bounds, new RendererContext(page, pdf), pdf, page));
         canvas.Finish();
         using var ms = new MemoryStream();
         pdf.Save(ms);

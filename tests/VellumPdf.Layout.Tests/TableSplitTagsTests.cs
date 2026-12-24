@@ -21,6 +21,9 @@ public sealed class TableSplitTagsTests
 
     private static string Lines(int count) => string.Join('\n', Enumerable.Range(1, count).Select(i => "l" + i));
 
+    // One word to a line. A table laid out without the document reads no line break of a cell.
+    private static string Words(int count) => string.Join(' ', Enumerable.Repeat("wwwwwwwwwwwwwwww", count));
+
     private static TableElement NewTable(params double[] widths) =>
         new TableElement { DefaultCellStyle = Style }.SetColumnWidths(widths);
 
@@ -162,7 +165,7 @@ public sealed class TableSplitTagsTests
     public void ARowRestartedAtAnotherWidthAndCutAgain_startsOneNewRow()
     {
         var table = new TableElement { DefaultCellStyle = Style };
-        table.AddRow().AddCell(Lines(20));
+        table.AddRow().AddCell(Words(20));
         var box = new LayoutBox(0, 0, 200, 60);
         var first = new TableRenderer(table).Layout(new LayoutContext(box) { FreshPageArea = box });
         var narrower = new LayoutBox(0, 0, 150, 60);
@@ -337,7 +340,7 @@ public sealed class TableSplitTagsTests
     public void ACutRowResumedAtAnotherWidth_startsARowOfItsOwn()
     {
         var table = new TableElement { DefaultCellStyle = Style };
-        table.AddRow().AddCell(Lines(20));
+        table.AddRow().AddCell(Words(20));
         var box = new LayoutBox(0, 0, 200, 60);
         var result = new TableRenderer(table).Layout(new LayoutContext(box) { FreshPageArea = box });
         var wider = new LayoutBox(0, 0, 150, 1000);

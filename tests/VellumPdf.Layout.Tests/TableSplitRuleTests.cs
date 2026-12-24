@@ -152,6 +152,8 @@ public sealed class TableSplitRuleTests
             var spec = Generate(random, columns, headerRows, 3 + random.Next(3));
             var asAuthored = n % 2 == 0;
             if (!asAuthored) Disturb(random, spec);
+            // One cell that spans every row can be all a table has; without it the table is refused (#481).
+            if (spec.All(r => r.Count == 0)) continue;
             var width = spec.Max(r => r.Sum(c => c.ColSpan));
             var spanEnd = spec.Take(headerRows).SelectMany((row, h) => row.Select(c => h + c.RowSpan)).DefaultIfEmpty(0).Max();
             var header = Enumerable.Range(0, headerRows).ToList();
