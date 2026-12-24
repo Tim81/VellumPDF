@@ -764,6 +764,24 @@ public sealed class PdfALimitTests
         Assert.Equal("value", refusal.ParamName);
     }
 
+    // Under a claim an empty caption selects no font (#671), so the size is not written: a push button has no /DA.
+    // A null caption is refused by AddPushButton itself.
+    [Fact]
+    public void APushButtonFontSizeOverTheLimitIsRefusedOnlyWhenACaptionIsDrawn()
+    {
+        var empty = NewDocument(PdfConformance.PdfA2b);
+        empty.AddPushButton(empty.AddPage(), "b", Box, "", new FormFieldOptions { FontSize = Over });
+
+        var bytes = Save(empty);
+
+        Assert.Contains("/Btn", System.Text.Encoding.Latin1.GetString(bytes));
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, bytes), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+        var captioned = NewDocument(PdfConformance.PdfA2b);
+        captioned.AddPushButton(captioned.AddPage(), "b", Box, "v", new FormFieldOptions { FontSize = Over });
+        var refusal = Assert.Throws<InvalidOperationException>(() => captioned.Save(new MemoryStream()));
+        Assert.Contains("has font size = 3.40300000000001E+38.", refusal.Message);
+    }
+
     // ── veraPDF at the limit, and over it ───────────────────────────────────────────────────
 
     public static TheoryData<string> AtTheLimitNames() => [.. PdfALimitCases.AtTheLimit.Keys];
