@@ -513,6 +513,13 @@ public sealed class TrueTypeFontEmbedder
     }
 
     /// <summary>Builds the descendant CIDFont dictionary (CIDFontType0 for CFF, CIDFontType2 for glyf) with its width array.</summary>
+    /// <remarks>
+    /// /DW is 1000. For a subset, /W lists glyph 0 and the glyphs asked for. For a font written
+    /// whole, whose <c>fsType</c> forbids subsetting or whose CFF table is not subset, it also lists
+    /// every other glyph whose width is not 1000. A CFF table is found not to be subset by
+    /// <see cref="BuildFontFileStream"/>, so <b>call that first</b>: a direct call before it lists
+    /// the widths of a subset.
+    /// </remarks>
     public Core.PdfDictionary BuildCidFontDictionary(Core.PdfIndirectReference descriptorRef)
     {
         var widths = BuildWidthsArray();
@@ -789,9 +796,9 @@ public sealed class TrueTypeFontEmbedder
     private Core.PdfArray BuildWidthsArray()
     {
         // PDF CIDFont W array: [first [w1 w2 …]] or [first last w] (§9.7.4.3)
-        // Use individual-glyph form for the used GIDs.
+        // Use individual-glyph form for the GIDs listed.
         var arr = new Core.PdfArray();
-        var gids = _usedGids.Order().ToArray();
+        var gids = ListedGids();
         if (gids.Length == 0) return arr;
 
         var i = 0;
@@ -814,6 +821,12 @@ public sealed class TrueTypeFontEmbedder
         }
         return arr;
     }
+
+    // A font written whole holds every glyph, so every width /DW does not state is listed (ISO
+    // 32000-1, 9.7.4.3). In a subset the other glyphs are blank and no code selects them.
+    private int[] ListedGids() => EmbeddedWhole
+        ? [.. _usedGids.Union(Enumerable.Range(0, _maxp.NumGlyphs).Where(g => GetAdvanceWidth((ushort)g) != 1000)).Order()]
+        : [.. _usedGids.Order()];
 
     // Expands composites, then builds the subset's glyf and loca.
     private (byte[] Glyf, byte[] Loca) SubsetGlyphTables()

@@ -1380,6 +1380,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A font embedded whole states the width of every glyph (#906).** A font whose `fsType` forbids
+  subsetting, and a CFF font written as the source file because it is not subset, listed only the
+  glyphs shown in `/W`, so `/DW` gave 1000 for every other glyph. Every glyph whose width is not
+  1000 is now listed. This changes the output for such fonts alone: the array grows by about 25,000
+  bytes before compression for DejaVu Sans and 10,000 for Source Sans 3. A subset keeps its array.
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
