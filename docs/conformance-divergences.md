@@ -270,7 +270,7 @@ rendering mode 3 only is not rendered. veraPDF 1.30.4's test for 7.21.6-1 has no
 rendering mode. This library reports 7.21.6-1 where page content or a normal annotation appearance
 shows a glyph with the font in a mode other than 3, or in a mode it cannot read. A page font whose
 use cannot be read in full is judged as used for rendering. A font that only appearances show is
-reported only where they paint it. A font that is selected and shows nothing is not reported.
+reported where preflight reads that they paint it. A font that is selected and shows nothing is not reported.
 The PDF/A check of the same cmap entries, 6.2.11.6-1, stays judged in every mode on purpose: the
 notes of that clause give no rendering condition, and ISO 19005-2 is not held.
 

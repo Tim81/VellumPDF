@@ -252,6 +252,8 @@ public sealed class AppearanceFontDictionaryTests
     [InlineData("appearance in mode 3, a page draws a form", false, true)]
     [InlineData("page in mode 3, an appearance draws a form", true, true)]
     [InlineData("page in mode 3, an appearance without resources", true, true)]
+    [InlineData("page in mode 3, a square without resources", false, true)]
+    [InlineData("page in mode 3, an appearance with an inline image", true, true)]
     [InlineData("page in mode 3, an annotation with a down appearance", true, true)]
     public void ASymbolOnlyCmapIsReportedWhereTheFontIsRendered(string input, bool reported, bool reportedByVeraPdf)
     {
@@ -295,7 +297,17 @@ public sealed class AppearanceFontDictionaryTests
                 file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Annotation(drawing)]);
                 break;
             case "page in mode 3, an appearance without resources":
+                var text = file.AddStream("/Type /XObject /Subtype /Form /BBox [0 0 90 30]", "BT (A) Tj ET"u8.ToArray());
+                file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Annotation(text)]);
+                break;
+            case "page in mode 3, a square without resources":
                 file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Annotation(Square(file, ""))]);
+                break;
+            case "page in mode 3, an appearance with an inline image":
+                var image = file.AddStream(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 90 30] /Resources << >>",
+                    "BI /W 1 /H 1 /CS /G /BPC 8 ID x EI"u8.ToArray());
+                file.PageShowing(font, "3 Tr (A) Tj", annots: [file.Annotation(image)]);
                 break;
             default:
                 var normal = Square(file, "/Resources << >>");
@@ -321,6 +333,8 @@ public sealed class AppearanceFontDictionaryTests
         "3 Tr (A) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 ID xEI BT 0 Tr /F 12 Tf (A) Tj ET "
         + "BI /W 1 /H 1 /CS /G /BPC 8 ID x EI BT")]
     [InlineData("3 Tr (A) Tj /Tag <<")]
+    [InlineData("3 Tr (A) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 ID x EI BT")]
+    [InlineData("3 Tr (A) Tj ID x EI")]
     [InlineData("4294967299 Tr (A) Tj")]
     public void APageFontWhoseUseIsNotReadInFullIsJudged(string operators)
     {

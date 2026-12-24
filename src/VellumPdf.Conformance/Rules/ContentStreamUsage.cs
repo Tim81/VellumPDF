@@ -471,9 +471,14 @@ internal static class ContentStreamUsage
 
     /// <summary>
     /// <see cref="TellsHowTextIsPainted"/> for the appearances of the page's annotations. False also
-    /// where an annotation has a rollover or down appearance, which is not read.
+    /// where an annotation has a rollover or down appearance, which is not read. A stream without
+    /// <c>/Resources</c> that shows no text and draws nothing with <c>Do</c> is passed over.
     /// </summary>
-    public static bool TellsHowAppearancesArePainted(PreflightContext context, PdfDictionary page)
+    /// <param name="context">The file under validation.</param>
+    /// <param name="page">The page whose annotations are read.</param>
+    /// <param name="seen">What is already read, as in <see cref="AnalyzeAppearances"/>.</param>
+    public static bool TellsHowAppearancesArePainted(
+        PreflightContext context, PdfDictionary page, HashSet<object> seen)
         => OrNull(() =>
         {
             if (context.Resolve(page.Get(_annots)) is not PdfArray annots)
@@ -481,7 +486,9 @@ internal static class ContentStreamUsage
 
             for (var i = 0; i < annots.Count; i++)
             {
-                if (context.Resolve(annots[i]) is not PdfDictionary annot || annot.Get(_ap) is not { } entry)
+                if (!IsNew(seen, annots[i])
+                    || context.Resolve(annots[i]) is not PdfDictionary annot
+                    || annot.Get(_ap) is not { } entry)
                     continue;
 
                 if (context.Resolve(entry) is not PdfDictionary ap
@@ -494,17 +501,29 @@ internal static class ContentStreamUsage
                 if (context.ResolveStream(normal) is not null)
                     states = [normal];
                 else if (context.Resolve(normal) is PdfDictionary byState)
-                    states = [.. byState.Entries.Select(e => e.Value)];
+                    states = seen.Add(byState) ? [.. byState.Entries.Select(e => e.Value)] : [];
                 else
                     return false;
 
                 foreach (var state in states)
                 {
+                    if (!IsNew(seen, state))
+                        continue;
                     if (context.ResolveStream(state) is not { } stream
-                        || context.Resolve(stream.Dictionary.Get(_resources)) is not PdfDictionary resources
-                        || context.DecodeStream(stream) is not { } bytes
-                        || !ReadsInFull(context, resources, Scan(bytes, [], [])))
+                        || context.DecodeStream(stream) is not { } bytes)
                         return false;
+
+                    var usage = Scan(bytes, [], []);
+                    if (stream.Dictionary.Get(_resources) is not { } own)
+                    {
+                        if (usage.Truncated || usage.TextShows.Count > 0 || usage.DrawnXObjects.Count > 0)
+                            return false;
+                    }
+                    else if (context.Resolve(own) is not PdfDictionary resources
+                        || !ReadsInFull(context, resources, usage))
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -995,8 +1014,9 @@ internal static class ContentStreamUsage
                                 // EI is consumed by SkipInlineImageData and not seen as a separate token,
                                 // so we emit here (semantically equivalent: one item per inline image).
                                 simpleContentItems.Add(BuildSimpleContentItem(mcStack));
-                                if (!SkipInlineImageData(lexer, content))
-                                    truncated = true;
+                                SkipInlineImageData(lexer, content);
+                                // The end of inline image data is a guess.
+                                truncated = true;
                                 break;
                         }
 
@@ -1591,32 +1611,24 @@ internal static class ContentStreamUsage
         _ => -1,
     };
 
-    // Returns false where the end of the image is not certain: no 'EI' was found, or one that white
-    // space follows but none precedes was passed on the way.
-    internal static bool SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
+    internal static void SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
     {
         // After 'ID' a single whitespace precedes the raw samples, which run to a whitespace-delimited
         // 'EI'. Resume tokenising after that marker so binary samples are not mis-read as operators.
         var pos = lexer.Position;
         if (pos < content.Length && IsWhitespace(content[pos]))
             pos++;
-        var passed = false;
         for (; pos + 1 < content.Length; pos++)
         {
             if (content[pos] == (byte)'E' && content[pos + 1] == (byte)'I'
+                && (pos == 0 || IsWhitespace(content[pos - 1]))
                 && (pos + 2 >= content.Length || IsWhitespace(content[pos + 2])))
             {
-                if (pos == 0 || IsWhitespace(content[pos - 1]))
-                {
-                    lexer.Seek(pos + 2);
-                    return !passed;
-                }
-
-                passed = true;
+                lexer.Seek(pos + 2);
+                return;
             }
         }
         lexer.Seek(content.Length);
-        return false;
     }
 
     private static bool IsWhitespace(byte b) => b is 0 or 9 or 10 or 12 or 13 or 32;

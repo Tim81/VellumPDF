@@ -1394,7 +1394,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   mode 3 only, such as a hidden OCR text layer, is no longer reported, on a page or in an appearance
   (D14). A page font that is selected and shows no glyph is not reported either. A page font whose use
   cannot be read in full is judged as used for rendering; a font that only appearances show is judged
-  by whether they paint it.
+  where preflight reads that they paint it.
 
 - **A Type 0 font of an Adobe CJK collection needs no `ToUnicode` under PDF/A (#952).** Preflight
   reported a font with `Identity-H` or `Identity-V` and no `ToUnicode` entry under 2u and 2a also

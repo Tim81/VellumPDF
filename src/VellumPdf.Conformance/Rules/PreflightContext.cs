@@ -451,12 +451,15 @@ internal sealed class PreflightContext
     {
         var rendered = new HashSet<object>();
         var read = new HashSet<object>();
+        var asked = new HashSet<object>();
         foreach (var page in EnumeratePages())
         {
             var onPage = ContentStreamUsage.OrNull(() => ContentStreamUsage.Analyze(this, page));
-            if (onPage is null
-                || !ContentStreamUsage.TellsHowTextIsPainted(this, page, onPage)
-                || !ContentStreamUsage.TellsHowAppearancesArePainted(this, page))
+            // Once the answer is "unknown" it stays, so nothing more is asked.
+            if (!_paintingUnknown
+                && (onPage is null
+                    || !ContentStreamUsage.TellsHowTextIsPainted(this, page, onPage)
+                    || !ContentStreamUsage.TellsHowAppearancesArePainted(this, page, asked)))
                 _paintingUnknown = true;
 
             if (onPage is not null && ContentStreamUsage.OrNull(() => ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
