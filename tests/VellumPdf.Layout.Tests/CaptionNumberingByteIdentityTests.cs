@@ -180,14 +180,14 @@ public sealed class CaptionNumberingByteIdentityTests
         ["caption-page-reference|PdfA2u"] = "048DEF03830C3F068F29C152F8BCE38A770493B165C149796E5D7B19C28413EB",
         ["caption-page-reference|PdfA2a"] = "09D4173E33B7A8F4602CB2E1433376E3779E18083CF10B822266FED7DC12710A",
         // #550 and #587: re-recorded for a tagged link and a Figure BBox; without the box, main's value.
-        ["caption-page-reference|PdfUA1"] = "A12D7EE78D5267E70F49692645DDF0A30FF4321E498E798C2AC477738EC50016",
+        ["caption-page-reference|PdfUA1"] = "B3313A1B1A7F41938C70796A2CA0026392E45288EC9B1502D99989C28E72A574",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["caption-heading-reference|None"] = "CFFCD6B2CEE056B326B3CFF2EA36CCB55EFC4A9F08897A634B063FD387FEBD5B",
         ["caption-heading-reference|PdfA2b"] = "03FEB9BFBBCEC8BE655B4649C354F27B1AAC8105EC8470B5E47F9A8047BCDED5",
         ["caption-heading-reference|PdfA2u"] = "6B88EB4AE6D5F64D691A7C945609C03A1023CCBF5E105F55B7B724518A3C938A",
         ["caption-heading-reference|PdfA2a"] = "3C819171521830F43D763FD0E8DF5607D0FBD9F4EC60B1022AFA658C69B755A3",
         // #550 and #587: re-recorded for a tagged link and a Figure BBox; without the box, main's value.
-        ["caption-heading-reference|PdfUA1"] = "22DEB129B0E00F6D673FF52E3B2F1C799E99B4258CC50759FB4DD801A2E8967F",
+        ["caption-heading-reference|PdfUA1"] = "F362C8812FE796AEB55C0E46505CB85C966C13DE460CD87D1AF82301BD48A5A9",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["tbl-before-wrapper|None"] = "779B47C373E23ADE189EA06CADF216999E24E8DEB431C99E6CAF1F9F4352D4CF",
         ["tbl-before-wrapper|PdfA2b"] = "8B0EA9FFFE055B5C71A555AB3F6775B187E65E688704F7174202C923D5F2A1BE",
@@ -204,14 +204,14 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-heading-paragraph|PdfA2u"] = "2AE3336539B5CB5873752FB1A91E80F2EE7BC6AA87BDAB3C339981DED8F0DB1A",
         ["ref-heading-paragraph|PdfA2a"] = "976342FEF6A41F9FBD451FE09F6330C1A50CCFE6D2E33FF4F8A8C1B13147EB81",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-heading-paragraph|PdfUA1"] = "6347198617AD861AE9BFD90EB22DE9E5BC3300FB01A63D9C491EBA11DF806649",
+        ["ref-heading-paragraph|PdfUA1"] = "F851DE8BD9AC71403A5E539F9FDA66775B118ED878D793AF006D539A67F6107B",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-title|None"] = "416FC6414F7BBB7792315D583B63C3D1425D719EEA7A31A7E546DEFB6862CD6C",
         ["ref-heading-title|PdfA2b"] = "04748DFABEA6A5E7F432F2C8123A2B9468E91900565DD70C59FEFA22AB88ADA4",
         ["ref-heading-title|PdfA2u"] = "36226BAC3A61C6B5041BBCB9CAA4CD5D61F34F1AF58685B963064D7D878F87B8",
         ["ref-heading-title|PdfA2a"] = "09E829D38F8F89C7B525D7DD987CF27B3A6E795BB9B333F19A2D010742A1BBD2",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-heading-title|PdfUA1"] = "16D4DB4980C5FFE429914BF4DF037607D3F5A6676CACE8C1EEC3C5F95B9FDA66",
+        ["ref-heading-title|PdfUA1"] = "2A6793C533239114F4F5786D9114AE0DEB27881D9E7FEA01B6F1F8EF25276554",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-table-cell|None"] = "22286E6240AE68A47E3F77123CB44D11220F6F64A21F41D1B5AE363E6C005346",
         ["ref-heading-table-cell|PdfA2b"] = "8604EADC68161D0C5A035DECFBCBDA979B47EF9B365D3FFA940F3E9FE201C55A",
@@ -221,21 +221,21 @@ public sealed class CaptionNumberingByteIdentityTests
         // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
         // where main refused the document.
         // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
-        ["ref-heading-table-cell|PdfUA1"] = "DC7901E73651E87E884B218D5826FBB28364AE3BB898D54C354988ABBD946241",
+        ["ref-heading-table-cell|PdfUA1"] = "8D6EE643A2C073FF51C113EF9699CE927680EC000D54D6A54BCF36E59CA89A61",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-list-item|None"] = "3809A69CE992BC5C0D9E42349E60D45BD918422452B3C253113AF046ED2F18AD",
         ["ref-heading-list-item|PdfA2b"] = "C64234A9C4406341FDF73B4CB69318250B95EF2FD402EC50C9F9D9D679D90129",
         ["ref-heading-list-item|PdfA2u"] = "07A62A6FFFDBE3BE4108192570B61BBC46A12A674E20A31A3ABCA18B24BFE602",
         ["ref-heading-list-item|PdfA2a"] = "D86D278A0C8522375C4682CBDCA472D2BD61982EE219CC662EFF07C1D2A97F3F",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-heading-list-item|PdfUA1"] = "8E659607C1252BF84B6B158D037ED41CF5B6AD352D40F290CE6264B520F77450",
+        ["ref-heading-list-item|PdfUA1"] = "20A03B8A2E3E45AD64B4579763CD55815DA1A6C86C7D8C7D5F73F1EBEA811A23",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-in-block|None"] = "8802DE4A261BE68BD98CADC03F6F28A2361CE448E51EF7C794C8C9BFAE66B92F",
         ["ref-heading-in-block|PdfA2b"] = "3007C17BEE0D27625329EE7F579BECCB5590CE27004F140D438BE904EA9B67DF",
         ["ref-heading-in-block|PdfA2u"] = "A7A6B54619A67F8C0F20ADDA02524A6EE653821F9DEAC81D170D6EE14E25EDBE",
         ["ref-heading-in-block|PdfA2a"] = "D99C8BF763FB05FC64AC57216C081786D34AEE092C030507E9F21590A2DE03D1",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-heading-in-block|PdfUA1"] = "DF0B68B3FAEB175A916A3A23A0BF5FAFD467FAD7131B7EC6B66E5EBD02C7D162",
+        ["ref-heading-in-block|PdfUA1"] = "7C2271E835802D524E5A5FD003586335CDA02728D07641989F846B3A8CF028C2",
         ["ref-heading-in-heading|None"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
         ["ref-heading-in-heading|PdfA2b"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
         ["ref-heading-in-heading|PdfA2u"] = "CEBF26BE33D14F5EFC1F87B6013C6F3F9D971215AD3EE568DBC13D1CBD6C3C62",
@@ -272,28 +272,28 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-page-paragraph|PdfA2u"] = "F3478F6EDBD8B6C26A17666C196222D89FA7E1CF686CDC4BFCBFCDA620698B49",
         ["ref-page-paragraph|PdfA2a"] = "445ACB6DC7B84F3DD4E10441D0487B8888E4C0E08E967F19B185595A3128F03A",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-page-paragraph|PdfUA1"] = "FF0603B563BF42086780A7A343C66D339A8C18EA5273DBBAACEFEC14293AC6FD",
+        ["ref-page-paragraph|PdfUA1"] = "72C49445FCBFD614E8A2A600F559265E615D1BBFC324AD64C727E84864E2C674",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-table|None"] = "DD1ADDCACEAAFA8A3FE3B599610DF5AAE2DFFC69D9B512C5995C127550E8CE4C",
         ["ref-page-captioned-table|PdfA2b"] = "620CB57FCFC17364DA02A64A55427E65C55C72DB562FCC4C6CCB581919263037",
         ["ref-page-captioned-table|PdfA2u"] = "E9E4DDC44E310457F3253033EF351269AD0AD29B178B68793A434F30F35C6179",
         ["ref-page-captioned-table|PdfA2a"] = "AC46A923EF5405CEAB247760C49631C23F54D0100F15BEAA5DAA3B860A2402E1",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-page-captioned-table|PdfUA1"] = "B2FB2593D8FDD83847B52717D4F9A205D46B6C684DE74AAFD72B9E2C40E12370",
+        ["ref-page-captioned-table|PdfUA1"] = "E573E1E2FC53373A89FF2B0A7E6DE2A2D0F92ED922DAE4BAB838D0532DB049A2",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-image|None"] = "75E4947AA629A8A02C084A7512C3EAF2E31A9512A53BB56B2E60167A6F0F117E",
         ["ref-page-captioned-image|PdfA2b"] = "6A43B648099F4733E588AA1507EC47F1CE913DBE86461FC223F46D6C0FD00325",
         ["ref-page-captioned-image|PdfA2u"] = "2E94B85E710375833B0DDF4EDAF337665FFEE48B690DE02E538D22B8D27D8BD6",
         ["ref-page-captioned-image|PdfA2a"] = "1DDCEAB6BA924D0D18AB70F797FC046D16AFCD3F5815B689066FDC873F54A11D",
         // #550 and #587: re-recorded for a tagged link and a Figure BBox; without the box, main's value.
-        ["ref-page-captioned-image|PdfUA1"] = "92689BF3451DB1431B2ADAFE8259878A59744CD0260984AEF3C4A65B71B65F6A",
+        ["ref-page-captioned-image|PdfUA1"] = "3C5FA653D909A835A013FBE14721C0A4E2CF3503C2C0BF85E1EFE807DB3C1ABD",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-page-captioned-list|None"] = "26E4A6EDCE0071431A2A2956018DC5EB71574AF783D330EA7728B2249023BFB9",
         ["ref-page-captioned-list|PdfA2b"] = "B111D34F3661173CCA6FF3CCABB77FDF3AB7A2C917E02964C60F277E9BEA72D5",
         ["ref-page-captioned-list|PdfA2u"] = "DDABC0E9EE7D46ACBCC673F061C0A0CA90AE75C5F3A2FEADA8A5FF1473D9720A",
         ["ref-page-captioned-list|PdfA2a"] = "5993FD043A326B5ED8CC9EBD2B3DB85CE07E6BAF6BF43D58E135D22A33216556",
         // #550: re-recorded; the reference now saves as a tagged link.
-        ["ref-page-captioned-list|PdfUA1"] = "BCFCC6523F6F1F37DE8845983E2929DFBBCBC3DD7F88EE87859554F860015421",
+        ["ref-page-captioned-list|PdfUA1"] = "06F509C5F3765B91F60EA07B4402BEC26093C0D4659A541112E38958ABA6BAD3",
         ["ref-page-unknown|None"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
         ["ref-page-unknown|PdfA2b"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
         ["ref-page-unknown|PdfA2u"] = "FA815EE9C42D9FFBED6738B69D957A3C1BB618FFD7D790BDD67A2EE362E4D0B6",
@@ -411,7 +411,7 @@ public sealed class CaptionNumberingByteIdentityTests
     // where main refused the document.
     // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
     // #285: re-recorded; a table that a page end splits is one Table.
-    private const string NumberedWithoutChapterLevelRecorded = "2875642E6D12F8C06EC151D45DCD79C0713E83A6364F8979BE83D7E77CF18B58";
+    private const string NumberedWithoutChapterLevelRecorded = "830C0480051AFFF9F3A4DE55DDC08E05B8808B3E418E760B43470DF6C8E1BE4A";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for

@@ -242,6 +242,7 @@ internal static class ConformanceAuditG3Support
         var problems = new List<string>();
         for (var page = 0; page < pdf.Reader.PageCount; page++)
         {
+            var order = 0;
             foreach (var stream in ContentStreams(pdf, page))
             {
                 var open = new Stack<(Seq Seq, bool InText)>();
@@ -325,7 +326,7 @@ internal static class ConformanceAuditG3Support
                                     ? op.Operands.Take(1)
                                     : op.Operands.Where(o => o.StartsWith('<') || o.StartsWith('(')))
                                     top.Shown.Add(new Shown(font, size, StringBytes(piece), tm.X, tm.Y,
-                                        [.. open.Select(o => o.Seq.Tag)]));
+                                        [.. open.Select(o => o.Seq.Tag)], order++));
                             }
 
                             break;
