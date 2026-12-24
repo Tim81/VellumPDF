@@ -242,6 +242,61 @@ public sealed class LanguageTagGridTests
             items.Select(i => (i.ElementKind, i.ElementIndex!.Value)));
     }
 
+    // One value in every cell of a table is one item, so it leaves room in the channel for what
+    // comes after it: here the heading level, which is reported after the languages.
+    [Fact]
+    public void OneBadValueInEveryCellOfATable_isOneItemWithTheCount_andTheNextErrorIsListed()
+    {
+        const int Rows = 120, Columns = 10;
+        static void Add(Document d, TextStyle s)
+        {
+            var table = new TableElement { DefaultCellStyle = s }.SetColumnWidths([.. Enumerable.Repeat(40.0, Columns)]);
+            for (var r = 0; r < Rows; r++)
+            {
+                var row = table.AddRow();
+                for (var c = 0; c < Columns; c++)
+                    row.AddCell(new Cell("c") { Language = "en_US" });
+            }
+
+            d.Add(table);
+            d.Add(new Heading("h", s) { Level = 2 });
+        }
+
+        var doc = Build(PdfConformance.PdfUA1, "en", Add);
+        Save(doc);
+
+        var language = Assert.Single(doc.Diagnostics, IsLanguageReport);
+        Assert.Equal(Rows * Columns, language.Count);
+        Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.DiagnosticsDropped);
+
+        // The refusal counts further items, not occurrences.
+        var message = Assert.Throws<InvalidOperationException>(
+            () => Save(Build(PdfConformance.PdfUA1, "en", Add, strict: true))).Message;
+        Assert.Contains("LanguageNotATag", message);
+        Assert.Contains(" 1 further error item(s).", message);
+    }
+
+    // The two values differ past the point where a message cuts them.
+    [Fact]
+    public void TwoValuesWithOneQuoteInOneElementAreTwoItems()
+    {
+        var head = new string('a', 45);
+        var doc = Build(PdfConformance.PdfUA1, "en", (d, s) =>
+        {
+            var table = new TableElement { DefaultCellStyle = s }.SetColumnWidths(100);
+            foreach (var language in new[] { head + "_1", head + "_2", head + "_1" })
+                table.AddRow().AddCell(new Cell("c") { Language = language });
+            d.Add(table);
+        });
+
+        Save(doc);
+
+        var items = doc.Diagnostics.Where(IsLanguageReport).ToList();
+        Assert.Equal([2, 1], items.Select(i => i.Count));
+        Assert.Equal(items[0].Message, items[1].Message);
+    }
+
     // With the setting off, a value the save does not write is not reported: each probe ties the report to the bad value being in the file. The twin row below is the one case where the two differ.
     [Theory]
     [MemberData(nameof(Claims))]

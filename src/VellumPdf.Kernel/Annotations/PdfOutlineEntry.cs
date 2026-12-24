@@ -61,6 +61,12 @@ public sealed class PdfOutlineEntry
     /// <summary>
     /// Nesting level. 0 = top-level; each increment adds one level of indentation.
     /// </summary>
+    /// <remarks>
+    /// The parent of an entry is the nearest earlier entry one level lower. With no such entry it is
+    /// written as a top-level item, and level 0 is always top level. No level is refused.
+    /// <para><b>Do not</b> skip a level or pass a negative one, and do not rely on where such an entry
+    /// is placed.</para>
+    /// </remarks>
     public int Level { get; init; }
 
     /// <summary>

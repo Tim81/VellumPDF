@@ -99,7 +99,8 @@ public static class SaveMatrix
         SaveSettings.EncryptWithoutExtract,
     ];
 
-    // ── What has no cell, and why. A test checks each against the public surface. ─────────
+    // ── What has no cell, and why. A test checks the calls that are not available against the
+    //    public surface. Excluded is a note, which no test reads. ──────────────────────────
 
     public static readonly IReadOnlyDictionary<SaveCall, string> KernelCallsNotAvailable =
         new Dictionary<SaveCall, string>
@@ -121,6 +122,7 @@ public static class SaveMatrix
     [
         "PAdES B-T: one revision, the same file layout as B-B (Sign).",
         "Incremental append: there is no public call; SignLt and SignLta reach it.",
+        "EncryptWithoutExtract with Linearize or ObjectStreams: each is refused by a rule that another cell covers.",
     ];
 
     public static TheoryData<PdfConformance, SaveCall, SaveSettings> KernelCells() => Cells(KernelCalls, KernelSettings);
@@ -145,9 +147,13 @@ public static class SaveMatrix
         or SaveCall.SignLtAsync or SaveCall.SignLta or SaveCall.SignLtaAsync;
 
     /// <summary>The exception type the library refuses a cell with, or null when it saves.</summary>
-    // These pin what the library does today, the order of its checks included: a cell that breaks
-    // two rules gets the type of the rule checked first. They are not a promise.
-    public static Type? ExpectedRefusal(PdfConformance claim, SaveCall call, SaveSettings settings)
+    public static Type? ExpectedRefusal(PdfConformance claim, SaveCall call, SaveSettings settings) =>
+        RefusalRule(claim, call, settings)?.Type;
+
+    // The rule that refuses a cell: the exception type and the words of its message that tell it from
+    // the other rules. These pin what the library does today, the order of its checks included: a cell
+    // that breaks two rules gets the rule checked first. They are not a promise.
+    private static (Type Type, string Words)? RefusalRule(PdfConformance claim, SaveCall call, SaveSettings settings)
     {
         var encrypt = (settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0;
         var objectStreams = settings.HasFlag(SaveSettings.ObjectStreams);
@@ -155,15 +161,22 @@ public static class SaveMatrix
         var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
 
         if (IsSigning(call))
-            return encrypt ? typeof(NotSupportedException) : null;
+        {
+            return encrypt
+                ? (typeof(NotSupportedException), "PDF encryption and digital signatures cannot be combined")
+                : null;
+        }
+
         if (objectStreams && encrypt)
-            return typeof(NotSupportedException);
+            return (typeof(NotSupportedException), "UseObjectStreams cannot be combined with Encrypt()");
         if (pdfA && encrypt)
-            return typeof(InvalidOperationException);
+            return (typeof(InvalidOperationException), "PDF/A prohibits encryption");
         if (claim == PdfConformance.PdfUA1 && settings.HasFlag(SaveSettings.EncryptWithoutExtract))
-            return typeof(InvalidOperationException);
-        if (linearize && (objectStreams || encrypt))
-            return typeof(NotSupportedException);
+            return (typeof(InvalidOperationException), "PDF/UA-1 requires content extraction");
+        if (linearize && objectStreams)
+            return (typeof(NotSupportedException), "Linearize cannot be combined with UseObjectStreams");
+        if (linearize && encrypt)
+            return (typeof(NotSupportedException), "Linearize cannot be combined with Encrypt()");
         return null;
     }
 
@@ -173,16 +186,27 @@ public static class SaveMatrix
     /// Builds a fresh Kernel document, applies <paramref name="settings"/>, makes the save call and
     /// hands the result to <paramref name="assert"/>. The builder must not set what the settings set.
     /// </summary>
+    /// <remarks>
+    /// The cell fails before <paramref name="assert"/> runs when the save does not do what
+    /// <see cref="ExpectedRefusal"/> says: a refusal where a file is expected, a file where a refusal
+    /// is, or the refusal of another rule. A builder that is refused on purpose passes the exception
+    /// type as <paramref name="builderRefusal"/>, which takes the place of the rule for that cell.
+    /// <paramref name="compareSigningWithPlain"/> also saves a signing cell without its settings and
+    /// compares the bytes.
+    /// </remarks>
     public static async Task RunKernel(
         Func<PdfConformance, PdfDocument> build,
         PdfConformance claim,
         SaveCall call,
         SaveSettings settings,
-        Action<SaveOutcome> assert)
+        Action<SaveOutcome> assert,
+        Type? builderRefusal = null,
+        bool compareSigningWithPlain = false)
     {
         Assert.Contains(call, KernelCalls);
         Assert.Contains(settings, KernelSettings);
-        await Run(s => SaveKernel(build, claim, call, s), claim, call, settings, assert);
+        await Run(
+            s => SaveKernel(build, claim, call, s), claim, call, settings, assert, builderRefusal, compareSigningWithPlain);
     }
 
     /// <summary>As <see cref="RunKernel"/>, for a Layout document.</summary>
@@ -191,11 +215,14 @@ public static class SaveMatrix
         PdfConformance claim,
         SaveCall call,
         SaveSettings settings,
-        Action<SaveOutcome> assert)
+        Action<SaveOutcome> assert,
+        Type? builderRefusal = null,
+        bool compareSigningWithPlain = false)
     {
         Assert.Contains(call, LayoutCalls);
         Assert.Contains(settings, LayoutSettings);
-        await Run(s => SaveLayout(build, claim, call, s), claim, call, settings, assert);
+        await Run(
+            s => SaveLayout(build, claim, call, s), claim, call, settings, assert, builderRefusal, compareSigningWithPlain);
     }
 
     private static async Task Run(
@@ -203,24 +230,34 @@ public static class SaveMatrix
         PdfConformance claim,
         SaveCall call,
         SaveSettings settings,
-        Action<SaveOutcome> assert)
+        Action<SaveOutcome> assert,
+        Type? builderRefusal,
+        bool compareSigningWithPlain)
     {
         var result = await save(settings);
-        var expected = ExpectedRefusal(claim, call, settings);
+        var rule = builderRefusal is null ? RefusalRule(claim, call, settings) : null;
+        var expected = builderRefusal ?? rule?.Type;
+        var cell = $"Cell {claim}, {call}, {settings}";
 
         if (expected is not null)
         {
-            Assert.NotNull(result.Refusal);
-            Assert.Equal(expected, result.Refusal.GetType());
+            Assert.True(
+                result.Refusal?.GetType() == expected,
+                $"{cell}: expected {expected.Name}, got {result.Refusal?.ToString() ?? "a file"}.");
+            Assert.True(
+                rule is null || result.Refusal!.Message.Contains(rule.Value.Words, StringComparison.Ordinal),
+                $"{cell}: another rule refused it: {result.Refusal!.Message}");
             Assert.Equal(0, result.BytesWritten);
         }
-        else if (result.Refusal is null)
+        else
         {
+            Assert.True(result.Refusal is null, $"{cell}: expected a file, got {result.Refusal}.");
             AssertCarriesTheSettings(result.Bytes, call, settings);
+            AssertCarriesTheClaim(result.Bytes, claim, settings);
 
             // A signing call ignores Linearize and UseObjectStreams and writes the same bytes as
             // without them. This records today's behaviour; it is not a promise.
-            if (IsSigning(call) && settings != SaveSettings.None)
+            if (compareSigningWithPlain && IsSigning(call) && settings != SaveSettings.None)
             {
                 var plain = await save(SaveSettings.None);
                 Assert.Null(plain.Refusal);
@@ -255,6 +292,29 @@ public static class SaveMatrix
             text.Contains("/Encrypt", StringComparison.Ordinal));
         Assert.Equal(signing, text.Contains("/ByteRange", StringComparison.Ordinal));
         Assert.Equal(revisions, text.Split("%%EOF").Length - 1);
+    }
+
+    // Checks that the metadata stream names the claim of the cell and no other. The metadata of an
+    // encrypted file cannot be read here.
+    private static void AssertCarriesTheClaim(byte[] bytes, PdfConformance claim, SaveSettings settings)
+    {
+        if ((settings & (SaveSettings.Encrypt | SaveSettings.EncryptWithoutExtract)) != 0)
+            return;
+
+        var text = Encoding.Latin1.GetString(bytes);
+        var level = claim switch
+        {
+            PdfConformance.PdfA2b => "B",
+            PdfConformance.PdfA2u => "U",
+            PdfConformance.PdfA2a => "A",
+            _ => null,
+        };
+
+        Assert.Equal(
+            claim == PdfConformance.PdfUA1, text.Contains("<pdfuaid:part>1</pdfuaid:part>", StringComparison.Ordinal));
+        Assert.Equal(level is not null, text.Contains("<pdfaid:part>2</pdfaid:part>", StringComparison.Ordinal));
+        if (level is not null)
+            Assert.Contains($"<pdfaid:conformance>{level}</pdfaid:conformance>", text, StringComparison.Ordinal);
     }
 
     private sealed record SaveResult(byte[] Bytes, Exception? Refusal, long BytesWritten);

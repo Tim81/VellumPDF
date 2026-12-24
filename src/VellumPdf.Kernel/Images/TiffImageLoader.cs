@@ -170,10 +170,13 @@ public static class TiffImageLoader
     /// <exception cref="InvalidDataException">
     /// The bytes are not a TIFF file, or the directory they carry does not describe an image this
     /// loader will read: truncated, a pixel count above the safety limit, a required tag missing,
-    /// a <c>ColorMap</c> it cannot use, or tags that disagree with each other.
+    /// a <c>ColorMap</c> it cannot use, or tags that disagree with each other. Also thrown under
+    /// <see cref="ImageDecodeMode.DecodeToRaster"/> for a Group 3 strip that does not decode.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// The file is a well-formed TIFF using a feature this loader does not read.
+    /// The file is a well-formed TIFF using a feature this loader does not read. Also thrown under
+    /// <see cref="ImageDecodeMode.DecodeToRaster"/> for a Group 3 strip with a two-dimensional row,
+    /// which loads under <see cref="ImageDecodeMode.Passthrough"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="options"/> is <see langword="null"/> and the file reaches a read of it: a

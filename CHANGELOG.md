@@ -1662,6 +1662,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on a context built with a page of another document throws the same exception; it used to save the
   `/Dest [null` entry.
 
+- **Refused navigation and structure calls say why (#737, #740, #604, #569).** The messages for an
+  outline entry's page, for `AddNamedDestination`, `AddMarkedContent`, `AddLinkReference`,
+  `AddFormFieldReference` and `ListNumbering`, for a field reference that names no widget, for a name
+  with the null character and for two names that are one dictionary key now give the reason and what
+  to pass instead, and cut long names after 40 characters. Exception types and the call that throws
+  are unchanged.
+
 - **A form field or structure element on another document's page no longer damages that document
   (#851).** A field added with a page of another document put its widget's object number into that
   page's `/Annots` when the field's document was saved, so a later save of the other document
@@ -1683,7 +1690,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `en_US` or `en-`, is listed in `Document.Diagnostics` as the new
   `LayoutDiagnosticCode.LanguageNotATag` (605), an error that names the value (cut after 40
   characters), the element and the clause, and `StrictDiagnostics` refuses the save before any
-  layout. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
+  layout. One item stands for one element and one value, and its `Count` is the number of places in
+  the element that hold the value. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
   8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits after a hyphen, in either case,
   with no registry lookup. It runs only under a claim: a save without one is PDF 2.0, where ISO
   32000-2, 14.9.2.2 names BCP 47, and nothing is checked. A paragraph of an artifact `AnchoredBlock`,
@@ -2935,9 +2943,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   dictionary still cost what they hold. Values, `null` answers, exception types, messages and
   diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
 
-  A document in which nothing fails to parse is read once, as before. After a failure, a value that
-  does parse is read twice. A refusal is still one exception for each failing value, and the time to
-  reach it still grows with how far into the value the fault lies.
+  No parser is set to check a value before building it until a parse in the document has failed.
+  After a failure, a value that does parse is read twice. Each refusal still reaches the caller as
+  an exception, and the time to reach it still grows with how far into the value the fault lies.
+- **Object-stream members written with nothing between them are read as separate values (#846).**
+  ISO 32000-2, 7.5.7 allows it: NOTE 7 says that earlier editions were wrong to require white
+  space. The reader read on from a member's offset, so `1`, `2` and `3` written as `123` gave 123,
+  23 and 3 with no error, and `null` directly before `true` was refused. A member that runs past
+  the next member's offset, or fails, is now read from its own bytes if the whole stream bears the
+  offsets out: they are strictly increasing and inside the stream, and the bytes of every member
+  hold exactly one object. A stream that does not pass reads as before, and one whose members are
+  separated is not checked. Where the offsets split what used to be read as one number or one name,
+  as in `12345` or `/F1` with members at 0 and 2, the first member is now 12 or `/F`.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
@@ -3368,6 +3385,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
   the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
   after a level -1 heading. No behaviour changes.
+
+- **Documentation corrections about refusals.** `Document.SetHeader` and `SetFooter`
+  accept a null template, and `Save` refuses it. The kernel guide says which CCITT and JBIG2 data
+  `DecodeToRaster` decodes, and that it refuses JPEG 2000. `ImageLoadOptions` and
+  `TiffImageLoader.Load` name the exceptions a Group 3 TIFF strip can raise under it. No behaviour
+  changes.
 
 ## [2.4.0-preview.1] - 2026-12-06
 
