@@ -106,6 +106,8 @@ VellumPdf.Layout.Elements.Preformatted.Anchor.get -> string?
 VellumPdf.Layout.Elements.Preformatted.Anchor.init -> void
 VellumPdf.Layout.Elements.Preformatted.BreakBefore.get -> VellumPdf.Layout.Core.PageBreakMode
 VellumPdf.Layout.Elements.Preformatted.BreakBefore.init -> void
+VellumPdf.Layout.Elements.Preformatted.IsCode.get -> bool
+VellumPdf.Layout.Elements.Preformatted.IsCode.init -> void
 VellumPdf.Layout.Elements.Preformatted.KeepTogether.get -> bool
 VellumPdf.Layout.Elements.Preformatted.KeepTogether.init -> void
 VellumPdf.Layout.Elements.Preformatted.KeepWithNext.get -> bool

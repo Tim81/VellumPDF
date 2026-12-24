@@ -417,7 +417,7 @@ public sealed partial class ConformanceAuditG3Tests
             }
 
             // Content items stand directly only in an element that lists them.
-            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure" or "Caption" or "Link"))
+            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure" or "Caption" or "Link" or "Code"))
                 bad.Add($"{e.Type}>content item");
         }
 

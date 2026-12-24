@@ -64,8 +64,9 @@ namespace VellumPdf.Layout.Elements;
 /// and tables. Alignment, justification and hyphenation do not exist on this element. A paragraph
 /// tab stop does not apply: a tab is a number of spaces.</para>
 /// <para>In a tagged document the block is one <c>P</c> structure element, with marked content on
-/// each page it is on. Nothing in the character stream separates two lines, so a reader that follows
-/// the structure order alone sees the lines run together.</para>
+/// each page it is on. With <see cref="IsCode"/> set, that content stands in a <c>Code</c>
+/// element under the <c>P</c>. Nothing in the character stream separates two lines, so a reader
+/// that follows the structure order alone sees the lines run together.</para>
 /// <para><b>Do not rely on</b> columns lining up in a proportional font, after a zero-width
 /// character that forms a cluster of its own (a combining mark at the start of a line or after a
 /// tab), after a wide or non-BMP character, or in a Standard-14 font for a character
@@ -152,6 +153,23 @@ public sealed class Preformatted
     }
 
     private string? _language;
+
+    /// <summary>
+    /// Whether the text is computer program code. The default is false. In a tagged document a
+    /// block with this set is a <c>P</c> structure element that holds one <c>Code</c> element, and
+    /// the <c>Code</c> holds the text of every page the block is on (ISO 32000-1, 14.8.4.4,
+    /// Table 338).
+    /// </summary>
+    /// <remarks>
+    /// <b>No value is refused.</b> ISO 14289-1, 7.2 asks for the most appropriate tag, so set it
+    /// on a block of code in a PDF/UA-1 or PDF/A-2a document. The library does not read the text
+    /// to decide this, and no validator checks it.
+    /// <para><b>What is ignored.</b> An untagged document writes no structure, and the value
+    /// changes nothing in it. The drawn page looks the same either way.</para>
+    /// <para><see cref="Language"/> stays on the <c>P</c>, and the <c>Code</c> takes it from
+    /// there.</para>
+    /// </remarks>
+    public bool IsCode { get; init; }
 
     /// <summary>The distance between tab stops, in columns, from 1 to 32. The default is
     /// 8.</summary>

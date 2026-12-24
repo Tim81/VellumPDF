@@ -202,6 +202,23 @@ public sealed class PreformattedOracleTests : IDisposable
         AssertVeraPdfPasses(path, flavour);
     }
 
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    public void ABlockMarkedAsCode_passesVeraPdf(PdfConformance claim, string flavour)
+    {
+        using var doc = Claimed(claim, tagged: true);
+        doc.Add(new Preformatted(Body(), MonoStyle(doc)) { IsCode = true });
+        var path = Write(doc, $"code-{flavour}.pdf");
+
+        var pages = PageContents(File.ReadAllBytes(path));
+        Assert.True(pages.Count >= 2, "the fixture must span pages");
+        Assert.All(pages, p => Assert.StartsWith("/Code <</MCID 0>> BDC\n", p, StringComparison.Ordinal));
+        Assert.Contains("/S /Code", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path)), StringComparison.Ordinal);
+
+        AssertVeraPdfPasses(path, flavour);
+    }
+
     // The ceiling is 1e30 (Preformatted, LargestFontSize). The marker's x is about 1.08 times the
     // size for a segment of one cluster, so this puts a number near 1e30 into the Tf operand, the
     // baseline and the marker path, and veraPDF checks each against 6.1.13-2.

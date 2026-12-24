@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A code block can be tagged as code: `Preformatted.IsCode` (#663).** In a tagged document a
+  block with it set is a `P` that holds one `Code` element (ISO 32000-1, 14.8.4.4, Table 338), also
+  when the block is on several pages, and its marked-content sequences are tagged `Code`. The
+  default is false: a file that does not set it keeps its bytes. The drawn page does not change.
+
 - **A language for a code block: `Preformatted.Language` (#759).** In a tagged document the value
   is written as `/Lang` on the block's `P`, once also when the block is on several pages
   (ISO 32000-1, 14.9.2.3). A PDF/UA-1 document with no `Document.Language` no longer reports such a
