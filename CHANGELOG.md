@@ -1198,7 +1198,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   has no structure tree. `/MarkInfo` is now written only when the document is tagged: `Tagged` set by
   you, or implied by PDF/A-2a or PDF/UA-1.
   - **Deliberate output change:** every untagged PDF/A-2b or 2u file loses the entry, so its bytes
-    differ from 2.4, the signing paths included. Tagged files and files with no claim are written as
+    differ from before this fix, the signing paths included. Tagged files and files with no claim are written as
     before, and `SaveDecrypted` keeps the entry it reads.
 
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three

@@ -181,7 +181,7 @@ public sealed class StandardsFoundationLayoutTests
     [Fact]
     public void Document_tagged_false_noMarkInfo()
     {
-        // Without Tagged or Conformance, /MarkInfo should NOT appear.
+        // Without Tagged, /MarkInfo should NOT appear.
         using var doc = new Document();
         doc.Add(new Paragraph("No mark info"));
 

@@ -2909,8 +2909,9 @@ public sealed partial class PdfDocument : IDisposable
         }
 
         // /MarkInfo says the file conforms to Tagged PDF conventions (ISO 32000-1, Table 321), so only a
-        // tagged document has it. PDF/A-2a and PDF/UA-1 imply Tagged (#766).
-        if (Tagged)
+        // tagged document has it. PDF/A-2a and PDF/UA-1 imply Tagged (#766). The structure tree root
+        // stands for that here, so a Tagged changed while SaveAsync runs cannot give one without the other.
+        if (parts.StructTreeRoot is not null)
         {
             var markInfo = new PdfDictionary()
                 .Set(new PdfName("Marked"), PdfBoolean.True);

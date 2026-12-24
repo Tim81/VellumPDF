@@ -18,7 +18,7 @@ namespace VellumPdf.Document;
 ///         that these values do <em>not</em> by themselves determine conformance: that is settled by
 ///         Clause 5. They are a claim, not a proof.</item>
 ///   <item><b>§6.1.3</b> — write a document <c>/ID</c> array in the trailer.</item>
-///   <item><b>§6.7.2.2</b> — set <c>/MarkInfo &lt;&lt; /Marked true &gt;&gt;</c> in the catalog. Note
+///   <item><b>§6.7.2.2</b> (PDF/A-2a only) — set <c>/MarkInfo &lt;&lt; /Marked true &gt;&gt;</c> in the catalog. Note
 ///         this is a Level A requirement only: §6.7.1 says subclause 6.7 applies only to files
 ///         meeting Level A conformance, and that Level B and Level U may ignore it. A
 ///         <see cref="PdfA2b"/> or <see cref="PdfA2u"/> file has the entry only when

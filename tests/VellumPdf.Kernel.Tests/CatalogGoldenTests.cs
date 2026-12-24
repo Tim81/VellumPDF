@@ -222,7 +222,7 @@ public sealed class CatalogGoldenTests
                 break;
             case "form-pdfa2u":
                 // A form under an untagged PDF/A level: the output intent is numbered with the
-                // form's objects, and /AcroForm sits at a different place on each path.
+                // form's objects.
                 document.AddTextField(page, "f1", new PdfRectangle(10, 10, 100, 30));
                 document.Conformance = PdfConformance.PdfA2u;
                 break;

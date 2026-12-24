@@ -63,6 +63,21 @@ public sealed class MarkInfoTaggedTests
         AssertCatalog(await Write(doc, WritePath.Save), tagged: false);
     }
 
+    // The claim at the save decides, not the claim the element was registered under.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, PdfConformance.PdfA2b, false)]
+    [InlineData(PdfConformance.PdfUA1, PdfConformance.PdfA2b, false)]
+    [InlineData(PdfConformance.None, PdfConformance.PdfA2a, true)]
+    [InlineData(PdfConformance.PdfA2b, PdfConformance.PdfA2a, true)]
+    public async Task AClaimChangedBeforeTheSaveDecides(PdfConformance before, PdfConformance after, bool isTagged)
+    {
+        using var doc = NewDocument(before);
+        RegisterParagraph(doc);
+        doc.Conformance = after;
+
+        AssertCatalog(await Write(doc, WritePath.Save), isTagged);
+    }
+
     // A file from elsewhere may say Marked true without a structure tree. SaveDecrypted keeps the
     // catalog it reads.
     [Fact]
