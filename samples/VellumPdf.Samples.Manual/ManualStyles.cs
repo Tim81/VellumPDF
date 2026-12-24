@@ -134,6 +134,21 @@ public sealed class ManualStyles
         LinkUri = uri,
     };
 
+    /// <summary>
+    /// Returns <paramref name="style"/> in the colour of a link, with a link to an anchor.
+    /// </summary>
+    /// <param name="style">The style to copy.</param>
+    /// <param name="anchor">The anchor the text links to.</param>
+    /// <returns>The linked style.</returns>
+    public static TextStyle WithAnchorLink(TextStyle style, string anchor) => new()
+    {
+        FontRef = style.FontRef,
+        FontSize = style.FontSize,
+        Leading = style.Leading,
+        Color = LinkBlue,
+        LinkAnchor = anchor,
+    };
+
     /// <summary>Returns <paramref name="style"/> with another colour and no link.</summary>
     /// <param name="style">The style to copy.</param>
     /// <param name="color">The colour.</param>

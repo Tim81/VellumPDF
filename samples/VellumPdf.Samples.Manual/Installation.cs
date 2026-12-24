@@ -31,7 +31,7 @@ public static class Installation
             part of the room you use most.
             """);
         w.Bullets(
-            "Leave at least 20 cm free behind and beside the unit, and 100 cm above it. [[2.4]] has the table.",
+            "Leave at least 20 cm free behind and beside the unit, and 100 cm above it. See [[t:clearances]].",
             "Use a flat, dry and stable surface. A floor or a low table is better than a shelf.",
             "Keep the unit away from radiators, stoves and direct sunlight. Heat disturbs the gas sensor.",
             "Do not place it in a bathroom or any room where it can get wet.");
@@ -46,17 +46,14 @@ public static class Installation
             HEPA filter. The unit will not start without it: a switch in the filter bay checks that all
             three filters are present.
             """);
-        w.StepsWithNested(
-            [
-                "Unplug the unit if it is connected. Lift the top cover straight up. It is held by magnets.",
-                "Take the HEPA filter out of its bag. Remove all packaging, including the foam strip on the rim.",
-                "Slide the HEPA filter into the middle bay with the arrows on the frame pointing up.",
-                "Check the other two filters. They must sit flat in their bays.",
-                "Put the top cover back. It clicks into place when it is aligned.",
-            ],
-            nestedUnder: 0,
-            "The cover has two pins at the back. When you lift it, tilt it forward slightly.",
-            "Put the cover on a clean surface with the inside facing up.");
+        w.Steps(
+            new Item("Unplug the unit if it is connected. Lift the top cover straight up. It is held by magnets.",
+                "The cover has two pins at the back. When you lift it, tilt it forward slightly.",
+                "Put the cover on a clean surface with the inside facing up."),
+            "Take the HEPA filter out of its bag. Remove all packaging, including the foam strip on the rim.",
+            "Slide the HEPA filter into the middle bay with the arrows on the frame pointing up.",
+            "Check the other two filters. They must sit flat in their bays.",
+            "Put the top cover back. It clicks into place when it is aligned.");
         w.P("""
             If the filter lamp stays lit after you close the cover, one of the filters is not seated
             correctly. Open the cover again and press each filter down until it is level with the frame.

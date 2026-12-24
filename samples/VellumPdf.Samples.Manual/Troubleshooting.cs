@@ -19,13 +19,16 @@ public static class Troubleshooting
         w.Chapter("Troubleshooting");
         w.P("""
             Most problems have a simple cause. Work through the quick checks first. If the unit shows an
-            error, find the code in the table in [[7.2]] and follow the remedy.
+            error, find the code in [[t:error-codes]], in [[7.2]], and follow the remedy.
             """);
 
         w.Section("Quick checks");
         w.Bullets(
-            "**The unit does not start.** Check the plug and the socket. Check that the top cover is closed " +
-            "and that all three filters are fitted. A blinking **Filter** lamp means a filter is missing.",
+            new Item("**The unit does not start.**",
+                "Check the plug and the socket.",
+                new Item("Look at the **Filter** lamp.",
+                    "If it blinks, a filter is missing or is not seated.",
+                    "If it is off, check that the top cover is closed.")),
             "**The air quality lamp stays red.** Check the room for a source: cooking, a candle, a freshly " +
             "painted wall. Open a window briefly, then close it and let the unit run on **High**.",
             "**The unit is loud.** Check that nothing blocks the inlet or the outlet and that the unit " +
@@ -51,9 +54,6 @@ public static class Troubleshooting
             codeColumn: 0,
             anchor: ErrorTableAnchor,
             caption: "Error codes");
-        w.P("""
-            The header row of this table repeats on every page it covers.
-            """);
 
         w.Section("Resetting the unit", index: ["factory reset"]);
         w.P("""
@@ -64,8 +64,8 @@ public static class Troubleshooting
             ["Reset", "How", "What it clears"],
             [
                 ["Restart", "Hold **Power** for three seconds.", "Nothing. The unit starts again with its settings."],
-                ["Network reset", "Hold **Power** and **Timer** for ten seconds, or run\n`aerolith reset-network`.", "The Wi-Fi network and the pairing with the app. The schedule stays."],
-                ["Factory reset", "Hold **Power**, **Mode** and **Lock** for fifteen seconds, or run\n`aerolith reset-all`.", "Every setting, the schedule, the history and the filter counters."],
+                ["Network reset", "Hold **Power** and **Timer** for ten seconds, or run `aerolith reset-network`.", "The Wi-Fi network and the pairing with the app. The schedule stays."],
+                ["Factory reset", "Hold **Power**, **Mode** and **Lock** for fifteen seconds, or run `aerolith reset-all`.", "Every setting, the schedule, the history and the filter counters."],
             ],
             caption: "Levels of reset");
         w.Callout("CAUTION", """
@@ -76,8 +76,7 @@ public static class Troubleshooting
 
     private static IEnumerable<string[]> ErrorRows()
     {
-        // The text of a cell holds a line feed where a line must break. The column is too narrow to
-        // wrap a command such as `aerolith filter reset` without help.
+        // A line feed in a cell starts a new line, so each step of a remedy stands on its own.
         string[][] rows =
         [
             ["E101", "No mains power detected", "Check the plug and the socket.\nTry another socket."],

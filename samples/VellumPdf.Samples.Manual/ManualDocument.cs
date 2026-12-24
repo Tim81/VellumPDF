@@ -48,9 +48,13 @@ public static class ManualDocument
             Language = "en-US",
             Timestamp = timestamp ?? IssueDate,
             DocumentId = documentId ?? DefaultDocumentId(),
-            // Chapters and sections get their numbers from the document. The two spaces between a
-            // number and its title are the sample's own choice.
-            HeadingNumbering = new HeadingNumbering { TitleSeparator = "  " },
+            // An error the layout would only report, such as a character with no glyph, stops the save.
+            StrictDiagnostics = true,
+            // Every level of a nested list is drawn, a long address breaks after a slash or a
+            // hyphen, and a block that fills a page exactly stays on it.
+            DrawNestedListLevels = true,
+            BreakLongWordsAtPlaces = true,
+            FitExactHeights = true,
         };
         doc.Info.Title = "Aerolith AL-5 User Manual";
         doc.Info.Author = "Aerolith Appliances (a fictitious company)";
@@ -58,17 +62,44 @@ public static class ManualDocument
         doc.Info.Keywords = "air purifier, user manual, sample document, PDF/A-2u";
 
         var styles = ManualStyles.Create(doc);
-        var rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey);
+        SetNumbering(doc);
+        SetBands(doc, styles);
 
-        // The running header holds the product name and the chapter title, the footer the document and
-        // the page of the pages in the body. Both swap sides on a left-hand page, so the chapter title
-        // and the page number always stand at the outer edge.
+        // The front matter is numbered i, ii, iii. The title page and its reverse carry no band, and
+        // the contents carry only the page label. The body restarts at 1 where the first chapter
+        // begins and draws the document's bands, with its own page count.
+        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoHeader = true, NoFooter = true };
+        FrontMatter.Write(doc, styles, new RunningBand("{page}", styles.Header));
+        doc.Add(new PageBreak { Recto = true, PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) });
+
+        WriteBody(new ManualWriter(doc, styles));
+        return doc;
+    }
+
+    // The document counts the chapters, sections, tables and figures. The text of a heading or a
+    // caption holds no number, and a reference asks for it by anchor. The no-break space keeps a
+    // label and its number on one line.
+    private static void SetNumbering(LayoutDocument doc)
+    {
+        doc.HeadingNumbering = new HeadingNumbering();
+        doc.CaptionNumbering = new CaptionNumbering
+        {
+            Tables = new CaptionCounter { Label = "Table", LabelSeparator = "\u00A0", Suffix = "." },
+            Figures = new CaptionCounter { Label = "Figure", LabelSeparator = "\u00A0", Suffix = "." },
+        };
+    }
+
+    // The running header holds the product name and the chapter title, the footer the document and
+    // the page of the pages in the body. Both swap sides on a left-hand page, so the chapter title
+    // and the page number always stand at the outer edge.
+    private static void SetBands(LayoutDocument doc, ManualStyles styles)
+    {
         doc.Header = new RunningBand(
             new BandZone("Aerolith AL-5", styles.Header), BandZone.Empty, new BandZone("{chapter}", styles.Header))
         {
             ChapterToken = true,
             MirrorZones = true,
-            Rule = rule,
+            Rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey),
         };
         doc.Footer = new RunningBand(
             new BandZone("User manual", styles.Header),
@@ -79,17 +110,6 @@ public static class ManualDocument
             MirrorZones = true,
             Rule = new BandRule(BandRulePosition.Above, 0.5, ManualStyles.Grey),
         };
-
-        // The front matter is numbered i, ii, iii. The title page and its reverse carry no band, and
-        // the contents carry only the page label. The body restarts at 1 where the first chapter
-        // begins and draws the document's bands, with its own page count.
-        var frontFooter = new RunningBand("{page}", styles.Header);
-        doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoHeader = true, NoFooter = true };
-        FrontMatter.Write(doc, styles, frontFooter);
-        doc.Add(new PageBreak { Recto = true, PageLabel = new PageLabelRange(PdfPageLabelStyle.Decimal) });
-
-        WriteBody(new ManualWriter(doc, styles));
-        return doc;
     }
 
     private static void WriteBody(ManualWriter w)

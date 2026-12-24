@@ -13,7 +13,8 @@ public static class Specifications
         w.Chapter("Specifications and warranty");
         w.P("""
             This chapter gives the technical data of the AL-5 and the terms of the warranty. The figures
-            were measured by the maker in a closed test room of 30 m³ and are rounded.
+            in [[t:tech-data]] and [[t:cleaning-performance]] were measured by the maker in a closed test
+            room of 30 m³ and are rounded.
             """);
 
         w.Section("Technical data");
@@ -55,6 +56,7 @@ public static class Specifications
                 ["Medium", "190", "200", "210", "105"],
                 ["High", "330", "345", "360", "180"],
             ],
+            anchor: "cleaning-performance",
             caption: "Air cleaning performance by mode");
         w.P("""
             At the High setting the unit exchanges the air of a room of 40 m² about five times per hour.

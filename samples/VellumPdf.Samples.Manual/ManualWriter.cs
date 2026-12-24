@@ -1,7 +1,6 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using VellumPdf.Layout;
@@ -18,11 +17,15 @@ namespace VellumPdf.Samples.Manual;
 /// blocks. Each method is a few lines of Layout API calls, so the chapters read as content.
 /// </summary>
 /// <remarks>
-/// The markup is <c>**bold**</c>, <c>*italic*</c> and <c>`code`</c>. A <c>[[3.2]]</c> is a
-/// cross-reference: the words "section 3.2, page N", where the library prints the heading's number
-/// and the page once the layout has settled, both as links. A <c>[[nl:4.5]]</c> is the same in
-/// Dutch, a <c>[[c:4]]</c> is only the number of chapter 4, and a <c>[[p:name]]</c> is only the page
-/// of the element whose anchor is <c>name</c>.
+/// The markup is <c>**bold**</c>, <c>*italic*</c> and <c>`code`</c>, and a reference in double square
+/// brackets. The library prints every number and page of a reference once the layout has settled, and
+/// links it:
+/// <c>[[3.2]]</c> is "section 3.2, page N" and <c>[[nl:4.5]]</c> the same in Dutch;
+/// <c>[[c:4]]</c> is the number of chapter 4;
+/// <c>[[a:A]]</c> is "appendix A, page N";
+/// <c>[[t:name]]</c> is the label and number of the table or figure whose anchor is <c>name</c>, and
+/// <c>[[n:name]]</c> the number alone;
+/// <c>[[p:name]]</c> is the page of the element whose anchor is <c>name</c>.
 /// The key in <c>[[3.2]]</c> is the writer's own count of chapters and sections, which names the
 /// anchor; a test checks that the number the library prints for it is the same.
 /// </remarks>
@@ -36,8 +39,6 @@ public sealed partial class ManualWriter
     private int _section;
     private int _appendix;
     private int _indexAnchors;
-    private int _tables;
-    private int _figures;
 
     /// <summary>Creates a writer that adds to <paramref name="doc"/>.</summary>
     /// <param name="doc">The document to fill.</param>
@@ -53,9 +54,6 @@ public sealed partial class ManualWriter
     /// Mirrored margins swap the two sides and leave the sum as it is.
     /// </summary>
     public double ContentWidth => _doc.PageSize.Width - _doc.Margins.Left - _doc.Margins.Right;
-
-    /// <summary>The styles the writer draws with.</summary>
-    public ManualStyles Styles => _s;
 
     /// <summary>
     /// The index entries registered so far: a term and the anchor of the heading or of the word it
@@ -84,10 +82,10 @@ public sealed partial class ManualWriter
         var letter = (char)('A' + _appendix++);
         _section = 0;
         _chapter = 0;
-        // Workaround: the numbering counts every numbered level-0 heading as one run, and a heading
-        // cannot restart it or change its format, so the appendices are numbered by hand.
+        // The document counts every numbered level-0 heading in one run, and a heading cannot start
+        // a run of its own in letters (#286), so the letter of an appendix is part of its title.
         AddHeading($"Appendix {letter}. {title}", 0, _s.Chapter, null, $"app-{letter}", breakBefore,
-            new EdgeInsets(breakBefore == PageBreakMode.None ? 24 : 0, 0, 0, 0), numbered: false);
+            new EdgeInsets(breakBefore == PageBreakMode.None ? 18 : 0, 0, 0, 0), numbered: false);
     }
 
     /// <summary>Adds a numbered section heading that stays with the text after it.</summary>
@@ -101,10 +99,10 @@ public sealed partial class ManualWriter
         var anchor = $"sec-{prefix}";
         foreach (var term in index ?? [])
             IndexEntries.Add((term, anchor));
-        // An appendix section is numbered by hand, like its appendix.
-        var text = _chapter > 0 ? title : $"{prefix}  {title}";
+        // The number of an appendix section is part of its title, like the letter of its appendix.
+        var text = _chapter > 0 ? title : $"{prefix} {title}";
         AddHeading(text, 1, _s.Section, language, anchor, PageBreakMode.None,
-            new EdgeInsets(16, 0, 0, 0), numbered: _chapter > 0);
+            new EdgeInsets(10, 0, 0, 0), numbered: _chapter > 0);
     }
 
     /// <summary>Adds an unnumbered subsection heading.</summary>
@@ -118,7 +116,8 @@ public sealed partial class ManualWriter
             Numbered = false,
             KeepWithNext = true,
             Language = language,
-            Margins = new EdgeInsets(10, 0, 0, 0),
+            Margins = new EdgeInsets(4, 0, 0, 0),
+            SpaceAfter = 4,
         });
     }
 
@@ -139,68 +138,23 @@ public sealed partial class ManualWriter
             MinLinesBeforeBreak = 2,
             MinLinesAfterBreak = 2,
             Alignment = HorizontalAlignment.Left,
-            Margins = new EdgeInsets(6, 0, 0, 0),
+            SpaceAfter = 6,
         });
     }
 
     /// <summary>Adds a bulleted list.</summary>
-    /// <param name="items">One markup string per item.</param>
-    public void Bullets(params string[] items) => AddList(ListStyle.Unordered, null, items);
+    /// <param name="items">The items; a string is an item without a nested list.</param>
+    public void Bullets(params Item[] items) => AddList(ListStyle.Unordered, null, items);
 
     /// <summary>Adds a bulleted list in another language.</summary>
     /// <param name="language">A BCP 47 tag for every item.</param>
-    /// <param name="items">One markup string per item.</param>
-    public void BulletsIn(string language, params string[] items) =>
+    /// <param name="items">The items.</param>
+    public void BulletsIn(string language, params Item[] items) =>
         AddList(ListStyle.Unordered, language, items);
 
     /// <summary>Adds a numbered list of steps.</summary>
-    /// <param name="items">One markup string per step.</param>
-    public void Steps(params string[] items) => AddList(ListStyle.OrderedDecimal, null, items);
-
-    /// <summary>Adds a numbered list of steps in another language.</summary>
-    /// <param name="language">A BCP 47 tag for every step.</param>
-    /// <param name="items">One markup string per step.</param>
-    public void StepsIn(string language, params string[] items) =>
-        AddList(ListStyle.OrderedDecimal, language, items);
-
-    /// <summary>Adds a numbered list in which one step has a nested list.</summary>
-    /// <param name="steps">One markup string per step.</param>
-    /// <param name="nestedUnder">The zero-based step that gets the nested items.</param>
-    /// <param name="nested">The nested items.</param>
-    public void StepsWithNested(string[] steps, int nestedUnder, params string[] nested)
-    {
-        var list = new ListElement(ListStyle.OrderedDecimal)
-        {
-            DefaultStyle = _s.Body,
-            Indent = 20,
-            Margins = new EdgeInsets(2, 0, 0, 0),
-        };
-        for (var i = 0; i < steps.Length; i++)
-        {
-            var item = new ListItem(Runs(steps[i], _s.Body));
-            if (i == nestedUnder)
-            {
-                foreach (var n in nested)
-                    item.AddChild(new ListItem(Runs(n, _s.Body)));
-            }
-
-            list.Add(item);
-        }
-
-        _doc.Add(list);
-    }
-
-    /// <summary>
-    /// Adds a small note that names a workaround the sample needed because the Layout API cannot
-    /// yet do something. The note is on the page so that the gap shows to the reader of the
-    /// sample.
-    /// </summary>
-    /// <param name="text">What is missing, and what the manual does instead.</param>
-    public void Placeholder(string text) =>
-        _doc.Add(new Paragraph($"Placeholder: {Collapse(text)}", _s.Small)
-        {
-            Margins = new EdgeInsets(4, 0, 0, 0),
-        });
+    /// <param name="items">The steps; a string is a step without a nested list.</param>
+    public void Steps(params Item[] items) => AddList(ListStyle.OrderedDecimal, null, items);
 
     /// <summary>Adds a shaded box with a label, for a warning or a hint.</summary>
     /// <param name="label">A short label such as NOTE or CAUTION.</param>
@@ -210,13 +164,14 @@ public sealed partial class ManualWriter
     {
         // The label is a bold run of its own, in front of the text of the one paragraph the block
         // holds. The block draws the shading and keeps its paragraph in one piece when it can.
-        List<TextRun> runs = [new TextRun(label, _s.TableBold), new TextRun("   ", _s.TableBody)];
+        List<TextRun> runs = [new TextRun(label, _s.TableBold), new TextRun(" ", _s.TableBody)];
         runs.AddRange(CellRuns(Collapse(text), _s.TableBody));
         var block = new NoteBlock
         {
             Background = ManualStyles.Tint,
             Padding = new EdgeInsets(7, 9, 7, 9),
             KeepTogether = true,
+            SpaceAfter = 8,
         };
         block.Add(new Paragraph(runs) { Language = language });
         _doc.Add(block);
@@ -231,7 +186,7 @@ public sealed partial class ManualWriter
             Anchor = anchor,
             KeepTogether = true,
             TabWidth = 8,
-            Margins = new EdgeInsets(4, 0, 0, 0),
+            SpaceAfter = 8,
         });
 
     /// <summary>
@@ -248,31 +203,21 @@ public sealed partial class ManualWriter
     /// <param name="anchor">A named destination for the table, or null.</param>
     /// <param name="language">A BCP 47 tag when the table is not in English.</param>
     /// <param name="caption">
-    /// The title of the table, printed above it as "Table N. title"; the writer counts the tables.
+    /// The title of the table, in the inline markup. The document prints "Table N." in front of it.
     /// </param>
     public void Table(
         double[] widths, string[] header, IEnumerable<string[]> rows, int codeColumn = -1,
         string? anchor = null, string? language = null, string? caption = null)
     {
-        // The caption has no number of its own to count, so the writer types it (#301).
-        Caption? label = null;
-        if (caption is not null)
-        {
-            var word = language is null ? "Table" : "Tabel";
-            var text = string.Create(CultureInfo.InvariantCulture, $"{word} {++_tables}. {caption}");
-            label = new Caption(text, _s.Caption) { Spacing = 4 };
-        }
-
         var table = new TableElement
         {
             BorderColor = ManualStyles.Grey,
             BorderWidth = 0.4,
-            Margins = new EdgeInsets(6, 0, 0, 0),
+            SpaceAfter = 10,
             Anchor = anchor,
-            Caption = label,
+            Caption = caption is null ? null : new Caption(Runs(caption, _s.Caption)) { Spacing = 4 },
         };
-        // A table needs widths in points, and the API has no "fill the text width", so the
-        // proportions given here are scaled by hand.
+        // The widths are points, so the proportions are scaled to the width of the text.
         var scale = ContentWidth / widths.Sum();
         table.SetColumnWidths([.. widths.Select(w => w * scale)]);
         var head = new Row { IsHeader = true, Background = ManualStyles.Brand };
@@ -312,41 +257,39 @@ public sealed partial class ManualWriter
     /// <param name="png">The bytes of the image.</param>
     /// <param name="altText">The alternate description.</param>
     /// <param name="anchor">A named destination for the figure.</param>
-    /// <param name="caption">The title of the figure, printed under it as "Figure N. title".</param>
+    /// <param name="caption">
+    /// The title of the figure, in the inline markup. The document prints "Figure N." in front of it.
+    /// </param>
     public void FigurePage(byte[] png, string altText, string anchor, string caption)
     {
         // FitToPage scales the image to the room a fresh page has less the caption's height and
-        // its gap, so the caption stays under the picture on the same page. FromBytes (#291) reads
-        // the format from the signature, but the image it returns has init-only properties and a
-        // factory result takes no initializer, so FitToPage, the alt text and the caption cannot be
-        // set on it. The loaded picture goes through the constructor, which takes the Kernel type
-        // PdfImageXObject, so the sample still names it.
-        var label = string.Create(CultureInfo.InvariantCulture, $"Figure {++_figures}. {caption}");
-        _doc.Add(new LayoutImage(LayoutImage.FromBytes(png).Image)
+        // its gap, so the caption stays under the picture on the same page.
+        _doc.Add(new LayoutImage(png)
         {
             FitToPage = true,
             AltText = altText,
             Anchor = anchor,
             Alignment = HorizontalAlignment.Center,
             BreakBefore = PageBreakMode.Page,
-            Caption = new Caption(label, _s.Caption) { Spacing = 6, Alignment = HorizontalAlignment.Center },
+            Caption = new Caption(Runs(caption, _s.Caption)) { Spacing = 6, Alignment = HorizontalAlignment.Center },
         });
     }
 
     /// <summary>
-    /// Adds a line that holds a name, a run of dots and a value at the right margin, the shape of
-    /// a price list.
+    /// Adds lines that hold a name, a run of dots and a value at the right margin, the shape of a
+    /// price list.
     /// </summary>
-    /// <param name="left">The text at the left.</param>
-    /// <param name="right">The text at the right margin.</param>
-    /// <param name="style">The style of both.</param>
-    public void LeaderLine(string left, string right, TextStyle style)
+    /// <param name="lines">The text at the left and at the right margin of each line.</param>
+    public void LeaderLines(params (string Left, string Right)[] lines)
     {
-        _doc.Add(new Paragraph($"{left}	{right}", style)
+        for (var i = 0; i < lines.Length; i++)
         {
-            TabStops = [new TabStop(ContentWidth, TabAlignment.Right, TabLeader.Dots)],
-            Margins = new EdgeInsets(2.5, 0, 0, 0),
-        });
+            _doc.Add(new Paragraph($"{lines[i].Left}\t{lines[i].Right}", _s.Body)
+            {
+                TabStops = [new TabStop(ContentWidth, TabAlignment.Right, TabLeader.Dots)],
+                SpaceAfter = i == lines.Length - 1 ? 8 : 2.5,
+            });
+        }
     }
 
     /// <summary>
@@ -418,36 +361,8 @@ public sealed partial class ManualWriter
             if (text.AsSpan(i).StartsWith("[["))
             {
                 var end = text.IndexOf("]]", i, StringComparison.Ordinal);
-                var spec = text[(i + 2)..end];
-                if (spec.StartsWith("p:", StringComparison.Ordinal))
-                {
-                    // Only the page of an element: "Figure 1 is on page [[p:fig-exploded-view]]".
-                    Flush();
-                    runs.Add(TextRun.PageReference(spec[2..], ManualStyles.WithColor(current, ManualStyles.LinkBlue)));
-                    i = end + 1;
-                    continue;
-                }
-
-                if (spec.StartsWith("c:", StringComparison.Ordinal))
-                {
-                    // The number of a chapter, as the library prints it: "chapter [[c:4]]".
-                    Flush();
-                    runs.Add(TextRun.HeadingReference("ch" + spec[2..], ManualStyles.WithColor(current, ManualStyles.LinkBlue)));
-                    i = end + 1;
-                    continue;
-                }
-
-                var dutch = spec.StartsWith("nl:", StringComparison.Ordinal);
-                var number = dutch ? spec[3..] : spec;
-                var anchor = $"sec-{number}";
-                buffer.Append(dutch ? "paragraaf " : "section ");
                 Flush();
-                // The library prints the number it gave the heading and the page it settled on; the
-                // text names neither.
-                runs.Add(TextRun.HeadingReference(anchor, ManualStyles.WithColor(current, ManualStyles.LinkBlue)));
-                buffer.Append(dutch ? ", pagina " : ", page ");
-                Flush();
-                runs.Add(TextRun.PageReference(anchor, ManualStyles.WithColor(current, ManualStyles.LinkBlue)));
+                runs.AddRange(Reference(text[(i + 2)..end], current));
                 i = end + 1;
             }
             else if (text.AsSpan(i).StartsWith("**"))
@@ -527,17 +442,59 @@ public sealed partial class ManualWriter
         return runs;
     }
 
-    private void AddList(ListStyle style, string? language, string[] items)
+    // The runs of one reference. The library prints the numbers and the pages, so the text of the
+    // chapters names an anchor and never a number that could go out of date.
+    private static TextRun[] Reference(string spec, TextStyle style)
+    {
+        var link = ManualStyles.WithColor(style, ManualStyles.LinkBlue);
+        var colon = spec.IndexOf(':', StringComparison.Ordinal);
+        var kind = colon < 0 ? "" : spec[..colon];
+        var key = spec[(colon + 1)..];
+        return kind switch
+        {
+            "" =>
+            [
+                new TextRun("section ", style), TextRun.HeadingReference($"sec-{key}", link),
+                new TextRun(", page ", style), TextRun.PageReference($"sec-{key}", link),
+            ],
+            "nl" =>
+            [
+                new TextRun("paragraaf ", style), TextRun.HeadingReference($"sec-{key}", link),
+                new TextRun(", pagina ", style), TextRun.PageReference($"sec-{key}", link),
+            ],
+            "a" =>
+            [
+                new TextRun($"appendix {key}", ManualStyles.WithAnchorLink(style, $"app-{key}")),
+                new TextRun(", page ", style), TextRun.PageReference($"app-{key}", link),
+            ],
+            "c" => [TextRun.HeadingReference($"ch{key}", link)],
+            "t" => [TextRun.CaptionReference(key, link)],
+            "n" => [TextRun.CaptionReference(key, link, includeLabel: false)],
+            "p" => [TextRun.PageReference(key, link)],
+            _ => throw new ArgumentException($"The reference \"{spec}\" is of no known kind.", nameof(spec)),
+        };
+    }
+
+    private void AddList(ListStyle style, string? language, Item[] items)
     {
         var list = new ListElement(style)
         {
             DefaultStyle = _s.Body,
             Indent = 20,
-            Margins = new EdgeInsets(2, 0, 0, 0),
+            SpaceAfter = 6,
         };
         foreach (var item in items)
-            list.Add(new ListItem(Runs(item, _s.Body)) { Language = language });
+            list.Add(ToListItem(item, language));
         _doc.Add(list);
+    }
+
+    // Each level of nested items becomes the children of the item above it.
+    private ListItem ToListItem(Item item, string? language)
+    {
+        var result = new ListItem(Runs(item.Text, _s.Body)) { Language = language };
+        foreach (var child in item.Children)
+            result.AddChild(ToListItem(child, language));
+        return result;
     }
 
     private void AddHeading(
@@ -553,6 +510,7 @@ public sealed partial class ManualWriter
             BreakBefore = breakBefore,
             KeepWithNext = true,
             Margins = margins,
+            SpaceAfter = level == 0 ? 10 : 5,
         });
     }
 

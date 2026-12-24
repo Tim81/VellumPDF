@@ -28,18 +28,13 @@ public static class Appendices
             Arguments in angle brackets are required and arguments in square brackets are optional. A
             command that changes a setting prints the new value and, in brackets, the old one.
             """);
-        w.Placeholder("""
-            the appendix headings and their section numbers are typed, because the numbering of the
-            document runs on past chapter 8 and a heading cannot start a new run or change its format
-            (#286).
-            """);
 
         w.Section("Status and settings");
         w.Table(
             [150, 309],
             ["Command", "Effect"],
             [
-                ["aerolith status", "Prints the model, the firmware, the mode, the fan speed, the\nreadings, the filter life and the network state."],
+                ["aerolith status", "Prints the model, the firmware, the mode, the fan speed, the readings, the filter life and the network state."],
                 ["aerolith set mode <name>", "Selects a mode: auto, low, medium, high or night."],
                 ["aerolith set timer <hours>", "Sets the timer to 0, 1, 2, 4 or 8 hours. Zero cancels it."],
                 ["aerolith set report-interval <s>", "Sets how often the unit reports to the app, from 10 to 900 seconds."],

@@ -87,8 +87,8 @@ public static class Safety
         w.Section("Plaatsing", Dutch);
         w.P("""
             Zet de purifier op een vlakke, stabiele en droge ondergrond. Het apparaat zuigt de lucht aan
-            via de zijkanten en blaast haar naar boven weg. Houd daarom rondom voldoende ruimte vrij. De
-            tabel geeft de minimale afstanden.
+            via de zijkanten en blaast haar naar boven weg. Houd daarom rondom voldoende ruimte vrij.
+            Tabel [[n:clearances]] geeft de minimale afstanden.
             """, Dutch, keepWithNext: true);
         w.Table(
             [120, 90, 249],
@@ -99,6 +99,7 @@ public static class Safety
                 ["Gordijnen en kleding", "50 cm", "Stof en vezels kunnen worden aangezogen."],
                 ["Warmtebronnen", "100 cm", "Radiatoren en kachels verstoren de sensor."],
             ],
+            anchor: "clearances",
             language: Dutch,
             caption: "Minimale afstanden");
         w.P("""
@@ -123,7 +124,7 @@ public static class Safety
             [140, 319],
             ["Symbool", "Betekenis"],
             [
-                ["Doorgestreepte afvalbak", "Gooi het apparaat niet bij het gewone huisvuil. Zie de paragraaf over afvoer."],
+                ["Doorgestreepte afvalbak", "Gooi het apparaat niet bij het gewone huisvuil. Zie [[nl:2.7]]."],
                 ["Boek met een i", "Lees de handleiding voordat u het apparaat gebruikt."],
                 ["Dubbel vierkant", "Beschermingsklasse II: het apparaat heeft dubbele isolatie en geen aardingsdraad."],
                 ["CE", "Het apparaat voldoet aan de Europese richtlijnen die voor dit product gelden."],

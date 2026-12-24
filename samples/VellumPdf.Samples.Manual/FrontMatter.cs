@@ -86,11 +86,7 @@ public static class FrontMatter
             new TextRun(line[..at], s.Small),
             new TextRun(ManualDocument.ColophonAddress, link),
             new TextRun(line[(at + ManualDocument.ColophonAddress.Length)..], s.Small),
-        ])
-        { SpaceAfter = 14 });
-        block.Add(new Paragraph(
-            "Placeholder: the gaps in the body of this manual are top margins, because a bottom margin " +
-            "adds no space (#704). The title page and this page use SpaceAfter.", s.Small));
+        ]));
         doc.Add(block);
     }
 
@@ -101,8 +97,7 @@ public static class FrontMatter
             Recto = true,
             PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, null, 3) { NoHeader = true, Footer = footer },
         });
-        // The contents are not in the list of headings they print, and a heading is numbered unless
-        // it says it is not.
+        // This heading titles the list and is not a chapter, so it takes no number and no line.
         doc.Add(new Heading("Contents", s.Chapter)
         {
             Level = 0,
@@ -112,11 +107,6 @@ public static class FrontMatter
             Numbered = false,
             InContents = false,
         });
-        doc.Add(new Paragraph(
-            "Placeholder: the lines below print each title and its page and leave out the number the " +
-            "heading carries (#809).",
-            s.Small)
-        { KeepWithNext = true, SpaceAfter = 6 });
         doc.Add(new TableOfContents
         {
             Depth = 2,

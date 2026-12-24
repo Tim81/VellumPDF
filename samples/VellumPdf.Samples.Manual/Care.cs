@@ -25,20 +25,14 @@ public static class Care
             indoors, keep pets or live near a busy road, expect to replace the filters sooner. The
             filter lamp and the app tell you when the time has come.
             """, keepWithNext: true);
-        var style = w.Styles.Body;
-        foreach (var (job, interval) in new[]
-        {
+        w.LeaderLines(
             ("Shake out and vacuum the pre-filter", "every 2 weeks"),
             ("Wash the pre-filter and let it dry", "every 3 months"),
             ("Wipe the air quality sensor windows", "every 3 months"),
             ("Wipe the outside of the unit", "when needed"),
             ("Replace the carbon filter", "every 6 months"),
             ("Replace the HEPA filter", "every 12 months"),
-            ("Replace the pre-filter", "every 3 years"),
-        })
-        {
-            w.LeaderLine(job, interval, style);
-        }
+            ("Replace the pre-filter", "every 3 years"));
 
         w.P("""
             The intervals assume about twelve hours of use a day. The unit counts hours of fan time, not

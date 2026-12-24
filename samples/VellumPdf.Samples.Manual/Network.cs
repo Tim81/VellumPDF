@@ -71,7 +71,7 @@ public static class Network
             caption: "Settings of the service port");
         w.P("""
             When the terminal connects, press **Enter**. The unit answers with its prompt. Type `help` to
-            see the list of commands. Appendix A describes every command. The block below shows a
+            see the list of commands. Every command is described in [[a:A]]. The block below shows a
             typical first session: the unit is asked for its status and then told to use a shorter
             reporting interval.
             """, keepWithNext: true);
@@ -116,10 +116,20 @@ public static class Network
             """);
         w.Sub("Updating from the console");
         w.P("""
-            Without a network, you can load a firmware file over the service port. Download the file from
-            the support page onto your computer, then use the commands in the block below. The transfer
-            takes about eight minutes.
+            Without a network, you can load a firmware file over the service port. Download the file to
+            your computer from the address in [[t:firmware-files]], then use the commands that
+            follow the table. The transfer takes about eight minutes.
             """, keepWithNext: true);
+        w.Table(
+            [120, 339],
+            ["File", "Address"],
+            [
+                ["Firmware 3.3.0", "https://downloads.aerolith.example/al-5/firmware/3.3.0/aerolith-al-5-firmware-3.3.0-signed.bin"],
+                ["Release notes", "https://downloads.aerolith.example/al-5/firmware/3.3.0/release-notes.txt"],
+            ],
+            codeColumn: 1,
+            anchor: "firmware-files",
+            caption: "Firmware files");
         w.CommandBlock(
             "al5> firmware load xmodem\n" +
             "waiting for transfer ...\n" +

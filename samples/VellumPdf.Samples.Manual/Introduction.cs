@@ -30,7 +30,8 @@ public static class Introduction
             installation and the first start. Chapter [[c:4]] covers daily use. Chapter [[c:5]] explains how to
             join the device to a Wi-Fi network and how to reach the service console. Chapter [[c:6]] covers
             care and filter changes, chapter [[c:7]] lists what to do when something goes wrong, and
-            chapter [[c:8]] gives the technical data and the warranty terms.
+            chapter [[c:8]] gives the technical data and the warranty terms. The commands of the console are
+            listed in [[a:A]].
             """);
         w.Callout("NOTE", """
             Everything in this manual is invented. There is no Aerolith company, no AL-5 purifier and
@@ -72,7 +73,8 @@ public static class Introduction
         w.P("""
             The AL-5 draws air in at the sides, pushes it through three filters from bottom to top and
             blows it out of the round outlet on the top cover. A fan and a sensor module sit between
-            the filters and the outlet. The legend below names the layers.
+            the filters and the outlet. [[t:legend]] names the layers from the top down, and
+            [[t:fig-exploded-view]], on page [[p:fig-exploded-view]], shows them pulled apart.
             """);
         w.Table(
             [38, 120, 301],
@@ -85,16 +87,8 @@ public static class Introduction
                 ["5", "Pre-filter", "A washable mesh that catches hair and coarse dust before it reaches the other filters."],
                 ["6", "Base", "Carries the unit and holds the mains inlet, the service port and the rubber feet."],
             ],
-            caption: "Legend to figure 1");
-        w.Placeholder("""
-            the numbers in the captions of the tables and the figure are counted by the sample's writer
-            and typed into the text, because a caption has no counter (#301).
-            """);
-        w.P("""
-            Figure 1, on page [[p:fig-exploded-view]], shows the unit with its layers pulled apart. The
-            picture is scaled to fill the page, caption included, and the numbers above are the layers
-            from the top down.
-            """);
+            anchor: "legend",
+            caption: "Legend to [[t:fig-exploded-view]]");
         w.FigurePage(
             DiagramImage.Png(),
             "Exploded view of the AL-5. From the top: the cover with the round air outlet, the fan and " +

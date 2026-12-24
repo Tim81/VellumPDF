@@ -2,9 +2,8 @@
 
 This project writes a user manual of about thirty pages for a made-up air purifier, the Aerolith AL-5.
 It is a PDF/A-2u file built with the `VellumPdf.Layout` public API and nothing else: no `IRenderer`, no
-`PdfCanvas` and no `PdfDocument`. The point is to show what a long, structured document looks like in
-code, and to show where the Layout API stops short, so the gaps are visible while they can still be
-closed.
+`PdfCanvas` and no `PdfDocument`.
+[Build a manual with the Layout API](../../docs/build-a-manual.md) recreates it step by step.
 
 ## Run it
 
@@ -25,60 +24,57 @@ bytes.
 
 | Feature | Where in the sample |
 | --- | --- |
-| PDF/A-2u, embedded Liberation fonts, tagged output | `ManualDocument.Build`, `ManualStyles` |
+| PDF/A-2u, tagged output, and a save that refuses a layout error (`StrictDiagnostics`) | `ManualDocument.Build` |
+| The bundled Liberation fonts, embedded | `ManualStyles` |
 | Title page and colophon placed with `AnchoredBlock` | `FrontMatter` |
-| Contents from the headings (`TableOfContents`) and an index from registered terms (`IndexElement`) | `FrontMatter`, `Appendices`, `ManualWriter.Index` |
-| An index term said in a paragraph anchored at the word (`TextRun.Anchor`), the others at their heading | `ManualWriter.AnchorTerms` |
-| Headings numbered by the document (`Document.HeadingNumbering`) and referenced by their number (`TextRun.HeadingReference`) | `ManualDocument.Build`, `ManualWriter.Runs` |
-| Captions on tables and the figure (`Caption`) | `ManualWriter.Table`, `ManualWriter.FigurePage` |
-| Note boxes (`NoteBlock`) | `ManualWriter.Callout` |
-| Header and footer with three zones and a rule; footer count of the body's own pages (`{rangepages}`); no band on the title page and its reverse | `ManualDocument.Build` |
+| Contents with the number, title and page of each heading (`TableOfContents`) | `FrontMatter` |
+| Index from registered terms (`IndexElement`), with an anchor on the word itself (`TextRun.Anchor`) | `ManualWriter.Index`, `ManualWriter.AnchorTerms` |
+| Numbered headings, tables and figure (`HeadingNumbering`, `CaptionNumbering`) | `ManualDocument.SetNumbering` |
+| References that print the number or the page and link to it, in English and Dutch | `ManualWriter.Reference` |
+| Header and footer with three zones and a rule, a page count of the body alone, and none on the title page | `ManualDocument.SetBands` |
 | Roman page labels for the front matter, decimal ones from chapter 1 | `ManualDocument.Build`, `FrontMatter` |
 | Chapters that start on a right-hand page, mirrored margins | `ManualWriter.Chapter` |
-| Headings with bookmarks and named destinations | `ManualWriter.AddHeading` |
-| Paragraphs with bold, italic and monospace runs | `ManualWriter.Runs` |
-| Bulleted, numbered and nested lists | `ManualWriter.Bullets`, `Steps`, `StepsWithNested` |
-| Tables with a repeating header row and line breaks in cells | `ManualWriter.Table`, `Troubleshooting` |
-| Command blocks with tab characters | `ManualWriter.CommandBlock`, `Network` |
-| Tab stops with dot leaders | `ManualWriter.LeaderLine`, `Care` |
-| Cross-references as links with the number and the page printed, in English and Dutch | `ManualWriter.Runs` |
-| Runs, bold and linked, inside table cells | `ManualWriter.Table`, `ManualWriter.Callout` |
-| Space after an element | `FrontMatter`, `ManualWriter.CommandBlock` |
-| The bundled Liberation faces, registered from a Layout document | `ManualStyles` |
-| An image generated in code, loaded from its bytes and fitted to the page with its caption | `DiagramImage`, `ManualWriter.FigurePage` |
+| Bulleted and numbered lists, nested up to three levels | `ManualWriter.Bullets`, `ManualWriter.Steps`, `Troubleshooting` |
+| Tables with a caption, a repeating header row, and bold and linked runs in cells | `ManualWriter.Table` |
+| Long addresses that break after a slash or a hyphen (`BreakLongWordsAtPlaces`) | `Network` |
+| Note boxes (`NoteBlock`) | `ManualWriter.Callout` |
+| Command blocks with tab characters (`Preformatted`) | `ManualWriter.CommandBlock` |
+| Tab stops with dot leaders | `ManualWriter.LeaderLines` |
+| An image loaded from its bytes and fitted to the page with its caption | `ManualWriter.FigurePage` |
 | One chapter in Dutch, tagged with its own language | `Safety` |
+
+A reference is one run. This is how the inline markup of the chapters becomes one:
+
+<!-- from ManualWriter.cs -->
+```csharp
+"c" => [TextRun.HeadingReference($"ch{key}", link)],
+"t" => [TextRun.CaptionReference(key, link)],
+"n" => [TextRun.CaptionReference(key, link, includeLabel: false)],
+"p" => [TextRun.PageReference(key, link)],
+```
 
 ## What it cannot do yet
 
-The contents, the caption numbers, the appendix numbers and the gaps in the body each keep a
-"Placeholder" note on the page where they first matter. The other items are named here only. The
-list is not complete:
+The pages hold no note about a limit. These are the ones the manual meets:
 
-- A contents line that prints the heading's number (#809). The lines print the title and the page.
-- Numbers for the captions and for references to them. The writer counts the tables and the figure
-  and types "Table 3." into the text, and the sentence that points at the figure types "Figure 1"
-  (#301).
-- Appendices numbered A, B, C. The numbering of the document runs on past chapter 8, and a heading
-  cannot restart it or change its format, so the appendix headings and their section numbers are
-  typed (#286).
-- Space below an element in the body. A bottom margin adds none, so the body's gaps are the top
-  margin of the next element, and a note box, which has no margin, sits close under the element
-  before it; the title page and colophon use `SpaceAfter` (#704).
-- Setting `FitToPage`, the alt text or a caption on an image made by `LayoutImage.FromBytes`. Its
-  properties are init-only and a factory result takes no initializer, so the sample passes the loaded
-  image to the constructor, which takes a Kernel type. A Layout-only program still names eight
-  Kernel types, which a test pins (#706).
-- A language on a caption or on a contents line. The Dutch chapter's heading carries `nl-NL`, and
-  its contents lines and its two table captions are tagged with the document's English.
-- Named styles, so every element is given its style by hand (#292).
-
-The comments in the code say where each workaround sits.
-
+- A bottom margin adds no space under a paragraph, a heading, a list, a command block or a table. The
+  sample uses `SpaceAfter` (#704).
+- There are no named styles, so every element is given its style (#292).
+- A program that uses Layout alone still names seven types of the Kernel package, such as
+  `PdfConformance` and `PageSize`. A test pins the list (#706).
+- The heading numbers cannot start again in letters, so "Appendix A" and "A.1" are typed (#286).
+- A language belongs to a whole paragraph, heading, list item or cell. A Dutch word inside an English
+  paragraph cannot be marked (#584). A caption and a line of the contents have no language either, so
+  those of the Dutch chapter are tagged as English, and its tables are labelled "Table" (#813, #814).
+- There is no list of figures or tables (#599).
+- The contents and the index are tagged as paragraphs and not as a table of contents and an index
+  (#848).
 ## The checks
 
 `tests/VellumPdf.Layout.Tests/SampleManualTests.cs` builds the manual and checks it: veraPDF for
 PDF/A-2u, `qpdf --check`, the named destinations and bookmarks, the page labels and the bands, the
 title page's position, the Dutch passage and its language tag, the colophon, the captions in text and
-in the tag tree, that every internal link lands on the heading it names and every printed number is
-the number or the page label of that heading, byte-for-byte reproducibility, and that the compiled
-sample names no renderer, canvas or `PdfDocument`.
+in the tag tree, the levels of a nested list, and that two runs give the same bytes. Every internal link
+must land on the heading, table or figure it names, and every printed number must be the number or the
+page label of that place. The compiled sample may name no renderer, canvas or `PdfDocument`, and the
+code blocks above and in the documentation page must stand in the sample's files.

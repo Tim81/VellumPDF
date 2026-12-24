@@ -208,6 +208,7 @@ reserves what it always did.
 
 ## See also
 
+- [Build a manual with the Layout API](build-a-manual.md): a long PDF/A-2u document, step by step.
 - [Kernel guide](kernel-guide.md) — the lower-level API this package builds on.
 - [Reader guide](reader-guide.md) — opening a PDF this library, or something else, already wrote.
 - [Barcodes guide](barcodes-guide.md) — the standalone symbology package referenced above.
