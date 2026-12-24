@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Appendices can be numbered in a run of their own (#1055).** `Heading.Numbering` puts a level-0
+  heading in a run apart from `Document.HeadingNumbering`, and the headings below it follow.
+  `HeadingNumbering.Prefix` is drawn before the number at level 0, in the heading, the contents line
+  and the bookmark, so the headings read "Appendix A", "A.1", "Appendix B". A heading reference
+  prints the number alone. Both are off by default. On a numbered heading, the save
+  refuses `Numbering` at level 1 to 5 or without `Document.HeadingNumbering`.
+
 - **A word of its own for one caption: `Caption.Label` (#1056).** It replaces the counter's
   `Label` for that caption, so a Dutch chapter can read "Tabel 2" between "Table 1" and "Table 3":
   the count stays one per kind of element. An empty string draws the number alone. A caption

@@ -410,6 +410,14 @@ internal sealed class NavigationPlan
     {
         if (_numbering is null || Numbers is null)
         {
+            if (renderer.Element is { Numbering: not null, Numbered: true } set)
+                throw new InvalidOperationException(
+                    $"The heading {Describe(set, new ElementSite(LayoutElementKind.Heading, index))} sets Numbering, " +
+                    "but the document has no HeadingNumbering, so none of its headings is numbered. Nothing has been " +
+                    "laid out. " + (set.Level == 0
+                        ? "Set Document.HeadingNumbering, or build the document without Numbering on this heading. " +
+                          "With it set, every heading is numbered unless its Numbered is false."
+                        : "Build the document without Numbering on this heading."));
             renderer.ApplyNumber(null);
             return;
         }
@@ -447,18 +455,28 @@ internal sealed class NavigationPlan
                 "of that depth could match, because the structure types stop at H6. Nothing has been laid out, so " +
                 "the document can be saved once the level is between 0 and 5 or Numbered is false.");
 
+        if (heading.Level > 0 && heading.Numbering is not null)
+            throw new InvalidOperationException(
+                $"The heading {where} sets Numbering, but only a heading of level 0 chooses the run its number counts " +
+                "in; a deeper heading takes the run of the level-0 heading above it. Nothing has been laid out. Build " +
+                "the document with this heading at Level 0, or without Numbering.");
+
         var style = CheckNumberStyle(
             heading.BackingRuns[0].Style,
             $"The style the number of the heading {where} is drawn in, that of its first run,");
 
-        var number = Numbers.Assign(heading.Level, where);
+        var number = Numbers.Assign(heading.Level, where, heading.Numbering);
         CaptionNumbers?.HeadingCounted(heading.Level);
-        var prefix = Numbers.PrefixOf(number);
-        var run = new TextRun(prefix, style);
+        var prefix = Numbers.PrefixOf(number, heading.Level);
+        // The prefix of the document's numbering is a word in the document's language, which a heading in
+        // another language declares (ISO 14289-1, 7.2). A run of the heading's own is in the heading's.
+        var documentsWord = heading.Level == 0 && Numbers.Current.Prefix.Length > 0
+            && ReferenceEquals(Numbers.Current, _numbering) && !string.IsNullOrWhiteSpace(heading.Language);
+        var run = new TextRun(prefix, documentsWord ? style.WithLabelLanguage("") : style);
         renderer.ApplyNumber(run);
         NoteChain(style, prefix, FallbackTextRule.Paragraph,
             new FallbackSite(site, Label: $"{site}, the number drawn before its text"));
-        Numbers.Add(new HeadingNumber(renderer, index, number, prefix), heading.Anchor);
+        Numbers.Add(new HeadingNumber(renderer, index, number, prefix, Numbers.Current.TitleSeparator), heading.Anchor);
     }
 
     // The number is drawn in the style of the first run of the heading or caption it is in, without
@@ -533,7 +551,7 @@ internal sealed class NavigationPlan
     {
         parts = null;
         language = null;
-        if (Numbers is null || _numbering is null) return null;
+        if (Numbers is null) return null;
         if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
             throw new InvalidOperationException(
                 $"{site} holds a heading reference to the anchor \"{name}\", which sits on {held}, not on a " +
@@ -549,8 +567,8 @@ internal sealed class NavigationPlan
         if (run.IncludesTitle)
         {
             var heading = number.Renderer.Element;
-            parts = heading.LabelParts(label + _numbering.TitleSeparator);
-            label += _numbering.TitleSeparator + heading.Text;
+            parts = heading.LabelParts(label + number.TitleSeparator);
+            label += number.TitleSeparator + heading.Text;
             language = heading.Language ?? "";
         }
         return label;

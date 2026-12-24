@@ -333,6 +333,8 @@ VellumPdf.Layout.Elements.HeadingNumbering
 VellumPdf.Layout.Elements.HeadingNumbering.Formats.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.NumberingFormat>!
 VellumPdf.Layout.Elements.HeadingNumbering.Formats.init -> void
 VellumPdf.Layout.Elements.HeadingNumbering.HeadingNumbering() -> void
+VellumPdf.Layout.Elements.HeadingNumbering.Prefix.get -> string!
+VellumPdf.Layout.Elements.HeadingNumbering.Prefix.init -> void
 VellumPdf.Layout.Elements.HeadingNumbering.Separator.get -> string!
 VellumPdf.Layout.Elements.HeadingNumbering.Separator.init -> void
 VellumPdf.Layout.Elements.HeadingNumbering.Start.get -> int
@@ -399,6 +401,8 @@ VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.TableOfContents! content
 VellumPdf.Layout.Document.Add(VellumPdf.Layout.Elements.IndexElement! index) -> VellumPdf.Layout.Document!
 VellumPdf.Layout.Elements.Heading.InContents.get -> bool
 VellumPdf.Layout.Elements.Heading.InContents.init -> void
+VellumPdf.Layout.Elements.Heading.Numbering.get -> VellumPdf.Layout.Elements.HeadingNumbering?
+VellumPdf.Layout.Elements.Heading.Numbering.init -> void
 VellumPdf.Layout.Elements.IndexElement.Add(VellumPdf.Layout.Elements.IndexEntry! entry) -> VellumPdf.Layout.Elements.IndexElement!
 VellumPdf.Layout.Elements.IndexElement.Add(string! term, params string![]! anchors) -> VellumPdf.Layout.Elements.IndexElement!
 VellumPdf.Layout.Elements.IndexElement.TermComparer.get -> System.Collections.Generic.IComparer<string!>?

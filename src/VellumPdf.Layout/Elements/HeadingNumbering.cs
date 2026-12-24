@@ -7,7 +7,9 @@ namespace VellumPdf.Layout.Elements;
 
 /// <summary>
 /// How a document numbers its headings automatically. Set it on
-/// <see cref="Document.HeadingNumbering"/>; a document with none numbers nothing.
+/// <see cref="Document.HeadingNumbering"/>; a document with none numbers nothing. A further instance
+/// on <see cref="Heading.Numbering"/> numbers some level-0 headings in a run of their own, such as
+/// appendices.
 /// </summary>
 /// <remarks>
 /// A heading at level <c>L</c> gets a number of <c>L + 1</c> parts, one per level from 0 to
@@ -18,9 +20,20 @@ namespace VellumPdf.Layout.Elements;
 /// unless <see cref="Heading.BookmarkTitle"/> is set. <c>{chapter}</c> in a running band keeps the
 /// title without the number. A line of a <see cref="TableOfContents"/> prints the number before the
 /// title; the heading that titles the table is numbered like any other, so set
-/// <see cref="Heading.Numbered"/> false on it.
-/// <para><b>These are refused when the document is saved, before any layout, so the document can
-/// be saved again once the cause is fixed:</b> a numbered heading whose <see cref="Heading.Level"/>
+/// <see cref="Heading.Numbered"/> false on it. At level 0 the <see cref="Prefix"/> stands before the
+/// number in the heading, the line and the outline title.
+/// <para><b>One instance is one run.</b> The level-0 headings that set
+/// <see cref="Heading.Numbering"/> to the same instance count together, apart from those of the
+/// document's run, which set none or set <see cref="Document.HeadingNumbering"/> itself. Deeper
+/// headings follow the last numbered level-0 heading, and before the first one the document's run.
+/// Each run keeps its level-0 count, in any order of the runs, and takes every setting from its own
+/// instance. With <c>Formats = [UpperAlpha, Decimal]</c> and <c>Prefix = "Appendix "</c> the headings
+/// read <c>Appendix A</c>, <c>A.1</c>, <c>Appendix B</c>. <b>Do not</b> use <see cref="Start"/> to go
+/// on from another run when this one has subsections: it is the first value of every level.</para>
+/// <para><b>These are refused when the document is saved, before any layout:</b> a numbered heading
+/// that sets
+/// <see cref="Heading.Numbering"/> in a document with no <see cref="Document.HeadingNumbering"/> or at
+/// a level of 1 to 5; a numbered heading whose <see cref="Heading.Level"/>
 /// is negative or 6 or more, because its number would have a part per level while the structure
 /// type stops at <c>H6</c>; a value above 3999 in a Roman level; a numbered heading whose first
 /// run has a style the number cannot be drawn in, which is a font size or a colour channel that
@@ -32,20 +45,27 @@ namespace VellumPdf.Layout.Elements;
 /// as ISO 14289-1, 7.4.2 requires. The tag is the one <see cref="Heading.Level"/> gives: levels 0
 /// to 4 are <c>H1</c> to <c>H5</c>, and every other level, negative ones included, is <c>H6</c>.
 /// All throw <see cref="InvalidOperationException"/> naming the
-/// heading. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
+/// heading. The document is still usable after such a refusal:
+/// <see cref="Document.HeadingNumbering"/> and the claim can be changed on it. A heading's own
+/// members are init-only, so <see cref="Heading.Numbering"/> on a numbered heading at level 1 to 5
+/// means building the document again. So does a Roman value above 3999 in a run that a heading sets
+/// with that property; for the document's own run, another <see cref="Document.HeadingNumbering"/>
+/// can be set. With <see cref="Document.HeadingNumbering"/> null no number is
+/// composed, so a level below 0 or above 5 is then not refused for a number; a numbered heading that
+/// sets <see cref="Heading.Numbering"/> is refused for that. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
 /// </para>
 /// <para>The number is drawn in the style of the heading's first run, without that run's link,
 /// whether or not the run draws text. <b>A numbered heading's style is checked before any
 /// layout</b>, for what the list above names. A document without numbering behaves as it did
-/// before this class existed, so with numbering on a numbered heading whose first run is empty
+/// before this class existed, unless a numbered heading sets <see cref="Heading.Numbering"/>, so with numbering on a numbered heading whose first run is empty
 /// can be refused for a style that the same document without numbering saves. An empty first run
 /// in a Standard 14 font under a conformance claim puts the number in that font, and the save
 /// reports the unembedded-font diagnostic it reports for any run in that font.</para>
 /// <para><b>Once the style is accepted, the number's text is refused or reported as a direct run
 /// of the same text in that style would be, and at the same point of the save.</b> The text is
-/// the formatted parts with <see cref="Separator"/>, <see cref="Suffix"/> and
-/// <see cref="TitleSeparator"/>. The same holds for the label of a
+/// the formatted parts with <see cref="Separator"/>, <see cref="Suffix"/>,
+/// <see cref="TitleSeparator"/> and, at level 0, <see cref="Prefix"/>. The same holds for the label of a
 /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, which holds the number
 /// and, with the title, <see cref="TitleSeparator"/> and the heading's text, drawn in the
 /// reference's own style, and for the label of a
@@ -64,6 +84,14 @@ namespace VellumPdf.Layout.Elements;
 /// character</term><description>
 /// <see cref="ArgumentException"/> from the <c>init</c> accessor. The accessor takes no document,
 /// so no claim or font reaches it.</description></item>
+/// <item><term>Prefix is null</term><description><see cref="ArgumentNullException"/> from the
+/// <c>init</c> accessor.</description></item>
+/// <item><term>Prefix is white space only, or holds an unpaired surrogate or a control
+/// character</term><description><see cref="ArgumentException"/> from the <c>init</c>
+/// accessor.</description></item>
+/// <item><term>A numbered heading sets <see cref="Heading.Numbering"/> and the document has no
+/// <see cref="Document.HeadingNumbering"/>, or its level is 1 to 5</term><description>
+/// <see cref="InvalidOperationException"/> before any layout, naming the heading.</description></item>
 /// <item><term>A character of the number's text, or of a reference's label, that no font of the
 /// style's fallback chain covers</term><description><see cref="InvalidOperationException"/> before
 /// any layout, naming the heading and its number or the label. It needs a style whose primary
@@ -149,6 +177,8 @@ namespace VellumPdf.Layout.Elements;
 /// they exist for the number: none can be composed for a level below 0 or above 5, and that
 /// heading gets none. The PDF/UA-1 level check reads every heading. A heading at level -1, 6 or 7
 /// with <see cref="Heading.Numbered"/> false saves, tagged as it is without numbering.</para>
+/// <para><see cref="Heading.Numbering"/> on a heading with <see cref="Heading.Numbered"/> false is
+/// ignored, and so is one on a heading that a renderer of yours holds.</para>
 /// <para>Numbers are worked out afresh on every save and are never stored in a
 /// <see cref="Heading"/> or its runs. One heading instance added twice gets a number for each
 /// placement. A heading with <see cref="Heading.Numbered"/> false has no number and does not
@@ -164,6 +194,7 @@ public sealed class HeadingNumbering
     private string _separator = ".";
     private string _titleSeparator = " ";
     private string _suffix = "";
+    private string _prefix = "";
 
     /// <summary>The format of each level, level 0 first. The default is decimal for every
     /// level.</summary>
@@ -265,7 +296,8 @@ public sealed class HeadingNumbering
     /// <see cref="Separator"/>. It is drawn after <see cref="Suffix"/>, and is also what a
     /// cross-reference puts between a number and the title it prints. A heading with no text still
     /// gets it, but white space at the end of a line is not drawn, so the text drawn for an empty
-    /// heading is the number, the suffix and this text without trailing white space; the outline
+    /// heading is the number, with <see cref="Prefix"/> before it at level 0, the suffix and this text
+    /// without trailing white space; the outline
     /// title keeps it. The class remarks say what else is refused.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
@@ -312,6 +344,57 @@ public sealed class HeadingNumbering
     {
         get => _suffix;
         init => _suffix = Text(value);
+    }
+
+    /// <summary>The text drawn before the number of a level-0 heading, with its space, such as
+    /// <c>"Appendix "</c>. Default empty.</summary>
+    /// <remarks>
+    /// <b>Null, white space alone, and a string with a control character or an unpaired surrogate are
+    /// refused</b> by this <c>init</c> accessor, with <see cref="ArgumentNullException"/> for null and
+    /// <see cref="ArgumentException"/> for the others. White space alone would move the number and show
+    /// nothing, and the fonts of this library have no glyph for a control character. The text is part of
+    /// the number's text, so the class remarks say what else is refused.
+    /// <para>It is drawn at level 0 only: in the heading, in the line of a
+    /// <see cref="TableOfContents"/> and in the outline title, unless
+    /// <see cref="Heading.BookmarkTitle"/> is set. A deeper number (<c>A.1</c>), a
+    /// <see cref="TextRun.HeadingReference(string, Core.TextStyle, bool)"/>, the chapter part of a
+    /// caption number and <c>{chapter}</c> do not hold it. A sentence that refers to the heading supplies
+    /// its own word: "see appendix A".</para>
+    /// <para>On <see cref="Document.HeadingNumbering"/> the word is in
+    /// <see cref="Document.Language"/>. In a tagged document, a heading with another
+    /// <see cref="Heading.Language"/> declares the document's language, when that is set and is a
+    /// language tag, on a <c>Span</c> round the number. On another instance, set with
+    /// <see cref="Heading.Numbering"/>, the word is in the heading's language. A table of contents line
+    /// and an outline title declare no language.</para>
+    /// <para><b>Do not</b> use one instance with a prefix on headings in two languages: the word is then
+    /// read in each heading's language. Use an instance per language; each is then a run with a count of
+    /// its own.</para>
+    /// <para><b>Do not</b> leave the space out: <c>"Appendix"</c> gives <c>AppendixA</c>. A no-break space
+    /// (U+00A0) keeps the word and the number on one line.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The value is white space only, or holds a control character or an unpaired surrogate. Raised by
+    /// this accessor, not by the save.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from
+    /// this accessor, for a character of the text that the table in the class remarks lists.
+    /// </exception>
+    public string Prefix
+    {
+        get => _prefix;
+        init
+        {
+            if (value is null)
+                throw new ArgumentNullException(
+                    nameof(Prefix), "HeadingNumbering.Prefix is null. Use an empty string for a number with no text before it.");
+            if (value.Length > 0 && string.IsNullOrWhiteSpace(value))
+                throw new ArgumentException(
+                    "HeadingNumbering.Prefix is white space only, so it would move the number and show nothing. " +
+                    "Give the word with its space, such as \"Appendix \", or an empty string.", nameof(Prefix));
+            _prefix = LayoutText.RequireDrawable(value, nameof(HeadingNumbering), nameof(Prefix));
+        }
     }
 
     // A run holding a lone surrogate in an embedded font fails the save with ArgumentException

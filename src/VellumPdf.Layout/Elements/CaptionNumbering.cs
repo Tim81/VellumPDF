@@ -291,7 +291,9 @@ public sealed class CaptionCounter
     /// <see cref="InvalidOperationException"/> before any layout, whether or not a caption is counted,
     /// because no heading has a number to prefix.
     /// <para>The chapter part is the heading numbers of levels 0 to the chapter level, joined by
-    /// <see cref="HeadingNumbering.Separator"/>. A level no numbered heading has reached since its
+    /// <see cref="HeadingNumbering.Separator"/>. Both are those of the run the caption follows (see
+    /// <see cref="Heading.Numbering"/>), so a caption in an appendix reads <c>A.1</c>, without
+    /// <see cref="HeadingNumbering.Prefix"/>. A level no numbered heading has reached since its
     /// parent is written <c>0</c>, as a heading number writes it. The count starts again at
     /// <see cref="Start"/> after each numbered heading of a level up to the chapter level. A heading
     /// with <see cref="Heading.Numbered"/> false neither restarts the count nor changes the chapter

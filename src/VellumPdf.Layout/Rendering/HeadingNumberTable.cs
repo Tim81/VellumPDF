@@ -11,8 +11,10 @@ namespace VellumPdf.Layout.Rendering;
 /// <param name="Renderer">The renderer the heading was placed with.</param>
 /// <param name="Index">The position of the element in the order added.</param>
 /// <param name="Number">The number without its suffix: <c>1.2</c>.</param>
-/// <param name="Prefix">What is drawn before the heading's text: the number, suffix and title separator.</param>
-internal sealed record HeadingNumber(HeadingRenderer Renderer, int Index, string Number, string Prefix);
+/// <param name="Prefix">What is drawn before the heading's text: at level 0 the run's prefix, then the number,
+/// suffix and title separator.</param>
+/// <param name="TitleSeparator">The title separator of the run, which a reference writes before a title.</param>
+internal sealed record HeadingNumber(HeadingRenderer Renderer, int Index, string Number, string Prefix, string TitleSeparator);
 
 /// <summary>
 /// The numbers of one save, assigned once, in element order, by the walk over the added elements
@@ -28,23 +30,31 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
 {
     internal const int MaxRoman = 3999;
 
-    private readonly long[] _counts = new long[6];
+    // Each run keeps its own count, so one run goes on after headings of another. The run of the last
+    // numbered level-0 heading is the one deeper headings and caption chapter parts read.
+    private readonly Dictionary<HeadingNumbering, long[]> _runs = new(ReferenceEqualityComparer.Instance);
+    private long[] _counts = new long[6];
     private readonly Dictionary<string, HeadingNumber?> _byAnchor = new(StringComparer.Ordinal);
 
     internal HeadingNumbering Options { get; } = options;
+
+    /// <summary>The settings of the run the last numbered heading counted in.</summary>
+    internal HeadingNumbering Current { get; private set; } = options;
 
     /// <summary>The numbers in document order, one for each numbered placement.</summary>
     internal List<HeadingNumber> Entries { get; } = [];
 
     /// <summary>
     /// Counts the heading at <paramref name="level"/>, 0 to 5, and returns the number: a part for
-    /// each level up to it, a level no heading has reached since its parent as 0.
+    /// each level up to it, a level no heading has reached since its parent as 0. A level-0 heading
+    /// chooses the run, <paramref name="own"/> or else the document's; a deeper heading stays in it.
     /// </summary>
     /// <exception cref="InvalidOperationException">A Roman part would pass 3999.</exception>
-    internal string Assign(int level, string where)
+    internal string Assign(int level, string where, HeadingNumbering? own)
     {
+        if (level == 0) Select(own ?? Options);
         for (var k = level + 1; k < _counts.Length; k++) _counts[k] = 0;
-        _counts[level] = _counts[level] == 0 ? Options.Start : _counts[level] + 1;
+        _counts[level] = _counts[level] == 0 ? Current.Start : _counts[level] + 1;
         return Join(level, where);
     }
 
@@ -60,33 +70,47 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
     /// </remarks>
     internal string PrefixThrough(int level) => Join(level, "The chapter part of a caption number");
 
+    private void Select(HeadingNumbering run)
+    {
+        if (ReferenceEquals(run, Current)) return;
+        _runs[Current] = _counts;
+        _counts = _runs.TryGetValue(run, out var counts) ? counts : new long[6];
+        Current = run;
+    }
+
     private string Join(int level, string where)
     {
         var text = new StringBuilder();
         for (var k = 0; k <= level; k++)
         {
-            if (k > 0) text.Append(Options.Separator);
+            if (k > 0) text.Append(Current.Separator);
             if (_counts[k] == 0)
             {
                 text.Append('0');
                 continue;
             }
 
-            var format = Options.FormatOf(k);
+            var format = Current.FormatOf(k);
             if (format is NumberingFormat.UpperRoman or NumberingFormat.LowerRoman && _counts[k] > MaxRoman)
                 throw new InvalidOperationException(
                     $"{where} would get {_counts[k].ToString(CultureInfo.InvariantCulture)} as the part of level " +
                     $"{k.ToString(CultureInfo.InvariantCulture)}, but a Roman numeral is written only up to " +
-                    $"{MaxRoman.ToString(CultureInfo.InvariantCulture)}. Nothing has been laid out, so the document " +
-                    "can be saved once the level uses another format, or fewer headings, or a smaller Start.");
+                    $"{MaxRoman.ToString(CultureInfo.InvariantCulture)}. Nothing has been laid out" +
+                    // The settings of a heading's own run cannot be changed on this document.
+                    (ReferenceEquals(Current, Options)
+                        ? ", so the document can be saved once the level uses another format, or fewer headings, " +
+                          "or a smaller Start."
+                        : ". Build the document again with another format, a smaller Start or fewer headings in the run."));
             text.Append(Format(_counts[k], format));
         }
 
         return text.ToString();
     }
 
-    /// <summary>What a heading draws before its text: the number, the suffix and the title separator.</summary>
-    internal string PrefixOf(string number) => number + Options.Suffix + Options.TitleSeparator;
+    /// <summary>What a heading draws before its text: at level 0 the run's prefix, then the number, the suffix
+    /// and the title separator.</summary>
+    internal string PrefixOf(string number, int level) =>
+        (level == 0 ? Current.Prefix : "") + number + Current.Suffix + Current.TitleSeparator;
 
     /// <summary>Records the number of a placement, and the anchor of an unnumbered one as having none.</summary>
     internal void Add(HeadingNumber number, string? anchor)
