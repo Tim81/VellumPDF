@@ -7,20 +7,21 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 
 /// <summary>
 /// Extracts advance widths from a CFF font program by interpreting each glyph's Type 2 charstring.
-/// Per Adobe Technical Note 5177 §3.1, the advance width is the optional leading operand before the
-/// first stack-clearing operator; absent means use defaultWidthX, present means nominalWidthX plus
+/// Per Adobe Technical Note 5177 §3.1 and §4.1 note 4, the width is one operand more than the first
+/// stack-clearing operator takes; absent means use defaultWidthX, present means nominalWidthX plus
 /// that operand. For CID-keyed fonts the nominal/default pair is per-FD, resolved via FDSelect.
 /// Returned widths are in PDF 1/1000 text-space units: the Top DICT FontMatrix (op 12 7) first
 /// element is read and used to scale charstring-space widths (scale = matrix[0] * 1000). For the
 /// standard 1000-unit em (matrix[0] = 0.001) the scale is exactly 1.0 and no scaling is applied.
 /// For CID-keyed fonts a per-FD FontMatrix (also op 12 7 in each FD dict) composes with the
-/// top-level matrix when present.
+/// top-level matrix, and stands alone where the Top DICT has none. A FontMatrix of 0.001 in an FD
+/// is passed over beside a Top DICT matrix other than the identity.
 /// </summary>
 /// <remarks>
 /// Clean-room from Adobe TN 5176 (CFF) and TN 5177 (Type 2 charstrings). AOT-safe: no reflection.
 /// Width extraction requires only the first few bytes of each charstring; subroutine bodies are not
-/// followed (a subr call before any stack-clearing operator is treated as an absent width, using
-/// defaultWidthX — conservatively correct for the vast majority of fonts).
+/// followed and arithmetic operators are not run. A glyph whose charstring has either before its
+/// first stack-clearing operator has no width here, and no width check is made for it.
 /// </remarks>
 internal sealed class CffWidths
 {
@@ -67,7 +68,7 @@ internal sealed class CffWidths
 
         var w = ExtractWidth(cs.Span, nominalWidth, defaultWidth);
         if (!w.HasValue)
-            return false; // subroutine call before width op — width unknown, skip check
+            return false; // the width cannot be told from the charstring, so skip the check
 
         // Resolve the effective scale for this glyph's FD (composed top * fd, or just top).
         var scale = _fdScales is not null && fdIndex < _fdScales.Length
@@ -91,66 +92,76 @@ internal sealed class CffWidths
         return 0;
     }
 
-    // Reads the optional leading width from a Type2 charstring per TN 5177 §3.1.
-    // Returns null when a subroutine call appears before any stack-clearing operator,
-    // meaning the width cannot be determined without following the subroutine body.
-    // Returns nominal + firstNumber when a number precedes the first stack-clearing op.
-    // Returns defaultWidth when the first stack-clearing op has an empty stack.
+    // Reads the optional width of a Type2 charstring per TN 5177 §3.1. The width is there only where
+    // the first stack-clearing operator finds one operand more than it takes (§4.1, note 4), so the
+    // operands are counted: the same number is a width before one operator and a coordinate or a
+    // stem edge before another.
+    // Returns null where the count cannot be told: a subroutine call, an arithmetic, storage or
+    // conditional operator, or an operator that cannot start a charstring comes first.
     private static double? ExtractWidth(ReadOnlySpan<byte> cs, double nominal, double def)
     {
         var i = 0;
         var n = cs.Length;
-        double? firstNumber = null;
+        var count = 0;
+        var first = 0.0;
+
+        void Push(double value)
+        {
+            if (count++ == 0) first = value;
+        }
 
         while (i < n)
         {
             var b0 = cs[i];
 
             // Number encodings:
-            if (b0 >= 32 && b0 <= 246) { firstNumber ??= b0 - 139; i++; continue; }
+            if (b0 >= 32 && b0 <= 246) { Push(b0 - 139); i++; continue; }
             if (b0 >= 247 && b0 <= 250)
             {
                 if (i + 1 >= n) return def;
-                firstNumber ??= (b0 - 247) * 256 + cs[i + 1] + 108;
+                Push((b0 - 247) * 256 + cs[i + 1] + 108);
                 i += 2; continue;
             }
             if (b0 >= 251 && b0 <= 254)
             {
                 if (i + 1 >= n) return def;
-                firstNumber ??= -(b0 - 251) * 256 - cs[i + 1] - 108;
+                Push(-(b0 - 251) * 256 - cs[i + 1] - 108);
                 i += 2; continue;
             }
             if (b0 == 28) // shortint
             {
                 if (i + 2 >= n) return def;
-                firstNumber ??= (short)((cs[i + 1] << 8) | cs[i + 2]);
+                Push((short)((cs[i + 1] << 8) | cs[i + 2]));
                 i += 3; continue;
             }
-            if (b0 == 255) // fixed 16.16
+            if (b0 == 255) // 16.16, two's complement
             {
                 if (i + 4 >= n) return def;
-                var intPart = (cs[i + 1] << 8) | cs[i + 2];
-                var fracPart = (cs[i + 3] << 8) | cs[i + 4];
-                firstNumber ??= intPart + fracPart / 65536.0;
+                Push((short)((cs[i + 1] << 8) | cs[i + 2]) + ((cs[i + 3] << 8) | cs[i + 4]) / 65536.0);
                 i += 5; continue;
             }
 
-            // Two-byte escape (b0==12):
-            if (b0 == 12) { i += 2; continue; } // not a width-bearing op
+            if (b0 == 12)
+            {
+                // dotsection (12 0) does nothing (TN 5177, Appendix C). Every other two-byte
+                // operator changes the stack or cannot come first.
+                if (i + 1 < n && cs[i + 1] == 0) { i += 2; continue; }
+                return null;
+            }
 
-            // Stack-clearing operators where an optional leading width may precede the hints/moves:
-            // 1=hstem, 3=vstem, 4=vmoveto, 18=hstemhm, 19=hintmask, 20=cntrmask,
-            // 21=rmoveto, 22=hmoveto, 23=vstemhm, 14=endchar
-            if (b0 is 1 or 3 or 4 or 14 or 18 or 19 or 20 or 21 or 22 or 23)
-                return firstNumber.HasValue ? nominal + firstNumber.Value : def;
+            bool hasWidth;
+            switch (b0)
+            {
+                // hstem, vstem, hstemhm, hintmask, cntrmask, vstemhm take pairs. Before the first
+                // hintmask or cntrmask the pairs are the vertical stems of a vstem left unwritten.
+                case 1 or 3 or 18 or 19 or 20 or 23: hasWidth = count % 2 == 1; break;
+                case 21: hasWidth = count > 2; break; // rmoveto takes two
+                case 4 or 22: hasWidth = count > 1; break; // vmoveto, hmoveto take one
+                case 14: hasWidth = count is 1 or 5; break; // endchar takes none, or four (seac)
+                default: return null; // callsubr, callgsubr and the rest
+            }
 
-            // Subroutine calls: 10=callsubr, 29=callgsubr — cannot follow without the subr body;
-            // return null so the caller skips the width check rather than comparing against defaultWidth.
-            if (b0 is 10 or 29) return null;
-
-            // 11=return (should not appear at top level), 15=vsindex — skip
-            // Other drawing ops: 5,6,7,8,24,25,26,27,30,31 — these appear after the width is consumed
-            i++;
+            return hasWidth ? nominal + first : def;
         }
         return def;
     }
@@ -214,14 +225,16 @@ internal sealed class CffWidths
             }
             if (b0 == 30)
             {
-                // Real — skip nibble-pairs; we just push 0 (these are not width ops)
+                // Real: defaultWidthX and nominalWidthX are numbers and may be written this way.
                 i++;
+                var digits = i;
+                var real = ParseCffReal(data, ref digits);
                 while (i < data.Length)
                 {
                     var nb = data[i++];
                     if ((nb & 0x0F) == 0x0F || (nb >> 4) == 0x0F) break;
                 }
-                if (stackDepth < operands.Length) operands[stackDepth] = 0;
+                if (stackDepth < operands.Length) operands[stackDepth] = real;
                 stackDepth++;
                 continue;
             }
@@ -262,7 +275,8 @@ internal sealed class CffWidths
         var len = font.Data.Length;
 
         // Parse the Top DICT FontMatrix (op 12 7) for the top-level scale.
-        var topScale = ParseTopDictFontMatrixScale(font.TopDictBytes.Span);
+        var topMatrixScale = ParseFontMatrixScale(font.TopDictBytes.Span);
+        var topScale = topMatrixScale ?? 1.0;
 
         if (!font.IsCidKeyed)
         {
@@ -292,7 +306,7 @@ internal sealed class CffWidths
 
         // Parse FDArray at FdArrayOffset — INDEX of font dicts, each has a Private op (18)
         // and optionally a FontMatrix op (12 7) that composes with the top-level matrix.
-        if (!TryParseFdArray(data, len, font.FdArrayOffset, topScale,
+        if (!TryParseFdArray(data, len, font.FdArrayOffset, topMatrixScale,
                 out var nominalWidths, out var defaultWidths, out var fdScales))
             return false;
 
@@ -343,21 +357,22 @@ internal sealed class CffWidths
         return false; // unknown format
     }
 
-    private static bool TryParseFdArray(ReadOnlySpan<byte> data, int len, int offset, double topScale,
+    private static bool TryParseFdArray(ReadOnlySpan<byte> data, int len, int offset, double? topMatrixScale,
         out double[] nominalWidths, out double[] defaultWidths, out double[]? fdScales)
     {
         nominalWidths = [];
         defaultWidths = [];
         fdScales = null;
+        var topScale = topMatrixScale ?? 1.0;
         try
         {
             var (count, offsets, dataBase) = CffFont.ReadIndexOffsets(data, offset, len);
             if (count == 0) return false;
             nominalWidths = new double[count];
             defaultWidths = new double[count];
-            // Collect per-FD scales; if every FD has no FontMatrix (all 1.0) we leave fdScales null.
+            // Collect per-FD scales; where every FD has the top-level scale, fdScales stays null.
             var perFdScales = new double[count];
-            var anyNonIdentity = false;
+            var anyOwnScale = false;
             for (var fd = 0; fd < count; fd++)
             {
                 var fdStart = (int)offsets[fd];
@@ -378,30 +393,24 @@ internal sealed class CffWidths
                 var privSpan = data.Slice(privOffset, privSize);
                 TryParsePrivateDict(privSpan, out nominalWidths[fd], out defaultWidths[fd]);
 
-                // Parse per-FD FontMatrix (op 12 7) from the FD dict. If present it composes with
-                // the top-level matrix: composed scale = topScale * fdMatrix[0] * 1000 / 1.0
-                // (topScale already includes the * 1000 factor from the top-level matrix).
-                // When absent (returns 1.0), the FD inherits topScale unchanged.
-                var fdMatrixScale = ParseTopDictFontMatrixScale(fdDictSpan);
-                if (Math.Abs(fdMatrixScale - 1.0) < 1e-9)
-                {
-                    // No per-FD FontMatrix: inherit top-level scale.
+                // The per-FD FontMatrix (op 12 7) composes with the top-level one. A scale here is
+                // matrix[0] * 1000, so two of them compose as top * fd / 1000. An FD matrix of 0.001
+                // beside a Top DICT matrix that is not the identity is passed over.
+                if (ParseFontMatrixScale(fdDictSpan) is not { } fdMatrixScale)
                     perFdScales[fd] = topScale;
-                }
+                else if (topMatrixScale is null)
+                    perFdScales[fd] = fdMatrixScale;
+                else if (Math.Abs(fdMatrixScale - 1.0) < 1e-9 && Math.Abs(topScale - 1000.0) >= 1e-9)
+                    perFdScales[fd] = topScale;
                 else
-                {
-                    // Per-FD FontMatrix present: compose with top-level.
-                    // topScale = topMatrix[0] * 1000; fdMatrixScale = fdMatrix[0] * 1000.
-                    // Composed: topMatrix[0] * fdMatrix[0] * 1000 = topScale/1000 * fdMatrixScale.
                     perFdScales[fd] = topScale / 1000.0 * fdMatrixScale;
-                    anyNonIdentity = true;
-                }
-                if (Math.Abs(perFdScales[fd] - 1.0) >= 1e-9)
-                    anyNonIdentity = true;
+
+                if (Math.Abs(perFdScales[fd] - topScale) >= 1e-9)
+                    anyOwnScale = true;
             }
-            // Only materialise the per-FD array when at least one FD differs from the identity scale,
-            // so the common case (all 1.0) avoids an allocation.
-            if (anyNonIdentity)
+            // The per-FD array is kept only where an FD differs from the top-level scale, which
+            // applies where there is none.
+            if (anyOwnScale)
                 fdScales = perFdScales;
             return true;
         }
@@ -413,13 +422,13 @@ internal sealed class CffWidths
 
     // Parses a CFF DICT body (Top DICT or FD dict) for the FontMatrix operator (op 12 7) and returns
     // the scale factor matrix[0] * 1000 that converts charstring-space advance widths to PDF 1/1000
-    // text-space units. Returns 1.0 (the standard 1000-unit em value) when the operator is absent or
-    // the matrix cannot be parsed, so a missing or malformed FontMatrix never produces a wrong scale.
+    // text-space units. Returns null when the operator is absent or the matrix cannot be parsed; a
+    // Top DICT without it has the standard 1000-unit em.
     //
     // CFF FontMatrix operands are real numbers encoded in the nibble format (byte 30); the six elements
     // are pushed as consecutive real operands before the two-byte operator 12 7. Only the first element
     // (index 0, the x-scale 'a') is needed.
-    private static double ParseTopDictFontMatrixScale(ReadOnlySpan<byte> dict)
+    private static double? ParseFontMatrixScale(ReadOnlySpan<byte> dict)
     {
         // We need to track operands to find the first one when op 12 7 appears.
         // Operands are pushed in order; we capture up to 6 (the full matrix) but only use [0].
@@ -496,7 +505,7 @@ internal sealed class CffWidths
                     // Guard against degenerate values (zero, negative, or absurdly large).
                     if (a > 0 && double.IsFinite(a))
                         return a * 1000.0;
-                    return 1.0;
+                    return null;
                 }
                 stackDepth = 0;
                 continue;
@@ -509,7 +518,7 @@ internal sealed class CffWidths
             }
             i++;
         }
-        return 1.0; // absent or unparseable — default 1000-unit em scale
+        return null; // absent or unparseable
     }
 
     // Decodes a CFF real number (byte 30 nibble encoding, TN 5176 §4). On entry i points to the
