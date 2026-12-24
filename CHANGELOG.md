@@ -1383,6 +1383,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`Jbig2ImageLoader` loads a standard JBIG2 file (#570).** A file with the ITU-T T.88 Annex D
+  header, in the sequential or the random-access organisation, with a known or unknown page count,
+  was refused: the flags byte and the page count were read as the start of a segment. It now loads,
+  and the image holds the segments of its first page, without the file header. The file has to keep
+  the rules listed on `Jbig2ImageLoader`; the coded data of the segments is not checked. A file that
+  breaks one of them is still refused, as is a coloured file, a segment of unknown length, an unknown
+  page height and a segment or page number above 2147483647, unless its bytes after the ID string
+  read as segments. The ID string followed directly by segments, and the segments alone, are still
+  accepted.
+
+- **Every JBIG2 image decoded with `ImageDecodeMode.DecodeToRaster` was a negative and is now the
+  right way round (#619).** Black pixels were stored as sample 1 in `/DeviceGray`, where 1 is white.
+  They are now stored as 0, so every byte of the raster is the complement of what it was, except
+  where the composition changes below also apply. Padding bits at the end of a row change with it. `Passthrough` output does not change. Code that inverted
+  the raster itself to make up for the fault has to stop doing so.
+
+- **`DecodeToRaster` now composes a JBIG2 page as T.88 says (#620).** The page starts with its
+  default pixel value, and a generic region is combined with its own operator (OR, AND, XOR, XNOR or
+  REPLACE). Both were ignored before: the page started white and every region was ORed in. A page
+  flagged as possibly coloured still starts white. The reserved operators 5 to 7 are still read as
+  OR in embedded form and after the ID string alone; version 3.0 will refuse them.
+
+- **An intermediate JBIG2 generic region is no longer drawn on the page (#620).** `DecodeToRaster`
+  drew a segment of type 36 like an immediate region. T.88 8.2 holds it aside for a refinement
+  region, which this loader does not decode, so its pixels no longer appear.
+
+- **A JBIG2 segment numbered 2147483648 or higher is read with 4-byte references.** The number was
+  taken as negative, so its referred-to numbers were read as 1 byte each, and the segments after it
+  at the wrong place. This is in embedded form and after the ID string alone; an Annex D file with
+  such a number is refused.
+
+- **A JBIG2 page other than page 1 is embedded as page 1 (#621).** `Passthrough` kept the page
+  association of the source, and a PDF image uses page 1 only (ISO 32000-1, 7.4.7). The segments of
+  the embedded page now say page 1; global segments still say 0. Where the first page information
+  segment is on page 0, which T.88 does not allow, nothing is rewritten.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
@@ -2764,14 +2800,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page, so the loader embeds the page the first page-information segment names, with the segments
   of no page, under `Passthrough` and `DecodeToRaster`. This is a deliberate output change:
   `Passthrough` embedded every page's segments and `DecodeToRaster` composited every page into one
-  raster on 2.3.3. A segment of unknown length is dropped under `Passthrough`, as on 2.3.3, and
+  raster on 2.3.3. In embedded form or after the ID string alone, a segment of unknown length is dropped under
+  `Passthrough`, as on 2.3.3, and
   ends what is read of the stream; nothing reports it yet (#607). Do not pass a multi-page stream;
-  3.0 refuses it. **Attention**: only the 8-byte ID string is stripped, as on 2.3.3, so a file with
-  the T.88 Annex D file header whose bytes after the ID string do not read as segments throws
-  `InvalidDataException` in both modes. `DecodeToRaster` stores the decoded bits unchanged as
-  `/DeviceGray`, while T.88 (5.6, NOTE 1) gives 1 as black, so its raster renders as a negative, as
-  on 2.3.3. `Jbig2ImageLoader.Load(bytes, null)` throws `ArgumentNullException` (`options`) where it
-  threw `NullReferenceException`.
+  3.0 refuses it. `Jbig2ImageLoader.Load(bytes, null)` throws `ArgumentNullException` (`options`)
+  where it threw `NullReferenceException`.
 
 - **A paragraph no longer wraps at U+202F NARROW NO-BREAK SPACE or U+2007 FIGURE SPACE (#562).**
   With U+00A0 these are the white-space characters in UAX #14's GL class, but only U+00A0 was kept,

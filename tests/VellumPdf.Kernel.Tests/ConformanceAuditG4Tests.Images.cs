@@ -306,13 +306,12 @@ public sealed partial class ConformanceAuditG4Tests
         Assert.Null(image.Dict.Get(N("Decode")));
     }
 
-    [Fact(Skip = "Gap #621: a JBIG2 page whose segments are associated with page 2 is written with that association, " +
-        "and a PDF image XObject may use page 1 only (ISO 32000-2, 7.4.7).")]
+    [Fact]
     public void Iso32000_2_7_4_7_AJbig2ImageStreamAssociatesItsSegmentsWithPageOne()
     {
         var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jbig2-page-two", Jbig2(16, 16, page: 2), 16, 16,
             "DeviceGray", 1, "JBIG2Decode")));
-        Assert.DoesNotContain(2, ReadPageAssociations(image.Raw));
+        Assert.Equal([1, 1], ReadPageAssociations(image.Raw));
     }
 
     private static byte[] Jbig2Segment(int number, int type, int page, byte[] data)
@@ -668,14 +667,6 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     // ── Gaps found by this audit: the current output, and the output the clause needs ─────────────
-
-    [Fact]
-    public void Iso32000_2_7_4_7_PinsTodayAJbig2PageKeepsTheAssociationItsSourceGaveIt()
-    {
-        var image = Written(ImageFile(PdfConformance.None, new Kind("jbig2-page-two", Jbig2(16, 16, page: 2), 16, 16,
-            "DeviceGray", 1, "JBIG2Decode")));
-        Assert.Contains(2, ReadPageAssociations(image.Raw));
-    }
 
     private static byte[] AssociatedAlphaTiff() => Tiff(true,
         [.. BaseTags(2, 1, 8, 2, 4), Short(338, 1)],
@@ -1238,12 +1229,15 @@ public sealed partial class ConformanceAuditG4Tests
     }
 
     [Fact]
-    public void Iso32000_2_7_4_7_AFullAnnexDFileHeaderIsRefusedAndNotDropped()
+    public void Iso32000_2_7_4_7_AFullAnnexDFileHeaderIsReadAndNotCopied()
     {
-        // ID string, flags (sequential, page count known) and a page count of 1, then the segments: the loader
-        // reads the ID string only, so the flags and count are read as a segment header and the file is refused.
-        byte[] source = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0, 0, 0, 1, .. Jbig2(16, 16)[8..]];
-        Assert.Throws<InvalidDataException>(() => LayoutImage.FromBytes(source));
+        // ID string, flags (sequential, page count known), a page count of 1, the segments and an end of page.
+        byte[] source = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0, 0, 0, 1, .. Jbig2(16, 16)[8..],
+            .. Jbig2Segment(2, 49, 1, [])];
+        var image = Written(ImageFile(PdfConformance.PdfA2b, new Kind("jbig2-file", source, 16, 16, "DeviceGray", 1,
+            "JBIG2Decode")));
+
+        Assert.Equal([48, 39], SegmentTypes(image.Raw));
     }
 
     private static List<int> SegmentTypes(byte[] body)

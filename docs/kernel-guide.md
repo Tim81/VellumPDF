@@ -363,15 +363,21 @@ for Group 4 or for JPEG strips, which pass through either way.
 source is split into a page stream and a `/JBIG2Globals` stream with its
 end-of-file and end-of-page segments dropped, only the first page of a
 multi-page stream is embedded (a first page-information segment with page
-association 0 names no page, and keeps every segment), and a bare JPEG 2000
+association 0 names no page, and keeps every segment), a first page with another
+number is written as page 1, and a bare JPEG 2000
 codestream is wrapped in a minimal JP2 container around the unchanged
 codestream. `DecodeToRaster` decodes the later JBIG2 pages and discards them, so
-a later page it cannot decode refuses the file. A JBIG2 segment of unknown length
-(0xFFFFFFFF) is dropped under passthrough, and that can leave the image blank;
+a later page it cannot decode refuses the file. It stores a black pixel as 0,
+starts the page with its default pixel value and applies each generic region's
+combination operator. In embedded form, or after the ID string alone, a JBIG2
+segment of unknown length (0xFFFFFFFF) is dropped under passthrough, and that can leave the image blank;
 `DecodeToRaster` refuses it on a generic region with `InvalidDataException`.
-Only the 8-byte ID string is stripped from a JBIG2 file, so a file with the T.88
-Annex D file header throws `InvalidDataException` in both modes unless its bytes
-after the ID string read as segments.
+A JBIG2 file with the T.88 Annex D header loads in the sequential or the
+random-access organisation when it keeps the rules `Jbig2ImageLoader` lists; a
+file that breaks one throws `InvalidDataException`, as does a coloured file or a
+segment of unknown length, unless its bytes after the ID string read as segments.
+The ID string followed directly by segments, and the segments alone, are still
+accepted.
 
 PNG images with an alpha channel automatically produce an `/SMask` soft-mask
 stream.

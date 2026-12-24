@@ -11,28 +11,50 @@ namespace VellumPdf.Images;
 /// <para><b>Organisations:</b> PDF <c>/JBIG2Decode</c> uses the <i>embedded</i> organisation (T.88
 /// D.3): no file header; the segments of the page go in the image stream; the global segments (page
 /// association 0, such as symbol dictionaries, pattern dictionaries and tables) go in a separate stream referenced as
-/// <c>/DecodeParms &lt;&lt; /JBIG2Globals &lt;ref&gt; &gt;&gt;</c>. The input is that form, or the same
-/// segments after the 8-byte ID string <c>97 4A 42 32 0D 0A 1A 0A</c>, which is stripped.</para>
+/// <c>/DecodeParms &lt;&lt; /JBIG2Globals &lt;ref&gt; &gt;&gt;</c>. The input is that form, or a file that starts
+/// with the 8-byte ID string <c>97 4A 42 32 0D 0A 1A 0A</c>.</para>
 ///
-/// <para><b>A file with the T.88 Annex D file header is refused unless its bytes after the ID string
-/// read as segments.</b> Only the ID string is stripped. The flags byte and page count that Annex D (D.4.2,
-/// D.4.3) puts after it are not read as header fields, so a file that carries them, or is in the
-/// random-access organisation, is refused with <see cref="InvalidDataException"/> in both
-/// <see cref="ImageDecodeMode"/>s unless those bytes happen to read as a valid segment sequence.
-/// Pass the segments without the file header.</para>
+/// <para><b>Files:</b> a file with the ID string is first read as a T.88 Annex D file, in the sequential (D.1) or
+/// random-access (D.2) organisation: flags byte, page count unless the flags say it is unknown, then the segments.
+/// Failing that, the bytes after the ID string are read as segments, a form T.88 does not define and this loader
+/// has taken since before 2.0.</para>
+///
+/// <para><b>A file of Annex D that breaks a rule below is refused with <see cref="InvalidDataException"/></b> in both
+/// <see cref="ImageDecodeMode"/>s, unless its bytes after the ID string read as segments. Checked: the reserved bits of
+/// the file header flags and the page count (D.4.2, D.4.3); an end of file segment in
+/// random access, with no data after the last segment (D.2); increasing segment numbers (D.1, D.2); segment types
+/// (7.3); referred-to counts, retain bits and earlier, existing segments (7.2.4, 7.2.5); which type refers to which,
+/// how many, and across which pages (7.3.1, 7.3.2); that only an extension segment referring to it alone refers to a
+/// deferred non-retain segment (7.2.3); reserved bits and operators of region and generic region flags, and no
+/// template with MMR (7.4.1, 7.4.6.2); the operator, size and location of a refinement region (7.4.7.5); the page
+/// information segment, first and once on each page, 19 bytes, and what its flags allow (7.4.8); stripes (7.4.8.6,
+/// 7.4.10); end of page and end of file (7.4.9, 7.4.11); where profiles segments stand (7.4.12); and a page 1.</para>
+///
+/// <para><b>Not checked</b> in such a file: the coded data of any segment, and the flags and size fields in front of it
+/// in dictionaries, text, halftone and refinement regions (7.4.2 to 7.4.5, 7.4.7.2); bit 2 of the file header flags, which has to
+/// be set where a generic region uses a template with 12 adaptive pixels (D.4.2), because a file of the T.88
+/// conformance data leaves it clear; the profiles a profiles segment lists (7.4.12); what stands between a deferred
+/// non-retain segment and its extension segments; that the first page in the file is page 1; and that a count of four
+/// or fewer referred-to segments uses the one-byte field (7.2.4). Input without the ID string is checked against none
+/// of the rules above.</para>
+///
+/// <para><b>Also refused in such a file:</b> colour, because a 1-bit <c>/DeviceGray</c> image cannot hold it; a segment
+/// of unknown length, whose end this loader does not look for; an unknown page height; a segment or page number above
+/// 2147483647; and more than 65536 segments.</para>
 ///
 /// <para><b>One page:</b> a PDF image is one page, so only the first page of a multi-page stream is
 /// embedded. The first page is the one named by the page association of the first
 /// page-information segment (type 48). Its segments are kept, with the segments that belong to no
 /// page (page association 0), and the segments of every other page are dropped. The width and height
 /// are the first page's. A first page-information segment with page association 0 names no page, so
-/// every segment is kept. <see cref="ImageDecodeMode.DecodeToRaster"/> still decodes the regions of
+/// every segment is kept and no page association is rewritten. A PDF image uses page 1 (ISO 32000-1 7.4.7), so the
+/// embedded segments of a first page with another number are written with page association 1. <see cref="ImageDecodeMode.DecodeToRaster"/> still decodes the regions of
 /// the other pages and discards the result, so a later page with a region this loader cannot decode, or
 /// whose data length is unknown, refuses the file there. <b>Do not pass</b> a multi-page stream: the
 /// other pages are lost without a word, and 3.0 refuses it.</para>
 ///
-/// <para><b>Unknown segment length:</b> a segment whose data length field is 0xFFFFFFFF (ITU-T T.88
-/// 7.2.7) is not embedded, because this loader does not scan the data for the end marker that clause
+/// <para><b>Unknown segment length:</b> in embedded form, or after the ID string alone, a segment whose data length
+/// field is 0xFFFFFFFF (ITU-T T.88 7.2.7) is not embedded, because this loader does not scan the data for the end marker that clause
 /// describes and so cannot say where such a segment ends.
 /// <see cref="ImageDecodeMode.Passthrough"/> drops it, which can leave a page blank without a word;
 /// <b>do not pass</b> such a segment, because 3.0 refuses it and nothing reports it.
@@ -41,11 +63,21 @@ namespace VellumPdf.Images;
 /// <see cref="InvalidDataException"/> naming the segment. A stream takes the rest of the data as an
 /// unknown-length segment's own, so what follows one is not seen.</para>
 ///
-/// <para><b>Polarity:</b> <see cref="ImageDecodeMode.DecodeToRaster"/> stores the decoded bits unchanged as
-/// <c>/DeviceGray</c> without <c>/Decode</c>, whose default maps sample 0 to black (ISO 32000-2 8.9.5.2),
-/// while T.88 (clause 3, NOTE 1; 5.6) gives 1 as black as the typical reading, so the raster renders as a
-/// negative. <see cref="ImageDecodeMode.Passthrough"/> embeds the segments as they are and has no such
-/// inversion.</para>
+/// <para><b>Page composition:</b> <see cref="ImageDecodeMode.DecodeToRaster"/> starts the page with its default pixel
+/// value (page information flags bit 2) and combines each immediate generic region with the operator the region
+/// gives, OR, AND, XOR, XNOR or REPLACE (T.88 7.4.1.5, 8.2), over the region's own rectangle. A page whose flags
+/// say it might contain colour (bit 7) starts white, because T.88 7.4.8.5 makes its background transparent. An
+/// intermediate generic region (type 36) is decoded and not drawn: T.88 8.2 holds it aside for a refinement region,
+/// which this loader does not decode.</para>
+///
+/// <para><b>Do not pass</b> a region with the reserved combination operator 5, 6 or 7 in embedded form, or in the
+/// ID string followed by segments, to <see cref="ImageDecodeMode.DecodeToRaster"/>: it is drawn with OR, as before,
+/// and version 3.0 will refuse it. An Annex D file with such a region is refused now.</para>
+///
+/// <para><b>Polarity:</b> under <see cref="ImageDecodeMode.DecodeToRaster"/> a black pixel is stored as sample 0 and
+/// a white pixel as sample 1, because the image is <c>/DeviceGray</c> without <c>/Decode</c>, where sample 0 is black
+/// (ISO 32000-1 8.9.5.2). T.88 itself codes black as 1; the raster is inverted once, after the page is composed.
+/// Under <see cref="ImageDecodeMode.Passthrough"/> the segments are embedded and the viewer's decoder does this.</para>
 ///
 /// <para>When the input has no global segments the resulting XObject carries no
 /// <c>/JBIG2Globals</c> entry and is self-contained.</para>
@@ -90,7 +122,7 @@ public static class Jbig2ImageLoader
     /// options (passthrough, with globals partitioned out if present).
     /// </summary>
     /// <param name="jbig2">
-    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front.
+    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front, or a T.88 Annex D file.
     /// </param>
     /// <returns>
     /// A <see cref="PdfImageXObject"/> with <c>/Filter /JBIG2Decode</c>.
@@ -100,8 +132,8 @@ public static class Jbig2ImageLoader
     /// </returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="InvalidDataException">
-    /// Thrown on malformed or truncated input, and for a file with the T.88 Annex D file header whose
-    /// bytes after the ID string do not read as segments; see the remarks on this type. A segment whose
+    /// Thrown on malformed or truncated input, and for a T.88 Annex D file that breaks a rule listed in the
+    /// remarks on this type. In embedded form, or after the ID string alone, a segment whose
     /// data length is unknown (0xFFFFFFFF, ITU-T T.88 7.2.7) is dropped, not refused, because this
     /// loader does not scan for the end marker 7.2.7 describes and so cannot say where the segment
     /// ends. <b>Do not pass</b> such a segment: the image is embedded without it, which can leave no
@@ -116,7 +148,7 @@ public static class Jbig2ImageLoader
     /// Loads a JBIG2 image and creates a PDF Image XObject using the specified options.
     /// </summary>
     /// <param name="jbig2">
-    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front.
+    /// The JBIG2 segments in embedded form, with or without the 8-byte ID string in front, or a T.88 Annex D file.
     /// </param>
     /// <param name="options">
     /// Options controlling how the image is mapped into the XObject.
@@ -132,7 +164,9 @@ public static class Jbig2ImageLoader
     /// <returns>A <see cref="PdfImageXObject"/> with the appropriate filter.</returns>
     /// <remarks>
     /// <see cref="ImageLoadOptions.BitDepth"/> is ignored: the image is 1 bit per component in both
-    /// modes.
+    /// modes. Under <see cref="ImageDecodeMode.DecodeToRaster"/> the stored sample of a black pixel is 0. One call
+    /// gives one image, of the first page; under <see cref="ImageDecodeMode.Passthrough"/> its segments are written
+    /// with page association 1.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when <paramref name="jbig2"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException">
@@ -140,12 +174,12 @@ public static class Jbig2ImageLoader
     /// (<c>ParamName</c> <c>options</c>). A call with null data and null options reports the data.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    /// Thrown on malformed or truncated input, and for a file with the T.88 Annex D file header whose
-    /// bytes after the ID string do not read as segments; see the remarks on this type. Under
+    /// Thrown on malformed or truncated input, and for a T.88 Annex D file that breaks a rule listed in the
+    /// remarks on this type. Under
     /// <see cref="ImageDecodeMode.DecodeToRaster"/> it is also thrown for a generic region whose data
     /// length is unknown (0xFFFFFFFF, ITU-T T.88 7.2.7), which this loader cannot decode; the message
-    /// names the segment number. Under <see cref="ImageDecodeMode.Passthrough"/> such a segment is
-    /// dropped; see <see cref="Load(byte[])"/>. Only the first page of a multi-page stream is embedded,
+    /// names the segment number. Under <see cref="ImageDecodeMode.Passthrough"/>, in embedded form or after
+    /// the ID string alone, such a segment is dropped; see <see cref="Load(byte[])"/>. Only the first page of a multi-page stream is embedded,
     /// under either mode, unless the first page-information segment has page association 0, which keeps
     /// every segment. Under <see cref="ImageDecodeMode.DecodeToRaster"/> the other pages are decoded and
     /// discarded, so a region on them that cannot be decoded refuses the file.
@@ -161,14 +195,36 @@ public static class Jbig2ImageLoader
             throw new ArgumentException("JBIG2 data must be non-empty.", nameof(jbig2));
         ArgumentNullException.ThrowIfNull(options);
 
-        // Only the ID string is stripped; embedded-form input has none. What follows is read as
-        // segments, so a file whose Annex D flags byte and page count do not read that way is
-        // refused, as on 2.3.3.
-        var dataStart = StartsWithFileHeader(jbig2) ? FileHeader.Length : 0;
-        var data = jbig2.AsSpan(dataStart);
+        // A file that keeps the rules of Annex D is read as one. Anything else with the ID string is read as
+        // 2.x has always read it, as segments directly after the string (#570). Embedded-form input has no string.
+        ReadOnlySpan<byte> data = jbig2;
+        InvalidDataException? notAFile = null;
+        if (StartsWithFileHeader(jbig2))
+        {
+            try
+            {
+                data = Jbig2AnnexD.ReadSegments(jbig2, MaxSegments);
+            }
+            catch (InvalidDataException fault)
+            {
+                notAFile = fault;
+                data = jbig2.AsSpan(FileHeader.Length);
+            }
+        }
 
-        var segments = ParseSegments(data);
-        var (width, height, firstPage) = ReadPageInfo(segments, data);
+        List<SegmentHeader> segments;
+        int width, height, firstPage;
+        try
+        {
+            segments = ParseSegments(data);
+            (width, height, firstPage) = ReadPageInfo(segments, data);
+        }
+        catch (InvalidDataException direct) when (notAFile is not null)
+        {
+            throw new InvalidDataException(
+                $"{notAFile.Message} Read as segments directly after the ID string, it fails too: {direct.Message}",
+                notAFile);
+        }
 
         ImageLimits.ValidateDimensions("JBIG2", width, height);
 
@@ -182,7 +238,7 @@ public static class Jbig2ImageLoader
     private readonly struct SegmentHeader
     {
         /// <summary>Segment number (§7.2.1).</summary>
-        public readonly int Number;
+        public readonly uint Number;
         /// <summary>Segment type (§7.2.2 bits 0-5).</summary>
         public readonly int Type;
         /// <summary>Page association (§7.2.6). 0 = globally referenced.</summary>
@@ -197,7 +253,8 @@ public static class Jbig2ImageLoader
         public SegmentHeader(int number, int type, int pageAssociation,
             int headerStart, int dataOffset, long dataLength)
         {
-            Number = number;
+            // Unsigned (7.2.2). It is held as an int up to here, so one from 2^31 would print as negative.
+            Number = unchecked((uint)number);
             Type = type;
             PageAssociation = pageAssociation;
             HeaderStart = headerStart;
@@ -269,7 +326,8 @@ public static class Jbig2ImageLoader
 
             // §7.2.5 Referred-to segment numbers.
             // Each entry is 1, 2, or 4 bytes depending on the current segment number.
-            int refEntryBytes = segNumber <= 256 ? 1 : segNumber <= 65536 ? 2 : 4;
+            // A segment number is unsigned (7.2.2), so one from 2^31 takes 4-byte references too.
+            int refEntryBytes = (uint)segNumber <= 256 ? 1 : (uint)segNumber <= 65536 ? 2 : 4;
             var refSectionBytes = (long)refCount * refEntryBytes;
             if (pos + refSectionBytes > data.Length)
                 throw new InvalidDataException("JBIG2: truncated referred-to segment numbers.");
@@ -307,7 +365,7 @@ public static class Jbig2ImageLoader
             {
                 if (dataOffset + dataLength > data.Length)
                     throw new InvalidDataException(
-                        $"JBIG2: segment {segNumber} data length {dataLength} " +
+                        $"JBIG2: segment {(uint)segNumber} data length {dataLength} " +
                         $"at offset {dataOffset} exceeds buffer size {data.Length}.");
                 pos += (int)dataLength;
             }
@@ -419,6 +477,10 @@ public static class Jbig2ImageLoader
 
             var segBytes = data[seg.HeaderStart..segEnd].ToArray();
 
+            // ISO 32000-1 7.4.7: the page's segments are associated with page 1 (#621). Page 0 stays 0.
+            if (seg.PageAssociation != 0 && seg.PageAssociation == firstPage && firstPage != 1)
+                AssociateWithPageOne(segBytes, seg.DataOffset - seg.HeaderStart);
+
             if (IsGlobalSegment(seg))
                 globalBuf.Write(segBytes);
             else
@@ -439,6 +501,16 @@ public static class Jbig2ImageLoader
             bitsPerComponent: 1,
             decodeParms: null,
             jbig2Globals: globalsBytes);
+    }
+
+    // The page association is 1 byte, or 4 when bit 6 of the header flags is set (T.88 7.2.6), and the 4-byte
+    // data length follows it at the end of the header. The field keeps its size.
+    private static void AssociateWithPageOne(byte[] segment, int headerLength)
+    {
+        var size = (segment[4] & 0x40) != 0 ? 4 : 1;
+        var field = segment.AsSpan(headerLength - 4 - size, size);
+        field.Clear();
+        field[^1] = 1;
     }
 
     /// <summary>
@@ -496,6 +568,15 @@ public static class Jbig2ImageLoader
         var raster = new byte[(int)outputSize];
         byte[]? discarded = null;
 
+        // T.88 8.2: the page buffer is filled with the page's default pixel value before any region is drawn (#620).
+        // Flags bit 7 is the exception. 7.4.8.5: "If this bit is 1, then such segments may be associated with the
+        // page, and the background of this page shall be treated as transparent irrespective of the value of bit 2
+        // (Page default pixel value)." It names no pixel value for a 1-bit image, so such a page starts white, as
+        // every page did before.
+        var pageFlags = ReadPageFlags(segments, data);
+        if ((pageFlags & 0x04) != 0 && (pageFlags & 0x80) == 0)
+            Array.Fill(raster, (byte)0xFF);
+
         foreach (var seg in segments)
         {
             var onPage = BelongsToPage(seg, firstPage);
@@ -517,12 +598,17 @@ public static class Jbig2ImageLoader
 
             // The regions of the other pages are decoded so that one this loader cannot decode is
             // refused, and the result is thrown away.
+            // An intermediate region is held aside for a refinement (T.88 8.2), so it is not drawn either.
             byte[] target = raster;
-            if (!onPage)
+            if (!onPage || seg.Type == SegmentTypeIntermediateGenericRegion)
                 target = discarded ??= new byte[raster.Length];
 
             DecodeGenericRegion(seg, data, target, width, height, rowBytes);
         }
+
+        // T.88 codes black as 1; in /DeviceGray with the default /Decode, 0 is black (#619).
+        for (var i = 0; i < raster.Length; i++)
+            raster[i] = (byte)~raster[i];
 
         return new PdfImageXObject(
             width, height, raster,
@@ -550,7 +636,8 @@ public static class Jbig2ImageLoader
         var regionHeight = ReadInt32(data, off + 4);
         var regionX = ReadInt32(data, off + 8);
         var regionY = ReadInt32(data, off + 12);
-        // data[off + 16] = region combination flags (§7.4.1 table 22) — not needed here.
+        // The external combination operator (T.88 7.4.1.5).
+        var combination = data[off + 16] & 0x07;
         var grFlags = data[off + 17];
 
         // grFlags bit 0: 1 = MMR (T.6), 0 = arithmetic (MQ-coder).
@@ -588,7 +675,19 @@ public static class Jbig2ImageLoader
         BlitRegion(
             regionRaster, regionWidth, regionHeight, regionRowBytes,
             raster, pageWidth, pageHeight, pageRowBytes,
-            regionX, regionY);
+            regionX, regionY, combination);
+    }
+
+    // The flags byte of the page information segment that ReadPageInfo took the size from (T.88 7.4.8.5).
+    private static int ReadPageFlags(List<SegmentHeader> segments, ReadOnlySpan<byte> data)
+    {
+        foreach (var seg in segments)
+        {
+            if (seg.Type == SegmentTypePageInformation)
+                return data[seg.DataOffset + 16];
+        }
+
+        return 0;
     }
 
     // ── Region blit ───────────────────────────────────────────────────────────
@@ -596,7 +695,7 @@ public static class Jbig2ImageLoader
     private static void BlitRegion(
         byte[] src, int srcWidth, int srcHeight, int srcRowBytes,
         byte[] dst, int dstWidth, int dstHeight, int dstRowBytes,
-        int dstX, int dstY)
+        int dstX, int dstY, int combination)
     {
         for (var row = 0; row < srcHeight; row++)
         {
@@ -611,12 +710,20 @@ public static class Jbig2ImageLoader
                 var srcBit = 7 - (col % 8);
                 var bit = (src[srcByte] >> srcBit) & 1;
 
-                if (bit == 1)
+                var dstByte = dstRow * dstRowBytes + dstCol / 8;
+                var mask = 1 << (7 - (dstCol % 8));
+                var old = (dst[dstByte] & mask) == 0 ? 0 : 1;
+
+                // 5 to 7 are reserved and read as OR; 3.0 refuses them.
+                var result = combination switch
                 {
-                    var dstByte = dstRow * dstRowBytes + dstCol / 8;
-                    var dstBit = 7 - (dstCol % 8);
-                    dst[dstByte] |= (byte)(1 << dstBit);
-                }
+                    1 => old & bit,
+                    2 => old ^ bit,
+                    3 => old ^ bit ^ 1,
+                    4 => bit,
+                    _ => old | bit,
+                };
+                dst[dstByte] = (byte)(result == 0 ? dst[dstByte] & ~mask : dst[dstByte] | mask);
             }
         }
     }
