@@ -285,6 +285,8 @@ VellumPdf.Layout.Elements.PageLabelRange.NoHeader.get -> bool
 VellumPdf.Layout.Elements.PageLabelRange.NoHeader.init -> void
 VellumPdf.Layout.Elements.PageLabelRange.NoFooter.get -> bool
 VellumPdf.Layout.Elements.PageLabelRange.NoFooter.init -> void
+VellumPdf.Layout.Elements.PageLabelRange.ContinueNumbering.get -> bool
+VellumPdf.Layout.Elements.PageLabelRange.ContinueNumbering.init -> void
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.get -> bool
 VellumPdf.Layout.Elements.RunningBand.RangePagesToken.init -> void
 VellumPdf.Layout.Elements.Caption

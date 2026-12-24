@@ -922,7 +922,9 @@ public sealed class Document : IDisposable
     /// prints them.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused here.</b> <see cref="PageLabelRange"/> refuses its own bad input, and
+    /// <b>Nothing is refused here.</b> <see cref="PageLabelRange"/> refuses its own bad input, the save
+    /// refuses a range with <see cref="PageLabelRange.ContinueNumbering"/> set, which no page comes
+    /// before, with <see cref="InvalidOperationException"/>, and
     /// a break's range is on <see cref="PageBreak.PageLabel"/>. Setting this is the same as a
     /// labelled <see cref="PageBreak"/> before the first element, except that it needs no element
     /// to follow. A range that a <see cref="PageBreak.PageLabel"/> starts on the first page
@@ -2366,7 +2368,10 @@ public sealed class Document : IDisposable
     /// document cannot be saved again; for a custom renderer's link with a blank URI on the page
     /// under PDF/UA-1 (see <see cref="Core.DrawContext.AddUriLinkAnnotation"/>), after the layout, so the document cannot be saved
     /// again; and when an anchor's element or line was never
-    /// drawn, after the layout, so the document cannot be saved again. It is also raised when
+    /// drawn, after the layout, so the document cannot be saved again. It is also raised for
+    /// <see cref="PageLabelRange.ContinueNumbering"/>: on <see cref="PageLabel"/>, before any
+    /// layout, so the document stays saveable, and for a continued number that cannot be written,
+    /// after which the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
     /// whose save threw once its layout had started. For the element inputs, the boundary

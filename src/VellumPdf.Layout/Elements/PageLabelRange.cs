@@ -7,7 +7,8 @@ namespace VellumPdf.Layout.Elements;
 
 /// <summary>
 /// How a run of pages is numbered in a viewer's page box: a style, an optional prefix and the
-/// number of the first page (ISO 32000-2, 12.4.2). A range lasts until the next one starts.
+/// number of the first page (ISO 32000-2, 12.4.2). A range lasts until the next one starts. With
+/// <see cref="ContinueNumbering"/> the first number follows the page before instead.
 /// </summary>
 /// <remarks>
 /// <b>A bad style, first number or prefix is refused by the constructor.</b> An undefined
@@ -37,6 +38,7 @@ namespace VellumPdf.Layout.Elements;
 /// page whose label is too long, with <see cref="InvalidOperationException"/> naming the page,
 /// when a running band shows it as <c>{page}</c>; the document cannot be saved again, because the
 /// layout had started.</para>
+/// <para><see cref="ContinueNumbering"/> has refusals of its own, at its setter and at the save.</para>
 /// </remarks>
 public sealed class PageLabelRange
 {
@@ -98,7 +100,60 @@ public sealed class PageLabelRange
     public string? Prefix { get; }
 
     /// <summary>The number of the range's first page.</summary>
+    /// <remarks>
+    /// <b>Nothing is refused here.</b> A range with <see cref="ContinueNumbering"/> set keeps 1
+    /// here: the number it gets depends on where it starts and is not stored in the range.
+    /// </remarks>
     public int FirstNumber { get; }
+
+    private bool _continueNumbering;
+
+    /// <summary>
+    /// Whether the first page of the range gets the number after that of the page before it, in
+    /// place of <see cref="FirstNumber"/>. The default is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Setting it on a range whose first number is not 1 is refused</b> by the setter, with
+    /// <see cref="ArgumentException"/>: the two say different things about the first page. A given
+    /// <c>firstNumber: 1</c> cannot be told from the default, and is accepted.
+    /// <para><b>The save refuses it on <see cref="Document.PageLabel"/></b>, before any layout, with
+    /// <see cref="InvalidOperationException"/>: that range starts at the first page. The document
+    /// can be saved once the range is changed. A range on a <see cref="PageBreak.PageLabel"/> whose
+    /// page is the first page is not refused, and starts at 1.</para>
+    /// <para><b>The save also refuses a continued number that cannot be written</b>, with
+    /// <see cref="InvalidOperationException"/>: one above <see cref="int.MaxValue"/>, or one whose
+    /// label, prefix included, would be longer than 32,767 characters, whether or not a band prints
+    /// it. The layout has started by then, so the document cannot be saved again.</para>
+    /// <para>The style, prefix and bands are this range's own; only the number goes on. The count is
+    /// of pages, so the blank page a <see cref="PageBreak.Recto"/> break inserts takes a number, and
+    /// a <see cref="PdfPageLabelStyle.None"/> range before, which shows none, still counts its
+    /// pages. When two ranges start on one page the later one applies, and if it continues, it goes
+    /// on from the page before both. <c>{rangepages}</c> still counts the pages of this range alone.
+    /// <c>{page}</c>, page references, a table of contents, an index and the file's
+    /// <c>/PageLabels</c> show the same number. An instance used in two places continues at each
+    /// from the page before it.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this setter when <see cref="FirstNumber"/> is not 1 and this is
+    /// <see langword="true"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this setter; see the remarks.
+    /// </exception>
+    public bool ContinueNumbering
+    {
+        get => _continueNumbering;
+        init
+        {
+            if (value && FirstNumber != 1)
+                throw new ArgumentException(
+                    FormattableString.Invariant(
+                        $"ContinueNumbering cannot be set on a range whose firstNumber is {FirstNumber}: a range that continues takes its first number from the page before it. Leave firstNumber out, or leave ContinueNumbering false."),
+                    nameof(ContinueNumbering));
+            _continueNumbering = value;
+        }
+    }
 
     private RunningBand? _header;
     private RunningBand? _footer;

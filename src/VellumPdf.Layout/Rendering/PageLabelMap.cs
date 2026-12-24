@@ -23,27 +23,66 @@ internal sealed class PageLabelMap
 {
     // Ascending by start. A pass places pages in order, so Add only ever appends or replaces the
     // last entry.
-    private readonly List<(int Start, PageLabelRange Range)> _ranges = [];
+    private readonly List<(int Start, PageLabelRange Range, int FirstNumber)> _ranges = [];
 
     internal bool IsEmpty => _ranges.Count == 0;
 
-    internal IReadOnlyList<(int Start, PageLabelRange Range)> Ranges => _ranges;
+    /// <summary>
+    /// The ranges, ascending by start. <c>FirstNumber</c> is the number of the start page: the
+    /// range's own, or for a range that continues, the one worked out in <see cref="Add"/>.
+    /// </summary>
+    internal IReadOnlyList<(int Start, PageLabelRange Range, int FirstNumber)> Ranges => _ranges;
 
     /// <summary>
     /// Starts <paramref name="range"/> at <paramref name="start"/>. A range already there is
-    /// replaced, which is the rule for two ranges that land on one page: the later one wins.
+    /// replaced, which is the rule for two ranges that land on one page: the later one wins. A range
+    /// that continues takes its number from the page before <paramref name="start"/>, so a range it
+    /// replaces does not count.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="range"/> continues and its first number would pass
+    /// <see cref="int.MaxValue"/>, or its first label 32,767 characters.
+    /// </exception>
     internal void Add(int start, PageLabelRange range)
     {
+        // Placements arrive in page order, so a start at or before the last one is the same page; a
+        // start before it would be a placement out of order, which the loop cannot produce.
         if (_ranges.Count > 0 && _ranges[^1].Start >= start)
         {
-            // Placements arrive in page order, so this is the same page; a start before the last
-            // one would be a placement out of order, which the loop cannot produce.
-            _ranges[^1] = (_ranges[^1].Start, range);
-            return;
+            start = _ranges[^1].Start;
+            _ranges.RemoveAt(_ranges.Count - 1);
         }
 
-        _ranges.Add((start, range));
+        _ranges.Add((start, range, range.ContinueNumbering ? NumberAfterPrevious(start, range) : range.FirstNumber));
+    }
+
+    // The number of the page before the one at `start`, plus 1. With no range before, the page before
+    // is numbered as a viewer numbers it without labels, its index plus 1.
+    private int NumberAfterPrevious(int start, PageLabelRange range)
+    {
+        var number = _ranges.Count == 0
+            ? (long)start + 1
+            : (long)_ranges[^1].FirstNumber + (start - _ranges[^1].Start);
+
+        var where = FormattableString.Invariant(
+            $"The page-label range that starts at page {start + 1} continues the numbering, so it starts at number {number}");
+        const string Fix = " Start an earlier range at a smaller number, or set firstNumber on this range instead of ContinueNumbering.";
+
+        if (number > int.MaxValue)
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"{where}, above {int.MaxValue}, the largest number a label range can start at (its /St entry).") + Fix);
+
+        try
+        {
+            _ = PageLabelFormatter.Format(range.Style, range.Prefix, number);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"{where}, whose label would be longer than the {PageLabelFormatter.MaxLength} characters a label can have.") + Fix);
+        }
+
+        return (int)number;
     }
 
     /// <summary>
@@ -84,8 +123,8 @@ internal sealed class PageLabelMap
         var found = IndexAt(pageIndex);
         if (found < 0) return ((long)pageIndex + 1).ToString(CultureInfo.InvariantCulture);
 
-        var (start, range) = _ranges[found];
-        var number = (long)range.FirstNumber + (pageIndex - start);
+        var (start, range, first) = _ranges[found];
+        var number = (long)first + (pageIndex - start);
         try
         {
             return PageLabelFormatter.Format(range.Style, range.Prefix, number);
@@ -94,7 +133,7 @@ internal sealed class PageLabelMap
         {
             throw new InvalidOperationException(
                 $"The label of page {pageIndex + 1} would be longer than {PageLabelFormatter.MaxLength} characters: " +
-                $"its range starts at {range.FirstNumber} and numbers up from there. Start the range at a smaller number.");
+                $"its range starts at {first} and numbers up from there. Start the range at a smaller number.");
         }
     }
 }

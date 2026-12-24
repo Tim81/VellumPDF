@@ -178,6 +178,26 @@ range that sets only a footer keeps the document's header. `{rangepages}` prints
 in the range the page is in, so a body whose pages restart at 1 can print "page 1 of 12" for its own
 twelve pages.
 
+Each range starts its numbers at `firstNumber`, 1 by default. To change bands inside one run of
+numbers, set `ContinueNumbering` on the later range: its first page gets the number after that of
+the page before it, in the range's own style and prefix. The blank page of a recto break takes a
+number. `Document.PageLabel` cannot continue, and `firstNumber` other than 1 cannot be combined
+with it.
+
+```csharp
+doc.PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman) { NoFooter = true };
+// ... the title page and the colophon, i and ii
+doc.Add(new PageBreak
+{
+    PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman)
+    {
+        ContinueNumbering = true,
+        Footer = new RunningBand("{page}", style),
+    },
+});
+// ... the contents, from iii
+```
+
 ```csharp
 doc.Header = new RunningBand("The Book", style);
 

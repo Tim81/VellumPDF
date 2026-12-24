@@ -521,6 +521,10 @@ public sealed partial class DocumentRenderer
         _navigation = new NavigationPlan();
         _labels = new PageLabelMap();
         _measureLabels = new PageLabelMap();
+        if (DocumentPageLabel is { ContinueNumbering: true })
+            throw new InvalidOperationException(
+                "Document.PageLabel sets ContinueNumbering, but it starts at the first page, which has no page before it " +
+                "to continue from. Leave ContinueNumbering false on that range.");
         _rangeBands = RangeBandSet.Scan(_renderers, DocumentPageLabel);
         _rangeTruncations = _rangeBands is null ? null : new BandTruncationWarning?[_rangeBands.Sites.Count];
         _rangeTexts = null;
@@ -1338,8 +1342,8 @@ public sealed partial class DocumentRenderer
 
             // One call per range, after every page exists: the kernel refuses a range that starts
             // at or after the page count when the file is written.
-            foreach (var (start, range) in _labels.Ranges)
-                _pdf.AddPageLabelRange(start, range.Style, range.Prefix, range.FirstNumber);
+            foreach (var (start, range, firstNumber) in _labels.Ranges)
+                _pdf.AddPageLabelRange(start, range.Style, range.Prefix, firstNumber);
             _drawSink = _placements;
             _drawPages = _pageIndex + 1;
             return _drawPages;

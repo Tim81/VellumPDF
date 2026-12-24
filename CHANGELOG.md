@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A page-label range can go on from the page before (#1048).** With
+  `PageLabelRange.ContinueNumbering`, the first page of a range gets the number after that of the
+  page before it, so a change of bands inside one run of numbers no longer needs a typed
+  `firstNumber`. The range keeps its own style, prefix and bands. `{page}`, page references, the
+  contents, the index and `/PageLabels` show the same number. The property is refused with a
+  `firstNumber` other than 1 and, by the save, on `Document.PageLabel`. A document that does not
+  set it keeps its bytes.
+
 - **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
   font that draws text field values, choice field options and push button captions. The program is
   written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
