@@ -380,8 +380,9 @@ public sealed partial class ConformanceAuditG4Tests
         var failed = failedAll.Where(f => f.StartsWith("6.2.4.3", StringComparison.Ordinal));
         Assert.Equal(ExpectedColourRule(paint, cmykIntent) is { } rule ? [rule] : [], failed.ToArray());
 
-        // 6.2.3 and 6.2.4.2: the profile of the intent, sRGB or the generic CMYK one, is a valid output profile
-        // (prtr or mntr, version below 5), and nothing else in these files fails.
+        // 6.2.3 and 6.2.4.2: the profile of the intent, sRGB or the generic CMYK one, passes veraPDF's rules for an
+        // output profile (prtr or mntr, version below 5), and nothing else in these files fails. The CMYK one has no
+        // colour tables (#1030).
         Assert.DoesNotContain(failedAll, f => f.StartsWith("6.2.3", StringComparison.Ordinal));
         Assert.Equal(failed.ToArray(), failedAll.ToArray());
     }
