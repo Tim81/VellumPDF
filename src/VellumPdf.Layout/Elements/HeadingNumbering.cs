@@ -48,7 +48,9 @@ namespace VellumPdf.Layout.Elements;
 /// heading. The document is still usable after such a refusal:
 /// <see cref="Document.HeadingNumbering"/> and the claim can be changed on it. A heading's own
 /// members are init-only, so <see cref="Heading.Numbering"/> on a numbered heading at level 1 to 5
-/// means building the document again. With <see cref="Document.HeadingNumbering"/> null no number is
+/// means building the document again. So does a Roman value above 3999 in a run that a heading sets
+/// with that property; for the document's own run, another <see cref="Document.HeadingNumbering"/>
+/// can be set. With <see cref="Document.HeadingNumbering"/> null no number is
 /// composed, so a level below 0 or above 5 is then not refused for a number; a numbered heading that
 /// sets <see cref="Heading.Numbering"/> is refused for that. A skipped level outside PDF/UA-1 is not refused: the missing level is the digit 0, so a
 /// level-2 heading right after a level-0 heading is <c>1.0.1</c>, whatever the format of level 1.
@@ -364,6 +366,9 @@ public sealed class HeadingNumbering
     /// language tag, on a <c>Span</c> round the number. On another instance, set with
     /// <see cref="Heading.Numbering"/>, the word is in the heading's language. A table of contents line
     /// and an outline title declare no language.</para>
+    /// <para><b>Do not</b> use one instance with a prefix on headings in two languages: the word is then
+    /// read in each heading's language. Use an instance per language; each is then a run with a count of
+    /// its own.</para>
     /// <para><b>Do not</b> leave the space out: <c>"Appendix"</c> gives <c>AppendixA</c>. A no-break space
     /// (U+00A0) keeps the word and the number on one line.</para>
     /// </remarks>
