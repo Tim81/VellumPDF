@@ -337,7 +337,7 @@ public sealed class CaptionLanguageTests : IDisposable
 
         Assert.Equal("Language", ex.ParamName);
         Assert.Equal(
-            $"The Language \"{language}\" is not a well-formed language tag (RFC 5646, section 2.1: BCP 47, " +
+            $"Caption.Language \"{language}\" is not a well-formed language tag (RFC 5646, section 2.1: BCP 47, " +
             "which ISO 32000-2:2020, 14.9.2.2 names). Write a tag such as \"en\", \"nl-NL\" or \"zh-Hant-TW\", " +
             "or leave Language null. (Parameter 'Language')",
             ex.Message);

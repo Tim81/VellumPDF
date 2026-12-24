@@ -172,8 +172,9 @@ public sealed class CaptionCounter
         init => _label = Text(value);
     }
 
-    /// <summary>The text between the label and the number. Default one space. Not written when
-    /// <see cref="Label"/> is empty.</summary>
+    /// <summary>The text between the label and the number. Default one space. Not written when the
+    /// word is empty: <see cref="Label"/>, or the caption's own <see cref="Caption.Label"/> where it
+    /// is set.</summary>
     /// <remarks>
     /// <b>A null string, or one with an unpaired surrogate or a control character, is
     /// refused</b> by this <c>init</c> accessor, as the type remarks say.

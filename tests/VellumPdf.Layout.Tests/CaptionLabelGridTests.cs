@@ -542,6 +542,59 @@ public sealed class CaptionLabelGridTests
         Assert.Equal(paragraphReported, reports.Contains((LayoutElementKind.Paragraph, 0)));
     }
 
+    // A counted caption that holds only a reference still draws its number, which has no language
+    // (ISO 14289-1, 7.2). The holder comes second, after the captioned element the reference names.
+    [Theory]
+    [InlineData("table", "counted", true)]
+    [InlineData("list", "counted", true)]
+    [InlineData("table", "Numbered false", false)]
+    [InlineData("list", "Numbered false", false)]
+    [InlineData("table", "no counter", false)]
+    [InlineData("list", "no counter", false)]
+    [InlineData("table", "with a Language", false)]
+    [InlineData("list", "with a Language", false)]
+    public void C5_aCaptionOfOnlyAReference(string holder, string variant, bool reported)
+    {
+        var other = holder == "table" ? "list" : "table";
+        var target = variant == "no counter" ? other : holder;
+        var counter = new CaptionCounter { Label = "Item" };
+        var numbering = new CaptionNumbering
+        {
+            Tables = variant != "no counter" || holder != "table" ? counter : null,
+            Lists = variant != "no counter" || holder != "list" ? counter : null,
+        };
+
+        var reports = Reports(
+            null,
+            (d, s) =>
+            {
+                Captioned(d, s, target, new Caption("Afstanden", s) { Label = "Tabel", Language = "nl-NL" });
+                Holder(d, s, holder, new Caption([TextRun.CaptionReference("t", s)])
+                {
+                    Numbered = variant != "Numbered false",
+                    Language = variant == "with a Language" ? "nl-NL" : null,
+                });
+            },
+            numbering);
+
+        var kind = holder == "table" ? LayoutElementKind.Table : LayoutElementKind.List;
+        Assert.Equal(reported ? [(kind, (int?)1)] : [], reports);
+    }
+
+    // A table or a list whose own text is declared, with no anchor.
+    private static void Holder(Document doc, TextStyle style, string kind, Caption caption)
+    {
+        if (kind == "table")
+        {
+            doc.Add(OneCell(style, caption, cellLanguage: "de"));
+            return;
+        }
+
+        var list = new ListElement(ListStyle.UnorderedSquare) { DefaultStyle = new TextStyle { Font = Standard14.Helvetica, FontSize = 12 }, Caption = caption };
+        list.Add(new ListItem("i") { Language = "de" });
+        doc.Add(list);
+    }
+
     [Theory]
     [InlineData(PdfConformance.PdfA2a)]
     [InlineData(PdfConformance.PdfA2b)]

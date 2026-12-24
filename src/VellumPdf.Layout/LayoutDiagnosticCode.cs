@@ -559,7 +559,9 @@ public enum LayoutDiagnosticCode
     /// <see cref="Elements.TextRun.HeadingReference"/> with the title is not counted when its heading
     /// has a well-formed <c>Language</c>, which the label declares. Nor is the label of a
     /// <see cref="Elements.TextRun.CaptionReference"/> that prints a caption's own
-    /// <see cref="Elements.Caption.Label"/> where that caption has a <c>Language</c>.</description></item>
+    /// <see cref="Elements.Caption.Label"/> where that caption has a <c>Language</c>. A numbered caption
+    /// of a table or list with no <c>Language</c> is counted for its number also when all of its own
+    /// runs are such labels.</description></item>
     /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
     /// undeclared whatever its <c>Language</c>.</description></item>
     /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>

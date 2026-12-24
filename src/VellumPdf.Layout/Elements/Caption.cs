@@ -245,7 +245,8 @@ public sealed class Caption
     /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/>. <c>en-1</c> is a tag by that grammar, so
     /// it is not reported.</para>
     /// <para><b>The counter's word stays in the document's language.</b> <see
-    /// cref="CaptionCounter.Label"/> is one word for the whole document, so where this language
+    /// cref="CaptionCounter.Label"/> is one word for every caption it counts that sets no word of its
+    /// own, so where this language
     /// differs, <see cref="Label"/> is null and the counter has a <c>Label</c>, the number drawn
     /// before the caption's text, "Table 2. " for one, is written in a <c>Span</c> that declares
     /// <see cref="Document.Language"/>. A caption reference prints that word and not the caption's
@@ -272,7 +273,7 @@ public sealed class Caption
     public string? Language
     {
         get => _language;
-        init => _language = LanguageTags.Require(value, nameof(Language));
+        init => _language = LanguageTags.Require(value, nameof(Caption), nameof(Language));
     }
 
     private string? _language;
@@ -286,7 +287,8 @@ public sealed class Caption
     /// <remarks>
     /// <b>A value of white space only is refused.</b> This <c>init</c> accessor throws
     /// <see cref="ArgumentException"/> with <c>ParamName</c> <c>Label</c>, because the caption would
-    /// show a number with no word before it. <see cref="CaptionCounter.Label"/> accepts such a value.
+    /// show a number with no word before it. <see cref="CaptionCounter.Label"/> accepts white space
+    /// that holds no control character, such as a space or U+00A0.
     /// <b>So is a value with a control character or an unpaired surrogate,</b> which cannot be drawn.
     /// <para>The word changes this caption alone. The count, <see cref="CaptionCounter.Format"/>, the
     /// separators and <see cref="CaptionCounter.Suffix"/> stay the counter's, and the word never picks
