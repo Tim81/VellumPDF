@@ -2684,7 +2684,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     ? [new LinePiece(wrappedLines[i], openStyle)]
                     : Array.ConvertAll(
                         runLines.Fragments[i],
-                        f => new LinePiece(f.Text, f.Style, links is not null && !(f.Style.MeasureString(f.Text) > 0))))
+                        f => new LinePiece(
+                            f.Text, f.Style, links is not null && !(f.Style.MeasureString(f.Text) > 0),
+                            LabelLanguages.Declared(f.Style.LabelLanguage, cell.Language, ctx))))
             : null;
         var lineHeight = LeadingOf(cell, cs);
         var baselineSize = cell.RunText is { HasText: true } baseline ? baseline.FontSize : cs.FontSize;
@@ -2797,6 +2799,10 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     var shown = takes || (endsWord && i == fragments.Length - 1)
                         ? ParagraphRenderer.WithWordSpace(text, fragment.Style)
                         : text;
+                    var language = spans is null || links?.CarriesLanguage == true
+                        ? null
+                        : LabelLanguages.Declared(fragment.Style.LabelLanguage, cell.Language, ctx);
+                    spans?.CloseLanguageUnless(canvas, language);
                     TextEmitter.SelectFont(ctx, canvas, fragment.Style, shown, ref cellFont);
                     if (!SameColor(currentColor, fragment.Style.Color))
                     {
@@ -2807,6 +2813,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                     canvas.SetTextMatrix(1, 0, 0, 1, textX, pdfTextY);
                     if (spans is not null)
                     {
+                        spans.Declare(canvas, language);
                         if (fragment.Style.Replacement is { } replacement)
                         {
                             var (firstShown, lastShown) = runLines!.Shown(replacement);
@@ -2815,7 +2822,7 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
                         }
                         else
                         {
-                            spans.Close(canvas);
+                            spans.CloseReplacement(canvas);
                         }
                     }
 

@@ -28,7 +28,10 @@ internal sealed class CellRunLines : List<string>
     internal bool CutAfter(int line) =>
         Ranges is { } ranges && line + 1 < ranges.Count && ranges[line].End == ranges[line + 1].Start;
 
-    /// <summary>True when the cell these lines were wrapped from has a run with ActualText.</summary>
+    /// <summary>
+    /// True when the cell these lines were wrapped from has a run with ActualText or a label with
+    /// a language of its own, so that the draw needs <see cref="ActualTextSpans"/>.
+    /// </summary>
     internal bool Replaces { get; init; }
 
     private Dictionary<RunReplacement, ShownLines>? _replacements;
@@ -98,6 +101,9 @@ internal sealed class CellRunText
     // text starts where the text so far ends. Null for a cell with none, so it costs nothing.
     private readonly List<(TextRun Run, int Offset)>? _anchored;
 
+    // True when a run is a label whose language the draw can have to declare.
+    private readonly bool _labelled;
+
     internal CellRunText(IReadOnlyList<TextRun> runs)
     {
         var text = new StringBuilder();
@@ -108,6 +114,7 @@ internal sealed class CellRunText
             if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
             var style = run.Style;
+            _labelled |= style.LabelLanguage is not null;
             if (run.ActualText is { } replacement)
             {
                 style = style.WithReplacement(replacement);
@@ -193,7 +200,7 @@ internal sealed class CellRunText
         var from = double.NegativeInfinity;
         var below = double.PositiveInfinity;
         var ranges = Wrap(d, HardLines(honourBreaks), maxWidth, ref from, ref below, atPlaces);
-        var lines = new CellRunLines { Replaces = Replaces };
+        var lines = new CellRunLines { Replaces = Replaces || _labelled };
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
         lines.Ranges = ranges;
@@ -244,6 +251,10 @@ internal sealed class CellRunText
 
             if (Replaces) text = AsRead(open.First, open.Last, honourBreaks);
             link.Contents = LinkDescription.Of(text, link.Target);
+            // Only linked text counts, as for a paragraph's link.
+            for (var seg = open.First; seg <= open.Last; seg++)
+                if (ParagraphRenderer.IsLinked(_styles[seg]))
+                    link.Read(_styles[seg], SegmentText(seg));
             links ??= new LinkSpan?[_styles.Length];
             Array.Fill(links, link, open.First, open.Last - open.First + 1);
         }

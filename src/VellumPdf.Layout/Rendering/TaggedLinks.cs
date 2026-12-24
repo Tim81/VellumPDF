@@ -27,6 +27,9 @@ internal sealed class TaggedLinks(
     // The words cut over lines, whose sequence can be open when a link is refused.
     public BrokenWords? Words { get; set; }
 
+    // Whether the Link that is open declares the language of its text itself.
+    public bool CarriesLanguage => _open && _current?.LabelLanguage is not null;
+
     // The line that Enter is called for next, in layout space.
     public void Line(double top, double height) => (_lineTop, _lineHeight) = (top, height);
 
@@ -60,8 +63,11 @@ internal sealed class TaggedLinks(
             if (_links.Count == 0 || !ReferenceEquals(_links[^1].Span, span))
             {
                 var link = new PdfStructElem("Link");
-                if (linkLanguage is not null) link.Language = linkLanguage;
-                Element.AddChild(link);
+                // A link that holds only a label with a language of its own declares it, and its
+                // /Contents is in that language too (#957); otherwise it has the holder's.
+                var language = LabelLanguages.Declared(span.LabelLanguage, linkLanguage, ctx) ?? linkLanguage;
+                if (language is not null) link.Language = language;
+                Holder(span).AddChild(link);
                 _links.Add((span, link, []));
             }
 
@@ -71,6 +77,23 @@ internal sealed class TaggedLinks(
         element.AddMarkedContent(ctx.Page!, canvas.BeginMarkedContent(span is null ? type : "Link"));
         canvas.BeginText();
         (_current, _open) = (span, true);
+    }
+
+    // What a new Link element stands in: the piece's element, or for a citation a Reference of it
+    // (ISO 14289-1, 7.9). One Reference holds the citation's links on all its pages: a later piece
+    // finds it as the last kid of the element it continues. Where marked content came after it, a
+    // new one is made, so that the link stays after that content in reading order.
+    private PdfStructElem Holder(LinkSpan span)
+    {
+        if (!span.IsCitation) return Element;
+        var last = Element.KidCount - 1;
+        if (span.Reference is { } held && last >= 0 && ReferenceEquals(Element.KidAt(last).Element, held))
+            return held;
+
+        var reference = new PdfStructElem("Reference");
+        Element.AddChild(reference);
+        span.Reference = reference;
+        return reference;
     }
 
     // Adds what the fragment covers on its line to its link: one box for each stretch of the

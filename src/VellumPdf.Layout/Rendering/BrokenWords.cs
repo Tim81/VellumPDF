@@ -7,8 +7,8 @@ using VellumPdf.Layout.Core;
 namespace VellumPdf.Layout.Rendering;
 
 /// <summary>A stretch of one wrapped line: its text and style, and whether a tagged link shows it
-/// outside the link, because it has no width.</summary>
-internal readonly record struct LinePiece(string Text, TextStyle Style, bool NoLinkArea = false);
+/// outside the link, because it has no width, and the language declared round it.</summary>
+internal readonly record struct LinePiece(string Text, TextStyle Style, bool NoLinkArea = false, string? Language = null);
 
 /// <summary>
 /// The words of one element's lines that were cut over two or more of them. Each is shown inside
@@ -66,6 +66,7 @@ internal sealed class BrokenWords
     {
         var word = new System.Text.StringBuilder();
         TextStyle? style = null;
+        string? language = null;
         for (var line = start; line <= last; line++)
         {
             foreach (var piece in pieces(line))
@@ -73,7 +74,9 @@ internal sealed class BrokenWords
                 // A run with ActualText has its own sequence, a change of link would put the word
                 // in two marked-content sequences, and so would a piece a tagged link leaves out.
                 if (piece.Style.Replacement is not null) return;
-                style ??= piece.Style;
+                if (style is null) (style, language) = (piece.Style, piece.Language);
+                // Nor can one sequence stand over a change of language, which has its own.
+                if (language != piece.Language) return;
                 if (style.LinkUri != piece.Style.LinkUri || style.LinkAnchor != piece.Style.LinkAnchor) return;
                 if (piece.NoLinkArea && (style.LinkUri ?? style.LinkAnchor) is not null) return;
                 word.Append(piece.Text);
