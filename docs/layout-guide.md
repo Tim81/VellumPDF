@@ -157,6 +157,10 @@ document is saved. A run anchor in a running band is refused earlier, by the `Ba
 constructor, because a band can be drawn on many pages and a name has one destination.
 `TextRun.Anchor` lists each refusal and says which of them leaves the document saveable.
 
+Under a PDF/UA-1 claim a page, heading or caption reference is a `Reference` element that holds its
+`Link`. A link of your own with `LinkAnchor` is a `Link` only, so use a reference run for a
+cross-reference (ISO 14289-1, 7.9).
+
 ---
 
 ## Running headers and footers

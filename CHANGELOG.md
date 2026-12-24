@@ -1245,6 +1245,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ActualText` in its place, or the URI or anchor name when that text is blank; white space and control characters become single spaces. A link to an
   anchor, a page reference, and a heading or caption reference in these places are now accepted under
   the claim, except a heading or caption reference inside a heading, which every document refuses.
+  Such a reference is also a `Reference` element that holds its `Link` (ISO 14289-1, 7.9; #954), one
+  over all the pages its label takes. A link of yours to the same anchor directly before or after it,
+  or with only white space between, is in the same `Link` and `Reference`. A link you write yourself
+  gets no `Reference`, because the library cannot tell whether it cites a place: use
+  `TextRun.PageReference`, `HeadingReference` or `CaptionReference` for a cross-reference. A label that
+  lies wholly outside its table cell gets neither element.
   **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
   per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
   ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws

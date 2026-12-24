@@ -424,6 +424,14 @@ public sealed class TextStyle
     /// string cell, a run of a cell built from runs, and a running band.</para>
     /// <para>The name is held as written; see the <c>Anchor</c> property of the element for what a
     /// name may contain. A name is not checked here.</para>
+    /// <para>Under PDF/UA-1 the linked text is a <c>Link</c> element. The library cannot tell whether
+    /// your link cites a place in the document, so it writes no <c>Reference</c> element (ISO 14289-1,
+    /// 7.9). A link of yours directly before or after a reference run to the same anchor, or with only
+    /// white space between, is one <c>Link</c> with it and stands in its <c>Reference</c>.</para>
+    /// <para><b>Do not use</b> a link of your own for a cross-reference under that claim: use
+    /// <see cref="Elements.TextRun.PageReference(string, TextStyle)"/>,
+    /// <see cref="Elements.TextRun.HeadingReference(string, TextStyle, bool)"/> or
+    /// <see cref="Elements.TextRun.CaptionReference(string, TextStyle, bool)"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, for the refusals above.
