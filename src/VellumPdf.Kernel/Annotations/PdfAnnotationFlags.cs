@@ -9,11 +9,10 @@ namespace VellumPdf.Annotations;
 /// </summary>
 /// <remarks>
 /// <see cref="Print"/> alone is the value PDF/A requires: ISO 19005-2 §6.3.2 requires the Print bit
-/// set and <see cref="Hidden"/>, <see cref="Invisible"/> and <see cref="NoView"/> clear on every
-/// non-Popup annotation. That is why it is the default on
+/// set and <see cref="Hidden"/>, <see cref="Invisible"/>, <see cref="ToggleNoView"/> and <see cref="NoView"/>
+/// clear on every non-Popup annotation. That is why it is the default on
 /// <see cref="PdfLinkAnnotation.Flags"/> — writer output is PDF/A-conformant unless a caller
-/// deliberately changes it. Under a PDF/A-2 claim the save refuses a link whose flags break ISO 19005-2,
-/// 6.3.2, which also requires <see cref="ToggleNoView"/> to be clear.
+/// deliberately changes it. Under a PDF/A-2 claim the save refuses a link that breaks this.
 /// </remarks>
 [Flags]
 public enum PdfAnnotationFlags

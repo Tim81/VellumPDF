@@ -199,10 +199,11 @@ public sealed class PdfLinkAnnotation
             .Set(PdfName.Subtype, new PdfName("Link"))
             .Set(new PdfName("Rect"), Rect.ToArray())
             .Set(new PdfName("Border"), border)
-            // Emit the annotation flags (default /F 4 = Print). ISO 19005-2 §6.3.2 requires the
-            // Print bit set and Hidden/Invisible/NoView clear on every non-Popup annotation; a Link
-            // is exempt from the appearance-stream requirement but not the flag requirements
-            // (verified against veraPDF). The default keeps writer output PDF/A-conformant.
+            // Emit the annotation flags (default /F 4 = Print). ISO 19005-2 §6.3.2 requires the Print
+            // bit set and Hidden, Invisible, ToggleNoView and NoView clear on every non-Popup annotation;
+            // a Link is exempt from the appearance-stream requirement but not the flag requirements
+            // (verified against veraPDF). Under a PDF/A-2 claim the save refuses a link that breaks this
+            // (PdfDocument.RefuseLinkFlags).
             .Set(new PdfName("F"), new PdfInteger((int)Flags));
 
         if (QuadPoints is { } quads)

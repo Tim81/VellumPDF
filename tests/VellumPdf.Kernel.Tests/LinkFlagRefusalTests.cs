@@ -146,6 +146,69 @@ public sealed class LinkFlagRefusalTests
         Assert.Throws<ArgumentException>(() => Write("Save", d, new MemoryStream()));
     }
 
+    [Theory]
+    [InlineData(double.NaN, 0)]
+    [InlineData(0, double.PositiveInfinity)]
+    public void AWrittenDestinationThatIsNotFiniteKeepsItsException(double left, double top)
+    {
+        var d = WithDestination(left, top, uri: null);
+
+        Assert.Throws<ArgumentException>(() => Write("Save", d, new MemoryStream()));
+    }
+
+    // With a URI the destination is not written, so the flags are the only fault.
+    [Fact]
+    public void ADestinationThatIsNotWrittenDoesNotHideTheFlags()
+    {
+        var d = WithDestination(double.NaN, 0, "https://example.com/");
+
+        Assert.Throws<InvalidOperationException>(() => Write("Save", d, new MemoryStream()));
+    }
+
+    // The write fails on the null rectangle, after the document is marked written, as it did before.
+    [Fact]
+    public void ARectangleThatIsNullKeepsItsException()
+    {
+        var d = With(PdfConformance.PdfA2b, new PdfLinkAnnotation
+        {
+            Rect = null!,
+            Uri = "https://example.com/",
+            Flags = PdfAnnotationFlags.None,
+        });
+
+        Assert.Throws<NullReferenceException>(() => Write("Save", d, new MemoryStream()));
+        var again = Assert.Throws<InvalidOperationException>(() => Write("Save", d, new MemoryStream()));
+        Assert.Contains("already", again.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Paths))]
+    public void AFormFontThatLacksAShownCharacterIsReportedBeforeTheFlags(string path)
+    {
+        var d = With(PdfConformance.PdfA2b, Link(PdfAnnotationFlags.None));
+        d.AddTextField(d.Pages[0], "f", new PdfRectangle(72, 600, 272, 620), "\u4E00");
+        d.SetFormFont(TestFormFont.Bytes);
+
+        Assert.Throws<ArgumentException>(() => Write(path, d, new MemoryStream()));
+    }
+
+    private static PdfDocument WithDestination(double left, double top, string? uri)
+    {
+        var d = new PdfDocument { Conformance = PdfConformance.PdfA2b };
+        d.Info.Title = "T";
+        var page = d.AddPage();
+        d.RegisterLinkAnnotation(page, new PdfLinkAnnotation
+        {
+            Rect = new PdfRectangle(72, 700, 272, 720),
+            DestPage = page,
+            DestLeft = left,
+            DestTop = top,
+            Uri = uri,
+            Flags = PdfAnnotationFlags.None,
+        });
+        return d;
+    }
+
     [Fact]
     public void ASignaturePagePastTheLastKeepsItsException()
     {

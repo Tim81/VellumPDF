@@ -184,6 +184,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="Save(System.IO.Stream)"/> describes.</para>
     /// <para><b>A form field that shows text is refused at the save under a claim without
     /// <see cref="SetFormFont"/>.</b></para>
+    /// <para><b>A link whose flags ISO 19005-2, 6.3.2 does not allow is refused at the save under a PDF/A-2
+    /// claim:</b> one without <see cref="PdfAnnotationFlags.Print"/>, or with <see cref="PdfAnnotationFlags.Hidden"/>,
+    /// <see cref="PdfAnnotationFlags.Invisible"/>, <see cref="PdfAnnotationFlags.ToggleNoView"/> or
+    /// <see cref="PdfAnnotationFlags.NoView"/>. See <see cref="PdfLinkAnnotation.Flags"/>.</para>
     /// </remarks>
     public PdfConformance Conformance { get; set; } = PdfConformance.None;
 
@@ -734,9 +738,10 @@ public sealed partial class PdfDocument : IDisposable
     private static string Shorten(string value) =>
         value.Length <= 40 ? value : value[..(char.IsHighSurrogate(value[39]) ? 39 : 40)] + "...";
 
-    // ISO 19005-2, 6.3.2: every annotation but a Popup has Print set and these four flags clear. A link is the
-    // only annotation whose flags a caller sets. It runs last of the checks before the write, so that a document
-    // refused for another reason keeps that exception.
+    // ISO 19005-2, 6.3.2: every annotation but a Popup has Print set and Hidden, Invisible, ToggleNoView and
+    // NoView clear. Under a PDF/A-2 claim a link that breaks this is refused; a link is the only annotation whose
+    // flags a caller sets. It runs last of the checks before the write, so that a document that a check before
+    // the write refused keeps that exception.
     private void RefuseLinkFlags()
     {
         if (!PdfALimits.Applies(Conformance))
@@ -751,9 +756,13 @@ public sealed partial class PdfDocument : IDisposable
             for (var k = 0; k < links.Count; k++)
             {
                 var link = links[k];
-                // A null or non-finite rectangle fails where it is written, with the exception it has always had.
-                if (link.Rect is not { } r || !double.IsFinite(r.LlX) || !double.IsFinite(r.LlY)
-                    || !double.IsFinite(r.UrX) || !double.IsFinite(r.UrY) || (link.Flags & Judged) == PdfAnnotationFlags.Print)
+                if ((link.Flags & Judged) == PdfAnnotationFlags.Print)
+                    continue;
+
+                // Such a link keeps the exception it has always had.
+                var direct = link is { Uri: null, DestName: null, DestPage: { } target }
+                    && ReferenceEquals(target.Owner, this);
+                if (FailsWhereItIsWritten(link, direct))
                     continue;
 
                 throw new InvalidOperationException(string.Create(

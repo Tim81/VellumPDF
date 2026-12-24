@@ -69,7 +69,10 @@ public static class SigningExtensions
     /// and 7.18.4); the document stays usable. The same holds under a PDF/A or PDF/UA-1 claim for a form field that shows
     /// text without <see cref="PdfDocument.SetFormFont"/>, and for a form font that may not be embedded: call that method
     /// with a font that may, or remove the claim. The same holds for a link that no <c>Link</c> element references under
-    /// PDF/UA-1 (ISO 14289-1, 7.18.5). It is also thrown, after the document is built, when the CMS
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5). The same holds under a PDF/A-2 claim for a link whose flags ISO 19005-2,
+    /// 6.3.2 does not allow: one without <c>Print</c>, or with <c>Hidden</c>, <c>Invisible</c>,
+    /// <c>ToggleNoView</c> or <c>NoView</c>; see <see cref="VellumPdf.Annotations.PdfLinkAnnotation.Flags"/>.
+    /// It is also thrown, after the document is built, when the CMS
     /// signature or a timestamp token is longer than the reserved <c>/Contents</c> space; under a
     /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so. Under
     /// a PDF/A-2 claim it is also thrown, before anything is written, for a value over a limit of
