@@ -1380,6 +1380,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The document information dictionary and the XMP packet hold the same text (#747).** A carriage
+  return in `Title`, `Author`, `Subject`, `Keywords`, `Creator` or `Producer` read back from the XMP
+  packet as a line feed. It is now written there as `&#xD;`, under every claim, and the Info entry
+  is unchanged. A control character that XML 1.0 cannot carry (U+0000 to U+0008, U+000B, U+000C,
+  U+000E to U+001F), U+FFFE and U+FFFF were left out of the XMP packet and kept in the Info entry;
+  **under a PDF/A claim the Info entry now leaves them out too**, as ISO 19005-2, 6.6.3 asks of a
+  writer (a should). Without such a claim the Info entry keeps them. Two lone surrogates with such a
+  character between them no longer become one character in the XMP packet. Other text is written as
+  before, and nothing is newly refused.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element

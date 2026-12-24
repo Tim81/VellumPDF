@@ -152,24 +152,37 @@ internal static class XmpMetadataWriter
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
-    private static string XmlEscape(string s)
+    /// <summary>
+    /// <paramref name="s"/> as XML 1.0 (fifth edition, 2.2, production Char) can carry it: without the
+    /// controls U+0000 to U+0008, U+000B, U+000C and U+000E to U+001F and without U+FFFE and U+FFFF,
+    /// and with U+FFFD for a lone surrogate.
+    /// </summary>
+    internal static string XmlText(string s)
     {
-        // Strip what XML 1.0 (fifth edition, 2.2, production Char) excludes: the controls U+0000-0008,
-        // U+000B, U+000C and U+000E-001F, and U+FFFE and U+FFFF. Keep \t (U+0009), \n (U+000A) and
-        // \r (U+000D). A lone surrogate is excluded too, but the UTF-8 encoder at the end of the
-        // packet already writes U+FFFD for it, so it is left to that.
-        var sb = new System.Text.StringBuilder(s.Length);
-        foreach (var c in s)
+        var sb = new StringBuilder(s.Length);
+        for (var i = 0; i < s.Length; i++)
         {
-            if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c is '\uFFFE' or '\uFFFF')
-                continue; // drop a character the XML 1.0 Char production excludes
-            sb.Append(c);
+            var c = s[i];
+            // Surrogates are judged where they stand in the caller's string: dropping a control between
+            // two lone halves must not join them into a character the caller never wrote.
+            if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                sb.Append(c).Append(s[++i]);
+            else if (char.IsSurrogate(c))
+                sb.Append('\uFFFD');
+            else if ((c >= 0x20 || c is '\t' or '\n' or '\r') && c is not ('\uFFFE' or '\uFFFF'))
+                sb.Append(c);
         }
-        // Standard XML entity escaping.
-        return sb.ToString()
+
+        return sb.ToString();
+    }
+
+    private static string XmlEscape(string s) =>
+        // A raw carriage return, alone or before a line feed, reads back as one line feed (XML 1.0,
+        // 2.11). A character reference is not touched by that, so the value reads back as written (#747).
+        XmlText(s)
             .Replace("&", "&amp;")
             .Replace("<", "&lt;")
             .Replace(">", "&gt;")
-            .Replace("\"", "&quot;");
-    }
+            .Replace("\"", "&quot;")
+            .Replace("\r", "&#xD;");
 }

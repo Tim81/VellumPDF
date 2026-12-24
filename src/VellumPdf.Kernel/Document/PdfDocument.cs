@@ -2095,7 +2095,7 @@ public sealed partial class PdfDocument : IDisposable
         registry.SetValue(pageTreeRef, pageTree);
 
         // ── Fill info dict value ───────────────────────────────────────────
-        registry.SetValue(infoRef, Info.BuildDictionary());
+        registry.SetValue(infoRef, Info.BuildDictionary(Conformance));
 
         // ── Build XMP metadata stream ──────────────────────────────────────
         var ts = Timestamp ?? DateTimeOffset.UtcNow;
@@ -2648,7 +2648,7 @@ public sealed partial class PdfDocument : IDisposable
         registry.SetValue(pageTreeRef, pageTree);
 
         // ── Info dict ─────────────────────────────────────────────────────────
-        registry.SetValue(infoRef, Info.BuildDictionary());
+        registry.SetValue(infoRef, Info.BuildDictionary(Conformance));
 
         // ── XMP metadata ──────────────────────────────────────────────────────
         var ts = Timestamp ?? DateTimeOffset.UtcNow;

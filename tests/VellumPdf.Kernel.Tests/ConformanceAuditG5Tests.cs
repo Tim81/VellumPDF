@@ -1764,7 +1764,7 @@ public sealed partial class ConformanceAuditG5Tests
         Assert.Equal("Audit producer", Description(b.MetadataXml).Element(PdfNs + "Producer")!.Value);
     }
 
-    [Fact(Skip = "Gap #747: an Info string and its XMP property differ for a carriage return (the XMP parser reads CR as LF) and for U+0001 (kept in Info, dropped from the XMP), against the should of ISO 19005-2, 6.6.3 and Table 7.")]
+    [Fact]
     public void Iso19005_2_6_6_3_InfoAndXmpCarryTheSameTextForEveryStringTheWriterAccepts()
     {
         foreach (var title in new[] { "a\r\nb\rc", "a\u0001b" })
