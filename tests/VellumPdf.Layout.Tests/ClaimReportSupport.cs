@@ -46,9 +46,9 @@ internal static class ClaimReportSupport
         return doc;
     }
 
-    /// <summary>The structure types <c>H1</c> to <c>H6</c> of the saved file, in file order.</summary>
+    /// <summary>The heading structure types of the saved file, in file order.</summary>
     internal static string[] HeadingTypes(byte[] pdf) =>
-        [.. Regex.Matches(System.Text.Encoding.Latin1.GetString(pdf), @"/S\s*/(H\d)\b").Select(m => m.Groups[1].Value)];
+        [.. Regex.Matches(System.Text.Encoding.Latin1.GetString(pdf), @"/S\s*/(H\d+)\b").Select(m => m.Groups[1].Value)];
 
     /// <summary>
     /// A PDF/UA-1 document with exactly the title and language given, which may be null, and the

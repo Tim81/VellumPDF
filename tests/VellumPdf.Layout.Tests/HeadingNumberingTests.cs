@@ -1182,8 +1182,8 @@ public sealed class HeadingNumberingTests
         var style = new TextStyle { FontRef = doc.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12 };
         for (var level = 0; level <= 5; level++) doc.Add(new Heading("L" + level, style) { Level = level });
 
-        // Level 6 is skipped, but levels 5 and 7 are both tagged H6, so no tag level is skipped.
-        doc.Add(new Heading("Seven", style) { Level = 7, Numbered = false });
+        // Level 6 is H7, one below the H6 of level 5.
+        doc.Add(new Heading("Seven", style) { Level = 6, Numbered = false });
         Assert.NotEmpty(Save(doc));
     }
 

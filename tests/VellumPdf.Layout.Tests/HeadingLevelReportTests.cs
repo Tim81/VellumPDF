@@ -19,8 +19,8 @@ public sealed class HeadingLevelReportTests
 {
     private const string Clause = "ISO 14289-1:2014, 7.4.2";
 
-    // The tag a level is written as: 0 to 4 are H1 to H5, any other level is H6.
-    private static int TagOf(int level) => level is >= 0 and <= 4 ? level + 1 : 6;
+    // The tag a level is written as: level n is H(n+1), and a level below 0 is H6.
+    private static int TagOf(int level) => level < 0 ? 6 : level + 1;
 
     // The clause, applied to a list of tags: the headings that are the first and not H1, and those
     // whose tag is more than one below the one before.
@@ -46,7 +46,9 @@ public sealed class HeadingLevelReportTests
         { new[] { 0, 1, 2, 2, 1 } },
         // The clause's own notes: H1 H2 H3 H4 H3 H4 H3 H4 H2 H3 is permissible.
         { new[] { 0, 1, 2, 3, 2, 3, 2, 3, 1, 2 } },
-        // A level of 9, a negative one and level 5 are all H6; H5 to H6 descends by one.
+        // H1 to H6 and on to H8, one level at a time; level 7 after level 5 skips H7.
+        { new[] { 0, 1, 2, 3, 4, 5, 6, 7 } },
+        { new[] { 0, 1, 2, 3, 4, 5, 7 } },
         { new[] { 0, 1, 2, 3, 4, 5 } },
         { new[] { 0, 9 } },
         // A break moves the baseline: H4 after the H3 that skipped is one level down and allowed.
@@ -83,8 +85,8 @@ public sealed class HeadingLevelReportTests
             Assert.Contains($"H{TagOf(levels[d.ElementIndex!.Value])}", d.Message);
         });
 
-        // Nothing else is reported, and the headings are written as given.
-        Assert.Equal(reported.Count, doc.Diagnostics.Count);
+        // Nothing else is reported but the negative levels, and the headings are written as given.
+        Assert.Equal(reported.Count + levels.Count(l => l < 0), doc.Diagnostics.Count);
         Assert.Equal(levels.Select(l => "H" + TagOf(l)), HeadingTypes(bytes));
     }
 
@@ -92,7 +94,8 @@ public sealed class HeadingLevelReportTests
     [MemberData(nameof(Sequences))]
     public void Strict_refusesExactlyTheSequencesThatAreReported_beforeAnyLayout(int[] levels)
     {
-        var broken = BreakingIndexes(levels).Length > 0;
+        var negative = levels.Any(l => l < 0);
+        var broken = negative || BreakingIndexes(levels).Length > 0;
         var strict = WithLevels(PdfConformance.PdfUA1, levels, strict: true);
 
         if (!broken)
@@ -103,9 +106,15 @@ public sealed class HeadingLevelReportTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(strict));
         Assert.Contains("StrictDiagnostics refused the save", ex.Message);
-        Assert.Contains(nameof(LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), ex.Message);
-        Assert.Contains(Clause, ex.Message);
-        Assert.Equal(BreakingIndexes(levels), strict.Diagnostics.Select(d => d.ElementIndex!.Value));
+        if (!negative)
+        {
+            Assert.Contains(nameof(LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), ex.Message);
+            Assert.Contains(Clause, ex.Message);
+        }
+
+        Assert.Equal(
+            BreakingIndexes(levels).Concat(Enumerable.Range(0, levels.Length).Where(i => levels[i] < 0)).Order(),
+            strict.Diagnostics.Select(d => d.ElementIndex!.Value).Order());
 
         // The refusal came before any layout, so the document still saves once the switch is off.
         strict.StrictDiagnostics = false;
@@ -126,6 +135,31 @@ public sealed class HeadingLevelReportTests
         Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
         // Only a tagged document writes the Hn types: PDF/A-2a does, 2b, 2u and no claim do not.
         Assert.Equal(claim == PdfConformance.PdfA2a ? ["H3", "H1", "H5"] : [], HeadingTypes(bytes));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, true)]
+    [InlineData(PdfConformance.PdfUA1, true)]
+    [InlineData(PdfConformance.PdfA2u, false)]
+    [InlineData(PdfConformance.None, false)]
+    public void ANegativeLevel_isReportedUnderPdfA2aAndPdfUa1(PdfConformance claim, bool reported)
+    {
+        var doc = WithLevels(claim, [0, -1]);
+
+        Save(doc);
+
+        if (!reported)
+        {
+            Assert.Empty(doc.Diagnostics);
+            return;
+        }
+
+        var item = Assert.Single(doc.Diagnostics);
+        Assert.Equal(LayoutDiagnosticCode.NegativeHeadingLevel, item.Code);
+        Assert.Equal(LayoutDiagnosticSeverity.Error, item.Severity);
+        Assert.Equal(1, item.ElementIndex);
+        Assert.Null(item.Clause);
+        Assert.Contains("(level -1)", item.Message);
     }
 
     [Fact]
