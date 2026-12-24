@@ -117,26 +117,26 @@ public sealed class TaggedCellLinkBytePins
     {
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["string"] = "none 921C1730CB6E723E;tagged 5A3F39B722A6EB04;2a C439CE9F0405CFEE;2b 11C477363F61F0AE;2u 903C56D1CBF790EC;ua1-nolink 54105594F669A880;",
+        ["string"] = "none 921C1730CB6E723E;tagged 5A3F39B722A6EB04;2a C439CE9F0405CFEE;2b 11C477363F61F0AE;2u 903C56D1CBF790EC;ua1-nolink 091DB540AB89A6C4;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["string-default"] = "none 3CF114638FE4653E;tagged 9323AC65F5420EBA;2a B2DC017D4036CCEC;2b 34683D701D5DE80A;2u 7EF736B9B945656C;ua1-nolink 9DD9FA8D1B1B6AF6;",
+        ["string-default"] = "none 3CF114638FE4653E;tagged 9323AC65F5420EBA;2a B2DC017D4036CCEC;2b 34683D701D5DE80A;2u 7EF736B9B945656C;ua1-nolink AD686A3CEFEE7722;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["runs"] = "none 4C13B7A738B17C38;tagged 773563E651043C5F;2a 7FB0628E61C14897;2b AE3C987B0918F6A0;2u 8535131CCD1F7E02;ua1-nolink DFDC662A2FAB46E6;",
+        ["runs"] = "none 4C13B7A738B17C38;tagged 773563E651043C5F;2a 7FB0628E61C14897;2b AE3C987B0918F6A0;2u 8535131CCD1F7E02;ua1-nolink 014F6FA991B7E860;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["runs-breaks"] = "none 41BB23C376C2D21B;tagged 6C21258CC4BABE33;2a F59EAB40DAB0DF25;2b 1CE19356CEF695DC;2u E5C58005969098E3;ua1-nolink E18E964B1BD9E220;",
+        ["runs-breaks"] = "none 41BB23C376C2D21B;tagged 6C21258CC4BABE33;2a F59EAB40DAB0DF25;2b 1CE19356CEF695DC;2u E5C58005969098E3;ua1-nolink 483C962431FC845B;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, #588 ends a word with a space at a line end in a table cell, and #285 writes
         // a table that a page end splits as one Table.
-        ["cut"] = "none 444B94CC030B80C7;tagged A354ED104C9A1672;2a D1C911FDE5EEFD32;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink C091E93FC6D43F7A;",
+        ["cut"] = "none 444B94CC030B80C7;tagged A354ED104C9A1672;2a D1C911FDE5EEFD32;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink 1CD5C398081865AA;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, #588 ends a word with a space at a line end in a table cell, and #285 writes
         // a table that a page end splits as one Table.
-        ["header"] = "none AB4285897A8A57C4;tagged 6929527286E69C25;2a 46F8807491EFDB13;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink 8888D5B0422BB84A;",
+        ["header"] = "none AB4285897A8A57C4;tagged 6929527286E69C25;2a 46F8807491EFDB13;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink EB23EEFEB7366F80;",
         // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
         // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
-        ["span"] = "none EE464FB0A38D19E7;tagged 24AA7D8C7C9713BD;2a 6C70D518009D0B6B;2b 84DAC51A25D07367;2u 9AA58BC7E2D86092;ua1-nolink D36A4D536EF01397;",
+        ["span"] = "none EE464FB0A38D19E7;tagged 24AA7D8C7C9713BD;2a 6C70D518009D0B6B;2b 84DAC51A25D07367;2u 9AA58BC7E2D86092;ua1-nolink 81839CB745ABBBEE;",
     };
 }

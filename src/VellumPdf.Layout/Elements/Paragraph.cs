@@ -335,10 +335,18 @@ public sealed class Paragraph
     /// written in the order of their names, so the order the elements were added in does not
     /// change a key, and content inserted before an anchored element moves its value and not its
     /// key.</para>
-    /// <para>A custom <see cref="IRenderer"/> reports no anchors, so content it draws
-    /// has none and cannot be given one. A <see cref="Rendering.ParagraphRenderer"/> built to
-    /// continue a paragraph from a later line reports none either, and is refused as an anchor on
-    /// content never drawn.</para>
+    /// <para><b>Do not set <c>Anchor</c> on an element whose renderer a renderer of yours hands
+    /// back</b> as <see cref="LayoutResult.SplitRenderer"/> or
+    /// <see cref="LayoutResult.OverflowRenderer"/>. To name that place, add an element with the
+    /// anchor to the document in front of your renderer.</para>
+    /// <para>A custom <see cref="IRenderer"/> reports no anchors of its own: what it draws itself,
+    /// or by calling a built-in renderer's <c>Layout</c> and <c>Draw</c>, gets no destination. A
+    /// renderer it hands back is placed by the document, so its element anchor can be written, also
+    /// for an element the document does not hold, when the document writes destinations of its own,
+    /// named or generated. Where two placements hold one name, the first wins. A later release may
+    /// stop writing such an anchor. A <see cref="Rendering.ParagraphRenderer"/> built to continue a
+    /// paragraph from a later line reports none, and is refused as an anchor on content never
+    /// drawn.</para>
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
@@ -522,8 +530,8 @@ public sealed class Paragraph
     /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged. It is applied by <see cref="Document.Add(Paragraph)"/>; a
     /// <see cref="VellumPdf.Layout.Rendering.ParagraphRenderer"/> built directly ignores it.
-    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
-    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> A <c>/Lang</c> value that holds
+    /// one is written as UTF-16BE (ISO 32000-2, 7.9.2.2.1), which it cannot be part of, so the save
     /// writes U+FFFD in its place.</para>
     /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
     /// version will refuse them.</para>

@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`Document.KeepSpacesInTheirRun` puts the space between two words in the run it is written in
+  (#1039).** With `"help"` in one run and `" to"` in the next, the space has always taken the style
+  of `"help"`. With the setting on, it is measured and drawn in the second run's font, size and
+  colour, and belongs to that run's link. Off by default, so no file changes. **Setting it can
+  change line breaks and page counts, and can make a save fail that succeeded without it.** It holds
+  for paragraphs, headings, list items, note blocks and captions; index lines come out the same
+  either way, and a contents line shows the space before its leader in the entry style. A run of spaces alone is then drawn text, with its own font, leading and
+  colour. Under PDF/A-2a the word before still shows the space in its string. A table cell already did this; a cell also keeps every
+  space it is given, where a paragraph draws one. The space a tagged file holds at the end of a
+  line stays in the style of the text before it. `LayoutContext.KeepSpacesInTheirRun` carries the
+  value to a renderer of yours. 3.0 is planned to do this always.
+
+- **A page-label range can go on from the page before (#1048).** With
+  `PageLabelRange.ContinueNumbering`, the first page of a range gets the number after that of the
+  page before it, so a change of bands inside one run of numbers no longer needs a typed
+  `firstNumber`. The range keeps its own style, prefix and bands. `{page}`, page references, the
+  contents, the index and `/PageLabels` show the same number. The property is refused with a
+  `firstNumber` other than 1 and, by the save, on `Document.PageLabel`; the save also refuses a
+  continued number that cannot be written. A document that does not set it keeps its bytes.
+
+- **A running band's rule can stand off the page's content (#1040).** `BandRule.EdgeGap` is the
+  distance in points between the line and the band edge that the rule's position names: a header's
+  `Below` line moves up into the band, a footer's `Above` line moves down. On a zoned band an
+  automatic height grows by the gap: a header then starts the page's content that much lower and a
+  footer ends it that much higher, so a page holds less and the page count can change. Where
+  page-label ranges have bands, the tallest of the document's and the ranges' bands sets the room. A set `Height` keeps the content
+  where it is and takes the gap from the band, and the save refuses one that cannot hold the text,
+  the line, its 1 point clearance and the gap. A string band moves the line alone. The default, 0,
+  keeps every byte.
+
 - **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
   font that draws text field values, choice field options and push button captions. The program is
   written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
@@ -818,7 +848,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     for an anchor held by two elements and for a labelled `PageBreak` with no element after it.
     It throws after the layout, leaving the document unsaveable, for an anchor on content the
     renderer never draws, such as a list item below the second level.
-  - A custom `IRenderer` reports no anchor and cannot start a range; put a labelled `PageBreak`
+  - A custom `IRenderer` reports no anchor of its own and cannot start a range; put a labelled `PageBreak`
     before it.
   - Nothing changes for a document that uses none of these members. Nine documents (bands,
     headings, lists, tables, breaks, PDF/A-2u, tagged) saved to identical bytes before and after.
@@ -1226,6 +1256,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A line break in a table cell can make a later element pass the continuation limit (#679, #613).**
+  A cell now ends a line at a line break and reads a tab as a space, so what follows the table can
+  start lower than in 2.3.3. A single paragraph, heading, list or table after it that by itself fills
+  about 50,000 pages, the most one element may take, can then need more than that and is refused:
+  `Save` throws `InvalidOperationException`, and that `Document` cannot be saved again. 2.3.3 saved
+  it. Build the document again with that element split into two.
+
+- **A table of contents line stays on the page of a deeper line after it (#1041).** A page no longer
+  ends between a chapter's line and the first section under it, where an empty page holds them: the
+  lines of such a group start the next page together. The table's first run is not kept, so this
+  rule never takes the lines away from a heading above the table; set `KeepWithNext` on that
+  heading to keep the first line with it. To start those lines on a new page, set `BreakBefore` on
+  the heading, or on the table when nothing stands above it. This changes against 2.4.0-preview.1:
+  a list whose page ended inside a later group now ends it earlier, which can add a page and change
+  the page labels. A list can now settle differently. No stable release has `TableOfContents`.
+
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
@@ -1236,6 +1282,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   file) and changes a hash of a whole file. In an AES-encrypted document the padding usually absorbs the 3
   bytes, so the metadata stream often keeps its length and the offsets stay, but the encrypted bytes and
   so the file hash still change. Nothing else in the packet changes.
+- **A `/Lang` in printable ASCII is written as a plain literal string (#844).** The catalog `/Lang` and a
+  structure element's were UTF-16BE with a byte order mark whatever the value, so `en` was the bytes
+  `FE FF 00 65 00 6E`. A value made only of U+0020 to U+007E is now written as it stands, `(en)`, and any
+  other value keeps the UTF-16BE form. Both forms decode to the same text. This changes the bytes of every
+  saved document that has such a language.
 - **The enumeration `HeadingNumberFormat` is now `NumberingFormat`.** It was renamed from the name
   2.4.0-preview.1 shipped, because figure, table and list counters will share it. The members and their values are
   unchanged; a caller of the preview replaces the type name. `HeadingNumbering.Formats` is now an
@@ -1459,13 +1510,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+- **A refusal for a character that no font of a fallback chain covers, raised while a page-label
+  range's header or footer is drawn, names that range (#613).** It said "Header band" or "Footer
+  band", also in a document with no band of its own. A band that two ranges hold is named after the
+  first.
+
+- **A structure element under two parents is refused with a message that says so (#613, items 11 and 24).** A tagged
+  document whose tree holds one `PdfStructElem` under two parents, or twice under one, failed with `Object N was
+  reserved but never assigned a value`, or with a message about a duplicate MCID. `Save`, `SaveAsync` and
+  `PrepareForSigning` now throw `InvalidOperationException` before anything is written, naming the element's type
+  and its `AltText` where set (ISO 32000-2, 14.7.2, Table 355; ISO 32000-1, 14.7.2, Table 323, `/P`), and the
+  document is unchanged. A tree that also holds a null child or a cycle, with no marked content or reference on or below
+  the shared element, keeps the exception and message of that fault, now also raised before anything is written, so the
+  document stays usable. So does a tree with a cycle and no element under two parents. No document that saved before is refused, and no bytes change.
+
+- **A little-endian 16-bit TIFF with Predictor 2 decodes to its sample values (#613, item 14).**
+  The running sum was taken with the two bytes of each sample in the wrong order, so a carry from
+  the low byte into the high byte was lost, and one out of the high byte was added to the low byte,
+  without an error. Only these files can get other image bytes; `MM` files, 8-bit images and images
+  without the predictor keep theirs.
+
+- **A long text is no longer refused at the continuation limit for where its words split (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
   that you add to the document is now placed with words split as 2.3.3 split them. Any other
   element keeps this version's split: the second layout is made only for a text of more than 50,000
   lines that is refused with the first.
-  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved again: what 2.3.3 saved and this version refused at the limit because of how the long
+    text itself splits. A text that starts lower behind a table is not covered; see Changed.
   - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
   - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
     yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
@@ -1894,7 +1966,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
   (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
-  information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate
+  information, outline titles, page-label prefixes, `/Alt` and, until #844, every `/Lang`, wrote an unpaired surrogate
   as the bare code unit, so `Info.Title = "a" + U+D800 + "b"` gave the bytes `FE FF 00 61 D8 00 00
   62`, which a strict UTF-16BE decoder rejects. It now writes U+FFFD, as `FromTextString` does since
   #625. A text string holding a code that PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B,
@@ -2617,14 +2689,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each element's `/Pg` and check its types no longer recurse, so the depth of the tree is not limited
   by `Save`, `SaveAsync` or `PrepareForSigning`. Where each element has one parent, the walks take
   time and memory in proportion to the number of elements; `Linearize` takes longer than that on a
-  very large tree, because the linearization planner searches a list once for each object. An
-  element added under two parents is walked once per path, so the time can grow exponentially with
-  the depth before `Save` refuses the tree with `InvalidOperationException`.
+  very large tree, because the linearization planner searches a list once for each object.
   The page of a grouping element is now found in one pass over the tree rather than by walking the
   subtree of every element, which made a chain's cost grow with the square of its depth. A
-  duplicate MCID, an MCID above the supported maximum, a non-standard type and a shared element
-  without an MCID are refused with the same exception and message as on 2.3.3, the cycle and
-  null-child refusals stay as #521 introduced them, and a tree that saved before saves to the same
+  duplicate MCID, an MCID above the supported maximum and a non-standard type are refused with the
+  same exception and message as on 2.3.3, a shared element has a new message (#613, above), the cycle
+  and null-child refusals stay as #521 introduced them, and a tree that saved before saves to the same
   bytes. **Attention**: a tree deeper than the stack allowed ended the
   process on 2.3.3 and now saves; the file is valid, but a reader that walks the structure tree
   recursively can fail on it, so do not build a tree deeper than your readers can walk (ISO 32000-2

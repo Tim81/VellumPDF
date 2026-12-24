@@ -597,12 +597,11 @@ public sealed class NoteBlockTests
         Assert.Equal(1, LangCount(text, "fr-FR"));
     }
 
-    // How many structure elements carry /Lang with this value. The value is a text string, which
-    // the writer gives as UTF-16BE behind a byte order mark, so the file text holds a NUL before
-    // each character when it is read as Latin-1.
+    // How many structure elements carry /Lang with this value, which is printable ASCII and so a
+    // plain literal (#844).
     private static int LangCount(string text, string lang)
     {
-        var needle = "/Lang (\u00FE\u00FF" + string.Concat(lang.Select(c => "\0" + c)) + ")";
+        var needle = $"/Lang ({lang})";
         var count = 0;
         for (var at = text.IndexOf(needle, StringComparison.Ordinal); at >= 0; at = text.IndexOf(needle, at + 1, StringComparison.Ordinal))
             count++;

@@ -84,7 +84,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var area = context.Area.Deflate(_list.Margins);
         if (area.IsEmpty) return 0;
 
-        var items = laid.EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces).Items;
+        var items = laid.EnsureBuilt(
+            area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces, context.KeepSpacesInTheirRun).Items;
         return laid.UnitBound(area.Width, items) + (_list.Caption is null ? 0 : 2);
     }
 
@@ -124,6 +125,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     private sealed class Built(
         long save,
         bool atPlaces,
+        bool ownRunSpaces,
         List<Entry> items,
         int indentClamped,
         int clampSkipped,
@@ -134,6 +136,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     {
         // The value of LayoutContext.BreakLongWordsAtPlaces the entries are bound to.
         internal bool AtPlaces { get; } = atPlaces;
+
+        // And of LayoutContext.KeepSpacesInTheirRun.
+        internal bool OwnRunSpaces { get; } = ownRunSpaces;
 
         // The value of LayoutContext.DrawNestedListLevels the entries were built under, which every
         // later layout of this build, and of the pieces that share it, must carry.
@@ -662,12 +667,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         "together.";
 
     // The entries of the save in progress, built on the first call that needs them.
-    private Built EnsureBuilt(double areaWidth, bool nested, bool atPlaces)
+    private Built EnsureBuilt(double areaWidth, bool nested, bool atPlaces, bool ownRunSpaces)
     {
         if (_built is null || _built.Save != ListLayoutRun.CurrentSave
             || (_built.Reads is { } reads && !reads.IsCurrent()))
         {
-            _built = BuildItems(areaWidth, nested, atPlaces);
+            _built = BuildItems(areaWidth, nested, atPlaces, ownRunSpaces);
         }
 
         return _built;
@@ -695,7 +700,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // of this save, and kept for the rest of it. A layout in another save builds them again
         // and replaces them, so nothing an earlier save placed is drawn. A piece continues the
         // entries of the layout that made it.
-        if (!_isPiece) EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces);
+        if (!_isPiece) EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces, context.KeepSpacesInTheirRun);
 
         var built = _built!;
         if (built.Nested != context.DrawNestedListLevels)
@@ -708,8 +713,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
         // BuildItems bound every entry to one value, so a layout that carries the other one is
         // refused at the first entry, whichever entries it goes on to read.
-        if (built.AtPlaces != context.BreakLongWordsAtPlaces && items.Count > 0)
-            items[0].Marker.Bind(context.BreakLongWordsAtPlaces);
+        if ((built.AtPlaces != context.BreakLongWordsAtPlaces || built.OwnRunSpaces != context.KeepSpacesInTheirRun) && items.Count > 0)
+            items[0].Marker.Bind(context.BreakLongWordsAtPlaces, context.KeepSpacesInTheirRun);
         _moveSites = 0;
         _runAnchors = null;
 
@@ -722,7 +727,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         {
             var page = (context.FreshPageArea ?? context.Area).Deflate(_list.Margins).Height;
             var block = CaptionBlock.Measure(
-                captionElement, area.X, area.Width, Math.Max(page, area.Height), context.BreakLongWordsAtPlaces);
+                captionElement, area.X, area.Width, Math.Max(page, area.Height), context.BreakLongWordsAtPlaces,
+                context.KeepSpacesInTheirRun);
             if (block is null)
                 return context.AtPageTop
                     ? LayoutResult.Nothing("The list's caption does not fit the content height of an empty page.")
@@ -1253,9 +1259,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // enough to drop a line (#556); the fallback is for a renderer Layout never ran on.
             var offeredHeight = _offered is { } o ? o[i - _startItem] : area.Bottom - y;
             var itemArea = new LayoutBox(area.X, y, area.Width, offeredHeight);
-            var markerResult = isContinuation ? null : marker.Layout(LayoutContext.Addressed(itemArea, marker, childMode, marker.AtPlaces, _fitExact));
+            var markerResult = isContinuation ? null : marker.Layout(LayoutContext.Addressed(itemArea, marker, childMode, marker.AtPlaces, _fitExact, marker.OwnRunSpaces));
             var markerH = markerResult?.OccupiedArea?.Height ?? 0;
-            var contentResult = content.Layout(LayoutContext.Addressed(itemArea, content, childMode, content.AtPlaces, _fitExact));
+            var contentResult = content.Layout(LayoutContext.Addressed(itemArea, content, childMode, content.AtPlaces, _fitExact, content.OwnRunSpaces));
 
             // A paragraph that answers Nothing keeps where its last layout that placed lines put
             // them, and Draw reads that. The lines of a layout that did not place anything for
@@ -1598,7 +1604,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // own reading of which style each piece of text is drawn in, so a run the wrap draws nothing
     // for does not count. It measures nothing, so it records no glyph, and the width the clamp
     // gives the text does not change which styles the wrap places. Asked only for the entries the
-    // 207 count would otherwise count. Removed in 3.0 (#688), with the twin.
+    // 207 count would otherwise count. With KeepSpacesInTheirRun it does not look at a run of
+    // spaces alone, which is then drawn too, so the count can hold one entry too many. Removed in 3.0 (#688), with the twin.
     private static bool DrawingWouldThrow(ListLayoutRun? run, TextStyle markerStyle, ListItem item) =>
         !ListLayoutRun.CanDraw(run, markerStyle)
         || (item.OwnRuns is { } runs
@@ -1747,7 +1754,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
-    private Built BuildItems(double areaWidth, bool nested, bool atPlaces)
+    private Built BuildItems(double areaWidth, bool nested, bool atPlaces, bool ownRunSpaces)
     {
         BuildCalls++;
         var result = new List<Entry>();
@@ -1944,12 +1951,12 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // count before it is laid out.
         foreach (var entry in result)
         {
-            entry.Marker.Bind(atPlaces);
-            entry.Content.Bind(atPlaces);
+            entry.Marker.Bind(atPlaces, ownRunSpaces);
+            entry.Content.Bind(atPlaces, ownRunSpaces);
         }
 
         return new Built(
-            ListLayoutRun.CurrentSave, atPlaces, result, indentClamped, clampSkipped, reads, nested,
+            ListLayoutRun.CurrentSave, atPlaces, ownRunSpaces, result, indentClamped, clampSkipped, reads, nested,
             every ? 0 : levelsNotDrawn, deepRefusal);
     }
 

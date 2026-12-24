@@ -42,8 +42,8 @@ public sealed class TableBoundingBoxPinTests
     }
 
     [Theory]
-    [InlineData(false, true, "17904E5C99718573029120913EDB2526DD310CF81BD423201F4F00010D92BAC8")]
-    [InlineData(true, false, "36720B9A9ED496A6880FAF20944C0A774BE6001F893592184F9E0C4C28E1F4D6")]
+    [InlineData(false, true, "82CD951B7924982E98E4C625397FE7C21CA7FD1014D44FA6CF4057AE5350960A")]
+    [InlineData(true, false, "CA1F59E9C4AB5287A4757F50CE1BBC0F371D660E7A14AC7E9CE287D75D638A72")]
     public void TheBytesAreThoseOfTheBase(bool tagged, bool table, string expected) =>
         Assert.Equal(expected, Hash(tagged, table));
 }

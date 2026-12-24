@@ -112,10 +112,12 @@ internal static class TextEmitter
         }
     }
 
-    private static FallbackSite DrawSite(DrawContext ctx) =>
-        ctx.Diagnostics is { } sink
-            ? new FallbackSite(new ElementSite(sink.CurrentKind, sink.CurrentIndex ?? 0))
-            : "A text style";
+    private static FallbackSite DrawSite(DrawContext ctx)
+    {
+        if (ctx.Diagnostics is not { } sink) return "A text style";
+        if (sink.CurrentRangeBand is { } rangeBand) return rangeBand;
+        return new FallbackSite(new ElementSite(sink.CurrentKind, sink.CurrentIndex ?? 0));
+    }
 
     /// <summary>
     /// Shows <paramref name="text"/> in the style's font: an embedded font as a glyph run that the

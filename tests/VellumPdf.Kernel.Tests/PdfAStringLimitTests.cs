@@ -34,11 +34,12 @@ public sealed class PdfAStringLimitTests
         return ms.ToArray();
     }
 
-    // Puts a string of the given number of bytes into one input. A language is written as UTF-16BE: 2 + 2 per character.
+    // Puts a string of the given number of bytes into one input. A language of U+0020 to U+007E is one byte a character;
+    // any other is UTF-16BE, 2 + 2 per character.
     private static void Put(PdfDocument doc, string input, int bytes)
     {
         var text = A(bytes);
-        var tagged = input is "alt" or "element-language";
+        var tagged = input is "alt" or "element-language" or "element-language-utf16";
         if (tagged)
             doc.Tagged = true;
         var page = doc.AddPage();
@@ -50,7 +51,8 @@ public sealed class PdfAStringLimitTests
             case "keywords": doc.Info.Keywords = text; break;
             case "creator": doc.Info.Creator = text; break;
             case "producer": doc.Info.Producer = text; break;
-            case "language": doc.Language = A((bytes - 2) / 2); break;
+            case "language": doc.Language = text; break;
+            case "language-utf16": doc.Language = Wide(bytes); break;
             case "intent-identifier": doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, text, "sRGB"); break;
             case "intent-info": doc.SetPdfAOutputIntent(IccProfiles.Srgb, 3, "sRGB", text); break;
             case "outline": doc.AddOutlineEntry(new PdfOutlineEntry { Title = text, DestPage = page }); break;
@@ -67,11 +69,16 @@ public sealed class PdfAStringLimitTests
                 doc.RegisterStructElem(new PdfStructElem("Figure") { AltText = text, Page = page });
                 break;
             case "element-language":
-                doc.RegisterStructElem(new PdfStructElem("P") { Language = A((bytes - 2) / 2) });
+                doc.RegisterStructElem(new PdfStructElem("P") { Language = text });
+                break;
+            case "element-language-utf16":
+                doc.RegisterStructElem(new PdfStructElem("P") { Language = Wide(bytes) });
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(input), input, null);
         }
     }
+
+    private static string Wide(int bytes) => new('\u00E9', (bytes - 2) / 2);
 
     private static RadioOption[] Buttons(PdfPage page, string second) =>
         [new(page, Box, "on"), new(page, new PdfRectangle(72, 560, 92, 580), second)];
@@ -85,6 +92,7 @@ public sealed class PdfAStringLimitTests
         { "creator", "The document information Creator", "Set a shorter Info.Creator", "" },
         { "producer", "The document information Producer", "Set a shorter Info.Producer", "" },
         { "language", "The document Language", "Set a shorter Language", "" },
+        { "language-utf16", "The document Language", "Set a shorter Language", "" },
         { "intent-identifier", "The output condition identifier", "Pass a shorter identifier to SetPdfAOutputIntent", "" },
         { "intent-info", "The output intent info", "Pass a shorter info to SetPdfAOutputIntent", "" },
         { "outline", "The title of outline entry 1, '{quote}',", "Use a shorter title", Entry },
@@ -99,11 +107,12 @@ public sealed class PdfAStringLimitTests
         { "caption", "The caption of the form field 'p'", "Use a shorter caption", Entry },
         { "alt", "The AltText of the Figure structure element on page 1", "Set a shorter AltText", "" },
         { "element-language", "The Language of the P structure element", "Set a shorter Language", "" },
+        { "element-language-utf16", "The Language of the P structure element", "Set a shorter Language", "" },
     };
 
-    // A language is two bytes a character and the mark, so its sizes are even.
+    // A UTF-16BE string is two bytes a character and the mark, so its sizes are even.
     private static (int At, int Over) Sizes(string input) =>
-        input is "language" or "element-language" ? (Max - 1, Max + 1) : (Max, Max + 1);
+        input is "language-utf16" or "element-language-utf16" ? (Max - 1, Max + 1) : (Max, Max + 1);
 
     [Theory]
     [MemberData(nameof(Inputs))]
@@ -111,7 +120,7 @@ public sealed class PdfAStringLimitTests
         string input, string what, string remedy, string retry)
     {
         var over = Sizes(input).Over;
-        var form = input is "language" or "element-language" ? ", in UTF-16" : "";
+        var form = input is "language-utf16" or "element-language-utf16" ? ", in UTF-16" : "";
         var doc = New(PdfConformance.PdfA2b);
         Put(doc, input, over);
         using var ms = new MemoryStream();
@@ -169,6 +178,20 @@ public sealed class PdfAStringLimitTests
         Assert.Equal(
             Refused("The document information Title is 32768 bytes as written, in UTF-16.", "Set a shorter Info.Title"),
             RefusalOf(doc));
+    }
+
+    // Each parenthesis is two characters in the file and one byte of the string.
+    [Fact]
+    public void ALanguageIsMeasuredWithoutTheEscapesOfItsLiteral()
+    {
+        var doc = New(PdfConformance.PdfA2b);
+        doc.AddPage();
+        doc.Language = new string('(', Max);
+
+        var bytes = Save(doc);
+
+        Assert.Contains(string.Concat(Enumerable.Repeat("\\(", Max)), Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, bytes), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
     // 5,462 characters, each %C3%A9 in the file.

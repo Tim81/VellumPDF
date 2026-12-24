@@ -47,28 +47,29 @@ public sealed class FontFlagAndTagByteIdentityTests
 
     [Fact]
     public void TwoLiberationFacesInAFileWithNoClaimKeepTheirBytes() =>
-        Pin("C023AF400D6BBC797FC819D330E404E361A39C4C4BA82D5F85BB9F40AFBB5D92", Save(KernelDocument(PdfConformance.None, Faces(Standard14.Helvetica, Standard14.HelveticaBold))));
+        // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+        Pin("425FFB46BC6E2E589809192401DFD86279568CF9FCF9F3991DF2BAD3FC4CADDE", Save(KernelDocument(PdfConformance.None, Faces(Standard14.Helvetica, Standard14.HelveticaBold))));
 
     [Fact]
     public void FourLiberationFacesInAFileWithNoClaimKeepTheirBytes() =>
-        Pin("F7ABEBFA6797A6F19F2D5B054169EEAB8586A9A678B236263523D866C4BFD413", Save(KernelDocument(PdfConformance.None,
+        Pin("A53823AE83528D0635809D3B7087320EBF4C583242D25A3BC5D040C32CB2BFD7", Save(KernelDocument(PdfConformance.None,
             Faces(Standard14.Helvetica, Standard14.HelveticaBold, Standard14.TimesRoman, Standard14.CourierBold))));
 
     [Fact]
     public void OneLiberationFaceInAPdfA2bFileKeepsItsBytes() =>
-        Pin("65FE594BD290781725B929391954FE5179BD0D580BA6ED91ED360AC1D9171DFD", Save(KernelDocument(PdfConformance.PdfA2b, Faces(Standard14.Helvetica))));
+        Pin("A7696C67299FC85C774B1899F4F87A936D7CC87093797A0C223A8D5ED69DBD56", Save(KernelDocument(PdfConformance.PdfA2b, Faces(Standard14.Helvetica))));
 
     [Fact]
     public void ADejaVuAndASourceSansSubsetWithDifferentTagsInAPdfA2bFileKeepTheirBytes() =>
-        Pin("409639C5A3D3782BB4EAE0ACF4C2D3D1E46096981341F78639406724508EA37E", Save(KernelDocument(PdfConformance.PdfA2b, (DejaVu, "Hello"), (SourceSans, "Hello \u00E9"))));
+        Pin("99E3692F0CD963F96D7308ACD08B56189DDFDDA64C3B509B21EC1F4F460A1109", Save(KernelDocument(PdfConformance.PdfA2b, (DejaVu, "Hello"), (SourceSans, "Hello \u00E9"))));
 
     [Fact]
     public void ASoftHyphenInADejaVuSubsetKeepsItsBytes() =>
-        Pin("3C7213B4C757057DD01D65F275558FF123477AC9073232AE5F1EE0A17628EF9C", Save(KernelDocument(PdfConformance.PdfA2b, (DejaVu, "Hello\u00ADworld"))));
+        Pin("5187E1698492328F90689D0784A32E00DF47B4F23235DE3C4DADB0C11173AF06", Save(KernelDocument(PdfConformance.PdfA2b, (DejaVu, "Hello\u00ADworld"))));
 
     [Fact]
     public void ASpaceStandInForAnAbsentNarrowNoBreakSpaceKeepsItsBytes() =>
-        Pin("DB4D5715D68BCF5A80562813F522F5BE865855757C8383B6F92A31C1DFABE38B", Save(KernelDocument(PdfConformance.PdfA2b,
+        Pin("5873809AE17007AA8F8FC8D81D9E14AEB6E5126388A03A3A513463C47FAE6DC9", Save(KernelDocument(PdfConformance.PdfA2b,
             (Standard14Substitutes.GetFontProgram(Standard14.CourierBold), "Hello\u202Fworld"))));
 
     private static (byte[] Font, string Text)[] Faces(params Standard14[] faces) =>
@@ -76,19 +77,19 @@ public sealed class FontFlagAndTagByteIdentityTests
 
     private static readonly Dictionary<PdfConformance, string> LatinGlyf = new()
     {
-        [PdfConformance.None] = "E8CDA8DBA194C8018015CF88335386D702E3CE712F1B5B4008F4C7188878AC18",
-        [PdfConformance.PdfA2b] = "8AF8984240F8B22656D27D50E6CF1A3A10CFECAF730FE099BB8182F9976F3118",
-        [PdfConformance.PdfA2u] = "F0951CD33333A345835B6A3B7A1A5E6BFF01582CF6E96C2F30B42B40C2ADD854",
-        [PdfConformance.PdfA2a] = "A82673EABD04A78F6ED25AFCE8731154D58F3D6ECAB7CEE0823C8B52F5E0BE93",
-        [PdfConformance.PdfUA1] = "1AF9DEBF5D3B917BF88D689C6CD61A14F2F12DD1DD6A99C6C5247718EEAB4298",
+        [PdfConformance.None] = "5B69407B9F82DB9DEA42DC377FA0E2E91F51D255083FE9DB1555F5BD9F81F2CE",
+        [PdfConformance.PdfA2b] = "37A7E6CEA80CCD64D0130B9B3F80C67017C3D397C8C3957279694F49DD918F63",
+        [PdfConformance.PdfA2u] = "7661E890DA1C56BE78D5F731BD3426A99ADF0425644C48E497A83C147CC54479",
+        [PdfConformance.PdfA2a] = "1841EB26501C95451C6FC9B62DA4F7D059A70D42BFE4F4F83313C148B192B09E",
+        [PdfConformance.PdfUA1] = "A09B0F1378AC1E03DA317AAF6C3021AE40E9CFBD68F2C42A49A32D413092DE51",
     };
 
     private static readonly Dictionary<PdfConformance, string> LatinCff = new()
     {
-        [PdfConformance.None] = "441E88C66614B6B6E91DFEBA706415FDF1C84C978885224461D7FF7EC8F853D2",
-        [PdfConformance.PdfA2b] = "2EFD2AC73A87D138409A65588AC61B649E1EED26CA480919952E9170F891AD77",
-        [PdfConformance.PdfA2u] = "27814C1368855EE281CF4450BA10ED2755264BC638BD44E34A0AE87A5BD4DFAB",
-        [PdfConformance.PdfA2a] = "998D82C1451C13F50EE2C614EECE8B97E1A95BA3BF75FAE7C5536F33CFDE9BE7",
-        [PdfConformance.PdfUA1] = "35BA13F838414A319F05B5D125C90A85C420EE1693F3F8198F4C934B6208EAC1",
+        [PdfConformance.None] = "EAA806CF23486F3D6DF0FC7FF3B392B41C1DA66AD5342380285ED2E0C8CF1727",
+        [PdfConformance.PdfA2b] = "18FA354B8EE8703A14BC1ECA5CDA2FB50B85D2F9967AB764D6928DE6B19FCB65",
+        [PdfConformance.PdfA2u] = "7AB7E0EAA0C13A32CACF6F8AA2C24C382B075BB503157C3C7B772F79BF4666DD",
+        [PdfConformance.PdfA2a] = "A522638DB5EEBA21D85460596160BDBD5B0B692BCCA5CFE6983229B9A75CA51E",
+        [PdfConformance.PdfUA1] = "51EF4AF1A1BB5BFC8721F3B213BDB6F4F64C8FB63AB0A45FA4473AF20947069A",
     };
 }

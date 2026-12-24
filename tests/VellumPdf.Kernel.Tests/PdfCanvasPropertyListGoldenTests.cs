@@ -37,7 +37,8 @@ public sealed class PdfCanvasPropertyListGoldenTests
     // Recorded on main at 3b3420d4, before any source change.
     [Theory]
     [InlineData(null, "D1A44773183D17CC3799ABB9656E15332767CC35D5DB131AC4883DBA9FD0B1D7")]
-    [InlineData("en", "8743745087E6CCCA8EB70BDC77DA6353CE81A8B7D051EC1932C099FA9468A6DA")]
+    // #844: re-recorded; a /Lang in printable ASCII is a plain literal.
+    [InlineData("en", "40F5B91FE7E19197350DA7BA93D9A9AAC2FF05A1A06676D69FCF486083CE7DEE")]
     public void ATaggedDocumentKeepsItsBytes(string? language, string expected) =>
         Assert.Equal(expected, Convert.ToHexString(SHA256.HashData(Tagged(language))));
 }

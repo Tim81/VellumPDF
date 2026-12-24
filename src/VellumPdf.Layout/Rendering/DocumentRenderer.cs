@@ -261,8 +261,9 @@ public sealed partial class DocumentRenderer
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Render"/>, when the band's height leaves the content area no positive
-    /// size, or when <c>Height</c> is null and its style's size or leading does; see
-    /// <see cref="RunningBand.Height"/> and <see cref="RunningBand.Style"/>. It is also raised when
+    /// size, or when <c>Height</c> is null and its style's size or leading does, or its rule's
+    /// <see cref="BandRule.EdgeGap"/> on a zoned band; see <see cref="RunningBand.Height"/> and
+    /// <see cref="RunningBand.Style"/>. It is also raised when
     /// the band measures text that holds an unpaired surrogate in an embedded font, which can
     /// include part of the template it then does not draw; see <see cref="TextStyle.FontRef"/>.
     /// </exception>
@@ -517,10 +518,15 @@ public sealed partial class DocumentRenderer
         _continuationVerdicts = null;
         _measureSink = null;
         _drawSink = null;
+        _sink.CurrentRangeBand = null;
         _guard = null;
         _navigation = new NavigationPlan();
         _labels = new PageLabelMap();
         _measureLabels = new PageLabelMap();
+        if (DocumentPageLabel is { ContinueNumbering: true })
+            throw new InvalidOperationException(
+                "Document.PageLabel sets ContinueNumbering, but it starts at the first page, which has no page before it " +
+                "to continue from. Leave ContinueNumbering false on that range.");
         _rangeBands = RangeBandSet.Scan(_renderers, DocumentPageLabel);
         _rangeTruncations = _rangeBands is null ? null : new BandTruncationWarning?[_rangeBands.Sites.Count];
         _rangeTexts = null;
@@ -542,7 +548,9 @@ public sealed partial class DocumentRenderer
                 FormattableString.Invariant(
                     $"The computed content area has no positive size ({contentArea.Width:F1}×{contentArea.Height:F1}pt). ") +
                 "The margins, header, and footer together exceed the page dimensions." + RangeReserveSentence() +
-                " Reduce the margins or band heights.",
+                (contentArea.Height <= 0 && AutomaticEdgeGapSetsAReserve()
+                    ? " Reduce the margins, the band heights or BandRule.EdgeGap, which an automatic band height includes."
+                    : " Reduce the margins or band heights."),
                 "margins");
 
         // The generated elements are built from the headings and refused here, before any renderer
@@ -767,6 +775,17 @@ public sealed partial class DocumentRenderer
     }
 
     private bool HasRangeBands => _rangeBands is { Sites.Count: > 0 };
+
+    // Whether a band that sets the header's or the footer's reserve grows with its rule's edge gap, so
+    // that a smaller gap would give the content area more height.
+    private bool AutomaticEdgeGapSetsAReserve()
+    {
+        static bool Sets(RunningBand? band, double reserve) =>
+            band is { IsZoned: true, Height: null, Rule.EdgeGap: > 0 } && band.EffectiveHeight == reserve;
+
+        return Sets(Header, HeaderHeight) || Sets(Footer, FooterHeight) || (_rangeBands is { } set && set.Sites.Any(
+            site => Sets(site.Band, site.Kind == RunningBandKind.Header ? HeaderHeight : FooterHeight)));
+    }
 
     // Names the band that sets a kind's reserve when it is a range's: the one strictly taller than
     // the document's, so a tie names the document's band. Empty otherwise, which keeps the messages
@@ -1028,6 +1047,9 @@ public sealed partial class DocumentRenderer
 
     // See Document.FitExactHeights.
     internal bool FitExactHeights { get; set; }
+
+    // See Document.KeepSpacesInTheirRun.
+    internal bool KeepSpacesInTheirRun { get; set; }
 
     /// <summary>The numbering of the document's headings; null numbers none.</summary>
     internal HeadingNumbering? HeadingNumbering { get; set; }
@@ -1338,8 +1360,8 @@ public sealed partial class DocumentRenderer
 
             // One call per range, after every page exists: the kernel refuses a range that starts
             // at or after the page count when the file is written.
-            foreach (var (start, range) in _labels.Ranges)
-                _pdf.AddPageLabelRange(start, range.Style, range.Prefix, range.FirstNumber);
+            foreach (var (start, range, firstNumber) in _labels.Ranges)
+                _pdf.AddPageLabelRange(start, range.Style, range.Prefix, firstNumber);
             _drawSink = _placements;
             _drawPages = _pageIndex + 1;
             return _drawPages;
@@ -1533,6 +1555,7 @@ public sealed partial class DocumentRenderer
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
             FitExactHeights = FitExactHeights,
+            KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             Session = session,
         });
     }
@@ -2053,12 +2076,13 @@ public sealed partial class DocumentRenderer
         var area = _measuring ? _measureArea : ContentArea;
         var lines = renderer switch
         {
-            ParagraphRenderer paragraph => paragraph.LinesAt(area.Width, BreakLongWordsAtPlaces),
-            HeadingRenderer heading => heading.LinesAt(area.Width, BreakLongWordsAtPlaces),
+            ParagraphRenderer paragraph => paragraph.LinesAt(area.Width, BreakLongWordsAtPlaces, KeepSpacesInTheirRun),
+            HeadingRenderer heading => heading.LinesAt(area.Width, BreakLongWordsAtPlaces, KeepSpacesInTheirRun),
             ListRenderer list => list.LinesAt(new LayoutContext(area)
             {
                 BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
                 DrawNestedListLevels = DrawNestedListLevels,
+                KeepSpacesInTheirRun = KeepSpacesInTheirRun,
             }),
             _ => 0L,
         };
@@ -2093,7 +2117,7 @@ public sealed partial class DocumentRenderer
             var area = PlaceArea;
             block.SetPage(new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height), area);
             block.Layout(
-                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights });
+                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights, KeepSpacesInTheirRun = KeepSpacesInTheirRun });
         }
 
         _placedOnPage = true;
@@ -2298,6 +2322,7 @@ public sealed partial class DocumentRenderer
         if (header is not null)
         {
             _sink.CurrentKind = LayoutElementKind.Header;
+            _sink.CurrentRangeBand = RangeBandTitle(header, RunningBandKind.Header);
             var bandY = _margins.Top;
             var bandHeight = header.EffectiveHeight;
             if (header.IsZoned)
@@ -2318,6 +2343,7 @@ public sealed partial class DocumentRenderer
         if (footer is not null)
         {
             _sink.CurrentKind = LayoutElementKind.Footer;
+            _sink.CurrentRangeBand = RangeBandTitle(footer, RunningBandKind.Footer);
             var bandY = _pageSize.Height - _margins.Bottom - footer.EffectiveHeight;
             var bandHeight = footer.EffectiveHeight;
             if (footer.IsZoned)
@@ -2332,6 +2358,18 @@ public sealed partial class DocumentRenderer
                 DrawBandText(ctx, canvas, text, footer, RunningBandKind.Footer, pageNumber, bandY, bandHeight);
             }
         }
+
+        _sink.CurrentRangeBand = null;
+    }
+
+    // The name of a band only a page-label range holds, or null for the document's own band, which
+    // keeps its name also when a range holds the same instance.
+    private string? RangeBandTitle(RunningBand band, RunningBandKind kind)
+    {
+        if (_rangeBands is not { } set || ReferenceEquals(band, kind == RunningBandKind.Header ? Header : Footer))
+            return null;
+        var at = set.IndexOf(kind, band);
+        return at < 0 ? null : set.Sites[at].Title;
     }
 
     // The bands a page draws: the document's, unless the range the page is in sets its own or says it

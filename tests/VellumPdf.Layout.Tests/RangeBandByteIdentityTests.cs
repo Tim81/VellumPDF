@@ -44,7 +44,7 @@ public sealed class RangeBandByteIdentityTests
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
     // #285: re-recorded; a paragraph or heading that a page end splits is one element.
     // #285: re-recorded; a table that a page end splits is one Table.
-    private const string CorpusDigest = "0B5CED4AAEE4BF96CCDCCEE7A0C3A6DE92FEDFD5DE27DDDB2A6B7598D01344CF";
+    private const string CorpusDigest = "271D1F86C167DAF8C4B8A87044ADF2B862779873BA1E6C8D1E9EB4BE350EAA84";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()

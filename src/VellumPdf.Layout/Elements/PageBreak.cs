@@ -57,7 +57,8 @@ public sealed class PageBreak
     /// <see cref="InvalidOperationException"/> before any layout runs, because a break with nothing
     /// after it is dropped and the page its range would start on is never created. The document can
     /// be saved once an element is added after the break. Nothing else about the value is checked
-    /// here: <see cref="PageLabelRange"/> refuses its own bad input.
+    /// here: <see cref="PageLabelRange"/> refuses its own bad input, and the save refuses a number
+    /// that <see cref="PageLabelRange.ContinueNumbering"/> leads to and that cannot be written.
     /// <para>The range starts at the page the following element starts on: the page the break
     /// opened, the next right-hand page when <see cref="Recto"/> is set (the blank page a recto
     /// break inserts keeps the label of the range before it), or the current page when the break
@@ -75,7 +76,8 @@ public sealed class PageBreak
     /// break before it.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this property, when no element follows the break.
+    /// Raised from the save, not from this property, when no element follows the break, or when a
+    /// number that <see cref="PageLabelRange.ContinueNumbering"/> leads to cannot be written.
     /// </exception>
     public PageLabelRange? PageLabel { get; init; }
 }

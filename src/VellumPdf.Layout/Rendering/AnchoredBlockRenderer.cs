@@ -302,6 +302,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
                 {
                     BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
                     FitExactHeights = context.FitExactHeights,
+                    KeepSpacesInTheirRun = context.KeepSpacesInTheirRun,
                 })
                 : LayoutResult.Nothing();
             if (answer.Status != LayoutResult.Outcome.Full)

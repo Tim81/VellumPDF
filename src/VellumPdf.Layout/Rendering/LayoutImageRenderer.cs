@@ -156,7 +156,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         {
             var page = (ctx.FreshPageArea ?? ctx.Area).Deflate(_img.Margins).Height;
             caption = CaptionBlock.Measure(
-                captionElement, area.X, area.Width, Math.Max(page, area.Height), ctx.BreakLongWordsAtPlaces);
+                captionElement, area.X, area.Width, Math.Max(page, area.Height), ctx.BreakLongWordsAtPlaces, ctx.KeepSpacesInTheirRun);
             if (caption is null)
             {
                 return ctx.AtPageTop
