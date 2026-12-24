@@ -501,7 +501,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     cut the default.
   - Text extraction returns the pieces as written, with the extractor's line separator between
     them. Reading a cut address back as one token needs marked content the library does not write
-    yet (#588).
+    yet.
 - **A running header or footer holds a left, a centre and a right zone (#365).** A book-style band
   puts a title at the left, a chapter at the centre and a page number at the right on one line.
   `new RunningBand(left, center, right)` takes three `BandZone` values, each one holding styled
@@ -3173,7 +3173,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its `Tf` made. Three limits remain under PDF/A-2a. A word whose last character's font has no space
   glyph has its space in a string of another font, or none. A no-break space joins two words, so we
   do not read it as the end of a word. In a table cell, a run with `ActualText` that starts with the
-  space keeps it in its own sequence (#588). Another wide space, such as U+2003, that starts the
+  space keeps it in its own sequence (#938). Another wide space, such as U+2003, that starts the
   next string stays there, for example in a table cell (#938).
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
