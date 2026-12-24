@@ -95,15 +95,16 @@ public static class FrontMatter
         doc.Add(block);
     }
 
-    // The contents draw the page label alone. A range with other bands cannot go on counting, so its
-    // first number, iii, is typed: the title page and its reverse are two pages.
+    // The contents draw the page label alone, so they are a range of their own that goes on counting
+    // from the page before it.
     private static void Contents(LayoutDocument doc, ManualStyles s)
     {
         doc.Add(new PageBreak
         {
             Recto = true,
-            PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, firstNumber: 3)
+            PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman)
             {
+                ContinueNumbering = true,
                 NoHeader = true,
                 Footer = new RunningBand("{page}", s.Small),
             },

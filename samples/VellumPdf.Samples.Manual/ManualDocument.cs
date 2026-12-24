@@ -49,10 +49,11 @@ public static class ManualDocument
             DocumentId = documentId ?? DefaultDocumentId(),
             // An error the layout would only report, such as a character with no glyph, stops the save.
             StrictDiagnostics = true,
-            // Every level of a nested list is drawn, and a long address breaks after a slash or a
-            // hyphen.
+            // Every level of a nested list is drawn, a long address breaks after a slash or a
+            // hyphen, and the space next to a bold word or a link has the style it is written in.
             DrawNestedListLevels = true,
             BreakLongWordsAtPlaces = true,
+            KeepSpacesInTheirRun = true,
         };
         doc.Info.Title = "Aerolith AL-5 User Manual";
         doc.Info.Author = "Aerolith Appliances (a fictitious company)";
@@ -97,7 +98,7 @@ public static class ManualDocument
         {
             ChapterToken = true,
             MirrorZones = true,
-            Rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey),
+            Rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey) { EdgeGap = 6 },
         };
         doc.Footer = new RunningBand(
             new BandZone("User manual", styles.Small),
@@ -106,7 +107,7 @@ public static class ManualDocument
         {
             RangePagesToken = true,
             MirrorZones = true,
-            Rule = new BandRule(BandRulePosition.Above, 0.5, ManualStyles.Grey),
+            Rule = new BandRule(BandRulePosition.Above, 0.5, ManualStyles.Grey) { EdgeGap = 6 },
         };
     }
 

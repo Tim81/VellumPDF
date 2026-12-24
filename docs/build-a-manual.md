@@ -59,10 +59,10 @@ public static class PageGeometry
     public const double Outer = 54;
 
     /// <summary>The margin above the running header.</summary>
-    public const double Top = 76;
+    public const double Top = 70;
 
     /// <summary>The margin below the running footer.</summary>
-    public const double Bottom = 76;
+    public const double Bottom = 70;
 
     /// <summary>The width of the text.</summary>
     public static double TextWidth => PageSize.A4.Width - Inner - Outer;
@@ -85,10 +85,11 @@ var doc = new LayoutDocument
     DocumentId = documentId ?? DefaultDocumentId(),
     // An error the layout would only report, such as a character with no glyph, stops the save.
     StrictDiagnostics = true,
-    // Every level of a nested list is drawn, and a long address breaks after a slash or a
-    // hyphen.
+    // Every level of a nested list is drawn, a long address breaks after a slash or a
+    // hyphen, and the space next to a bold word or a link has the style it is written in.
     DrawNestedListLevels = true,
     BreakLongWordsAtPlaces = true,
+    KeepSpacesInTheirRun = true,
 };
 doc.Info.Title = "Aerolith AL-5 User Manual";
 doc.Info.Author = "Aerolith Appliances (a fictitious company)";
@@ -104,8 +105,12 @@ sides change places on a left-hand page.
 need that.
 
 With `StrictDiagnostics`, `Save` refuses a document for which the layout reports an error, such as a
-character the font has no glyph for. The two switches after it are off by default in 2.x, because they can
+character the font has no glyph for. The three switches after it are off by default in 2.x, because they can
 change where the lines and pages of an existing document break.
+
+`KeepSpacesInTheirRun` gives the space between two runs the style of the run it is written in. Without it
+the space takes the style of the text before it, so a space after a word in another font gets the width of
+that font.
 
 ## 2. Embed the fonts and make the styles
 
@@ -208,7 +213,8 @@ for the appendices.
 ## 4. Add the running header and footer
 
 A band has three zones: left, middle and right. `MirrorZones` swaps the outer two on a left-hand page,
-with the `MirrorMargins` of step 1. This is in `ManualDocument.cs`.
+with the `MirrorMargins` of step 1. `EdgeGap` keeps the rule 6 points from the text of the page. This is
+in `ManualDocument.cs`.
 
 <!-- from ManualDocument.cs -->
 ```csharp
@@ -217,7 +223,7 @@ doc.Header = new RunningBand(
 {
     ChapterToken = true,
     MirrorZones = true,
-    Rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey),
+    Rule = new BandRule(BandRulePosition.Below, 0.5, ManualStyles.Grey) { EdgeGap = 6 },
 };
 doc.Footer = new RunningBand(
     new BandZone("User manual", styles.Small),
@@ -226,7 +232,7 @@ doc.Footer = new RunningBand(
 {
     RangePagesToken = true,
     MirrorZones = true,
-    Rule = new BandRule(BandRulePosition.Above, 0.5, ManualStyles.Grey),
+    Rule = new BandRule(BandRulePosition.Above, 0.5, ManualStyles.Grey) { EdgeGap = 6 },
 };
 ```
 
@@ -336,9 +342,10 @@ doc.Add(block);
 
 ## 6. Add the contents
 
-The contents start on a right-hand page, with the page label as their only band. A label range with other
-bands does not go on counting, so its first number, 3, is typed. `InContents = false` keeps the heading
-"Contents" out of its own list. This is in `FrontMatter.cs`.
+The contents start on a right-hand page, with the page label as their only band. Other bands need another
+label range, and `ContinueNumbering` lets it go on counting from the page before, so the contents start
+on page iii. `InContents = false` keeps the heading "Contents" out of its own list. This is in
+`FrontMatter.cs`.
 
 <!-- from FrontMatter.cs -->
 ```csharp
@@ -347,8 +354,9 @@ private static void Contents(LayoutDocument doc, ManualStyles s)
     doc.Add(new PageBreak
     {
         Recto = true,
-        PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman, firstNumber: 3)
+        PageLabel = new PageLabelRange(PdfPageLabelStyle.LowerRoman)
         {
+            ContinueNumbering = true,
             NoHeader = true,
             Footer = new RunningBand("{page}", s.Small),
         },
@@ -375,7 +383,8 @@ private static void Contents(LayoutDocument doc, ManualStyles s)
 ```
 
 The `TableOfContents` prints the number, title and page of each heading, and links each line to its
-heading. `Depth = 2` lists the chapters and the sections.
+heading. `Depth = 2` lists the chapters and the sections. The line of a chapter stays on a page with the
+line of its first section.
 
 ## 7. Write the chapters
 

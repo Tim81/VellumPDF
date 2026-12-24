@@ -407,7 +407,7 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         Assert.DoesNotContain(contents, l => l.Contains("Aerolith AL-5", StringComparison.Ordinal));
 
         // The title block hangs 120 points below the top of the content area, which starts under the
-        // room of the header: 76 points of margin and 15 of header, so 211 points down the page. The last
+        // room of the header: 70 points of margin and 21 of header, so 211 points down the page. The last
         // block stands on the bottom of the area, which the footer's room sets at 750 points. The blocks
         // took no room in the flow, so both are placed by the anchor.
         var (_, words) = Words(1);
@@ -761,6 +761,22 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         var levels = new[] { Left("The unit does"), Left("Look at the Filter"), Left("If it blinks,") };
         Assert.Equal(20, levels[1] - levels[0], 1);
         Assert.Equal(20, levels[2] - levels[1], 1);
+    }
+
+    [Fact]
+    public void TheSpaceAfterACommand_hasTheWidthOfTheTextItIsWrittenIn()
+    {
+        using var json = QpdfJson();
+        var objects = Objects(json);
+        var page = PageIndexOfDestination(json, objects, NamedDestinations(objects)["conventions"]) + 1;
+        var words = Words(page).Words;
+
+        // "Typewriter text" is set in the 9 point monospace font, where a space is 5.4 points wide. The
+        // space after it stands in the body text, whose 10 point font has a space of 2.5 points.
+        var at = words.FindIndex(w => w.Text == "Typewriter");
+        Assert.Equal(["Typewriter", "text", "is"], words.Skip(at).Take(3).Select(w => w.Text));
+        Assert.Equal(5.4, words[at + 1].X0 - words[at].X1, 1);
+        Assert.Equal(2.5, words[at + 2].X0 - words[at + 1].X1, 1);
     }
 
     [Fact]

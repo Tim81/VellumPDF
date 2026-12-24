@@ -15,10 +15,10 @@ public static class PageGeometry
     public const double Outer = 54;
 
     /// <summary>The margin above the running header.</summary>
-    public const double Top = 76;
+    public const double Top = 70;
 
     /// <summary>The margin below the running footer.</summary>
-    public const double Bottom = 76;
+    public const double Bottom = 70;
 
     /// <summary>The width of the text.</summary>
     public static double TextWidth => PageSize.A4.Width - Inner - Outer;

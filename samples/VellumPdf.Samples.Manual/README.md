@@ -33,12 +33,13 @@ identifier are fixed, so two runs, in separate processes, write the same bytes.
 | Index from registered terms (`IndexElement`), with an anchor on the word itself (`TextRun.Anchor`) | `ManualWriter.Index`, `ManualWriter.AnchorTerm` |
 | Numbered headings, tables and figure (`HeadingNumbering`, `CaptionNumbering`) | `ManualDocument.SetNumbering` |
 | References that print the number or the page and link to it, in English and Dutch | `ManualWriter.Reference` |
-| Header and footer with three zones and a rule, a page count of the body alone, and none on the title page | `ManualDocument.SetBands` |
-| Roman page labels for the front matter, decimal ones from chapter 1 | `ManualDocument.Build`, `FrontMatter.Contents` |
+| Header and footer with three zones and a rule that keeps a distance from the text (`BandRule.EdgeGap`), a page count of the body alone, and none on the title page | `ManualDocument.SetBands` |
+| Roman page labels for the front matter, which go on counting where the bands change (`ContinueNumbering`), and decimal ones from chapter 1 | `ManualDocument.Build`, `FrontMatter.Contents` |
 | Chapters that start on a right-hand page, mirrored margins | `ManualWriter.Chapter` |
 | Bulleted and numbered lists, nested up to three levels | `ManualWriter.Bullets`, `ManualWriter.Steps`, `Troubleshooting` |
 | Tables with a caption, a repeating header row, and bold and linked runs in cells | `ManualWriter.Table` |
 | Long addresses that break after a slash or a hyphen (`BreakLongWordsAtPlaces`) | `Network` |
+| Spaces next to a bold word or a link in the style they are written in (`KeepSpacesInTheirRun`) | `ManualDocument.Build` |
 | Note boxes (`NoteBlock`) | `ManualWriter.Callout` |
 | Command blocks with tab characters (`Preformatted`) | `ManualWriter.CommandBlock` |
 | Tab stops with dot leaders | `ManualWriter.LeaderLines` |
@@ -70,9 +71,6 @@ The manual meets these limits, among others:
 - The heading numbers cannot start again in letters, so the sample puts "Appendix A" and "A.1" in
   the titles. A reference cannot print the letter either, because a `HeadingReference` needs a heading
   with a number. The text refers to an appendix by its page (#286).
-- A page label range with other bands than the range before it cannot go on counting. The contents draw
-  a footer and the pages before them do not, so the 3 of their first page, iii, is typed
-  (#1048).
 - A language belongs to a whole paragraph, heading, list item or cell. A Dutch word inside an English
   paragraph cannot be marked (#584). A caption and a line of the contents have no language either, so
   those of the Dutch chapter are tagged as English, and its tables are labelled "Table" (#813, #814).
