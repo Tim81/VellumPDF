@@ -347,6 +347,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// cut keeps cutting under such a context only at the width it was cut at. At another width
     /// the saved lines are dropped and the row is laid out again from its first line, which
     /// under a context without the box is not cut.</para>
+    /// <para><b>A cut row is continued only at the width it was cut at.</b> At another width it
+    /// starts again from its first line, so lines that an earlier page drew are drawn again. A width
+    /// that changes on page after page can keep the row from ever ending, and the save then throws
+    /// <see cref="InvalidOperationException"/> at its limit of 50,000 page continuations, naming
+    /// the row. <b>Do not</b> give a table that continues another width.</para>
     /// <para>With <see cref="TableElement.Caption"/> set, this renderer lays the caption out at the
     /// width the columns resolve to and draws it, so a renderer of yours that forwards to this one
     /// draws it too. A caption placed before the rows is reserved at the top of the part that
@@ -449,6 +454,9 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
         // Rows added since the cut leave the heights short, which is why only the cut row is asked
         // for. A table of header rows alone that gets a data row makes the cut row part of the
         // repeated header, which is never split, so the table is laid out again from there.
+        if (_resumeLines is { } dropped && !dropped.Width.Equals(area.Width))
+            context.Restarts?.RowRestarted(dropped.Row, dropped.Width, area.Width);
+
         var resumed = _resumeLines is { } carried
             && carried.Width.Equals(area.Width)
             && _resumeFrom is not null

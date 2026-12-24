@@ -148,6 +148,22 @@ internal sealed class ContinuationSession
         Reported = false;
         Pending = false;
         Strays = 0;
+        RowRestarts = 0;
+    }
+
+    /// <summary>
+    /// How often, in the placement in progress, a cut table row started again from its first line
+    /// because it was given another width than the one it was cut at (#914).
+    /// </summary>
+    internal int RowRestarts { get; private set; }
+
+    /// <summary>The row and the two widths of the last such restart.</summary>
+    internal (int Row, double CutAt, double Given) LastRowRestart { get; private set; }
+
+    internal void RowRestarted(int row, double cutAt, double given)
+    {
+        RowRestarts++;
+        LastRowRestart = (row, cutAt, given);
     }
 
     /// <summary>
