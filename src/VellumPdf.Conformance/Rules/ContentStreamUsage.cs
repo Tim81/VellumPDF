@@ -223,7 +223,10 @@ internal sealed class ContentUsage
         UsedPropertiesNames = usedPropertiesNames;
     }
 
-    /// <summary>True when the scan stopped before the end of the content.</summary>
+    /// <summary>
+    /// True when part of the content may not have been read: the scan stopped before the end, a
+    /// stream was left out, a dictionary did not close, or there is an inline image.
+    /// </summary>
     public bool Truncated { get; set; }
 
     /// <summary>The ExtGState resource names actually applied by a <c>gs</c> operator.</summary>
@@ -472,7 +475,8 @@ internal static class ContentStreamUsage
     /// <summary>
     /// <see cref="TellsHowTextIsPainted"/> for the appearances of the page's annotations. False also
     /// where an annotation has a rollover or down appearance, which is not read. A stream without
-    /// <c>/Resources</c> that shows no text and draws nothing with <c>Do</c> is passed over.
+    /// <c>/Resources</c> is passed over where it shows no text, draws nothing with <c>Do</c> and
+    /// applies no soft mask of the page's resources with <c>gs</c>.
     /// </summary>
     /// <param name="context">The file under validation.</param>
     /// <param name="page">The page whose annotations are read.</param>
@@ -516,7 +520,9 @@ internal static class ContentStreamUsage
                     var usage = Scan(bytes, [], []);
                     if (stream.Dictionary.Get(_resources) is not { } own)
                     {
-                        if (usage.Truncated || usage.TextShows.Count > 0 || usage.DrawnXObjects.Count > 0)
+                        if (usage.Truncated || usage.TextShows.Count > 0 || usage.DrawnXObjects.Count > 0
+                            || AppliesSoftMask(
+                                context, context.ResolveInherited(page, _resources) as PdfDictionary, usage))
                             return false;
                     }
                     else if (context.Resolve(own) is not PdfDictionary resources
@@ -536,9 +542,14 @@ internal static class ContentStreamUsage
         if (usage.Truncated)
             return false;
 
-        var images = ImageNames(context, resources);
-        if (!usage.DrawnXObjects.All(images.Contains))
-            return false;
+        var xObjects = usage.DrawnXObjects.Count > 0
+            ? context.Resolve(resources?.Get(_xObject)) as PdfDictionary
+            : null;
+        foreach (var name in usage.DrawnXObjects)
+        {
+            if (!IsImage(context, xObjects?.Get(new PdfName(name))))
+                return false;
+        }
 
         if (resources is null)
             return true;
@@ -546,14 +557,14 @@ internal static class ContentStreamUsage
         if (context.Resolve(resources.Get(_pattern)) is PdfDictionary patterns && patterns.Entries.Any())
             return false;
 
-        var states = context.Resolve(resources.Get(_extGState)) as PdfDictionary;
-        foreach (var name in usage.AppliedExtGStates)
+        foreach (var state in AppliedStates(context, resources, usage))
         {
-            if (states is not null
-                && context.Resolve(states.Get(new PdfName(name))) is PdfDictionary state
-                && (state.Get(_font) is not null || context.Resolve(state.Get(_softMask)) is PdfDictionary))
+            if (state.Get(_font) is not null)
                 return false;
         }
+
+        if (AppliesSoftMask(context, resources, usage))
+            return false;
 
         var fonts = context.Resolve(resources.Get(_font)) as PdfDictionary;
         foreach (var name in usage.UsedFonts)
@@ -566,6 +577,29 @@ internal static class ContentStreamUsage
 
         return true;
     }
+
+    // The graphics states of the resources that the content applies with gs.
+    private static IEnumerable<PdfDictionary> AppliedStates(
+        PreflightContext context, PdfDictionary? resources, ContentUsage usage)
+    {
+        if (context.Resolve(resources?.Get(_extGState)) is not PdfDictionary states)
+            yield break;
+
+        foreach (var name in usage.AppliedExtGStates)
+        {
+            if (context.Resolve(states.Get(new PdfName(name))) is PdfDictionary state)
+                yield return state;
+        }
+    }
+
+    private static bool AppliesSoftMask(PreflightContext context, PdfDictionary? resources, ContentUsage usage)
+        => AppliedStates(context, resources, usage)
+            .Any(state => context.Resolve(state.Get(_softMask)) is PdfDictionary);
+
+    private static bool IsImage(PreflightContext context, PdfObject? entry)
+        => context.Resolve(entry) is PdfDictionary xObject
+            && context.Resolve(xObject.Get(_subtype)) is PdfName subtype
+            && subtype.Value == _imageSubtype.Value;
 
     /// <summary>
     /// What tells one font from another: the object number where the resource entry is a reference,
@@ -1184,12 +1218,8 @@ internal static class ContentStreamUsage
             return set;
         foreach (var entry in xObjects.Entries)
         {
-            if (context.Resolve(entry.Value) is PdfDictionary xobj
-                && context.Resolve(xobj.Get(_subtype)) is PdfName subtypeName
-                && subtypeName.Value == _imageSubtype.Value)
-            {
+            if (IsImage(context, entry.Value))
                 set.Add(entry.Key.Value);
-            }
         }
         return set;
     }
