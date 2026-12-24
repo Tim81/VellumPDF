@@ -195,12 +195,13 @@ public sealed class BarcodeBoundingBoxTests
     }
 
     // Recorded on main (7bd6177e), before the box was written.
+    // #844: re-recorded; the language is a plain literal string.
     [Fact]
     public void AnUntaggedDocumentWithABarcodeKeepsItsBytes()
     {
         using var doc = Doc(tagged: false);
         doc.Add(Qr());
         doc.Add(new EanBarcode(EanSymbology.Ean13, "4006381333931"));
-        Assert.Equal("1341D47AC823DB617D38FB3977388CC91D288C8ECA7EF094C6223D6DEDD6795E", Convert.ToHexString(SHA256.HashData(Save(doc))));
+        Assert.Equal("702BF5660D692D507103408901C4A783278F28015EB8093C395B9DF6D280FF68", Convert.ToHexString(SHA256.HashData(Save(doc))));
     }
 }
