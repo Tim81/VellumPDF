@@ -131,31 +131,61 @@ public sealed class AppearanceGlyphRuleTests
     [InlineData("BT /F 12 Tf 3 Tr <0024> Tj ET BT <0024> Tj ET", false)]
     [InlineData("q 3 Tr BT /F 12 Tf <0024> Tj ET Q BT /F 12 Tf <0024> Tj ET", true)]
     [InlineData("3 Tr q 0 Tr Q BT /F 12 Tf <0024> Tj ET", false)]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8 ID x EI BT /F 12 Tf <0024> Tj ET", true)]
     public void TheRenderingModeInForceAtAShowIsTheOneJudged(string operators, bool reported)
     {
-        var bytes = Built("glyph width", (file, font) => file.Page(annots: [file.Annotation(Appearance(
+        var inStamp = Built("glyph width", (file, font) => file.Page(annots: [file.Annotation(Appearance(
             file, $"<< /Font << /F {font} 0 R >> >>", operators))]));
+        var onPage = Built("glyph width", (file, font) => file.PageWithContents(
+            font, [file.AddStream("", Encoding.ASCII.GetBytes(operators))]));
 
-        Assert.Equal(
-            reported,
-            DictionaryTests.Found(bytes, PdfConformance.PdfA2B).Any(a => a.RuleId == "ISO19005-2:6.2.11.5-glyph-width"));
+        var rule = Rule("glyph width").Rule;
+        foreach (var bytes in new[] { inStamp, onPage })
+        {
+            Assert.Equal(reported, DictionaryTests.Found(bytes, rule.Level).Any(a => a.RuleId == rule.Id));
+            Assert.Equal(reported, DictionaryTests.VeraPdfFails(bytes, rule));
+        }
     }
 
-    // /F is sound. /G has a width that differs, and is current only between q and Q.
-    [Fact]
-    public void AFontRestoredByQIsTheFontJudged()
+    // One of /F and /G is sound and the other has a width that differs; /G is current only between
+    // q and Q, so the text after Q is shown with /F.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFontRestoredByQIsTheFontJudged(bool restoredIsWrong)
     {
-        var bytes = Built("conforming", (file, sound) =>
+        const string operators = "BT /F 12 Tf ET q BT /G 12 Tf ET Q BT <0024> Tj ET";
+        string Fonts(HandFile file, int sound)
         {
-            var other = Font(file, "glyph width");
-            file.Page(annots: [file.Annotation(Appearance(
-                file,
-                $"<< /Font << /F {sound} 0 R /G {other} 0 R >> >>",
-                "BT /F 12 Tf ET q BT /G 12 Tf ET Q BT <0024> Tj ET"))]);
-        });
+            var wrong = Font(file, "glyph width");
+            var (f, g) = restoredIsWrong ? (wrong, sound) : (sound, wrong);
+            return $"<< /Font << /F {f} 0 R /G {g} 0 R >> >>";
+        }
 
-        Assert.DoesNotContain(
-            DictionaryTests.Found(bytes, PdfConformance.PdfA2B), a => a.RuleId == "ISO19005-2:6.2.11.5-glyph-width");
+        var inStamp = Built("conforming", (file, sound) => file.Page(
+            annots: [file.Annotation(Appearance(file, Fonts(file, sound), operators))]));
+        var onPage = Built("conforming", (file, sound) => file.PageShowingWith(
+            Fonts(file, sound), operators));
+
+        var rule = Rule("glyph width").Rule;
+        foreach (var bytes in new[] { inStamp, onPage })
+        {
+            Assert.Equal(restoredIsWrong, DictionaryTests.Found(bytes, rule.Level).Any(a => a.RuleId == rule.Id));
+            Assert.Equal(restoredIsWrong, DictionaryTests.VeraPdfFails(bytes, rule));
+        }
+    }
+
+    [Fact]
+    public void ASecondNotdefReferenceOfAFontGetsNoOtherFinding()
+    {
+        var bytes = Built("glyph width", (file, font) => file.Page(annots:
+            [file.Stamp(font, NotDefined + NotDefined)]));
+
+        var glyphFindings = DictionaryTests.Found(bytes, PdfConformance.PdfA2B)
+            .Where(a => a.RuleId.StartsWith("ISO19005-2:6.2.11.", StringComparison.Ordinal))
+            .Select(a => a.RuleId);
+
+        Assert.Equal(["ISO19005-2:6.2.11.8-notdef"], glyphFindings);
     }
 
     [Theory]
@@ -217,6 +247,12 @@ public sealed class AppearanceGlyphRuleTests
 
             string[] wanted = expected is null ? [] : [expected];
             Assert.Equal(wanted, glyphFindings);
+            foreach (var defect in new[] { "glyph width", "notdef" })
+            {
+                var rule = Rule(defect).Rule;
+                if (expected is null || expected == rule.Id)
+                    Assert.Equal(expected is not null, DictionaryTests.VeraPdfFails(file.ToBytes(), rule));
+            }
         }
     }
 
@@ -226,7 +262,7 @@ public sealed class AppearanceGlyphRuleTests
     {
         var file = new HandFile();
         var damaged = DictionaryTests.CidFont(
-            file, "DejaVuSans", file.AddStream("/Filter /FlateDecode", [1, 2, 3, 4]), "/CIDToGIDMap /Identity");
+            file, "DejaVuSans", file.AddStream("/Filter /NoSuchFilter", [1, 2, 3, 4]), "/CIDToGIDMap /Identity");
         var unreadable = DictionaryTests.Type0(file, "/Identity-H", damaged);
         var sound = Font(file, "notdef");
         var resources = file.Add($"<< /Font << /F {unreadable} 0 R /G {sound} 0 R >> >>");
@@ -323,8 +359,11 @@ public sealed class AppearanceGlyphRuleTests
             return DictionaryTests.Type0(file, $"{CMap(file, "1 begincidrange <0000> <FFFF> 0 endcidrange", "/WMode 1")} 0 R", cidFont);
 
         if (defect == "CMap usecmap")
-            return DictionaryTests.Type0(
-                file, $"{CMap(file, "/Foo-V usecmap 1 begincidrange <0000> <FFFF> 0 endcidrange", "")} 0 R", cidFont);
+        {
+            var used = CMap(file, "1 begincidrange <0000> <FFFF> 0 endcidrange", "", "Foo-V");
+            var map = CMap(file, "/Foo-V usecmap 1 begincidrange <0000> <FFFF> 0 endcidrange", $"/UseCMap {used} 0 R");
+            return DictionaryTests.Type0(file, $"{map} 0 R", cidFont);
+        }
 
         var mapped = defect == "UA ToUnicode" ? "0000" : "0041";
         var toUnicode = file.AddStream("", Encoding.ASCII.GetBytes(
@@ -335,12 +374,12 @@ public sealed class AppearanceGlyphRuleTests
         return DictionaryTests.Type0(file, $"/Identity-H /ToUnicode {toUnicode} 0 R", cidFont);
     }
 
-    private static int CMap(HandFile file, string mapping, string entries) => file.AddStream(
-        $"/Type /CMap /CMapName /Foo-H /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> {entries}",
+    private static int CMap(HandFile file, string mapping, string entries, string name = "Foo-H") => file.AddStream(
+        $"/Type /CMap /CMapName /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> {entries}",
         Encoding.ASCII.GetBytes(
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
             + "/CIDSystemInfo 3 dict dup begin /Registry (Adobe) def /Ordering (Identity) def "
-            + "/Supplement 0 def end def /CMapName /Foo-H def /WMode 0 def "
+            + $"/Supplement 0 def end def /CMapName /{name} def /WMode 0 def "
             + $"1 begincodespacerange <0000> <FFFF> endcodespacerange {mapping} endcmap "
             + "CMapName currentdict /CMap defineresource pop end end"));
 }

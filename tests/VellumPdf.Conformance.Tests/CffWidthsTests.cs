@@ -73,12 +73,12 @@ public sealed class CffWidthsTests
     internal static byte[] BuildSynthCff(bool withFontMatrix)
     {
         // CharStrings:
-        //   GID 0: [14] (endchar — defaultWidthX = 0)
-        //   GID 1: [FA 7C 14] (integer 1000 + endchar — raw advance = 1000)
+        //   GID 0: [0E] (endchar — defaultWidthX = 0)
+        //   GID 1: [FA 7C 0E] (integer 1000 + endchar — raw advance = 1000)
         // Integer 1000 in CFF two-byte encoding: (b0-247)*256 + b1 + 108 = 1000
         //   → b0=250 (FA), b1=(1000-108-768)=124 (7C). Check: (250-247)*256+124+108=768+124+108=1000 ✓
-        byte[] csGid0 = [0x14];
-        byte[] csGid1 = [0xFA, 0x7C, 0x14];
+        byte[] csGid0 = [0x0E];
+        byte[] csGid1 = [0xFA, 0x7C, 0x0E];
 
         // CFF real 0.0005 in nibble encoding:
         //   Lead byte: 0x1E (= 30 decimal, the CFF real-number marker per TN 5176 §4).

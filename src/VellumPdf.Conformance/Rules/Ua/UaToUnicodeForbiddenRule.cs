@@ -90,12 +90,11 @@ internal sealed class UaToUnicodeForbiddenRule : IConformanceRule
             // Build map: resource name → parsed ToUnicode lookup (only for in-scope fonts that have
             // a /ToUnicode stream; skip fonts without /ToUnicode — null mapping is compliant).
             var codeToUnicode = new Dictionary<string, Dictionary<int, int[]>>(StringComparer.Ordinal);
-            foreach (var entry in fontResources.Entries)
+            foreach (var name in usage.UsedFonts)
             {
-                var name = entry.Key.Value;
-                if (!usage.UsedFonts.Contains(name))
+                if (name.Length == 0 || fontResources.Get(new PdfName(name)) is not { } value)
                     continue;
-                if (context.ForFont(cache, entry.Value, () => ReadToUnicode(context, entry.Value)) is { } map)
+                if (context.ForFont(cache, value, () => ReadToUnicode(context, value)) is { } map)
                     codeToUnicode[name] = map;
             }
             if (codeToUnicode.Count == 0)

@@ -10,13 +10,14 @@ namespace VellumPdf.Conformance.Tests;
 /// <summary>
 /// <c>ContentStreamUsage</c> decodes the strings of a page's content stream with the reader's
 /// literal-string decode, so an unescaped end-of-line marker reads as one 0Ah (ISO 32000-2, 7.3.4.2,
-/// #511). Those bytes feed the PDF/UA font rules through <c>ContentUsage.TextShows</c>. The decoded
+/// #511). Those bytes feed the glyph and CID rules of PDF/A and PDF/UA through
+/// <c>ContentUsage.TextShows</c>. The decoded
 /// text of an inline marked-content property dictionary is read only by
 /// <c>UaMarkedContentLangRule</c>, which tests whether the entry is present.
 /// </summary>
 public sealed class ContentStreamUsageStringDecodeTests
 {
-    private static ContentUsage Analyze(string content)
+    internal static ContentUsage Analyze(string content)
     {
         var ms = new MemoryStream();
         void W(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
@@ -49,7 +50,8 @@ public sealed class ContentStreamUsageStringDecodeTests
     [InlineData("BT /F1 12 Tf (a\r\nb) Tj ET", new byte[] { 0x61, 0x0A, 0x62 })]
     [InlineData("BT /F1 12 Tf (a\nb) Tj ET", new byte[] { 0x61, 0x0A, 0x62 })]
     [InlineData("BT /F1 12 Tf [(a\rb)] TJ ET", new byte[] { 0x61, 0x0A, 0x62 })]
-    public void TextShowBytes_readAnEndOfLineMarkerAsOneLineFeed(string content, byte[] expected)
+    [InlineData("BT /F1 12 Tf (a(b)c) Tj ET", new byte[] { 0x61, 0x28, 0x62, 0x29, 0x63 })]
+    public void TextShowBytes_areTheDecodedString(string content, byte[] expected)
     {
         var show = Assert.Single(Analyze(content).TextShows);
 

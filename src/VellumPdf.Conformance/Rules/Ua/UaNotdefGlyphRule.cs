@@ -82,12 +82,12 @@ internal sealed class UaNotdefGlyphRule : IConformanceRule
 
             // Build set of in-scope resource names (Identity-H/V CIDFontType2-Identity fonts).
             var inScopeNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var entry in fontResources.Entries)
+            foreach (var name in usage.UsedFonts)
             {
-                if (!usage.UsedFonts.Contains(entry.Key.Value))
+                if (name.Length == 0 || fontResources.Get(new PdfName(name)) is not { } value)
                     continue;
-                if (context.Guarded(() => IsInScopeFont(context, entry.Value)))
-                    inScopeNames.Add(entry.Key.Value);
+                if (context.Guarded(() => IsInScopeFont(context, value)))
+                    inScopeNames.Add(name);
             }
             if (inScopeNames.Count == 0)
                 return;

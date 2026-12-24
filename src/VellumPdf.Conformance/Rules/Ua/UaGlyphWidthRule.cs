@@ -101,12 +101,12 @@ internal sealed class UaGlyphWidthRule : IConformanceRule
                 return;
 
             var inScopeFonts = new Dictionary<string, InScopeFont>(StringComparer.Ordinal);
-            foreach (var entry in fontResources.Entries)
+            foreach (var name in usage.UsedFonts)
             {
-                if (!usage.UsedFonts.Contains(entry.Key.Value))
+                if (name.Length == 0 || fontResources.Get(new PdfName(name)) is not { } value)
                     continue;
-                if (context.ForFont(cache, entry.Value, () => TryGetInScopeFont(context, entry.Value)) is { } info)
-                    inScopeFonts[entry.Key.Value] = info;
+                if (context.ForFont(cache, value, () => TryGetInScopeFont(context, value)) is { } info)
+                    inScopeFonts[name] = info;
             }
             if (inScopeFonts.Count == 0)
                 return;

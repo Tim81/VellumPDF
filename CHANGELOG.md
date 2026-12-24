@@ -1390,13 +1390,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The glyph and CMap checks read annotation appearances (#952).** A .notdef reference, a glyph
   the program lacks, a width that differs, a CID above 65535, a CMap whose `WMode` differs or whose
-  `usecmap` names a CMap that is not predefined, and a forbidden ToUnicode value are now reported where only a normal appearance holds the text or the
-  font. The finding names the page. A .notdef reference of a composite font is also reported in text
-  rendering mode 3 for PDF/A-2 (6.2.11.8), which was skipped before. These checks now read the text
-  of a page as the other font checks do, which changes some answers there too: a rendering mode set
-  before `BT` or restored by `Q` holds, a font restored by `Q` is the font judged, the data of an
-  inline image is not read as operators, and a font that no `Tf` selects is not read. A CID-keyed
-  CFF program maps each CID through its charset under `Identity-H` and `Identity-V` too.
+  `usecmap` names a CMap that is not predefined, and a forbidden ToUnicode value are now reported
+  where only a normal appearance holds the text or the font. The finding names the page. A .notdef
+  reference of a composite font is also reported in text rendering mode 3 for PDF/A-2 (6.2.11.8),
+  which was skipped before. The PDF/A-2 glyph, width, .notdef, CID and CMap checks now read the text
+  of a page as the other font checks do, which changes some of their answers there too: a rendering
+  mode set before `BT` or restored by `Q` holds, a font restored by `Q` is the font judged, the data
+  of an inline image is not read as operators, and a font that no `Tf` selects is not read. A
+  CID-keyed CFF program maps each CID through its charset under `Identity-H` and `Identity-V` too.
+  Page content is also read further in these cases: after an inline image whose `EI` has no white
+  space before it, where the font is unknown until the next `Tf`; past a hex string with a wrong
+  digit, which alone is left out; and for a string given to `TJ` without an array, or beside an
+  array inside its array. A real operand of `Tr` with a whole value, such as `3.0`, is that mode.
 
 - **The PDF/UA-1 cmap check of 7.21.6-1 is asked of fonts used for rendering (#952).** A
   non-symbolic TrueType font with no non-symbolic cmap entry, whose glyphs are shown in rendering

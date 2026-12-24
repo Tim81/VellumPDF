@@ -1,6 +1,8 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using VellumPdf.Core;
 using VellumPdf.Reader;
@@ -321,8 +323,8 @@ internal sealed class ContentUsage
 /// </summary>
 /// <remarks>
 /// Best-effort and defensive: the page content is decoded and tokenised with the reader's lexer;
-/// inline-image sample data (<c>ID … EI</c>) is skipped; on any malformed or undecodable content the
-/// scan stops and returns what it gathered. It is not a full content-stream interpreter — it tracks
+/// inline-image sample data (<c>ID … EI</c>) is skipped; a hex string with a wrong digit is left
+/// out; on other malformed or undecodable content the scan stops and returns what it gathered. It is not a full content-stream interpreter — it tracks
 /// only the operands needed for the questions above.
 /// </remarks>
 internal static class ContentStreamUsage
@@ -662,7 +664,7 @@ internal static class ContentStreamUsage
                 byte[]? lastStringBytes = null;
                 // Pending string operands for TJ: collected between [ and ]
                 var tjStrings = new List<byte[]>();
-                var inArray = false;
+                var arrayDepth = 0;
                 // Inline dict collection for BDC property dicts.
                 // When we see DictBegin the preceding lastName is the BDC tag; we collect
                 // key-value pairs until DictEnd.
@@ -739,6 +741,8 @@ internal static class ContentStreamUsage
                                      && currentDictKey is not null)
                             {
                                 var strVal = DecodeStringToUtf16(token);
+                                if (strVal is null)
+                                    truncated = true;
                                 StoreInlineProp(buildingProps!, currentDictKey, null, strVal, null);
                                 currentDictKey = null;
                             }
@@ -775,32 +779,41 @@ internal static class ContentStreamUsage
 
                     if (token.Kind == TokenKind.Real)
                     {
-                        // Real number — Tr only takes an integer, so a real before Tr is not valid;
-                        // clear lastInt so we don't misinterpret it as the Tr mode. Does NOT clear
-                        // lastName or lastStringBytes.
-                        lastInt = null;
+                        // A real with a whole value is that value as the operand of Tr; any other
+                        // real is no rendering mode. Does NOT clear lastName or lastStringBytes.
+                        lastInt = ParseWholeReal(token.Raw.Span);
                         continue;
                     }
 
                     if (token.Kind is TokenKind.LiteralString or TokenKind.HexString)
                     {
                         var bytes = DecodeStringBytes(token);
+                        if (bytes is null)
+                        {
+                            // This string is lost; the rest of the content is still read.
+                            truncated = true;
+                            lastStringBytes = null;
+                            continue;
+                        }
+
                         lastStringBytes = bytes;
-                        if (inArray)
+                        if (arrayDepth > 0)
                             tjStrings.Add(bytes);
                         continue;
                     }
 
                     if (token.Kind == TokenKind.ArrayBegin)
                     {
-                        inArray = true;
-                        tjStrings.Clear();
+                        // An array inside the array keeps what is already collected.
+                        if (arrayDepth++ == 0)
+                            tjStrings.Clear();
                         continue;
                     }
 
                     if (token.Kind == TokenKind.ArrayEnd)
                     {
-                        inArray = false;
+                        if (arrayDepth > 0)
+                            arrayDepth--;
                         continue;
                     }
 
@@ -872,8 +885,14 @@ internal static class ContentStreamUsage
                                     usedPatterns.Add(lastName);
                                 break;
 
+                            case "BT" or "ET":
+                                arrayDepth = 0;
+                                tjStrings.Clear();
+                                break;
+
                             case "Tf":
                                 // /FontName size Tf — lastName holds the font resource name.
+                                arrayDepth = 0;
                                 if (lastName is not null)
                                 {
                                     usedFonts.Add(lastName);
@@ -919,6 +938,10 @@ internal static class ContentStreamUsage
                             case "TJ":
                                 // [ ... ] TJ — emit one TextShow per string element collected;
                                 // emit one content item per string element (each is a separate text item).
+                                // A string given to TJ without an array is shown too.
+                                if (lastStringBytes is not null
+                                    && (tjStrings.Count == 0 || !ReferenceEquals(tjStrings[^1], lastStringBytes)))
+                                    tjStrings.Add(lastStringBytes);
                                 foreach (var bytes in tjStrings)
                                 {
                                     var show = new TextShow(currentFont, currentRenderingMode, bytes);
@@ -927,6 +950,7 @@ internal static class ContentStreamUsage
                                     simpleContentItems.Add(BuildSimpleContentItem(mcStack));
                                 }
                                 tjStrings.Clear();
+                                arrayDepth = 0;
                                 break;
 
                             case "'":
@@ -1048,7 +1072,8 @@ internal static class ContentStreamUsage
                                 // EI is consumed by SkipInlineImageData and not seen as a separate token,
                                 // so we emit here (semantically equivalent: one item per inline image).
                                 simpleContentItems.Add(BuildSimpleContentItem(mcStack));
-                                SkipInlineImageData(lexer, content);
+                                if (SkipInlineImageData(lexer, content))
+                                    currentFont = null;
                                 // The end of inline image data is a guess.
                                 truncated = true;
                                 break;
@@ -1059,7 +1084,7 @@ internal static class ContentStreamUsage
                         prevName = null;
                         lastInt = null;
                         lastStringBytes = null;
-                        // Note: inArray is NOT reset here.
+                        // Note: arrayDepth is NOT reset here.
                     }
                 }
 
@@ -1609,20 +1634,38 @@ internal static class ContentStreamUsage
         return sign * value;
     }
 
-    // Decodes the raw bytes of a LiteralString or HexString token to the content bytes.
-    private static byte[] DecodeStringBytes(Token token)
+    // The value of a real that is a whole number, such as "3.0"; null for any other.
+    private static int? ParseWholeReal(ReadOnlySpan<byte> raw)
+        => double.TryParse(raw, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var value)
+            && value == Math.Floor(value) && value is >= int.MinValue and <= int.MaxValue
+                ? (int)value
+                : null;
+
+    // Decodes the raw bytes of a LiteralString or HexString token to the content bytes; null for a
+    // hex string with a byte that is no hex digit.
+    private static byte[]? DecodeStringBytes(Token token)
     {
         if (token.Kind == TokenKind.LiteralString)
             return PdfObjectParser.DecodeLiteralString(token.Raw).Bytes.ToArray();
-        if (token.Kind == TokenKind.HexString)
+        if (token.Kind != TokenKind.HexString)
+            return [];
+
+        try
+        {
             return PdfObjectParser.DecodeHexString(token.Raw).Bytes.ToArray();
-        return [];
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 
     // Decodes a string token to a UTF-16 / Latin-1 string for property dict values.
-    private static string DecodeStringToUtf16(Token token)
+    private static string? DecodeStringToUtf16(Token token)
     {
         var bytes = DecodeStringBytes(token);
+        if (bytes is null) return null;
         if (bytes.Length == 0) return string.Empty;
         // PDF strings: if starts with BOM (FE FF → UTF-16 BE, FF FE → UTF-16 LE), decode accordingly;
         // otherwise treat as PDFDocEncoding / Latin-1.
@@ -1641,25 +1684,120 @@ internal static class ContentStreamUsage
         _ => -1,
     };
 
-    internal static void SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
+    /// <summary>
+    /// Moves <paramref name="lexer"/> from the end of <c>ID</c> past the <c>EI</c> that ends the data.
+    /// The <c>EI</c> between white space is taken; where there is none, the first one that white space
+    /// or the end of the content follows (ISO 32000-1, 8.9.7, asks for no white space before it). For
+    /// ASCIIHex and ASCII85 data the search starts after the end mark.
+    /// </summary>
+    /// <returns>True where an <c>EI</c> with no white space before it was taken.</returns>
+    internal static bool SkipInlineImageData(PdfLexer lexer, ReadOnlySpan<byte> content)
     {
-        // After 'ID' a single whitespace precedes the raw samples, which run to a whitespace-delimited
-        // 'EI'. Resume tokenising after that marker so binary samples are not mis-read as operators.
+        var search = _inlineImageSearches.GetValue(lexer, _ => new InlineImageSearch());
+        var filter = InlineImageFilter(content, search.DataStart, lexer.Position - 2);
+
+        // A single white space follows ID.
         var pos = lexer.Position;
         if (pos < content.Length && IsWhitespace(content[pos]))
             pos++;
-        for (; pos + 1 < content.Length; pos++)
+        search.DataStart = pos;
+        pos = AfterEndMark(content, pos, filter, search);
+
+        var spacedMayFollow = pos < search.NoSpacedEndFrom;
+        var unspaced = -1;
+        for (var i = pos; i + 1 < content.Length; i++)
         {
-            if (content[pos] == (byte)'E' && content[pos + 1] == (byte)'I'
-                && (pos == 0 || IsWhitespace(content[pos - 1]))
-                && (pos + 2 >= content.Length || IsWhitespace(content[pos + 2])))
+            if (content[i] != (byte)'E' || content[i + 1] != (byte)'I'
+                || (i + 2 < content.Length && !IsWhitespace(content[i + 2])))
+                continue;
+
+            if (i == 0 || IsWhitespace(content[i - 1]))
             {
-                lexer.Seek(pos + 2);
-                return;
+                lexer.Seek(i + 2);
+                return false;
+            }
+
+            if (unspaced < 0)
+                unspaced = i;
+            if (!spacedMayFollow)
+                break;
+        }
+
+        if (spacedMayFollow)
+            search.NoSpacedEndFrom = pos;
+        lexer.Seek(unspaced < 0 ? content.Length : unspaced + 2);
+        return unspaced >= 0;
+    }
+
+    // The first filter of the inline image whose ID starts at idStart, or null. BI is looked for
+    // no further back than floor.
+    private static string? InlineImageFilter(ReadOnlySpan<byte> content, int floor, int idStart)
+    {
+        var begin = idStart - 2;
+        while (begin >= floor
+            && !(content[begin] == (byte)'B' && content[begin + 1] == (byte)'I'
+                && (begin == 0 || IsWhitespace(content[begin - 1]))
+                && (IsWhitespace(content[begin + 2]) || content[begin + 2] == (byte)'/')))
+            begin--;
+        if (begin < floor || begin < 0)
+            return null;
+
+        try
+        {
+            var lexer = new PdfLexer(content[(begin + 2)..idStart].ToArray());
+            while (!lexer.AtEnd)
+            {
+                var token = lexer.NextToken();
+                if (token.Kind != TokenKind.Name || DecodeName(token.Raw.Span) is not ("F" or "Filter"))
+                    continue;
+
+                var value = lexer.NextToken();
+                if (value.Kind == TokenKind.ArrayBegin)
+                    value = lexer.NextToken();
+                return value.Kind == TokenKind.Name ? DecodeName(value.Raw.Span) : null;
             }
         }
-        lexer.Seek(content.Length);
+        catch (InvalidDataException)
+        {
+            // A dictionary that does not lex names no filter.
+        }
+
+        return null;
     }
+
+    // Where the search for EI starts: after the end mark of ASCIIHex or ASCII85 data, and at the
+    // start of the data where there is no such mark.
+    private static int AfterEndMark(
+        ReadOnlySpan<byte> content, int start, string? filter, InlineImageSearch search)
+    {
+        if (filter is "AHx" or "ASCIIHexDecode")
+        {
+            var i = start;
+            while (i < content.Length && (IsWhitespace(content[i]) || Hex(content[i]) >= 0))
+                i++;
+            return i < content.Length && content[i] == (byte)'>' ? i + 1 : start;
+        }
+
+        if (filter is "A85" or "ASCII85Decode" && start < search.NoBase85MarkFrom)
+        {
+            var mark = content[start..].IndexOf("~>"u8);
+            if (mark >= 0)
+                return start + mark + 2;
+            search.NoBase85MarkFrom = start;
+        }
+
+        return start;
+    }
+
+    // What the earlier searches in one content stream found.
+    private sealed class InlineImageSearch
+    {
+        public int DataStart;
+        public int NoSpacedEndFrom = int.MaxValue;
+        public int NoBase85MarkFrom = int.MaxValue;
+    }
+
+    private static readonly ConditionalWeakTable<PdfLexer, InlineImageSearch> _inlineImageSearches = new();
 
     private static bool IsWhitespace(byte b) => b is 0 or 9 or 10 or 12 or 13 or 32;
 }

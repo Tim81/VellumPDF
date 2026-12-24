@@ -491,12 +491,17 @@ internal sealed class GlyphPresenceRule : IConformanceRule
         PreflightContext context, int gid, int declaredWidth,
         int programObject, SfntMetrics metrics, HashSet<string> reported, bool invisible)
     {
-        if (gid == 0 && reported.Add($"{programObject}:notdef"))
+        // Glyph 0 gets no presence or width finding, whether or not .notdef is already reported.
+        if (gid == 0)
         {
-            context.Report("ISO19005-2:6.2.11.8-notdef", "ISO 19005-2:2011, 6.2.11.8",
-                PreflightSeverity.Error,
-                "The document references the .notdef glyph (glyph index 0) of a font, "
-                + "which is not permitted in PDF/A-2.");
+            if (reported.Add($"{programObject}:notdef"))
+            {
+                context.Report("ISO19005-2:6.2.11.8-notdef", "ISO 19005-2:2011, 6.2.11.8",
+                    PreflightSeverity.Error,
+                    "The document references the .notdef glyph (glyph index 0) of a font, "
+                    + "which is not permitted in PDF/A-2.");
+            }
+
             return;
         }
 
@@ -668,12 +673,17 @@ internal sealed class GlyphPresenceRule : IConformanceRule
                 gid = cid; // non-CID-keyed CFF: GID == CID
             }
 
-            if (gid == 0 && reported.Add($"{ProgramObject}:notdef"))
+            // Glyph 0 gets no presence or width finding, whether or not .notdef is already reported.
+            if (gid == 0)
             {
-                context.Report("ISO19005-2:6.2.11.8-notdef", "ISO 19005-2:2011, 6.2.11.8",
-                    PreflightSeverity.Error,
-                    "The document references the .notdef glyph (glyph index 0) of a font, "
-                    + "which is not permitted in PDF/A-2.");
+                if (reported.Add($"{ProgramObject}:notdef"))
+                {
+                    context.Report("ISO19005-2:6.2.11.8-notdef", "ISO 19005-2:2011, 6.2.11.8",
+                        PreflightSeverity.Error,
+                        "The document references the .notdef glyph (glyph index 0) of a font, "
+                        + "which is not permitted in PDF/A-2.");
+                }
+
                 return;
             }
 
@@ -908,6 +918,4 @@ internal sealed class GlyphPresenceRule : IConformanceRule
             _ => null,
         };
     }
-
-    // ── Content stream helpers ────────────────────────────────────────────────────────────────────
 }

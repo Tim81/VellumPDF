@@ -359,6 +359,14 @@ public sealed class AppearanceFontInputTests
                 + $"/Resources <<{selected}{xObjects} {resources} >> /Contents {content} 0 R{listed} >>"));
         }
 
+        public void PageShowingWith(string resources, string operators)
+        {
+            var content = AddStream("", Encoding.ASCII.GetBytes(operators));
+            _pages.Add(Add(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                + $"/Resources {resources} /Contents {content} 0 R >>"));
+        }
+
         public void PageWithContents(int font, int[] contents) => _pages.Add(Add(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
             + $"/Resources << /Font << /F {font} 0 R >> >> "
