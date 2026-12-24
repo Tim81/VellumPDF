@@ -610,6 +610,54 @@ public sealed class HeadingRunGridTests
         Assert.Equal(["Appendix A Glossary", "p A-1"], pages[1]);
     }
 
+    // Row K8 of the caption design (#1056): a caption with a word of its own, counted per chapter, in a
+    // run of appendices.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RowK8_aCaptionWithItsOwnWord_inAnAppendix(bool tagged)
+    {
+        using var doc = Doc(tagged: tagged);
+        doc.CaptionNumbering = new CaptionNumbering
+        {
+            Tables = new CaptionCounter { Label = "Table", Suffix = ".", ChapterLevel = 0 },
+        };
+        var appendices = X();
+        TableElement Table(string? label, string text, string? anchor = null)
+        {
+            var caption = new Caption(text, Helv(12)) { Label = label, Language = label is null ? null : "nl-NL" };
+            var table = new TableElement { DefaultCellStyle = Helv(12), Caption = caption, Anchor = anchor };
+            table.SetColumnWidths(200);
+            table.AddRow().AddCell("x");
+            return table;
+        }
+
+        doc.Add(H("One"));
+        doc.Add(H("Two"));
+        doc.Add(H("Commands", run: appendices));
+        doc.Add(Table("Tabel", "Afstanden", "t"));
+        doc.Add(Table("Tabel", "Maten"));
+        doc.Add(H("Glossary", run: appendices));
+        doc.Add(Table("Tabel", "Woorden"));
+        doc.Add(H("Three"));
+        doc.Add(Table(null, "Totals"));
+        doc.Add(new Paragraph(
+            [new TextRun("See ", Helv(12)), TextRun.CaptionReference("t", Helv(12))]));
+
+        var pdf = Save(doc);
+
+        var lines = PageLines(pdf).SelectMany(p => p).ToList();
+        foreach (var expected in new[]
+        {
+            "Tabel A.1. Afstanden", "Tabel A.2. Maten", "Tabel B.1. Woorden", "Table 3.1. Totals", "See Tabel A.1",
+        })
+            Assert.Contains(expected, lines);
+        var languages = Regex.Matches(Encoding.Latin1.GetString(pdf), @"/Lang \(nl-NL\)").Count
+            + Spans(pdf).Count(s => s.Lang == "nl-NL");
+        if (tagged) Assert.True(languages >= 3, $"nl-NL declared {languages} times");
+        else Assert.Equal(0, languages);
+    }
+
     // ── Table L: the language of the prefix ──────────────────────────────────
 
     public sealed record LRow(
@@ -812,6 +860,8 @@ public sealed class HeadingRunGridTests
     [InlineData(" ", WhiteSpace)]
     [InlineData("\t", WhiteSpace)]
     [InlineData("A\u0007", "HeadingNumbering.Prefix holds a control character, U+0007 at index 1. The fonts of this library have no glyph for it, and a PDF/UA-1 file may not show the .notdef glyph in its place (ISO 14289-1, 7.21.8). Remove it, or write a space.")]
+    [InlineData("A\u007F", "HeadingNumbering.Prefix holds a control character, U+007F at index 1. The fonts of this library have no glyph for it, and a PDF/UA-1 file may not show the .notdef glyph in its place (ISO 14289-1, 7.21.8). Remove it, or write a space.")]
+    [InlineData("A\u0085", "HeadingNumbering.Prefix holds a control character, U+0085 at index 1. The fonts of this library have no glyph for it, and a PDF/UA-1 file may not show the .notdef glyph in its place (ISO 14289-1, 7.21.8). Remove it, or write a space.")]
     public void RowX7_aPrefixThatCannotBeDrawn_isRefusedWhereItIsSet(string prefix, string message)
     {
         var ex = Assert.Throws<ArgumentException>(() => new HeadingNumbering { Prefix = prefix });

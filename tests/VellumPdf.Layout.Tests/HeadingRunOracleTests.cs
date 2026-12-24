@@ -1,6 +1,7 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
 using System.Text.RegularExpressions;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
@@ -67,6 +68,64 @@ public sealed class HeadingRunOracleTests : IDisposable
         return doc;
     }
 
+    // Appendices in Dutch, and captions with a word of their own (#1056).
+    [Theory]
+    [InlineData(PdfConformance.PdfA2a, "2a")]
+    [InlineData(PdfConformance.PdfUA1, "ua1")]
+    public void DutchAppendices_withCaptionsOfTheirOwnWord_passVeraPdf(PdfConformance claim, string flavour)
+    {
+        var path = Path.Combine(_dir, "nl-" + flavour + ".pdf");
+        using (var doc = Doc())
+        {
+            doc.Conformance = claim;
+            doc.HeadingNumbering = new HeadingNumbering();
+            doc.CaptionNumbering = new CaptionNumbering
+            {
+                Tables = new CaptionCounter { Label = "Table", Suffix = ".", ChapterLevel = 0 },
+            };
+            var appendices = new HeadingNumbering { Formats = [NumberingFormat.UpperAlpha], Prefix = "Bijlage\u00A0" };
+            var body = new TextStyle { FontRef = doc.LoadTrueTypeFont(PreformattedSupport.DejaVuPath), FontSize = 10 };
+            doc.Add(new Heading("Introduction", body));
+            doc.Add(new Heading("Opdrachten", body) { Numbering = appendices, Language = "nl-NL", Anchor = "c" });
+            var table = new TableElement
+            {
+                DefaultCellStyle = body,
+                Caption = new Caption("Codes", body) { Label = "Tabel", Language = "nl-NL" },
+                Anchor = "t",
+            };
+            table.SetColumnWidths(200);
+            table.AddRow().AddCell("x");
+            doc.Add(table);
+            doc.Add(new Paragraph(
+            [
+                new TextRun("See ", body), TextRun.CaptionReference("t", body),
+                new TextRun(" in ", body), TextRun.HeadingReference("c", body, includeTitle: true),
+            ]));
+            File.WriteAllBytes(path, PreformattedSupport.Save(doc));
+        }
+
+        ExternalTool.TryRun("pdftotext", ["-enc", "UTF-8", path, "-"], out var exit, out var text, out var stderr, out var timedOut);
+        Assert.False(timedOut);
+        Assert.True(exit == 0, stderr);
+        var flat = Regex.Replace(text, @"\s+", " ");
+        foreach (var expected in new[] { "Bijlage A Opdrachten", "Tabel A.1. Codes", "See Tabel A.1 in A Opdrachten" })
+            Assert.Contains(expected, flat, StringComparison.Ordinal);
+        Assert.Contains("/Lang (nl-NL)", Encoding.Latin1.GetString(File.ReadAllBytes(path)), StringComparison.Ordinal);
+
+        AssertVeraPdf(path, flavour);
+    }
+
+    private static void AssertVeraPdf(string path, string flavour)
+    {
+        ExternalTool.TryRun("verapdf", ["--flavour", flavour, path], out var exit, out var report, out var stderr, out var timedOut, timeoutMs: 120_000);
+        Assert.False(timedOut, "veraPDF timed out");
+        Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{report}\n{stderr}");
+        Assert.Empty(FontReportSupport.FailedRules(report));
+        Assert.True(
+            report.Contains("isCompliant=\"true\"", StringComparison.Ordinal),
+            $"veraPDF reported the document non-compliant (exit {exit}).\n{report}");
+    }
+
     [Theory]
     [InlineData(PdfConformance.PdfA2a, "2a")]
     [InlineData(PdfConformance.PdfA2u, "2u")]
@@ -89,13 +148,7 @@ public sealed class HeadingRunOracleTests : IDisposable
             Assert.Contains(expected, flat, StringComparison.Ordinal);
         Assert.Contains("/Lang (en-US)", PdfTestUtil.DecompressAllFlatStreams(File.ReadAllBytes(path)), StringComparison.Ordinal);
 
-        ExternalTool.TryRun("verapdf", ["--flavour", flavour, path], out exit, out var report, out stderr, out timedOut, timeoutMs: 120_000);
-        Assert.False(timedOut, "veraPDF timed out");
-        Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{report}\n{stderr}");
-        Assert.Empty(FontReportSupport.FailedRules(report));
-        Assert.True(
-            report.Contains("isCompliant=\"true\"", StringComparison.Ordinal),
-            $"veraPDF reported the document non-compliant (exit {exit}).\n{report}");
+        AssertVeraPdf(path, flavour);
 
         ExternalTool.TryRun("qpdf", ["--check", path], out exit, out var stdout, out stderr, out timedOut);
         Assert.False(timedOut, "qpdf --check timed out, or its output could not be fully captured.");

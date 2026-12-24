@@ -531,6 +531,7 @@ public sealed class CaptionLabelGridTests
     [InlineData("table", "Tabel", "nl-NL", false, true)] // includeLabel false
     [InlineData("table", "", "nl-NL", true, true)] // no word
     [InlineData("table", "Tabel", null, true, true)] // a word with no language
+    [InlineData("table", "Tabel", " ", true, true)] // white space is no language
     public void C5C6_aParagraphOfOnlyACaptionReference(string kind, string? label, string? language, bool includeLabel, bool paragraphReported)
     {
         var reports = Reports(null, (d, s) =>
@@ -680,6 +681,8 @@ public sealed class CaptionLabelGridTests
     [Theory]
     [InlineData(new[] { 0x41, 0x07 }, "U+0007 at index 1", false)]
     [InlineData(new[] { 0x41, 0x0A }, "U+000A at index 1", false)]
+    [InlineData(new[] { 0x41, 0x7F }, "U+007F at index 1", false)]
+    [InlineData(new[] { 0x41, 0x85 }, "U+0085 at index 1", false)]
     [InlineData(new[] { 0xD800 }, "U+D800 at index 0", true)]
     [InlineData(new[] { 0x61, 0xDC00, 0x62 }, "U+DC00 at index 1", true)]
     [InlineData(new[] { 0xD83D, 0xDE00, 0xD800 }, "U+D800 at index 2", true)]
