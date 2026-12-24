@@ -1418,6 +1418,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`PdfCanvas.SetLineCap` and `SetLineJoin` write their number the same in every culture (#1023).**
+  With a culture whose negative sign is not the ASCII hyphen, U+2212 for example, -1 was written as
+  `?1`, which is not a number. The styles 0, 1 and 2 keep their bytes. The documentation of both now
+  says that a value outside 0 to 2 is written as given, is not defined by ISO 32000-1 (Tables 54 and
+  55) or ISO 32000-2 (Tables 53 and 54), and will be refused in 3.0.
+
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
   continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
