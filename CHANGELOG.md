@@ -1193,6 +1193,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The outline lists bookmarks in the order they were added (#736).** A bookmark went under the most
+  recent earlier one a level up, even when other bookmarks had been added in between, so a reader of the
+  outline met it ahead of them: with headings A, B, C, D, E at levels 0, 1, 0, 2, 1 the outline read
+  A, B, D, C, E. ISO 14289-1, 7.17 says an outline should match the reading order. A bookmark now goes
+  under that entry only when it is the one added just before or one of its ancestors, and is a top-level
+  item otherwise. The same file now holds A with child B, then C, D and E at the top level. This is a
+  deliberate change of output, under every conformance claim and under none. It changes only outlines
+  that read out of order before; an outline that was in order is written as before.
+
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as

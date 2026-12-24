@@ -3428,8 +3428,8 @@ public sealed partial class PdfDocument : IDisposable
         Dictionary<PdfPage, PdfIndirectReference> pageRefMap)
     {
         // We model outline items at each level as a doubly-linked list.
-        // Algorithm: walk entries in order; maintain a stack of the last open item
-        // at each level so /Parent, /Prev, /Next can be wired.
+        // Algorithm: walk entries in order, keeping the path from the root to the last item, so that
+        // /Parent, /Prev and /Next can be wired.
 
         // Reserve refs for every item up front so we can set back-links.
         var itemRefs = new PdfIndirectReference[_outlineEntries.Count];
@@ -3438,45 +3438,38 @@ public sealed partial class PdfDocument : IDisposable
 
         var outlinesRef = registry.Reserve();
 
-        // We'll track, for each level, the ref of the last item at that level so
-        // /Prev / /Next links work correctly without a second pass.
-        // Stack: index = level, value = index into _outlineEntries of the last open entry at that level.
-        var lastAtLevel = new Dictionary<int, int>(); // level → entry index of last item at that level
-        var firstAtLevel = new Dictionary<int, int>(); // level → entry index of first item at that level
-
         // Children: each item that has children gets /First, /Last, /Count set.
         // We accumulate a list of direct children refs per parent entry index.
         var childrenOf = new Dictionary<int, List<int>>(); // parent entry index → list of child entry indices
 
-        // Assign parents: each entry's parent is the last entry at (level-1),
-        // or the root outlines dict if level == 0.
+        // The entry added last and its ancestors, outermost first; their levels rise by one from
+        // path[0]'s. Only these can take another child without listing it ahead of an entry that was
+        // added before it, so a reader of the outline meets the entries in the order they were added
+        // (ISO 14289-1, 7.17). An entry whose parent is not on the path, and every level 0 entry, is
+        // a top-level item.
+        var path = new List<int>();
         var parentItemIndex = new int[_outlineEntries.Count]; // -1 means root
         for (var i = 0; i < _outlineEntries.Count; i++)
         {
             var level = _outlineEntries[i].Level;
-            if (level == 0)
-            {
-                parentItemIndex[i] = -1; // root
-            }
+            // Where the level one up sits on the path. In long, so that for int.MinValue it does not
+            // wrap round to int.MaxValue.
+            var depth = level == 0 || path.Count == 0 ? -1L : (long)level - 1 - _outlineEntries[path[0]].Level;
+            if (depth < 0 || depth >= path.Count)
+                path.Clear();
             else
-            {
-                // Find last entry at level-1
-                var parentLevel = level - 1;
-                parentItemIndex[i] = lastAtLevel.TryGetValue(parentLevel, out var pi) ? pi : -1;
-            }
+                path.RemoveRange((int)depth + 1, path.Count - (int)depth - 1);
 
             // Register as child of parent
-            var pid = parentItemIndex[i];
+            var pid = path.Count == 0 ? -1 : path[^1];
+            parentItemIndex[i] = pid;
             if (!childrenOf.TryGetValue(pid, out var list))
             {
                 list = [];
                 childrenOf[pid] = list;
             }
             list.Add(i);
-
-            lastAtLevel[level] = i;
-            if (!firstAtLevel.ContainsKey(level))
-                firstAtLevel[level] = i;
+            path.Add(i);
         }
 
         // Wire /Prev and /Next among siblings (entries that share the same parent).

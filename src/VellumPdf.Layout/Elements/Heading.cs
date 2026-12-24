@@ -118,11 +118,13 @@ public sealed class Heading
     /// is read, in the order added. PDF/A-2a and an unclaimed document report nothing. <b>Do not
     /// pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
-    /// under the most recent earlier heading whose level is exactly one less, and puts it at the
-    /// top level when there is none. A level 0 heading is always at the top level, also after a
-    /// level -1 heading; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
-    /// expresses depth only where the heading above it is one shallower: after a level 0 heading,
-    /// levels 5 and 500 both land at the top level, beside it rather than under it. Every level
+    /// under the most recent earlier heading whose level is exactly one less, when that bookmark is
+    /// the one before this one or one of its ancestors, and puts it at the top level otherwise, so
+    /// that the outline keeps the order of the headings. A level 0 heading is always at the top
+    /// level, also after a level -1 heading; see
+    /// <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level expresses depth
+    /// only where the levels rise one at a time: after a level 0 heading, levels 5 and 500 both land
+    /// at the top level, beside it rather than under it. Every level
     /// from 5 upward is the same <c>H6</c> tag as well, so assistive technology cannot tell them
     /// apart either. Do not use a large level to express depth.</para>
     /// </remarks>
@@ -211,9 +213,9 @@ public sealed class Heading
 
     /// <summary>Whether the heading's bookmark is shown open (the default) or closed in the outline.</summary>
     /// <remarks>
-    /// <b>No value is refused.</b> The value takes effect only when the bookmark gets children: a
-    /// later bookmark at exactly <see cref="Level"/> + 1 whose most recent earlier bookmark at
-    /// <see cref="Level"/> is this one, whether from a heading or from a custom renderer's
+    /// <b>No value is refused.</b> The value takes effect only when the bookmark gets children,
+    /// which it does when the bookmark added right after it is at exactly <see cref="Level"/> + 1,
+    /// whether from a heading or from a custom renderer's
     /// <see cref="DrawContext.AddOutlineEntry(string, int, double, bool)"/>. Level 0 is always
     /// top-level and never has a parent, so a bookmark at level -1 never gets children: the
     /// bookmarks after it at level 0 sit beside it. Without children the bookmark has no

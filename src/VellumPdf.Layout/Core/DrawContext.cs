@@ -383,9 +383,9 @@ public sealed class DrawContext
     /// </summary>
     /// <remarks>
     /// <paramref name="level"/> is not refused. Level 0 is a top-level entry. Any other level,
-    /// negative included, nests under the most recent earlier entry one level up, and goes to the
-    /// top level when there is none. For <see cref="int.MinValue"/> the level one up wraps to
-    /// <see cref="int.MaxValue"/>.
+    /// negative included, nests under the most recent earlier entry one level up when that entry is
+    /// the one added just before this one, or one of that one's ancestors in the outline, and goes to
+    /// the top level otherwise. So the outline lists entries in the order they were added.
     /// <para>A null <paramref name="title"/> and a non-finite <paramref name="layoutY"/> are
     /// accepted here and make the save throw when it writes the outline.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is written as U+FFFD.</b> The
@@ -438,14 +438,14 @@ public sealed class DrawContext
     /// valid PDF number.
     /// <para><paramref name="level"/> is not refused. Level 0 is a top-level entry. Any other
     /// level, negative included, nests under the most recent earlier entry at exactly one level
-    /// less, and goes to the top level when there is none. For <see cref="int.MinValue"/> the level
-    /// one less wraps to <see cref="int.MaxValue"/>.</para>
+    /// less when that entry is the one added just before this one, or one of that one's ancestors in
+    /// the outline, and goes to the top level otherwise. So the outline lists entries in the order
+    /// they were added.</para>
     /// <para><paramref name="expanded"/> is not refused. <see langword="false"/> writes a negative
     /// <c>/Count</c> (ISO 32000-2:2020, 12.3.3, Table 151), but only on an entry that has
-    /// children, and the value is not written otherwise. An entry has children when a later entry
-    /// at its level + 1 finds it as the most recent earlier entry at its level, and level 0 never
-    /// has a parent. So an entry at level -1 never has children: the entries after it at level 0
-    /// are top-level.</para>
+    /// children, and the value is not written otherwise. An entry has children when the entry added
+    /// right after it is one level deeper and is not at level 0, which never has a parent. So an
+    /// entry at level -1 never has children: the entries after it at level 0 are top-level.</para>
     /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is not refused; it is written as
     /// U+FFFD.</b> The title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired
     /// surrogate cannot be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0
