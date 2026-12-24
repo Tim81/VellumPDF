@@ -187,9 +187,25 @@ public sealed partial class PdfCanvas
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas SetLineWidth(double w) { WriteOpAscii($"{N(w)} w"); return this; }
     /// <summary>Sets the line cap style (0 butt, 1 round, 2 square). Emits <c>J</c>.</summary>
-    public PdfCanvas SetLineCap(int cap) { WriteOpAscii($"{cap} J"); return this; }
+    /// <remarks>
+    /// <b>No value is refused: <paramref name="cap"/> is written as given</b>, the same in every culture.
+    /// ISO 32000-1, 8.4.3.3, Table 54 defines the styles 0, 1 and 2.
+    /// <para><b>Do not pass</b> a value outside 0 to 2. The standard does not define it, and version 3.0
+    /// will refuse it.</para>
+    /// </remarks>
+    public PdfCanvas SetLineCap(int cap)
+    { WriteOpAscii(string.Create(CultureInfo.InvariantCulture, $"{cap} J")); return this; }
+
     /// <summary>Sets the line join style (0 miter, 1 round, 2 bevel). Emits <c>j</c>.</summary>
-    public PdfCanvas SetLineJoin(int join) { WriteOpAscii($"{join} j"); return this; }
+    /// <remarks>
+    /// <b>No value is refused: <paramref name="join"/> is written as given</b>, the same in every culture.
+    /// ISO 32000-1, 8.4.3.4, Table 55 defines the styles 0, 1 and 2.
+    /// <para><b>Do not pass</b> a value outside 0 to 2. The standard does not define it, and version 3.0
+    /// will refuse it.</para>
+    /// </remarks>
+    public PdfCanvas SetLineJoin(int join)
+    { WriteOpAscii(string.Create(CultureInfo.InvariantCulture, $"{join} j")); return this; }
+
     /// <summary>Sets the miter limit for mitered line joins. Emits <c>M</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas SetMiterLimit(double m) { WriteOpAscii($"{N(m)} M"); return this; }
@@ -993,7 +1009,7 @@ public sealed partial class PdfCanvas
         // Recorded after the write, so a tag the write refuses is neither measured here nor kept.
         if (_longestTag is null || tag.Length > _longestTag.Length)
             _longestTag = tag;
-        _ops.Write(Encoding.ASCII.GetBytes($" <</MCID {mcid}>> BDC\n"));
+        _ops.Write(Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $" <</MCID {mcid}>> BDC\n")));
         _sequences.Push(contentItem: true);
         return mcid;
     }
@@ -1072,8 +1088,9 @@ public sealed partial class PdfCanvas
     // Formats an operand for the content stream. It matches PdfReal on both counts: the shared
     // PdfNumberFormat rule (up to five decimals, #80; a whole value outside the 32-bit range gets
     // ".0", #639) and the refusal of NaN and Infinity, which are not PDF numbers
-    // (ISO 32000-2 7.3.3). Every number the canvas writes goes through here, so an invalid token
-    // cannot be written whichever caller reaches the canvas (#519). The exception type and the
+    // (ISO 32000-2 7.3.3). Every double the canvas writes goes through here, so an invalid token
+    // cannot be written whichever caller reaches the canvas (#519). An int operand has no invalid
+    // value to refuse and is formatted where it is written, with the invariant culture (#1023). The exception type and the
     // message text are PdfReal's, so the object model and the content stream read alike; the
     // ParamName differs (null here, "value" there).
     private static string N(double v)
