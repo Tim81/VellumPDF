@@ -509,15 +509,16 @@ jobs:
           # re-baselined
           # lower. They apply to each leg's merge of its reports.
           MIN_VALID_LINES = {
-              # Comments give the valid lines measured on 2026-11-18 (Windows, Release, net10.0 and
-              # net11.0 alike unless noted); the gate's own output is the current measurement.
-              "VellumPdf.Barcodes": 3800,        # 5064
-              "VellumPdf.Conformance": 7750,     # 10396
-              "VellumPdf.Fonts.Standard14": 20,  # 29: a 29-line assembly needs more slack
-              "VellumPdf.Kernel": 5800,          # 7834
-              "VellumPdf.Layout": 1000,          # 1707
-              "VellumPdf.Reader": 1900,          # 11518
-              "VellumPdf.Signing": 800,          # 1109
+              # Comments give the valid lines of each leg's merge in CI run 51512064578 on main
+              # (c889b159, 2026-12-24, net10.0 and net11.0 alike unless noted); the gate's own
+              # output is the current measurement.
+              "VellumPdf.Barcodes": 3800,        # 5076
+              "VellumPdf.Conformance": 8100,     # 10923
+              "VellumPdf.Fonts.Standard14": 20,  # 32: a 32-line assembly needs more slack
+              "VellumPdf.Kernel": 8400,          # 11201
+              "VellumPdf.Layout": 8100,          # 10817
+              "VellumPdf.Reader": 9000,          # 12013
+              "VellumPdf.Signing": 850,          # 1143
               "vellum-preflight": 2300,          # 3092 net10.0, 2640 net11.0
           }
 

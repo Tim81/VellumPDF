@@ -808,7 +808,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     for an anchor held by two elements and for a labelled `PageBreak` with no element after it.
     It throws after the layout, leaving the document unsaveable, for an anchor on content the
     renderer never draws, such as a list item below the second level.
-  - A custom `IRenderer` reports no anchor and cannot start a range; put a labelled `PageBreak`
+  - A custom `IRenderer` reports no anchor of its own and cannot start a range; put a labelled `PageBreak`
     before it.
   - Nothing changes for a document that uses none of these members. Nine documents (bands,
     headings, lists, tables, breaks, PDF/A-2u, tagged) saved to identical bytes before and after.
@@ -1216,6 +1216,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A table cell's line break can move a long paragraph past the continuation limit (#679, #613).**
+  A `\n` in a cell now ends a line, so what follows the table starts lower. A paragraph after such a
+  table that is close enough to the limit of 50,000 page continuations for the added lines to cross
+  it is refused, where 2.3.3 saved it. Split that paragraph into two to save the document.
 - **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
   characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
   header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
@@ -1453,6 +1457,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
 ### Fixed
+
+- **A refusal raised while a page-label range's header or footer is drawn names that range (#613).**
+  It said "Header band" or "Footer band", also in a document with no band of its own.
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
   #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page

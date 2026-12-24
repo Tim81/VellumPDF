@@ -27,6 +27,10 @@ public interface IRenderer
     /// page-counting pass that lays every element out before the drawing pass does, and a
     /// <see cref="LayoutResult.Outcome.Nothing"/> is followed by a retry. Return the same result
     /// for the same area. A null return is not checked, and the save throws.
+    /// <para><b>A different answer can leave <c>{pages}</c> wrong.</b> With a header or footer,
+    /// the count comes from the page-counting pass. A renderer that takes more pages when drawn
+    /// gets a last footer such as <c>5/4</c>, and in a document with no page reference the save
+    /// does not refuse it.</para>
     /// <para>Keep requests, such as <see cref="VellumPdf.Layout.Elements.Paragraph.KeepWithNext"/>,
     /// add calls of the same kind. To decide where a group of elements goes, the document lays out
     /// the group and the first element after it once more before it places any of them, and again

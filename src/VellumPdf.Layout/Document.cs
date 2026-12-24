@@ -1252,7 +1252,9 @@ public sealed class Document : IDisposable
     /// value say what it does.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="paragraph"/> is <see langword="null"/>.
+    /// <paramref name="paragraph"/> is <see langword="null"/>. It is also raised from
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this call, when a
+    /// run with text has a null style; see <see cref="TextRun"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
@@ -1263,7 +1265,9 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, when a style the paragraph uses has a size or leading that is refused; see
-    /// <see cref="TextStyle.FontSize"/> and <see cref="TextStyle.Leading"/>.
+    /// <see cref="TextStyle.FontSize"/> and <see cref="TextStyle.Leading"/>. It is also raised from
+    /// the save when a style links to an anchor that no element or run holds; see
+    /// <see cref="TextStyle.LinkAnchor"/>.
     /// </exception>
     /// <exception cref="IndexOutOfRangeException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this

@@ -54,6 +54,8 @@ public sealed class PdfStructElem
     /// before anything is written; set it back to -1 and save again.
     /// <para><b>An Mcid of 0 or more on a page that is not one of the document's pages is refused</b> by the same three calls of a
     /// tagged document; see <see cref="Page"/>.</para>
+    /// <para><b>A value below -1 is not refused.</b> The save treats it as -1: the element writes no MCID of its own and
+    /// takes its kids. <b>Do not pass</b> one; a later major will refuse it.</para>
     /// </remarks>
     public int Mcid { get; set; } = -1;
 
@@ -806,7 +808,6 @@ internal sealed class PdfStructureTree
         // The bijection that veraPDF validates (StructParent integer ↔ ParentTree entry ↔
         // struct elem /K MCID) is preserved because each elem is still placed at exactly
         // index == its own MCID.
-        // Only negative MCIDs are rejected (they are unconditionally invalid).
         var parentTreeArrayRefs = new PdfIndirectReference[pageOrder.Count];
         var leavesByPage = CollectLeavesByPage(_documentRoot, pageOrder.Count, pageStructParents);
         for (var pi = 0; pi < pageOrder.Count; pi++)
@@ -817,10 +818,6 @@ internal sealed class PdfStructureTree
             var maxMcid = -1;
             foreach (var (elem, mcid) in elemsOnPage)
             {
-                if (mcid < 0)
-                    throw new InvalidOperationException(
-                        $"Structure element on page {pi} has negative MCID {mcid}. " +
-                        "MCIDs must be non-negative integers.");
                 if (mcid > maxMcid)
                     maxMcid = mcid;
             }

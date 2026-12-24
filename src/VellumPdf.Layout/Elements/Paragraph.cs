@@ -335,10 +335,15 @@ public sealed class Paragraph
     /// written in the order of their names, so the order the elements were added in does not
     /// change a key, and content inserted before an anchored element moves its value and not its
     /// key.</para>
-    /// <para>A custom <see cref="IRenderer"/> reports no anchors, so content it draws
-    /// has none and cannot be given one. A <see cref="Rendering.ParagraphRenderer"/> built to
-    /// continue a paragraph from a later line reports none either, and is refused as an anchor on
-    /// content never drawn.</para>
+    /// <para>A custom <see cref="IRenderer"/> reports no anchors of its own. What it draws itself,
+    /// or by calling a built-in renderer's <c>Layout</c> and <c>Draw</c>, gets no destination.
+    /// When its result hands a built-in renderer back, as <see cref="LayoutResult.SplitRenderer"/>
+    /// or <see cref="LayoutResult.OverflowRenderer"/>, the document places that renderer, and in a
+    /// document that holds an anchor of its own, the element anchor of that renderer is written,
+    /// also for an element the document does not hold. <b>Do not</b> rely on that destination; a
+    /// later release may stop writing it. A <see cref="Rendering.ParagraphRenderer"/> built to
+    /// continue a paragraph from a later line reports none, and is refused as an anchor on content
+    /// never drawn.</para>
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
