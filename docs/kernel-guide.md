@@ -698,7 +698,7 @@ marked content from 0, and a page holds the content of the canvas finished last.
 Drawing a page again on a new canvas, with the same sequences in the same order,
 gives the same numbers, so the structure elements you registered still match.  Do
 not register elements from two canvases of one page: a number from the replaced
-canvas names another sequence, or none, and the save does not report it unless
+canvas can name another sequence, or none, and the save does not report it unless
 two elements claim the same number.
 
 **Call `canvas.Finish()` before `doc.Save()`.**  `Finish()` seals the content

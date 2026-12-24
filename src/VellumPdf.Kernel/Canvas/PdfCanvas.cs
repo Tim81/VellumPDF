@@ -983,7 +983,7 @@ public sealed partial class PdfCanvas
     /// holds the content of the canvas finished last only. A page drawn again on a new canvas, with the same
     /// sequences in the same order, gets the same numbers, so elements registered for it still match. <b>Do not</b>
     /// register elements from the numbers of two canvases of one page: a number from a canvas whose content was
-    /// replaced names another sequence, or none, and a save does not report it unless two elements claim the same
+    /// replaced can name another sequence, or none, and a save does not report it unless two elements claim the same
     /// number.</para>
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (<c>ParamName</c> <c>tag</c>).</exception>

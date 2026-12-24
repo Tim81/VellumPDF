@@ -426,7 +426,7 @@ public sealed class PdfStructElem
     /// <para><b>Pass the number that the kept canvas gave.</b> Every canvas counts from 0, and the page holds the
     /// content of the canvas finished last only. A page drawn again on a new canvas, with the same sequences in the
     /// same order, gets the same numbers, so kids added before still match. <b>Do not</b> register elements from two
-    /// canvases of one page: a number from a canvas whose content was replaced names another sequence, or none. The
+    /// canvases of one page: a number from a canvas whose content was replaced can name another sequence, or none. The
     /// save refuses two elements that claim one number, and reports nothing for one element that claims the wrong
     /// one.</para>
     /// </remarks>
@@ -1375,7 +1375,8 @@ internal sealed class PdfStructureTree
             if (added || first.Added)
                 throw new InvalidOperationException(
                     $"The {element.StructType} structure element claims MCID {mcid} on a page that the {first.Element.StructType} structure element claims it on too. " +
-                    "A marked-content sequence has one parent element, and the parent tree names one. Give the second sequence an MCID of its own." +
+                    "A marked-content sequence has one parent element, and the parent tree names one. Draw all the marked content of the " +
+                    "page on one canvas, or register elements only with the numbers of the canvas finished last." +
                     UnfixableTail);
         }
     }

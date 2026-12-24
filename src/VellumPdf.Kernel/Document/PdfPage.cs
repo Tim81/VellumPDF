@@ -57,8 +57,8 @@ public sealed class PdfPage
     /// hold. <b>Do not</b> read an empty <see cref="PdfDocument.NotdefGlyphs"/> as proof that bytes
     /// set here reference no glyph 0.
     /// <para><b>Marked-content numbers are those the bytes hold.</b> Nothing renumbers them. Every canvas counts from
-    /// 0, so bytes of one canvas set here match only the elements registered for that canvas's sequences. <b>Do not
-    /// pass</b> bytes joined from two canvases: their numbers repeat (ISO 32000-2, 14.7.5.2 gives each sequence of a
+    /// 0, so an element matches bytes set here only if they hold the sequence it was registered for under the same
+    /// number. <b>Do not pass</b> bytes joined from two canvases that both hold numbered sequences: their numbers repeat (ISO 32000-2, 14.7.5.2 gives each sequence of a
     /// content stream its own).</para>
     /// <para>Setting it also discards what <see cref="Canvas.PdfCanvas.Finish"/> recorded about marked-content
     /// tags, property-list strings, artifact boxes, numbers, <c>q</c> nesting and resource names,

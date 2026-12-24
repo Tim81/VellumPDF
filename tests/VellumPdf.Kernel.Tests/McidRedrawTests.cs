@@ -28,6 +28,29 @@ public sealed class McidRedrawTests
     }
 
     [Fact]
+    public void Save_ElementsFromTwoCanvasesOfAPage_IsRefusedWithAWayOutThatTheCallerCanTake()
+    {
+        using var doc = new PdfDocument { Tagged = true, Language = "en-US" };
+        var page = doc.AddPage();
+        foreach (var text in new[] { "first", "again" })
+        {
+            var element = new PdfStructElem("P");
+            doc.RegisterStructElem(element);
+            element.AddMarkedContent(page, Draw(doc, page, text));
+        }
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(doc));
+
+        Assert.Equal(
+            "The P structure element claims MCID 0 on a page that the P structure element claims it on too. "
+            + "A marked-content sequence has one parent element, and the parent tree names one. Draw all the marked content "
+            + "of the page on one canvas, or register elements only with the numbers of the canvas finished last. Nothing was "
+            + "written, and the document is unchanged. No member removes a kid from an element or an element from the "
+            + "document, so build a new document.",
+            refusal.Message);
+    }
+
+    [Fact]
     public void BeginMarkedContent_PageDrawnAgain_GivesTheNumberTheElementAlreadyHolds()
     {
         using var doc = new PdfDocument { Tagged = true, Language = "en-US" };
