@@ -423,6 +423,10 @@ doc.RegisterLinkAnnotation(page, new PdfLinkAnnotation
 });
 ```
 
+Under PDF/UA-1 a link also needs `Contents` and a `Link` structure element that references it with
+`AddLinkReference`; `Save` refuses it otherwise (ISO 14289-1, 7.18.5). That holds for the two link
+examples below too.
+
 ### Internal (cross-page) link
 
 ```csharp

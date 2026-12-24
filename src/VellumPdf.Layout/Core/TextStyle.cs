@@ -341,8 +341,9 @@ public sealed class TextStyle
     /// included. A table cell's annotation and its <c>Link</c> cover what is inside the cell; a link
     /// that lies wholly outside its cell gets neither.</para>
     /// <para>Without a PDF/UA-1 claim a link is written untagged and without an alternate
-    /// description, and no exception reports it. A link whose rectangle lies wholly outside the
-    /// page's crop box is exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it. On a
+    /// description, and no exception reports it. A link whose rectangle misses the page is
+    /// exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it, and the library counts a rectangle that
+    /// only touches the edge as outside. On a
     /// justified line, in a standard-14 or an embedded face, the link's rectangle starts where the linked text's first glyph is drawn and ends
     /// where the text that follows it on the line starts, spaces stretched included, or, when the
     /// linked text closes the line, where its last glyph ends. A space that closes the linked run
@@ -372,8 +373,9 @@ public sealed class TextStyle
     /// list marker the item's text is, and the URI is empty or only white space and control
     /// characters. It is refused while it is drawn,
     /// and the document cannot be saved again. Give it text or a URI that is not blank, or remove it.
-    /// Such a link that lies wholly outside the page,
-    /// or only touches its edge, is not refused (ISO 14289-1, 7.18.1). Nor is the link of
+    /// Such a link that lies wholly outside the page
+    /// is not refused (ISO 14289-1, 7.18.1), nor is one that only touches the edge, which the library counts
+    /// as outside. Nor is the link of
     /// a string cell whose text and URI are both blank: that link is left out, and reported for each line
     /// the cell draws inside itself with a width.
     /// </exception>
