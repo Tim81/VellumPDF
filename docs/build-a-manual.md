@@ -110,7 +110,8 @@ change where the lines and pages of an existing document break.
 
 `KeepSpacesInTheirRun` gives the space between two runs the style of the run it is written in. Without it
 the space takes the style of the text before it, so a space after a word in another font gets the width of
-that font.
+that font. In a document of your own it can also make a save fail that succeeded without it: a caption or a
+block that takes a line more can stop fitting its page.
 
 ## 2. Embed the fonts and make the styles
 
@@ -383,8 +384,8 @@ private static void Contents(LayoutDocument doc, ManualStyles s)
 ```
 
 The `TableOfContents` prints the number, title and page of each heading, and links each line to its
-heading. `Depth = 2` lists the chapters and the sections. The line of a chapter stays on a page with the
-line of its first section.
+heading. `Depth = 2` lists the chapters and the sections. From the second chapter on, the line of a
+chapter stays on a page with the line of its first section.
 
 ## 7. Write the chapters
 

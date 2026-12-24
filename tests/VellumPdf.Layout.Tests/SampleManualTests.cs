@@ -418,6 +418,33 @@ public sealed class SampleManualTests : IClassFixture<SampleManualTests.Built>
         Assert.Equal(PageGeometry.Inner, words.Min(w => w.X0), 1);
     }
 
+    [Fact]
+    public void TheRuleOfTheHeader_standsSixPointsAboveTheTextArea()
+    {
+        // The error table goes on at the top of the page after the one it starts on, so the top of its
+        // header row is the top of the text area.
+        using var json = QpdfJson();
+        var objects = Objects(json);
+        var page = PageIndexOfDestination(json, objects, NamedDestinations(objects)["reading-error-codes"]) + 2;
+
+        using var dir = new FontReportSupport.TempDir();
+        var plain = dir.Path("plain.pdf");
+        Run("qpdf", "--qdf", "--object-streams=disable", _built.Path, plain);
+        var content = Regex.Match(File.ReadAllText(plain, Encoding.Latin1),
+            $@"%% Contents for page {page}\n.*?\nstream\n(.*?)endstream", RegexOptions.Singleline).Groups[1].Value;
+        static double N(Group g) => double.Parse(g.Value, CultureInfo.InvariantCulture);
+
+        var row = Regex.Match(content, @"^[\d.]+ ([\d.]+) [\d.]+ ([\d.]+) re$", RegexOptions.Multiline);
+        Assert.True(row.Success, "The page draws no table.");
+        var top = N(row.Groups[1]) + N(row.Groups[2]);
+
+        // The two rules of the page are the lines of half a point: the header's and the footer's.
+        var rules = Regex.Matches(content, @"^0\.5 w\n[\d.]+ ([\d.]+) m\n[\d.]+ \1 l\nS$", RegexOptions.Multiline)
+            .Select(m => N(m.Groups[1])).ToArray();
+        Assert.Equal(2, rules.Length);
+        Assert.Equal(6, rules.Max() - (0.5 / 2) - top, 2);
+    }
+
     // ── The text ─────────────────────────────────────────────────────────────
 
     [Fact]
