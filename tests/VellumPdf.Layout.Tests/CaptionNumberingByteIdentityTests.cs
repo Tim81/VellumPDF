@@ -216,7 +216,9 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-heading-table-cell|PdfA2b"] = "8604EADC68161D0C5A035DECFBCBDA979B47EF9B365D3FFA940F3E9FE201C55A",
         ["ref-heading-table-cell|PdfA2u"] = "A2584D94C6DB7D04E8228092EE287BCAD10DBCCBF242BD29B44D0DD54FC35944",
         ["ref-heading-table-cell|PdfA2a"] = "7E4A7AA65459259AC2E37533DD940655E84235684D1E0B6239C5191173C4E371",
-        ["ref-heading-table-cell|PdfUA1"] = "7DD0AE81F41E4DA7686C6B494BA7FFE0B92A17AD25F1748C359B07003ADD3E56",
+        // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
+        // where main refused the document.
+        ["ref-heading-table-cell|PdfUA1"] = "E63B9D2F94084C3D923B255FBEBE8B6DBA98629D7578B057030BBD42A2015938",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-list-item|None"] = "3809A69CE992BC5C0D9E42349E60D45BD918422452B3C253113AF046ED2F18AD",
         ["ref-heading-list-item|PdfA2b"] = "C64234A9C4406341FDF73B4CB69318250B95EF2FD402EC50C9F9D9D679D90129",
@@ -402,7 +404,9 @@ public sealed class CaptionNumberingByteIdentityTests
     // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
     // #550 and #587: re-recorded for the tagged links and the Figure BBox; without the box, main's value.
     // #588: re-recorded; a tagged line now ends its last word with a space.
-    private const string NumberedWithoutChapterLevelRecorded = "BC2F5087FF1556CBE3D9FC01BAEECBA286CD78C10BD28A383D03C600C6F05A36";
+    // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
+    // where main refused the document.
+    private const string NumberedWithoutChapterLevelRecorded = "2D20D6F790BA001C6B7AC061CDF68389B71BECBEADAAE57CDF6D2DEA9998AA9A";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for
