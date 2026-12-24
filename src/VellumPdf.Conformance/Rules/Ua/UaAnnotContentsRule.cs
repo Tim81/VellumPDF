@@ -64,8 +64,10 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
     {
         var tree = StructureTree.Analyze(context);
 
+        var number = 0;
         foreach (var page in context.EnumeratePages())
         {
+            number++;
             if (context.Resolve(page.Get(PdfName.Annots)) is not PdfArray annots)
                 continue;
             for (var i = 0; i < annots.Count; i++)
@@ -103,7 +105,7 @@ internal sealed class UaAnnotContentsRule : IConformanceRule
                 var label = subtype is null ? "An annotation" : $"A /{subtype} annotation";
                 context.Report(
                     RuleId, Clause, PreflightSeverity.Error,
-                    $"{label} visible inside the crop box has no non-empty /Contents entry, and its "
+                    $"{label} on page {number}, visible inside the crop box, has no non-empty /Contents entry, and its "
                     + "enclosing structure element has no non-empty /Alt. An /Alt in the annotation "
                     + "dictionary does not count. PDF/UA-1 requires an alternative description "
                     + "(ISO 14289-1:2014, 7.18.1, testNumber 2; ISO 32000-1:2008, 14.9.3).");

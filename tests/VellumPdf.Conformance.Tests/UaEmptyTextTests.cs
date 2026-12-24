@@ -85,6 +85,10 @@ public sealed class UaEmptyTextTests
             case "annotation alt":
                 editor.Link().Set(PdfName.Contents, PdfNull.Instance).Set(key, replacement);
                 break;
+            case "own and element alt":
+                editor.Link().Set(PdfName.Contents, PdfNull.Instance).Set(key, replacement);
+                editor.Element("Link").Set(key, replacement);
+                break;
             default:
                 editor.Link().Set(key, replacement);
                 break;
@@ -112,6 +116,10 @@ public sealed class UaEmptyTextTests
     [InlineData("byte order mark")]
     [InlineData("UTF-8 byte order mark")]
     public void AnAnnotationsOwnAltIsNoDescription(string value) => Edited("annotation alt", value, described: false);
+
+    // The element's /Alt describes the annotation; an /Alt of its own takes nothing away.
+    [Fact]
+    public void AnAnnotationsOwnAltBesideTheElementsAlt() => Edited("own and element alt", "text", described: true);
 
     // ISO 14289-1, 7.2 asks for the language of text, and an empty /Contents holds none. veraPDF
     // asks for one all the same, unless the catalog declares a language (#911).
