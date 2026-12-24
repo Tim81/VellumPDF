@@ -1,8 +1,10 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using VellumPdf.Canvas;
 using VellumPdf.Document;
 using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Elements;
 using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Tests;
@@ -25,6 +27,25 @@ public sealed class McidWithoutPageLayoutTests
             sect.AddChild(leaf);
             ctx.RegisterStructElemTree(sect);
         }
+    }
+
+    [Fact]
+    public void ABuiltInRendererDrawnThroughAContextWithNoPageIsRefused()
+    {
+        using var pdf = new PdfDocument { Tagged = true, Language = "en" };
+        var page = pdf.AddPage(new PdfRectangle(0, 0, 300, 400));
+        var box = new LayoutBox(0, 0, 300, 400);
+        var renderer = new ParagraphRenderer(new Paragraph("x"));
+        renderer.Layout(new LayoutContext(box));
+        var canvas = new PdfCanvas(page);
+        renderer.Draw(new DrawContext(canvas, box, new RendererContext(page, pdf), pdf, null!));
+        canvas.Finish();
+        using var ms = new MemoryStream();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => pdf.Save(ms));
+
+        Assert.StartsWith("The P structure element with Mcid 0 has no Page.", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ms.Length);
     }
 
     [Fact]

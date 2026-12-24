@@ -25,8 +25,9 @@ public sealed class PdfStructElem
 
     /// <summary>The page that owns this element's marked content.</summary>
     /// <remarks>
-    /// The page the element's <c>/Pg</c> names when set; without it, the page of the element's first marked-content kid, then of its
-    /// first leaf descendant. A marked-content kid on another page is written as a marked-content reference that names its own
+    /// The page the element's <c>/Pg</c> names when set; without it, for an element whose <see cref="Mcid"/> is -1, the page of
+    /// its first marked-content kid, then of its first leaf descendant. An element with an <c>Mcid</c> of 0 or more takes no page
+    /// from a descendant. A marked-content kid on another page is written as a marked-content reference that names its own
     /// page (ISO 32000-1, 14.7.4.2, Table 324), so the content of an element can sit on pages other than this one. For a kid added
     /// with <see cref="AddMarkedContent"/> or <see cref="AddLinkReference"/>, a page that belongs to no document is refused at
     /// the call, and <c>Save</c> of a tagged document refuses a page of another document.
@@ -36,12 +37,14 @@ public sealed class PdfStructElem
     /// and the file names that page in the element's <c>/Pg</c> entry (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2); a page the
     /// document does not hold is not in its file, so the element could not name it and the file would not comply. The page of a
     /// parent element is not taken over: ISO 32000-2, Table 355 requires <c>/Pg</c> on the element whose <c>/K</c> is an
-    /// integer. Set this
-    /// property to one of the document's pages, or <see cref="Mcid"/> to -1 if the element has no marked content, and save
-    /// again.</para>
+    /// integer. Set this property to one of the document's pages, or <see cref="Mcid"/> to -1 if the element has no marked
+    /// content, and save again.</para>
     /// <para><b>Do not pass</b> a page of another document, or one built with the <see cref="PdfPage"/> constructor, with an
     /// <see cref="Mcid"/> of -1: the save accepts it, the element's <c>/Pg</c> does not name it, and a later major refuses it.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> of a
+    /// tagged document, not from this setter, for an element with an <see cref="Mcid"/> of 0 or more whose page is null or not
+    /// one of the document's pages.</exception>
     public PdfPage? Page { get; set; }
 
     /// <summary>
@@ -57,6 +60,9 @@ public sealed class PdfStructElem
     /// <para><b>An Mcid of 0 or more with no page, or a page that is not one of the document's pages, is refused</b> by the same
     /// three calls of a tagged document; see <see cref="Page"/>.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c>, not
+    /// from this setter, for a value of 0 or more on an element that was given marked content, link or form field references,
+    /// and, in a tagged document, on one whose <see cref="Page"/> is null or not one of the document's pages.</exception>
     public int Mcid { get; set; } = -1;
 
     /// <summary>
@@ -1275,8 +1281,8 @@ internal sealed class PdfStructureTree
     };
 
     // What a refusal tells the caller about the document. Nothing is written by a refusal, and the document is not marked written.
-    // Four refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
-    // after kids, a leaf on a page the document does not hold); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
+    // Five refusals have a fix the caller can make on the same document (a link not registered, a field not added, an Mcid set
+    // after kids, a leaf with no page, a leaf on a page the document does not hold); the rest cannot be fixed, because no public member removes a kid from an element or an element from the
     // document, and the init-only Contents cannot be set on a link that exists.
     private const string FixableTail = " Nothing was written, and the document is unchanged: fix it and save again; a Layout Document has to be built again.";
 

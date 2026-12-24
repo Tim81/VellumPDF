@@ -3,6 +3,7 @@
 
 using System.Text;
 using VellumPdf.Document;
+using Scan = VellumPdf.Kernel.Tests.AuditScanner;
 
 namespace VellumPdf.Kernel.Tests;
 
@@ -58,7 +59,95 @@ public sealed class McidWithoutPageTests
         Assert.Null(leaf.Page);
 
         leaf.Page = page;
-        Assert.NotEmpty(ForeignPageDocuments.Write(doc, path, destination));
+        var bytes = ForeignPageDocuments.Write(doc, path, destination);
+        Assert.NotEmpty(bytes);
+        if (path == "Save")
+            AssertNamesItsPage(bytes);
+    }
+
+    private static void AssertNamesItsPage(byte[] bytes)
+    {
+        var p = Scan.Parse(bytes);
+        var leaf = p.ByNumber.Values.Single(o => o.Dict?.Name("Type") == "StructElem" && o.Dict.Name("S") == "P");
+        var page = p.Get(Assert.IsType<Scan.PRef>(leaf.Dict!["Pg"]).Number);
+        Assert.Equal("Page", page.Dict!.Name("Type"));
+    }
+
+    // An element with an Mcid takes no page from a child; its parent tree would hold no entry for it.
+    [Fact]
+    public void APageOnAChildIsNotTakenOver()
+    {
+        var doc = ForeignPageDocuments.New(tagged: true);
+        var page = doc.AddPage();
+        var parent = new PdfStructElem("P") { Mcid = 0 };
+        parent.AddChild(new PdfStructElem("Span") { Page = page, Mcid = 1 });
+        doc.RegisterStructElem(parent);
+
+        AssertRefused(doc, Refusal("P", 0));
+    }
+
+    [Fact]
+    public void ALeafBelowALeafIsRefused()
+    {
+        var doc = ForeignPageDocuments.New(tagged: true);
+        var page = doc.AddPage();
+        var parent = new PdfStructElem("P") { Page = page, Mcid = 0 };
+        parent.AddChild(new PdfStructElem("Span") { Mcid = 1 });
+        doc.RegisterStructElem(parent);
+
+        AssertRefused(doc, Refusal("Span", 1));
+    }
+
+    [Fact]
+    public void ALeafUnderTwoParentsIsRefusedForItsPageFirst()
+    {
+        var doc = ForeignPageDocuments.New(tagged: true);
+        doc.AddPage();
+        var leaf = new PdfStructElem("P") { Mcid = 0 };
+        foreach (var parent in new[] { new PdfStructElem("Sect"), new PdfStructElem("Sect") })
+        {
+            parent.AddChild(leaf);
+            doc.RegisterStructElem(parent);
+        }
+
+        AssertRefused(doc, Refusal("P", 0));
+    }
+
+    [Fact]
+    public void ALeafInALoopIsRefusedForItsPageFirst()
+    {
+        var doc = ForeignPageDocuments.New(tagged: true);
+        doc.AddPage();
+        var outer = new PdfStructElem("Sect");
+        var leaf = new PdfStructElem("P") { Mcid = 0 };
+        outer.AddChild(leaf);
+        leaf.AddChild(outer);
+        doc.RegisterStructElem(outer);
+
+        AssertRefused(doc, Refusal("P", 0));
+    }
+
+    [Fact]
+    public void SettingTheMcidToMinusOneLetsTheDocumentSave()
+    {
+        var doc = ForeignPageDocuments.New(tagged: true);
+        doc.AddPage();
+        var leaf = new PdfStructElem("P") { Mcid = 0 };
+        doc.RegisterStructElem(leaf);
+        AssertRefused(doc, Refusal("P", 0));
+
+        leaf.Mcid = -1;
+
+        Assert.NotEmpty(ForeignPageDocuments.Write(doc));
+    }
+
+    private static void AssertRefused(PdfDocument doc, string message)
+    {
+        using var destination = new MemoryStream();
+        var refusal = Assert.Throws<InvalidOperationException>(() => ForeignPageDocuments.Write(doc, "Save", destination));
+
+        Assert.Equal(message, refusal.Message);
+        Assert.Equal(0, destination.Length);
     }
 
     [Fact]

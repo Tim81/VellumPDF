@@ -1723,14 +1723,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   an `Mcid` on such a page no longer gets a parent-tree key.
 
 - **A structure element with an `Mcid` and no `Page` is refused (#904).** A tagged document wrote it
-  with a marked-content identifier and no `/Pg`, so the identifier named nothing, under a parent with
-  a page too: ISO 32000-2, Table 355 requires `/Pg` on the element whose `/K` is an integer, and the
-  library does not take the parent's page. `Save`, `SaveAsync` and `PrepareForSigning` of a tagged
-  document now throw `InvalidOperationException` before writing, under every claim and none. The
-  message names the element's type and `Mcid`. Set its `Page` and save again. A custom renderer that
-  builds a tree for `RegisterStructElemTree` has to call `StampStructElemPage` on each leaf. The
-  built-in renderers already set the page. An untagged document writes no structure tree and saves as
-  before.
+  with a marked-content identifier and no `/Pg`, so the identifier named nothing. The same happened
+  under a parent that has a page. An element with no page and a child that has one was written with
+  the child's page, and the parent tree had no entry for its identifier (ISO 32000-1, 14.7.4.4). Those
+  files were invalid: ISO 32000-2, Table 355 requires `/Pg` on the element whose `/K` is an integer,
+  and ISO 32000-1, 14.7.4.2 reads the integer against that element's own page. `Save`, `SaveAsync`
+  and `PrepareForSigning` of a tagged document now throw `InvalidOperationException` before writing,
+  under every claim and none. The message names the element's type and `Mcid`. Set its `Page` and save
+  a `PdfDocument` again; a Layout `Document` has to be built again. Two routes reach this through
+  Layout: a custom renderer that passes `RegisterStructElemTree` a leaf it did not give to
+  `StampStructElemPage`, and a `DrawContext` built with a null page. A piece of a split paragraph drawn
+  through such a context saved before, and is now refused. An untagged document writes no structure
+  tree and saves as before.
 
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
