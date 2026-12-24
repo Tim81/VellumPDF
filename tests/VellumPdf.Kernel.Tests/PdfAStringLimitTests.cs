@@ -265,8 +265,10 @@ public sealed class PdfAStringLimitTests
             .Where(t => t.Operator is Scan.PKeyword { Text: "Tj" })
             .Select(t => Assert.IsType<Scan.PStr>(t.Operand).Bytes.Length);
         Assert.Equal(lengths, shown);
+        // An unsigned prepared file still holds the /ByteRange nines, over the integer limit, so only the strings are asked for.
+        var rule = signing ? "6.1.13-3" : "6.1.13";
         if (claim == PdfConformance.PdfA2b)
-            Assert.DoesNotContain(Failed(claim, bytes), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+            Assert.DoesNotContain(Failed(claim, bytes), f => f.StartsWith(rule, StringComparison.Ordinal));
     }
 
     [Theory]
