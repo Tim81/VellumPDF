@@ -979,6 +979,12 @@ public sealed partial class PdfCanvas
     /// <para><b>A null <paramref name="tag"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</para>
     /// <para><b>Do not</b> call this while a sequence with an MCID is open: it is written today, against ISO 32000-2,
     /// 14.7.5.1.1, and version 3.0 will refuse it. <b>Do not</b> call it inside a path either.</para>
+    /// <para><b>The number belongs to this canvas.</b> Every <see cref="PdfCanvas"/> counts from 0, and the page
+    /// holds the content of the canvas finished last only. A page drawn again on a new canvas, with the same
+    /// sequences in the same order, gets the same numbers, so elements registered for it still match. <b>Do not</b>
+    /// register elements from the numbers of two canvases of one page: a number from a canvas whose content was
+    /// replaced can name another sequence, or none, and a save does not report it unless two elements claim the same
+    /// number.</para>
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (<c>ParamName</c> <c>tag</c>).</exception>
     /// <exception cref="ArgumentNullException"><paramref name="tag"/> is null.</exception>
@@ -1053,6 +1059,10 @@ public sealed partial class PdfCanvas
     /// and the glyph-0 snapshot with the canvas's state at that call.
     /// </summary>
     /// <remarks>
+    /// <para><b>The page takes this canvas's marked-content numbers with its content.</b> Every canvas counts from
+    /// 0, and only the canvas finished last is on the page. Drawing a page again on a new canvas, with the same
+    /// sequences in the same order, gives the same numbers, so elements registered for the page still match.
+    /// <b>Do not</b> register structure elements from two canvases of one page.</para>
     /// Also stores a snapshot of <see cref="NotdefGlyphs"/> and <see cref="NotdefGlyphsDropped"/>
     /// on the page, which <see cref="VellumPdf.Document.PdfDocument.NotdefGlyphs"/> gathers. The
     /// snapshot replaces whatever an earlier canvas finished on the same page stored, as the

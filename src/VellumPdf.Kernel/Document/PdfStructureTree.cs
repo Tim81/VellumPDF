@@ -47,6 +47,10 @@ public sealed class PdfStructElem
     /// -1 means this is a grouping element (e.g. Table, TR) with no direct MCID.
     /// </summary>
     /// <remarks>
+    /// <para><b>The number is one canvas's.</b> Every <see cref="Canvas.PdfCanvas"/> counts from 0, and the page holds
+    /// the content of the canvas finished last only. A page drawn again with the same sequences in the same order
+    /// gets the same numbers, so a value set before still matches. <b>Do not</b> set numbers from two canvases of one
+    /// page; see <see cref="AddMarkedContent"/>.</para>
     /// <b>An element whose Mcid is 0 or more takes no kid from <see cref="AddMarkedContent"/>, <see cref="AddLinkReference"/> or
     /// <see cref="AddFormFieldReference(string)"/>.</b> They throw <see cref="InvalidOperationException"/> at the call for such an
     /// element, because it writes only that integer as its <c>/K</c>. An <c>Mcid</c> set to 0 or more after such a kid was added
@@ -419,6 +423,12 @@ public sealed class PdfStructElem
     /// any bytes, so nothing here can tell whether the page's content stream draws a sequence with this MCID. <b>Do not pass</b>
     /// an MCID the page never draws: the file then holds a structure kid with no content, and a validator reports it. Pass the MCID that
     /// a <c>BeginMarkedContent</c> call of <see cref="Canvas.PdfCanvas"/> returned.</para>
+    /// <para><b>Pass the number that the kept canvas gave.</b> Every canvas counts from 0, and the page holds the
+    /// content of the canvas finished last only. A page drawn again on a new canvas, with the same sequences in the
+    /// same order, gets the same numbers, so kids added before still match. <b>Do not</b> register elements from two
+    /// canvases of one page: a number from a canvas whose content was replaced can name another sequence, or none. The
+    /// save refuses two elements that claim one number, and reports nothing for one element that claims the wrong
+    /// one.</para>
     /// </remarks>
     /// <param name="page">The page whose content stream holds the sequence.</param>
     /// <param name="mcid">The marked-content identifier, unique within that page's content stream.</param>
@@ -1094,7 +1104,7 @@ internal sealed class PdfStructureTree
                 {
                     if (!checks.IsOwnPage(leafPage))
                         throw new InvalidOperationException(ForeignLeaf(node, leafPage) + FixableTail);
-                    ClaimMcid(claims, leafPage, node.Mcid, node, added: false);
+                    ClaimMcid(claims, leafPage, node.Mcid, node, added: false, checks.Claim);
                 }
             }
             else
@@ -1113,7 +1123,7 @@ internal sealed class PdfStructureTree
                     {
                         case StructKidKind.MarkedContent:
                             RefuseForeignPage(checks, node, kid.Page!, $"marked content (MCID {kid.Mcid})");
-                            ClaimMcid(claims, kid.Page!, kid.Mcid, node, added: true);
+                            ClaimMcid(claims, kid.Page!, kid.Mcid, node, added: true, checks.Claim);
                             break;
                         case StructKidKind.Link:
                             {
@@ -1357,15 +1367,19 @@ internal sealed class PdfStructureTree
         PdfPage page,
         int mcid,
         PdfStructElem element,
-        bool added)
+        bool added,
+        PdfConformance claim)
     {
         if (!claims.TryAdd((page, mcid), (element, added)))
         {
             var first = claims[(page, mcid)];
+            // A claim makes the file PDF 1.7, so the parent tree clause named is that edition's.
+            var clause = claim == PdfConformance.None ? "ISO 32000-2, 14.7.5.4" : "ISO 32000-1, 14.7.4.4";
             if (added || first.Added)
                 throw new InvalidOperationException(
                     $"The {element.StructType} structure element claims MCID {mcid} on a page that the {first.Element.StructType} structure element claims it on too. " +
-                    "A marked-content sequence has one parent element, and the parent tree names one. Give the second sequence an MCID of its own." +
+                    $"A marked-content sequence has one parent element, and the parent tree names one ({clause}). Draw all the marked content of the " +
+                    "page on one canvas, or register elements only with the numbers of the canvas finished last." +
                     UnfixableTail);
         }
     }

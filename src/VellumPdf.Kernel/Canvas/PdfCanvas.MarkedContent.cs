@@ -51,6 +51,10 @@ public sealed partial class PdfCanvas
     /// <b>Do not pass</b> a tag over 127 bytes or a string over 32,767 bytes: without a PDF/A claim both are written.
     /// <b>Do not</b> close the sequence inside a path or across <see cref="EndText"/>, or leave it open at
     /// <see cref="Finish"/>: none of these is refused.</para>
+    /// <para><b>The number belongs to this canvas.</b> Every <see cref="PdfCanvas"/> counts from 0, and the page
+    /// holds the content of the canvas finished last only. A page drawn again on a new canvas, with the same
+    /// sequences in the same order, gets the same numbers. <b>Do not</b> register elements from the numbers of two
+    /// canvases of one page; see <see cref="BeginMarkedContent(string)"/>.</para>
     /// </remarks>
     /// <param name="tag">The tag, which should be the structure type of the element that takes the MCID.</param>
     /// <param name="lang">The language identifier of the sequence, or null.</param>
