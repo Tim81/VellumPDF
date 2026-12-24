@@ -41,7 +41,7 @@ public enum HorizontalAlignment
     /// word too wide for its line is not dropped; see
     /// <see cref="VellumPdf.Layout.Elements.Paragraph"/>. A second trailing break adds an empty
     /// last line, and the line before the empty one is stretched. A line with no space in it is not
-    /// stretched. White space is drawn as described on
+    /// stretched, except as said below for Symbol and ZapfDingbats. White space is drawn as described on
     /// <see cref="VellumPdf.Layout.Elements.Paragraph"/>. An image, a table cell, a pie chart, a
     /// running band and a barcode draw this value as <see cref="Left"/>.
     /// <para>In the standard-14 text faces (every standard-14 font but Symbol and ZapfDingbats) the
@@ -56,8 +56,10 @@ public enum HorizontalAlignment
     /// edge by the width of the text it does hold. The space divisor of a line that holds text in
     /// either counts every space twice. With
     /// <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> on, both fonts are measured and
-    /// justified like the other standard-14 fonts, and this paragraph does not apply. There a no-break space is written
-    /// as code 32, so it stays unbreakable and is stretched like a space.</para>
+    /// justified like the other standard-14 fonts, and this paragraph does not apply. What is stretched there is the
+    /// code 32: a no-break space is written as one, so it stays unbreakable and a justified line
+    /// with no embedded font on it stretches it, and ZapfDingbats writes a character it does not
+    /// have as one. A line with no code 32 in it is not stretched.</para>
     /// <para>An embedded font also ends a justified line at the right edge of its box, by a
     /// different means, because <c>Tw</c> does not apply to two-byte codes: every space the line
     /// holds, a leading space, each space of a run of spaces and a tab drawn as a space included,

@@ -124,6 +124,23 @@ public sealed class SymbolFontEncodingTests
     }
 
     [Fact]
+    public void ShowTextAligned_doesNotBorrowTheWidthsOfAnotherDocumentsResource()
+    {
+        using var on = new PdfDocument { UseSymbolFontEncodings = true };
+        using var off = new PdfDocument();
+        var page = off.AddPage();
+        var canvas = new PdfCanvas(page);
+        canvas.BeginText().SetFont(on.UseFont(S), 10);
+
+        canvas.ShowTextAligned("\u2022", 100, 50, TextAlignment.Right);
+        canvas.EndText();
+        canvas.Finish();
+
+        var content = Encoding.Latin1.GetString(page.ContentBytes!);
+        Assert.Contains("1 0 0 1 100 50 Tm\n(\u0095) Tj", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RestoreState_bringsTheFontsEncodingBack()
     {
         using var doc = new PdfDocument { UseSymbolFontEncodings = true };

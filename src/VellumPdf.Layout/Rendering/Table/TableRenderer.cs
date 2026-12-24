@@ -156,8 +156,23 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // table's stamp is in the key because the table can change while a caller keeps the renderer,
     // between two saves or between two pages of one. The save is in it too for a table that holds
     // a reference: the epoch starts over in every save, so it does not tell two saves' labels
-    // apart (#894). And whether symbol fonts have widths, which a renderer a caller keeps can meet
-    // both ways, in two documents.
+    // apart (#894). And whether a symbol font in the table has widths, which a renderer a caller
+    // keeps can meet both ways, in two documents.
+    private bool HoldsSymbolFont()
+    {
+        var fallback = _table.DefaultCellStyle ?? TextStyle.Default;
+        foreach (var row in _table.Rows)
+        {
+            foreach (var cell in row.Cells)
+            {
+                if (cell?.RunText is { } runs ? runs.HoldsSymbolFont : (cell?.Style ?? fallback).FontRef.IsSymbolFont)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     private (double Width, double Top0, double Bottom0, double Top1, double Bottom1, long Labels,
         (int, int, long) Table, long Save, bool SymbolWidths)? _decidedFor;
 
@@ -477,7 +492,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
             // over stands: the cells it read unbroken are the cells this layout reads unbroken.
             var key = fresh is { Length: 2 }
                 ? (area.Width, fresh[0].Y, fresh[0].Bottom, fresh[1].Y, fresh[1].Bottom, LabelsEpoch(), _table.RowStamp,
-                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0, FontReference.BuiltInSymbolEncodings)
+                    Facts.HoldsReferences ? ListLayoutRun.CurrentSave : 0,
+                    FontReference.BuiltInSymbolEncodings && HoldsSymbolFont())
                 : ((double, double, double, double, double, long, (int, int, long), long, bool)?)null;
             var decided = key is not null && _decidedFor is { } was && was.Equals(key.Value);
             if (!decided)
@@ -1914,7 +1930,8 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     /// the style's font and of its <see cref="TextStyle.FallbackFonts"/> that draw the line. It is not
     /// set while a transform from <c>PdfCanvas.Concat</c> applies to the canvas.</para>
     /// <para><b>Some ink can pass the box.</b> Ink that leans past a line's advance width is not counted.
-    /// Text in Symbol or ZapfDingbats measures 0 wide (#470), so only its start is. The width of a
+    /// With <see cref="VellumPdf.Layout.Document.UseSymbolFontEncodings"/> off, text in Symbol or
+    /// ZapfDingbats measures 0 wide (#470), so only its start is. The width of a
     /// caption line is not counted, so a character wider than the table passes it.</para>
     /// <para><b>Calling this method before <see cref="Layout"/> draws nothing when the table has no
     /// repeatable header, and throws <see cref="IndexOutOfRangeException"/> when it has one.</b>

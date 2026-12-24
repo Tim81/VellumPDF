@@ -121,8 +121,8 @@ public sealed class PreformattedRefusalTests
         { "blue NaN", new TextStyle { Color = new ColorRgb(0, 0, double.NaN) }, "The style's Color has a blue channel of NaN. Each channel must be a number from 0 to 1 (ISO 32000-2:2020, 8.6.8)." },
         { "unnamed font", new TextStyle { Font = (Standard14)99 }, "The style's font is the Standard14 value 99, which the enumeration does not name." },
         { "negative font", new TextStyle { Font = (Standard14)(-1) }, "The style's font is the Standard14 value -1, which the enumeration does not name." },
-        { "Symbol", new TextStyle { Font = Standard14.Symbol }, "The style's font is Symbol, which has no WinAnsiEncoding glyphs and measures as zero wide, so no line could be wrapped." },
-        { "ZapfDingbats", new TextStyle { Font = Standard14.ZapfDingbats }, "The style's font is ZapfDingbats, which has no WinAnsiEncoding glyphs and measures as zero wide, so no line could be wrapped." },
+        { "Symbol", new TextStyle { Font = Standard14.Symbol }, "The style's font is Symbol, which a preformatted block does not take, because its encoding is not WinAnsiEncoding. Use another standard 14 font or an embedded font." },
+        { "ZapfDingbats", new TextStyle { Font = Standard14.ZapfDingbats }, "The style's font is ZapfDingbats, which a preformatted block does not take, because its encoding is not WinAnsiEncoding. Use another standard 14 font or an embedded font." },
         { "link", new TextStyle { LinkUri = "https://example.com/" }, "The style has a LinkUri. A preformatted block does not draw links, so it would be dropped." },
     };
 

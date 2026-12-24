@@ -361,7 +361,8 @@ public sealed partial class PdfDocument : IDisposable
     /// Whether text in <see cref="Standard14.Symbol"/> and <see cref="Standard14.ZapfDingbats"/> is
     /// written in each font's built-in encoding (ISO 32000-2:2020, Annex D.5 and D.6) and measured
     /// with the font's widths. Off by default: such text is then written in WinAnsiEncoding codes,
-    /// which these fonts read as other glyphs or none, and it measures 0.
+    /// which these fonts read as other glyphs or none, except where the two encodings agree (in
+    /// Symbol the digits and some signs), and it measures 0.
     /// </summary>
     /// <remarks>
     /// <para><b>A change is refused once the document has used either font</b>: after
@@ -373,9 +374,13 @@ public sealed partial class PdfDocument : IDisposable
     /// Symbol does not have. The characters taken are those of the Adobe Glyph List names in Annex
     /// D.5, and of the ZapfDingbats glyph list for D.6; for Symbol also U+0394, U+03A9, U+03BC and
     /// U+002D, for the delta, omega, mu and minus glyphs; and in both fonts U+00A0, written as the
-    /// space. A reader that extracts the text gets the glyph list's character, not the alias. A
+    /// space. A reader that maps glyph names gets the glyph list's character, not the alias. A
     /// no-break space stays unbreakable when Layout breaks lines, and takes word spacing like any
-    /// other code 32, so a justified line stretches it. U+F020 to U+F0FF name a code directly, U+F000 plus the
+    /// other code 32, so a justified line with no embedded font on it stretches it. U+202F and
+    /// U+2007, which WinAnsiEncoding text shows as a no-break space, are not aliases here: they
+    /// are replaced and listed.
+    /// The glyph list decides which phi is which: U+03C6 draws the glyph <c>phi</c> and U+03D5
+    /// draws <c>phi1</c>, and Table D.5 shows their shapes the other way round. U+F020 to U+F0FF name a code directly, U+F000 plus the
     /// code, when the font has a glyph there; this is the only way to reach the 14 ZapfDingbats
     /// glyphs at codes 0x80 to 0x8D, which Annex D.6 does not list.</para>
     /// <para>Every other character is replaced, by <c>?</c> in Symbol and by a space in
@@ -388,6 +393,10 @@ public sealed partial class PdfDocument : IDisposable
     /// have no document and keep returning 0 for both fonts.</para>
     /// <para>These fonts are not embedded in either setting, so a file that uses one does not
     /// conform to a PDF/A or PDF/UA claim.</para>
+    /// <para>Set it before the first layout or save. The built-in renderers measure these fonts
+    /// this way only in a layout that a Layout <c>Document</c> or <c>DocumentRenderer</c> runs:
+    /// a renderer you drive yourself measures them as 0, and its text is still written with
+    /// width.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The value differs from the current one and the
     /// document has already used Symbol or ZapfDingbats.</exception>

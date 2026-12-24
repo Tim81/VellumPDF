@@ -436,7 +436,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         {
             // A renderer a caller keeps can be laid out by a document that writes symbol fonts
             // differently, and their widths differ. A piece keeps the lines of its split.
-            var sameWidths = _isPiece || _wrappedBuiltInSymbols == FontReference.BuiltInSymbolEncodings;
+            var sameWidths = _isPiece || _wrappedBuiltInSymbols == FontReference.BuiltInSymbolEncodings
+                || !HoldsSymbolFont(_para.Runs);
             if (sameWidths && (_reads is null || _reads.IsCurrent())) return;
 
             // A label this wrap read, or the symbol fonts' widths, have changed, so the wrap, the line height taken from it and
@@ -460,6 +461,16 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         (_wrappedRuns, _wrappedTabbed) = (runs, stops is not null);
         _nullStyleRuns = nullStyleRuns;
         WrapCalls++;
+    }
+
+    private static bool HoldsSymbolFont(IReadOnlyList<TextRun> runs)
+    {
+        foreach (var run in runs)
+        {
+            if (run.Style is { FontRef.IsSymbolFont: true }) return true;
+        }
+
+        return false;
     }
 
     // Everything about the split of 2.3.3 is a 2.x compatibility device, removed in 3.0 (#688).
@@ -697,7 +708,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             // gap count handed out half the slack and the line stopped short of the right edge
             // (#548). The divisor must match what Tw draws.
             //
-            // Symbol and ZapfDingbats measure every glyph as zero (#470), so the slack on a line that
+            // With PdfDocument.UseSymbolFontEncodings off, Symbol and ZapfDingbats measure every
+            // glyph as zero (#470), so the slack on a line that
             // holds either is the whole line width, not the room the text leaves. Handing all of it
             // out per space, as above, pushed such a line twice as far past the right edge as the old
             // divisor did. There is no right answer without metrics, so these lines keep the divisor
@@ -1170,7 +1182,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     /// <summary>
     /// Whether a fragment of the line is set in Symbol or ZapfDingbats, which have no width metrics
-    /// and measure as zero.
+    /// and measure as zero. False for both while the document writes them in their built-in
+    /// encodings.
     /// </summary>
     private static bool HoldsZeroMeasuredFont(LineFragment[] fragments)
     {

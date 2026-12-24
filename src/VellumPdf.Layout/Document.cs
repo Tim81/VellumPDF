@@ -74,9 +74,12 @@ public sealed class Document : IDisposable
     private readonly List<BandTruncationWarning> _bandTruncations = [];
 
     /// <summary>
-    /// Characters passed to a page canvas's <see cref="PdfCanvas.ShowText"/> that WinAnsiEncoding
-    /// could not represent (each UTF-16 code unit was substituted with '?' in the saved PDF, so a
-    /// character outside the Basic Multilingual Plane gives two question marks).
+    /// Characters passed to a page canvas's <see cref="PdfCanvas.ShowText"/> that the encoding of
+    /// the text could not represent. Each UTF-16 code unit was substituted in the saved PDF, so a
+    /// character outside the Basic Multilingual Plane gives two substitutes. The substitute is
+    /// '?', and a space for ZapfDingbats text with <see cref="UseSymbolFontEncodings"/> on. The
+    /// encoding is WinAnsiEncoding, and with that setting on the built-in one for Symbol and
+    /// ZapfDingbats text.
     /// </summary>
     /// <remarks>
     /// Empty until a save (or signing prep) has run, and replaced by each one that succeeds.
@@ -246,7 +249,8 @@ public sealed class Document : IDisposable
     /// Whether text in Symbol and ZapfDingbats is written in each font's built-in encoding (ISO
     /// 32000-2:2020, Annex D.5 and D.6) and laid out with the font's widths. Off by default: such
     /// text is then written in WinAnsiEncoding codes, which these fonts read as other glyphs or
-    /// none, and it measures 0, so it is never wrapped. This is
+    /// none, except where the two encodings agree (in Symbol the digits and some signs), and it
+    /// measures 0, so it is never wrapped. This is
     /// <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> of the underlying
     /// document, which says which characters each font takes.
     /// </summary>
@@ -255,14 +259,19 @@ public sealed class Document : IDisposable
     /// <see cref="InvalidOperationException"/>, because one file would hold text in two encodings.
     /// Set it before the first save or signing preparation.</para>
     /// <para>A no-break space is written as the space in both fonts: it stays unbreakable when
-    /// lines are broken, and takes word spacing like any code 32, so a justified line stretches
-    /// it.</para>
+    /// lines are broken, and takes word spacing like any code 32, so a justified line with no
+    /// embedded font on it stretches it. U+202F and U+2007 are not written as the space: they are
+    /// replaced and reported.</para>
     /// <para>When on, line breaks and page counts change, because the text now has width. A
     /// character a font does not have is replaced and reported as
     /// <see cref="LayoutDiagnosticCode.UnencodableCharacter"/>, so
     /// <see cref="StrictDiagnostics"/> refuses the save. A list marker the font has is drawn with
-    /// it; for a marker it does not have, see <see cref="Elements.ListElement"/>. The number or letter of a numbered
-    /// list is text like any other, and ZapfDingbats has neither digits nor letters.</para>
+    /// it; for a marker it does not have, see <see cref="Elements.ListElement"/>. The number or letter
+    /// of a numbered list is reported like your own text when its font does not have it:
+    /// ZapfDingbats has neither digits nor letters, and Symbol has digits and no Latin
+    /// letters.</para>
+    /// <para>A <see cref="Elements.Preformatted"/> block does not take either font, with the
+    /// setting on or off.</para>
     /// <para><see cref="Core.TextStyle.MeasureString"/> and
     /// <see cref="Core.FontReference.MeasureString"/> have no document and keep returning 0 for
     /// both fonts. A renderer of your own that measures with them gets 0 during a layout too.</para>

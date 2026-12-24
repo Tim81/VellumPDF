@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using VellumPdf.Fonts;
+using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Core;
 
@@ -140,19 +141,15 @@ public readonly struct FontReference
             : _embedded!.MeasureString(text, pointSize))
         : Standard14Metrics.MeasureString(_standard14, text, pointSize);
 
-    // PdfDocument.UseSymbolFontEncodings of the document being laid out, set by
-    // DocumentRenderer.RunLayout. The public MeasureString has no document and never reads it.
-    [ThreadStatic]
-    private static bool s_builtInSymbolEncodings;
+    // PdfDocument.UseSymbolFontEncodings of the document being laid out. It is read from the run,
+    // which is an AsyncLocal, so a renderer of a caller's that lays out on another thread sees it
+    // too. The public MeasureString has no document and never reads it.
+    internal static bool BuiltInSymbolEncodings =>
+        ListLayoutRun.Current is { Pdf.UseSymbolFontEncodings: true };
 
-    internal static bool BuiltInSymbolEncodings
-    {
-        get => s_builtInSymbolEncodings;
-        set => s_builtInSymbolEncodings = value;
-    }
+    internal bool IsSymbolFont => !IsEmbedded && SymbolFontEncoding.IsSymbolFont(_standard14);
 
-    internal bool IsBuiltInSymbolFont =>
-        s_builtInSymbolEncodings && !IsEmbedded && SymbolFontEncoding.IsSymbolFont(_standard14);
+    internal bool IsBuiltInSymbolFont => IsSymbolFont && BuiltInSymbolEncodings;
 
     // The width the layout uses: that of the bytes the canvas will write.
     internal double LayoutWidth(string text, double pointSize) => IsBuiltInSymbolFont

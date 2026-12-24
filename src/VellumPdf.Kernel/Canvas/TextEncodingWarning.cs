@@ -7,9 +7,11 @@ namespace VellumPdf.Canvas;
 
 /// <summary>
 /// Records a single Unicode scalar that <see cref="PdfCanvas.ShowText"/> could not represent in
-/// WinAnsiEncoding (the encoding used for Standard-14 fonts) and therefore substituted with '?'.
-/// Characters that WinAnsi covers, including the 0x80–0x9F punctuation block, never produce a
-/// warning. Use an embedded font (via <c>SetFontByName</c> + <c>ShowGlyphs</c>) to render glyphs
+/// the encoding of the text and therefore substituted. The encoding is WinAnsiEncoding and the
+/// substitute '?'; characters that WinAnsi covers, including the 0x80–0x9F punctuation block,
+/// never produce a warning. With <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/>
+/// on, Symbol and ZapfDingbats text is held to the font's built-in encoding instead, and the
+/// substitute in ZapfDingbats is a space. Use an embedded font (via <c>SetFontByName</c> + <c>ShowGlyphs</c>) to render glyphs
 /// outside WinAnsi.
 /// </summary>
 /// <remarks>

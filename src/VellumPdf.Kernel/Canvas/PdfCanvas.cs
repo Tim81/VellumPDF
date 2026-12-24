@@ -797,7 +797,9 @@ public sealed partial class PdfCanvas
 
         var w = BuiltInEncodingFont is { } symbol
             ? SymbolFontEncoding.MeasureString(symbol, text, _currentFontSize)
-            : _currentFont.MeasureString(text, _currentFontSize);
+            // Not the resource's own MeasureString: a resource of another document may measure a
+            // symbol font's encoding, which is not what this page is written in.
+            : Standard14Metrics.MeasureString(_currentFont.Font, text, _currentFontSize);
         var xAdjusted = align switch
         {
             TextAlignment.Center => x - w / 2.0,
@@ -944,7 +946,8 @@ public sealed partial class PdfCanvas
     /// <see cref="VellumPdf.Document.PdfDocument.UseSymbolFontEncodings"/> is on and the font was selected with
     /// <see cref="SetFont"/> on a page of that document; the paragraphs above about WinAnsi do not
     /// apply then. With the setting off, <b>do not pass</b> them text: the codes written are
-    /// WinAnsiEncoding's, which these fonts read as other glyphs or none. The first text shown in
+    /// WinAnsiEncoding's, which these fonts read as other glyphs or none, except where the two
+    /// encodings agree (in Symbol the digits and some signs). The first text shown in
     /// either font fixes the setting for the document.</para>
     /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write).</para>
     /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO

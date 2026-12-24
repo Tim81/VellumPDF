@@ -122,7 +122,8 @@ public enum ListStyle
 /// character</b>, which they draw as <c>?</c> with a <see cref="Document.TextEncodingWarnings"/>
 /// entry for each, as before nested markers were chosen by font: they read a byte through their own
 /// encoding and not WinAnsiEncoding, so no other character is one they draw as itself. With
-/// <see cref="Document.UseSymbolFontEncodings"/> on, Symbol draws U+2022 as itself; a marker a
+/// <see cref="Document.UseSymbolFontEncodings"/> on, Symbol draws U+2022 as itself, and takes it
+/// for the small square of the third level; a marker a
 /// font does not have is written as <c>?</c> in Symbol and as a space, which shows nothing, in
 /// ZapfDingbats.</para>
 /// <para>The four styles from <see cref="ListStyle.UnorderedDisc"/> to

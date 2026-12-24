@@ -1,8 +1,10 @@
 // Copyright © Timothy van der Ham (@Tim81)
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
-using VellumPdf.Core;
+using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -160,7 +162,8 @@ public sealed class SymbolFontEncodingLayoutTests
         doc.Add(new Paragraph("a", Symbol));
         using var ms = new MemoryStream();
 
-        Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        Assert.Contains("UnencodableCharacter", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -171,6 +174,288 @@ public sealed class SymbolFontEncodingLayoutTests
         Content(doc);
 
         Assert.Throws<InvalidOperationException>(() => doc.UseSymbolFontEncodings = true);
+    }
+
+    // Values of the layout with the setting on, one for each place that measures. Alpha is 6.31
+    // wide and a space 2.5; the content box is 160 wide and starts at x 20.
+
+    [Fact]
+    public void ACellWrapsAndRightAlignsByTheFontsWidths()
+    {
+        using var doc = Page(on: true);
+        // In a 60 point column with 6 points of padding each side, 48 points hold five alphas
+        // (41.55) and not six (50.36). The second line holds the other three (23.93).
+        var table = new TableElement().SetColumnWidths(60);
+        table.AddRow().AddCell(new Cell(string.Join(' ', Enumerable.Repeat("\u03B1", 8)))
+        {
+            Style = Symbol,
+            Alignment = HorizontalAlignment.Right,
+        });
+        doc.Add(table);
+
+        var content = Content(doc);
+
+        Assert.Equal(32.45, X(content, "a a a a a"), 2);
+        Assert.Equal(50.07, X(content, "a a a"), 2);
+    }
+
+    [Fact]
+    public void AnAutomaticColumnIsSizedByTheFontsWidths()
+    {
+        using var doc = Page(on: true);
+        // The widest lines are 6.31 and 85.6, with 12 points of padding each: the first column takes
+        // 160 * 18.31 / 115.91 = 25.28 points, and the second cell's text starts 6 after it.
+        var table = new TableElement();
+        table.AddRow()
+            .AddCell(new Cell("\u03B1") { Style = Symbol })
+            .AddCell(new Cell(string.Join(' ', Enumerable.Repeat("\u03B1", 10))) { Style = Symbol });
+        doc.Add(table);
+
+        Assert.Equal(51.28, X(Content(doc), "a a a a a a a a a a"), 1);
+    }
+
+    [Fact]
+    public void ACellsLinkCoversTheWidthItsTextIsDrawnAt()
+    {
+        using var doc = Page(on: true);
+        var linked = new TextStyle
+        {
+            Font = Standard14.Symbol,
+            FontSize = 10,
+            LinkUri = "https://example.com/",
+        };
+        var table = new TableElement().SetColumnWidths(60);
+        table.AddRow().AddCell(new Cell([new TextRun("\u03B1\u03B1", linked)]));
+        doc.Add(table);
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+
+        var rect = Regex.Match(Encoding.Latin1.GetString(ms.ToArray()), @"/Rect \[\s*(\S+) \S+ (\S+) \S+?\s*\]");
+
+        Assert.True(rect.Success);
+        Assert.Equal(12.62, Number(rect.Groups[2].Value) - Number(rect.Groups[1].Value), 2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABandIsCutByTheFontsWidths(bool zoned)
+    {
+        using var doc = Page(on: true);
+        var alphas = new string('\u03B1', 40);
+        doc.Footer = zoned
+            ? new RunningBand(BandZone.Empty, BandZone.Empty, new BandZone(alphas, Symbol))
+            : new RunningBand(alphas, Symbol);
+        doc.Add(new Paragraph("x"));
+
+        var content = Content(doc);
+
+        // 25 alphas are 157.75 wide and 26 are 164.06.
+        Assert.Contains("(" + new string('a', 25) + ") Tj", content, StringComparison.Ordinal);
+        Assert.Single(doc.BandTruncations);
+    }
+
+    [Fact]
+    public void ADecimalTabAlignsByTheFontsWidths()
+    {
+        using var doc = Page(on: true);
+        // The two alphas before the full stop are 12.62, so the text starts that far left of the
+        // stop at 100.
+        doc.Add(new Paragraph("\t\u03B1\u03B1.\u03B1", Symbol)
+        {
+            TabStops = [new TabStop(100, TabAlignment.Decimal)],
+        });
+
+        Assert.Equal(107.38, X(Content(doc), "aa.a"), 2);
+    }
+
+    [Fact]
+    public void ALongWordIsBrokenByTheFontsWidths()
+    {
+        using var doc = Page(on: true);
+        doc.Add(new Paragraph(new string('\u03B1', 40), Symbol));
+
+        var content = Content(doc);
+
+        Assert.Equal(
+            [25, 15],
+            Regex.Matches(content, @"\((a+)\) Tj").Select(m => m.Groups[1].Length));
+    }
+
+    [Fact]
+    public void ADirectCodeForTheSpaceIsStretchedLikeOne()
+    {
+        using var doc = Page(on: true);
+        doc.Add(new Paragraph("\u03B1\uF020\u03B1 \u03B1 " + new string('\u03B1', 24), Symbol)
+        {
+            Alignment = HorizontalAlignment.Justify,
+        });
+
+        Assert.Equal("68.035", Regex.Match(Content(doc), @"(\S+) Tw").Groups[1].Value);
+    }
+
+    [Theory]
+    [InlineData(Standard14.ZapfDingbats, ListStyle.OrderedDecimal, true)]
+    [InlineData(Standard14.Symbol, ListStyle.OrderedAlpha, true)]
+    [InlineData(Standard14.Symbol, ListStyle.OrderedDecimal, false)]
+    [InlineData(Standard14.ZapfDingbats, ListStyle.Unordered, false)]
+    public void ANumberedListThatLosesItsNumbersIsReported(Standard14 font, ListStyle listStyle, bool reported)
+    {
+        using var doc = Page(on: true);
+        var text = new TextStyle { Font = font, FontSize = 10 };
+        var letter = font == Standard14.Symbol ? "\u03B1" : "\u2713";
+        doc.Add(new ListElement(listStyle) { DefaultStyle = text }.Add(letter, text));
+
+        Content(doc);
+
+        Assert.Equal(reported, doc.Diagnostics.Any(d => d.Code == LayoutDiagnosticCode.UnencodableCharacter));
+    }
+
+    [Fact]
+    public void AKeptTableRendererIsMeasuredForEachDocument()
+    {
+        var renderer = new TableRenderer(StringTable());
+        using var off = Page(on: false);
+        off.Add(renderer);
+        Content(off);
+        using var on = Page(on: true);
+        on.Add(renderer);
+        using var fresh = Page(on: true);
+        fresh.Add(new TableRenderer(StringTable()));
+
+        Assert.Equal(Content(fresh), Content(on));
+    }
+
+    // Modes: the renderer's own thread, a pool thread, a thread of its own.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ARendererThatLaysOutOnAnotherThreadMeasuresTheSame(int mode)
+    {
+        using var doc = Page(on: true);
+        doc.Add(new Caller(Alphas, layout => mode switch
+        {
+            0 => layout(),
+            1 => OnPoolThread(layout),
+            _ => Start(layout)(),
+        }));
+
+        Assert.Equal(3, Lines(Content(doc)));
+    }
+
+    [Fact]
+    public void TwoDocumentsLaidOutAtOnceEachKeepTheirOwnSetting()
+    {
+        using var meet = new Barrier(2);
+        LayoutResult Meet(Func<LayoutResult> layout)
+        {
+            // Both layouts are in progress here, or the wait ends the test.
+            Assert.True(meet.SignalAndWait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+            var result = layout();
+            Assert.True(meet.SignalAndWait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+            return result;
+        }
+
+        using var on = Page(on: true);
+        using var off = Page(on: false);
+        on.Add(new Caller(Alphas, Meet));
+        off.Add(new Caller(Alphas, Meet));
+        var other = Start(() => Lines(Content(off)));
+
+        Assert.Equal(3, Lines(Content(on)));
+        Assert.Equal(1, other());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASaveInsideALayoutLeavesTheOuterSettingAsItWas(bool outer)
+    {
+        using var doc = Page(on: outer);
+        var inner = 0;
+        doc.Add(new Caller(Alphas, layout =>
+        {
+            using var nested = Page(on: !outer);
+            nested.Add(new Paragraph(Alphas, Symbol));
+            inner = Lines(Content(nested));
+            return layout();
+        }));
+
+        Assert.Equal(outer ? 3 : 1, Lines(Content(doc)));
+        Assert.Equal(outer ? 1 : 3, inner);
+    }
+
+    [Fact]
+    public void ALayoutThatThrowsLeavesNoSettingBehind()
+    {
+        using var doc = Page(on: true);
+        doc.Add(new Caller(Alphas, _ => throw new InvalidOperationException("layout")));
+
+        Assert.Throws<InvalidOperationException>(() => Content(doc));
+
+        Assert.False(FontReference.BuiltInSymbolEncodings);
+        using var off = Page(on: false);
+        off.Add(new Paragraph(Alphas, Symbol));
+        Assert.Equal(1, Lines(Content(off)));
+    }
+
+    // A renderer of a caller's that lays a Symbol paragraph out in a way of the caller's choosing.
+    private sealed class Caller(string text, Func<Func<LayoutResult>, LayoutResult> run) : IRenderer
+    {
+        private readonly ParagraphRenderer _inner = new(new Paragraph(text, Symbol));
+
+        public LayoutResult Layout(LayoutContext context) => run(() => _inner.Layout(context));
+
+        public void Draw(DrawContext ctx) => _inner.Draw(ctx);
+    }
+
+    private static LayoutResult OnPoolThread(Func<LayoutResult> layout) => Task.Run(layout).GetAwaiter().GetResult();
+
+    // Starts the work on a thread of its own, and returns what waits for it and hands back its
+    // result or its exception.
+    private static Func<T> Start<T>(Func<T> work)
+    {
+        T result = default!;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = work();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.Start();
+        return () =>
+        {
+            thread.Join();
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+            return result;
+        };
+    }
+
+    private static TableElement StringTable()
+    {
+        var table = new TableElement();
+        table.AddRow().AddCell(new Cell(Alphas) { Style = Symbol });
+        return table;
+    }
+
+    private static int Lines(string content) =>
+        Regex.Matches(content, @"(?m)^1 0 0 1 \S+ (\S+) Tm").Select(m => m.Groups[1].Value).Distinct().Count();
+
+    private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+    // The x of the text matrix before the string shown.
+    private static double X(string content, string shown)
+    {
+        var match = Regex.Match(content, @"1 0 0 1 (\S+) \S+ Tm\s+\(" + Regex.Escape(shown) + @"\) Tj");
+        Assert.True(match.Success, content);
+        return Number(match.Groups[1].Value);
     }
 
     private static LayoutDocument Page(bool on) => new()
