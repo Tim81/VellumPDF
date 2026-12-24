@@ -451,15 +451,16 @@ public sealed partial class PdfPreflightTests
         return AssemblePdf(objects);
     }
 
-    // The program's width is the largest int and /W holds -1, so their difference is not an int.
+    // The program's width is the largest int and /W holds -1, so their difference is not an int. Glyph 1
+    // is shown: glyph 0 is reported as .notdef before any width is compared.
     [Fact]
     public void Validate_CffWidthFarFromW_ReportsGlyphWidth()
     {
-        var program = CffWidthsTests.Cff([14], [29, 0x7F, 0xFF, 0xFF, 0xFF], [139]);
+        var program = CffWidthsTests.Cff([14], [29, 0x7F, 0xFF, 0xFF, 0xFF], [139], twoGlyphs: true);
         var bytes = BuildFontPdfShowing(
-            "BT /F0 12 Tf <0000> Tj ET",
+            "BT /F0 12 Tf <0001> Tj ET",
             new PdfObj("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [7 0 R] >>"),
-            new PdfObj("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 8 0 R /W [0 [-1]] >>"),
+            new PdfObj("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 8 0 R /W [1 [-1]] >>"),
             new PdfObj("<< /Type /FontDescriptor /FontName /X /FontFile3 9 0 R >>"),
             new PdfObj("/Subtype /CIDFontType0C", program));
 

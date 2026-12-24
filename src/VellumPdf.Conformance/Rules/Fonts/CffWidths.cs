@@ -432,7 +432,8 @@ internal sealed class CffWidths
     }
 
     // The factor from charstring units to 1/1000 of text space for one Font DICT of a CID-keyed
-    // font. top and fontDict are matrix[0] * 1000 of the two matrices, null where one is not written.
+    // font. top and fontDict are matrix[0] * 1000 of the two matrices, as ParseFontMatrixScale gives
+    // them: null where one counts as left out, NaN where it cannot be read.
     //
     // From TN 5176: the default of an operator stands where the operator is absent (section 4), and
     // that of FontMatrix is 0.001 (Table 9).
@@ -460,8 +461,9 @@ internal sealed class CffWidths
 
     // Parses a CFF DICT body (Top DICT or FD dict) for the FontMatrix operator (op 12 7) and returns
     // the scale factor matrix[0] * 1000 that converts charstring-space advance widths to PDF 1/1000
-    // text-space units. Returns null when the operator is absent or the matrix cannot be parsed; a
-    // Top DICT without it has the standard 1000-unit em.
+    // text-space units. Returns null when the operator is absent or its first element is zero, negative
+    // or infinite; a Top DICT without it has the standard 1000-unit em. A first element that cannot be
+    // read is returned as NaN, so that no width is told from it.
     //
     // CFF FontMatrix operands are real numbers encoded in the nibble format (byte 30); the six elements
     // are pushed as consecutive real operands before the two-byte operator 12 7. Only the first element
@@ -540,6 +542,8 @@ internal sealed class CffWidths
                 {
                     // FontMatrix operator found. operands[0] is the 'a' element.
                     var a = operands[0];
+                    if (double.IsNaN(a))
+                        return a;
                     // Guard against degenerate values (zero, negative, or absurdly large).
                     if (a > 0 && double.IsFinite(a))
                         return a * 1000.0;
@@ -561,8 +565,8 @@ internal sealed class CffWidths
 
     // Decodes a CFF real number (byte 30 nibble encoding, TN 5176 §4). On entry i points to the
     // first nibble byte (the byte after the 30 lead byte). On return i points past the last nibble byte.
-    // Returns NaN, which gives no width, on a decode failure and for a real of more than
-    // RealCharacterLimit characters. The nibble alphabet:
+    // Digits after a reserved nibble are left out. Returns NaN, which gives no width, where what is
+    // left is no number and for a real of more than RealCharacterLimit characters. The nibble alphabet:
     //   0–9 → digits '0'–'9', 0xA → '.', 0xB → 'E', 0xC → 'E-', 0xD → reserved, 0xE → '-', 0xF → end.
     private static double ParseCffReal(ReadOnlySpan<byte> dict, ref int i)
     {

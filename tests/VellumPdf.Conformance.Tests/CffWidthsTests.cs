@@ -259,6 +259,17 @@ public sealed class CffWidthsTests
         Assert.Equal(expected, width, 6);
     }
 
+    [Theory]
+    [InlineData(".", "500")] // the matrix
+    [InlineData(null, ".")] // defaultWidthX
+    public void AnUnreadableRealGivesNoWidth(string? matrix, string defaultWidth)
+    {
+        var widths = Widths(Cff(
+            Charstring("endchar"), Real(defaultWidth), Int(0), cidKeyed: false, topMatrix: matrix));
+
+        Assert.False(widths.TryGetWidth(0, out _));
+    }
+
     // TN 5177, Appendix B: the argument stack holds 48.
     [Theory]
     [InlineData(48, " endchar", true)]
@@ -434,11 +445,11 @@ public sealed class CffWidthsTests
         return [30, .. nibbles.Chunk(2).Select(p => (byte)((p[0] << 4) | p[1]))];
     }
 
-    // A CFF of one glyph, or of two with a Font DICT each. Offsets are written in the five byte form, so the sizes do not move.
+    // A CFF of one glyph, or of two, with a Font DICT each where it is CID-keyed. Offsets are written in the five byte form, so the sizes do not move.
     internal static byte[] Cff(
         byte[] charstring, byte[] defaultWidth, byte[] nominalWidth,
         bool cidKeyed = false, string? topMatrix = null, string? fontDictMatrix = null,
-        string? secondFontDictMatrix = null, bool emptyPrivate = false)
+        string? secondFontDictMatrix = null, bool emptyPrivate = false, bool twoGlyphs = false)
     {
         static byte[] Index(params byte[][] entries)
         {
@@ -466,7 +477,7 @@ public sealed class CffWidthsTests
         byte[] header = [1, 0, 4, 2];
         var name = Index("WidthTest"u8.ToArray());
         byte[] privateDict = emptyPrivate ? [] : [.. defaultWidth, 20, .. nominalWidth, 21];
-        var two = secondFontDictMatrix is not null;
+        var two = twoGlyphs || secondFontDictMatrix is not null;
         var charStrings = two ? Index(charstring, charstring) : Index(charstring);
         byte[] fdSelect = !cidKeyed ? [] : two ? [0, 0, 1] : [0, 0]; // format 0
 
