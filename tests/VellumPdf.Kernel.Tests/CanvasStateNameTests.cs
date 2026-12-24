@@ -127,6 +127,35 @@ public sealed class CanvasStateNameTests
         Assert.Equal("0.2", FillAlpha(doc, "GS2"));
     }
 
+    // The first number a PDF/A-2 save refuses (ISO 19005-2, 6.1.13).
+    private const double Over = 3.40300000000001e38;
+
+    [Fact]
+    public void Save_PdfAClaim_AnOverLimitValueOfAnUnfinishedSecondCanvasDoesNotReplaceTheKeptOne()
+    {
+        using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2b };
+        var page = doc.AddPage();
+        WithAlpha(page, 0.5).Finish();
+        WithAlpha(page, Over);
+
+        Assert.Equal("0.5", FillAlpha(doc, "GS1"));
+    }
+
+    [Fact]
+    public void Save_PdfAClaim_AnOverLimitValueOfTheKeptContentIsNotHiddenByAnotherCanvas()
+    {
+        using var doc = new PdfDocument { Conformance = PdfConformance.PdfA2b };
+        var page = doc.AddPage();
+        var first = WithAlpha(page, Over);
+        var second = WithAlpha(page, 0.5);
+        second.Finish();
+        first.Finish();
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(Stream.Null));
+
+        Assert.Contains("Page 1 has an opacity of", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
