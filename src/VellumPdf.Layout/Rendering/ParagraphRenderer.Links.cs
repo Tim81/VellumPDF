@@ -37,7 +37,7 @@ public sealed partial class ParagraphRenderer
         if (DescribedBy is { } content)
             DescribeMarker(_lines!, content);
         else if (first.Link is null)
-            DescribeLinks(_lines!, _wrappedRuns!, _wrappedTabbed);
+            DescribeLinks(_lines!, _wrappedRuns!, _wrappedTabbed, SplitAs233);
 
         // A marker stands in the item's Lbl, outside the paragraph that carries the item's
         // language, so its link takes the language itself (ISO 14289-1, 7.2).
@@ -49,7 +49,8 @@ public sealed partial class ParagraphRenderer
     // item's whole text when none has it.
     private static void DescribeMarker(List<LineFragment[]> lines, ParagraphRenderer content)
     {
-        var tokens = Tokenise(content._wrappedRuns ?? content._para.Runs, content._wrappedTabbed, out _);
+        var tokens = Tokenise(
+            content._wrappedRuns ?? content._para.Runs, content._wrappedTabbed, out _, content.SplitAs233);
         LinkSpan? open = null;
         foreach (var line in lines)
             foreach (var fragment in line)
@@ -182,7 +183,8 @@ public sealed partial class ParagraphRenderer
     /// hold the same characters other than U+0020 in the same order, so a link is found in the
     /// tokens by counting them.
     /// </remarks>
-    private static void DescribeLinks(List<LineFragment[]> lines, IReadOnlyList<TextRun> runs, bool tabbed)
+    private static void DescribeLinks(
+        List<LineFragment[]> lines, IReadOnlyList<TextRun> runs, bool tabbed, bool as233)
     {
         var links = new List<(LinkSpan Link, int Start, int End)>();
         LinkSpan? open = null;
@@ -225,7 +227,7 @@ public sealed partial class ParagraphRenderer
             }
 
         var replaced = new List<(int Start, int End, RunReplacement By)>();
-        var text = JoinedWords(Tokenise(runs, tabbed, out _), static _ => true, replaced);
+        var text = JoinedWords(Tokenise(runs, tabbed, out _, as233), static _ => true, replaced);
         var at = 0;
         var passed = 0;
         foreach (var (link, start, end) in links)
