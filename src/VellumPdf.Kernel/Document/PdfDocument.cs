@@ -3482,6 +3482,7 @@ public sealed partial class PdfDocument : IDisposable
         // Wire /Prev and /Next among siblings (entries that share the same parent).
         // Group siblings by parentItemIndex.
         var siblingsByParent = new Dictionary<int, List<int>>(); // parent → ordered sibling list
+        var siblingIndex = new int[_outlineEntries.Count]; // each entry's place among its siblings
         for (var i = 0; i < _outlineEntries.Count; i++)
         {
             var pid = parentItemIndex[i];
@@ -3490,8 +3491,11 @@ public sealed partial class PdfDocument : IDisposable
                 siblings = [];
                 siblingsByParent[pid] = siblings;
             }
+            siblingIndex[i] = siblings.Count;
             siblings.Add(i);
         }
+
+        var visibleDescendants = CountVisibleDescendants(parentItemIndex, _outlineEntries);
 
         // Now build each item dict.
         for (var i = 0; i < _outlineEntries.Count; i++)
@@ -3520,7 +3524,7 @@ public sealed partial class PdfDocument : IDisposable
 
             // /Prev and /Next from sibling list
             var siblings = siblingsByParent[pid];
-            var sibIdx = siblings.IndexOf(i);
+            var sibIdx = siblingIndex[i];
             if (sibIdx > 0)
                 itemDict.Set(new PdfName("Prev"), itemRefs[siblings[sibIdx - 1]]);
             if (sibIdx < siblings.Count - 1)
@@ -3532,7 +3536,7 @@ public sealed partial class PdfDocument : IDisposable
             // (direct children + recursively open sub-items of those children).
             if (childrenOf.TryGetValue(i, out var myChildren) && myChildren.Count > 0)
             {
-                var visibleCount = CountVisibleDescendants(i, childrenOf, _outlineEntries);
+                var visibleCount = visibleDescendants[i + 1];
                 var countValue = entry.IsExpanded ? visibleCount : -visibleCount;
                 itemDict
                     .Set(new PdfName("First"), itemRefs[myChildren[0]])
@@ -3547,7 +3551,7 @@ public sealed partial class PdfDocument : IDisposable
         var rootChildren = siblingsByParent.TryGetValue(-1, out var rootSiblings) ? rootSiblings : [];
         // Root /Count = number of visible (open) items at the first level plus all
         // recursively visible descendants of those that are open (ISO 32000-2 §12.3.3).
-        var rootCountAll = CountVisibleDescendants(-1, childrenOf, _outlineEntries);
+        var rootCountAll = visibleDescendants[0];
 
         var outlinesDict = new PdfDictionary()
             .Set(PdfName.Type, new PdfName("Outlines"));
@@ -3565,29 +3569,21 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Counts the visible descendants of <paramref name="itemIndex"/> per ISO 32000-2 §12.3.3.
-    /// For a given parent, the visible count is the number of its direct children plus, for each
-    /// child that is open (<see cref="PdfOutlineEntry.IsExpanded"/> = true), its own visible
-    /// descendants recursively.
+    /// Counts the visible descendants of every item and of the outline dictionary per ISO 32000-2
+    /// §12.3.3: an item's direct children plus, for each child that is open
+    /// (<see cref="PdfOutlineEntry.IsExpanded"/> = true), that child's own visible descendants.
     /// </summary>
-    /// <param name="itemIndex">The parent's index into <paramref name="entries"/>, or -1 for the root outline dict.</param>
-    /// <param name="childrenOf">Map of parent index → list of child entry indices.</param>
+    /// <param name="parents">Each entry's parent index, below the entry's own, or -1 for the outline dictionary.</param>
     /// <param name="entries">The flat ordered list of outline entries.</param>
-    private static int CountVisibleDescendants(
-        int itemIndex,
-        Dictionary<int, List<int>> childrenOf,
-        IReadOnlyList<PdfOutlineEntry> entries)
+    /// <returns>The outline dictionary's count at index 0 and entry <c>i</c>'s at index <c>i + 1</c>.</returns>
+    private static int[] CountVisibleDescendants(int[] parents, IReadOnlyList<PdfOutlineEntry> entries)
     {
-        if (!childrenOf.TryGetValue(itemIndex, out var children) || children.Count == 0)
-            return 0;
-        var total = children.Count;
-        foreach (var child in children)
-        {
-            // Only recurse into children that are open — closed children hide their subtrees.
-            if (entries[child].IsExpanded)
-                total += CountVisibleDescendants(child, childrenOf, entries);
-        }
-        return total;
+        var counts = new int[parents.Length + 1];
+        // A parent comes before its children, so from the last entry to the first each count is
+        // complete before it is added to the parent's.
+        for (var i = parents.Length - 1; i >= 0; i--)
+            counts[parents[i] + 1] += 1 + (entries[i].IsExpanded ? counts[i + 1] : 0);
+        return counts;
     }
 
     /// <summary>Releases the document; subsequent <see cref="Save"/> or <see cref="Encrypt"/> calls throw.</summary>

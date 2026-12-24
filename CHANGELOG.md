@@ -1381,6 +1381,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as the counting runs did. Removed with no effect on output: `DocumentRenderer.PendingBookmarks`
   and the internal `BookmarkEntry`, which nothing wrote or read.
 
+- **The outline's counts are worked out in one pass**, and an entry's place among its siblings is no
+  longer searched for. Files do not change.
+
 ### Fixed
 
 - **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
