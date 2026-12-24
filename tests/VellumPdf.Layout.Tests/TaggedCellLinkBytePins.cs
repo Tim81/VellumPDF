@@ -13,7 +13,8 @@ namespace VellumPdf.Layout.Tests;
 /// <summary>
 /// The bytes that tagging the links of table cells under PDF/UA-1 (#550) leaves alone: a table with
 /// linked cells under no claim, a tagged document and each PDF/A claim, and a PDF/UA-1 table without
-/// a link. The hashes are those of the output before cell links were tagged.
+/// a link. The hashes were first recorded on output from before cell links were tagged; the tagged rows
+/// were recorded again for the later changes that the comments beside them name.
 /// </summary>
 public sealed class TaggedCellLinkBytePins
 {
@@ -114,26 +115,26 @@ public sealed class TaggedCellLinkBytePins
 
     private static readonly Dictionary<string, string> Pins = new(StringComparer.Ordinal)
     {
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["string"] = "none 921C1730CB6E723E;tagged C1EA2AA75F4AE8F6;2a 54D7B5F161CCDF10;2b 11C477363F61F0AE;2u 903C56D1CBF790EC;ua1-nolink E919A9160A73794F;",
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["string-default"] = "none 3CF114638FE4653E;tagged 38E22DB569A2CB91;2a 152119CC4A24F050;2b 34683D701D5DE80A;2u 7EF736B9B945656C;ua1-nolink FF905EBA9A3352B7;",
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["runs"] = "none 4C13B7A738B17C38;tagged 8B924D7312090FC6;2a AE7EE238D75D94B8;2b AE3C987B0918F6A0;2u 8535131CCD1F7E02;ua1-nolink 1A9D15539A1D00A8;",
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["runs-breaks"] = "none 41BB23C376C2D21B;tagged D335FA8A2A94A7BA;2a 59D9A1362A99B7C4;2b 1CE19356CEF695DC;2u E5C58005969098E3;ua1-nolink BF30CC612EBA3E12;",
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["cut"] = "none 444B94CC030B80C7;tagged 9C34047A616F18C5;2a DE7C751DFE6EFA39;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink B435CF8EE010D3B2;",
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["header"] = "none AB4285897A8A57C4;tagged 2C9911113EC0D30E;2a 5EEA4F5A55211E2B;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink 5606FBA4C8A73470;",
-        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space and #939 gives a
-        // tagged table a BBox. main gives these bytes too.
-        ["span"] = "none EE464FB0A38D19E7;tagged C7C49F18F984557A;2a 9EFF46405A6190AD;2b 84DAC51A25D07367;2u 9AA58BC7E2D86092;ua1-nolink 9825CE052B06EBEB;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["string"] = "none 921C1730CB6E723E;tagged 5A3F39B722A6EB04;2a C439CE9F0405CFEE;2b 11C477363F61F0AE;2u 903C56D1CBF790EC;ua1-nolink 54105594F669A880;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["string-default"] = "none 3CF114638FE4653E;tagged 9323AC65F5420EBA;2a B2DC017D4036CCEC;2b 34683D701D5DE80A;2u 7EF736B9B945656C;ua1-nolink 9DD9FA8D1B1B6AF6;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["runs"] = "none 4C13B7A738B17C38;tagged 773563E651043C5F;2a 7FB0628E61C14897;2b AE3C987B0918F6A0;2u 8535131CCD1F7E02;ua1-nolink DFDC662A2FAB46E6;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["runs-breaks"] = "none 41BB23C376C2D21B;tagged 6C21258CC4BABE33;2a F59EAB40DAB0DF25;2b 1CE19356CEF695DC;2u E5C58005969098E3;ua1-nolink E18E964B1BD9E220;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["cut"] = "none 444B94CC030B80C7;tagged C57EC55AF1FDCD62;2a 1209232948BF5368;2b 35C63A7D56A83774;2u 8EF711E9ABBD4B64;ua1-nolink BC4A4DD181073BB2;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["header"] = "none AB4285897A8A57C4;tagged C4E78B53318603CD;2a 159C252BDC2A598C;2b 3CE09525BADC432D;2u 0925647E27FE219B;ua1-nolink 33E354AA084857F6;",
+        // Re-recorded for tagged, 2a and ua1-nolink: #928 ends a tagged line with a space, #939 gives a
+        // tagged table a BBox, and #588 ends a word with a space at a line end in a table cell.
+        ["span"] = "none EE464FB0A38D19E7;tagged 24AA7D8C7C9713BD;2a 6C70D518009D0B6B;2b 84DAC51A25D07367;2u 9AA58BC7E2D86092;ua1-nolink D36A4D536EF01397;",
     };
 }

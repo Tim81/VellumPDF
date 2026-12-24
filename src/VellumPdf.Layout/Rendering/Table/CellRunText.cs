@@ -24,16 +24,20 @@ internal sealed class CellRunLines : List<string>
     /// <summary>The range of the cell's wrapped text each line holds, parallel to the list.</summary>
     internal List<(int Start, int End)>? Ranges { get; set; }
 
+    /// <summary>True when the line ends inside a word, which goes on in the next line.</summary>
+    internal bool CutAfter(int line) =>
+        Ranges is { } ranges && line + 1 < ranges.Count && ranges[line].End == ranges[line + 1].Start;
+
     /// <summary>True when the cell these lines were wrapped from has a run with ActualText.</summary>
     internal bool Replaces { get; init; }
 
-    private Dictionary<RunReplacement, (int First, string LastShown)>? _replacements;
+    private Dictionary<RunReplacement, (int First, int Last, string LastShown)>? _replacements;
 
     /// <summary>
-    /// For each replacement the first line that shows it and the last text that does. Read once for
+    /// For each replacement the first line that shows it, and the last text that does with its line. Read once for
     /// a wrap and kept with its lines, not with the cell, which two documents may draw at once.
     /// </summary>
-    internal (int First, string LastShown) Shown(RunReplacement replacement)
+    internal (int First, int Last, string LastShown) Shown(RunReplacement replacement)
     {
         if (_replacements is null)
         {
@@ -43,8 +47,8 @@ internal sealed class CellRunLines : List<string>
                 foreach (var fragment in Fragments[line])
                 {
                     if (fragment.Style.Replacement is not { } by) continue;
-                    var first = _replacements.TryGetValue(by, out var seen) ? seen.First : line;
-                    _replacements[by] = (first, fragment.Text);
+                    if (!_replacements.TryGetValue(by, out var seen)) seen = (line, line, string.Empty);
+                    _replacements[by] = fragment.Text.Length > 0 ? (seen.First, line, fragment.Text) : seen;
                 }
             }
         }
@@ -188,7 +192,7 @@ internal sealed class CellRunText
         var lines = new CellRunLines { Replaces = Replaces };
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
-        if (_anchored is not null) lines.Ranges = ranges;
+        lines.Ranges = ranges;
         return lines;
     }
 

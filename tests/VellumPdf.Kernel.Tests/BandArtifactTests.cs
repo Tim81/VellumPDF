@@ -198,7 +198,7 @@ public sealed class BandArtifactTests
         table.AddRow().AddCell("cell");
         doc.Add(table);
 
-        Assert.Equal("92793F1ABECEF9397331EA156FA46A5E6BD9FF7FFF32126D34ADA3D34F24503E", ContentHash(Save(doc)));
+        Assert.Equal("1C40AD7D9650947EBABDAFF2BA4213DACEFF2472BB2F80F6C2A389E7BC66E4E3", ContentHash(Save(doc)));
     }
 
     // ── Oracles ────────────────────────────────────────────────────────────────────────────────
