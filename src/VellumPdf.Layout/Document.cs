@@ -901,7 +901,7 @@ public sealed class Document : IDisposable
     /// <see cref="TextStyle.FontRef"/>. The chapter title that <c>{chapter}</c> prints comes from
     /// the document's level-0 headings; see <see cref="RunningBand.ChapterToken"/>.
     /// <para>A band built from three <see cref="BandZone"/> values is assigned here like any other.
-    /// The save refuses a zoned band whose height cannot hold its text and rule, or whose logos
+    /// The save refuses a zoned band whose height cannot hold its text, rule and edge gap, or whose logos
     /// cannot stand side by side, with <see cref="InvalidOperationException"/> naming the band
     /// before it draws anything; zones that overlap on a page are cut and reported as a string
     /// band's text is. Both are described on <see cref="RunningBand"/>.</para>
@@ -915,8 +915,9 @@ public sealed class Document : IDisposable
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the
     /// band's height leaves the content area no positive size, or when <c>Height</c> is null and
-    /// its style's size or leading does; see <see cref="RunningBand.Height"/> and
-    /// <see cref="RunningBand.Style"/>. It is also raised when the band measures text that holds an
+    /// its style's size or leading does, or its rule's <see cref="BandRule.EdgeGap"/> on a zoned band;
+    /// see <see cref="RunningBand.Height"/> and <see cref="RunningBand.Style"/>. It is also raised when the
+    /// band measures text that holds an
     /// unpaired surrogate in an embedded font, which can include part of the template it then does
     /// not draw and the chapter title <see cref="RunningBand.ChapterToken"/> prints; see
     /// <see cref="TextStyle.FontRef"/>. It is also raised, before any layout, when a page-label range
@@ -929,8 +930,9 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, before any
     /// layout, when a zoned band's logos do not fit side by side, a logo is wider than the content box
-    /// or would be written with no area, or its height is below its text box plus its rule's width and
-    /// clearance; the message names the header or the footer. It is raised where the band is drawn when
+    /// or would be written with no area, or its height is below its text box plus its rule's width,
+    /// clearance and edge gap; the message names the header or the footer. It is raised where the band is
+    /// drawn when
     /// the runs of a zoned band together resolve to more than <see cref="int.MaxValue"/> characters on
     /// a page. See <see cref="RunningBand"/>.
     /// It is raised too when the band's height, or its style's size or leading, is refused; see
@@ -964,11 +966,14 @@ public sealed class Document : IDisposable
     /// prints them.
     /// </summary>
     /// <remarks>
-    /// <b>Nothing is refused here.</b> <see cref="PageLabelRange"/> refuses its own bad input, and
-    /// a break's range is on <see cref="PageBreak.PageLabel"/>. Setting this is the same as a
+    /// <b>The save refuses a range with <see cref="PageLabelRange.ContinueNumbering"/> set</b>, before
+    /// any layout, with <see cref="InvalidOperationException"/>: no page comes before the first. The
+    /// document can be saved once the range is changed.
+    /// <para><b>Nothing is refused by the setter.</b> <see cref="PageLabelRange"/> refuses its own
+    /// bad input, and a break's range is on <see cref="PageBreak.PageLabel"/>. Setting this is the same as a
     /// labelled <see cref="PageBreak"/> before the first element, except that it needs no element
-    /// to follow. A range that a <see cref="PageBreak.PageLabel"/> starts on the first page
-    /// replaces it.
+    /// to follow and cannot have <see cref="PageLabelRange.ContinueNumbering"/>. A range that a
+    /// <see cref="PageBreak.PageLabel"/> starts on the first page replaces it.</para>
     /// <para>Once any range exists, the save writes a <c>/PageLabels</c> number tree, and when no
     /// range starts at the first page it adds one there that numbers in decimal from 1, which is
     /// what a viewer shows without labels. A document with no range writes no <c>/PageLabels</c>
@@ -979,6 +984,10 @@ public sealed class Document : IDisposable
     /// <para>A page that a custom <see cref="IRenderer"/> fills is labelled like any
     /// other, but such a renderer cannot start a range of its own.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, before any layout, when the range has <see cref="PageLabelRange.ContinueNumbering"/> set.
+    /// </exception>
     public PageLabelRange? PageLabel { get; set; }
 
     /// <summary>
@@ -1294,7 +1303,9 @@ public sealed class Document : IDisposable
     /// value say what it does.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="paragraph"/> is <see langword="null"/>.
+    /// <paramref name="paragraph"/> is <see langword="null"/>. It is also raised from
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this call, when a
+    /// run with text has a null style; see <see cref="TextRun"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
@@ -1305,7 +1316,9 @@ public sealed class Document : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
     /// call, when a style the paragraph uses has a size or leading that is refused; see
-    /// <see cref="TextStyle.FontSize"/> and <see cref="TextStyle.Leading"/>.
+    /// <see cref="TextStyle.FontSize"/> and <see cref="TextStyle.Leading"/>. It is also raised from
+    /// the save when a style links to an anchor that no element or run holds; see
+    /// <see cref="TextStyle.LinkAnchor"/>.
     /// </exception>
     /// <exception cref="IndexOutOfRangeException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
@@ -1794,10 +1807,10 @@ public sealed class Document : IDisposable
     /// The walk that finds the references does not see inside a renderer of yours. Do not rely on
     /// whether the save refuses a reference in one, at which stage, or with which exception. A link
     /// it registers for a name no element or run holds, or under PDF/UA-1, can be refused after the
-    /// layout too, and in a document that holds a page reference a renderer that
+    /// layout too, and in a document that holds a page reference or an index a renderer that
     /// answers differently the later time makes the save throw naming a change of pagination. <b>Do
     /// not pass</b> a renderer that holds a page reference, or whose layout depends on how many
-    /// times it was called, to a document that holds one; 3.0 refuses the first when it is added
+    /// times it was called, to a document that holds a page reference or an index; 3.0 refuses the first when it is added
     /// and lays the passes out alike.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
@@ -2409,7 +2422,10 @@ public sealed class Document : IDisposable
     /// document cannot be saved again; for a custom renderer's link with a blank URI on the page
     /// under PDF/UA-1 (see <see cref="Core.DrawContext.AddUriLinkAnnotation"/>), after the layout, so the document cannot be saved
     /// again; and when an anchor's element or line was never
-    /// drawn, after the layout, so the document cannot be saved again. It is also raised when
+    /// drawn, after the layout, so the document cannot be saved again. It is also raised for
+    /// <see cref="PageLabelRange.ContinueNumbering"/>: on <see cref="PageLabel"/>, before any
+    /// layout, so the document stays saveable, and for a continued number that cannot be written,
+    /// after which the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
     /// whose save threw once its layout had started. For the element inputs, the boundary

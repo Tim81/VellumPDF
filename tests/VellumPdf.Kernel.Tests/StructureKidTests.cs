@@ -401,4 +401,25 @@ public sealed class StructureKidTests
         Assert.Equal(1_000_001, array.Count);
         Assert.Equal(p.Elem("P").Number, array[1_000_000]);
     }
+
+    [Fact]
+    public void AnMcidBelowMinusOne_SavesTheSameFileAsMinusOne()
+    {
+        static byte[] Saved(int mcid)
+        {
+            using var doc = new PdfDocument
+            {
+                Timestamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                DocumentId = new byte[16],
+            };
+            doc.Tagged = true;
+            var page = doc.AddPage();
+            doc.RegisterStructElem(new PdfStructElem("P") { Page = page, Mcid = mcid });
+            var stream = new MemoryStream();
+            doc.Save(stream);
+            return stream.ToArray();
+        }
+
+        Assert.Equal(Saved(-1), Saved(-5));
+    }
 }
