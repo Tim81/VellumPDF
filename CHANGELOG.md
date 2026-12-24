@@ -665,6 +665,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **A PDF/UA-1 claim now reports a table that is not a regular grid (#900).**
+  `LayoutDiagnosticCode.IrregularTable` (303) names a `TableElement` page whose `Table` element
+  veraPDF 1.30.4 refuses under its rule 7.2-15, 7.2-42 or 7.2-43: a cell that overlaps another, or
+  rows that fill different numbers of columns, including where a page break inside the `RowSpan` of
+  a header cell leaves a row on the later page with fewer filled columns (#877). The message names the row and the rule and says what to change. The text of
+  ISO 14289-1 has no rule for this, so the item is a warning with no `Clause`, `StrictDiagnostics`
+  saves the file, and the bytes are unchanged. A table gets one item per page with a fault, naming
+  one fault. A structure tree you build yourself is not checked.
 - **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
   no column (#487).** The XML documentation of the code states the rule under which a row loses no
   cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
@@ -708,8 +716,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     U+FFFE. These refusals leave the document saveable once the named setting is changed.
   - With no claim, a character the embedded font lacks is drawn as glyph 0 and listed as
     `NotdefGlyph` (102), as for a paragraph, so `StrictDiagnostics` refuses that save.
-  - In a tagged document each drawn piece is one `P` structure element. Nothing in the character
-    stream separates two lines. Documents without the element save to the same bytes as before.
+  - In a tagged document the block is one `P` structure element, with marked content on each page it
+    is on. Nothing in the character stream separates two lines. Documents without the element save
+    to the same bytes as before.
 
 - **`Preformatted.KeepTogether` and `KeepWithNext`, a code block can stay on one page (#701).** The
   members behave as they do on `Paragraph` and `Heading`. A block that would split below the top of
@@ -763,9 +772,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new ListItem(IEnumerable<TextRun>)` build the element from runs in their own styles, as a
   `Paragraph` does, so one word of a heading can be bold and one run of a list item can be a link.
   `Heading.Runs` and `ListItem.Runs` return the runs.
-  - A tagged document gets one `Hn` structure element and one marked-content sequence per
-    heading, whatever the number of runs. `Heading.Text` is the concatenation of the run texts and
-    is the outline title unless `BookmarkTitle` is set; `Heading.Style` is the first run's style.
+  - A tagged document gets one `Hn` structure element and one marked-content sequence per heading,
+    one for each page when it splits, whatever the number of runs. `Heading.Text` is the
+    concatenation of the run texts and is the outline title unless `BookmarkTitle` is set;
+    `Heading.Style` is the first run's style.
   - A run is a link only through its own style's `LinkUri` or `LinkAnchor`, or as a
     `TextRun.PageReference`. The annotation covers that run and a space
     that opens the next run, as in a `Paragraph`. On a list item, `ListItem.Style` styles the
@@ -1362,6 +1372,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     returned, where only 2.3.3's split fits.
     The message is unchanged.
 
+- **A paragraph, heading or preformatted block that splits over pages is one structure element
+  (#285).** A tagged file held one `P` or `Hn` for each page the text was on, so a reader of the
+  structure saw several paragraphs where there is one. The element now holds the marked content of
+  every page the text is on, and stands where its first part was drawn. A paragraph of a note block
+  that splits is one `P` of the block's `Div`. A tagged file in which one of these splits has
+  different bytes; an untagged file, and a tagged file in which none splits, is unchanged. A list
+  and a table that split are still tagged for each page.
+
 - **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
   rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
   ZapfDingbats and `/DR` has no `ZaDb` entry. A radio group has no `/DA`, as a check box has none:
@@ -1600,6 +1618,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A program that reads `/V` without `/Opt` now gets the position, and `/Opt` holds the export
   values (ISO 32000-2, 12.7.5.2.3). If
   the selected value has left the list by the save, such a group is written with no button on.
+
+- **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
+  (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
+  Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
+  writes anything, for:
+  - a number of magnitude above 3.403 × 10^38 that a `PdfCanvas` writes (operands, gradients,
+    opacity) or that a page, link, outline entry, form field or `PdfStructElem.BoundingBox` holds;
+  - a page width or height under 3 or over 14,400 units (`PdfDocument.AddPage`, `Document.PageSize`);
+  - `q` nested more than 28 deep on a canvas;
+  - a resource name over 127 bytes that a canvas writes in content, or a font name given to
+    `SetFont`, which stays on the page when the page is drawn again.
+
+  Numbers are judged as written. The message names the input, the value, the limit, the claim and
+  what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
+  saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
+  not read. String lengths and the number of objects are the rest of #666. The save's earlier refusals
+  of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
+  do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
+  **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**
 
 - **An outline entry for a page the document does not hold is refused (#737).** An entry whose
   `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as

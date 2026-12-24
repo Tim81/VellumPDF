@@ -43,5 +43,6 @@ public sealed class StructureKidByteIdentityTests
     }
 
     // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-    private const string Expected = "9FD6C6BAE8C6C692543AB2346DCFB989BD6C41938835725F7B1E76873291B726";
+    // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+    private const string Expected = "9DD9D076BDEDE34D83CA57EC7A434CE7B86F1FB853C4AA164C4CB20C0EE82154";
 }
