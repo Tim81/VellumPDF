@@ -215,10 +215,12 @@ public sealed class CaptionNumberingByteIdentityTests
         ["ref-heading-table-cell|None"] = "22286E6240AE68A47E3F77123CB44D11220F6F64A21F41D1B5AE363E6C005346",
         ["ref-heading-table-cell|PdfA2b"] = "8604EADC68161D0C5A035DECFBCBDA979B47EF9B365D3FFA940F3E9FE201C55A",
         ["ref-heading-table-cell|PdfA2u"] = "A2584D94C6DB7D04E8228092EE287BCAD10DBCCBF242BD29B44D0DD54FC35944",
-        ["ref-heading-table-cell|PdfA2a"] = "7E4A7AA65459259AC2E37533DD940655E84235684D1E0B6239C5191173C4E371",
+        // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
+        ["ref-heading-table-cell|PdfA2a"] = "884768CD98F1914FFD1B0FF3D4DE56840CC70BDE749658FCABD9F05523FE1AC9",
         // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
         // where main refused the document.
-        ["ref-heading-table-cell|PdfUA1"] = "E63B9D2F94084C3D923B255FBEBE8B6DBA98629D7578B057030BBD42A2015938",
+        // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
+        ["ref-heading-table-cell|PdfUA1"] = "DC7901E73651E87E884B218D5826FBB28364AE3BB898D54C354988ABBD946241",
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         ["ref-heading-list-item|None"] = "3809A69CE992BC5C0D9E42349E60D45BD918422452B3C253113AF046ED2F18AD",
         ["ref-heading-list-item|PdfA2b"] = "C64234A9C4406341FDF73B4CB69318250B95EF2FD402EC50C9F9D9D679D90129",
@@ -406,7 +408,8 @@ public sealed class CaptionNumberingByteIdentityTests
     // #588: re-recorded; a tagged line now ends its last word with a space.
     // #550: re-recorded; under PDF/UA-1 a heading reference in a table cell now saves as a tagged link,
     // where main refused the document.
-    private const string NumberedWithoutChapterLevelRecorded = "2D20D6F790BA001C6B7AC061CDF68389B71BECBEADAAE57CDF6D2DEA9998AA9A";
+    // #588: re-recorded; a word at the end of a line in a table cell ends with a space.
+    private const string NumberedWithoutChapterLevelRecorded = "B456E5E9767B98764669B95B92E460CC0B002063446FF383C14879B2CB67A4B8";
 
     /// <summary>
     /// A counter with <c>ChapterLevel = null</c> writes what a counter wrote before the property existed, for
