@@ -523,7 +523,7 @@ internal sealed class PreflightContext
     {
         var rendered = new HashSet<object>();
         var read = new HashSet<object>();
-        var asked = new HashSet<object>();
+        var asked = new AskedAppearances();
         foreach (var page in EnumeratePages())
         {
             var onPage = ContentStreamUsage.OrNull(() => ContentStreamUsage.Analyze(this, page));
