@@ -189,7 +189,7 @@ public sealed partial class PdfCanvas
     /// <summary>Sets the line cap style (0 butt, 1 round, 2 square). Emits <c>J</c>.</summary>
     /// <remarks>
     /// <b>No value is refused: <paramref name="cap"/> is written as given</b>, the same in every culture.
-    /// ISO 32000-1, 8.4.3.3, Table 54 defines the styles 0, 1 and 2.
+    /// ISO 32000-1, 8.4.3.3, Table 54 (ISO 32000-2, Table 53) defines the styles 0, 1 and 2.
     /// <para><b>Do not pass</b> a value outside 0 to 2. The standard does not define it, and version 3.0
     /// will refuse it.</para>
     /// </remarks>
@@ -199,7 +199,7 @@ public sealed partial class PdfCanvas
     /// <summary>Sets the line join style (0 miter, 1 round, 2 bevel). Emits <c>j</c>.</summary>
     /// <remarks>
     /// <b>No value is refused: <paramref name="join"/> is written as given</b>, the same in every culture.
-    /// ISO 32000-1, 8.4.3.4, Table 55 defines the styles 0, 1 and 2.
+    /// ISO 32000-1, 8.4.3.4, Table 55 (ISO 32000-2, Table 54) defines the styles 0, 1 and 2.
     /// <para><b>Do not pass</b> a value outside 0 to 2. The standard does not define it, and version 3.0
     /// will refuse it.</para>
     /// </remarks>
@@ -1089,10 +1089,10 @@ public sealed partial class PdfCanvas
     // PdfNumberFormat rule (up to five decimals, #80; a whole value outside the 32-bit range gets
     // ".0", #639) and the refusal of NaN and Infinity, which are not PDF numbers
     // (ISO 32000-2 7.3.3). Every double the canvas writes goes through here, so an invalid token
-    // cannot be written whichever caller reaches the canvas (#519). An int operand has no invalid
-    // value to refuse and is formatted where it is written, with the invariant culture (#1023). The exception type and the
-    // message text are PdfReal's, so the object model and the content stream read alike; the
-    // ParamName differs (null here, "value" there).
+    // cannot be written whichever caller reaches the canvas (#519). An int is always a valid number
+    // token, so it is formatted where it is written, with the invariant culture (#1023). The
+    // exception type and the message text are PdfReal's, so the object model and the content stream
+    // read alike; the ParamName differs (null here, "value" there).
     private static string N(double v)
     {
         if (double.IsNaN(v) || double.IsInfinity(v))
