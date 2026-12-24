@@ -631,7 +631,7 @@ public sealed partial class PdfDocument : IDisposable
             var needed = written == lookedUp ? "the character" : CodePoint(lookedUp);
             throw new ArgumentException(
                 $"{what} '{Shorten(name)}' {lacks} {why} Call PdfDocument.SetFormFont with a font that has {needed}, " +
-                "which replaces this one. No member changes what a field already added shows, so another text takes a " +
+                "which replaces this one. No member changes what a field already added shows, so another text needs a " +
                 "new document. Nothing was written, so the document can be changed and saved again.",
                 "value");
         }
@@ -682,7 +682,7 @@ public sealed partial class PdfDocument : IDisposable
                 $"{what} '{Shorten(name)}' shows text, and the document claims {ClaimName(Conformance)}. Its appearance " +
                 $"would use Helvetica, which is not embedded ({clause}). Call PdfDocument.SetFormFont with a TrueType " +
                 "font that may be embedded, or set Conformance to None. A field with nothing to show needs no font, but " +
-                "no member changes what a field already added shows, so that takes a new document." + End);
+                "no member changes what a field already added shows, so that needs a new document." + End);
         }
 
         if (_formFont.ForbidsEmbedding)
@@ -1149,7 +1149,11 @@ public sealed partial class PdfDocument : IDisposable
         ArgumentNullException.ThrowIfNull(page);
         // _pages changes only in AddPage, so a page that is not this document's now never will be.
         if (!ReferenceEquals(page.Owner, this))
-            throw new ArgumentException("The page was not returned by this document's AddPage.", nameof(page));
+            throw new ArgumentException(
+                "The page was not returned by this document's AddPage. A destination names its page by an indirect reference " +
+                "to a page object (ISO 32000-2, 12.3.2.2), and this document's file holds no object for that page. Pass a page " +
+                "that this document's AddPage returned.",
+                nameof(page));
         (_destinations ??= new NamedDestinationTable()).Add(name, page, left, top);
     }
 
@@ -1245,7 +1249,9 @@ public sealed partial class PdfDocument : IDisposable
         if (entry?.DestPage is { } page && !ReferenceEquals(page.Owner, this))
         {
             throw new ArgumentException(
-                $"The destination page of the outline entry '{entry.Title}' was not returned by this document's AddPage.",
+                $"The destination page of the outline entry '{NameRules.Quote(entry.Title ?? "")}' was not returned by this document's AddPage. " +
+                "A destination names its page by an indirect reference to a page object (ISO 32000-2, 12.3.2.2), and this document's " +
+                "file holds no object for that page. Create the entry with a DestPage that this document's AddPage returned, and add that one.",
                 nameof(entry));
         }
 

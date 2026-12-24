@@ -30,7 +30,9 @@ public sealed class ImageLoadOptionsMatrixTests
     [
         ("ccitt k=0", "CCITTFaxDecode 1", "CCITTFaxDecode 1", "FlateDecode 1", "FlateDecode 1"),
         ("ccitt k=-1", "CCITTFaxDecode 1", "CCITTFaxDecode 1", Refused, Refused),
+        ("ccitt k=4, 2-d row", "CCITTFaxDecode 1", "CCITTFaxDecode 1", Refused, Refused),
         ("jbig2 mmr", "JBIG2Decode 1", "JBIG2Decode 1", "FlateDecode 1", "FlateDecode 1"),
+        ("jbig2 arithmetic", "JBIG2Decode 1", "JBIG2Decode 1", Refused, Refused),
         ("jpx codestream 8", "JPXDecode 8", "JPXDecode 8", Refused, Refused),
         ("jpx codestream 16", "JPXDecode 16", "JPXDecode 16", Refused, Refused),
         ("jpx jp2 16", "JPXDecode 16", "JPXDecode 16", Refused, Refused),
@@ -50,6 +52,7 @@ public sealed class ImageLoadOptionsMatrixTests
         ("tiff gray 16", "FlateDecode 16", "FlateDecode 8", "FlateDecode 16", "FlateDecode 8"),
         ("tiff rgb 16", "FlateDecode 16", "FlateDecode 8", "FlateDecode 16", "FlateDecode 8"),
         ("tiff group 3", "CCITTFaxDecode 1", "CCITTFaxDecode 1", "FlateDecode 1", "FlateDecode 1"),
+        ("tiff group 3, 2-d row", "CCITTFaxDecode 1", "CCITTFaxDecode 1", Refused, Refused),
         ("tiff group 4", "CCITTFaxDecode 1", "CCITTFaxDecode 1", "CCITTFaxDecode 1", "CCITTFaxDecode 1"),
         ("tiff jpeg", "DCTDecode 8", "DCTDecode 8", "DCTDecode 8", "DCTDecode 8"),
     ];
@@ -94,10 +97,11 @@ public sealed class ImageLoadOptionsMatrixTests
     {
         var thrown = input switch
         {
-            "jbig2 mmr" or "jpx codestream 8" or "jpx codestream 16" or "jpx jp2 16"
+            "jbig2 mmr" or "jbig2 arithmetic" or "jpx codestream 8" or "jpx codestream 16" or "jpx jp2 16"
                 or "jpx jp2 ihdr 255, 16-bit codestream" => typeof(ArgumentNullException),
             "png gray 16" or "png rgb 16" or "png gray alpha 16" or "png rgba 16"
-                or "tiff gray 16" or "tiff rgb 16" or "tiff rgba 16" or "tiff group 3" => typeof(ArgumentNullException),
+                or "tiff gray 16" or "tiff rgb 16" or "tiff rgba 16" or "tiff group 3"
+                or "tiff group 3, 2-d row" => typeof(ArgumentNullException),
             _ => null,
         };
 
@@ -143,6 +147,11 @@ public sealed class ImageLoadOptionsMatrixTests
         "ccitt k=-1" => CcittImageLoader.Load(
             CcittImageTests.BuildAllWhiteG4(8, 8), 8, 8, new CcittOptions { K = -1 }, options),
         "jbig2 mmr" => Jbig2ImageLoader.Load(Jbig2ImageTests.BuildJbig2WithMmrRegion(8, 8, [0xFF]), options),
+        "jbig2 arithmetic" => Jbig2ImageLoader.Load(
+            Jbig2ImageTests.BuildJbig2WithMmrRegion(8, 8, [0xFF, 0xFF], grFlags: 0x00), options),
+        // An end-of-line code, then the tag bit 0 of a two-dimensional row.
+        "ccitt k=4, 2-d row" => CcittImageLoader.Load(
+            [0x00, 0x10], 8, 2, new CcittOptions { K = 4, EndOfLine = true }, options),
         "jpx codestream 8" => JpxImageLoader.Load(JpxImageTests.BuildRawCodestream(8, 8, 1, 8), options),
         "jpx codestream 16" => JpxImageLoader.Load(JpxImageTests.BuildRawCodestream(8, 8, 1, 16), options),
         "jpx jp2 16" => JpxImageLoader.Load(JpxImageTests.BuildJp2File(8, 8, 1, 16, colrEnum: 17).File, options),
@@ -165,6 +174,9 @@ public sealed class ImageLoadOptionsMatrixTests
         // Compression 2 is byte-aligned one-dimensional Group 3; two white rows 8 wide.
         "tiff group 3" => TiffImageLoader.Load(
             Tiff(2, 1, 0, 1, CcittImageTests.BuildAllWhite1D_8wide_2rows(), width: 8, height: 2), options),
+        // Compression 3 with T4Options bit 0, and the same two bytes as the CCITT row.
+        "tiff group 3, 2-d row" => TiffImageLoader.Load(
+            Tiff(3, 1, 0, 1, [0x00, 0x10], width: 8, height: 2, t4Options: 1), options),
         "tiff group 4" => TiffImageLoader.Load(
             TiffImageTests.BuildTiffG4(8, 8, 0, CcittImageTests.BuildAllWhiteG4(8, 8)), options),
         "tiff jpeg" => TiffImageLoader.Load(
@@ -217,7 +229,7 @@ public sealed class ImageLoadOptionsMatrixTests
     /// <summary>A little-endian, single-strip TIFF with the directory after the strip.</summary>
     private static byte[] Tiff(
         ushort compression, ushort bitsPerSample, ushort photometric, ushort samples, byte[] strip,
-        int width = 2, int height = 1, bool colorMap = false)
+        int width = 2, int height = 1, bool colorMap = false, uint? t4Options = null)
     {
         var entries = new List<(ushort Tag, ushort Type, uint Count, uint Value)>
         {
@@ -225,6 +237,8 @@ public sealed class ImageLoadOptionsMatrixTests
             (259, 4, 1, compression), (262, 4, 1, photometric), (273, 4, 1, 8), (277, 4, 1, samples),
             (278, 4, 1, (uint)height), (279, 4, 1, (uint)strip.Length),
         };
+        if (t4Options is { } t4)
+            entries.Add((292, 4, 1, t4));
         // Header (8), strip, entry count (2), 12 bytes per entry, next-directory offset (4).
         var mapOffset = 8 + strip.Length + 2 + (12 * (entries.Count + 1)) + 4;
         if (colorMap)

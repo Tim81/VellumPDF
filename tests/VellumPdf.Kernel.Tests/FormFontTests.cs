@@ -102,7 +102,8 @@ public sealed class FormFontTests
                 Assert.False(Holds(p, "BaseFont", "Helvetica"));
             // A button mark is a ZapfDingbats character only with neither a claim nor a form font.
             Assert.Equal(!claimed && !font, Holds(p, "BaseFont", "ZapfDingbats"));
-        });
+        },
+        builderRefusal: claim != PdfConformance.None && !font && ShowsText(kind) ? typeof(InvalidOperationException) : null);
 
     // ── The font that is written ────────────────────────────────────────────────────────────
 
@@ -374,7 +375,7 @@ public sealed class FormFontTests
             $"{what} 'f' shows text, and the document claims {claimName}. Its appearance would use Helvetica, which " +
             $"is not embedded ({clause}). Call PdfDocument.SetFormFont with a TrueType font that may be embedded, " +
             "or set Conformance to None. A field with nothing to show needs no font, but no member changes what a " +
-            "field already added shows, so that takes a new document." + End,
+            "field already added shows, so that needs a new document." + End,
             Refused<InvalidOperationException>(doc));
 
         doc.SetFormFont(Liberation);
@@ -478,7 +479,7 @@ public sealed class FormFontTests
         Assert.StartsWith(
             "The text field 'f' shows U+0042, and the form font 'LiberationSans' has no glyph for it. " + why +
             " Call PdfDocument.SetFormFont with a font that has the character, which replaces this one. No member " +
-            "changes what a field already added shows, so another text takes a new document. Nothing was written, so " +
+            "changes what a field already added shows, so another text needs a new document. Nothing was written, so " +
             "the document can be changed and saved again.",
             message,
             StringComparison.Ordinal);

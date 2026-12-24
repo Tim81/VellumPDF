@@ -301,25 +301,37 @@ internal sealed class NavigationPlan
             // A page reference's label is not known yet; its style is checked, its text is
             // checked as it is drawn.
             if (chain && run.Style.HasChain)
-                NoteChain(run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i));
+                NoteChain(
+                    run.Style, run.IsReference ? null : run.Text, rule, new FallbackSite(site, Run: i),
+                    replaced: run.ActualText is not null);
 
             // An item below the second level is read for its chain only by ReadDrawnLevels, which
             // passes links false, so the label of a heading reference there is read where a direct
             // run is: under its limits (ListItemWalk), not those of the element walk.
             if (!links && chain && run.IsReference && run.HasFixedLabel && run.Style.HasChain
                 && References is { } table && table.EntryFor(run) is { IsFixed: true } entry)
-                NoteLabel(run.Style, entry.Label, rule, site, i, run.ReferencesCaption ? "caption" : "heading");
+                NoteLabel(
+                    run.Style, entry.Label, entry.Parts, rule, site, i,
+                    run.ReferencesCaption ? "caption" : "heading");
         }
     }
 
     // The label of a heading or caption reference is fixed before any layout, so a character its chain cannot
     // draw is refused here, as the same character in a direct run is, and not after the layout.
     private void NoteLabel(
-        TextStyle style, string label, FallbackTextRule rule, ElementSite site, int index, string kind)
+        TextStyle style, string label, IReadOnlyList<(string Text, string? ActualText)>? parts,
+        FallbackTextRule rule, ElementSite site, int index, string kind)
     {
         var at = index.ToString(CultureInfo.InvariantCulture);
         var where = $"{site}, the label of the {kind} reference at run {at}";
-        NoteChain(style, label, rule, new FallbackSite(site, Label: where));
+        if (parts is null)
+        {
+            NoteChain(style, label, rule, new FallbackSite(site, Label: where));
+            return;
+        }
+
+        foreach (var (text, actualText) in parts)
+            NoteChain(style, text, rule, new FallbackSite(site, Label: where), replaced: actualText is not null);
     }
 
     /// <summary>
@@ -327,12 +339,13 @@ internal sealed class NavigationPlan
     /// document's own fonts, the primary font, and under a claim the characters. A style without a
     /// chain returns at once, so a document without one reads nothing beyond the style.
     /// </summary>
-    private void NoteChain(TextStyle? style, string? text, FallbackTextRule rule, FallbackSite site)
+    private void NoteChain(
+        TextStyle? style, string? text, FallbackTextRule rule, FallbackSite site, bool replaced = false)
     {
         if (style is null || !style.HasChain) return;
         _chainChecked ??= new HashSet<TextStyle>(ReferenceEqualityComparer.Instance);
         if (_chainChecked.Add(style)) FallbackChecks.CheckStyle(style, _pdf, _claim, site);
-        if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site);
+        if (text is not null) FallbackChecks.CheckText(style, text, 0, text.Length, rule, _claim, site, replaced);
     }
 
     private void NoteReference(TextRun run, ElementSite site, object owner, FallbackTextRule rule, int index, bool chain)
@@ -495,23 +508,28 @@ internal sealed class NavigationPlan
             var name = run.ReferenceAnchor!;
             if (_byName is null || !_byName.TryGetValue(name, out var found)) continue;
             var held = _anchors[found].Site;
+            IReadOnlyList<(string Text, string? ActualText)>? parts = null;
             var label = run.ReferencesCaption
                 ? CaptionLabel(run, site, name, held)
-                : HeadingLabel(run, site, name, held);
+                : HeadingLabel(run, site, name, held, out parts);
             if (label is null) continue;
             label = LayoutText.ControlSpacesToSpaces(label);
 
             // Read where the element walk reads a direct run in the same item; an item below the
             // second list level is read by ReadDrawnLevels instead (NoteRuns).
-            if (chain) NoteLabel(run.Style, label, rule, site, index, run.ReferencesCaption ? "caption" : "heading");
+            if (chain)
+                NoteLabel(run.Style, label, parts, rule, site, index, run.ReferencesCaption ? "caption" : "heading");
 
-            References!.SetFixedLabel(run, label);
+            References!.SetFixedLabel(run, label, parts);
         }
     }
 
     // The text of a heading reference, or null when the document numbers no headings.
-    private string? HeadingLabel(TextRun run, ElementSite site, string name, AnchorSite held)
+    private string? HeadingLabel(
+        TextRun run, ElementSite site, string name, AnchorSite held,
+        out IReadOnlyList<(string Text, string? ActualText)>? parts)
     {
+        parts = null;
         if (Numbers is null || _numbering is null) return null;
         if (held.Kind != LayoutElementKind.Heading || held.Run >= 0)
             throw new InvalidOperationException(
@@ -525,7 +543,12 @@ internal sealed class NavigationPlan
                 "document can be saved once Numbered is true or the reference is removed.");
 
         var label = number.Number;
-        if (run.IncludesTitle) label += _numbering.TitleSeparator + number.Renderer.Element.Text;
+        if (run.IncludesTitle)
+        {
+            var heading = number.Renderer.Element;
+            parts = heading.LabelParts(label + _numbering.TitleSeparator);
+            label += _numbering.TitleSeparator + heading.Text;
+        }
         return label;
     }
 
