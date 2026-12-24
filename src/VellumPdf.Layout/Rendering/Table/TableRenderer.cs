@@ -2484,10 +2484,11 @@ public sealed class TableRenderer : IRenderer, IPageBreakSource, IKeepSource, IP
     // Under PDF/A-2a a word that ends at the end of a show string has its space in that string
     // (ISO 19005-2, 6.7.3.2). The runs of a cell keep a space in the run that holds it, so it is
     // shown after the word and the next run starts after its width. No other claim asks for it:
-    // ISO 32000-1, 14.8.2.5 is met with the space in either string. A paragraph's wrap already
-    // leaves the space with the string before. A word whose last font has no space glyph is left
+    // ISO 32000-1, 14.8.2.5 is met with the space in either string. A paragraph's wrap leaves the
+    // space with the string before unless Document.KeepSpacesInTheirRun is set, and then the
+    // paragraph asks this too. A word whose last font has no space glyph is left
     // alone.
-    private static bool TakesNextSpace(DrawContext ctx, string text, TextStyle style, string next)
+    internal static bool TakesNextSpace(DrawContext ctx, string text, TextStyle style, string next)
     {
         if (!ctx.Tagged || ctx.Conformance != PdfConformance.PdfA2a || !next.StartsWith(' ')
             || text.Length == 0 || text.EndsWith(' '))

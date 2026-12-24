@@ -433,7 +433,8 @@ public sealed class Heading
     /// <see cref="TextStyle.LinkAnchor"/>, or as a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>. The annotation covers that run and
     /// also a space that opens the next run, because the space belongs to the run before it, as in
-    /// a <see cref="Paragraph"/>.</para>
+    /// a <see cref="Paragraph"/>. With <see cref="Document.KeepSpacesInTheirRun"/> set the space
+    /// belongs to the run it is written in.</para>
     /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or a
     /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> in the runs is
     /// refused</b> when the document is saved, before any layout, with
@@ -441,7 +442,8 @@ public sealed class Heading
     /// outline title built from it are fixed here and have no place for the label.</para>
     /// <para>The style of a run that draws no text, one that is empty or holds only white space,
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
-    /// not throw here. <b>The exception is the first run of a heading the document numbers.</b>
+    /// not throw here. With <see cref="Document.KeepSpacesInTheirRun"/> a run of spaces alone that stands
+    /// between two words is checked. <b>The exception is the first run of a heading the document numbers.</b>
     /// The number is drawn in that run's style, so with <see cref="Document.HeadingNumbering"/> set
     /// and <see cref="Numbered"/> true, a font size or colour channel that is not finite, a
     /// <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration does not name, or an embedded

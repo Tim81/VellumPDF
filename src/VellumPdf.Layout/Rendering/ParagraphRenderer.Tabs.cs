@@ -144,7 +144,7 @@ public sealed partial class ParagraphRenderer
         public bool TabSpace;
         public double PlainWidth;
 
-        // The fragment holds that space alone, in the style of the run it is written in.
+        // The fragment was made for that space alone, in the style of the run it is written in.
         public bool SpaceOnly;
     }
 
@@ -201,7 +201,8 @@ public sealed partial class ParagraphRenderer
                 last.Text = last.Text[..^1];
                 last.Width = last.PlainWidth;
                 last.TabSpace = false;
-                if (last.SpaceOnly) cur.RemoveAt(cur.Count - 1);
+                // A word can have joined the fragment since, and then it stays.
+                if (last.SpaceOnly && last.Text.Length == 0) cur.RemoveAt(cur.Count - 1);
             }
 
             lines.Add(BuildFragments(cur));
@@ -322,12 +323,12 @@ public sealed partial class ParagraphRenderer
 
         // One space of advance for a tab: appended to the text before it when there is some, a
         // fragment of its own otherwise.
-        void AppendTabSpace(TextStyle style, TextStyle? own)
+        void AppendTabSpace(TextStyle style, TextStyle? own, TextStyle? after)
         {
             if (own is not null && cur.Count > 0 && cur[^1].Text.Length > 0 && own != cur[^1].Style)
             {
                 var spaceW = SpaceWidth(own);
-                cur.Add(new Frag(" ", SpaceAlone(own, cur[^1].Style, null), spaceW) { TabSpace = true, SpaceOnly = true });
+                cur.Add(new Frag(" ", SpaceAlone(own, cur[^1].Style, after), spaceW) { TabSpace = true, SpaceOnly = true });
                 pen += spaceW;
             }
             else if (cur.Count > 0 && cur[^1].Text.Length > 0)
@@ -377,7 +378,7 @@ public sealed partial class ParagraphRenderer
             var separatorWritten = false;
             if (NeedsSeparator())
             {
-                AppendTabSpace(tabStyle, spaces?[tab]);
+                AppendTabSpace(tabStyle, spaces?[tab], first < end ? tokens[first].Style : null);
                 separatorWritten = true;
             }
 
@@ -392,7 +393,7 @@ public sealed partial class ParagraphRenderer
                 // above is that advance when text came straight before the tab; after a tab, or at
                 // the start of a line, there is no such text and the advance is written here.
                 if (!separatorWritten)
-                    AppendTabSpace(tabStyle, spaces?[tab]);
+                    AppendTabSpace(tabStyle, spaces?[tab], first < end ? tokens[first].Style : null);
 
                 for (var a = first; a < end;)
                 {

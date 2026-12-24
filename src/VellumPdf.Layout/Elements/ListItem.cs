@@ -317,12 +317,14 @@ public sealed class ListItem
     /// <see cref="TextStyle.LinkUri"/> or <see cref="TextStyle.LinkAnchor"/>, or as a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>. The annotation covers that run and
     /// also a space that opens the next run, because the space belongs to the run before it, as in
-    /// a <see cref="Paragraph"/>. The marker is drawn in <see cref="Style"/>, and when that is
+    /// a <see cref="Paragraph"/>. With <see cref="Document.KeepSpacesInTheirRun"/> set the space
+    /// belongs to the run it is written in. The marker is drawn in <see cref="Style"/>, and when that is
     /// null, in the style <see cref="Style"/> says is inherited, so set it to the style of the runs
     /// for a marker that matches them: <c>new ListItem(runs) { Style = style }</c>.</para>
     /// <para>The style of a run that draws no text, one that is empty or holds only white space,
     /// is not checked by the save: a size or colour it would refuse on a run that draws text does
-    /// not throw here.</para>
+    /// not throw here. With <see cref="Document.KeepSpacesInTheirRun"/> a run of spaces alone that stands
+    /// between two words is checked.</para>
     /// <para>A tagged document gets one structure element for the item content, and
     /// <see cref="Language"/> applies to all of it. <b>Per-run language is not written.</b> Do not
     /// build an item from runs in other languages expecting each to be marked as such.</para>

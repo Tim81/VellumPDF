@@ -5,6 +5,7 @@ using VellumPdf.Canvas;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Rendering.Table;
 
 namespace VellumPdf.Layout.Rendering;
 
@@ -46,6 +47,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
 
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool OwnRunSpaces => _ownRunSpaces;
+
+    // With the setting on, the styles the last wrap measured spaces in. A space at a line break is
+    // in no fragment, and its size is refused all the same.
+    private List<TextStyle?>? _spaceStyles;
 
     /// <summary>The value this renderer is bound to; false until the first Layout that wraps.</summary>
     internal bool AtPlaces => _atPlaces;
@@ -463,7 +468,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         _reads = null;
         var runs = PageReferences.Effective(_para.Runs, ref _reads);
         var anchors = RunAnchorMap.Holds(runs) ? new RunAnchorMap() : null;
-        (_lines, _lineEnds) = WordWrapWith(runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233, _ownRunSpaces);
+        _spaceStyles = _ownRunSpaces ? [] : null;
+        (_lines, _lineEnds) = WordWrapWith(
+            runs, width, out var nullStyleRuns, stops, _atPlaces, anchors, SplitAs233, _ownRunSpaces, _spaceStyles);
         _wrapWidth = width;
         _runAnchors = anchors?.Resolve(_lines.Count);
         _replaces = NoteReplacements(_lines);
@@ -541,6 +548,11 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 _lineHeight = Math.Max(_lineHeight, frag.Style.EffectiveLeading);
                 LeadingVisits++;
             }
+        foreach (var space in _spaceStyles ?? [])
+        {
+            if (space is not null) LayoutValidation.ValidateStyle(space, RunOwner);
+        }
+
         if (_lineHeight <= 0)
             _lineHeight = TextStyle.Default.EffectiveLeading;
     }
@@ -827,6 +839,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     canvas.SetWordSpacing(wordSpacing);
 
                 var linkStartX = curX;
+                // The fragment whose first space the word before it shows.
+                var spaceTaken = -1;
                 for (var i = 0; i < fragments.Length; i++)
                 {
                     var frag = fragments[i];
@@ -840,15 +854,31 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                     {
                         spans?.CloseUnless(canvas, frag.Style.Replacement, DeclaredLanguage(ctx, frag.Style));
                         links?.Enter(frag, frag.Width, curX);
-                        var shown = i == wordEndAt ? WithWordSpace(frag.Text, frag.Style) : frag.Text;
-                        TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
-                        SwitchColor(canvas, frag.Style, ref currentColor);
+                        var text = frag.Text;
+                        var textX = curX;
+                        if (i == spaceTaken)
+                        {
+                            text = text[1..];
+                            textX += frag.Style.MeasureString(" ") + wordSpacing;
+                        }
 
-                        canvas.SetTextMatrix(1, 0, 0, 1, curX, linePdfY);
-                        if (spans is not null) EnterSpan(ctx, canvas, spans, links, frag.Style);
-                        words?.Open(canvas);
-                        TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > frag.Text.Length,
-                            new TextEmitter.LineOrigin(curX, linePdfY));
+                        var takes = ShowsNextSpace(
+                            ctx, text, frag.Style, fragments, Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0));
+                        // A fragment that was one space has nothing left to show.
+                        if (text.Length > 0)
+                        {
+                            var shown = takes || i == wordEndAt ? WithWordSpace(text, frag.Style) : text;
+                            TextEmitter.SelectFont(ctx, canvas, frag.Style, shown, ref currentFont);
+                            SwitchColor(canvas, frag.Style, ref currentColor);
+
+                            canvas.SetTextMatrix(1, 0, 0, 1, textX, linePdfY);
+                            if (spans is not null) EnterSpan(ctx, canvas, spans, links, frag.Style);
+                            words?.Open(canvas);
+                            TextEmitter.Show(ctx, canvas, frag.Style, shown, ref currentFont, shown.Length > text.Length,
+                                new TextEmitter.LineOrigin(textX, linePdfY));
+                        }
+
+                        if (takes) spaceTaken = Array.FindIndex(fragments, i + 1, f => f.Text.Length > 0);
                     }
 
                     // Tw widens every space the fragment holds, so the fragment is drawn that much
@@ -947,7 +977,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// together with the stretch added after it. A fragment that drew no glyph run on the line gets
     /// no rectangle, because there is no drawn text to cover. A fragment that opens the line draws
     /// its spaces and gets a rectangle. A fragment of only spaces that does not open the line gets
-    /// none, because the wrap gave those spaces the style of the fragment before it.
+    /// none, because the wrap gave those spaces the style of the fragment before it. With
+    /// <see cref="LayoutContext.KeepSpacesInTheirRun"/> such a fragment can have a link of its
+    /// own, and then it gets a rectangle.
     /// </summary>
     private static void RegisterLineLinks(
         DrawContext ctx,
@@ -1021,6 +1053,9 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         // A space token that the word before it has already written.
         var written = false;
 
+        // Where the stretch before the current token starts.
+        var gapStart = startX;
+
         for (var t = 0; t < tokens.Count; t++)
         {
             var (text, style, width) = tokens[t];
@@ -1029,9 +1064,12 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             {
                 actualText?.CloseUnless(canvas, style.Replacement, DeclaredLanguage(ctx, style));
                 links?.Enter(fragments[owner], fragments[owner].Width, curX);
+                // With the setting on a fragment can open with its space. The stretch on both
+                // sides of a space goes with the space, as Tw gives it in a Standard 14 font.
+                var from = _ownRunSpaces && text == " " ? gapStart : curX;
                 if (open >= 0)
-                    spans[open] = spans[open] with { End = curX };
-                spans[owner] = new FragmentSpan(curX, curX, true);
+                    spans[open] = spans[open] with { End = from };
+                spans[owner] = new FragmentSpan(from, curX, true);
                 open = owner;
             }
 
@@ -1047,6 +1085,8 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
                 if (ctx.Tagged && text != " ")
                 {
                     var followed = t + 1 < tokens.Count && tokens[t + 1].Text == " " && owners[t + 1] == owner;
+                    followed |= t + 1 < tokens.Count && tokens[t + 1].Text == " " && owners[t + 1] != owner
+                        && ShowsNextSpace(ctx, text, style, fragments, owners[t + 1]);
                     if (followed || (t == tokens.Count - 1 && owner == wordEndAt))
                         shown = WithWordSpace(text, style);
                     written = followed && shown.Length > text.Length;
@@ -1065,12 +1105,33 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
             // A fragment ends where its last glyph ends, until a later fragment starts.
             spans[owner] = spans[owner] with { End = curX };
 
+            gapStart = curX;
+
             // Add extra spacing after this token if there's a gap before the next
             if (t < tokens.Count - 1)
                 curX += extraPerGap * (GapShares(tokens[t], tokens[t + 1]) + (t == 0 && leadingSpace ? 1 : 0));
         }
 
         return spans;
+    }
+
+    // Under PDF/A-2a, ISO 19005-2, 6.7.3.2 asks for a word's space in the word's string. With
+    // KeepSpacesInTheirRun the space can open the next fragment, so it is shown here, as a table
+    // cell does it. Widths, link areas and the place of the next text do not change.
+    private bool ShowsNextSpace(DrawContext ctx, string text, TextStyle style, LineFragment[] fragments, int next) =>
+        _ownRunSpaces && next >= 0 && fragments[next].Style.Replacement is null
+        && TableRenderer.TakesNextSpace(ctx, text, style, fragments[next].Text);
+
+    // Whether the last string of a replaced run takes the space after it, so that its value ends
+    // in one too.
+    private bool ReplacementTakesSpace(DrawContext ctx, RunReplacement replacement)
+    {
+        if (!_ownRunSpaces) return false;
+        var line = _lines![replacement.LastLine];
+        var last = Array.FindLastIndex(
+            line, f => ReferenceEquals(f.Style.Replacement, replacement) && f.Text.Length > 0);
+        return last >= 0 && ShowsNextSpace(
+            ctx, line[last].Text, line[last].Style, line, Array.FindIndex(line, last + 1, f => f.Text.Length > 0));
     }
 
     private string? DeclaredLanguage(DrawContext ctx, TextStyle style) =>
@@ -1093,6 +1154,7 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
         // without it the replaced word runs into the next.
         // The value needs no glyph, so it ends the word also where no font can show the space.
         var space = replacement.LastShown.EndsWith(' ')
+            || ReplacementTakesSpace(ctx, replacement)
             || (ctx.Tagged && replacement.ClosesLine && _lineEnds![replacement.LastLine] != LineEnd.Forced);
         spans.Enter(canvas, replacement, replacement.FirstLine >= _startLine, space);
     }
@@ -1497,6 +1559,10 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     /// also how <c>ListRenderer.CanDrawEntry</c> reads it, so the two predicates agree on what a
     /// reference draws. The style the label is drawn in is the reference's own with a link added,
     /// and the link does not change which font the style names.
+    /// <para>With <see cref="LayoutContext.KeepSpacesInTheirRun"/> a space between words is drawn
+    /// in its own run's style, and that style is not asked here. So an entry whose only such font
+    /// is that of a run of spaces alone is answered false, and the count of 207 can hold one entry
+    /// too many. That is the side to err on: the other way an entry is lost without a report.</para>
     /// </remarks>
     internal static bool DrawsWordInStyle(IReadOnlyList<TextRun> runs, Func<TextStyle, bool> refused)
     {
@@ -1545,13 +1611,13 @@ public sealed partial class ParagraphRenderer : IRenderer, IPageBreakSource, IKe
     internal static (List<LineFragment[]> Lines, List<LineEnd> Ends) WordWrapWith(
         IReadOnlyList<TextRun> runs, double maxWidth, out int nullStyleRuns,
         IReadOnlyList<TabStop>? stops, bool atPlaces, RunAnchorMap? anchors = null, bool as233 = false,
-        bool ownRunSpaces = false)
+        bool ownRunSpaces = false, List<TextStyle?>? spaceStyles = null)
     {
         var tabbed = stops is not null;
         var lines = new List<LineFragment[]>();
         var ends = new List<LineEnd>();
 
-        var spaces = ownRunSpaces ? new List<TextStyle?>() : null;
+        var spaces = ownRunSpaces ? spaceStyles ?? [] : null;
         var tokens = Tokenise(runs, tabbed, out nullStyleRuns, as233, anchors?.Marks, spaces);
         anchors?.Begin(tokens.Count);
 

@@ -12,8 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (#1039).** With `"help"` in one run and `" to"` in the next, the space has always taken the style
   of `"help"`. With the setting on, it is measured and drawn in the second run's font, size and
   colour, and belongs to that run's link. Off by default, so no file changes. **Setting it can
-  change line breaks and page counts.** It holds for paragraphs, headings, list items, note blocks,
-  captions and contents and index lines. A table cell already did this; a cell also keeps every
+  change line breaks and page counts, and can make a save fail that succeeded without it.** It holds
+  for paragraphs, headings, list items, note blocks and captions; index lines come out the same
+  either way, and a contents line shows the space before its leader in the entry style. A run of spaces alone is then drawn text, with its own font, leading and
+  colour. Under PDF/A-2a the word before still shows the space in its string. A table cell already did this; a cell also keeps every
   space it is given, where a paragraph draws one. The space a tagged file holds at the end of a
   line stays in the style of the text before it. `LayoutContext.KeepSpacesInTheirRun` carries the
   value to a renderer of yours. 3.0 is planned to do this always.

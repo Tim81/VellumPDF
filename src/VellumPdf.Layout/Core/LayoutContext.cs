@@ -146,9 +146,12 @@ public sealed class LayoutContext
     /// <see cref="VellumPdf.Layout.Document.KeepSpacesInTheirRun"/> or you set this.
     /// </summary>
     /// <remarks>
-    /// <b>A second value is refused.</b> A paragraph or list renderer, and each piece it is split
-    /// into, keeps the value of the first layout that wraps its text, because its lines belong to
-    /// it. <see cref="WithArea"/> copies the value.
+    /// <b>A second value is refused.</b> A paragraph renderer, and each piece it is split into,
+    /// keeps the value of the first layout that wraps its text, because its lines belong to it.
+    /// <para><b>A <see cref="VellumPdf.Layout.Rendering.ListRenderer"/> takes the value of each
+    /// save and refuses a second value only within one save.</b> Its pieces share the entries of
+    /// the layout that cut them, so a piece is refused under the other value.</para>
+    /// <para><see cref="WithArea"/> copies the value.</para>
     /// <para><b>A renderer of yours that lays a built-in renderer out should pass the value on.</b>
     /// A context made with <c>new LayoutContext(area)</c> has it false. <b>Do not</b> lay one
     /// renderer out under contexts with different values.</para>
@@ -157,7 +160,7 @@ public sealed class LayoutContext
     /// Raised from <see cref="IRenderer.Layout"/> of a built-in renderer, and so from
     /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>, the other save overloads and
     /// the signing saves of <c>VellumPdf.Signing</c>, when a paragraph renderer, a piece, or a list
-    /// was first laid out with the other value.
+    /// within one save, was first laid out with the other value.
     /// </exception>
     public bool KeepSpacesInTheirRun { get; init; }
 
