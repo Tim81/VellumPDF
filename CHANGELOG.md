@@ -1725,6 +1725,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   measure it: pass a scratch document as the context's `document`. An element without
   an `Mcid` on such a page no longer gets a parent-tree key.
 
+- **A structure element with an `Mcid` and no `Page` is refused (#904).** A tagged document wrote it
+  with a marked-content identifier and no `/Pg`, so the identifier named nothing. The same happened
+  under a parent that has a page. Such an element with a child that has a page was written with
+  the child's page, and the parent tree had no entry for its identifier (ISO 32000-1, 14.7.4.4). Those
+  files were invalid: ISO 32000-2, Table 355 requires `/Pg` on the element whose `/K` is an integer,
+  and ISO 32000-1, 14.7.4.2 reads the integer against that element's own page. `Save`, `SaveAsync`
+  and `PrepareForSigning` of a tagged document now throw `InvalidOperationException` before writing,
+  under every claim and none. The message names the element's type and `Mcid`. Set its `Page` and save
+  a `PdfDocument` again; a Layout `Document` has to be built again. Through Layout, a leaf gets a page
+  from `RegisterStructElem` when it is the element passed, or from `StampStructElemPage`, and from
+  neither when the `DrawContext` was built with a null page. A custom renderer has to stamp each leaf
+  below an element it registers. A piece of a split paragraph drawn through a context with a null page
+  saved before, and is now refused. An untagged document writes no structure tree and saves as before.
+
 - **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
   32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
   PDF 1.7 file of either claim rests on it. A value of `Document.Language`, `Paragraph.Language`,

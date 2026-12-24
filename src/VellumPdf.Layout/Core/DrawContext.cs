@@ -83,8 +83,10 @@ public sealed class DrawContext
     /// <summary>Creates a draw context bound to the current page, its canvas, and the owning document.</summary>
     /// <remarks>
     /// Nothing is checked, and every argument is stored. A null <paramref name="page"/> leaves
-    /// each structure element <see cref="RegisterStructElem"/> registers without a page, and the
-    /// save writes it without a <c>/Pg</c> entry and without an exception.
+    /// each structure element <see cref="RegisterStructElem"/> registers without a page. A tagged
+    /// save throws <see cref="InvalidOperationException"/> for one with an
+    /// <see cref="PdfStructElem.Mcid"/> of 0 or more, which is what the built-in text and figure
+    /// renderers register. One with an <c>Mcid</c> of -1 is saved.
     /// <see cref="RegisterStructElemTree"/> sets no page, so a root registered through it keeps
     /// the one the caller gave it, and the save writes that. Any null, the page included, can also
     /// surface later, from the first member that uses it; see the exception tags. The document
@@ -95,9 +97,9 @@ public sealed class DrawContext
     /// out of the saved file, so a box the save would otherwise refuse is written nowhere and raises
     /// nothing. <see cref="AddOutlineEntry(string, int, double)"/> throws
     /// <see cref="ArgumentException"/> for it.</para>
-    /// <para><b>A tagged save refuses content a built-in renderer drew on such a page.</b> The renderer
-    /// registers its structure element on <paramref name="document"/> with that page, which the file
-    /// does not hold, and the save throws <see cref="InvalidOperationException"/>. To measure on a
+    /// <para><b>A tagged save refuses content a built-in renderer drew on such a page, or on a null
+    /// page.</b> The renderer registers its structure element on <paramref name="document"/> with that
+    /// page, which the file does not hold, and the save throws <see cref="InvalidOperationException"/>. To measure on a
     /// throwaway page, pass a scratch document as <paramref name="document"/> too.</para>
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this constructor.</para>
@@ -109,7 +111,7 @@ public sealed class DrawContext
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised later, not from this constructor, by a tagged save of <paramref name="document"/> after
-    /// a built-in renderer drew on a <paramref name="page"/> that is not one of its pages.
+    /// a built-in renderer drew on a <paramref name="page"/> that is null or not one of its pages.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     /// Raised later, not from this constructor, when <paramref name="page"/> is null and
@@ -519,13 +521,19 @@ public sealed class DrawContext
     /// Sets <paramref name="elem"/>.Page and hands the element to the document, which keeps it only
     /// when <see cref="Tagged"/> is true and otherwise discards it. A null
     /// <paramref name="elem"/> throws from this call whether or not the document is tagged.
-    /// <para><b>Do not</b> call this on a context built with a page of another document. The call accepts it, and a tagged
+    /// <para><b>Only this element gets the page.</b> A leaf below it needs <see cref="StampStructElemPage"/>, or a tagged
+    /// document's save refuses a leaf with an <see cref="PdfStructElem.Mcid"/> of 0 or more and no page.</para>
+    /// <para><b>Do not</b> call this on a context built with a page of another document, or with a null page. The call accepts it, and a tagged
     /// document's save then refuses an element with an <see cref="PdfStructElem.Mcid"/> of 0 or more, as
     /// <see cref="PdfStructElem.Page"/> describes.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when <paramref name="elem"/> is <see langword="null"/>, or when this
     /// context was constructed with a null document.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this call, when the document is tagged and the element, or one
+    /// below it, has an <see cref="PdfStructElem.Mcid"/> of 0 or more and no page of the document.
     /// </exception>
     public void RegisterStructElem(PdfStructElem elem)
     {
@@ -543,6 +551,9 @@ public sealed class DrawContext
     /// When <see cref="Tagged"/> is false this returns without registering, so a null
     /// <paramref name="root"/> is accepted. When tagged, a null root is stored, and the save throws
     /// while it builds the structure tree.
+    /// <para><b>A leaf that was not stamped is refused.</b> An element of the tree with an <see cref="PdfStructElem.Mcid"/> of 0
+    /// or more and no <see cref="PdfStructElem.Page"/> makes the save of a tagged document throw
+    /// <see cref="InvalidOperationException"/>: call <see cref="StampStructElemPage"/> on it (ISO 32000-2, Table 355).</para>
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this call.</para>
     /// </remarks>
@@ -552,6 +563,10 @@ public sealed class DrawContext
     /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save overloads,
     /// not from this call, when the document is tagged and <paramref name="root"/> is
     /// <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this call, when the document is tagged and the tree holds an
+    /// element with an <see cref="PdfStructElem.Mcid"/> of 0 or more and no page.
     /// </exception>
     public void RegisterStructElemTree(PdfStructElem root)
     {
@@ -569,8 +584,8 @@ public sealed class DrawContext
     /// When <see cref="Tagged"/> is false this returns without writing, so a null
     /// <paramref name="elem"/> is accepted. When tagged, a null <paramref name="elem"/> throws
     /// from this call.
-    /// <para><b>Do not</b> call this on a context built with a page of another document. <see cref="PdfStructElem.Page"/>
-    /// describes what a tagged document's save refuses for such a page.</para>
+    /// <para><b>Do not</b> call this on a context built with a page of another document, or with a null page.
+    /// <see cref="PdfStructElem.Page"/> describes what a tagged document's save refuses then.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when the document is tagged and <paramref name="elem"/> is

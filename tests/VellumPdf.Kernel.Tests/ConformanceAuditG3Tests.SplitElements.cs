@@ -325,8 +325,8 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     // Such a page takes none of this document's marked content, so the piece keeps the element of
-    // its own that it had before #285. Without a page the file saves. A page the document does not
-    // hold is refused by the save, as for a paragraph that was not split (#851, #905).
+    // its own that it had before #285. The save refuses that element, as for a paragraph that was not
+    // split: without a page (#904), or on a page the document does not hold (#851, #905).
     [Theory]
     [InlineData("none")]
     [InlineData("detached")]
@@ -348,14 +348,13 @@ public sealed partial class ConformanceAuditG3Tests
         overflow.Draw(context);
         canvas.Finish();
 
+        var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
         if (which == "none")
         {
-            using var pdf = new Pdf(Save(document));
-            Assert.Equal(2, ReadStructure(pdf).OfType("P").Count());
+            Assert.StartsWith("The P structure element with Mcid 0 has no Page.", refusal.Message, StringComparison.Ordinal);
             return;
         }
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => Save(document));
         var owner = which == "detached" ? "no document." : "another document.";
         Assert.StartsWith("The P structure element with Mcid 0 has a Page that belongs to " + owner,
             refusal.Message, StringComparison.Ordinal);

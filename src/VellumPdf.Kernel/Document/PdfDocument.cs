@@ -1148,6 +1148,14 @@ public sealed partial class PdfDocument : IDisposable
     /// Registers a structure element for the structure tree (PDF §14.7).
     /// Only has an effect when <see cref="Tagged"/> is true; ignored otherwise.
     /// </summary>
+    /// <remarks>
+    /// <b>An element with an <see cref="PdfStructElem.Mcid"/> of 0 or more and no <see cref="PdfStructElem.Page"/> is refused,</b>
+    /// here or anywhere below an element registered here. <see cref="Save(System.IO.Stream)"/>, <see cref="SaveAsync"/> and
+    /// <see cref="PrepareForSigning"/> throw <see cref="InvalidOperationException"/> before anything is written, because the
+    /// element's <c>/Pg</c> has to name the page of its marked content (ISO 32000-2, Table 355). This call accepts it, so the
+    /// page can still be set.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, for such an element.</exception>
     public void RegisterStructElem(PdfStructElem elem)
     {
         if (Tagged)
@@ -1904,11 +1912,12 @@ public sealed partial class PdfDocument : IDisposable
     /// after the page count. The message names the destination and the 1-based page, or the index
     /// and the page count. The document stays usable: add the destination or the page and save
     /// again.
-    /// <para><b>A marked-content identifier on a page the document does not hold is refused the same way.</b> For a tagged
-    /// document, a structure element with an <see cref="PdfStructElem.Mcid"/> of 0 or more whose
-    /// <see cref="PdfStructElem.Page"/> is set to a page that is not one of the document's pages makes this call throw before anything is written,
-    /// because the element's <c>/Pg</c> names the page its identifier is on (ISO 32000-2, 14.7.5.2; ISO 32000-1, 14.7.4.2)
-    /// and that page is not in the file, so the file would not comply. Set the property to one of the document's pages, or
+    /// <para><b>A marked-content identifier with no page, or on a page the document does not hold, is refused the same way.</b>
+    /// For a tagged document, a structure element with an <see cref="PdfStructElem.Mcid"/> of 0 or more whose
+    /// <see cref="PdfStructElem.Page"/> is null or is not one of the document's pages makes this call throw before anything is
+    /// written, because the element's <c>/Pg</c> names the page its identifier is on (ISO 32000-2, Table 355; ISO 32000-1,
+    /// 14.7.4.2) and the file holds no such page, so the file would not comply. A parent's page is not taken over. Set the
+    /// property to one of the document's pages, or
     /// <see cref="PdfStructElem.Mcid"/> to -1 if the element has no marked content, and save again.</para>
     /// <para><b>A structure kid the document cannot resolve is refused the same way.</b> For a tagged document, a structure
     /// element that holds a kid added with <see cref="PdfStructElem.AddMarkedContent"/>,
@@ -2337,7 +2346,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="Save(System.IO.Stream)"/> describes; the document stays usable. The same holds for a
     /// structure kid the document cannot resolve, with the limit on what can be fixed that
     /// <see cref="Save(System.IO.Stream)"/> gives, and for a structure element with an
-    /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, and for a
+    /// <see cref="PdfStructElem.Mcid"/> of 0 or more with no page, or a page the document does not hold, and for a
     /// form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The limits
     /// of ISO 19005-2, 6.1.13 on <see cref="Save(System.IO.Stream)"/> apply too. Serialisation runs
     /// on a thread-pool thread, so the exception is rethrown here when the wrapping task is awaited.
@@ -2486,7 +2495,7 @@ public sealed partial class PdfDocument : IDisposable
     /// that starts at or after the page count, as <see cref="Save(System.IO.Stream)"/> describes,
     /// and for a structure kid the document cannot resolve, as <see cref="Save(System.IO.Stream)"/>
     /// describes, including which of them can be fixed on the same document, and for a structure element with an
-    /// <see cref="PdfStructElem.Mcid"/> of 0 or more on a page the document does not hold, as it describes. The same holds
+    /// <see cref="PdfStructElem.Mcid"/> of 0 or more with no page, or a page the document does not hold, as it describes. The same holds
     /// for a form field that is not tagged and described under <see cref="PdfConformance.PdfUA1"/>. The signature widget
     /// needs neither.
     /// <para>Under a PDF/A-2 <see cref="Conformance"/> it is also thrown, before anything is
