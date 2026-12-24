@@ -84,7 +84,8 @@ public sealed class ListItem
     /// of their own, and none of this item's runs, because each run has its own style. The marker
     /// of a child item takes its own style, or its parent's. A run is a link only through its own
     /// style's link, as on <see cref="ListItem(IEnumerable{TextRun})"/>; a link in this style links
-    /// the marker, and the marker and text of a child that inherits it.</para>
+    /// the marker, and the marker and text of a child that inherits it, with the exceptions for a
+    /// marker that <see cref="TextStyle.LinkUri"/> names.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
@@ -113,20 +114,48 @@ public sealed class ListItem
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public TextStyle? Style { get; init; }
 
     /// <summary>
-    /// Optional per-element language override (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
+    /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
+    /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
-    /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
-    /// file. An empty or whitespace-only string is not written, and nothing is written when the
+    /// The string is trimmed and written as given, so a value that is not a language tag reaches the
+    /// file. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII
+    /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
+    /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
+    /// refuses the save. An item below the second list level is not written while <see cref="Document.DrawNestedListLevels"/> is off, so a value there is not reported. The check runs only under a claim: a save without one is PDF 2.0, which names
+    /// BCP 47, and nothing is checked. Under PDF/UA-1 a link in the item's marker stands in the
+    /// <c>Lbl</c>, outside the element that carries the language, so its <c>Link</c> element carries
+    /// it too. An
+    /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// writes U+FFFD in its place.</para>
+    /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
+    /// version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/> or
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, and the value the save writes is not a language
+    /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// </exception>
     public string? Language { get; init; }
 
     /// <summary>
@@ -176,7 +205,7 @@ public sealed class ListItem
     /// from the document, and a list the document draws from its first item reports that once as
     /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>, which
     /// <see cref="Document.StrictDiagnostics"/> refuses. The save looks one level below the second
-    /// for that, and no deeper, so nothing about a loop or a deep chain is read. The save does look
+    /// for that, and no deeper, so nothing about a loop or a deep chain is read for that report. The save does look
     /// at the items below the second level for one more thing, in a list the document draws from
     /// its first item: a null text or a null child on such an item is reported as
     /// <see cref="LayoutDiagnosticCode.NullGrandchildText"/> or
@@ -185,8 +214,16 @@ public sealed class ListItem
     /// reported. A list that starts at a later item, or that a renderer of yours lays out and does
     /// not draw, reports nothing, and its items are left for a list that does report. The save
     /// visits each item below the first level of a list it reports once, however many lists and
-    /// second-level items reach it, so the work is linear in the items and child links you built
-    /// there. An item with a null text, or a null child, is counted once in the save, under the
+    /// second-level items reach it, so that walk is linear in the items and child links you built
+    /// there. That is the walk, not the output: a list laid out with every level draws a shared item each time it is
+    /// reached, so n items that share one child with n children of its own draw more than n × n items, and such a list
+    /// with more than 100,000 items below its second level is refused (<see cref="Document.DrawNestedListLevels"/>).
+    /// Under PDF/A-2a or PDF/UA-1 a second walk reads each item's <see cref="Language"/>, and
+    /// every level of <see cref="Children"/> when <see cref="Document.DrawNestedListLevels"/> is on, including
+    /// in a list the layout then draws as two levels. It keeps its
+    /// own stack and expands an item once, so a loop or a chain of 100,000 items does not overflow
+    /// it. For a loop, a chain of 100,000 items and 40 levels of shared children, the save does what
+    /// it did before the walk existed, with the setting on and off. An item with a null text, or a null child, is counted once in the save, under the
     /// first such list, in drawing order, that reaches it.
     /// <para><b>A list laid out with every level draws every level</b>, to
     /// <see cref="MaxNestingDepth"/> levels, and tolerates nothing below the second: a null text, a

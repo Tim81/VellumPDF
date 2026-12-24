@@ -93,7 +93,7 @@ public sealed class BandZonesOracleTests : IDisposable
         return ms.ToArray();
     }
 
-    private static void AssertTheFileHoldsTheBand(string path, bool tagged)
+    private static void AssertTheFileHoldsTheBand(string path, bool tagged, bool typed = false)
     {
         var pages = PageContents(File.ReadAllBytes(path));
         Assert.Equal(3, pages.Count);
@@ -116,7 +116,10 @@ public sealed class BandZonesOracleTests : IDisposable
             Assert.Single(header.Distinct());
             Assert.Single(baselines, y => y < 30);
             if (tagged)
-                Assert.Contains("/Artifact BMC", page, StringComparison.Ordinal);
+            {
+                var open = typed ? "/Artifact <</Type /Pagination /Subtype /Header>> BDC" : "/Artifact BMC";
+                Assert.Contains(open, page, StringComparison.Ordinal);
+            }
         }
 
         if (tagged)
@@ -130,9 +133,7 @@ public sealed class BandZonesOracleTests : IDisposable
         Assert.False(timedOut, "veraPDF timed out");
         Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{report}\n{stderr}");
 
-        var failed = Regex.Matches(report, @"<ruleSummary\b[^>]*\bstatus=""failed""[^>]*>")
-            .Select(m => Regex.Match(m.Value, @"clause=""([^""]*)""").Groups[1].Value + "#" + Regex.Match(m.Value, @"testNumber=""([^""]*)""").Groups[1].Value)
-            .ToArray();
+        var failed = FontReportSupport.FailedRules(report);
         Assert.Empty(failed);
         Assert.True(
             report.Contains("isCompliant=\"true\"", StringComparison.Ordinal),
@@ -165,7 +166,7 @@ public sealed class BandZonesOracleTests : IDisposable
         using var doc = Build(PdfConformance.PdfUA1, tagged: true);
         var path = Write(doc, "ua1.pdf");
 
-        AssertTheFileHoldsTheBand(path, tagged: true);
+        AssertTheFileHoldsTheBand(path, tagged: true, typed: true);
         AssertVeraPdfPasses(path, "ua1");
         AssertQpdfClean(path);
     }

@@ -8,41 +8,39 @@ namespace VellumPdf.Conformance.Rules.Ua;
 
 /// <summary>
 /// ISO 14289-1 §7.18.1, testNumber 3 — form field alternate name requirement.
-/// Every form field (leaf or container) in the AcroForm field tree shall have a <c>/TU</c>
-/// (tooltip / alternate field name) entry, OR every Widget annotation associated with that
-/// field shall have a non-empty <c>/Alt</c> entry on its enclosing structure element.
+/// A widget of a form field shall be described by a <c>/TU</c> on its field, or by an <c>/Alt</c>
+/// on the structure element that directly encloses it.
 /// </summary>
 /// <remarks>
 /// Cites ISO 14289-1:2014, 7.18.1; the id follows veraPDF's testNumber 3. It was written from
 /// veraPDF's PDF/UA-1 profile and checked against veraPDF, before ISO 14289-1 was held. The
 /// 2026-11-21 audit against the clause text (#428) found it broader: the rule never reads
 /// <c>/Contents</c>, which 7.18.1 accepts as the alternative description, so a widget with
-/// <c>/Contents</c> and no <c>/TU</c> still fails.
+/// <c>/Contents</c> and neither <c>/TU</c> nor <c>/Alt</c> still fails.
 ///
 /// <para><strong>Exemptions (per §7.18):</strong> a Widget annotation is exempt from §7.18
 /// requirements when it is hidden (<c>F &amp; 2</c>) or its <c>/Rect</c> lies entirely outside the
-/// page's effective crop box. A field whose ALL associated Widget annotations are exempt is
-/// itself exempt from this rule (no visible, non-hidden widget ⇒ the user cannot interact with it
-/// and the accessibility concern does not apply).</para>
+/// page's effective crop box.</para>
 ///
-/// <para><strong>Field / Widget relationship:</strong> in PDF, a field dictionary and its Widget
-/// annotation can be merged into a single dictionary (the "merged" form). The rule therefore
-/// checks the field dict itself as a Widget candidate when it has a <c>/Subtype /Widget</c> entry
-/// (merged form), and also walks any explicit <c>/Kids</c> array for Widget annotation children.
-/// </para>
+/// <para><strong>Which <c>/TU</c>:</strong> a widget with a <c>/T</c> is its own field (the merged
+/// form), and one without takes the <c>/TU</c> of its <c>/Parent</c>. A null <c>/T</c>, direct or
+/// through a reference, is no <c>/T</c> (ISO 32000-1, 7.3.9); veraPDF 1.30.4 reads a reference
+/// to null as a name. Ancestors further up are not
+/// read, as veraPDF 1.30.4 does not read them. Separately, a dictionary in the field tree that has
+/// a <c>/TU</c> is not checked further on that visit; its <c>/Kids</c> are still walked. veraPDF
+/// passes a widget with neither <c>/T</c> nor <c>/Parent</c>; this rule does not exempt it.</para>
 ///
-/// <para><strong>/Alt on the struct element:</strong> the /Alt value is checked on the DIRECT
-/// enclosing structure element of the Widget annotation (via <c>/StructParent</c> →
-/// <c>/ParentTree</c>), mirroring the approach used in <see cref="UaAnnotContentsRule"/>.
-/// An /Alt on the annotation dictionary itself does not satisfy the requirement (the spec refers
-/// to the structure element). If the /StructParent lookup fails, /Alt is treated as absent
-/// (conservative / FP-safe).</para>
+/// <para><strong>An empty string describes nothing,</strong> a byte order mark alone included, and
+/// neither does a value that is not a string. A string of spaces is accepted, as veraPDF 1.30.4
+/// accepts it.</para>
 ///
-/// <para><strong>FP safety:</strong> the rule only fires when (a) the field has no /TU AND
-/// (b) at least one non-exempt Widget annotation associated with the field also lacks /Alt on its
-/// struct element. A field with no Widget annotations at all (a pure container with /Kids containing
-/// only sub-fields) is not itself a leaf field and is not fired upon — the leaf fields in its /Kids
-/// will be checked individually.</para>
+/// <para><strong><c>/Alt</c> on the structure element:</strong> it is read on the direct enclosing
+/// element of the widget (via <c>/StructParent</c> → <c>/ParentTree</c>), mirroring
+/// <see cref="UaAnnotContentsRule"/>. An <c>/Alt</c> on the annotation dictionary does not count.
+/// If the lookup fails, <c>/Alt</c> is treated as absent.</para>
+///
+/// <para>The rule walks the <c>/AcroForm</c> field tree, so it does not see a widget that the tree
+/// does not reach.</para>
 /// </remarks>
 internal sealed class UaFormFieldAltRule : IConformanceRule
 {
@@ -55,8 +53,8 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
     private static readonly PdfName _tu = new("TU");
     private static readonly PdfName _alt = new("Alt");
     private static readonly PdfName _structParent = new("StructParent");
+    private static readonly PdfName _t = new("T");
     private static readonly PdfName _ft = new("FT");
-    private static readonly PdfName _parent = new("Parent");
 
     private const int MaxFieldDepth = 64;
 
@@ -197,14 +195,12 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         List<(PdfDictionary Widget, int ObjNum)> widgets,
         Dictionary<int, PdfDictionary> pagesByAnnot)
     {
-        // Satisfied when the field has a /TU entry (any value, incl. empty — veraPDF
-        // checks key presence; ISO 14289-1 says "an alternate field name" which implies presence).
-        if (field.Get(_tu) is not null)
+        if (TextEntry.HasText(context, field, _tu))
             return;
 
-        // No /TU. Check each associated Widget annotation.
-        // The field satisfies the rule when ALL non-exempt widgets have /Alt on their struct elem.
-        // The field VIOLATES the rule when ANY non-exempt widget lacks /Alt on its struct elem.
+        // No /TU here. Check each associated Widget annotation.
+        // The field satisfies the rule when ALL non-exempt widgets are described.
+        // The field VIOLATES the rule when ANY non-exempt widget is not.
         // If there are no non-exempt widgets, the field is exempt from the rule.
         bool anyNonExemptWidget = false;
         bool anyMissingAlt = false;
@@ -231,6 +227,9 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
 
             anyNonExemptWidget = true;
 
+            if (HasFieldTu(context, widget))
+                continue;
+
             // Check /Alt on the direct enclosing structure element.
             if (WidgetHasStructAlt(context, tree, widget))
                 continue;
@@ -245,12 +244,20 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
             var fieldLabel = ft is null ? "A form field" : $"A /{ft} form field";
             context.Report(
                 RuleId, Clause, PreflightSeverity.Error,
-                $"{fieldLabel} has no /TU (alternate field name) entry, and at least one of its "
-                + "associated visible Widget annotations does not have an /Alt entry on its enclosing "
-                + "structure element. ISO 14289-1:2014 §7.18.1 requires every interactive form field "
-                + "to carry either a /TU or an /Alt on its Widget annotation's structure element "
+                $"{fieldLabel} has a visible Widget annotation with neither a non-empty /TU (alternate "
+                + "field name) on its field nor a non-empty /Alt on its enclosing structure element. "
+                + "ISO 14289-1:2014 §7.18.1 requires an alternative description "
                 + "(ISO 14289-1:2014, 7.18.1, testNumber 3).");
         }
+    }
+
+    // One step to /Parent, never a walk, so a /Parent chain that loops cannot hang the rule.
+    private static bool HasFieldTu(PreflightContext context, PdfDictionary widget)
+    {
+        var field = context.Resolve(widget.Get(_t)) is null or PdfNull
+            ? context.Resolve(widget.Get(PdfName.Parent)) as PdfDictionary
+            : widget;
+        return field is not null && TextEntry.HasText(context, field, _tu);
     }
 
     private static bool WidgetHasStructAlt(PreflightContext context, StructureTree tree, PdfDictionary widget)
@@ -260,7 +267,7 @@ internal sealed class UaFormFieldAltRule : IConformanceRule
         var node = tree.StructParentOf(spInt.Value);
         if (node is null)
             return false;
-        return node.Dict.Get(_alt) is not null;
+        return TextEntry.HasText(context, node.Dict, _alt);
     }
 
     private static long FlagValue(PreflightContext context, PdfDictionary dict)

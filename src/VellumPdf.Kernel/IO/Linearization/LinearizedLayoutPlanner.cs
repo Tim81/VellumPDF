@@ -83,6 +83,28 @@ internal static class LinearizedLayoutPlanner
         // count and /E offset will disagree with the hint table. Outline objects are handled
         // separately below (moved into part 6 when /UseOutlines is set).
         var documentLevel = new HashSet<int>(catalogReachable);
+
+        // The structure tree reaches an annotation of a page through the /Obj of an object reference (ISO 32000-1,
+        // 14.7.4.3). That annotation is still an object of its page: F.3.7 puts every object a page's /Annots refers to
+        // in that page's section, and Table F.4 counts it in the page's object total. So an object that only the
+        // structure tree adds to the catalog's reach, and that a page also reaches, stays with its page. The tree's own
+        // elements stay document-level, because no page reaches them.
+        if (allObjects.TryGetValue(catalogRef.ObjectNumber, out var catalogObj)
+            && catalogObj is PdfDictionary catalogDict
+            && catalogDict.Get(new PdfName("StructTreeRoot")) is PdfIndirectReference structTreeRoot)
+        {
+            var withoutTree = new HashSet<int>();
+            var boundary = new HashSet<int>(otherPageDicts) { structTreeRoot.ObjectNumber };
+            BfsFromPage(catalogRef.ObjectNumber, allObjects, withoutTree, boundary);
+            var pageObjects = new HashSet<int>();
+            foreach (var reachable in pageReachable) pageObjects.UnionWith(reachable);
+            foreach (var n in catalogReachable)
+            {
+                if (!withoutTree.Contains(n) && pageObjects.Contains(n))
+                    documentLevel.Remove(n);
+            }
+        }
+
         documentLevel.Remove(catalogRef.ObjectNumber);
         documentLevel.Remove(pageTreeRef.ObjectNumber);
         foreach (var r in pageDictRefs) documentLevel.Remove(r.ObjectNumber);

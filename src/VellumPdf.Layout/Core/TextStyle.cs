@@ -112,6 +112,9 @@ public sealed class TextStyle
     /// written as glyph 0, or the style selects a Standard 14 font under a conformance claim; see
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public FontReference FontRef { get; init; } = Standard14.Helvetica;
 
@@ -302,31 +305,46 @@ public sealed class TextStyle
     /// <c>/URI</c> action as given, and so is an absolute URI of any scheme, such as
     /// <c>javascript:alert(1)</c>. Non-ASCII characters are percent-encoded as UTF-8, and an
     /// unpaired surrogate becomes U+FFFD first.
-    /// <para><b>A cell or band link is not written under a PDF/UA-1 claim.</b> A table cell given
-    /// this style through <see cref="VellumPdf.Layout.Elements.Table.Cell.Style"/> or
-    /// <see cref="VellumPdf.Layout.Elements.Table.TableElement.DefaultCellStyle"/> links each line
-    /// it draws, over the width <see cref="MeasureString"/> gives that line, cut to the cell. A
-    /// running band given this style links the text it draws, over the height of the band, once per
-    /// page. A line of only spaces, a band of only white space and a band that draws no text write
-    /// no link and report nothing. In a document whose <c>Conformance</c> is PDF/UA-1 the link
-    /// would be untagged, so it is left out, the text is drawn, and the save reports
+    /// <para><b>A band link is not written under a PDF/UA-1 claim.</b> A table cell given this style
+    /// through <see cref="VellumPdf.Layout.Elements.Table.Cell.Style"/> or
+    /// <see cref="VellumPdf.Layout.Elements.Table.TableElement.DefaultCellStyle"/> links each line it
+    /// draws, over the width <see cref="MeasureString"/> gives that line, cut to the cell. A running
+    /// band given this style links the text it draws, over the height of the band, once per page. A
+    /// line of only spaces, a band of only white space and a band that draws no text write no link and
+    /// report nothing. In a document whose <c>Conformance</c> is PDF/UA-1 a band link would be
+    /// untagged, so it is left out, the text is drawn, and the save reports
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten"/>, which
-    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. A context with no page,
-    /// and a rectangle that would be written with a value that is not finite, write no cell or band
-    /// link and report nothing. A link in a paragraph, heading or list item is written whatever the
-    /// conformance, and a context with no page makes it throw <see cref="ArgumentNullException"/>.
-    /// <b>Do not pass</b> this style to a cell or band of a PDF/UA-1 document, or rely on a cell or
-    /// band link that is dropped without a report; 3.0 refuses both where the style is set.</para>
+    /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> refuses. Under that claim the link of a
+    /// string cell whose text and URI are both blank (empty, or only white space and control characters)
+    /// is left out, and each line the cell draws inside itself, with a width, counts in that report. A cell whose text is empty, or
+    /// only ordinary spaces, tabs and line breaks, draws no line and reports nothing. With a URI that is not blank, a cell of only spaces, wide ones such as U+2003
+    /// included and no-break spaces (U+00A0) aside, gets no link and nothing reports it. A context with no page, and
+    /// a rectangle that would be written with a value that is not finite, write no string cell or band
+    /// link without that claim and report nothing. A link in a paragraph, heading or list item is
+    /// written whatever the conformance, and a context with no page makes it throw
+    /// <see cref="ArgumentNullException"/>. <b>Do not pass</b> this style to a band of a PDF/UA-1
+    /// document, or rely on a cell or band link that is dropped without a report; 3.0 refuses both
+    /// where the style is set.</para>
     /// <para>The style of a cell built from runs does not style those runs, so this property on a
     /// cell's style links a string cell only; a cell built from runs is linked by the runs' own
     /// styles, as <see cref="VellumPdf.Layout.Elements.Table.Cell"/> says. In a list item the
-    /// marker is linked as well as the text.</para>
-    /// <para>A link in a paragraph, heading, list item or cell run is written untagged and without
-    /// an alternate description, whatever the conformance, and no exception reports it. In a
-    /// document whose <c>Conformance</c> is PDF/UA-1, the link breaks ISO 14289-1, 7.18.5 (#550). A
-    /// link whose rectangle lies wholly outside the page's crop box is exempt: clause 7.18.1 lifts
-    /// the requirements of clause 7.18 for it. On a justified line, in a standard-14 or an embedded
-    /// face, the link's rectangle starts where the linked text's first glyph is drawn and ends
+    /// marker is linked as well as the text, except a marker drawn as a path, and
+    /// <see cref="VellumPdf.Layout.Elements.ListStyle.UnorderedNone"/> has no marker to link.</para>
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, table cell, caption, note block
+    /// or anchored block is tagged. The linked text is held in a <c>Link</c> element inside the
+    /// element of the text (a list marker that links has its own in the <c>Lbl</c>), with one
+    /// annotation for each link on each page, whose <c>/Contents</c> is the linked text, a run's
+    /// <see cref="Elements.TextRun.ActualText"/> read in its place, or the URI
+    /// or anchor name when that text is blank. A list marker is described by its item's text. A link that wraps is one annotation on each of its
+    /// pages, and <c>/QuadPoints</c> gives the area on each line; <b>a viewer that ignores
+    /// <c>/QuadPoints</c> makes the whole bounding rectangle clickable</b>, text between the pieces
+    /// included. A table cell's annotation and its <c>Link</c> cover what is inside the cell; a link
+    /// that lies wholly outside its cell gets neither.</para>
+    /// <para>Without a PDF/UA-1 claim a link is written untagged and without an alternate
+    /// description, and no exception reports it. A link whose rectangle misses the page is
+    /// exempt: clause 7.18.1 lifts the requirements of clause 7.18 for it, and the library counts a rectangle that
+    /// only touches the edge as outside. On a
+    /// justified line, in a standard-14 or an embedded face, the link's rectangle starts where the linked text's first glyph is drawn and ends
     /// where the text that follows it on the line starts, spaces stretched included, or, when the
     /// linked text closes the line, where its last glyph ends. A space that closes the linked run
     /// is inside the rectangle, and so is the stretch after it. A run that draws no glyph gets no
@@ -340,18 +358,31 @@ public sealed class TextStyle
     /// one.</para>
     /// <para>A <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses any value from its
     /// constructor, with <see cref="ArgumentException"/>.</para>
+    /// <para><b>Under a PDF/A-2 claim a URI over 32,767 bytes as written, which is percent-encoded, is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, when <see cref="Document.StrictDiagnostics"/> is set and a cell or band
-    /// link is left out under a PDF/UA-1 claim, and for a style that also sets
-    /// <see cref="LinkAnchor"/>. The document cannot be saved again, except when the style is
-    /// refused before any layout runs.
+    /// from this property. When <see cref="Document.StrictDiagnostics"/> is set, it is raised for a
+    /// link that is left out under a PDF/UA-1 claim. Whether or not it is set, it is
+    /// raised for a style that also sets <see cref="LinkAnchor"/>, and, under a PDF/UA-1 claim, for
+    /// a tagged link that has no description (ISO 14289-1, 7.18.5): its drawn text is blank, or for a
+    /// list marker the item's text is, and the URI is empty or only white space and control
+    /// characters. It is refused while it is drawn,
+    /// and the document cannot be saved again. Give it text or a URI that is not blank, or remove it.
+    /// Such a link that lies wholly outside the page
+    /// is not refused (ISO 14289-1, 7.18.1), nor is one that only touches the edge, which the library counts
+    /// as outside. Nor is the link of
+    /// a string cell whose text and URI are both blank: that link is left out, and reported for each line
+    /// the cell draws inside itself with a width.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
-    /// from this property, when linked text of a paragraph, heading, list item or cell run is
-    /// placed at a non-finite position, for example through a bottom of negative infinity in a
+    /// from this property, when linked text of a paragraph, heading, list item or cell run, or under
+    /// a PDF/UA-1 claim of a string cell, is placed at a non-finite position, for example through a bottom of negative infinity in a
     /// renderer's result (see <see cref="LayoutResult.Full"/>). The link's rectangle is written
     /// outside the content stream, and the save refuses a non-finite coordinate there. Without a
     /// link, the same paragraph or list-item text saves. A heading placed at a non-finite height
@@ -369,9 +400,10 @@ public sealed class TextStyle
     /// <b>A name no element or run holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
     /// throws <see cref="InvalidOperationException"/> naming the anchor and the style's site before
     /// any layout runs, so the document can still be saved once the name is fixed. So does a style
-    /// that sets both this and <see cref="LinkUri"/>, and any style with this set when the
-    /// document's <c>Conformance</c> is PDF/UA-1, whose links need a Link structure element the
-    /// library does not write for them; PDF/A-2a and PDF/A-2u accept the link. A name only an item
+    /// that sets both this and <see cref="LinkUri"/>, and, when the document's <c>Conformance</c>
+    /// is PDF/UA-1, a style with this set on a running band, whose
+    /// links need a Link structure element the library does not write there (#550); a table of
+    /// contents and an index are refused too. PDF/A-2a and PDF/A-2u accept the link. A name only an item
     /// below the second level of a list holds, itself or through a run, is refused too when that
     /// item is not drawn, and
     /// <see cref="Elements.ListItem.Anchor"/> says when that is, and when it is refused. An
@@ -382,16 +414,24 @@ public sealed class TextStyle
     /// <see cref="VellumPdf.Layout.Elements.BandZone.Image"/>) and whether or not the layout draws
     /// it; a style that is checked and not drawn writes no
     /// link. The one style it cannot check is a style held inside a renderer of yours. A link such
-    /// a renderer draws to a name no element or run holds, or to any anchor under PDF/UA-1, is refused
+    /// a renderer draws to a name no element or run holds is refused
     /// where it registers the link, after the layout started, and the document cannot be saved
     /// again. <see cref="VellumPdf.Layout.Elements.Preformatted"/> refuses a style with this set
     /// from its constructor, with <see cref="ArgumentException"/>.</para>
     /// <para>The link is written as a named destination, <c>/Dest (name)</c>, and not as a GoTo
     /// action, because ISO 32000-1, 12.6.4.2 prefers the direct form. It covers the text the way a
-    /// <see cref="LinkUri"/> does, in a paragraph, a heading, a list item (the marker included), a
+    /// <see cref="LinkUri"/> does, in a paragraph, a heading, a list item (the marker included, with the exceptions <see cref="LinkUri"/> names), a
     /// string cell, a run of a cell built from runs, and a running band.</para>
     /// <para>The name is held as written; see the <c>Anchor</c> property of the element for what a
     /// name may contain. A name is not checked here.</para>
+    /// <para>Under PDF/UA-1 the linked text is a <c>Link</c> element. The library cannot tell whether
+    /// your link cites a place in the document, so it writes no <c>Reference</c> element (ISO 14289-1,
+    /// 7.9). A link of yours directly before or after a reference run to the same anchor, or with only
+    /// white space between, is one <c>Link</c> with it and stands in its <c>Reference</c>.</para>
+    /// <para><b>Do not use</b> a link of your own for a cross-reference under that claim: use
+    /// <see cref="Elements.TextRun.PageReference(string, TextStyle)"/>,
+    /// <see cref="Elements.TextRun.HeadingReference(string, TextStyle, bool)"/> or
+    /// <see cref="Elements.TextRun.CaptionReference(string, TextStyle, bool)"/>.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from the save, not from this property, for the refusals above.
@@ -439,8 +479,8 @@ public sealed class TextStyle
     /// 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1), a character no font of the chain covers (ISO
     /// 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or U+FFFE under PDF/A-2u, PDF/A-2a
     /// or PDF/UA-1 (ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7), and a private-use character
-    /// under PDF/A-2a (ISO 19005-2, 6.2.11.7.3, which asks for <c>/ActualText</c> the library does
-    /// not write). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
+    /// under PDF/A-2a in text that has no <see cref="Elements.TextRun.ActualText"/> (ISO 19005-2,
+    /// 6.2.11.7.3). The private-use range is U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to
     /// U+10FFFD.</para>
     /// <para><b>A list item is refused before the layout only where the save reads it.</b> The save
     /// reads the lists the document holds itself: a
@@ -464,8 +504,10 @@ public sealed class TextStyle
     /// covered by it, so a font later in the chain that holds the character draws it, and the
     /// primary's stand-in draws it when none does. Consecutive scalars of one font are one piece;
     /// <see cref="MeasureString"/> sums the pieces, and the pieces follow each other on the line
-    /// without a repositioning. A word that mixes fonts is one word for the line breaks. Text
-    /// extraction returns the characters, each font writing its own ToUnicode map.</para>
+    /// without a repositioning, except in a PDF/A-2a file outside running bands: there the space
+    /// after a word in a fallback font that has a space glyph is shown in that font, and the text
+    /// matrix is set where the text after it starts. A word that mixes fonts is one word for the line
+    /// breaks. Text extraction returns the characters, each font writing its own ToUnicode map.</para>
     /// <para>Without a claim, a character no font covers is drawn as glyph 0 by an embedded
     /// <see cref="FontRef"/> and as <c>?</c> by a Standard-14 one, and the save reports it as
     /// <see cref="VellumPdf.Layout.LayoutDiagnosticCode.NotdefGlyph"/> or
@@ -474,8 +516,8 @@ public sealed class TextStyle
     /// <para>Not covered by this property: an entry equal to an earlier one or to
     /// <see cref="FontRef"/> is never reached, but it counts toward the 64 and is looked up; a
     /// combining mark whose base another font draws is positioned for that base, not for the mark's
-    /// own font; a C0 or C1 control character, which a Standard-14 primary counts as covered; the
-    /// fonts' embedding permissions; a font whose outlines the save refuses; a renderer of yours,
+    /// own font; a C0 or C1 control character, which a Standard-14 primary counts as covered; a
+    /// font whose outlines the save refuses; a renderer of yours,
     /// which draws without this list; and <see cref="FontReference.MeasureString"/>, which measures
     /// one font. Line height comes from <see cref="FontSize"/> and <see cref="Leading"/>, and a
     /// zoned band's text box from <see cref="FontRef"/>, so a fallback font with a taller ascent
@@ -525,17 +567,70 @@ public sealed class TextStyle
     internal bool HasChain => _fallbackFonts.Length != 0;
 
     /// <summary>
+    /// The replacement of the run this copy draws; null on a style the caller made.
+    /// </summary>
+    internal RunReplacement? Replacement { get; private init; }
+
+    /// <summary>
+    /// A copy of this style for one run that carries <see cref="Elements.TextRun.ActualText"/>. It
+    /// copies every public property that can be set.
+    /// </summary>
+    internal TextStyle WithReplacement(string actualText) => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        LinkUri = LinkUri,
+        LinkAnchor = LinkAnchor,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
+        IsCitation = IsCitation,
+        LabelLanguage = LabelLanguage,
+        Replacement = new RunReplacement(actualText),
+    };
+
+    /// <summary>
+    /// True on the style a page, heading or caption reference draws its label in. The link such a
+    /// label makes is a citation, which PDF/UA-1 tags as a <c>Reference</c> (ISO 14289-1, 7.9).
+    /// </summary>
+    internal bool IsCitation { get; private init; }
+
+    /// <summary>
+    /// Set on the style of a label that has words in a language of their own: a heading reference
+    /// with the title has the heading's <c>Language</c>, empty when it has none, and a caption
+    /// reference that prints the counter's word has the empty string, for the document's. Null on
+    /// every other style.
+    /// </summary>
+    internal string? LabelLanguage { get; private init; }
+
+    /// <summary>A copy of a reference's linked style with <see cref="LabelLanguage"/> set.</summary>
+    internal TextStyle WithLabelLanguage(string language) => new()
+    {
+        FontRef = FontRef,
+        FontSize = FontSize,
+        Leading = Leading,
+        Color = Color,
+        LinkAnchor = LinkAnchor,
+        IsCitation = IsCitation,
+        LabelLanguage = language,
+        _fallbackFonts = _fallbackFonts,
+        _fallbackView = _fallbackView,
+    };
+
+    /// <summary>
     /// A copy of this style that links to <paramref name="anchor"/>. It copies every public
     /// property that can be set, and clears <see cref="LinkUri"/>, which a link to an
     /// anchor replaces.
     /// </summary>
-    internal TextStyle WithLinkAnchor(string anchor) => new()
+    internal TextStyle WithLinkAnchor(string anchor, bool isCitation = false) => new()
     {
         FontRef = FontRef,
         FontSize = FontSize,
         Leading = Leading,
         Color = Color,
         LinkAnchor = anchor,
+        IsCitation = isCitation,
         _fallbackFonts = _fallbackFonts,
         _fallbackView = _fallbackView,
     };

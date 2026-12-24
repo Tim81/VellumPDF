@@ -68,86 +68,104 @@ public sealed class CatalogGoldenTests
     private static readonly Dictionary<string, Golden> SaveGoldens = new()
     {
         ["plain"] = new(
-            "27A0AE4F14A455A5A5B6F2FB5FE8CB5AE10529207D4E07EFE69ADE8D7C719B61",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "328F31141D7599CAB93FAC49C0B3F82B7A404A1528FCB837D5B48C5C56D83839",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 6 0 R\n>>\nendobj"),
         ["outline"] = new(
-            "852224F5B9DBE009F1DDAAA09E12202CA7C174F48EB728D296101E0480F3AAD3",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "535E0683D7DF790FBA8C85E57A99E3FAFC950801BE9C006C40BC75E11908E1D4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 6 0 R\n/Outlines 8 0 R\n/PageMode /UseOutlines\n>>\nendobj"),
         ["tagged"] = new(
-            "F48BAA375C14444797EBED06B7F6F9482C602FEFA4E662E3B7A1186E675292BA",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "58028600E3892C21E2C8DABD77A30DF0C5716D2344F141E524542DC2676E87A9",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 9 0 R\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 7 0 R\n>>\nendobj"),
         ["pdfa2u"] = new(
-            "4A7AB67B78496976DFDB8829826141AAA96CFB85E02335E3F3E894011494716E",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "011788B3DD9EB9A8EB780EF521EE87ACD1231BB6A9467C9ED36B40E3AAFFAD53",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 6 0 R\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [8 0 R]\n>>\nendobj"),
         ["pdfua1"] = new(
-            "8C75752DF6D452D77562D33D26FFA8CAE5E930E01B5AFF49E7C91AE1EFA26971",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "D5FAA8FF9CC31449684FF78F0CBD5E50D34CB064C4BE36C9D15479012FC85F72",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 9 0 R\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 7 0 R\n/OutputIntents [11 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form"] = new(
-            "DDE804CBD90758592C4995A53D28BC18E1641CC2BC37D9D6767BB97EE0D095FF",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "9245501158FFC8E27689B3A63464C8EE4F12CDC2675924A7C6C4AD3A7D6675A5",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 10 0 R\n/AcroForm <<\n/Fields [9 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 6 0 R\n/ZaDb 7 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n>>\nendobj"),
         ["lang"] = new(
-            "B913B1B4ACE57FD9FE1EB6B506D1016363CA5F765D88EB7091FFC1B3616B423C",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "8A7AB49F52AA073A239B0AF3E6E328EFD1F664764F35663E3BD2EE0A7098C0B0",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 6 0 R\n/Lang (\u00FE\u00FF\0e\0n)\n>>\nendobj"),
         ["everything"] = new(
-            "E43F27B235F2C1FA4F405FA2C7FFE65B5726BE856DC0111C97C6AE15721176A4",
-            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 13 0 R\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 7 0 R\n/AcroForm <<\n/Fields [12 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 9 0 R\n/ZaDb 10 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [15 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
+            // #671: re-recorded; a form under a claim holds no ZapfDingbats.
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "612F050DBDB08AA2560994CD94530B7029F2C50C3239D50FE15CD1B3ED182F35",
+            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 13 0 R\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 8 0 R\n/AcroForm <<\n/Fields [12 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 10 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [15 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["outline-pdfa2u"] = new(
-            "21238A6A96E54C96E36C1EC884BF056CCFE8DF51C9ACA8112C4E27286A02E446",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "EBAA38FC658CF2AA23378CDFDFE4EE6DB5A144F9C6F6B8269EF975A67551C4B9",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 6 0 R\n/Outlines 10 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [8 0 R]\n>>\nendobj"),
         ["form-pdfa2u"] = new(
-            "EBB1F8EBB1338AC2857034A6D15C31E4D51C437DDA117DE81FFC6CAEA4C36B67",
-            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 10 0 R\n/MarkInfo <<\n/Marked true\n>>\n/AcroForm <<\n/Fields [9 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 6 0 R\n/ZaDb 7 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [12 0 R]\n>>\nendobj"),
+            // #671: re-recorded; a form under a claim holds no ZapfDingbats.
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "81DEB0085834C7E7B7F93245CFE5974BA011DA456B48CCA99E2B5EE9A0262771",
+            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 9 0 R\n/MarkInfo <<\n/Marked true\n>>\n/AcroForm <<\n/Fields [8 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 6 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [11 0 R]\n>>\nendobj"),
         ["navigation"] = new(
-            "920F37CCE491EDAE25532D0AB355B1BB0E0F63A4624A2C3ED9313F2A82BF01F8",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "6865555D7F8A6F03CBF8C3BF0E7B3CEB52990556D6DFA11FECB38DDA8BFA72B1",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 13 0 R\n/Names <<\n/Dests <<\n/Names [(chap-1) 14 0 R (end) 15 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["navigation-pdfa2u"] = new(
-            "7B86932C9C9685B4E2795915D2E65286D071495B34D7F35BA9CAFF937D306035",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "7B9410C20CF6B6FD2F6EA47605038576FD326F9C9FE530A449AEC7F5968D21C5",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 13 0 R\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [15 0 R]\n/Names <<\n/Dests <<\n/Names [(chap-1) 16 0 R (end) 17 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["linearized"] = new(
-            "67BE09CA85A64320B725122DC9492CD17D6D55312526ACAEA9A9FF1E98F75C36",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "021136EBDF73D160637F2A9CC3523CE758C51D78FA3FDE7AC49C639D5E684D60",
             "2 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 5 0 R\n>>\nendobj"),
         ["objstm"] = new(
-            "980C7AF6BEC4C6235C3E7928DC0AE339AD34EA08E0D148B1E5AB14628AED4EA8",
+            // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+            "98954E3BCC8B2AFC3F7FF6EF5FB8AC2C266BC98B59A8A8D4C8080ACF9E1C3BDC",
             null),
     };
 
     private static readonly Dictionary<string, Golden> SignGoldens = new()
     {
         ["plain"] = new(
-            "67CDCDA5E54A4C4AB61656643F4EC41EF9107301F37A9E71C2CCF73DEC0EF760",
+            "B8E5DA0205924B9B6B09DC67FDC4D27B5239CBC238248C98CFE345D3A1BF4E50",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n>>\nendobj"),
         ["outline"] = new(
-            "6C2607A7727298E53A03B1297861E0DB2FE3B2950CC0491C91B770B1591D1EB0",
+            "E32BB4FE9F98077AC93C66F787496D78336E28EB99178132976A19DC544C43C9",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Outlines 10 0 R\n/PageMode /UseOutlines\n>>\nendobj"),
         ["tagged"] = new(
-            "BD45B32C5D8CBD6CB10F3522A970046C94CA65FD2EA75116457AEB2CC03D047E",
+            "75AEFAD3196FA07EB862079F0F40D4B27B0DFB2F6DE32A569D8CEBB8B7F7BA38",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n>>\nendobj"),
         ["pdfa2u"] = new(
-            "BC338C7A3A18909CBEC63B4E2C9817A353EE0EA446678BDE47046F7B33494229",
+            "D76F72EA62B6DC95B61AFA5E8486786CAA07A4DED072565CA3D1FEAAD516C160",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [10 0 R]\n>>\nendobj"),
         ["pdfua1"] = new(
-            "045DC5F418BCB21D9313EDA5EA6C49F594410CC902B45775BA4B0CCFF9803AF9",
+            "398015E5C8FE4E1757802A6300D6983088EFB43B784C265CB7F97296C95BDBA4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [13 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form"] = new(
-            "15F36522C07DA2599C47F8C53AFE5782330090157A963486E216549E5E08D7CF",
+            "38AEFCDF3AB10E1FEAD36B88CBD2BA8E34C8CBC01F8B603EDFFA3CF8C015FD8F",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n>>\nendobj"),
         ["lang"] = new(
-            "FC84865289F24A234E1BCAC6C2DF972BBE442992CA26D620AE859DE03EA2A532",
+            "02799833A392736A8BA0D3EE64CF4371D11F2DE334CA90B681755A28152106B4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Lang (\u00FE\u00FF\0e\0n)\n>>\nendobj"),
         ["everything"] = new(
-            "47E5E48C1842E9B346C3E504377723FD1E6EBFA0D651B04A5E1369BEE25DEB0C",
-            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [14 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 11 0 R\n/ZaDb 12 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 9 0 R\n/OutputIntents [19 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
+            // #671: re-recorded; a form under a claim holds no ZapfDingbats.
+            "09FFA5E6AF2346C278E5140F6185400F0898021B6DEC0C0FF9AC3A7750F2E523",
+            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [14 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 12 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 10 0 R\n/OutputIntents [19 0 R]\n/Lang (\u00FE\u00FF\0e\0n)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form-pdfa2u"] = new(
-            "82FE5D64796D0ADC2F9500A7308D416FA6E68B6F2057AA22176FCC4780443AA3",
-            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 12 0 R\n/AcroForm <<\n/Fields [11 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n/ZaDb 9 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [14 0 R]\n>>\nendobj"),
+            // #671: re-recorded; a form under a claim holds no ZapfDingbats.
+            "6EEFF02F4A7ABC85CA6D3CCD2CED85E8AA636E0B6133CFDBB95F691C4ED59F75",
+            "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 11 0 R\n/AcroForm <<\n/Fields [10 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 8 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [13 0 R]\n>>\nendobj"),
         ["navigation"] = new(
-            "6BD93B9AFBAF85270E80DFE4959A36FFC9ABB4ACA663C29A7D3485707EB31845",
+            "4B343171142A9B5F777E4F0E07538334157905E73265B3B339E31F0945DA2284",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/SigFlags 3\n>>\n/Names <<\n/Dests <<\n/Names [(chap-1) 16 0 R (end) 17 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["navigation-pdfa2u"] = new(
-            "CFA59BF8E4F11AC3A63B9A4FC21CCA3B9F90074753B1AA1804B40FB783A5CEF3",
+            "2B68BBC52044ACBD968FB8B2C263C9F31DF37FE3FADB7B57DEDFCE0D7D8050E1",
             "11 0 obj\n<<\n/Type /Catalog\n/Pages 9 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [13 0 R]\n/SigFlags 3\n>>\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [17 0 R]\n/Names <<\n/Dests <<\n/Names [(chap-1) 18 0 R (end) 19 0 R]\n>>\n>>\n/PageLabels <<\n/Nums [0 <<\n/S /r\n>> 2 <<\n/S /D\n>>]\n>>\n>>\nendobj"),
         ["outline-pdfa2u"] = new(
-            "D78353650BDC53DBE97D5721B0363C0AC63638F29D34069AF9EB91D18C03BB86",
+            "79539B7802C4FA4458FC21B794E19698173A8A9ADD607CC9BBB552BA909C8EA4",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Outlines 10 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/OutputIntents [12 0 R]\n>>\nendobj"),
     };
 
@@ -194,6 +212,7 @@ public sealed class CatalogGoldenTests
                 document.Conformance = PdfConformance.PdfUA1;
                 document.Tagged = true;
                 document.Language = "en";
+                FormTagging.ForUa1(document, ("f1", null));
                 break;
             case "outline-pdfa2u":
                 // The one configuration in which the two paths number the output-intent object

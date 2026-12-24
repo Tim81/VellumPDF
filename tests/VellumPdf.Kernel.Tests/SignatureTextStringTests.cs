@@ -208,22 +208,40 @@ public sealed class SignatureTextStringTests
     }
 
     /// <summary>
-    /// U+0000 to U+0017 other than the three the table defines are undefined in PDFDocEncoding
-    /// (Table D.3) and stay one byte, as 2.3.3 wrote them; U+0009, U+000A and U+000D are defined.
+    /// U+0009, U+000A and U+000D are defined in PDFDocEncoding (Table D.3, each with the note SR), so
+    /// they stay one byte.
     /// </summary>
     [Theory]
-    [InlineData(0x01)]
     [InlineData(0x09)]
     [InlineData(0x0A)]
     [InlineData(0x0D)]
-    [InlineData(0x17)]
-    public void ControlBelowU0018_staysOneByte(int codeUnit)
+    public void DefinedControl_staysOneByte(int codeUnit)
     {
         using var cert = CreateTestCertificate();
 
         var pdf = Sign(With(cert, name: "a" + S(codeUnit) + "b"));
 
         Assert.Equal(new byte[] { 0x61, (byte)codeUnit, 0x62 }, LiteralAfter(pdf, "/Name"));
+    }
+
+    /// <summary>
+    /// U+0000 to U+0008, U+000B, U+000C and U+000E to U+0017 are undefined in PDFDocEncoding (Table
+    /// D.3), so the string takes the UTF-16BE form (#778); 2.3.3 wrote them as one byte.
+    /// </summary>
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0x08)]
+    [InlineData(0x0B)]
+    [InlineData(0x0C)]
+    [InlineData(0x0E)]
+    [InlineData(0x17)]
+    public void UndefinedControl_takesTheUtf16BeForm(int codeUnit)
+    {
+        using var cert = CreateTestCertificate();
+
+        var pdf = Sign(With(cert, name: "a" + S(codeUnit) + "b"));
+
+        Assert.Equal(new byte[] { 0xFE, 0xFF, 0x00, 0x61, 0x00, (byte)codeUnit, 0x00, 0x62 }, LiteralAfter(pdf, "/Name"));
     }
 
     /// <summary>

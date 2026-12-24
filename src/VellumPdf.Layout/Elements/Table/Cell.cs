@@ -144,6 +144,11 @@ public sealed class Cell
     /// is drawn only as wide as the columns left over. Measured: a five-column span with four
     /// leading columns spoken for drew <b>one column</b> wide, ending exactly at the table's
     /// right edge. A three-column span in the equivalent narrower table did the same.</para>
+    /// <para><b>Do not pass</b> a row that breaks the rule on
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/>. Today a cell that gets no column is not
+    /// drawn; with text or a background of its own it is listed under that code, and
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save. A cell whose span runs into a
+    /// span from above is drawn over that cell, which is not listed.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> rather than from this property,
@@ -179,13 +184,27 @@ public sealed class Cell
     /// columns, so their cells move into those columns. The other is a span whose last row, the
     /// zero-based row index plus RowSpan minus one, overflows <see cref="int"/>, as
     /// <see cref="int.MaxValue"/> does from the third row on.
+    /// <para><b>A cell that gets no column is not drawn.</b> In a covered row the cells are placed
+    /// left to right, in the order added, past the columns that cells above take. A cell left out
+    /// that holds text or has a background of its own is listed as
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/>, which
+    /// <see cref="Document.StrictDiagnostics"/> refuses; otherwise the file is saved without the
+    /// cell. That code states the rule under which a row loses no cell. <b>Do not pass</b> a row
+    /// that breaks it.</para>
+    /// <para><b>Attention</b>: a covered row is measured as if no span above it took a column. Each
+    /// cell's lines are wrapped to the width of the column its position in the row gives, and the
+    /// cell can be drawn in a later one. Where those widths differ, the row can come out taller than
+    /// its text, or too short, so that the text runs over the rows below. <b>Do not pass</b>
+    /// unequal widths to <see cref="TableElement.SetColumnWidths"/> and rely on the height of a
+    /// covered row.</para>
     /// <para><b>Attention</b>: zero and negative are <b>not</b> refused, and both behave as 1. That
     /// is an accident of how the draw loop tests the span, not a guarantee, so do not write code
     /// that depends on it. A later major version will reject both.</para>
     /// <para>A span reaching past the rows this page draws is reduced to the rows actually
-    /// drawn. The <c>/RowSpan</c> attribute written into the tagged structure follows the reduced
-    /// figure, not the one you set, so a reader is never told about rows that are not on the
-    /// page.</para>
+    /// drawn. In a tagged document the <c>/RowSpan</c> attribute is the number of those rows that
+    /// have a <c>TR</c> element, and is left out when that is one. A row that draws no cell, such
+    /// as one whose columns are all covered from above, has no <c>TR</c>, so the attribute can be
+    /// less than the number of rows the cell is painted across.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from a save rather than from this property, when a spanning group that starts in a
@@ -231,6 +250,9 @@ public sealed class Cell
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public TextStyle? Style { get; init; }
 
@@ -296,16 +318,39 @@ public sealed class Cell
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
 
     /// <summary>
-    /// Optional per-element language override (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
+    /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
+    /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
-    /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
-    /// file. An empty or whitespace-only string is not written, and nothing is written when the
+    /// The string is trimmed and written as given, so a value that is not a language tag reaches the
+    /// file. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII
+    /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
+    /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
+    /// refuses the save. The check runs only under a claim: a save without one is PDF 2.0, which names
+    /// BCP 47, and nothing is checked. An
+    /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// writes U+FFFD in its place.</para>
+    /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
+    /// version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/> or
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, and the value the save writes is not a language
+    /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// </exception>
     public string? Language { get; init; }
 
     /// <summary>The runs the cell was built from, or null for a cell built from a string.</summary>
@@ -335,7 +380,7 @@ public sealed class Cell
     /// </summary>
     internal CellRunText? RunText =>
         _firstReference is { } first
-            ? PageReferences.CurrentTable(first.ReferenceAnchor!).ViewOf(this).RunText
+            ? PageReferences.CurrentTable(first).ViewOf(this).RunText
             : _runText;
 
     /// <summary>
@@ -344,7 +389,7 @@ public sealed class Cell
     /// </summary>
     internal string LaidOutContent =>
         _firstReference is { } first
-            ? PageReferences.CurrentTable(first.ReferenceAnchor!).ViewOf(this).Content
+            ? PageReferences.CurrentTable(first).ViewOf(this).Content
             : Content;
 
     /// <summary>Creates a cell with the given text content.</summary>
@@ -397,8 +442,8 @@ public sealed class Cell
     /// <see cref="TextStyle.LinkAnchor"/>, or as a page reference. The annotation covers the width
     /// the run's text is drawn at on each line it is on, as tall as the line, and is cut to the
     /// cell's box. A run that draws no glyph, or whose text measures zero wide, as Symbol text
-    /// does, gets none. <b>The links of a cell are not tagged</b>, whatever the document's
-    /// conformance, and no exception reports it. A <see cref="TextStyle.LinkUri"/> or
+    /// does, gets none. In a tagged PDF/UA-1 document each link is a <c>Link</c> element in the
+    /// cell's paragraph; without that claim the links of a cell are not tagged. A <see cref="TextStyle.LinkUri"/> or
     /// <see cref="TextStyle.LinkAnchor"/> on <see cref="Style"/> does not link a cell built from
     /// runs: that style styles none of its runs, as <see cref="Style"/> says. A run's link reaches
     /// the file through a context with a page, and throws <see cref="ArgumentNullException"/>
@@ -443,6 +488,9 @@ public sealed class Cell
     /// also raised when <see cref="Document.StrictDiagnostics"/> is set and either text of the cell
     /// is written as glyph 0, or the document has a conformance claim and the cell writes
     /// Helvetica or another Standard 14 font.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="IndexOutOfRangeException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not

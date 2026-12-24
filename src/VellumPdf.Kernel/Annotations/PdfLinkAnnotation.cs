@@ -14,6 +14,10 @@ namespace VellumPdf.Annotations;
 public sealed class PdfLinkAnnotation
 {
     /// <summary>Annotation bounding rectangle in PDF user-space (points, Y-up).</summary>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a written coordinate of magnitude above
+    /// 3.403 × 10^38</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13
+    /// allows no larger real and the file would not comply. A registered link cannot be removed, so
+    /// a new value needs a new document.</remarks>
     public required PdfRectangle Rect { get; init; }
 
     /// <summary>
@@ -28,7 +32,12 @@ public sealed class PdfLinkAnnotation
     /// <c>/A</c> action and leaves <see cref="DestPage"/>, <see cref="DestLeft"/> and
     /// <see cref="DestTop"/> out, without a message. <b>Do not pass</b> both: 3.0 will refuse the
     /// pair.</para>
+    /// <para><b>Under a PDF/A-2 claim a URI over 32,767 bytes as written, which is percent-encoded, is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/>.</exception>
     public string? Uri { get; init; }
 
     /// <summary>
@@ -87,13 +96,17 @@ public sealed class PdfLinkAnnotation
     }
 
     /// <summary>X coordinate of the destination viewport origin (PDF user-space).</summary>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see
-    /// <see cref="PdfReal"/>. Not used when <see cref="DestName"/> is set.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a magnitude above 3.403 × 10^38</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no larger real
+    /// and the file would not comply. <b>Do not pass</b> one without a claim. Not used when
+    /// <see cref="DestName"/> or <see cref="Uri"/> is set.</remarks>
     public double DestLeft { get; init; }
 
     /// <summary>Y coordinate of the destination viewport origin (PDF user-space).</summary>
-    /// <remarks>A magnitude above 3.403 × 10^38 is written but fails PDF/A validation; see
-    /// <see cref="PdfReal"/>. Not used when <see cref="DestName"/> is set.</remarks>
+    /// <remarks><b>Under a PDF/A-2 claim the save refuses a magnitude above 3.403 × 10^38</b> with
+    /// <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no larger real
+    /// and the file would not comply. <b>Do not pass</b> one without a claim. Not used when
+    /// <see cref="DestName"/> or <see cref="Uri"/> is set.</remarks>
     public double DestTop { get; init; }
 
     /// <summary>
@@ -102,6 +115,69 @@ public sealed class PdfLinkAnnotation
     /// conformance. Override only for non-PDF/A output (e.g. a non-printing link).
     /// </summary>
     public PdfAnnotationFlags Flags { get; init; } = PdfAnnotationFlags.Print;
+
+    private string? _contents;
+
+    /// <summary>
+    /// The alternate description of the link, written as <c>/Contents</c> when non-null (ISO 32000-1, 12.5.2, Table 164). A
+    /// reader that cannot show the link's text reads this instead.
+    /// </summary>
+    /// <remarks>
+    /// <b>A lone UTF-16 surrogate, and a value longer than 16,382 characters, are refused.</b> The <see langword="init"/> accessor
+    /// throws <see cref="ArgumentException"/> (<c>ParamName</c> <c>value</c>) for a string that holds an unpaired surrogate, because a
+    /// text string is written without one, and for one of more than 16,382 UTF-16 code units, whatever the conformance level: a text
+    /// string written as UTF-16BE with its byte order mark takes 2 bytes plus 2 per code unit, and 16,383 units would exceed the
+    /// 32,767 bytes ISO 19005-2, 6.1.13 allows a string in a PDF/A-2 file. This is the bound and the point of refusal of the
+    /// page-label prefix (<c>AddPageLabelRange</c>). <see langword="null"/> means no description and is accepted, and an empty
+    /// string is a valid text string and is accepted too.
+    /// <para>ISO 14289-1, 7.18.5 requires a link under PDF/UA-1 to have a description in this entry. A link referenced through
+    /// <see cref="PdfStructElem.AddLinkReference"/> with a null, empty or white-space value is refused by <c>Save</c>,
+    /// <c>SaveAsync</c> and <c>PrepareForSigning</c> under <see cref="PdfConformance.PdfUA1"/>, before anything is written. Under
+    /// that claim a link that no structure element references is refused too, with or without this entry, unless ISO
+    /// 14289-1, 7.18.1 exempts it (<see cref="PdfDocument.Save(System.IO.Stream)"/>). Without the claim the entry is written
+    /// when set, and a missing one is not refused.
+    /// The accessor is <see langword="init"/>-only, so a link that was created without a description cannot be given
+    /// one. Create the link again with <c>Contents</c> set, in a new document where the old one holds it.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value holds an unpaired surrogate, or is longer than 16,382 UTF-16 code
+    /// units.</exception>
+    public string? Contents
+    {
+        get => _contents;
+        init
+        {
+            if (value is not null)
+            {
+                if (value.Length > PageLabelTable.MaxPrefixLength)
+                    throw new ArgumentException(
+                        $"The description is {value.Length} characters long, and a /Contents string is limited to {PageLabelTable.MaxPrefixLength}, " +
+                        "which encode to 32,766 bytes (ISO 19005-2, 6.1.13 limits a string in a PDF/A-2 file to 32,767).",
+                        nameof(value));
+                for (var i = 0; i < value.Length; i++)
+                {
+                    if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                        i++;
+                    else if (char.IsSurrogate(value[i]))
+                        throw new ArgumentException($"The description holds an unpaired surrogate at index {i}.", nameof(value));
+                }
+            }
+
+            _contents = value;
+        }
+    }
+
+    /// <summary>
+    /// The quadrilaterals that are clickable, eight numbers each, written as <c>/QuadPoints</c>;
+    /// null writes none. Internal: Layout sets it for a tagged link that covers more than one
+    /// (ISO 32000-1, 12.5.6.5).
+    /// </summary>
+    internal double[]? QuadPoints { get; init; }
+
+    /// <summary>
+    /// What the refusal of an untagged link under PDF/UA-1 says to do, for a link whose caller cannot reference it.
+    /// Internal: Layout sets it. Null gives the Kernel's own advice.
+    /// </summary>
+    internal string? UntaggedRemedy { get; init; }
 
     /// <summary>Builds the annotation dictionary given the resolved destination page reference.</summary>
     internal PdfDictionary BuildDictionary(PdfIndirectReference? destPageRef)
@@ -118,6 +194,12 @@ public sealed class PdfLinkAnnotation
             // is exempt from the appearance-stream requirement but not the flag requirements
             // (verified against veraPDF). The default keeps writer output PDF/A-conformant.
             .Set(new PdfName("F"), new PdfInteger((int)Flags));
+
+        if (QuadPoints is { } quads)
+            dict.Set(new PdfName("QuadPoints"), new PdfArray([.. quads.Select(v => (PdfObject)new PdfReal(v))]));
+
+        if (Contents is not null)
+            dict.Set(new PdfName("Contents"), PdfLiteralString.FromTextString(Contents));
 
         if (Uri is not null)
         {
@@ -157,7 +239,7 @@ public sealed class PdfLinkAnnotation
     /// producing a string that is representable in ASCII (and therefore in Latin-1).
     /// ASCII characters are passed through unchanged.
     /// </summary>
-    private static string PercentEncodeNonAscii(string uri)
+    internal static string PercentEncodeNonAscii(string uri)
     {
         var sb = new System.Text.StringBuilder(uri.Length);
         Span<byte> utf8 = stackalloc byte[4]; // max UTF-8 length of a single scalar value
@@ -178,5 +260,14 @@ public sealed class PdfLinkAnnotation
             }
         }
         return sb.ToString();
+    }
+
+    // The length of what PercentEncodeNonAscii returns, without making it.
+    internal static long PercentEncodedLength(string uri)
+    {
+        long length = 0;
+        foreach (var rune in uri.AsSpan().EnumerateRunes())
+            length += rune.IsAscii ? 1 : 3L * rune.Utf8SequenceLength;
+        return length;
     }
 }

@@ -70,12 +70,15 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     }
 
     /// <summary>
-    /// The title with its number, as the heading draws it and the outline shows it unless
-    /// <see cref="Heading.BookmarkTitle"/> is set. Without a number it is the heading's text.
-    /// <c>{chapter}</c> and a table of contents read the title without the number
-    /// (<see cref="Heading.Text"/>, or <see cref="Heading.BookmarkTitle"/> when it is set).
+    /// The title with its number, as the outline shows it unless
+    /// <see cref="Heading.BookmarkTitle"/> is set. A run with <see cref="TextRun.ActualText"/> is
+    /// read as that text. Without a number and without one it is the heading's text.
+    /// <c>{chapter}</c> reads the same title without the number (<see cref="Heading.BookmarkTitle"/>
+    /// when it is set, else the text with each run's value). A table of contents line prints the
+    /// number, then <see cref="Heading.BookmarkTitle"/>, or the drawn text with each run's
+    /// <see cref="TextRun.ActualText"/> on it.
     /// </summary>
-    internal string DisplayTitle => _numberPrefix + _heading.Text;
+    internal string DisplayTitle => _numberPrefix + _heading.SpokenText;
 
     /// <summary>The characters of the number drawn before the text; 0 for none.</summary>
     internal int NumberPrefixLength => _numberPrefix?.Length ?? 0;
@@ -88,6 +91,12 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
     bool IKeepSource.KeepWithNext => _heading.KeepWithNext;
 
     bool IKeepSource.KeepTogether => _heading.KeepTogether;
+
+    /// <summary>
+    /// The zero-based number of the Hn tag a heading level is written as: 0 to 4 for H1 to H5, and 5,
+    /// which is H6, for every other level, negative ones included.
+    /// </summary>
+    internal static int TagIndex(int level) => level is >= 0 and <= 4 ? level : 5;
 
     /// <summary>Maps a heading level (0-based) to a PDF structure type.</summary>
     private static string HeadingStructType(int level) => level switch
@@ -112,6 +121,14 @@ internal sealed class HeadingRenderer : IRenderer, IPlacementSource, IPageBreakS
         _occupied = occupied;
         GeneratedAnchor = generatedAnchor;
     }
+
+    // See ParagraphRenderer.LinesAt and SplitAs233Copy. Removed in 3.0 (#688).
+    internal int LinesAt(double boxWidth, bool atPlaces) => _inner.LinesAt(boxWidth, atPlaces);
+
+    internal HeadingRenderer? SplitAs233Copy() =>
+        _inner.SplitAs233Copy() is { } inner
+            ? new HeadingRenderer(_heading, inner, _occupied, _numberPrefix, GeneratedAnchor)
+            : null;
 
     public LayoutResult Layout(LayoutContext context)
     {

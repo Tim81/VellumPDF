@@ -115,6 +115,36 @@ public sealed class OutlineBookmarkTests
         Assert.Contains("/Outlines", content);
     }
 
+    [Theory]
+    [InlineData(-1, 0, false)]
+    [InlineData(-2, -1, true)]
+    [InlineData(0, 1, true)]
+    public void SecondHeading_isUnderTheFirst_whenOneLevelDeeper_exceptAtLevel0(int first, int second, bool nested)
+    {
+        using var doc = new Document();
+        doc.Add(new Heading("First") { Level = first });
+        doc.Add(new Heading("Second") { Level = second });
+
+        var pdf = SaveToString(doc);
+
+        // A body may not run past its own endobj, so that a stream object is not read as part of the
+        // dictionary after it and give that dictionary its number.
+        var objects = System.Text.RegularExpressions.Regex.Matches(
+                pdf, @"^(\d+) 0 obj\n<<((?:(?!endobj).)*?)\n>>\nendobj",
+                System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Singleline)
+            .Select(m => (Number: m.Groups[1].Value, Body: m.Groups[2].Value))
+            .ToArray();
+        var root = objects.Single(o => o.Body.Contains("/Type /Outlines", StringComparison.Ordinal)).Number;
+        // Outline items in heading order: the objects that hold a title and a destination.
+        var items = objects.Where(o => o.Body.Contains("/Dest ", StringComparison.Ordinal) && o.Body.Contains("/Title ", StringComparison.Ordinal))
+            .Select(o => (o.Number, Parent: System.Text.RegularExpressions.Regex.Match(o.Body, @"/Parent (\d+) 0 R").Groups[1].Value))
+            .ToArray();
+
+        Assert.Equal(2, items.Length);
+        Assert.Equal(root, items[0].Parent);
+        Assert.Equal(nested ? items[0].Number : root, items[1].Parent);
+    }
+
     [Fact]
     public void Heading_onMultiplePages_destResolvesToCorrectPage()
     {

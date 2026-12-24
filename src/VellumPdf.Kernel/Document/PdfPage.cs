@@ -56,6 +56,15 @@ public sealed class PdfPage
     /// gone, so <see cref="PdfDocument.NotdefGlyphs"/> does not list a glyph 0 that bytes set here
     /// hold. <b>Do not</b> read an empty <see cref="PdfDocument.NotdefGlyphs"/> as proof that bytes
     /// set here reference no glyph 0.
+    /// <para>Setting it also discards what <see cref="Canvas.PdfCanvas.Finish"/> recorded about marked-content
+    /// tags, property-list strings, artifact boxes, numbers, <c>q</c> nesting and resource names,
+    /// so a PDF/A save does not check their limits for this page's content,
+    /// even when the bytes set are ones a canvas wrote. A font name given to
+    /// <see cref="Canvas.PdfCanvas.SetFont"/> stays among the page's resources and is still
+    /// checked.</para>
+    /// <para>It discards as well where a long shown string is divided. Bytes set here are written as they are, so
+    /// under a PDF/A-2 claim a string over 32,767 bytes in them is neither divided nor refused, even when they are the
+    /// bytes this property returned. <b>Do not pass</b> one.</para>
     /// </remarks>
     public byte[]? ContentBytes
     {
@@ -64,8 +73,58 @@ public sealed class PdfPage
         {
             _contentBytes = value;
             NotdefTally = null;
+            LongestMarkedContentTag = null;
+            PropertyListExtremes = default;
+            ContentLimits = default;
         }
     }
+
+    /// <summary>
+    /// The marked-content tag with the most characters that the canvas which last finished this page
+    /// wrote, or null. A PDF/A save judges its length. Cleared when <see cref="ContentBytes"/> is set directly.
+    /// </summary>
+    internal string? LongestMarkedContentTag { get; private set; }
+
+    /// <summary>
+    /// The largest property-list values of the canvas which last finished this page. A PDF/A save judges them.
+    /// Cleared when <see cref="ContentBytes"/> is set directly.
+    /// </summary>
+    internal Canvas.PropertyListExtremes PropertyListExtremes { get; private set; }
+
+    /// <summary>
+    /// The numbers, <c>q</c> depth and names of the canvas which last finished this page that a
+    /// PDF/A save judges. Cleared when <see cref="ContentBytes"/> is set directly.
+    /// </summary>
+    internal Canvas.ContentLimits ContentLimits { get; private set; }
+
+    /// <summary>
+    /// The content bytes a save writes. Under a PDF/A claim each shown string over 32,767 bytes is written as
+    /// several <c>Tj</c> operators, which draw the same (ISO 19005-2, 6.1.13; ISO 32000-1, 9.4.3).
+    /// </summary>
+    internal byte[] ContentToSave(bool limitApplies)
+    {
+        var content = _contentBytes ?? [];
+        if (!limitApplies || ContentLimits.Splits is not { Count: > 0 } splits)
+            return content;
+
+        using var buffer = new MemoryStream(content.Length + (splits.Count * 7));
+        var written = 0;
+        foreach (var split in splits)
+        {
+            buffer.Write(content, written, split.Offset - written);
+            buffer.Write(split.Hex ? "> Tj\n<"u8 : ") Tj\n("u8);
+            written = split.Offset;
+        }
+
+        buffer.Write(content, written, content.Length - written);
+        return buffer.ToArray();
+    }
+
+    /// <summary>The inline graphics states and shadings of this page, for a PDF/A save to
+    /// judge.</summary>
+    internal PdfDictionary ExtGStateResources => _extGStateResources;
+
+    internal PdfDictionary ShadingResources => _shadingResources;
 
     /// <summary>
     /// What the canvas that last finished this page wrote as glyph 0, as it stood at that
@@ -74,10 +133,14 @@ public sealed class PdfPage
     internal Canvas.NotdefGlyphTally? NotdefTally { get; private set; }
 
     // Called by PdfCanvas.Finish(): the bytes and the glyph-0 snapshot belong together.
-    internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef)
+    internal void SetContent(byte[] bytes, Canvas.NotdefGlyphTally? notdef, string? longestMarkedContentTag,
+        Canvas.PropertyListExtremes propertyListExtremes, Canvas.ContentLimits contentLimits)
     {
         _contentBytes = bytes;
         NotdefTally = notdef;
+        LongestMarkedContentTag = longestMarkedContentTag;
+        PropertyListExtremes = propertyListExtremes;
+        ContentLimits = contentLimits;
     }
 
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared

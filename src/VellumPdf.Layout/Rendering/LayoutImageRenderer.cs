@@ -196,7 +196,7 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         // instead would add back what the fit took away, and the sum can round above the page for a
         // fit that is exactly the room (a gap of 8.19 on A4 with 72 pt margins is one such case).
         var room = area.Height - reserve;
-        if (_h > room)
+        if (_h > room + ctx.FitSlack)
         {
             // The reason is read only when the retry on a fresh page also answers Nothing, which
             // is a call at a page top, so any other call skips building the string.
@@ -275,7 +275,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
         (double.IsFinite(points) ? "pt" : " pt");
 
     /// <summary>Draws the image XObject, emitting a tagged Figure struct element when tagging is enabled.</summary>
-    /// <remarks>See <see cref="IRenderer.Draw"/>.</remarks>
+    /// <remarks>See <see cref="IRenderer.Draw"/>. In a tagged document the Figure's
+    /// <see cref="PdfStructElem.BoundingBox"/> is the rectangle the image is drawn in, without its
+    /// margins and caption. It is not set while a transform from <c>PdfCanvas.Concat</c> applies to
+    /// the canvas.</remarks>
     /// <inheritdoc cref="IRenderer.Draw" path="/exception"/>
     public void Draw(DrawContext ctx)
     {
@@ -335,8 +338,27 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
             {
                 Mcid = mcid,
                 AltText = _img.AltText ?? "Figure",
+                BoundingBox = ctx.ElementBox(left, y, left + _w, y + _h),
             };
-            if (ParentStructElem is not null)
+            // A caption makes the Figure and the Caption the two children of one Div (ISO 32000-2,
+            // Table 372: a Caption is the first or last child of its parent; ISO/TS 32005 Table 5
+            // lists Figure and Caption as children of Div and no Caption among Document's).
+            // The Caption stays out of the Figure: 14.9.3 makes the Figure's /Alt a substitute for
+            // the whole element, so a Caption inside it would be replaced with the image.
+            if (_caption is { } caption)
+            {
+                var div = new PdfStructElem("Div");
+                ctx.StampStructElemPage(elem);
+                div.AddChild(elem);
+                caption.Draw(ctx, div);
+
+                // Inside a block's Div the pair is one child of that Div, as a paragraph is.
+                if (ParentStructElem is not null)
+                    ParentStructElem.AddChild(div);
+                else
+                    ctx.RegisterStructElemTree(div);
+            }
+            else if (ParentStructElem is not null)
             {
                 // Nested mode, as for a paragraph: the Figure is a child of the block's Div.
                 ctx.StampStructElemPage(elem);
@@ -347,17 +369,10 @@ public sealed class LayoutImageRenderer : IRenderer, IPageBreakSource, IKeepSour
                 ctx.RegisterStructElem(elem);
             }
         }
-
-        // The caption follows the Figure as its sibling: 32000-1 gives a figure no containment
-        // rule for one, and the Tagged PDF best-practice guide asks for the sibling that follows.
-        if (_caption is { } caption)
+        else if (_caption is { } untaggedCaption)
         {
-            // Inside a block's Div the caption is the Figure's next sibling in that Div; at the top
-            // level it is registered at the document, right after the Figure.
-            if (ParentStructElem is not null)
-                caption.Draw(ctx, ParentStructElem);
-            else if (caption.Draw(ctx, null) is { } captionElem)
-                ctx.RegisterStructElemTree(captionElem);
+            // Untagged: the caption's text is drawn and no structure is written.
+            untaggedCaption.Draw(ctx, null);
         }
     }
 }

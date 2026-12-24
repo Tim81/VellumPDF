@@ -55,74 +55,107 @@ public sealed class SignaturePlaceholderOptions
     /// Reserved space in bytes for the DER-encoded CMS signature blob in the /Contents
     /// hex string. Default is 8192.
     /// </summary>
+    /// <remarks>
+    /// <strong>Above 32767 is refused under a PDF/A-2 claim.</strong> ISO 19005-2, 6.1.13 allows no
+    /// string longer than 32767 bytes and exempts no signature <c>/Contents</c>, and a hex string of
+    /// 2n digits is n bytes (ISO 32000-1, 7.3.4.3). <see cref="PdfDocument.PrepareForSigning"/> throws
+    /// before anything is written when the document's <see cref="PdfDocument.Conformance"/> is
+    /// <see cref="PdfConformance.PdfA2b"/>, <see cref="PdfConformance.PdfA2u"/> or
+    /// <see cref="PdfConformance.PdfA2a"/>, because the file would fail its own claim. Without that
+    /// claim any size up to the bound below is written as given.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from <see cref="PdfDocument.PrepareForSigning"/> and the signing calls, not from this
-    /// property, when the value is negative or above 536,870,894, the largest size whose <c>/Contents</c> placeholder fits in a string. <c>ParamName</c> is <c>options</c>.
+    /// property, when the value is negative or above 536,870,894, the largest size whose <c>/Contents</c> placeholder fits in a string, or above 32767 under a PDF/A-2 claim. <c>ParamName</c> is <c>options</c>.
     /// </exception>
     public int EstimatedSignatureSizeBytes { get; init; } = 8192;
 
     /// <summary>Optional signer name written to /Name in the signature dictionary.</summary>
     /// <remarks>
-    /// <strong>No value is refused, and no character is rewritten into another.</strong> The value
-    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0020 to
-    /// U+007E, U+00A1 to U+00FF except U+00AD, and U+0000 to U+0017 is written one byte per
+    /// <strong>No character is rewritten into another.</strong> The value
+    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0009, U+000A,
+    /// U+000D, U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD is written one byte per
     /// character, unless it begins with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other
-    /// value, including one with a character above U+00FF, is written as UTF-16BE with a byte
-    /// order mark and reaches the file as written.
+    /// value, including one with a character above U+00FF or one of the control codes
+    /// PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C and U+000E to U+0017),
+    /// is written as UTF-16BE with a byte order mark and reaches the file as written.
     /// <para><strong>Do not</strong> pass a lone UTF-16 surrogate or U+001B. A lone surrogate is
     /// not a character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
     /// <para>A <see langword="null"/> or empty value is ignored: the entry is not written.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the signing call</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the signing call, not from this property, under a
+    /// PDF/A-2 claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.PrepareForSigning"/>.</exception>
     public string? SignerName { get; init; }
 
     /// <summary>Optional reason for signing, written to /Reason.</summary>
     /// <remarks>
-    /// <strong>No value is refused, and no character is rewritten into another.</strong> The value
-    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0020 to
-    /// U+007E, U+00A1 to U+00FF except U+00AD, and U+0000 to U+0017 is written one byte per
+    /// <strong>No character is rewritten into another.</strong> The value
+    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0009, U+000A,
+    /// U+000D, U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD is written one byte per
     /// character, unless it begins with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other
-    /// value, including one with a character above U+00FF, is written as UTF-16BE with a byte
-    /// order mark and reaches the file as written.
+    /// value, including one with a character above U+00FF or one of the control codes
+    /// PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C and U+000E to U+0017),
+    /// is written as UTF-16BE with a byte order mark and reaches the file as written.
     /// <para><strong>Do not</strong> pass a lone UTF-16 surrogate or U+001B. A lone surrogate is
     /// not a character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
     /// <para>A <see langword="null"/> or empty value is ignored: the entry is not written.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the signing call</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the signing call, not from this property, under a
+    /// PDF/A-2 claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.PrepareForSigning"/>.</exception>
     public string? Reason { get; init; }
 
     /// <summary>Optional signing location, written to /Location.</summary>
     /// <remarks>
-    /// <strong>No value is refused, and no character is rewritten into another.</strong> The value
-    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0020 to
-    /// U+007E, U+00A1 to U+00FF except U+00AD, and U+0000 to U+0017 is written one byte per
+    /// <strong>No character is rewritten into another.</strong> The value
+    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0009, U+000A,
+    /// U+000D, U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD is written one byte per
     /// character, unless it begins with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other
-    /// value, including one with a character above U+00FF, is written as UTF-16BE with a byte
-    /// order mark and reaches the file as written.
+    /// value, including one with a character above U+00FF or one of the control codes
+    /// PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C and U+000E to U+0017),
+    /// is written as UTF-16BE with a byte order mark and reaches the file as written.
     /// <para><strong>Do not</strong> pass a lone UTF-16 surrogate or U+001B. A lone surrogate is
     /// not a character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
     /// <para>A <see langword="null"/> or empty value is ignored: the entry is not written.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the signing call</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the signing call, not from this property, under a
+    /// PDF/A-2 claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.PrepareForSigning"/>.</exception>
     public string? Location { get; init; }
 
     /// <summary>Optional contact information, written to /ContactInfo.</summary>
     /// <remarks>
-    /// <strong>No value is refused, and no character is rewritten into another.</strong> The value
-    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0020 to
-    /// U+007E, U+00A1 to U+00FF except U+00AD, and U+0000 to U+0017 is written one byte per
+    /// <strong>No character is rewritten into another.</strong> The value
+    /// is written as a PDF text string (ISO 32000-2, Table 255). A value made only of U+0009, U+000A,
+    /// U+000D, U+0020 to U+007E, and U+00A1 to U+00FF except U+00AD is written one byte per
     /// character, unless it begins with U+00FE U+00FF or U+00EF U+00BB U+00BF. Any other
-    /// value, including one with a character above U+00FF, is written as UTF-16BE with a byte
-    /// order mark and reaches the file as written.
+    /// value, including one with a character above U+00FF or one of the control codes
+    /// PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C and U+000E to U+0017),
+    /// is written as UTF-16BE with a byte order mark and reaches the file as written.
     /// <para><strong>Do not</strong> pass a lone UTF-16 surrogate or U+001B. A lone surrogate is
     /// not a character and is written as U+FFFD. U+001B is written as it stands, and a reader takes
     /// U+001B inside a UTF-16BE string for the start of a language escape sequence (7.9.2.2.2).
     /// Version 3.0 will refuse both.</para>
     /// <para>A <see langword="null"/> or empty value is ignored: the entry is not written.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the signing call</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the signing call, not from this property, under a
+    /// PDF/A-2 claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Document.PdfDocument.PrepareForSigning"/>.</exception>
     public string? ContactInfo { get; init; }
 
     /// <summary>

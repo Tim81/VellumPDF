@@ -52,7 +52,7 @@ public sealed class DrawContext
 
     /// <summary>
     /// Whether tagged PDF output is enabled. When true, Draw implementations should
-    /// wrap their content in <see cref="PdfCanvas.BeginMarkedContent"/> /
+    /// wrap their content in <see cref="PdfCanvas.BeginMarkedContent(string)"/> /
     /// <see cref="PdfCanvas.EndMarkedContent"/> and call <see cref="RegisterStructElem"/>.
     /// </summary>
     /// <remarks>
@@ -80,6 +80,9 @@ public sealed class DrawContext
     /// one.</summary>
     internal object? OwningDocument => _document;
 
+    /// <summary>The document's language, which the catalog declares, or null.</summary>
+    internal string? DocumentLanguage => _document?.Language;
+
     /// <summary>Creates a draw context bound to the current page, its canvas, and the owning document.</summary>
     /// <remarks>
     /// Nothing is checked, and every argument is stored. A null <paramref name="page"/> leaves
@@ -90,10 +93,15 @@ public sealed class DrawContext
     /// surface later, from the first member that uses it; see the exception tags. The document
     /// constructs this type itself and never passes null; construct one yourself only to test a
     /// renderer.
-    /// <para>A <paramref name="page"/> from a different document is accepted. A link annotation
-    /// registered on it is left out of the saved file, so a box the save would otherwise refuse is
-    /// written nowhere and raises nothing. An outline entry is written anyway, with a null
-    /// destination page.</para>
+    /// <para>A <paramref name="page"/> from a different document, or one built with the
+    /// <see cref="PdfPage"/> constructor, is accepted here. A link annotation registered on it is left
+    /// out of the saved file, so a box the save would otherwise refuse is written nowhere and raises
+    /// nothing. <see cref="AddOutlineEntry(string, int, double)"/> throws
+    /// <see cref="ArgumentException"/> for it.</para>
+    /// <para><b>A tagged save refuses content a built-in renderer drew on such a page.</b> The renderer
+    /// registers its structure element on <paramref name="document"/> with that page, which the file
+    /// does not hold, and the save throws <see cref="InvalidOperationException"/>. To measure on a
+    /// throwaway page, pass a scratch document as <paramref name="document"/> too.</para>
     /// <para>Do not pass null. A later major version will throw <see cref="ArgumentNullException"/>
     /// from this constructor.</para>
     /// </remarks>
@@ -101,6 +109,10 @@ public sealed class DrawContext
     /// Raised later, not from this constructor: by a renderer that draws on a null
     /// <paramref name="canvas"/>, or by a member of this type that uses a null
     /// <paramref name="rendererContext"/> or <paramref name="document"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised later, not from this constructor, by a tagged save of <paramref name="document"/> after
+    /// a built-in renderer drew on a <paramref name="page"/> that is not one of its pages.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     /// Raised later, not from this constructor, when <paramref name="page"/> is null and
@@ -193,17 +205,32 @@ public sealed class DrawContext
     /// <paramref name="uri"/> is not validated. Empty and <c>not a uri</c> are written into
     /// <c>/URI</c> as given, and so is an absolute URI of any scheme, such as
     /// <c>javascript:alert(1)</c>. Non-ASCII characters are percent-encoded as UTF-8, and an
-    /// unpaired surrogate becomes U+FFFD first. The link is written untagged and without an
-    /// alternate description, whatever the conformance, and no exception reports it. In a document
-    /// whose <c>Conformance</c> is PDF/UA-1, the link breaks ISO 14289-1, 7.18.5 (#550). A link
-    /// whose rectangle lies wholly outside the page's crop box is exempt: clause 7.18.1 lifts the
-    /// requirements of clause 7.18 for it. A null <paramref name="uri"/> writes a link annotation
-    /// with no action, so the area is a link that goes nowhere.
+    /// unpaired surrogate becomes U+FFFD first. A null <paramref name="uri"/> writes a link
+    /// annotation with no action, so the area is a link that goes nowhere. Without a PDF/UA-1
+    /// claim the link is written untagged and without an alternate description.
+    /// <para><b>Under PDF/UA-1 the link is tagged</b> (ISO 14289-1, 7.18.5): a <c>Link</c> element
+    /// that holds a reference to the annotation and no content is added at the root of the structure
+    /// tree, and <paramref name="uri"/>, cleaned of control characters and extra white space, is the
+    /// annotation's <c>/Contents</c>. The element stands in the tree where this call is made, so
+    /// before an element the renderer registers afterwards. Text drawn under the link is not moved
+    /// into it. Nothing is added for a box that misses the page, which clause 7.18.1 exempts
+    /// (the library counts a box that only touches the edge as outside), or on a page of another document. The
+    /// <c>Link</c> element has no language of its own, so set the document's <c>Language</c>: ISO 14289-1, 7.2
+    /// requires the natural language of the description to be determinable.</para>
+    /// <para><b>A blank URI is refused under PDF/UA-1</b>: a <paramref name="uri"/> that is null, empty, or only white
+    /// space and control characters leaves no description, and, when the box is on the page, the save throws
+    /// <see cref="InvalidOperationException"/> for it. Build a new document with a URI that is not
+    /// blank.</para>
     /// <para>A non-finite coordinate in <paramref name="box"/> is accepted here, and so are finite
     /// ones whose sum overflows. The save throws when it writes the annotation's rectangle.</para>
     /// <para>Do not pass a null or relative <paramref name="uri"/>. A later major version will
     /// refuse a value that is not an absolute URI.</para>
+    /// <para><b>Under a PDF/A-2 claim a URI over 32,767 bytes as written, which is percent-encoded, is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the URI over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
     /// save overloads, not from this call, when a value written into the rectangle is not finite.
@@ -219,15 +246,51 @@ public sealed class DrawContext
     /// Raised from this call when this context was constructed with a null page and a non-null
     /// document, whether or not <paramref name="uri"/> is null. <c>ParamName</c> is <c>key</c>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
+    /// save overloads, not from this call, under PDF/UA-1 when <paramref name="uri"/> is null,
+    /// empty, or only white space and control characters, and the box is on the page.
+    /// </exception>
     public void AddUriLinkAnnotation(LayoutBox box, string uri)
     {
         var (x, y, w, h) = ToPdfRect(box);
+        var rect = new VellumPdf.Document.PdfRectangle(x, y, x + w, y + h);
+
+        // A box that 7.18.1 exempts and a page that is never written are left as they were.
+        var judged = Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && DrawsOnOwnPage
+            && !PdfDocument.IsExemptFromLinkRules(rect, PdfAnnotationFlags.Print, _page!.MediaBox);
+        var contents = judged ? LinkDescription.Of(uri, string.Empty) : null;
         var annot = new PdfLinkAnnotation
+        {
+            Rect = rect,
+            Uri = uri,
+            Contents = contents,
+            UntaggedRemedy = judged && contents is null
+                ? "AddUriLinkAnnotation was given a URI that is null, empty, or only white space and control characters, " +
+                  "so the link has no description. Pass a URI with other characters, or remove the claim, and build " +
+                  "the document again."
+                : null,
+        };
+        _document.RegisterLinkAnnotation(_page, annot);
+        if (contents is null) return;
+
+        var link = new PdfStructElem("Link");
+        link.AddLinkReference(_page!, annot);
+        _document.RegisterStructElem(link);
+    }
+
+    /// <summary>
+    /// The link the built-in renderers write where they do not tag one: the annotation alone. Under PDF/UA-1 the save
+    /// refuses it unless ISO 14289-1, 7.18.1 exempts it.
+    /// </summary>
+    internal void AddUntaggedUriLinkAnnotation(LayoutBox box, string uri)
+    {
+        var (x, y, w, h) = ToPdfRect(box);
+        _document.RegisterLinkAnnotation(_page, new PdfLinkAnnotation
         {
             Rect = new VellumPdf.Document.PdfRectangle(x, y, x + w, y + h),
             Uri = uri,
-        };
-        _document.RegisterLinkAnnotation(_page, annot);
+        });
     }
 
     /// <summary>The conformance level of the document this context draws into.</summary>
@@ -236,15 +299,15 @@ public sealed class DrawContext
 
     /// <summary>
     /// Registers a link annotation to the named destination <paramref name="name"/>, as
-    /// <see cref="AddUriLinkAnnotation"/> registers one to a URI: the same rectangle, the same
+    /// <see cref="AddUntaggedUriLinkAnnotation"/> registers one to a URI: the same rectangle, the same
     /// registration, so a context with no page throws the same <see cref="ArgumentNullException"/>.
     /// A destination is named, not given as a GoTo action, because ISO 32000-1, 12.6.4.2 prefers
     /// the direct form.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The document claims PDF/UA-1, which a link to an anchor breaks without a Link structure
-    /// element, or the layout in progress is for this document and no element of it holds
-    /// the anchor.
+    /// The document claims PDF/UA-1 and the owner is a running band, because an untagged link
+    /// breaks ISO 14289-1, 7.18.5; or the layout in progress is for this document and no element of
+    /// it holds the anchor.
     /// </exception>
     internal void AddAnchorLinkAnnotation(LayoutBox box, string name, LinkOwner owner = LinkOwner.Run)
     {
@@ -291,6 +354,53 @@ public sealed class DrawContext
         return true;
     }
 
+    /// <summary>The page drawn to; null in a context built without one.</summary>
+    internal PdfPage? Page => _page;
+
+    /// <summary>
+    /// Whether the page drawn to is one of the document's. Another page takes none of the
+    /// document's marked content, and nothing drawn on it is saved with the document.
+    /// </summary>
+    internal bool DrawsOnOwnPage => _page is not null && ReferenceEquals(_page.Owner, _document);
+
+    /// <summary>
+    /// Writes one tagged link on this page: an annotation over <paramref name="boxes"/>, described
+    /// by <paramref name="contents"/>, and the object reference that puts it in
+    /// <paramref name="link"/> (ISO 32000-1, 14.8.4.4.2). The rectangle is the bounds of the
+    /// quadrilaterals, from the same numbers, so none lies outside it.
+    /// </summary>
+    internal void AddTaggedLinkAnnotation(
+        PdfStructElem link, IReadOnlyList<LayoutBox> boxes, string? uri, string? anchor, string contents,
+        LinkOwner owner = LinkOwner.Run)
+    {
+        if (uri is null)
+            GuardAnchorLink(anchor!, owner);
+
+        var quads = new double[boxes.Count * 8];
+        double left = double.MaxValue, bottom = double.MaxValue, right = double.MinValue, top = double.MinValue;
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            var (x, y, w, h) = ToPdfRect(boxes[i]);
+
+            // Bottom left, bottom right, top right, top left: counterclockwise, as ISO 32000-1,
+            // 12.5.6.5 orders them.
+            ((ReadOnlySpan<double>)[x, y, x + w, y, x + w, y + h, x, y + h]).CopyTo(quads.AsSpan(i * 8));
+            (left, bottom) = (Math.Min(left, x), Math.Min(bottom, y));
+            (right, top) = (Math.Max(right, x + w), Math.Max(top, y + h));
+        }
+
+        var annotation = new PdfLinkAnnotation
+        {
+            Rect = new VellumPdf.Document.PdfRectangle(left, bottom, right, top),
+            Uri = uri,
+            DestName = uri is null ? anchor : null,
+            Contents = contents,
+            QuadPoints = boxes.Count > 1 ? quads : null,
+        };
+        _document.RegisterLinkAnnotation(_page!, annotation);
+        link.AddLinkReference(_page!, annotation);
+    }
+
     private static string Describe(LinkOwner owner) => owner switch
     {
         LinkOwner.Cell => "a table cell",
@@ -298,13 +408,14 @@ public sealed class DrawContext
         _ => "a run of text",
     };
 
-    // A link to an anchor is refused under PDF/UA-1, whose links need a Link structure element this
-    // library does not write yet, and when the layout of this document knows the names its elements
-    // hold and this is not one of them. With no layout in progress for this document the name is
-    // left to the kernel document's save check.
+    // A link to an anchor from a running band is refused under PDF/UA-1, whose links need a Link
+    // structure element this library does not write there (#550). Any link to an anchor is
+    // refused when the layout of this document knows the names its elements hold and this is not
+    // one of them. With no layout in progress for this document the name is left to the kernel
+    // document's save check.
     private void GuardAnchorLink(string name, LinkOwner owner)
     {
-        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
+        if (_document.Conformance == VellumPdf.Document.PdfConformance.PdfUA1 && owner == LinkOwner.Band)
             throw new InvalidOperationException(
                 $"A link in {Describe(owner)} to the anchor \"{name}\" is refused under a PDF/UA-1 claim, because it would be an " +
                 "untagged link, which ISO 14289-1, 7.18.5 does not allow. Remove the link, or the claim.");
@@ -327,18 +438,29 @@ public sealed class DrawContext
     /// <see cref="int.MaxValue"/>.
     /// <para>A null <paramref name="title"/> and a non-finite <paramref name="layoutY"/> are
     /// accepted here and make the save throw when it writes the outline.</para>
+    /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is written as U+FFFD.</b> The
+    /// title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part
+    /// of. <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
     /// <para>Do not pass a null title or a non-finite position. A later major version will refuse
     /// both from this call. This overload is equivalent to
     /// <see cref="AddOutlineEntry(string, int, double, bool)"/> with <c>expanded</c> true, without
     /// that overload's refusals at the call.</para>
+    /// <para><b>Under a PDF/A-2 claim a title over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when this context was constructed with a null document. Also raised
     /// from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save
     /// overloads, not from this call, when <paramref name="title"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Raised from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
+    /// Raised from this call when this context was constructed with a page that its document did
+    /// not return from <c>AddPage</c> (<c>ParamName</c> <c>entry</c>, from
+    /// <see cref="PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/>); nothing is added. Also raised
+    /// from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other
     /// save overloads, not from this call, when this context was constructed with a non-null page,
     /// <paramref name="title"/> is not null, and the Y written for the destination is not finite.
     /// <paramref name="layoutY"/> reaches it through <see cref="ToPdfY"/>, so a finite one is
@@ -374,10 +496,19 @@ public sealed class DrawContext
     /// at its level + 1 finds it as the most recent earlier entry at its level, and level 0 never
     /// has a parent. So an entry at level -1 never has children: the entries after it at level 0
     /// are top-level.</para>
+    /// <para><b>A lone UTF-16 surrogate in <paramref name="title"/> is not refused; it is written as
+    /// U+FFFD.</b> The title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired
+    /// surrogate cannot be part of. <b>Do not pass</b> one: it is substituted today, and version 3.0
+    /// will refuse it.</para>
     /// <para>These refusals are raised from the <c>Draw</c> of the renderer that calls this
     /// method, which <see cref="VellumPdf.Layout.Document"/> runs inside its save, so a throw
     /// leaves that document unable to be saved again.</para>
+    /// <para><b>Under a PDF/A-2 claim a title over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// Raised from this call when <paramref name="title"/> is <see langword="null"/>. Also raised
     /// from <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> and the other save
@@ -389,6 +520,11 @@ public sealed class DrawContext
     /// Raised from this call when the Y written for the destination, <paramref name="layoutY"/>
     /// passed through <see cref="ToPdfY"/>, is not finite. A finite <paramref name="layoutY"/> is
     /// refused when <see cref="PageBounds"/>'s height is not finite or the subtraction overflows.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from this call when this context was constructed with a page that its document did
+    /// not return from <c>AddPage</c> (<c>ParamName</c> <c>entry</c>, from
+    /// <see cref="PdfDocument.AddOutlineEntry(PdfOutlineEntry)"/>); nothing is added.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when this context was constructed with a null document.
@@ -416,6 +552,17 @@ public sealed class DrawContext
         });
     }
 
+    // The bounding box of a figure or table drawn at these PDF coordinates, or null where the numbers are not
+    // known to be default user space: under a transform of the caller's, or not finite (each operand
+    // can be finite and a sum of two not) (#587). Takes any two opposite corners: a negative image width
+    // or height, which is accepted until 3.0, puts them the other way round (#996).
+    internal VellumPdf.Document.PdfRectangle? ElementBox(double llx, double lly, double urx, double ury) =>
+        Canvas.HasTransform
+            || !double.IsFinite(llx) || !double.IsFinite(lly) || !double.IsFinite(urx) || !double.IsFinite(ury)
+            ? null
+            : new VellumPdf.Document.PdfRectangle(
+                Math.Min(llx, urx), Math.Min(lly, ury), Math.Max(llx, urx), Math.Max(lly, ury));
+
     /// <summary>
     /// Registers a structure element with the document's structure tree.
     /// The element's <see cref="PdfStructElem.Page"/> is automatically set to the current page.
@@ -424,6 +571,9 @@ public sealed class DrawContext
     /// Sets <paramref name="elem"/>.Page and hands the element to the document, which keeps it only
     /// when <see cref="Tagged"/> is true and otherwise discards it. A null
     /// <paramref name="elem"/> throws from this call whether or not the document is tagged.
+    /// <para><b>Do not</b> call this on a context built with a page of another document. The call accepts it, and a tagged
+    /// document's save then refuses an element with an <see cref="PdfStructElem.Mcid"/> of 0 or more, as
+    /// <see cref="PdfStructElem.Page"/> describes.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when <paramref name="elem"/> is <see langword="null"/>, or when this
@@ -471,6 +621,8 @@ public sealed class DrawContext
     /// When <see cref="Tagged"/> is false this returns without writing, so a null
     /// <paramref name="elem"/> is accepted. When tagged, a null <paramref name="elem"/> throws
     /// from this call.
+    /// <para><b>Do not</b> call this on a context built with a page of another document. <see cref="PdfStructElem.Page"/>
+    /// describes what a tagged document's save refuses for such a page.</para>
     /// </remarks>
     /// <exception cref="NullReferenceException">
     /// Raised from this call when the document is tagged and <paramref name="elem"/> is
@@ -490,10 +642,10 @@ public sealed class DrawContext
 /// </summary>
 internal enum LinkOwner
 {
-    /// <summary>A run of text, in a paragraph, heading, list item or cell.</summary>
+    /// <summary>A run of text in a paragraph, heading or list item.</summary>
     Run,
 
-    /// <summary>A table cell's own style, over a line of a string cell.</summary>
+    /// <summary>A table cell.</summary>
     Cell,
 
     /// <summary>A running band.</summary>

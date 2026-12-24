@@ -58,7 +58,8 @@ public sealed class ParagraphLineHeightTests
     {
         var pdf = Save(doc => doc.Add(new Paragraph(Words(1500), Plain)));
 
-        Assert.Equal("2D2733554F5BF899E9D66C124669B9A5D4D3D8C142C1871A30A05F0D8C0621C7", Sha256(pdf));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.Equal("1AC9172DEC8AFA13C0F6A8E28544AAB9F4D7E3E3CD04790ACBD574D5987C8DF4", Sha256(pdf));
     }
 
     [Fact]
@@ -71,7 +72,8 @@ public sealed class ParagraphLineHeightTests
             new TextRun(Words(300), Plain),
         ])));
 
-        Assert.Equal("8B8647B8951130F931B89DBBE6D7B013D484466E120F96137EEE7269F76C884E", Sha256(pdf));
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.Equal("607B74631022C0A8D0384FB497279C6F4481EC0AF5681456DEC82E8A251D4E6E", Sha256(pdf));
     }
 
     // ── What the cached value is ─────────────────────────────────────────────

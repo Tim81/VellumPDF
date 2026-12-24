@@ -92,7 +92,7 @@ public sealed class RangeBandsOracleTests : IDisposable
         return Regex.Replace(text, @"\s+", " ").Trim();
     }
 
-    private static void AssertTheFileHoldsTheBands(string path, bool tagged)
+    private static void AssertTheFileHoldsTheBands(string path, bool tagged, bool typed = false)
     {
         var pages = PageContents(File.ReadAllBytes(path));
         Assert.Equal(7, pages.Count);
@@ -107,8 +107,15 @@ public sealed class RangeBandsOracleTests : IDisposable
         for (var p = 2; p < 7; p++)
         {
             Assert.Equal(3, Regex.Matches(pages[p], @"(?m)^BT$").Count);
-            if (tagged)
+            if (typed)
+            {
+                Assert.Single(Regex.Matches(pages[p], @"(?m)^/Artifact <</Type /Pagination /Subtype /Header>> BDC$"));
+                Assert.Single(Regex.Matches(pages[p], @"(?m)^/Artifact <</Type /Pagination /Subtype /Footer>> BDC$"));
+            }
+            else if (tagged)
+            {
                 Assert.Equal(2, Regex.Matches(pages[p], @"(?m)^/Artifact BMC$").Count);
+            }
         }
     }
 
@@ -141,9 +148,7 @@ public sealed class RangeBandsOracleTests : IDisposable
         Assert.False(timedOut, "veraPDF timed out");
         Assert.True(exit is 0 or 1, $"veraPDF exited {exit}: {VeraPdfExitCode.Describe(exit)}\n{report}\n{stderr}");
 
-        var failed = Regex.Matches(report, @"<ruleSummary\b[^>]*\bstatus=""failed""[^>]*>")
-            .Select(m => Regex.Match(m.Value, @"clause=""([^""]*)""").Groups[1].Value + "#" + Regex.Match(m.Value, @"testNumber=""([^""]*)""").Groups[1].Value)
-            .ToArray();
+        var failed = FontReportSupport.FailedRules(report);
         Assert.Empty(failed);
         Assert.True(
             report.Contains("isCompliant=\"true\"", StringComparison.Ordinal),
@@ -187,7 +192,7 @@ public sealed class RangeBandsOracleTests : IDisposable
         using var doc = Build(PdfConformance.PdfUA1, tagged: true);
         var path = Write(doc, "ua1.pdf");
 
-        AssertTheFileHoldsTheBands(path, tagged: true);
+        AssertTheFileHoldsTheBands(path, tagged: true, typed: true);
         AssertVeraPdfPasses(path, "ua1");
         AssertQpdfClean(path);
     }

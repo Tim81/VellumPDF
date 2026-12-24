@@ -845,7 +845,7 @@ public sealed class FormTests
     {
         { "abc", false },
         { "caf\u00E9 \u00A3\u00FF", false },
-        { "a\u0001b", false },
+        { "a\u0001b", true },
         { "a\tb", false },
         { "a \u00FE \u00FF", false },
         { "x\u0080y\u00ADz", true },
@@ -929,7 +929,7 @@ public sealed class FormTests
     }
 
     [Fact]
-    public void Appearance_draws_U_0080_as_the_WinAnsi_byte()
+    public void Appearance_draws_U_0080_as_a_space()
     {
         using var doc = new PdfDocument();
         var page = doc.AddPage();
@@ -945,7 +945,7 @@ public sealed class FormTests
             byte[] inflated;
             try { inflated = Decompress(pdf[data..end]); }
             catch (InvalidDataException) { inflated = []; }
-            if (FindSequence(inflated, Encoding.Latin1.GetBytes("(a\u0080b) Tj")) >= 0)
+            if (FindSequence(inflated, "(a b) Tj"u8) >= 0)
                 return;
             searchFrom = end;
         }

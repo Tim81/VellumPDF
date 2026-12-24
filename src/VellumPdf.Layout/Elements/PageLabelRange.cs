@@ -136,7 +136,8 @@ public sealed class PageLabelRange
     /// save also throws <see cref="ArgumentException"/> if <see cref="Document.Header"/> has a
     /// height that is negative or not finite, because the largest of the heights is what every page
     /// reserves. A cut text is reported and, in strict mode,
-    /// refused as for the document's band; see <see cref="RunningBand.Template"/>.
+    /// refused as for the document's band; see <see cref="RunningBand.Template"/>, which also says what
+    /// a token the band does not replace costs.
     /// <para>Two refusals come after the layout, because they need the text the document draws. A band
     /// set in an embedded font that another document made throws <see cref="ArgumentException"/>
     /// whose <see cref="ArgumentException.ParamName"/> is <c>handle</c>. A
@@ -157,8 +158,9 @@ public sealed class PageLabelRange
     /// <para>A band is drawn on a page of this range as the document's header is: the tokens
     /// <c>{page}</c> and <c>{pages}</c>, and <c>{rangepages}</c> and <c>{chapter}</c> when the band
     /// asks for them, the cut of an overlong text and its report, and the artifact marking of a
-    /// tagged document are the document's band's. A range that sets only a footer keeps the
-    /// document's header.</para>
+    /// tagged document, with its <c>Subtype</c> under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, are the document's band's. A range that
+    /// sets only a footer keeps the document's header.</para>
     /// <para><b>A band set in an embedded font ties the range to the document that owns the
     /// font</b>, as it does any style with that font: a document that did not register the font
     /// refuses the band at the save, as described above. A range with such a band is not for use

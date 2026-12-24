@@ -13,7 +13,7 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// <b>What can be known from the zone alone is refused when it is built; what depends on the document
 /// is refused by the save.</b> The constructors and <see cref="Logo"/> throw for a null zone part, a
-/// run with no style, a page reference or a heading reference, a style that sets a link, a run
+/// run with no style, a page, heading or caption reference, a style that sets a link, a run
 /// that has an <see cref="TextRun.Anchor"/>, a <see cref="VellumPdf.Fonts.Standard14"/> value the enumeration
 /// does not name, a font size that is not a positive finite number of at least 5e-6, a colour
 /// channel outside 0 to 1, an unpaired surrogate in a run's text, and an image with no area. The
@@ -28,8 +28,11 @@ namespace VellumPdf.Layout.Elements;
 /// <para>A zone holds text runs or one image, never both. A band that wants a logo beside a page
 /// number puts them in two zones.</para>
 /// <para>Each run is resolved as a <see cref="RunningBand.Template"/> is: <c>{page}</c> and
-/// <c>{pages}</c> always, and <c>{chapter}</c> when the band sets
-/// <see cref="RunningBand.ChapterToken"/>. A token never spans two runs.</para>
+/// <c>{pages}</c> always, <c>{chapter}</c> when the band sets
+/// <see cref="RunningBand.ChapterToken"/> and <c>{rangepages}</c> when it sets
+/// <see cref="RunningBand.RangePagesToken"/>. A token never spans two runs. A token a run holds
+/// that the band does not replace is reported once per band, kind and token as
+/// <see cref="LayoutDiagnosticCode.UnknownBandToken"/>; see <see cref="RunningBand.Template"/>.</para>
 /// </remarks>
 public sealed class BandZone
 {
@@ -88,12 +91,18 @@ public sealed class BandZone
     /// document cannot be saved again; see <see cref="TextStyle.FallbackFonts"/>. A tab, a line
     /// feed
     /// or another white-space control character in a run is drawn as one space, as in a template.
+    /// <para><b>A run with <see cref="TextRun.ActualText"/> that holds a token is refused</b> with
+    /// <see cref="ArgumentException"/>: <c>{page}</c>, <c>{pages}</c>, <c>{chapter}</c> or
+    /// <c>{rangepages}</c>. The band replaces a token on each page, and the replacement text would
+    /// not follow it. <b>Do not</b> set it on a run for text that changes with the page; put the
+    /// token in a run of its own.</para>
     /// <para>The sequence is copied, so changing it afterwards changes nothing.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="runs"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// A run is <see langword="null"/>, has no style, is a page or heading reference, holds an
-    /// unpaired surrogate, has an <see cref="TextRun.Anchor"/>, or its style sets a link.
+    /// A run is <see langword="null"/>, has no style, is a page, heading or caption reference, holds an
+    /// unpaired surrogate, has an <see cref="TextRun.Anchor"/>, its style sets a link, or it has
+    /// <see cref="TextRun.ActualText"/> and holds a token.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A run's font size is not a finite number of at least 5e-6, its font is a
@@ -189,6 +198,19 @@ public sealed class BandZone
         LayoutValidation.ValidateRunColor(style.Color, what, paramName);
     }
 
+    // A token is replaced on each page, and the run's ActualText is one string for all of them.
+    private static void RefuseReplacedToken(string text, int index)
+    {
+        foreach (var (token, _) in BandTokens.Entries)
+        {
+            if (text.Contains(token, StringComparison.Ordinal))
+                throw new ArgumentException(
+                    FormattableString.Invariant(
+                        $"The run at index {index} has ActualText and its text holds the token {token}. The band replaces the token on each page, and the replacement text would not follow it. Put the token in a run of its own without ActualText."),
+                    "runs");
+        }
+    }
+
     private static TextRun[] Check(IEnumerable<TextRun> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
@@ -205,7 +227,7 @@ public sealed class BandZone
             if (run.IsReference)
                 throw new ArgumentException(
                     FormattableString.Invariant(
-                        $"The run at index {i} is a {(run.ReferencesHeading ? "heading" : "page")} reference, which a band does not draw."),
+                        $"The run at index {i} is a {(run.ReferencesHeading ? "heading" : run.ReferencesCaption ? "caption" : "page")} reference, which a band does not draw."),
                     nameof(runs));
             if (run.Style.LinkUri is not null || run.Style.LinkAnchor is not null)
                 throw new ArgumentException(
@@ -217,6 +239,8 @@ public sealed class BandZone
                     FormattableString.Invariant(
                         $"The run at index {i} has an anchor, which a band does not write: {Why}"),
                     nameof(runs));
+            if (run.ActualText is not null)
+                RefuseReplacedToken(run.Text, i);
             CheckText(run.Text, run.Style, FormattableString.Invariant($"the run at index {i}"), nameof(runs));
         }
 

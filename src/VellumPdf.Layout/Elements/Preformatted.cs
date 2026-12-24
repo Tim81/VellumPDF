@@ -50,7 +50,11 @@ namespace VellumPdf.Layout.Elements;
 /// in the embedded font. Under PDF/A-2a, PDF/A-2u and PDF/UA-1 a U+FEFF or U+FFFE is refused as
 /// well, even when the font has a glyph for it, because a ToUnicode value may not be either; a
 /// paragraph writes U+FEFF with another ToUnicode value instead, see
-/// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/>. The default style is Courier,
+/// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/>. Under PDF/A-2a a private-use
+/// character (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to U+10FFFD) is refused too, whether
+/// or not the font has a glyph for it: ISO 19005-2, 6.2.11.7.3 asks for <c>/ActualText</c>, which
+/// this block cannot give. Use a <see cref="TextRun"/> with <see cref="TextRun.ActualText"/> in a
+/// <see cref="Paragraph"/> for such a character. The default style is Courier,
 /// which is not embedded, so a document that claims a standard must pass an embedded font.</para>
 /// <para><b>With no claim</b>, a character the embedded font has no glyph for is drawn as glyph 0,
 /// and the save lists it as <see cref="LayoutDiagnosticCode.NotdefGlyph"/>, as for a paragraph;
@@ -59,9 +63,12 @@ namespace VellumPdf.Layout.Elements;
 /// and tables. Alignment, justification and hyphenation do not exist on this element. A paragraph
 /// tab stop does not apply: a tab is a number of spaces. No language is written for the
 /// block.</para>
-/// <para>In a tagged document each drawn piece, the part of the block on one page, is one <c>P</c>
-/// structure element. Nothing in the character stream separates two lines, so a reader that follows
-/// the structure order alone sees the lines run together.</para>
+/// <para>In a tagged document the block is one <c>P</c> structure element, with marked content on
+/// each page it is on. The show string of a drawn line ends in a space, so that
+/// a reader of the character stream finds the line end: the text's own where the line ends in one,
+/// and otherwise one the library adds. None is added to a line the wrap cut, nor when the font has
+/// no space glyph. Under PDF/A-2a, where the wrap cuts a line just before a space, that space ends
+/// the cut line's string and the next line starts after its width.</para>
 /// <para><b>Do not rely on</b> columns lining up in a proportional font, after a zero-width
 /// character that forms a cluster of its own (a combining mark at the start of a line or after a
 /// tab), after a wide or non-BMP character, or in a Standard-14 font for a character
@@ -302,6 +309,8 @@ public sealed class Preformatted
     /// <see cref="ArgumentException"/>; see <see cref="FontReference(EmbeddedFontHandle)"/>.
     /// A font size so large that one line does not fit the page is refused by the save, before any
     /// layout, with <see cref="InvalidOperationException"/>; see the type.</para>
+    /// <para>A private-use character is accepted here. A save that claims PDF/A-2a refuses it; see
+    /// the type.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.

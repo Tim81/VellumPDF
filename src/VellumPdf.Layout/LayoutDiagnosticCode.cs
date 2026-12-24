@@ -23,8 +23,8 @@ public enum LayoutDiagnosticCode
 {
     // Reserved, not defined here, so that later members do not collide:
     //   105 SymbolFontMeasuredAsZero (Error), 204 ListDepthCapped, 205 ListEntriesCapped, 206
-    //   ListEntrySkipped (all Error), 302 SurplusCell (Error), 402 UnknownBandToken. The rest of
-    //   the 8xx block stays free for later pagination reports.
+    //   ListEntrySkipped (all Error). The rest of the 8xx block stays free for later pagination
+    //   reports.
 
     /// <summary>
     /// A <see cref="Elements.TextRun"/> with a null style that yields no word, so it saved without
@@ -151,6 +151,61 @@ public enum LayoutDiagnosticCode
     CellWhiteSpaceDropped = 301,
 
     /// <summary>
+    /// A table cell that holds text, or has a background of its own, is not drawn, because it got
+    /// no column. The message names the row and the cell, counted from zero in the order they were
+    /// added.
+    /// </summary>
+    /// <remarks>
+    /// <b>The cell is missing from the page and from extracted text, so this is an error and strict
+    /// mode refuses the save.</b> <see cref="LayoutDiagnostic.Count"/> is 1 for a cell of a table
+    /// the document draws, however many pages repeat its row. A cell with empty text and no
+    /// background of its own is not listed, whatever its row's
+    /// <see cref="Elements.Table.Row.Background"/>. A row that no page draws is not listed either.
+    /// <para><b>The rule.</b> A row loses no cell when the
+    /// <see cref="Elements.Table.Cell.ColSpan"/> values of its cells add up to no more than its
+    /// free columns, and no <see cref="Elements.Table.Cell.ColSpan"/> cell of that row or an
+    /// earlier one runs into a span from above. A free column is one that no
+    /// <see cref="Elements.Table.Cell.RowSpan"/> from an earlier row covers.</para>
+    /// <para><b>Do not pass</b> a row that breaks this rule. Today a cell that gets no column is
+    /// not drawn and is listed as above, and a <see cref="Elements.Table.Cell.ColSpan"/> cell that
+    /// runs into a span from above is drawn over that cell, which is not listed. A later major
+    /// version refuses a cell that gets no column.</para>
+    /// </remarks>
+    SurplusCell = 302,
+
+    /// <summary>
+    /// Under a PDF/UA-1 claim, a table was written as something other than a regular grid: a cell
+    /// runs into a cell that a <see cref="Elements.Table.Cell.RowSpan"/> holds, or two rows fill a
+    /// different number of columns. The validator veraPDF refuses such a
+    /// file under its rules 7.2-15, 7.2-42 and 7.2-43. The text of ISO 14289-1 and of the table
+    /// clauses of ISO 32000-1 has no such rule, so <see cref="LayoutDiagnostic.Clause"/> is null. A
+    /// warning: strict mode saves the file.
+    /// </summary>
+    /// <remarks>
+    /// The message names the page, the rows and, for an overlap, the cell, counted from 0. There is
+    /// one item for each <c>Table</c> element, for the first fault found in it, so correcting it can show
+    /// another. A table that a page end splits is one element, read as its pages are drawn. In it, a row
+    /// with a cell of its own is given an empty <c>TD</c> for every column that no cell and no span
+    /// covers, one for each stretch of them, so rows of different widths are not reported there.
+    /// A wider row or an overlap is reported where it is found. A cut span is held until the last
+    /// piece of the table is drawn, so a <see cref="Rendering.Table.TableRenderer"/> of yours that
+    /// drops that piece, or draws a piece out of turn, does not report it.
+    /// <para>A page break inside the <see cref="Elements.Table.Cell.RowSpan"/> of a repeated header
+    /// cell still lays the data rows the cell covers on the later page out without it, so any cell to
+    /// their right is drawn moved left, out of its column (#877). In a table the document splits, the
+    /// structure tree keeps each cell in its column, with an empty <c>TD</c> where the header cell holds
+    /// one. That holds for the rows the header spans reach and the rows a data cell's RowSpan joins to
+    /// them, when every cell of them fits the columns free in the whole table; otherwise all of them
+    /// are tagged as they are drawn. A row that is given an empty <c>TD</c> under a cut span is
+    /// reported, with a message that names no validator rule. A data cell whose RowSpan ends past
+    /// <see cref="int.MaxValue"/> does not hold its rows on one page, and is reported the same way. A
+    /// wider row or an overlap found on any page of the table is named instead.</para>
+    /// <para>Only tables that <see cref="Rendering.Table.TableRenderer"/> draws into the structure
+    /// tree are looked at. Structure that a renderer of yours writes itself is not.</para>
+    /// </remarks>
+    IrregularTable = 303,
+
+    /// <summary>
     /// A list item that is a child of a child, or deeper, holds a null text, and the save drew
     /// nothing of it. <see cref="LayoutDiagnostic.Count"/> is the number of such items the list's
     /// element reached first. An item is counted once in the whole save, under the first list the
@@ -247,19 +302,19 @@ public enum LayoutDiagnosticCode
     /// they left such an entry, and one reports it although the new layout would have placed its
     /// entries as the twin did.</para>
     /// <list type="bullet">
-    /// <item>A list a renderer of yours holds is laid out as before and does not report this code
-    /// or <see cref="ListEntryPartDropped"/>, because the document did not place it.</item>
-    /// <item>A <see cref="Rendering.ListRenderer"/> built to start at a later entry does not report
+    /// <item><description>A list a renderer of yours holds is laid out as before and does not report this code
+    /// or <see cref="ListEntryPartDropped"/>, because the document did not place it.</description></item>
+    /// <item><description>A <see cref="Rendering.ListRenderer"/> built to start at a later entry does not report
     /// this code, although it can report <see cref="ListEntryPartDropped"/>, so such a list can
-    /// save under strict mode although it differs from the new layout.</item>
-    /// <item>A list that holds an entry no page holds is placed where each entry falls by the new
+    /// save under strict mode although it differs from the new layout.</description></item>
+    /// <item><description>A list that holds an entry no page holds is placed where each entry falls by the new
     /// layout too. On its own it reports <see cref="ListEntryPartDropped"/> and not this code.
     /// When the continuation limit or a document-wide cause also lays it out as its twin, it
     /// reports this code, because the twin does not look for such an entry and counts that list's
     /// entries as it counts any other's. It reports <see cref="ListEntryPartDropped"/> only for a
     /// part it placed and could not draw. An entry whose text the clamp would have narrowed is
     /// counted here instead, so the same entries can report 208 alone, and 207 alone once a
-    /// renderer of yours is added to the document.</item>
+    /// renderer of yours is added to the document.</description></item>
     /// </list>
     /// <para>A moved entry is counted by the piece of the list that starts it, in the layout the
     /// list was given, so the count of a list that runs over several pages adds up its pieces and
@@ -336,6 +391,24 @@ public enum LayoutDiagnosticCode
     /// <see cref="Elements.BandTruncationWarning.PageNumber"/>, not the first page cut.
     /// </remarks>
     BandTruncated = 401,
+
+    /// <summary>
+    /// A running band's text holds a brace token that the band does not replace, such as
+    /// <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>. It is reported whether or not a page draws
+    /// the band. The grammar of a token and the placeholders a band replaces are on
+    /// <see cref="Elements.RunningBand.Template"/>. There is one item per band, kind (header or
+    /// footer) and token, however many pages draw it, and <see cref="LayoutDiagnostic.Count"/> is
+    /// how many times the token appears in the band's text. The message names the band and the
+    /// token, cut after 64 characters.
+    /// </summary>
+    /// <remarks>
+    /// The text is known before the layout, so the item is bound to no page and is raised before any
+    /// page is laid out. <b>Strict mode refuses it, and the save then lays out nothing</b>, so the
+    /// document can be saved once the text is fixed. A band that cannot be changed after it is built,
+    /// such as one on a <see cref="Elements.PageBreak"/> range, saves with strict mode off. Without
+    /// strict mode the band is drawn as written, as it always was.
+    /// </remarks>
+    UnknownBandToken = 402,
 
     /// <summary>
     /// A JPEG 2000 image of a JP2 file was drawn in a document whose conformance is PDF/A-2b,
@@ -432,21 +505,203 @@ public enum LayoutDiagnosticCode
     ToUnicodeValueSubstituted = 602,
 
     /// <summary>
-    /// A link in the <see cref="Core.TextStyle.LinkUri"/> of a table cell, of
-    /// <see cref="Elements.Table.TableElement.DefaultCellStyle"/> or of a running band was not
-    /// written, because the document's conformance is PDF/UA-1, where an untagged link breaks ISO
-    /// 14289-1, 7.18.5. <see cref="LayoutDiagnostic.Count"/> is the number of links not written:
-    /// the lines of the table's cells that would have carried one, or, for a band, the pages it was
-    /// drawn on.
+    /// The document claims PDF/UA-1 and has no title, so the file has no <c>dc:title</c> in its
+    /// metadata stream, which ISO 14289-1:2014, 7.1 requires. A document-wide item; its clause is
+    /// <c>ISO 14289-1:2014, 7.1</c>.
     /// </summary>
     /// <remarks>
-    /// The text is drawn, and only the link is left out, as it was before cells and bands wrote
-    /// links. It is reported once per table element and once per band kind. <b>Strict mode refuses
-    /// it.</b> A link in a paragraph, heading or list item is written whatever the conformance, and
-    /// is not reported here. <b>Do not pass</b> a link to a cell or band of a PDF/UA-1 document; a
-    /// later major version refuses it where the style is set.
+    /// <b>Strict mode refuses it.</b> The title is missing exactly when
+    /// <see cref="VellumPdf.Document.PdfDocumentInfo.Title"/> of <see cref="Document.Info"/> is
+    /// <see langword="null"/> or empty, which is when the writer leaves out <c>dc:title</c>. A title
+    /// of only white space is written as given, so it is not reported, although it identifies
+    /// nothing. The save writes the file unchanged, and veraPDF refuses it under its rule 7.1-9.
+    /// Only <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> is read: PDF/A does not require
+    /// <c>dc:title</c>. It is reported before any layout, so a document refused for it saves once
+    /// the title is set. <b>Do not claim PDF/UA-1 without setting <see cref="Document.Info"/>
+    /// <c>.Title</c></b>; a later major version refuses it.
+    /// </remarks>
+    MissingDocumentTitle = 603,
+
+    /// <summary>
+    /// The document claims PDF/UA-1, sets no <see cref="Document.Language"/>, and writes text with no
+    /// language declared on itself or on an enclosing element, so ISO 14289-1:2014, 7.2 is not met:
+    /// the natural language of that text cannot be determined. The item's element is the first one
+    /// that writes such text, the running band when it is a band's, or the document when only the
+    /// title or subject is; its clause is <c>ISO 14289-1:2014, 7.2</c>.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> Clause 7.2 reads "Natural language shall be declared as
+    /// discussed in ISO 32000-1:2008, 14.9.2 and/or as described in ISO 32000-1:2008, 7.9.2". The
+    /// catalog <c>/Lang</c> is the default of 14.9.2.3 for every text string and every piece of
+    /// content, and the save writes none when <see cref="Document.Language"/> is
+    /// <see langword="null"/>, empty or only white space. Without one, text meets the clause only if
+    /// it carries a language of its own, so this is reported when no <c>/Lang</c> is written
+    /// <b>and</b> the save writes text that does not. The rule is by what the save writes, not by
+    /// element type:
+    /// <list type="bullet">
+    /// <item><description>Content text with no <c>/Lang</c> on its structure element or an ancestor: a
+    /// <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>, <see cref="Elements.ListItem"/>
+    /// or <see cref="Elements.Table.Cell"/> whose <c>Language</c> is <see langword="null"/>, empty or
+    /// only white space, a <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/>
+    /// through its paragraphs, a <see cref="Elements.Preformatted"/> block and a
+    /// <see cref="Elements.Caption"/> (none of which has a <c>Language</c>), and the alternate text of a
+    /// <see cref="Elements.LayoutImage"/> or <see cref="Elements.PieChart"/>, which is written whether or
+    /// not <c>AltText</c> is set. A list item's <c>Language</c> is written on the paragraph of its
+    /// content only, so a marker written as characters, in a <c>Lbl</c>, never carries it: a list
+    /// with such a marker writes undeclared text. A marker drawn as a path, and the missing marker of
+    /// <see cref="Elements.ListStyle.UnorderedNone"/>, are no text. With
+    /// <see cref="Document.DrawNestedListLevels"/> on, the items below the second level are read in
+    /// every list, so a list that falls back to two levels can be named for an item it does not draw.
+    /// The text of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block is
+    /// an artifact with no structure element, and veraPDF reads it as text all the same. The label of a
+    /// <see cref="Elements.TextRun.HeadingReference"/> with the title is not counted when its heading
+    /// has a well-formed <c>Language</c>, which the label declares.</description></item>
+    /// <item><description>Every heading writes an outline entry, a text string with no language, so a heading is
+    /// undeclared whatever its <c>Language</c>.</description></item>
+    /// <item><description>The text of a running band, which is an artifact that veraPDF also reads.</description></item>
+    /// <item><description>A written <c>dc:title</c> or <c>dc:description</c>, from <c>Info.Title</c> or
+    /// <c>Info.Subject</c> that is not null or empty: both are written as <c>rdf:Alt</c> with
+    /// <c>xml:lang="x-default"</c>, which names no language.</description></item>
+    /// </list>
+    /// Text of only white space, U+00A0 included, and the output of a renderer you wrote are not read.
+    /// The save writes
+    /// the file unchanged. veraPDF refuses it under its rule 7.2-34 for content text, 7.2-2 for
+    /// an outline entry, 7.2-22 for the alternate text of a Figure and 7.2-33 for a written title or subject; this is ISO 14289-1, 7.2 and not a
+    /// reading of those rules. It is reported before any layout. <b>Do not claim PDF/UA-1 without
+    /// setting <see cref="Document.Language"/></b>; a later major version refuses it.
+    /// </remarks>
+    MissingDocumentLanguage = 604,
+
+    /// <summary>
+    /// A <c>Language</c> value of the document or of an element that is not a language identifier,
+    /// under a claim of PDF/A-2a or PDF/UA-1, so the save writes a <c>/Lang</c> that the claim's
+    /// standard forbids. The message names the value, cut after 40 characters, and the element; the
+    /// clause is <c>ISO 19005-2:2011, 6.7.4</c> under PDF/A-2a and <c>ISO 14289-1:2014, 7.2</c>
+    /// under PDF/UA-1. Each element and value is one item.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> ISO 32000-1:2008, 14.9.2.2 reads "A language identifier shall
+    /// either be the empty text string, to indicate that the language is unknown, or a Language-Tag
+    /// as defined in RFC 3066", and both standards are built on it. The check is the grammar of RFC
+    /// 3066, section 2.1, and nothing more: a first subtag of 1 to 8 ASCII letters, then any number
+    /// of subtags of 1 to 8 ASCII letters or digits, each after one hyphen, in either case. No
+    /// registry is read, so <c>xx</c> is well-formed, and so is <c>en-1</c>; a later BCP 47
+    /// grammar, which ISO 32000-2 names for the PDF 2.0 file a save without a claim writes, is not
+    /// applied: the check runs only under a claim, where the file is PDF 1.7 and ISO 32000-1, 14.9.2
+    /// governs. The value is read as the save writes it, after trimming white space at both ends, and
+    /// a value that is empty or only white space writes no <c>/Lang</c> and is not reported. The members read are <see cref="Document.Language"/> and the
+    /// <c>Language</c> of <see cref="Elements.Paragraph"/>, <see cref="Elements.Heading"/>,
+    /// <see cref="Elements.ListItem"/> and <see cref="Elements.Table.Cell"/>; those of a
+    /// <see cref="Elements.NoteBlock"/> or <see cref="Elements.AnchoredBlock"/> are its paragraphs'. A
+    /// paragraph of an <see cref="Elements.AnchoredBlock.IsArtifact"/> block writes no structure
+    /// element, and an item below the second list level writes nothing unless
+    /// <see cref="Document.DrawNestedListLevels"/> is on, so a value there is not reported. <b>With
+    /// that setting on, every level is read</b>, because the report runs before layout and cannot know
+    /// which lists the layout draws as two levels: a value below the second level of such a list is
+    /// reported, and <see cref="Document.StrictDiagnostics"/> refuses the save, though no
+    /// <c>/Lang</c> holds it. A renderer
+    /// you wrote is not read. The save writes the value as given, and veraPDF refuses the file under
+    /// its rule 7.2-29 or 6.7.4-1. It is reported before any layout.
+    /// One item stands for one element and one value, white space at its ends aside, and
+    /// <see cref="LayoutDiagnostic.Count"/> is the number of places in the element that hold it,
+    /// such as the cells of a table.
+    /// <b>Do not pass a value that is not a Language-Tag</b>, such as <c>not a tag</c>,
+    /// <c>en_US</c> or <c>en-</c>; a later major version refuses it.
+    /// </remarks>
+    LanguageNotATag = 605,
+
+    /// <summary>
+    /// A page uses an embedded font whose OS/2 <c>fsType</c> states Restricted License embedding or
+    /// bitmap-only embedding, and the document claims PDF/A or PDF/UA-1. Both standards allow only
+    /// a font program that may legally be embedded in a file for unlimited, universal rendering
+    /// (ISO 19005-2, 6.2.11.4.1; ISO 14289-1, 7.21.4.1). One item per font, with
+    /// <see cref="LayoutDiagnostic.ElementKind"/> <see cref="LayoutElementKind.Document"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>The font is embedded and the file is written.</b> This is an error, so
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>, <c>SaveAsync</c>
+    /// and the signing calls. A licence that permits the embedding is not recorded in the font file,
+    /// so a caller who holds one can leave strict mode off. A font that no page uses is not
+    /// reported, and neither is one without the claim.
+    /// <para>A page uses a font when it selects it, also when no glyph of it is shown, as for a
+    /// table cell with an empty text. A restricted font that is loaded and not used is still written
+    /// into the file, so do not load one that the document does not need.</para>
+    /// <para><see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/> gives the same facts
+    /// before anything is drawn. A save through <see cref="VellumPdf.Document.PdfDocument"/> alone
+    /// has no diagnostics, so it reports nothing.</para>
+    /// <para><b>Do not pass</b> such a font under a claim without the licence; a later major version
+    /// refuses it.</para>
+    /// </remarks>
+    FontEmbeddingRestricted = 606,
+
+    /// <summary>
+    /// Text that holds a character of the Private Use Area (U+E000 to U+F8FF, U+F0000 to U+FFFFD,
+    /// U+100000 to U+10FFFD) is drawn with no <see cref="Elements.TextRun.ActualText"/>, and the
+    /// document claims PDF/A-2a, which asks for one (ISO 19005-2, 6.2.11.7.3). One item per element
+    /// and character; <see cref="LayoutDiagnostic.Count"/> counts the strings drawn that hold it.
+    /// The message quotes the string of the first one, cut after 40.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nothing is refused: the file is written, and does not comply without the entry.</b> This is
+    /// an error, so <see cref="Document.StrictDiagnostics"/> refuses the save, from <c>Save</c>,
+    /// <c>SaveAsync</c> and the signing calls. Give the character a <see cref="Elements.TextRun"/>
+    /// with <see cref="Elements.TextRun.ActualText"/>. An index term and a table cell, list item or
+    /// band given as a string take none; use runs where the element takes them.
+    /// <para>Two places refuse such text before this report: a <see cref="Elements.Preformatted"/>
+    /// block, and a style with <see cref="Core.TextStyle.FallbackFonts"/> drawing it without a
+    /// replacement. A character in a Standard 14 font is not reported here: the font is not
+    /// embedded, which <see cref="UnembeddedFont"/> says. A character the font has no glyph for is
+    /// not reported here either: it is drawn as glyph 0, whose ToUnicode value is U+FFFD, and
+    /// <see cref="NotdefGlyph"/> reports it. Text your renderer draws on the canvas itself is not
+    /// read. An <c>ActualText</c> your renderer opens on the canvas round a built-in renderer is
+    /// not read either, so the text is still reported.</para>
+    /// <para><b>Do not pass</b> such a character under PDF/A-2a without a replacement; version 3.0
+    /// will refuse it.</para>
+    /// </remarks>
+    PrivateUseWithoutActualText = 607,
+
+    /// <summary>
+    /// A link in a <see cref="Core.TextStyle.LinkUri"/> was not written, because the document's
+    /// conformance is PDF/UA-1 and the link would break ISO 14289-1, 7.18.5: it is a running band's,
+    /// which would be untagged, or a string table cell's where the cell's text and the URI are both blank (empty, or only
+    /// white space and control characters), which nothing describes. <see cref="LayoutDiagnostic.Count"/> is the number of pages the band was
+    /// drawn on, or the number of lines the cells draw inside themselves with a width. A cell that draws no line, one whose text is
+    /// empty or only ordinary spaces, tabs and line breaks, reports nothing.
+    /// </summary>
+    /// <remarks>
+    /// The text is drawn, and only the link is left out, as it was before bands and cells wrote links.
+    /// It is reported once per band kind and once per table. <b>Strict mode refuses it.</b> No other link
+    /// of a paragraph, heading, list item or table cell is reported here. <b>Do not pass</b> a link to a
+    /// band of a PDF/UA-1 document; a later major version refuses it where the style is set. <b>Do not
+    /// pass</b> a link with nothing to describe it to a string cell either.
     /// </remarks>
     LinkNotWritten = 701,
+
+    /// <summary>
+    /// A <see cref="Elements.Heading"/> whose tag would be the first heading of a PDF/UA-1 document
+    /// without being H1, or would descend more than one level below the heading before it. The
+    /// message names the heading's text, cut after 40 characters, its level and the tag, and the
+    /// clause is <c>ISO 14289-1:2014, 7.4.2</c>. The item's element is the heading, and
+    /// <see cref="LayoutDiagnostic.Count"/> is 1.
+    /// </summary>
+    /// <remarks>
+    /// <b>Strict mode refuses it.</b> The save writes the file as the levels say, and veraPDF
+    /// refuses that file under its UA-1 rule 7.4.2-1. Only a document whose
+    /// <see cref="Document.Conformance"/> is <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>
+    /// is read. PDF/A-2a has no such rule, so it reports nothing. The headings read are the ones
+    /// added with <see cref="Document.Add(Elements.Heading)"/>, in the order added; a heading
+    /// holds no other element and no element holds one, so a list, a table, a running band, an
+    /// anchored block, a note block and a generated table of contents contribute none. The tag is
+    /// the one <see cref="Elements.Heading.Level"/> gives: levels 0 to 4 are <c>H1</c> to
+    /// <c>H5</c>, and every other level, negative ones included, is <c>H6</c>. Each heading is
+    /// compared with the tag of the one before it, whether or not that one was reported, so
+    /// <c>H3, H1, H3</c> reports the first and the last. Moving to a shallower level, or repeating
+    /// one, is allowed. A document whose <see cref="Document.HeadingNumbering"/> is set is refused
+    /// by the save before any layout for the same two defects, with
+    /// <see cref="InvalidOperationException"/>, so this item is not reached for it.
+    /// <b>Do not give a PDF/UA-1 document a first heading below level 0, or a tag more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6)</b>; a later major version refuses it.
+    /// </remarks>
+    HeadingLevelNotAllowedByPdfUa = 702,
 
     /// <summary>
     /// A run of elements that asked to stay with the element after it, by

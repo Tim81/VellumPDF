@@ -14,6 +14,12 @@ static VellumPdf.Images.GifLoadOptions.operator !=(VellumPdf.Images.GifLoadOptio
 static VellumPdf.Images.GifLoadOptions.operator ==(VellumPdf.Images.GifLoadOptions? left, VellumPdf.Images.GifLoadOptions? right) -> bool
 VellumPdf.Annotations.PdfLinkAnnotation.DestName.get -> string?
 VellumPdf.Annotations.PdfLinkAnnotation.DestName.init -> void
+VellumPdf.Annotations.PdfLinkAnnotation.Contents.get -> string?
+VellumPdf.Annotations.PdfLinkAnnotation.Contents.init -> void
+VellumPdf.Document.PdfStructElem.AddFormFieldReference(string! fieldName) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddFormFieldReference(string! fieldName, string! exportValue) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddLinkReference(VellumPdf.Document.PdfPage! page, VellumPdf.Annotations.PdfLinkAnnotation! link) -> VellumPdf.Document.PdfStructElem!
+VellumPdf.Document.PdfStructElem.AddMarkedContent(VellumPdf.Document.PdfPage! page, int mcid) -> VellumPdf.Document.PdfStructElem!
 VellumPdf.Document.PdfDocument.AddNamedDestination(string! name, VellumPdf.Document.PdfPage! page, double left, double top) -> void
 VellumPdf.Document.PdfDocument.AddPageLabelRange(int startPageIndex, VellumPdf.Document.PdfPageLabelStyle style, string? prefix = null, int firstNumber = 1) -> void
 VellumPdf.Document.PdfPageLabelStyle
@@ -32,3 +38,34 @@ VellumPdf.Canvas.PdfCanvas.NotdefGlyphs.get -> System.Collections.Generic.IReadO
 VellumPdf.Canvas.PdfCanvas.NotdefGlyphsDropped.get -> int
 VellumPdf.Document.PdfDocument.NotdefGlyphs.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Canvas.NotdefGlyphWarning!>!
 VellumPdf.Document.PdfDocument.NotdefGlyphsDropped.get -> int
+VellumPdf.Document.PdfStructElem.ListNumbering.get -> string?
+VellumPdf.Document.PdfStructElem.ListNumbering.set -> void
+VellumPdf.Canvas.PdfArtifactSubtype
+VellumPdf.Canvas.PdfArtifactSubtype.Footer = 2 -> VellumPdf.Canvas.PdfArtifactSubtype
+VellumPdf.Canvas.PdfArtifactSubtype.Header = 1 -> VellumPdf.Canvas.PdfArtifactSubtype
+VellumPdf.Canvas.PdfArtifactSubtype.Watermark = 3 -> VellumPdf.Canvas.PdfArtifactSubtype
+VellumPdf.Canvas.PdfArtifactType
+VellumPdf.Canvas.PdfArtifactType.Background = 4 -> VellumPdf.Canvas.PdfArtifactType
+VellumPdf.Canvas.PdfArtifactType.Layout = 2 -> VellumPdf.Canvas.PdfArtifactType
+VellumPdf.Canvas.PdfArtifactType.Page = 3 -> VellumPdf.Canvas.PdfArtifactType
+VellumPdf.Canvas.PdfArtifactType.Pagination = 1 -> VellumPdf.Canvas.PdfArtifactType
+VellumPdf.Canvas.PdfPageEdges
+VellumPdf.Canvas.PdfPageEdges.Bottom = 2 -> VellumPdf.Canvas.PdfPageEdges
+VellumPdf.Canvas.PdfPageEdges.Left = 4 -> VellumPdf.Canvas.PdfPageEdges
+VellumPdf.Canvas.PdfPageEdges.None = 0 -> VellumPdf.Canvas.PdfPageEdges
+VellumPdf.Canvas.PdfPageEdges.Right = 8 -> VellumPdf.Canvas.PdfPageEdges
+VellumPdf.Canvas.PdfPageEdges.Top = 1 -> VellumPdf.Canvas.PdfPageEdges
+VellumPdf.Canvas.PdfCanvas.BeginArtifactMarkedContent(VellumPdf.Canvas.PdfArtifactType? type, VellumPdf.Canvas.PdfArtifactSubtype? subtype = null, VellumPdf.Document.PdfRectangle? bbox = null, VellumPdf.Canvas.PdfPageEdges attached = VellumPdf.Canvas.PdfPageEdges.None) -> VellumPdf.Canvas.PdfCanvas!
+VellumPdf.Canvas.PdfCanvas.BeginMarkedContent(string! tag, string? lang = null, string? actualText = null) -> int
+VellumPdf.Canvas.PdfCanvas.BeginSpanMarkedContent(string? lang = null, string? actualText = null) -> VellumPdf.Canvas.PdfCanvas!
+VellumPdf.Fonts.EmbeddedFontHandle.EmbeddingRestrictions.get -> VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Fonts.FontEmbeddingRestrictions.BitmapOnly = 4 -> VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Fonts.FontEmbeddingRestrictions.NoSubsetting = 2 -> VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Fonts.FontEmbeddingRestrictions.None = 0 -> VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Fonts.FontEmbeddingRestrictions.RestrictedLicense = 1 -> VellumPdf.Fonts.FontEmbeddingRestrictions
+VellumPdf.Document.PdfStructElem.BoundingBox.get -> VellumPdf.Document.PdfRectangle?
+VellumPdf.Document.PdfStructElem.BoundingBox.set -> void
+VellumPdf.Forms.FormFieldOptions.Description.get -> string?
+VellumPdf.Forms.FormFieldOptions.Description.init -> void
+VellumPdf.Document.PdfDocument.SetFormFont(byte[]! fontData) -> void

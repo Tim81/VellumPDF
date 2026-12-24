@@ -16,7 +16,7 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// <remarks>
 /// <para><strong>Predicate (both clauses):</strong>
 /// <c>(Alt != null &amp;&amp; Alt != '') || ActualText != null</c>.
-/// The /Alt value is a PDFDocEncoding / UTF-16BE text string on the StructElem dict.
+/// The /Alt value is a text string on the StructElem dict; a byte order mark alone is empty.
 /// The /ActualText key must be present; its value may be an empty string — veraPDF accepts
 /// an empty /ActualText as satisfying the condition (presence alone is sufficient).
 /// Confirmed by direct probing against veraPDF 1.30.2:
@@ -71,16 +71,7 @@ internal sealed class UaAltTextRule : IConformanceRule
             if (actualTextRaw is not null)
                 continue;
 
-            // /Alt present and non-empty (at least one byte) → passes.
-            var altObj = context.Resolve(dict.Get(_alt));
-            var altIsNonEmpty = altObj switch
-            {
-                PdfLiteralString s => s.Bytes.Length > 0,
-                PdfHexString s => s.Bytes.Length > 0,
-                _ => false,
-            };
-
-            if (altIsNonEmpty)
+            if (TextEntry.HasText(context, dict, _alt))
                 continue;
 
             // Neither condition satisfied → violation.

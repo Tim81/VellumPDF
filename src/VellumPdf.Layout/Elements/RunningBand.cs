@@ -95,9 +95,10 @@ public sealed class RunningBand
     /// page that holds no band, such as the blank page a recto break inserts, shows no title, and
     /// a page where a chapter starts partway down shows that chapter, although the one before it
     /// holds the top of the page. The title is the heading's <see cref="Heading.BookmarkTitle"/>
-    /// when it has one and its text otherwise. A tab, a line break, a form feed or another control
-    /// white-space character in it is drawn as a space. Headings of other levels, and anything a
-    /// custom <see cref="IRenderer"/> draws, start no chapter.</para>
+    /// when it has one, and otherwise its text with the <see cref="TextRun.ActualText"/> of each
+    /// run that has one in place of that run's text. A tab, a line break, a form feed or another
+    /// control white-space character in it is drawn as a space. Headings of other levels, and
+    /// anything a custom <see cref="IRenderer"/> draws, start no chapter.</para>
     /// <para>The token is replaced by the title as it is, so a <c>{page}</c> or <c>{chapter}</c>
     /// in the title prints as that text. The title is measured and cut with the rest of the band, so one
     /// that does not fit is truncated and reported as <see cref="Template"/> says, and a character
@@ -155,7 +156,19 @@ public sealed class RunningBand
     /// <see cref="ChapterToken"/> is set, and {rangepages} when <see cref="RangePagesToken"/> is
     /// set.</summary>
     /// <remarks>
-    /// A band is one line: a tab, a line feed, a carriage return, a form feed or any other
+    /// <b>A brace token the band does not replace is reported, and refused only in strict
+    /// mode.</b> A token is <c>{</c>, optional spaces, one or more ASCII letters, digits or
+    /// underscores, optional spaces and <c>}</c>. A token whose text is not exactly a placeholder the
+    /// band replaces, such as <c>{total}</c>, <c>{Page}</c> or <c>{ page }</c>, is drawn as written
+    /// and listed once per band, kind (header or footer) and token in
+    /// <see cref="Document.Diagnostics"/> as <see cref="LayoutDiagnosticCode.UnknownBandToken"/>,
+    /// whether or not a page draws the band. With <see cref="Document.StrictDiagnostics"/> set, the
+    /// save throws <see cref="InvalidOperationException"/> naming the band and the token, before any
+    /// layout; a band that cannot be changed after it is built, such as one on a
+    /// <see cref="PageBreak"/> range, saves with strict mode off. <c>{</c>, <c>}</c>, <c>{}</c> and <c>{a b}</c> are not tokens and are never
+    /// reported. <b>Do not pass</b> a token you want drawn as written; a later major will refuse it.
+    /// <see cref="Resolve"/> reports nothing.
+    /// <para>A band is one line: a tab, a line feed, a carriage return, a form feed or any other
     /// white-space control character in the template is drawn as one space and measured as one,
     /// so a carriage return and line feed pair is two spaces, and no white-space control
     /// character reaches the font from it. The same holds for the text a
@@ -164,7 +177,7 @@ public sealed class RunningBand
     /// <see cref="LayoutDiagnosticCode.UnencodableCharacter"/>, so
     /// <see cref="Document.StrictDiagnostics"/> does not refuse a band for one. A control
     /// character that is not white space, such as U+0001, is written as it is;
-    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> says when it is reported.
+    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> says when it is reported.</para>
     /// <para>Not checked when it is set: the constructor stores a null template, and the save
     /// throws <see cref="ArgumentNullException"/> where the band is first drawn. A template that
     /// does not fit the content box is truncated, and refused only in strict mode;
@@ -210,8 +223,9 @@ public sealed class RunningBand
     /// <see cref="TextStyle.FontRef"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this property, when the template does not fit the content box
-    /// and <see cref="Document.StrictDiagnostics"/> is <see langword="true"/>.
+    /// Raised from the save, not from this property, when the template holds a token the band does
+    /// not replace, or does not fit the content box, and <see cref="Document.StrictDiagnostics"/> is
+    /// <see langword="true"/>.
     /// It is also raised when the resolved text passes <see cref="int.MaxValue"/> characters.
     /// </exception>
     public string Template { get; }
@@ -403,6 +417,9 @@ public sealed class RunningBand
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     // RS0027 asks that an overload with optional parameters have the most parameters of its
     // overloads. This constructor shipped first with three, and the zoned constructor has three too.

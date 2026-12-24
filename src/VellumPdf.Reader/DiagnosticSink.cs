@@ -234,9 +234,22 @@ internal sealed class DiagnosticSink(int cap)
         return false;
     }
 
-    private void RecordSuppression()
+    /// <summary>How many reports the cap has dropped.</summary>
+    internal int SuppressedCount => _suppressedCount;
+
+    /// <summary>
+    /// Counts <paramref name="reports"/> dropped reports again, for a run that the reader answers from
+    /// memory instead of repeating (#633). Zero does nothing.
+    /// </summary>
+    internal void CountSuppressed(int reports)
     {
-        _suppressedCount++;
+        if (reports > 0)
+            RecordSuppression(reports);
+    }
+
+    private void RecordSuppression(int reports = 1)
+    {
+        _suppressedCount += reports;
         var message = _suppressedCount == 1
             ? $"1 diagnostic suppressed after reaching the {_cap}-entry cap (PdfReaderOptions.MaxDiagnostics)."
             : $"{_suppressedCount} diagnostics suppressed after reaching the {_cap}-entry cap (PdfReaderOptions.MaxDiagnostics).";

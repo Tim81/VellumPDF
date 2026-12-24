@@ -28,22 +28,31 @@ namespace VellumPdf.Layout.Elements;
 /// described below, each piece in the style of its characters. An empty run adds nothing to a word,
 /// so it does not separate its neighbours. A run ending in a carriage return and the next starting
 /// with a line feed are two line breaks, because each run's line breaks are read on their own.
+/// A very long paragraph can be split as 2.3.3 split it, which draws a space at the end of a run and
+/// lets a line wrap at U+202F and U+2007; see <see cref="Document.Add(IRenderer)"/>.
 /// </para>
 /// <para><b>A word wider than its line is cut at the character that does not fit.</b> When the context says so
 /// (<see cref="VellumPdf.Layout.Core.LayoutContext.BreakLongWordsAtPlaces"/>, which
 /// <see cref="VellumPdf.Layout.Document.BreakLongWordsAtPlaces"/> sets) it is cut after the last <c>/</c>, <c>\</c> or
 /// <c>-</c> that leaves the line no wider than its width, so a web address or a path ends a line at
 /// one of its segments, and at the character only when it has no such place that fits. No hyphen
-/// or other glyph is added at the cut, so the characters of the word read back as written, with the
-/// reader's line separator in the middle of them. A word that fits its line is never cut. A
+/// or other glyph is added at the cut, so in an untagged document the characters of the word read
+/// back as written, with the reader's line separator in the middle of them. A word that fits its
+/// line is never cut. A
 /// hyphen-minus before a digit, and a <c>/</c> or <c>\</c> before a digit when a digit comes before
 /// it, are places only when no other place on the line fits, because Unicode line breaking forbids
 /// a break there (UAX #14, rule LB25). A <c>?</c>, <c>&amp;</c>, <c>=</c>, <c>.</c>, <c>_</c> or
 /// <c>#</c> is not a place. The setting can make a save refuse a document that saved without it;
 /// its documentation says which refusals.</para>
-/// <para><b>Do not</b> expect a cut address to read back as one token. This version writes no
-/// marked content that joins the pieces of a cut word, so text extraction returns the pieces with a
-/// line separator between them.</para>
+/// <para>In a tagged document a word cut over two or more lines of one page, at a place or at a
+/// character, is written inside one <c>Span</c> with the whole word as <c>/ActualText</c>
+/// (ISO 32000-1, 14.9.4). Text written without spaces, as Chinese, Japanese or Thai text is, is one
+/// word to the wrap and becomes one such sequence.</para>
+/// <para><b>Do not</b> expect a cut word to read back as one token anywhere else. An untagged
+/// document writes no sequence, and neither does a word that goes on to another page, holds a run
+/// with <c>ActualText</c> or a change of link, holds a private-use or control character, U+FEFF
+/// or U+FFFE, or is longer than 16,381 UTF-16 code units with the space after
+/// it; nor does a linked word under PDF/UA-1 with a piece of no width.</para>
 /// <para>The pieces of one word that share one <see cref="TextStyle"/> instance are measured and
 /// drawn as one piece, so a word split between runs of one instance is drawn as the same word in a
 /// single run. That includes a surrogate pair split between two such runs. Pieces whose styles are
@@ -498,17 +507,40 @@ public sealed class Paragraph
     }
 
     /// <summary>
-    /// Optional per-element language override (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
+    /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
+    /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
-    /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
-    /// file. An empty or whitespace-only string is not written, and nothing is written when the
+    /// The string is trimmed and written as given, so a value that is not a language tag reaches the
+    /// file. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII
+    /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
+    /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
+    /// refuses the save. A paragraph of an artifact <see cref="AnchoredBlock"/> writes no structure element, so a value there is not reported. The check runs only under a claim: a save without one is PDF 2.0, which names
+    /// BCP 47, and nothing is checked. An
+    /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged. It is applied by <see cref="Document.Add(Paragraph)"/>; a
     /// <see cref="VellumPdf.Layout.Rendering.ParagraphRenderer"/> built directly ignores it.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// writes U+FFFD in its place.</para>
+    /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
+    /// version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/> or
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, and the value the save writes is not a language
+    /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// </exception>
     public string? Language { get; init; }
 
     // ── Constructors ─────────────────────────────────────────────────────────
@@ -556,6 +588,9 @@ public sealed class Paragraph
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Paragraph(string text, TextStyle? style = null)
     {

@@ -14,6 +14,14 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
     // See Draw: the magnitude of a start angle from which it is reduced to a full turn.
     private const double NormaliseStartAngleFrom = 1e12;
 
+    // How far the curve AppendArc writes reaches from the centre, as a multiple of the radius. It
+    // cuts a sweep into segments of 90 degrees or less with control points at 4/3 tan(delta/4); at 90
+    // degrees |B(t)| is largest near t = 0.21 and 0.79, at 1.00027253, and less for a narrower one.
+    private const double ArcReach = 1.000273;
+
+    // The miter limit a page starts with (ISO 32000-2, 8.4.3.5). Draw sets neither it nor the join.
+    private const double DefaultMiterLimit = 10;
+
     private readonly PieChart _chart;
     private LayoutBox _occupied;
 
@@ -123,14 +131,20 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         // nominal edge at this diameter. Shrinking the chart to absorb either figure is left to
         // the caller's own margin.
         var totalHeight = _placementDiameter + _chart.Margins.Vertical;
-        if (ctx.Area.Height < totalHeight) return LayoutResult.Nothing();
+        if (ctx.Area.Height + ctx.FitSlack < totalHeight) return LayoutResult.Nothing();
 
         _occupied = ctx.Area.WithHeight(totalHeight);
         return LayoutResult.Full(_occupied);
     }
 
-    /// <summary>Fills each wedge, optionally stroking separators, wrapped as an artifact when tagging is enabled.</summary>
-    /// <remarks>See <see cref="IRenderer.Draw"/>.</remarks>
+    /// <summary>Fills each wedge, optionally stroking separators. In a tagged document the chart is a Figure, or an artifact when <c>Decorative</c> is set.</summary>
+    /// <remarks>See <see cref="IRenderer.Draw"/>. In a tagged document the Figure's
+    /// <see cref="PdfStructElem.BoundingBox"/> is a square about the centre that holds the circle and,
+    /// when <see cref="PieChart.StrokeColor"/> is set, the stroke, with the miter tips of the wedges at
+    /// the centre. The tips are worked out for the miter join and the miter limit of 10 that a page
+    /// starts with. A line join or miter limit set earlier on the canvas is not read, so under a limit
+    /// above 10 a narrow wedge's tip can pass the box. The box is not set while a transform from
+    /// <c>PdfCanvas.Concat</c> applies to the canvas.</remarks>
     /// <exception cref="ArgumentException">
     /// A slice or stroke colour with a <c>NaN</c> or infinite channel is refused by <see cref="VellumPdf.Canvas.PdfCanvas"/> where it
     /// is written (<c>ParamName</c> is null). It is written only for a slice with a positive angle.
@@ -263,13 +277,46 @@ public sealed class PieChartRenderer : IRenderer, ISpaceAfterSource
         if (ctx.Tagged)
         {
             canvas.EndMarkedContent();
+
             if (mcid >= 0)
+            {
+                var half = BoxHalfSide(radius, total, drawable);
                 ctx.RegisterStructElem(new PdfStructElem("Figure")
                 {
                     Mcid = mcid,
                     AltText = _chart.AltText ?? BuildAltText(total),
+                    BoundingBox = ctx.ElementBox(cx - half, cy - half, cx + half, cy + half),
                 });
+            }
         }
+    }
+
+    // How far the painted chart reaches from its centre: the curve, and with a stroke also the
+    // corners where the stroke joins.
+    private double BoxHalfSide(double radius, double total, int drawable)
+    {
+        var curve = radius * ArcReach;
+        if (_chart.StrokeColor is null) return curve;
+
+        var halfWidth = _chart.StrokeWidth / 2;
+        if (drawable == 1) return curve + halfWidth; // a circle, with no radius and so no corner
+
+        // A radius meets the arc at a right angle, so the miter corner there lies half the width
+        // beyond the rim and half the width beside the radius.
+        var reach = Math.Max(curve + halfWidth, double.Hypot(radius + halfWidth, halfWidth));
+
+        foreach (var slice in _chart.Slices)
+        {
+            if (slice.Value <= 0) continue;
+
+            // Two radii meet at the centre. The miter there is 1 / sin(angle / 2) widths long, above
+            // 180 degrees too, and past the limit it is cut off to a bevel (8.4.3.4).
+            var sine = Math.Sin(Math.PI * (slice.Value / total));
+            if (sine > 0 && 1 / sine <= DefaultMiterLimit)
+                reach = Math.Max(reach, halfWidth / sine);
+        }
+
+        return reach;
     }
 
     /// <summary>

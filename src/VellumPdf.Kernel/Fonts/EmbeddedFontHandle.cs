@@ -29,6 +29,19 @@ public sealed class EmbeddedFontHandle
     /// <summary>PDF resource name assigned to this font (e.g. "TT1").</summary>
     public string ResourceName => Embedder.ResourceName;
 
+    /// <summary>What the font's OS/2 <c>fsType</c> field restricts, read when the font was
+    /// embedded.</summary>
+    /// <remarks>
+    /// <b>Only a strict save through <c>VellumPdf.Layout.Document</c>, under a conformance claim,
+    /// refuses a font for a value here.</b> See <see cref="FontEmbeddingRestrictions"/> for which
+    /// values, and for what the library does with each one.
+    /// <para><b>Do not pass</b> a font with <see cref="FontEmbeddingRestrictions.RestrictedLicense"/>
+    /// or <see cref="FontEmbeddingRestrictions.BitmapOnly"/> to a document without a licence that
+    /// permits the embedding. It is embedded today, and a later major version refuses it under a
+    /// conformance claim.</para>
+    /// </remarks>
+    public FontEmbeddingRestrictions EmbeddingRestrictions => Embedder.EmbeddingRestrictions;
+
     /// <summary>The font's PostScript name without a subset tag, for reports that name the
     /// font.</summary>
     internal string PostScriptName => Embedder.PostScriptName;
@@ -82,6 +95,11 @@ public sealed class EmbeddedFontHandle
     /// <see cref="VellumPdf.Canvas.PdfCanvas.NotdefGlyphs"/>, without the character. <b>Do
     /// not pass</b> a code point this method answers 0 for to <c>ShowGlyphs</c> under either
     /// claim.</para>
+    /// <para>A code point the font has a glyph for, whose glyph is outside the Adobe standard Latin
+    /// set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2: no character of the set maps to
+    /// that glyph id), makes the font descriptor Symbolic and not Nonsymbolic when the document is
+    /// saved, whether or not the glyph is drawn; see
+    /// <see cref="TrueTypeFontEmbedder.BuildFontDescriptor"/>.</para>
     /// <para>A font with a glyph for U+FEFF, U+FFFE or U+0000 gives it a non-zero id like any other
     /// character. Under PDF/A-2u, PDF/A-2a and PDF/UA-1 the save names that glyph U+2060 (for
     /// U+FEFF) or U+FFFD (for the other two) in the ToUnicode CMap, unless another character used

@@ -26,26 +26,22 @@ build, test, and submit changes to VellumPdf.
 
   **CI's poppler/font pins have a known maintenance cost.** noble's `-updates`/`-security`
   pockets keep only the newest revision of each package, so the exact revisions above eventually
-  vanish from the live apt archive on their own, with no code change involved. When that happens,
-  `ci.yml`'s "Install poppler and fonts" step still resolves them, because that step passes `-o
-  APT::Snapshot=$APT_SNAPSHOT` on both `apt-get update` and `apt-get install`, which adds the
-  dated [Ubuntu snapshot service](https://snapshot.ubuntu.com/) alongside whatever sources the
-  runner already has — additive, not a replacement, and `ubuntu-24.04`'s own sources resolve
-  through `mirror+file:/etc/apt/apt-mirrors.txt` rather than a literal `archive.ubuntu.com` host,
-  so do not assume which host actually serves a given fetch. A snapshot never evicts what it once
-  published, even after the live archive moves on, but `apt-get update` reports success (exit 0)
-  even when the snapshot fetch itself fails, so the step also greps `/var/lib/apt/lists/` for the
-  snapshot's own index files right after — that is what makes the snapshot actually having been
-  used something you can check rather than assume. The failure mode to watch for instead is a
-  genuine version bump: if poppler or a font package needs a newer release on purpose, run
+  vanish from the live apt archive on their own, with no code change involved. `ci.yml`'s
+  "Install poppler and fonts" step therefore downloads the five `.deb` files it needs
+  (`poppler-utils`, `libpoppler134`, `poppler-data`, `fonts-texgyre`, `fonts-texgyre-math`)
+  from the dated [Ubuntu snapshot service](https://snapshot.ubuntu.com/) at `$APT_SNAPSHOT`,
+  checks each against a pinned SHA-256, and installs them with `dpkg -i`; it does not run
+  `apt-get update` (#801). A snapshot never evicts what it once published, and a hash mismatch
+  fails the step. For a deliberate version bump, run
   `apt-cache policy poppler-utils fonts-dejavu-core fonts-texgyre` against a fresh `ubuntu:24.04`
   container to get the new versions, pick an `APT_SNAPSHOT` stamp that is a UTC day at or after
   the new revision's publication (stamps are midnight UTC, so a same-day publication needs the
   next day's stamp), and confirm the stamp actually resolves with `curl -sI
-  https://snapshot.ubuntu.com/ubuntu/<stamp>/dists/noble/InRelease` before using it — a
+  https://snapshot.ubuntu.com/ubuntu/<stamp>/dists/noble/InRelease` before using it: a
   future-dated or mistyped stamp does not error, it silently serves whatever is latest. Then
   update `POPPLER_VERSION` / `FONTS_DEJAVU_VERSION` / `FONTS_TEXGYRE_VERSION` and `APT_SNAPSHOT`
-  together in `ci.yml`'s job-level `env:`, and this paragraph to match.
+  together in `ci.yml`'s job-level `env:`, replace the hashes and pool paths in that step from
+  the snapshot's `Packages` indexes, and update this paragraph to match.
 
   On Windows, PATH order between shells is not reliable — the same bare
   `pdftotext` can resolve to a completely different program depending on which
@@ -97,6 +93,11 @@ dotnet test  VellumPdf.slnx -c Release
 
 Every pull request must pass **all** of the following gates before merge. Run
 them locally before pushing to avoid round-trips.
+
+In CI the `build` job runs as two legs, `net10.0` and `net11.0`, each on its own runner (#915).
+Each leg builds the whole solution, tests its own framework, and applies the oracle floors and the
+coverage gate to that run. The clean-room check, the vulnerable-package scan and the package checks
+run in the `net10.0` leg. The format check and the AOT smoke test are separate jobs.
 
 ### 1. Warnings-as-errors
 
@@ -166,11 +167,10 @@ last. `ci.yml`'s Test step sets `ORACLE_INVOCATION_LOG`, which makes
 successful, non-probe call to a per-process, per-target-framework file named
 `<base>.<tfm>.<pid>`. An identity probe and a launch that never started are both
 excluded, so neither can pad a tool's count without the tool having actually
-validated anything. A step after Test concatenates each target framework's
-files, sums a count per tool, and fails the build if any tool falls below a
-floor pinned next to that count under either `net10.0` or `net11.0`; a
-framework with no log files at all fails too. The env var is unset locally, so
-this is a no-op outside CI.
+validated anything. A step after Test concatenates the files of the leg's target
+framework, sums a count per tool, and fails the leg if any tool falls below the
+floor pinned next to that count; a leg with no log files at all fails too. The
+env var is unset locally, so this is a no-op outside CI.
 
 A tool that runs and answers is not the same as a tool that discriminated.
 `qpdf --show-linearization` exits 0 and prints no `WARNING` for both a
@@ -192,15 +192,19 @@ run wrote, so reproducing its percentage locally needs the same invocation. `cov
 reads its instrumentation scope from `coverlet.testconfig.json` (copied to every test host's
 own output directory as `testconfig.json` by `tests/Directory.Build.props`) rather than a
 `--settings` runsettings file; on the command line, `--coverlet` after `--` is only the activation
-switch:
+switch. CI selects one framework per leg with `--framework`; use `net11.0` for the other leg:
 
 ```bash
-dotnet test VellumPdf.slnx -c Release --results-directory-layout per-module \
-    --results-directory <dir> -- --coverlet
+dotnet test VellumPdf.slnx -c Release --framework net10.0 --results-directory-layout per-module \
+    --results-directory <dir> -- --coverlet --coverlet-single-hit
 ```
 
+CI passes `--coverlet-single-hit`, which caps a line's hit count at one (#801) so instrumented
+code runs faster. The gate counts a line as covered when its `hits` attribute is above zero and
+reads no other count, so the cap does not change which lines it counts as covered.
+
 Without `--results-directory-layout per-module` the gate cannot attribute a report: every test
-project now runs once per target framework, and coverlet.MTP names a report only by its write
+project runs once per target framework (in CI, one framework per leg), and coverlet.MTP names a report only by its write
 timestamp, so the flat layout puts the net10.0 and net11.0 reports of one project in the same
 directory, where two that finish in the same millisecond could overwrite each other. Per-module
 writes

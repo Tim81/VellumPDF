@@ -284,6 +284,8 @@ public static class JpxImageLoader
     /// This loader does not decode, so a codestream that uses a feature outside the baseline set
     /// without signalling it in <c>Rsiz</c> passes through.</para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="jpx"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="jpx"/> is empty.</exception>
     public static PdfImageXObject Load(byte[] jpx)
         => Load(jpx, ImageLoadOptions.Default);
 
@@ -300,6 +302,10 @@ public static class JpxImageLoader
     /// and throws <see cref="NotSupportedException"/>.
     /// </param>
     /// <returns>A <see cref="PdfImageXObject"/> with <c>/Filter /JPXDecode</c>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="jpx"/> or <paramref name="options"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="jpx"/> is empty.</exception>
     /// <exception cref="InvalidDataException">
     /// Thrown when the data is malformed, truncated, or its dimensions exceed
     /// <see cref="ImageLimits.MaxPixels"/>, or when the codestream's <c>Rsiz</c> requires a Part 2
@@ -321,6 +327,10 @@ public static class JpxImageLoader
     /// A codestream whose <c>Rsiz</c> requires a Part 2 capability outside the JPX baseline set, or
     /// has bit 14 set, is refused, as for <see cref="Load(byte[])"/>, which also says what is and
     /// is not checked.
+    /// <para><see cref="ImageLoadOptions.BitDepth"/> is ignored: the codestream is not decoded.</para>
+    /// <para><b>Do not rely on</b> the written <c>/BitsPerComponent</c>. It comes from the file's
+    /// headers, not from the samples, and ISO 32000-2, 8.9.5, Table 87 has a reader ignore it for
+    /// <c>/JPXDecode</c> data.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] jpx, ImageLoadOptions options)
     {
@@ -875,9 +885,10 @@ public static class JpxImageLoader
         // and ISO/IEC 15444-2:2004, M.9.2.4, makes the baseline ask for at least one colour specification from its
         // list: an enumerated space of IsAllowedEnumerated or an ICC profile (METH 2 or 3). So a file whose readable
         // colr boxes are all outside that list is not valid in a PDF file whatever ColorSpace says, and is refused.
-        // A box under 4 bytes holds no METHDAT and a METH 1 box under 7 bytes no enumerated value, so neither names a
-        // space: it is neither allowed nor not allowed (TryParseColr), and a file with only such boxes is not refused
-        // here.
+        // A box under 3 bytes holds no METH. A box of 3 bytes holds one, and METH 1, 2 or 3 makes it allowed, though it
+        // names no space. A vendor or reserved method is read from 4 bytes. A METH 1 box of 4 to 6 bytes holds no
+        // enumerated value and is neither allowed nor not allowed (TryParseColr). A file is refused here only when a
+        // box is not allowed and none is allowed.
         public void RefuseNoAllowedColourSpecification()
         {
             if (AllowedBoxes > 0 || NotAllowed.Count == 0)

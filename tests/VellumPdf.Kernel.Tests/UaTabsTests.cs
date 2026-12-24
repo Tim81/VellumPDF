@@ -24,11 +24,19 @@ public sealed class UaTabsTests
         }
 
         var page = doc.AddPage();
-        doc.RegisterLinkAnnotation(page, new PdfLinkAnnotation
+        var link = new PdfLinkAnnotation
         {
             Rect = new PdfRectangle(72, 72, 200, 100),
             Uri = "https://example.com",
-        });
+            Contents = "Example site",
+        };
+        doc.RegisterLinkAnnotation(page, link);
+        if (conformance == PdfConformance.PdfUA1)
+        {
+            var element = new PdfStructElem("Link");
+            element.AddLinkReference(page, link);
+            doc.RegisterStructElem(element);
+        }
 
         using var ms = new MemoryStream();
         doc.Save(ms);

@@ -50,7 +50,16 @@ public readonly record struct PieSlice
     /// In a tagged document, when <see cref="PieChart.AltText"/> is null, the chart's alternate
     /// text is composed from the labels and each slice's share. A slice whose label is null or
     /// empty is left out of that text.
+    /// <para><b>A lone UTF-16 surrogate in the composed text is written as U+FFFD.</b> <c>/Alt</c> is
+    /// a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part
+    /// of. <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
+    /// <para><b>Under a PDF/A-2 claim alternate text composed from the labels that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one. It is written, and so refused, only in
+    /// a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the composed text over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     public string? Label { get; init; }
 
     /// <summary>Copies the magnitude, colour, and label into the given variables.</summary>
@@ -66,7 +75,13 @@ public readonly record struct PieSlice
     /// <remarks>
     /// Nothing is checked here. The save refuses a negative or non-finite
     /// <paramref name="Value"/>; see <see cref="PieChart.Slices"/>.
+    /// <para><b>Under a PDF/A-2 claim alternate text composed from the labels that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one. It is written, and so refused, only in
+    /// a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the composed text over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised while the chart is laid out, which happens inside
     /// <see cref="Document.Save(System.IO.Stream)"/>, when <paramref name="Value"/> is negative or
@@ -271,7 +286,16 @@ public sealed class PieChart
     /// <remarks>
     /// Null composes the text from the slice labels, or uses <c>Pie chart</c> when no slice has
     /// one. Empty writes an empty <c>/Alt</c>. Ignored when <see cref="Decorative"/> is true.
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Alt</c> is a text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of. <b>Do not
+    /// pass</b> one: it is substituted today, and version 3.0 will refuse it.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     public string? AltText { get; init; }
 
     /// <summary>

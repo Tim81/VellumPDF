@@ -23,6 +23,15 @@ public sealed partial class ConformanceAuditG3Tests
     private static string TextOfElem(Pdf pdf, Scan scan, Elem e) =>
         Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single()));
 
+    // The content items of an element, one for each page it is on: the first page's is an integer in K
+    // and a later page's is a marked-content reference.
+    private static List<Seq> SequencesOf(Scan scan, Elem e) =>
+        [.. e.Kids.Where(k => k.Kind is "MCID" or "MCR")
+            .Select(k => scan.Sequences.Single(s => !s.Artifact && s.Page == (k.Page ?? e.Page) && s.Mcid == k.Mcid))];
+
+    private static string TextOfAll(Pdf pdf, Scan scan, Elem e) =>
+        string.Concat(SequencesOf(scan, e).Select(s => Text(pdf, s)));
+
     // ── NoteBlock: one Div, paragraphs as children, the box an artifact (#721) ──────────────────────
 
     [Theory]
@@ -39,7 +48,7 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.DoesNotContain(div.Kids, k => k.Kind == "MCID");
         Assert.Equal("Document", div.Parent!.Type);
         Assert.All(div.Children, c => Assert.Single(c.Kids));
-        Assert.Equal(["First note paragraph.", "", "Third note paragraph."],
+        Assert.Equal(["First note paragraph. ", "", "Third note paragraph. "],
             div.Children.Select(c => TextOfElem(pdf, scan, c)));
 
         // 14.8.4.2: a Div is a grouping element, so it holds no content item itself and is a Div in every
@@ -78,19 +87,19 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso32000_1_14_8_4_2_ANoteBlockThatSplitsIsOneDivWithOnePPerFragmentOfAParagraph(PdfConformance claim)
+    public void Iso32000_1_14_8_4_2_ANoteBlockThatSplitsIsOneDivWithOnePPerParagraph(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-note", claim));
         var (scan, structure) = Read(pdf);
 
-        // The construct: the block's two paragraphs, the first cut by the page end, so 2 pages and 3 fragments.
+        // The construct: the block's two paragraphs, one of them cut by the page end, so 2 pages.
         Assert.Equal(2, pdf.Reader.PageCount);
         var div = Assert.Single(structure.OfType("Div"));
 
-        // One Div for the block (not one for each page): the later fragments are children of the first
-        // piece's Div. A paragraph that crosses the page is two P elements, one for each fragment (#285);
-        // 14289-1 and ISO 19005-2 do not forbid it.
-        Assert.Equal([0, 1, 1], div.Children.Select(c => c.Page!.Value));
+        // One Div for the block (not one for each page), and one P for each paragraph: the one the
+        // page end cuts holds a content item on each of the two pages (#285).
+        Assert.Equal(["P", "P"], div.Children.Select(c => c.Type));
+        Assert.Equal([1, 2], div.Children.Select(c => c.Kids.Count).Order());
         Assert.Equal(0, div.Page);
         MatchContentToStructure(pdf, scan, structure);
         // The box is an artifact on each of the two pages, and unmatched.
@@ -108,7 +117,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a paragraph and a heading of the empty string, then a paragraph of one letter.
         var leaves = Leaves(structure);
         Assert.Equal(["P", "H1", "P"], leaves.Select(e => e.Type));
-        Assert.Equal(["", "", "x"], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "", "x "], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin of the output, not a clause: the first two sequences paint nothing, so a P and an H1 stand
         // for no content (the shape of #589 for an empty cell). 14.6.3 allows an empty marked-content
@@ -139,27 +148,13 @@ public sealed partial class ConformanceAuditG3Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphJoinsTheNextLineWithoutASpace()
-    {
-        // The construct: a heading, a list item and a note-block paragraph of words "wordN" that wrap over lines.
-        foreach (var name in WrappingFixtures)
-        {
-            var texts = WordsText(name);
-            Assert.NotEmpty(texts);
-
-            // The pin of #588: the last show string of each wrapped line has no trailing space, so the
-            // words of two lines read as one, which 14.8.2.5 and ISO 19005-2 6.7.3.2 do not allow.
-            Assert.Contains(texts, t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
-        }
-    }
-
-    [Fact(Skip = "Gap #588: the last show string of a line that wrapped at a space has no trailing space, in a " +
-        "heading, a list item and a note-block paragraph as in a paragraph.")]
     public void Iso19005_2_6_7_3_2_AWordEndingAtASoftLineEndOfAHeadingAListItemOrANoteParagraphHasASpaceInItsShowString()
     {
         foreach (var name in WrappingFixtures)
         {
-            Assert.DoesNotContain(WordsText(name),
+            var texts = WordsText(name);
+            Assert.NotEmpty(texts);
+            Assert.DoesNotContain(texts,
                 t => System.Text.RegularExpressions.Regex.IsMatch(t, @"word\d+word\d+"));
         }
     }
@@ -176,15 +171,19 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a heading of one run and a heading of three runs (plain, bold, link).
         var h1 = Assert.Single(structure.OfType("H1"));
         var h2 = Assert.Single(structure.OfType("H2"));
-        Assert.Equal("Chapter one", TextOfElem(pdf, scan, h1));
-        Assert.Equal("A heading with bold and a link", TextOfElem(pdf, scan, h2));
+        Assert.Equal("Chapter one ", TextOfElem(pdf, scan, h1));
+        var tagged = claim == PdfConformance.PdfUA1;
+        Assert.Equal(tagged ? "A heading with bold " : "A heading with bold and a link ", TextOfElem(pdf, scan, h2));
 
         // 14289-1 7.4: heading tags for headings. One Hn holding one MCID, whatever the number of runs; the
-        // three runs are three show strings (three fonts' worth of operators) in one sequence.
-        Assert.Single(h2.Kids);
+        // runs are show strings (three fonts' worth of operators) in one sequence. Under PDF/UA-1 the
+        // run that links stands in a Link inside the Hn (#550).
+        Assert.Equal(tagged ? 2 : 1, h2.Kids.Count);
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == h2.Page && s.Mcid == h2.Mcids.Single());
         Assert.Equal("H2", seq.Tag);
-        Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
+        Assert.Equal(tagged ? 2 : 3, seq.Ops.Count(o => o == "Tj"));
+        if (tagged)
+            Assert.Equal("and a link ", TextOfElem(pdf, scan, Assert.Single(h2.Children)));
         Assert.Equal(["Document", "Document"], [h1.Parent!.Type, h2.Parent!.Type]);
         // The first heading is H1 and the next is H2, so numbered headings descend without skipping (7.4.2;
         // veraPDF 7.4.2-1 passes). A weakly structured document: no H is written (7.4.4).
@@ -193,7 +192,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_4_ARunThatLinksInAHeadingOrAListItemOrACellIsAnAnnotationAndNotATaggedLink(
+    public void Iso14289_1_7_4_ARunThatLinksIsATaggedLinkUnderUa1InAHeadingAListItemAndACell(
         PdfConformance claim)
     {
         var bytes = G3Fixtures.MainFile(claim);
@@ -206,21 +205,16 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(links, l => Assert.Equal(G3Fixtures.Link, System.Text.Encoding.ASCII.GetString(
             Assert.IsType<PdfLiteralString>(pdf.Dict(l.Dict.Get(N("A"))).Get(N("URI"))).Bytes.ToArray())));
 
-        // Pin of what #550 describes: no Link element, no OBJR, no StructParent on the annotation, no
-        // Contents. 14289-1 7.18.5 asks for all of them under PDF/UA-1, which veraPDF refuses with exactly
-        // the rules 7.18.5-1, 7.18.5-2 and 7.18.1-2; under PDF/A-2a it passes (19005-2 6.7.6 only says
-        // Contents should be present).
-        Assert.DoesNotContain(structure.All, e => e.Type == "Link");
-        Assert.All(links, l =>
-        {
-            Assert.Null(l.Dict.Get(N("StructParent")));
-            Assert.Null(l.Dict.Get(N("Contents")));
-        });
-        Assert.Equal(ExpectedVeraPdfFailures("main", claim), VeraPdfFailures(Flavour(claim), bytes).Distinct().Order());
+        // Under PDF/UA-1 each of the three is tagged, with StructParent and Contents (14289-1 7.18.5).
+        // Under PDF/A-2a none is tagged (19005-2 6.7.6 says Contents should be present).
+        var expected = claim == PdfConformance.PdfUA1 ? 3 : 0;
+        Assert.Equal(expected, structure.OfType("Link").Count());
+        Assert.Equal(expected, links.Count(l => l.Dict.Get(N("StructParent")) is not null));
+        Assert.Equal(expected, links.Count(l => l.Dict.Get(N("Contents")) is not null));
+        Assert.Empty(VeraPdfFailures(Flavour(claim), bytes));
     }
 
-    [Fact(Skip = "Gap #550: a run that links is an untagged Link annotation with no Contents; ISO 14289-1 7.18.5 " +
-        "wants a Link element holding an OBJR to it, and Contents.")]
+    [Fact]
     public void Iso14289_1_7_18_5_ARunThatLinksIsATaggedLinkWithContents()
     {
         var bytes = G3Fixtures.MainFile(PdfConformance.PdfUA1);
@@ -278,16 +272,18 @@ public sealed partial class ConformanceAuditG3Tests
         var (_, structure) = Read(pdf);
 
         // The construct: H3 is the first heading. 14289-1 7.4.2 wants H1 first; the writer writes what the
-        // caller's levels say, and a PDF/UA-1 claim makes no check of them (#474, #767), so the file is refused
+        // caller's levels say, and the save reports the first heading (#767), so the file is refused
         // by veraPDF's 7.4.2-1 and by the clause.
         Assert.Equal(["H3", "H1"], structure.All.Where(e => e.Type.StartsWith('H')).Select(e => e.Type));
+        var report = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.Equal(0, report.ElementIndex);
         Assert.Equal(["7.4.2-1"], VeraPdfFailures("ua1", bytes).Distinct().Order());
     }
 
-    [Theory(Skip = "Gap #767: a first heading below level 1 or a skipped level (ISO 14289-1 7.4.2) is written under " +
-        "PDF/UA-1 without a report; #767 asks for a report through the diagnostics, which strict mode refuses.")]
+    [Theory]
     [InlineData(2, -1)]
     [InlineData(0, 2)]
+    [InlineData(2, 0)]
     public void Iso14289_1_7_4_2_AFirstHeadingBelowLevelOneOrASkippedLevelIsReportedUnderThePdfUa1Claim(
         int first, int second)
     {
@@ -300,30 +296,53 @@ public sealed partial class ConformanceAuditG3Tests
             d.StrictDiagnostics = strict;
         });
 
-        // A default save still saves, and lists the case as a diagnostic; strict mode refuses it.
+        // A default save still saves, and lists the case as a diagnostic that names the clause; strict
+        // mode refuses it. The first heading is the one reported for (2, -1) and (2, 0), the second for (0, 2).
         var doc = Build(strict: false);
-        Save(doc);
-        Assert.NotEmpty(doc.Diagnostics);
-        Assert.ThrowsAny<Exception>(() => Save(Build(strict: true)));
+        var bytes = Save(doc);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.Equal("ISO 14289-1:2014, 7.4.2", item.Clause);
+        Assert.Equal(first == 2 ? 0 : 1, item.ElementIndex);
+        Assert.Contains("7.4.2-1", VeraPdfFailures("ua1", bytes));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
+    }
+
+    [Fact]
+    public void Iso14289_1_7_4_2_ADescentThatSkipsNoLevelSavesUnderPdfUa1AndVeraPdfPassesIt()
+    {
+        var doc = G3Fixtures.Probe(PdfConformance.PdfUA1, (d, font) =>
+        {
+            var style = new TextStyle { FontRef = font, FontSize = 11 };
+            foreach (var level in new[] { 0, 1, 2, 2, 1 })
+                d.Add(new Heading("h" + level, style) { Level = level });
+            d.StrictDiagnostics = true;
+        });
+        var bytes = Save(doc);
+        using var pdf = new Pdf(bytes);
+        var (_, structure) = Read(pdf);
+
+        // The construct: H1 H2 H3 H3 H2, the clause's own note 1 shape.
+        Assert.Equal(["H1", "H2", "H3", "H3", "H2"], structure.All.Where(e => e.Type.StartsWith('H')).Select(e => e.Type));
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa);
+        Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_4_AHeadingThatSplitsAcrossAPageIsOneHnForEachPage(PdfConformance claim)
+    public void Iso14289_1_7_4_AHeadingThatSplitsAcrossAPageIsOneHn(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-heading", claim));
         var (scan, structure) = Read(pdf);
 
         // The construct: a heading of 40 words at 18 point that the page end cuts.
         Assert.Equal(2, pdf.Reader.PageCount);
-        var headings = structure.OfType("H1").ToList();
+        var heading = Assert.Single(structure.OfType("H1"));
 
-        // A pin: one H1 for each page (#285), where the heading is one logical element. Neither
-        // ISO 14289-1 nor ISO 19005-2 says a heading must be one element, and the text of the two H1
-        // elements read in order is the whole heading.
-        Assert.Equal([0, 1], headings.Select(h => h.Page!.Value));
-        Assert.Equal(Words(40).Replace(" ", ""),
-            string.Concat(headings.Select(h => TextOfElem(pdf, scan, h))).Replace(" ", ""));
+        // One logical heading is one element, with a content item on each page (#285). It starts on
+        // the first page, and the text of the two items read in order is the whole heading.
+        Assert.Equal(0, heading.Page);
+        Assert.Equal([0, 1], SequencesOf(scan, heading).Select(q => q.Page));
+        Assert.Equal(Words(40).Replace(" ", ""), TextOfAll(pdf, scan, heading).Replace(" ", ""));
         MatchContentToStructure(pdf, scan, structure);
     }
 
@@ -347,61 +366,67 @@ public sealed partial class ConformanceAuditG3Tests
         var item = list.Children[0];
         var body = Assert.Single(item.Children[1].Children);
         Assert.Equal("P", body.Type);
-        Assert.Equal("Item with bold and a link", TextOfElem(pdf, scan, body));
+        Assert.Equal("Item with bold and a link ", TextOfElem(pdf, scan, body));
         var seq = scan.Sequences.Single(s => !s.Artifact && s.Page == body.Page && s.Mcid == body.Mcids.Single());
         Assert.Equal(3, seq.Ops.Count(o => o == "Tj"));
         var label = Assert.Single(item.Children[0].Children);
-        Assert.Equal("•", TextOfElem(pdf, scan, label));
+        Assert.Equal("• ", TextOfElem(pdf, scan, label));
         Assert.Equal("P", label.Type);
     }
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_6_AnItemThatSplitsContinuesInALBodyAloneInAnotherL(PdfConformance claim)
+    public void Iso14289_1_7_6_AnItemThatSplitsIsOneLiWithOneLBody(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-list", claim));
         var (scan, structure) = Read(pdf);
 
         // The construct: one ordered item whose text the page end cuts.
         Assert.Equal(2, pdf.Reader.PageCount);
-        var lists = structure.OfType("L").ToList();
+        var list = Assert.Single(structure.OfType("L"));
 
-        // A pin (#285): the continuation is a second L > LI > LBody with no Lbl, on the next page. LI may
-        // hold LBody alone (14289-1 7.6 says Lbl and LBody "may be included"; veraPDF 7.2-20 passes).
-        Assert.Equal(2, lists.Count);
-        Assert.Equal(["Lbl", "LBody"], lists[0].Children.Single().Children.Select(c => c.Type));
-        Assert.Equal(["LBody"], lists[1].Children.Single().Children.Select(c => c.Type));
+        // One L > LI > Lbl, LBody > P, whose text stands on both pages (#285).
+        var item = Assert.Single(list.Children);
+        Assert.Equal(["Lbl", "LBody"], item.Children.Select(c => c.Type));
+        var body = Assert.Single(item.Children[1].Children);
+        Assert.Equal([0, 1], SequencesOf(scan, body).Select(s => s.Page));
         MatchContentToStructure(pdf, scan, structure);
     }
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_6_AnOrderedListHasNoListNumberingAttribute(PdfConformance claim)
+    public void Iso14289_1_7_6_AnOrderedListCarriesListNumberingDecimalUnderUaOneAndNothingUnderPdfA2a(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("split-list", claim));
         var (_, structure) = Read(pdf);
 
-        // The construct: an ordered list with the label "1.".
-        var list = structure.OfType("L").First();
-        Assert.NotEmpty(list.Children);
+        // The construct: an ordered list with the label "1.", split over two pages and one L element.
+        var lists = structure.OfType("L").ToList();
+        Assert.Single(lists);
+        Assert.NotEmpty(lists[0].Children);
 
-        // The pin behind #515: no /A on the L element, and nowhere in the tree is an attribute
-        // dictionary but the Table owner's. 14289-1 7.6 wants ListNumbering on an ordered list;
-        // veraPDF has no rule for it (Matterhorn 16-001 is human-only for the tool).
-        Assert.Null(list.Dict.Get(N("A")));
+        // 14289-1 7.6 wants ListNumbering on the L of an ordered list, and ISO 32000-1 14.8.5.5 Table 347
+        // calls it optional, so only the PDF/UA-1 claim writes it (#515). veraPDF has no rule for it
+        // (Matterhorn 16-001 is human-only for the tool), so the dictionary is read here.
+        if (claim == PdfConformance.PdfUA1)
+        {
+            Assert.All(lists, l =>
+            {
+                var attrs = pdf.Dict(l.Dict.Get(N("A")));
+                Assert.Equal(["ListNumbering", "O"], attrs.Entries.Select(e => e.Key.Value).Order(StringComparer.Ordinal));
+                Assert.Equal("List", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
+                Assert.Equal("Decimal", Assert.IsType<PdfName>(attrs.Get(N("ListNumbering"))).Value);
+            });
+        }
+        else
+        {
+            Assert.All(lists, l => Assert.Null(l.Dict.Get(N("A"))));
+        }
+
+        // Nowhere in the tree is another attribute dictionary but the Table owner's and, under UA-1, the List's.
+        var allowed = claim == PdfConformance.PdfUA1 ? new[] { "Table", "List" } : ["Table"];
         Assert.All(structure.All.Where(e => e.Dict.Get(N("A")) is not null), e =>
-            Assert.Equal("Table", Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value));
-    }
-
-    [Fact(Skip = "Gap #515: an ordered list has no ListNumbering attribute; ISO 14289-1 7.6 and ISO 32000-1 " +
-        "14.8.5.5 want it (Decimal here).")]
-    public void Iso14289_1_7_6_AnOrderedListCarriesListNumberingDecimal()
-    {
-        using var pdf = new Pdf(G3Fixtures.File("split-list", PdfConformance.PdfUA1));
-        var (_, structure) = Read(pdf);
-        var attrs = pdf.Dict(structure.OfType("L").First().Dict.Get(N("A")));
-        Assert.Equal("List", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
-        Assert.Equal("Decimal", Assert.IsType<PdfName>(attrs.Get(N("ListNumbering"))).Value);
+            Assert.Contains(Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value, allowed));
     }
 
     // ── Tables: all header rows (#649) and cells from runs (#698) ──────────────────────────────
@@ -430,7 +455,7 @@ public sealed partial class ConformanceAuditG3Tests
             Assert.Equal("Column", Assert.IsType<PdfName>(attrs.Get(N("Scope"))).Value);
             Assert.Equal("P", Assert.Single(c.Children).Type);
         });
-        Assert.Equal(["Name", "Value", "Second header", "row"],
+        Assert.Equal(["Name ", "Value ", "Second header ", "row "],
             cells.Select(c => TextOfElem(pdf, scan, c.Children[0])));
     }
 
@@ -442,18 +467,20 @@ public sealed partial class ConformanceAuditG3Tests
         var (scan, structure) = Read(pdf);
 
         // The construct: the second table, a header row then a row of two cells built from runs, one
-        // with two runs (plain, bold) and one that is a link.
+        // with two runs (plain, bold) and one that is a link, which under PDF/UA-1 is a Link child of the P.
         var table = structure.OfType("Table").Last();
         Assert.Equal(["TH", "TH"], table.Children[0].Children.Select(c => c.Type));
         Assert.Equal(["TD", "TD"], table.Children[1].Children.Select(c => c.Type));
 
         // A cell of runs is one P with one MCID, whatever the number of runs, as a string cell is (14.8.4.3.4,
-        // Table 337: TR holds TH and TD, which hold the content). The link's annotation is outside the tree.
+        // Table 337: TR holds TH and TD, which hold the content).
         var runs = table.Children[1].Children[0].Children.Single();
-        Assert.Equal("cell with bold", TextOfElem(pdf, scan, runs));
+        Assert.Equal("cell with bold ", TextOfElem(pdf, scan, runs));
         Assert.Equal(2, scan.Sequences.Single(s => !s.Artifact && s.Page == runs.Page && s.Mcid == runs.Mcids.Single())
             .Ops.Count(o => o == "Tj"));
-        Assert.Equal("a link", TextOfElem(pdf, scan, table.Children[1].Children[1].Children.Single()));
+        var linked = table.Children[1].Children[1].Children.Single();
+        if (claim == PdfConformance.PdfUA1) linked = Assert.Single(linked.Children, c => c.Type == "Link");
+        Assert.Equal("a link ", TextOfElem(pdf, scan, linked));
         Assert.Equal(3, AnnotationsOf(pdf).Count);
         // The data cells hold no Scope: it belongs to TH (Table 349).
         Assert.Null(table.Children[1].Children[0].Dict.Get(N("A")));
@@ -461,7 +488,7 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTablePerPageOfThCells(PdfConformance claim)
+    public void Iso14289_1_7_5_AnAllHeaderTableThatSplitsIsOneTableOfThCells(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.File("table-all-header", claim));
         var (scan, structure) = Read(pdf);
@@ -470,9 +497,9 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.Equal(3, pdf.Reader.PageCount);
         var tables = structure.OfType("Table").ToList();
 
-        // A pin (#285): one Table for each page. Every cell of every page is a TH with Scope, so an
-        // all-header table has no TD (the cut slice of a row #516 splits is the only TD there can be).
-        Assert.Equal([0, 1, 2], tables.Select(t => t.Page!.Value));
+        // One Table over all its pages (#285). Every cell of every page is a TH with Scope, so an
+        // all-header table has no TD, the cells of a row #516 cuts included.
+        Assert.Single(tables);
         Assert.Equal(40, tables.Sum(t => t.Children.Count));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children), c => Assert.Equal("TH", c.Type));
         Assert.All(tables.SelectMany(t => t.Children).SelectMany(r => r.Children),
@@ -482,32 +509,17 @@ public sealed partial class ConformanceAuditG3Tests
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_5_ATableOnOnePageCarriesNoBBox(PdfConformance claim)
+    public void Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
-        var (_, structure) = Read(pdf);
+        var (scan, structure) = Read(pdf);
 
         // The construct: two tables, each wholly on the first page (a table that appears in its entirety on a
         // single page is what Table 344 of ISO 32000-1 requires a BBox for).
         var tables = structure.OfType("Table").ToList();
         Assert.Equal(2, tables.Count);
         Assert.All(tables, t => Assert.All(t.Children.SelectMany(r => r.Children), c => Assert.Equal(0, c.Page)));
-
-        // The pin behind #587: no element holds a Layout attribute object, and the only attribute object in
-        // the tree is the Table-owned Scope of a TH. veraPDF has no rule for it (its BBox rule is for page
-        // boundaries).
-        Assert.All(structure.All.Where(e => e.Dict.Get(N("A")) is not null), e =>
-            Assert.Equal("Table", Assert.IsType<PdfName>(pdf.Dict(e.Dict.Get(N("A"))).Get(N("O"))).Value));
-        Assert.All(tables, t => Assert.Null(t.Dict.Get(N("A"))));
-    }
-
-    [Fact(Skip = "Gap #587: a table that appears in its entirety on one page has no BBox; ISO 32000-1 Table 344 " +
-        "requires it (ISO 32000-2 makes it optional, with a should for content that does not reflow).")]
-    public void Iso32000_1_14_8_5_4_3_ATableThatFitsOnOnePageCarriesItsBBox()
-    {
-        using var pdf = new Pdf(G3Fixtures.MainFile(PdfConformance.PdfUA1, links: false));
-        var (scan, structure) = Read(pdf);
-        Assert.All(structure.OfType("Table"), t =>
+        Assert.All(tables, t =>
         {
             var attrs = pdf.Dict(t.Dict.Get(N("A")));
             Assert.Equal("Layout", Assert.IsType<PdfName>(attrs.Get(N("O"))).Value);
@@ -540,7 +552,7 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a white-space paragraph, a list of two empty items, a table with an empty cell and
         // a cell "x", and a Preformatted block of the empty string.
         var leaves = Leaves(structure);
-        Assert.Equal(["", "\u2022", "", "\u2022", "", "", "x", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
+        Assert.Equal(["", "\u2022 ", "", "\u2022 ", "", "", "x ", ""], leaves.Select(e => TextOfElem(pdf, scan, e)));
 
         // A pin (class of #589): each empty text is an element whose sequence paints nothing, except the
         // empty cell, whose sequence shows an empty string with Tj (a show operator that draws no glyph).
@@ -559,40 +571,38 @@ public sealed partial class ConformanceAuditG3Tests
         // The construct: a header row and 60 data rows over four pages.
         Assert.Equal(4, pdf.Reader.PageCount);
         var tables = structure.OfType("Table").ToList();
-        Assert.Equal(4, tables.Count);
+        var table = Assert.Single(tables);
 
         // A pin of what #582 describes: the header row is drawn again on the continuation pages and
         // written as a TR of TH with real content (MCIDs, not an artifact), so "H1" and "H2" are in the tree
         // four times. 14289-1 7.5 does not forbid it.
-        Assert.All(tables, t => Assert.Equal(["TH", "TH"], t.Children[0].Children.Select(c => c.Type)));
-        Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1"));
+        Assert.Equal(4, table.Children.Count(r => r.Children.All(c => c.Type == "TH")));
+        Assert.Equal(4, Leaves(structure).Count(e => TextOfElem(pdf, scan, e) == "H1 "));
     }
 
-    // ── Preformatted: one P for each drawn piece (#662) ─────────────────────────────────────────
+    // ── Preformatted: one P for a block, split or not (#662, #285) ─────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(TaggedClaimData))]
-    public void Iso14289_1_7_2_APreformattedBlockThatSplitsIsOnePPerPieceAndNeverACode(PdfConformance claim)
+    public void Iso14289_1_7_2_APreformattedBlockThatSplitsIsOnePAndNeverACode(PdfConformance claim)
     {
         using var pdf = new Pdf(G3Fixtures.MainFile(claim, links: false));
         var (scan, structure) = Read(pdf);
 
         // The construct: 40 lines of code, of which the page holds 15.
         Assert.Equal(2, pdf.Reader.PageCount);
-        var pieces = structure.Document.Children.Where(c => c.Type == "P" && c.Mcids.Any()
-            && TextOfElem(pdf, scan, c).Contains("code()")).ToList();
-        Assert.Equal(2, pieces.Count);
+        var block = Assert.Single(structure.Document.Children, c => c.Type == "P" && c.Mcids.Any()
+            && TextOfAll(pdf, scan, c).Contains("code()"));
 
-        // One P for each piece, each with one MCID and one sequence tagged P, in the Document as a block
+        // One P for the block, with one sequence tagged P on each page, in the Document as a block
         // paragraph is. The type is P and not Code (#663): ISO 14289-1 7.2 asks for the most appropriate
-        // tag, which no validator checks. The lines are separate show strings in one text object.
-        Assert.Equal([0, 1], pieces.Select(p => p.Page!.Value));
-        Assert.All(pieces, p => Assert.Single(p.Kids));
-        var lines = pieces.Select(p => scan.Sequences.Single(s => !s.Artifact && s.Page == p.Page
-            && s.Mcid == p.Mcids.Single()).Ops.Count(o => o == "Tj")).ToList();
-        Assert.Equal([15, 25], lines);
+        // tag, which no validator checks. The lines are separate show strings in one text object a page.
+        Assert.Equal(0, block.Page);
+        var sequences = SequencesOf(scan, block);
+        Assert.Equal([0, 1], sequences.Select(q => q.Page));
+        Assert.Equal([15, 25], sequences.Select(q => q.Ops.Count(o => o == "Tj")));
         Assert.DoesNotContain(structure.All, e => e.Type == "Code");
-        var all = string.Concat(pieces.Select(p => TextOfElem(pdf, scan, p)));
+        var all = TextOfAll(pdf, scan, block);
         Assert.Equal(40, System.Text.RegularExpressions.Regex.Matches(all, @"line \d\d  code\(\)").Count);
     }
 

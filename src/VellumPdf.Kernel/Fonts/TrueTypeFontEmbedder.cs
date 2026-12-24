@@ -44,6 +44,15 @@ public sealed class TrueTypeFontEmbedder
     // In that case we embed the whole font verbatim and must not use the subset-tagged name.
     private bool _cffFellBackToWholeFont;
 
+    // Whether the program written holds every glyph, so that its name takes no subset tag: the fallback
+    // above, or a font whose fsType forbids subsetting (OpenType OS/2, fsType bit 8).
+    private bool EmbeddedWhole => _cffFellBackToWholeFont || _os2.ForbidsSubsetting;
+
+    internal FontEmbeddingRestrictions EmbeddingRestrictions =>
+        (_os2.IsRestrictedLicense ? FontEmbeddingRestrictions.RestrictedLicense : 0)
+        | (_os2.ForbidsSubsetting ? FontEmbeddingRestrictions.NoSubsetting : 0)
+        | (_os2.AllowsBitmapsOnly ? FontEmbeddingRestrictions.BitmapOnly : 0);
+
     /// <summary>The resource name used to reference this font from a page's resource dictionary.</summary>
     public string ResourceName { get; }
 
@@ -106,8 +115,8 @@ public sealed class TrueTypeFontEmbedder
         return (head, hhea, maxp, name, os2, post, hmtx);
     }
 
-    // What is checked for a format-12-only font, beyond the tables ParseOtherTables reads (each of
-    // which must be present and long enough): for glyf outlines, every glyph's loca range lies
+    // What is checked for a format-12-only font, and for the program of a form font (#671), beyond the tables
+    // ParseOtherTables reads (each of which must be present and long enough): for glyf outlines, every glyph's loca range lies
     // inside the glyf table (GlyfSubsetter reads exactly this, for each glyph it keeps); for CFF
     // outlines, the CFF table parses; and no composite glyph names a component at or past numGlyphs
     // and no composite glyph reaches itself through its components. Not checked: the contents of
@@ -222,7 +231,10 @@ public sealed class TrueTypeFontEmbedder
     /// A code point the font has no glyph for gives glyph 0 (<c>.notdef</c>), except the stand-ins
     /// described on <see cref="EmbeddedFontHandle.GetGlyphId(int)"/>. Glyph 0 is registered like
     /// any other glyph, and the font's ToUnicode CMap maps it to U+FFFD, not to the code point.
-    /// Nothing is refused and nothing throws.
+    /// Nothing is refused and nothing throws. A code point the font has a glyph for, whose glyph is
+    /// outside the Adobe standard Latin set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2),
+    /// makes <see cref="BuildFontDescriptor"/> write the Symbolic flag, whether or not the glyph is
+    /// drawn; a glyph counts as Latin when a character of the set maps to the same glyph id.
     /// </remarks>
     public ushort GetGlyphId(int codePoint)
     {
@@ -248,6 +260,29 @@ public sealed class TrueTypeFontEmbedder
         _unicodeToGid.TryGetValue(codePoint, out var cachedGid)
             ? cachedGid
             : NoBreakSpaces.ResolveGlyph(codePoint, _cmap.GetGlyphId);
+
+    // What a simple TrueType font for a form needs of the program (#671).
+    internal bool HasTrueTypeOutlines =>
+        !_sfnt.IsCff && _sfnt.HasTable(new Tag("glyf")) && _sfnt.HasTable(new Tag("loca"));
+
+    internal bool HasWindowsUnicodeCmap => CmapTable.HasWindowsBmp(_sfnt);
+
+    internal bool TryGetWindowsGlyph(int codePoint, out ushort gid) => _cmap.TryGetSixteenBitGlyphId(codePoint, out gid);
+
+    internal uint FsType => _os2.FsType;
+
+    internal int UnitsPerEm => _head.UnitsPerEm;
+
+    // Nonsymbolic (bit 6), with FixedPitch (bit 1) and Italic (bit 7) as the post table says.
+    internal int NonsymbolicFlags => 32 | (_post.IsFixedPitch ? 1 : 0) | (_post.ItalicAngle != 0 ? 64 : 0);
+
+    internal bool ForbidsEmbedding => _os2.IsRestrictedLicense || _os2.AllowsBitmapsOnly;
+
+    internal int NumGlyphs => _maxp.NumGlyphs;
+
+    // For a program that is embedded whole and drawn from: every loca range runs forwards inside glyf, and each
+    // composite names glyphs that exist, without a cycle.
+    internal void RequireSoundOutlines() => ValidateOutlines(_sfnt);
 
     /// <summary>Advance width in PDF units (1/1000 pt) at 1-pt font size.</summary>
     public int GetAdvanceWidth(ushort gid)
@@ -309,21 +344,92 @@ public sealed class TrueTypeFontEmbedder
         return total;
     }
 
+    // Whether a judged glyph (listed below) is outside the Adobe standard Latin set, the test of
+    // ISO 32000-1 and ISO 32000-2, 9.8.2 ("If the font contains any glyphs outside this set"). The
+    // test is on glyphs, not on characters: a glyph is a Latin glyph when at least one character of
+    // the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2, plus U+00A0 and U+00AD) maps to
+    // that glyph id in the font's cmap, so U+03BC drawn with the glyph that U+00B5 has, or U+2010
+    // with the glyph of U+002D, shows a glyph that is in the set.
+    // Which glyphs are judged:
+    // - a subset keeps the glyphs a character asked for through GetGlyphId or a registering
+    //   measurement, so those are judged, by the character that reached them;
+    // - the components a composite glyph pulls in (Liberation Sans keeps acute.uc for U+00C1) are
+    //   parts of the composite's glyph, not characters, and are not judged;
+    // - a character with no glyph draws glyph 0, .notdef, which is no Latin glyph and no other
+    //   glyph either, so it does not count;
+    // - U+202F and U+2007 drawn with the space glyph because the font has none of their own show
+    //   the glyph of U+00A0 or U+0020, a Latin glyph, so the glyph test covers them as well;
+    // - the glyphs a CFF subset blanks to endchar (it keeps every glyph id, and its charset still
+    //   names them) are not judged: they draw nothing;
+    // - in a program embedded whole (a font that forbids subsetting, a CID-keyed CFF, or a CFF that
+    //   did not parse) the glyphs its cmap reaches are judged, and glyphs no cmap entry reaches are
+    //   not. The last two are known when the CFF subsetter runs.
+    private bool ShowsGlyphOutsideStandardLatin()
+    {
+        HashSet<ushort>? latinGlyphs = null;
+
+        bool IsOutside(int codePoint, ushort gid)
+        {
+            if (gid == 0 || StandardLatinCharacterSet.Contains(codePoint)) return false;
+            if (latinGlyphs is null)
+            {
+                latinGlyphs = new HashSet<ushort>();
+                foreach (var scalar in StandardLatinCharacterSet.Scalars)
+                    latinGlyphs.Add(_cmap.GetGlyphId(scalar));
+            }
+            return !latinGlyphs.Contains(gid);
+        }
+
+        foreach (var (codePoint, gid) in _unicodeToGid)
+        {
+            if (IsOutside(codePoint, gid)) return true;
+        }
+        if (EmbeddedWhole)
+        {
+            foreach (var (codePoint, gid) in _cmap.Entries)
+            {
+                if (IsOutside(codePoint, gid)) return true;
+            }
+        }
+        return false;
+    }
+
     // The name without the subset tag, as a glyph-0 report names the font.
     internal string PostScriptName =>
-        _name.PostScriptName ?? _name.FamilyName ?? "Unknown";
+        _name.PostScriptName ?? _name.FamilyName ?? NoName;
+
+    private const string NoName = "Unknown";
+
+    // Whether the save writes the six-letter subset tag: not for a program written whole, which is a font
+    // that forbids subsetting, a CID-keyed CFF font or a CFF that does not parse. For CFF the answer comes
+    // from the subsetting itself, run now on the glyphs used so far; the save runs it again.
+    internal bool WritesSubsetTag()
+    {
+        if (_sfnt.IsCff)
+            BuildSubsetCffFont();
+        return !EmbeddedWhole;
+    }
 
     // A subsetted font's name must carry a six-uppercase-letter tag + '+' prefix
     // (ISO 32000-1 §9.6.4 / §9.7.4.2). Both CFF/OTTO and glyf-outline fonts are
     // now subsetted, so both carry the tag.
-    // When the CFF subsetter fell back to whole-font embedding (CID-keyed font),
-    // the subset tag must NOT be applied — the font is not actually subsetted.
+    // A program written whole takes no tag: it is not a subset. The tag was all an empty name had beside
+    // it, so a font written whole for its fsType is then named as a font with no name record is. A CFF
+    // table that fell back to the whole program keeps the empty name, which the save refuses.
     private string SubsetPostScriptName =>
-        _cffFellBackToWholeFont ? PostScriptName : $"{SubsetTag()}+{PostScriptName}";
+        !EmbeddedWhole ? $"{SubsetTag()}+{PostScriptName}"
+        : PostScriptName.Length == 0 && !_cffFellBackToWholeFont ? NoName
+        : PostScriptName;
 
     // Six uppercase letters derived deterministically from the embedded glyph set,
-    // so the same subset always gets the same tag and output stays reproducible.
-    private string SubsetTag()
+    // so the same subset always gets the same tag and output stays reproducible. A document that
+    // writes below PDF 2.0 may have replaced it with a tag no earlier subset of the file holds
+    // (ChooseSubsetTag).
+    private string SubsetTag() => _assignedTag ?? DefaultSubsetTag();
+
+    private string? _assignedTag;
+
+    private byte[] GlyphSetBytes()
     {
         var gids = _usedGids.Order().ToArray();
         var input = new byte[gids.Length * 2];
@@ -332,6 +438,11 @@ public sealed class TrueTypeFontEmbedder
             input[i * 2] = (byte)(gids[i] >> 8);
             input[i * 2 + 1] = (byte)gids[i];
         }
+        return input;
+    }
+
+    private static string TagOf(byte[] input)
+    {
         var hash = System.Security.Cryptography.SHA256.HashData(input);
         var tag = new char[6];
         for (var i = 0; i < 6; i++)
@@ -339,9 +450,75 @@ public sealed class TrueTypeFontEmbedder
         return new string(tag);
     }
 
+    private string DefaultSubsetTag() => TagOf(GlyphSetBytes());
+
+    internal string SubsetTagInUse => SubsetTag();
+
+    /// <summary>
+    /// Whether the save holds this font's tag back from the other subsets of the file. False once the
+    /// CFF subsetter fell back to the whole program, which is only known after the file stream is built.
+    /// A font that forbids subsetting writes no tag and still holds one, so that the tags of the other
+    /// fonts do not depend on that bit.
+    /// </summary>
+    internal bool ReservesSubsetTag => !_cffFellBackToWholeFont;
+
+    /// <summary>
+    /// Fixes the tag of this subset for a file written below PDF 2.0, where ISO 32000-1, 9.6.4, says
+    /// "different subsets in the same PDF file shall have different tags". The glyph-set tag is kept
+    /// unless <paramref name="taken"/> holds it; then the tag is derived again from the same glyph
+    /// bytes, the SHA-256 of the font program (<paramref name="fontHash"/>) and a counter, until
+    /// no taken tag matches. Call it before the file stream is built, because the CFF program's own
+    /// name carries the tag. Returns the tag the subset uses.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="taken"/> holds the default tag and also the first 1,000 derived tags, which
+    /// a file with that many fonts could not reach by chance.
+    /// </exception>
+    internal string ChooseSubsetTag(HashSet<string> taken, string fontHash)
+    {
+        _assignedTag = null;
+        var tag = DefaultSubsetTag();
+        if (!taken.Contains(tag))
+            return tag;
+        var glyphs = GlyphSetBytes();
+        var hash = Encoding.ASCII.GetBytes(fontHash);
+        // The tag space is 26^6 = 308,915,776 and `taken` holds one tag per font of the file, so the
+        // chance that an attempt clashes is about k / 3.1e8 and the expected number of attempts is
+        // about 1; 1,000 is there so that an impossible state ends in an exception, not a spin.
+        for (var attempt = 0; attempt < MaxTagAttempts; attempt++)
+        {
+            var input = new byte[glyphs.Length + hash.Length + 4];
+            glyphs.CopyTo(input, 0);
+            hash.CopyTo(input, glyphs.Length);
+            // A counter of 0 is written too, so the first derived tag is a function of the glyph set
+            // and the font program alone, not of which tags are taken.
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(input.AsSpan(glyphs.Length + hash.Length), attempt);
+            tag = TagOf(input);
+            if (!taken.Contains(tag))
+            {
+                _assignedTag = tag;
+                return tag;
+            }
+        }
+        throw new InvalidOperationException(
+            $"No unused subset tag was found for the font '{PostScriptName}' in {MaxTagAttempts} attempts.");
+    }
+
+    private const int MaxTagAttempts = 1000;
+
     // ── Build all required PDF objects ──────────────────────────────────────
 
     /// <summary>Builds the top-level Type0 composite font dictionary referencing the descendant CIDFont and ToUnicode CMap.</summary>
+    /// <remarks>
+    /// The /BaseFont tag of a subset is six capitals derived from its glyph ids, so two different
+    /// fonts that show the same glyph ids share a tag when this member is called directly.
+    /// <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> gives each subset of a file
+    /// written as PDF 1.7, which is every file with a <c>Conformance</c> claim, a tag no earlier
+    /// subset of the file holds, as ISO 32000-1, 9.6.4, requires; a file with no claim is written as
+    /// PDF 2.0 and keeps the glyph-set tag, which ISO 32000-2, 9.9.2, allows for subsets of different
+    /// fonts. <b>Do not rely on</b> a tag being the same in two documents: it can change when another
+    /// font is added to the file.
+    /// </remarks>
     public Core.PdfDictionary BuildFontDictionary(
         Core.PdfIndirectReference cidFontRef,
         Core.PdfIndirectReference toUnicodeRef)
@@ -393,6 +570,25 @@ public sealed class TrueTypeFontEmbedder
     /// <b>A font whose <c>head.unitsPerEm</c> is 0 is refused.</b> The call throws
     /// <see cref="ArgumentException"/> when it writes /Ascent, because every metric divides by the
     /// unit size and PDF has no token for the NaN or infinity that gives.
+    /// <para><b>/Flags is Symbolic (bit 3) and not Nonsymbolic (bit 6) when a glyph judged as below
+    /// is outside the Adobe standard Latin set,</b> and the reverse otherwise. 9.8.2 of ISO 32000-1
+    /// and ISO 32000-2 requires Symbolic for a font with any glyph outside the set. The set is
+    /// clause D.2 of ISO 32000-1 and Table D.2 of ISO 32000-2 (229 characters, which is not
+    /// WinAnsiEncoding: it has caron, fi and minus, for instance) plus U+00A0 and U+00AD, which
+    /// this library counts as members. The test is on glyphs: a glyph is in the set when a
+    /// character of the set maps to the same glyph id in the font's cmap, so a font that draws
+    /// U+2010 with the glyph of U+002D stays Nonsymbolic. A character counts once
+    /// <see cref="GetGlyphId"/> or a registering measurement has asked for it, drawn or not. A
+    /// character the font has no glyph for does not count (it draws glyph 0), and neither do U+202F
+    /// and U+2007 when a space glyph stands in. A glyph id passed to <c>ShowGlyphs</c> without
+    /// being registered is not added to the subset. The components a composite glyph pulls in are
+    /// parts of that character's glyph and are not judged on their own. In a subset, the glyphs
+    /// no character asked for are not judged either, although a CFF subset keeps their ids. In a
+    /// program embedded whole (a CID-keyed CFF, or one that does not parse) the glyphs the cmap
+    /// reaches are judged, and glyphs no cmap entry reaches are not; the fallback is known only
+    /// after <see cref="BuildFontFileStream"/>, so a direct call before it judges the subset
+    /// case. A font whose <c>fsType</c> forbids subsetting is judged as embedded whole from the
+    /// start.</para>
     /// <para>/FontBBox is the <c>head</c> table's xMin, yMin, xMax and yMax scaled to 1000 units
     /// per em, each rounded to a whole number: down for xMin and yMin, up for xMax and yMax, so the
     /// rectangle of a well-formed font still encloses what it draws. The box is the font's own, for
@@ -411,7 +607,9 @@ public sealed class TrueTypeFontEmbedder
         var unitsPerEm = _head.UnitsPerEm;
         double Scale(int v) => Math.Round(v * 1000.0 / unitsPerEm);
 
-        var flags = 32; // Nonsymbolic (bit 6 = 32)
+        // ISO 32000-2, 9.8.2: a font with any glyph outside the standard Latin set is
+        // Symbolic (bit 3 = 4) and not Nonsymbolic (bit 6 = 32); the two bits are never equal.
+        var flags = ShowsGlyphOutsideStandardLatin() ? 4 : 32;
         if (_post.IsFixedPitch) flags |= 1;
         if (_post.ItalicAngle != 0) flags |= 64; // Italic (bit 7)
 
@@ -435,7 +633,7 @@ public sealed class TrueTypeFontEmbedder
         return descriptor;
     }
 
-    /// <summary>Builds the embedded font program stream: a subsetted glyf font, or a subsetted CFF/OTTO program as /FontFile3.</summary>
+    /// <summary>Builds the embedded font program stream: a glyf program as /FontFile2 or a CFF/OTTO program as /FontFile3, subsetted unless the font forbids it.</summary>
     /// <remarks>
     /// <b>A font with no outline table is refused.</b> The call throws
     /// <see cref="InvalidOperationException"/> naming the missing table when a glyf font has no
@@ -444,6 +642,12 @@ public sealed class TrueTypeFontEmbedder
     /// such as a <c>loca</c> range past the end of <c>glyf</c>, throws <see
     /// cref="InvalidDataException"/>. A CID-keyed or unparseable <c>CFF </c> table does not throw:
     /// the font is embedded whole.
+    /// <para><b>A font whose OS/2 <c>fsType</c> forbids subsetting is embedded with every glyph</b>
+    /// (bit 0x0100, in a table of version 2 or later), and its name takes no subset tag. A CFF
+    /// program is then the source file. A glyf program keeps the source's <c>glyf</c> and <c>loca</c>
+    /// and leaves out the same tables as a subset does. A glyph that subsetting refuses is refused
+    /// here too. Such a font whose PostScript name is empty is named <c>Unknown</c>, unless its
+    /// <c>CFF </c> table is CID-keyed or does not parse.</para>
     /// <para><b>Do not pair</b> this program with a simple <c>/TrueType</c> font dictionary. It is
     /// written for the CIDFontType2 descendant that <see cref="BuildCidFontDictionary"/> returns:
     /// a glyf program has no <c>cmap</c> table, which a simple font needs (ISO 32000-2,
@@ -455,13 +659,13 @@ public sealed class TrueTypeFontEmbedder
     /// program, as Table 125 requires for a TrueType program; the CFF stream carries none. A source
     /// font with no <c>cmap</c> table is refused when the embedder is created, not here.</para>
     /// <para><b>A variable font is embedded as its default instance when its outlines are glyf, or
-    /// CFF that this library can subset.</b> When the source font has an <c>fvar</c> table, the
+    /// CFF that this library subsets.</b> When the source font has an <c>fvar</c> table, the
     /// program omits the eight tables avar, cvar, fvar, gvar, HVAR, MVAR, VVAR and STAT, so it
     /// holds the default instance alone; every other table is kept. A font without <c>fvar</c>
     /// keeps all its tables, a stray <c>gvar</c> or STAT included. The outlines, advance widths and
     /// descriptor metrics are the default instance's in either case, and no other instance can be
-    /// drawn. A CID-keyed or unparseable <c>CFF </c> font is embedded whole instead, and a variable
-    /// one of those keeps its variation tables.</para>
+    /// drawn. A CFF font embedded whole (CID-keyed, unparseable, or one that forbids subsetting) is
+    /// the source file, and a variable one of those keeps its variation tables.</para>
     /// <para><b>Do not rely on</b> GSUB, GPOS or GDEF being free of variation data: they are kept
     /// as they are, and a variable font's own variation data inside them still names axes that
     /// the program no longer has. A PDF processor does not use those tables to draw.</para>
@@ -479,12 +683,31 @@ public sealed class TrueTypeFontEmbedder
             // If the font is CID-keyed (NotSupportedException from CffSubsetter), fall back
             // to whole-font embedding so those fonts still work.
             var subsetBytes = BuildSubsetCffFont();
+            // Subsetting runs first all the same: a glyph it refuses is refused here as well.
+            // A table that fell back has already returned the source file.
+            if (_os2.ForbidsSubsetting && !_cffFellBackToWholeFont) subsetBytes = _fontData.ToArray();
             var stream = new Core.PdfStream(subsetBytes);
             stream.Dictionary.Set(new Core.PdfName("Subtype"), new Core.PdfName("OpenType"));
             return stream;
         }
 
-        var glyf = BuildSubsetFont();
+        byte[] glyf;
+        if (_os2.ForbidsSubsetting)
+        {
+            // As above, for the glyphs; no program is assembled from them. The source's glyf and loca
+            // are copied, not rebuilt from every glyph, which would read glyphs that subsetting does not
+            // read. loca keeps its format, so head does too: head.indexToLocFormat is 0 or 1, and any
+            // other value is read as four-byte offsets and written as 1.
+            SubsetGlyphTables();
+            glyf = AssembleFont(
+                _sfnt.GetTableBytes(new Tag("glyf")).ToArray(), _sfnt.GetTableBytes(new Tag("loca")).ToArray(),
+                longLoca: _head.IndexToLocFormat != 0);
+        }
+        else
+        {
+            glyf = BuildSubsetFont();
+        }
+
         var glyfStream = new Core.PdfStream(glyf);
         // ISO 32000-2, Table 125: /Length1 is required for a TrueType program and is "the entire
         // TrueType font program" after decoding, which is the byte count before the stream filter.
@@ -615,13 +838,18 @@ public sealed class TrueTypeFontEmbedder
         return arr;
     }
 
-    private byte[] BuildSubsetFont()
+    // Expands composites, then builds the subset's glyf and loca.
+    private (byte[] Glyf, byte[] Loca) SubsetGlyphTables()
     {
-        // Expand composites, then build subset glyf+loca
         var subsetter = new GlyfSubsetter(_sfnt);
         var keepSet = new HashSet<int>(_usedGids);
         subsetter.ExpandComposites(keepSet);
-        var (glyfBytes, locaBytes) = subsetter.BuildSubset(keepSet);
+        return subsetter.BuildSubset(keepSet);
+    }
+
+    private byte[] BuildSubsetFont()
+    {
+        var (glyfBytes, locaBytes) = SubsetGlyphTables();
 
         // Reassemble the font: copy all original tables except glyf, loca, head;
         // replace those with subset versions. head.indexToLocFormat forced to 1 (long).
@@ -651,7 +879,7 @@ public sealed class TrueTypeFontEmbedder
         byte[] newCff;
         try
         {
-            newCff = CffSubsetter.Subset(cff, _usedGids);
+            newCff = CffSubsetter.Subset(cff, _usedGids, _assignedTag);
         }
         catch (NotSupportedException)
         {
@@ -787,7 +1015,8 @@ public sealed class TrueTypeFontEmbedder
     internal static bool ShouldCopyTable(Tag tag, bool sourceHasFvar, bool glyfPath) =>
         !(sourceHasFvar && VariationTables.Contains(tag)) && !(glyfPath && tag == CmapTag);
 
-    private byte[] AssembleFont(byte[] newGlyf, byte[] newLoca)
+    // longLoca says that newLoca has four-byte offsets, which head is then made to say.
+    private byte[] AssembleFont(byte[] newGlyf, byte[] newLoca, bool longLoca = true)
     {
         // Collect tables from the original, replacing glyf, loca; patching head.
         var glyf = new Tag("glyf");
@@ -811,7 +1040,7 @@ public sealed class TrueTypeFontEmbedder
             if (tag == head)
             {
                 // Patch indexToLocFormat to 1 (long loca)
-                bytes[50] = 0; bytes[51] = 1;
+                if (longLoca) { bytes[50] = 0; bytes[51] = 1; }
                 // Clear checkSumAdjustment (recalculating properly needs a full-file pass)
                 bytes[8] = bytes[9] = bytes[10] = bytes[11] = 0;
             }
@@ -821,7 +1050,6 @@ public sealed class TrueTypeFontEmbedder
         layout.Add((loca, newLoca));
         layout.Sort((a, b) => string.Compare(a.tag.ToString(), b.tag.ToString(), StringComparison.Ordinal));
 
-        var ms = new MemoryStream();
         var offset = headerSize;
 
         // Compute offsets
@@ -833,6 +1061,8 @@ public sealed class TrueTypeFontEmbedder
             var rem = offset % 4;
             if (rem != 0) offset += 4 - rem;
         }
+
+        var ms = new MemoryStream(offset);
 
         // Write offset table
         WriteU32(ms, 0x00010000); // sfVersion TrueType

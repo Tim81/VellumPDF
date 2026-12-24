@@ -93,6 +93,12 @@ internal sealed class ListLayoutRun
     internal NavigationPlan? Navigation { get; set; }
 
     /// <summary>
+    /// The caption numbers of this save, or null when the document numbers no captions. Read by
+    /// <see cref="CaptionBlock.Measure"/>, which lays a counted caption out with its number.
+    /// </summary>
+    internal CaptionNumberTable? CaptionNumbers { get; set; }
+
+    /// <summary>
     /// The page references of the layout and the label each holds, or null while none was found or
     /// read. Created on the first read of a reference the walk did not find, so a renderer of the
     /// caller's that holds one is seen.
@@ -209,16 +215,17 @@ internal sealed class ListLayoutRun
     /// <summary>
     /// Whether <paramref name="text"/> drawn in <paramref name="style"/> passes the character
     /// checks the emitter makes for a chain under the document's claim. True for a style with no
-    /// chain and for a document with no claim.
+    /// chain and for a document with no claim. <paramref name="replaced"/> says that the text is a
+    /// run's with <c>ActualText</c>, which a private-use character needs under PDF/A-2a.
     /// </summary>
-    internal static bool CanDrawText(ListLayoutRun? run, TextStyle style, string text)
+    internal static bool CanDrawText(ListLayoutRun? run, TextStyle style, string text, bool replaced = false)
     {
         if (!style.HasChain || run is null) return true;
         var claim = run.Pdf.Conformance;
         if (claim == VellumPdf.Document.PdfConformance.None) return true;
         try
         {
-            FallbackChecks.CheckText(style, text, 0, text.Length, FallbackTextRule.Paragraph, claim, "A list");
+            FallbackChecks.CheckText(style, text, 0, text.Length, FallbackTextRule.Paragraph, claim, "A list", replaced);
             return true;
         }
         catch (InvalidOperationException)

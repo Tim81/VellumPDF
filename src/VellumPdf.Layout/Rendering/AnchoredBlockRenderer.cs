@@ -142,7 +142,7 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
         {
             if (run is null) continue;
             if (run.Anchor is not null) return "an anchor on a run";
-            if (run.IsReference) return "a page reference";
+            if (run.IsReference) return run.ReferencesCaption ? "a caption reference" : "a page reference";
             if (run.Style?.LinkUri is not null || run.Style?.LinkAnchor is not null) return "a link";
         }
 
@@ -295,10 +295,13 @@ internal sealed class AnchoredBlockRenderer : IRenderer, IPlacementSource
 
             var room = _page.Height - used;
             var area = new LayoutBox(left, top + used, _block.Width, room);
-            var answer = room > 0
+            // The elements above can fill the page to a rounding step over it (#847), and an element
+            // that takes no height still fits there.
+            var answer = room + context.FitSlack > 0
                 ? _children[i].Layout(new LayoutContext(area)
                 {
                     BreakLongWordsAtPlaces = context.BreakLongWordsAtPlaces,
+                    FitExactHeights = context.FitExactHeights,
                 })
                 : LayoutResult.Nothing();
             if (answer.Status != LayoutResult.Outcome.Full)

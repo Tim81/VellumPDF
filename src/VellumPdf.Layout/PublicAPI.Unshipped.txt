@@ -1,4 +1,10 @@
 #nullable enable
+VellumPdf.Layout.Elements.ListStyle.OrderedUpperAlpha = 4 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.OrderedUpperRoman = 5 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedCircle = 7 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedDisc = 6 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedNone = 9 -> VellumPdf.Layout.Elements.ListStyle
+VellumPdf.Layout.Elements.ListStyle.UnorderedSquare = 8 -> VellumPdf.Layout.Elements.ListStyle
 VellumPdf.Layout.Document.DocumentId.get -> byte[]?
 VellumPdf.Layout.Document.DocumentId.set -> void
 VellumPdf.Layout.Document.Timestamp.get -> System.DateTimeOffset?
@@ -14,6 +20,7 @@ VellumPdf.Layout.LayoutDiagnostic.PageNumber.get -> int?
 VellumPdf.Layout.LayoutDiagnostic.Severity.get -> VellumPdf.Layout.LayoutDiagnosticSeverity
 VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.BandTruncated = 401 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.UnknownBandToken = 402 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.DiagnosticsDropped = 901 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.NestedListLevelsNotDrawn = 209 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.NullGrandchild = 202 -> VellumPdf.Layout.LayoutDiagnosticCode
@@ -112,6 +119,8 @@ VellumPdf.Layout.Elements.Preformatted.TabWidth.init -> void
 VellumPdf.Layout.Elements.Preformatted.Text.get -> string!
 VellumPdf.Layout.LayoutDiagnosticCode.PreformattedLineWrapped = 104 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutDiagnosticCode.CellWhiteSpaceDropped = 301 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.SurplusCell = 302 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.IrregularTable = 303 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.LayoutElementKind.Preformatted = 11 -> VellumPdf.Layout.LayoutElementKind
 VellumPdf.Layout.Document.MirrorMargins.get -> bool
 VellumPdf.Layout.Document.MirrorMargins.set -> void
@@ -132,6 +141,8 @@ VellumPdf.Layout.Elements.ListElement.Anchor.get -> string?
 VellumPdf.Layout.Elements.ListElement.Anchor.init -> void
 VellumPdf.Layout.Elements.ListItem.Anchor.get -> string?
 VellumPdf.Layout.Elements.ListItem.Anchor.init -> void
+VellumPdf.Layout.Elements.TextRun.ActualText.get -> string?
+VellumPdf.Layout.Elements.TextRun.ActualText.init -> void
 VellumPdf.Layout.Elements.TextRun.Anchor.get -> string?
 VellumPdf.Layout.Elements.TextRun.Anchor.init -> void
 VellumPdf.Layout.Elements.Paragraph.Anchor.get -> string?
@@ -173,6 +184,11 @@ VellumPdf.Layout.Core.TextStyle.LinkAnchor.get -> string?
 VellumPdf.Layout.Core.TextStyle.LinkAnchor.init -> void
 static VellumPdf.Layout.Elements.TextRun.PageReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style) -> VellumPdf.Layout.Elements.TextRun!
 VellumPdf.Layout.LayoutDiagnosticCode.LinkNotWritten = 701 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa = 702 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentTitle = 603 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.MissingDocumentLanguage = 604 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag = 605 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText = 607 -> VellumPdf.Layout.LayoutDiagnosticCode
 VellumPdf.Layout.Elements.Paragraph.SpaceAfter.get -> double
 VellumPdf.Layout.Elements.Paragraph.SpaceAfter.init -> void
 VellumPdf.Layout.Elements.Heading.SpaceAfter.get -> double
@@ -299,14 +315,14 @@ VellumPdf.Layout.Document.HeadingNumbering.get -> VellumPdf.Layout.Elements.Head
 VellumPdf.Layout.Document.HeadingNumbering.set -> void
 VellumPdf.Layout.Elements.Heading.Numbered.get -> bool
 VellumPdf.Layout.Elements.Heading.Numbered.init -> void
-VellumPdf.Layout.Elements.HeadingNumberFormat
-VellumPdf.Layout.Elements.HeadingNumberFormat.Decimal = 0 -> VellumPdf.Layout.Elements.HeadingNumberFormat
-VellumPdf.Layout.Elements.HeadingNumberFormat.LowerAlpha = 4 -> VellumPdf.Layout.Elements.HeadingNumberFormat
-VellumPdf.Layout.Elements.HeadingNumberFormat.LowerRoman = 2 -> VellumPdf.Layout.Elements.HeadingNumberFormat
-VellumPdf.Layout.Elements.HeadingNumberFormat.UpperAlpha = 3 -> VellumPdf.Layout.Elements.HeadingNumberFormat
-VellumPdf.Layout.Elements.HeadingNumberFormat.UpperRoman = 1 -> VellumPdf.Layout.Elements.HeadingNumberFormat
+VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.NumberingFormat.Decimal = 0 -> VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.NumberingFormat.LowerAlpha = 4 -> VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.NumberingFormat.LowerRoman = 2 -> VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.NumberingFormat.UpperAlpha = 3 -> VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.NumberingFormat.UpperRoman = 1 -> VellumPdf.Layout.Elements.NumberingFormat
 VellumPdf.Layout.Elements.HeadingNumbering
-VellumPdf.Layout.Elements.HeadingNumbering.Formats.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.HeadingNumberFormat>!
+VellumPdf.Layout.Elements.HeadingNumbering.Formats.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.NumberingFormat>!
 VellumPdf.Layout.Elements.HeadingNumbering.Formats.init -> void
 VellumPdf.Layout.Elements.HeadingNumbering.HeadingNumbering() -> void
 VellumPdf.Layout.Elements.HeadingNumbering.Separator.get -> string!
@@ -392,3 +408,48 @@ VellumPdf.Layout.Elements.IndexEntry.Anchors.get -> System.Collections.Generic.I
 VellumPdf.Layout.Elements.IndexElement.IndexElement() -> void
 VellumPdf.Layout.Elements.IndexElement.BreakBefore.init -> void
 VellumPdf.Layout.Elements.IndexElement.Entries.get -> System.Collections.Generic.IReadOnlyList<VellumPdf.Layout.Elements.IndexEntry!>!
+VellumPdf.Layout.Document.CaptionNumbering.get -> VellumPdf.Layout.Elements.CaptionNumbering?
+VellumPdf.Layout.Document.CaptionNumbering.set -> void
+VellumPdf.Layout.Elements.Caption.Numbered.get -> bool
+VellumPdf.Layout.Elements.Caption.Numbered.init -> void
+VellumPdf.Layout.Elements.CaptionCounter
+VellumPdf.Layout.Elements.CaptionCounter.CaptionCounter() -> void
+VellumPdf.Layout.Elements.CaptionCounter.ChapterLevel.get -> int?
+VellumPdf.Layout.Elements.CaptionCounter.ChapterLevel.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.ChapterSeparator.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.ChapterSeparator.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Format.get -> VellumPdf.Layout.Elements.NumberingFormat
+VellumPdf.Layout.Elements.CaptionCounter.Format.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Label.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.Label.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.LabelSeparator.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.LabelSeparator.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Start.get -> int
+VellumPdf.Layout.Elements.CaptionCounter.Start.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.Suffix.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.Suffix.init -> void
+VellumPdf.Layout.Elements.CaptionCounter.TextSeparator.get -> string!
+VellumPdf.Layout.Elements.CaptionCounter.TextSeparator.init -> void
+VellumPdf.Layout.Elements.CaptionNumbering
+VellumPdf.Layout.Elements.CaptionNumbering.CaptionNumbering() -> void
+VellumPdf.Layout.Elements.CaptionNumbering.Figures.get -> VellumPdf.Layout.Elements.CaptionCounter?
+VellumPdf.Layout.Elements.CaptionNumbering.Figures.init -> void
+VellumPdf.Layout.Elements.CaptionNumbering.Lists.get -> VellumPdf.Layout.Elements.CaptionCounter?
+VellumPdf.Layout.Elements.CaptionNumbering.Lists.init -> void
+VellumPdf.Layout.Elements.CaptionNumbering.Tables.get -> VellumPdf.Layout.Elements.CaptionCounter?
+VellumPdf.Layout.Elements.CaptionNumbering.Tables.init -> void
+static VellumPdf.Layout.Elements.TextRun.CaptionReference(string! anchor, VellumPdf.Layout.Core.TextStyle! style, bool includeLabel = true) -> VellumPdf.Layout.Elements.TextRun!
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(byte[]! data) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(byte[]! data, VellumPdf.Images.ImageLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(byte[]! data, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path, VellumPdf.Images.ImageLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(string! path, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.ImageLoadOptions! options) -> void
+VellumPdf.Layout.Elements.LayoutImage.LayoutImage(System.IO.Stream! stream, VellumPdf.Images.GifLoadOptions! options) -> void
+VellumPdf.Layout.LayoutDiagnosticCode.FontEmbeddingRestricted = 606 -> VellumPdf.Layout.LayoutDiagnosticCode
+VellumPdf.Layout.Core.LayoutContext.FitExactHeights.get -> bool
+VellumPdf.Layout.Core.LayoutContext.FitExactHeights.init -> void
+VellumPdf.Layout.Document.FitExactHeights.get -> bool
+VellumPdf.Layout.Document.FitExactHeights.set -> void

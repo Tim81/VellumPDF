@@ -31,8 +31,20 @@ public sealed class Heading
     /// <para>On a heading built from runs this is the text of every run, concatenated in order and
     /// as stored, as <see cref="Paragraph.Text"/> is. The bookmark title is that string, so the
     /// runs <c>De </c>, <c>Save</c> and <c>-methode</c> give <c>De Save-methode</c>. Nothing is
-    /// added at a run boundary and nothing is collapsed, whatever is drawn there.</para>
+    /// added at a run boundary and nothing is collapsed, whatever is drawn there. A run with
+    /// <see cref="TextRun.ActualText"/> gives the bookmark, and a band's <c>{chapter}</c>, that
+    /// value in place of its text; this property keeps the text.</para>
+    /// <para><b>An unpaired surrogate in a Standard 14 font gives the outline title U+FFFD.</b> The
+    /// title is a text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot
+    /// be part of, and the save succeeds, unless a running band prints the title in an embedded
+    /// font, as below. In an embedded font the save throws, as below. <b>Do not pass</b> one:
+    /// version 3.0 will refuse it in both.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from this text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, when the text holds an unpaired surrogate and is measured in an embedded
@@ -96,9 +108,19 @@ public sealed class Heading
     /// level</b>: the refusal exists because no number can be composed for such a level, and that
     /// heading gets none. It is tagged as without numbering, <c>H6</c> for a level below 0 or above
     /// 4, and under PDF/UA-1 the level check still reads it.</para>
+    /// <para><b>Under PDF/UA-1 the save reports a level that breaks ISO 14289-1, 7.4.2.</b> A
+    /// heading that is the first one in the document and whose tag is not <c>H1</c>, or whose tag is
+    /// more than one level below the tag of the heading added before it (levels 0, 2 give
+    /// <c>H1</c>, <c>H3</c>), is listed in <see cref="Document.Diagnostics"/> as
+    /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, and
+    /// <see cref="Document.StrictDiagnostics"/> refuses the save. The heading is written as given,
+    /// with the tag its level maps to. Only a heading added with <see cref="Document.Add(Heading)"/>
+    /// is read, in the order added. PDF/A-2a and an unclaimed document report nothing. <b>Do not
+    /// pass</b> such a level under PDF/UA-1; a later major version refuses it.</para>
     /// <para>The raw value also reaches the outline builder, which hangs this heading's bookmark
     /// under the most recent earlier heading whose level is exactly one less, and puts it at the
-    /// top level when there is none; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
+    /// top level when there is none. A level 0 heading is always at the top level, also after a
+    /// level -1 heading; see <see cref="DrawContext.AddOutlineEntry(string, int, double)"/>. So a level
     /// expresses depth only where the heading above it is one shallower: after a level 0 heading,
     /// levels 5 and 500 both land at the top level, beside it rather than under it. Every level
     /// from 5 upward is the same <c>H6</c> tag as well, so assistive technology cannot tell them
@@ -111,13 +133,28 @@ public sealed class Heading
     /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and this heading's tag skips a level;
     /// see <see cref="HeadingNumbering"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the same calls, not from this property, when
+    /// <see cref="Document.StrictDiagnostics"/> is set, the document is
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> and a level breaks ISO 14289-1, 7.4.2
+    /// as described above. The refusal comes before any layout, so the same document saves once
+    /// <see cref="Document.StrictDiagnostics"/> is off.
+    /// </exception>
     public int Level { get; init; }
 
     /// <summary>
     /// Override the bookmark title. When null the heading text is used.
     /// </summary>
     /// <remarks>
-    /// Null means use <see cref="Text"/>. Empty is an empty bookmark title.
+    /// Null means use <see cref="Text"/>, with the <see cref="TextRun.ActualText"/> of a run that
+    /// has one in place of its text. Empty is an empty bookmark title.
+    /// <para><b>An unpaired surrogate in the outline is written as U+FFFD.</b> The title is a
+    /// text string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of.
+    /// <b>Do not pass</b> one: it is substituted today, and version 3.0 will refuse it. A heading
+    /// whose <see cref="Text"/> holds one is a different case, which <see cref="Text"/> describes: in
+    /// an embedded font the save throws, and in a Standard 14 font it succeeds and, when this
+    /// property is null, the outline title taken from <see cref="Text"/> gets U+FFFD, apart from the
+    /// band case <see cref="Text"/> names.</para>
     /// <para><b>An unpaired surrogate is refused where a band prints the title.</b> When
     /// the heading is level 0 and a band sets <see cref="RunningBand.ChapterToken"/> and holds
     /// <c>{chapter}</c> in an embedded font, the save throws <see cref="ArgumentException"/>,
@@ -131,8 +168,14 @@ public sealed class Heading
     /// spaces. Set this property to give the outline the title you want.</para>
     /// <para>With <see cref="Document.HeadingNumbering"/> on, a null value gives an outline title of
     /// the number, its suffix, <see cref="HeadingNumbering.TitleSeparator"/> and the text. A value
-    /// set here is used as given, without the number.</para>
+    /// set here is used as given, without the number. A <see cref="TableOfContents"/> line prints the
+    /// number before either, so <b>do not put the number in this property</b>.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title, from this property or from the text, over 32,767 bytes as
+    /// written is refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, as described above.
@@ -150,7 +193,9 @@ public sealed class Heading
     /// <remarks>
     /// <b>Nothing is refused by this setter.</b> A heading with this false is not refused for a
     /// level below 0 or above 5, because it gets no number to compose from the level. The property
-    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A heading with this false is still read by the
+    /// has no effect while the document has no <see cref="Document.HeadingNumbering"/>. A
+    /// <see cref="TableOfContents"/> line prints the number of a numbered heading and none for a heading
+    /// with this false: set it false on the heading that titles the contents. A heading with this false is still read by the
     /// level check of a PDF/UA-1 document (see <see cref="HeadingNumbering"/>), and a
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> to its anchor is refused at the
     /// save, because it has no number to print.
@@ -269,7 +314,9 @@ public sealed class Heading
     /// heading because every one is excluded or out of its depth is refused by the save; see
     /// <see cref="TableOfContents"/>. Set <see langword="false"/> on the heading that titles the
     /// contents itself, or on one that should not appear in it. The value changes nothing else: the
-    /// heading keeps its bookmark, its structure element and its place in the outline.
+    /// heading keeps its bookmark, its structure element and its place in the outline, and, with
+    /// <see cref="Document.HeadingNumbering"/> set, its number and its place in the count. To leave
+    /// the contents' own heading unnumbered, set <see cref="Numbered"/> false.
     /// <para>It is read from a heading added with <see cref="Document.Add(Heading)"/>. A
     /// heading whose <see cref="Level"/> is negative is never listed, whatever this says; a
     /// heading listed by a table of contents is listed once for each time it was added.</para>
@@ -283,16 +330,44 @@ public sealed class Heading
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
 
     /// <summary>
-    /// Optional per-element language override (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>).
+    /// Optional per-element language override, a language tag such as <c>"en-US"</c>. A file with no
+    /// conformance claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a
+    /// PDF/A-2 or PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// When set and the document is tagged, written as <c>/Lang</c> on the struct element.
     /// </summary>
     /// <remarks>
-    /// The string is not validated: it is trimmed and written, so an ill-formed tag reaches the
-    /// file. An empty or whitespace-only string is not written, and nothing is written when the
+    /// The string is trimmed and written as given, so a value that is not a language tag reaches the
+    /// file. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII
+    /// letters or digits (0 to 9), each after a hyphen; no registry is read. <b>Under PDF/A-2a or PDF/UA-1
+    /// the save reports such a value</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/> when the save writes it, and <see cref="Document.StrictDiagnostics"/>
+    /// refuses the save. The check runs only under a claim: a save without one is PDF 2.0, which names
+    /// BCP 47, and nothing is checked. An
+    /// empty or whitespace-only string is not written and is not reported, and nothing is written when the
     /// document is not tagged.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <para>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> that shows this
+    /// heading's title is in this language too, or in the document's when this is not set, and
+    /// declares it where the element that holds the label has another. A value that is not a tag by
+    /// RFC 5646 is not declared there. <b>Do not</b> rely on it for a link of your own with the same
+    /// words.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD.</b> <c>/Lang</c> is a UTF-16BE text
+    /// string (ISO 32000-2, 7.9.2.2.1), which an unpaired surrogate cannot be part of, so the save
+    /// writes U+FFFD in its place.</para>
+    /// <para>Do not pass a value that is not a language tag, or a lone surrogate. A later major
+    /// version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.
+    /// It is written, and so refused, only in a tagged document.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="Document.StrictDiagnostics"/> is set, the document claims
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/> or
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, and the value the save writes is not a language
+    /// tag; the save reports it as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>.
+    /// </exception>
     public string? Language { get; init; }
 
     /// <summary>Creates a heading with the given text and optional style (defaults to 14pt).</summary>
@@ -309,7 +384,12 @@ public sealed class Heading
     /// style out</b> of an element in a PDF/A or PDF/UA document; give it a style with an embedded
     /// font. A later major version refuses an element that falls back to Helvetica under either
     /// claim.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> is <see langword="null"/>.
     /// </exception>
@@ -321,6 +401,9 @@ public sealed class Heading
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from here, before any layout, when the document numbers the
@@ -351,7 +434,8 @@ public sealed class Heading
     /// <see cref="TextRun.PageReference(string, TextStyle)"/>. The annotation covers that run and
     /// also a space that opens the next run, because the space belongs to the run before it, as in
     /// a <see cref="Paragraph"/>.</para>
-    /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> in the runs is
+    /// <para><b>A <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or a
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> in the runs is
     /// refused</b> when the document is saved, before any layout, with
     /// <see cref="InvalidOperationException"/>, whatever heading it names: <see cref="Text"/> and the
     /// outline title built from it are fixed here and have no place for the label.</para>
@@ -366,7 +450,12 @@ public sealed class Heading
     /// <para>A tagged document gets one <c>Hn</c> structure element, and <see cref="Language"/>
     /// applies to all of the heading. <b>Per-run language is not written.</b> Do not build a
     /// heading from runs in other languages expecting each to be marked as such.</para>
+    /// <para><b>Under a PDF/A-2 claim an outline title taken from the text that is over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from here, under a PDF/A-2 claim, for
+    /// the outline title over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Document.Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="runs"/> is <see langword="null"/> or contains <see langword="null"/>.
     /// </exception>
@@ -383,7 +472,8 @@ public sealed class Heading
     /// refused, or a channel of its text colour is not finite; see
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
     /// <see cref="TextStyle.Color"/>. It is also raised from the same calls, before any layout,
-    /// when a <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is among the runs, or
+    /// when a <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> or a
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is among the runs, or
     /// when the heading is numbered and its first run's style is refused as the remarks say; see
     /// <see cref="HeadingNumbering"/>.
     /// </exception>
@@ -420,7 +510,49 @@ public sealed class Heading
 
     private static TextStyle DefaultStyle() => new() { FontSize = 14 };
 
+    // The text a reader reads: each run's ActualText where it has one. The outline and a band's
+    // {chapter} take it. A table of contents line and a reference draw Text and carry the values.
+    internal string SpokenText => _runs.Exists(r => r.ActualText is not null)
+        ? string.Concat(_runs.Select(r => r.ActualText ?? r.Text))
+        : Text;
+
     internal string ResolvedBookmarkTitle => BookmarkTitle ?? Text;
+
+    // The label of a heading reference with a title, in pieces: the number and its separator, then
+    // each run of the heading with its ActualText. Null when no run has one: the label is one run.
+    internal IReadOnlyList<(string Text, string? ActualText)>? LabelParts(string number)
+    {
+        if (!_runs.Exists(r => r.ActualText is not null)) return null;
+        var parts = new List<(string, string?)> { (LayoutText.ControlSpacesToSpaces(number), null) };
+        foreach (var run in _runs)
+        {
+            if (run.Text.Length > 0)
+                parts.Add((LayoutText.ControlSpacesToSpaces(run.Text), run.ActualText));
+        }
+
+        return parts;
+    }
+
+    // The runs of a table of contents line's title, after the heading's number. A title read from
+    // runs keeps each run's ActualText; otherwise it is the one run it always was.
+    internal IEnumerable<TextRun> TitleRuns(string number, TextStyle style)
+    {
+        if (BookmarkTitle is not null || !_runs.Exists(r => r.ActualText is not null))
+        {
+            yield return new TextRun(number + LayoutText.ControlSpacesToSpaces(ResolvedBookmarkTitle), style);
+            yield break;
+        }
+
+        if (number.Length > 0) yield return new TextRun(number, style);
+        foreach (var run in _runs)
+        {
+            if (run.Text.Length == 0) continue;
+            yield return new TextRun(LayoutText.ControlSpacesToSpaces(run.Text), style)
+            {
+                ActualText = run.ActualText,
+            };
+        }
+    }
 
     private double _spaceAfter;
 

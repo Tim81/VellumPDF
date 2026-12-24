@@ -160,7 +160,7 @@ public sealed class AnchorLinkTests
     }
 
     [Fact]
-    public void AnEmptyRunWithALink_isRefusedUnderPdfUa1BeforeAnyLayout()
+    public void AnEmptyRunWithALink_drawsNoLinkAndSavesUnderPdfUa1()
     {
         var doc = ShortPage();
         doc.Conformance = PdfConformance.PdfUA1;
@@ -170,7 +170,9 @@ public sealed class AnchorLinkTests
         doc.Add(new Paragraph([new TextRun("", Go), new TextRun("x", Style())]));
         AddTarget(doc);
 
-        Assert.Contains("Paragraph 0", Assert.Throws<InvalidOperationException>(() => Save(doc)).Message, StringComparison.Ordinal);
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Empty(read.Annotations());
+        Assert.Empty(read.LinkElements());
     }
 
     // Every style an element holds is checked, wherever it sits and whether or not it is drawn.
@@ -216,7 +218,7 @@ public sealed class AnchorLinkTests
     [InlineData(2, "List 0 (item 0, child 0, below the second level)")]
     [InlineData(3, "row 0, cell 0")]
     [InlineData(4, "Table 0")]
-    public void AStyleTheLayoutDoesNotDraw_isRefusedForAnUnknownName_andForPdfUa1_andSavesForAKnownOne(int where, string site)
+    public void AStyleTheLayoutDoesNotDraw_isRefusedForAnUnknownName_andSavesForAKnownOne_underPdfUa1Too(int where, string site)
     {
         var unknown = Hold(where, Style(anchor: "missing"));
         var ex = Assert.Throws<InvalidOperationException>(() => Save(unknown));
@@ -238,9 +240,11 @@ public sealed class AnchorLinkTests
         ua.Language = "en-US";
         ua.Info.Title = "t";
         AddTarget(ua);
-        var refused = Assert.Throws<InvalidOperationException>(() => Save(ua));
-        Assert.Contains("PDF/UA-1", refused.Message, StringComparison.Ordinal);
-        Assert.Contains(site, refused.Message, StringComparison.Ordinal);
+
+        // Lists and table cells tag their links (#550), and none of these draws one.
+        var read = new TaggedLinkSupport(Save(ua));
+        Assert.Empty(read.Annotations());
+        Assert.Empty(read.LinkElements());
     }
 
     [Theory]
@@ -273,17 +277,23 @@ public sealed class AnchorLinkTests
         Assert.Contains(site, unknown.Message, StringComparison.Ordinal);
         Assert.Contains("\"missing\"", unknown.Message, StringComparison.Ordinal);
 
+        // The claim adds no refusal of its own to a list's link (#550): the item fails, or saves,
+        // as it does without one.
+        var plain = Build(Go);
+        AddTarget(plain);
         var ua = Build(Go);
         ua.Conformance = PdfConformance.PdfUA1;
         ua.Tagged = true;
         ua.Language = "en-US";
         ua.Info.Title = "t";
         AddTarget(ua);
-        Assert.Contains("PDF/UA-1", Assert.Throws<InvalidOperationException>(() => Save(ua)).Message, StringComparison.Ordinal);
+        var expected = Record.Exception(() => Save(plain))?.GetType();
+        Assert.Equal(level < 2 ? typeof(ArgumentNullException) : null, expected);
+        Assert.Equal(expected, Record.Exception(() => Save(ua))?.GetType());
     }
 
     [Fact]
-    public void ALinkInTheDefaultCellStyle_isRefusedUnderPdfUa1BeforeAnyLayout_andTheDocumentSavesOnceTheClaimIsChanged()
+    public void ALinkInTheDefaultCellStyle_isTaggedUnderPdfUa1()
     {
         var doc = ShortPage();
         doc.Conformance = PdfConformance.PdfUA1;
@@ -295,16 +305,13 @@ public sealed class AnchorLinkTests
         doc.Add(table);
         AddTarget(doc);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("Table 0", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("can be saved", ex.Message, StringComparison.Ordinal);
-
-        doc.Conformance = PdfConformance.PdfA2u;
-        Assert.NotEmpty(Save(doc));
+        var read = new TaggedLinkSupport(Save(doc));
+        Assert.Single(read.Annotations());
+        Assert.Single(read.LinkElements());
     }
 
     [Fact]
-    public void ALinkToAnchor_isRefusedUnderPdfUa1_naming_theElement_butSavesUnderPdfA2aAndA2u()
+    public void ABandLinkToAnAnchor_isRefusedUnderPdfUa1_naming_theBand_butSavesUnderPdfA2aAndA2u()
     {
         foreach (var conformance in new[] { PdfConformance.PdfUA1, PdfConformance.PdfA2a, PdfConformance.PdfA2u })
         {
@@ -321,7 +328,7 @@ public sealed class AnchorLinkTests
             {
                 var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
                 Assert.Contains("PDF/UA-1", ex.Message, StringComparison.Ordinal);
-                Assert.Contains("Paragraph 0", ex.Message, StringComparison.Ordinal);
+                Assert.Contains("Header band", ex.Message, StringComparison.Ordinal);
             }
             else
             {
@@ -340,7 +347,7 @@ public sealed class AnchorLinkTests
     }
 
     [Fact]
-    public void ALinkInARendererTheWalkCannotSee_isRefusedAtRegistration_underPdfUa1_andForAnUnknownName()
+    public void ALinkInARendererTheWalkCannotSee_isTaggedUnderPdfUa1_andRefusedForAnUnknownName()
     {
         var ua = ShortPage();
         ua.Conformance = PdfConformance.PdfUA1;
@@ -348,7 +355,8 @@ public sealed class AnchorLinkTests
         ua.Language = "en-US";
         ua.Info.Title = "t";
         ua.Add(new Hider(new ParagraphRenderer(new Paragraph("x", Go))));
-        Assert.Contains("PDF/UA-1", Assert.Throws<InvalidOperationException>(() => Save(ua)).Message, StringComparison.Ordinal);
+        AddTarget(ua);
+        Assert.Single(new TaggedLinkSupport(Save(ua)).LinkElements());
 
         var unknown = ShortPage();
         unknown.Add(new Paragraph("target") { Anchor = "t" });
@@ -356,6 +364,25 @@ public sealed class AnchorLinkTests
         var ex = Assert.Throws<InvalidOperationException>(() => Save(unknown));
         Assert.Contains("\"elsewhere\"", ex.Message, StringComparison.Ordinal);
         Assert.Contains("cannot be saved again", Assert.Throws<InvalidOperationException>(() => Save(unknown)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACellLinkInARendererTheWalkCannotSee_isTaggedUnderPdfUa1()
+    {
+        var table = new Elements.Table.TableElement();
+        table.AddRow().AddCell(new Elements.Table.Cell([new TextRun("x", Go)]));
+        var doc = ShortPage();
+        doc.Conformance = PdfConformance.PdfUA1;
+        doc.Tagged = true;
+        doc.Language = "en-US";
+        doc.Info.Title = "t";
+        doc.Add(new Hider(new Rendering.Table.TableRenderer(table)));
+        AddTarget(doc);
+
+        var read = new TaggedLinkSupport(Save(doc));
+
+        Assert.Single(read.Annotations());
+        Assert.Single(read.LinkElements());
     }
 
     [Fact]
@@ -417,6 +444,15 @@ public sealed class AnchorLinkTests
             Assert.True(
                 Equals(property.GetValue(source), property.GetValue(copy)),
                 $"{property.Name} was not copied");
+        }
+
+        // The copy a reference's label with a language of its own takes carries the same.
+        var labelled = copy.WithLabelLanguage("fr");
+        foreach (var property in typeof(TextStyle).GetProperties().Where(p => p.SetMethod is { IsPublic: true }))
+        {
+            Assert.True(
+                Equals(property.GetValue(copy), property.GetValue(labelled)),
+                $"{property.Name} was not copied to the labelled style");
         }
 
         Assert.Equal("x", copy.LinkAnchor);

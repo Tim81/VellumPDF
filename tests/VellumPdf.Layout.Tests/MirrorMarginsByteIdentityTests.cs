@@ -53,6 +53,7 @@ public sealed class MirrorMarginsByteIdentityTests
         doc.Save(ms);
         var bytes = ms.ToArray();
 
-        Pin("038108F903125ACD38911E07FFBFB417E54D596CB96E2D26048D77EC157E0530 pages=5", $"{NormalisedSha256(bytes)} pages={PageCount(bytes)}");
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Pin("797D979334F59378B9042B9882E6E07381C49BFA8055CE39932BD020C2D6D3B6 pages=5", $"{NormalisedSha256(bytes)} pages={PageCount(bytes)}");
     }
 }

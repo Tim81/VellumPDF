@@ -125,6 +125,7 @@ public sealed class SpaceAfterByteIdentityTests
         }
 
         var combined = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(hashes.ToString())));
-        Assert.True("9F5EDBF3C1AE89615ABD3FC60FB424BF462EF98B7603AB98D02ECD6DE5E33CD4 pages=418" == $"{combined} pages={pages}", $"computed {combined} pages={pages}");
+        // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+        Assert.True("58692C050617ADDEE752901EED1DCBF107351215A9C19D9C190F91061F05FED2 pages=418" == $"{combined} pages={pages}", $"computed {combined} pages={pages}");
     }
 }

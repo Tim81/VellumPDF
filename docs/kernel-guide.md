@@ -321,7 +321,11 @@ canvas.Finish();
 
 `doc.UseTrueTypeFont` accepts both TrueType (`.ttf`) and OpenType-CFF (`.otf`)
 fonts.  The library subsets the font automatically and embeds only the glyphs
-that were actually drawn.
+that were actually drawn. A font whose OS/2 `fsType` forbids subsetting
+(bit 0x0100, version 2 or later) is embedded whole instead. A font that states
+Restricted License or bitmap-only embedding is embedded too; the handle's
+`EmbeddingRestrictions` says what the font states, so check it before you use
+a font you have no licence to embed.
 
 ### Measuring embedded-font text
 
@@ -339,7 +343,7 @@ Eight formats can be loaded:
 
 | Format | Loader class | Filter written by default |
 |---|---|---|
-| PNG (RGB, RGBA, indexed, 1/2/4/8-bit) | `PngImageLoader.Load(byte[])` | `FlateDecode` |
+| PNG (grey, grey with alpha, RGB, RGBA, indexed; 1 to 16 bits) | `PngImageLoader.Load(byte[])` | `FlateDecode` |
 | JPEG | `JpegImageLoader.Load(byte[])` | `DCTDecode`, the source bytes |
 | BMP (24-bit and 8-bit palette) | `BmpImageLoader.Load(byte[])` | `FlateDecode` |
 | GIF (with transparency) | `GifImageLoader.Load(byte[])` | `FlateDecode` |
@@ -348,10 +352,12 @@ Eight formats can be loaded:
 | JBIG2 | `Jbig2ImageLoader.Load(byte[])` | `JBIG2Decode` |
 | JPEG 2000 | `JpxImageLoader.Load(byte[])` | `JPXDecode` |
 
-The filter column is the default. `ImageLoadOptions.DecodeMode` set to
-`DecodeToRaster` decodes CCITT, JBIG2 and JPEG 2000 to a raster and re-encodes
-with `FlateDecode` instead; TIFF honours it for Group 3 but not for Group 4 or
-for JPEG strips, which pass through either way.
+The filter column is the default. With `ImageLoadOptions.DecodeMode` set to
+`DecodeToRaster`, CCITT Group 3 one-dimensional data and JBIG2 MMR generic
+regions are decoded and re-encoded with `FlateDecode`. CCITT Group 4,
+two-dimensional Group 3 rows, the other JBIG2 codings and all JPEG 2000 throw
+`NotSupportedException` instead. TIFF honours the setting for Group 3 but not
+for Group 4 or for JPEG strips, which pass through either way.
 
 `JBIG2Decode` and `JPXDecode` are passthrough but not byte-for-byte: a JBIG2
 source is split into a page stream and a `/JBIG2Globals` stream with its
@@ -416,6 +422,10 @@ doc.RegisterLinkAnnotation(page, new PdfLinkAnnotation
     Uri  = "https://example.com",
 });
 ```
+
+Under PDF/UA-1 a link also needs `Contents` and a `Link` structure element that references it with
+`AddLinkReference`; `Save` refuses it otherwise (ISO 14289-1, 7.18.5). That holds for the two link
+examples below too.
 
 ### Internal (cross-page) link
 
@@ -487,9 +497,14 @@ doc.AddOutlineEntry(new PdfOutlineEntry
 });
 ```
 
-Outline titles are stored as UTF-16BE and displayed verbatim by viewers.
+Outline titles are stored as UTF-16BE and displayed verbatim by viewers. Under a
+PDF/A-2 claim a title whose UTF-16BE form is over 32,767 bytes is written one byte
+a character if its characters allow that and it then fits. Otherwise `Save` refuses it.
 Setting `Level` controls nesting: `0` is a root item; `1` is a child of the
-nearest preceding `Level 0` entry, and so on.
+nearest preceding `Level 0` entry, and so on. An entry with no earlier entry one
+level lower is written as a top-level item, and `0` is always top level. Do not
+skip a level or pass a negative one, and do not rely on where such an entry is
+placed.
 
 ---
 
@@ -637,6 +652,20 @@ When any PDF/A level is set the document:
 Fonts must be embedded for PDF/A compliance.  Standard-14 fonts are **not**
 embedded and will cause a preflight failure; use `doc.UseTrueTypeFont` for
 conforming documents.
+
+A form field has a font of its own. Under a PDF/A or PDF/UA-1 claim a text
+field, choice field or push button that shows text is refused at the save
+unless `doc.SetFormFont` gave the form a font:
+
+```csharp
+doc.Conformance = PdfConformance.PdfA2b;
+doc.SetFormFont(File.ReadAllBytes("MyFont.ttf"));   // TrueType outlines
+var page = doc.AddPage();
+doc.AddTextField(page, "name", new PdfRectangle(72, 700, 272, 720), "Ada");
+```
+
+The font is written whole, so that a viewer can draw text typed into a field.
+Check boxes, radio buttons and empty fields need no font.
 
 ---
 

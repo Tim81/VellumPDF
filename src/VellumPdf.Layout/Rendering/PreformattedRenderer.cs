@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using VellumPdf.Canvas;
+using VellumPdf.Document;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
@@ -37,7 +38,8 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     // A string shown with Tj longer than 32,767 bytes passes the implementation limit of ISO
     // 32000-1 Annex C and ISO 19005-2, 6.1.13. A line that fits the box only reaches that through
     // zero-advance glyphs, so the show is cut into runs of at most this many scalars, with no
-    // positioning between them: 4,096 scalars are at most 8,192 bytes in either encoding.
+    // positioning between them: 4,096 scalars are at most 8,192 bytes in either encoding, and
+    // under PDF/A-2a a space that follows a run goes with it.
     private const int MaxScalarsPerShow = 4096;
 
     private readonly Preformatted _element;
@@ -51,10 +53,14 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     private readonly int _startLine;
     private int _endLine;
 
+    // See SplitTags; set on the pieces a split returns.
+    private SplitTags? _tags;
+    private int _pieceNumber;
+
     /// <summary>How many times this instance wrapped its text; the cache keeps it at one.</summary>
     internal int WrapCalls { get; private set; }
 
-    /// <summary>The structure type of each drawn piece in a tagged document.</summary>
+    /// <summary>The structure type of the block's element in a tagged document.</summary>
     internal string StructType { get; init; } = "P";
 
     /// <summary>The element this renderer draws.</summary>
@@ -99,7 +105,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             WrapCalls++;
         }
 
-        var maxLines = (int)Math.Floor(area.Height / _lineHeight);
+        var maxLines = (int)Math.Floor((area.Height + context.FitSlack) / _lineHeight);
         if (maxLines <= 0)
             return LayoutResult.Nothing();
 
@@ -117,12 +123,15 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         _endLine = _startLine + maxLines;
         _occupied = area.WithHeight(maxLines * _lineHeight);
 
+        var tags = _tags ?? new SplitTags();
         var overflow = new PreformattedRenderer(_element, _endLine)
         {
             _lines = _lines,
             _wrappedSourceLines = _wrappedSourceLines,
             _wrapWidth = _wrapWidth,
             StructType = StructType,
+            _tags = tags,
+            _pieceNumber = _pieceNumber + 1,
         };
         var split = new PreformattedRenderer(_element, _startLine)
         {
@@ -132,6 +141,8 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
             _endLine = _endLine,
             _occupied = _occupied,
             StructType = StructType,
+            _tags = tags,
+            _pieceNumber = _pieceNumber,
         };
         return LayoutResult.Partial(_occupied, split, overflow);
     }
@@ -168,10 +179,21 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
 
         canvas.BeginText();
 
+        // Under PDF/A-2a a word has its space in its own string (ISO 19005-2, 6.7.3.2), also where
+        // the wrap or the split into runs cuts the line just before that space.
+        var keepSpaceWithWord = ctx.Tagged && ctx.Conformance == PdfConformance.PdfA2a;
         var fontSelected = false;
         for (var k = _startLine; k < _endLine; k++)
         {
             var text = _lines[k].Text;
+            var x = area.X;
+            // The line before shows this line's first space, also when it is on the page before.
+            if (keepSpaceWithWord && k > 0 && CutBeforeSpace(k - 1))
+            {
+                text = text[1..];
+                x += style.MeasureString(" ");
+            }
+
             if (text.Length == 0)
                 continue;
 
@@ -183,8 +205,15 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
                 fontSelected = true;
             }
 
-            canvas.SetTextMatrix(1, 0, 0, 1, area.X, Baseline(ctx, area, size, k));
-            Show(canvas, style, text);
+            canvas.SetTextMatrix(1, 0, 0, 1, x, Baseline(ctx, area, size, k));
+
+            // In a tagged file the show string that ends a line ends in a space, so that the
+            // character stream holds the line end (ISO 32000-1, 14.8.2.5). A line the wrap cut
+            // gets none, unless the cut is just before a space under PDF/A-2a. The marker is placed
+            // from the line's own text.
+            var endsWord = !_lines[k].Continued || (keepSpaceWithWord && CutBeforeSpace(k));
+            var shown = ctx.Tagged && endsWord ? ParagraphRenderer.WithWordSpace(text, style) : text;
+            Show(canvas, style, shown, keepSpaceWithWord);
         }
 
         canvas.EndText();
@@ -192,7 +221,7 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         if (ctx.Tagged && mcid >= 0)
         {
             canvas.EndMarkedContent();
-            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid });
+            Register(ctx, mcid);
         }
 
         for (var k = _startLine; k < _endLine; k++)
@@ -202,12 +231,38 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
         }
     }
 
+    // The element of this block, or of the whole split it is a piece of (#285).
+    private void Register(DrawContext ctx, int mcid)
+    {
+        if (SplitTags.For(_tags, ctx) is not { } tags)
+        {
+            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid });
+            return;
+        }
+
+        var element = tags.Continued(ctx, null, _pieceNumber);
+        if (element is null)
+        {
+            element = new PdfStructElem(StructType);
+            ctx.RegisterStructElem(element);
+        }
+
+        element.AddMarkedContent(ctx.Page!, mcid);
+        tags.Drew(ctx, null, element, _pieceNumber);
+    }
+
     private double Baseline(DrawContext ctx, LayoutBox area, double size, int line) =>
         ctx.ToPdfY(area.Y) - size - (line - _startLine) * _lineHeight;
 
+    // Whether the wrap cut line k between a word and a space, which the line's string can then take
+    // from the next line.
+    private bool CutBeforeSpace(int k) =>
+        _lines![k].Continued && k + 1 < _lines.Count && !_lines[k].Text.EndsWith(' ')
+        && _lines[k + 1].Text.StartsWith(' ');
+
     // The runs follow one another on the text line by the advance of the glyphs shown, so no Tm
     // sits between them.
-    private static void Show(PdfCanvas canvas, TextStyle style, string text)
+    private static void Show(PdfCanvas canvas, TextStyle style, string text, bool keepSpaceWithWord)
     {
         var from = 0;
         while (from < text.Length)
@@ -219,6 +274,10 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
                 to += char.IsHighSurrogate(text[to]) && to + 1 < text.Length ? 2 : 1;
                 scalars++;
             }
+
+            // ISO 19005-2, 6.7.3.2: the split does not fall between a word and its space.
+            if (keepSpaceWithWord && to < text.Length && text[to] == ' ' && text[to - 1] != ' ')
+                to++;
 
             // Through TextEmitter so a glyph 0 is listed with its character, as a paragraph's is.
             TextEmitter.Show(canvas, style, from == 0 && to == text.Length ? text : text[from..to]);

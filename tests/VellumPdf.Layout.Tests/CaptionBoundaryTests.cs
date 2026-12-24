@@ -432,7 +432,7 @@ public sealed class CaptionBoundaryTests
         doc.Add(List(1, zero));
         doc.Add(Image(4, 4, zero, width: 40));
         Assert.Equal(
-            "Document(Table(Caption(P),TR(TD(P))),L(Caption(P),LI(Lbl(P),LBody(P))),Figure,Caption(P))",
+            "Document(Table(Caption(P),TR(TD(P))),L(Caption(P),LI(Lbl(P),LBody(P))),Div(Figure,Caption(P)))",
             Tree(Save(doc)));
     }
 
@@ -443,34 +443,26 @@ public sealed class CaptionBoundaryTests
     private static Caption LinkCaption() => new([new TextRun("see ", Courier10), new TextRun("it", LinkTo)]);
 
     /// <summary>
-    /// A link in a list caption and in an image caption is refused before any layout under PDF/UA-1,
-    /// naming the element and its caption, and the retry without the claim saves with the link.
+    /// A link in a list caption and in an image caption saves under PDF/UA-1, tagged as a Link
+    /// inside the caption's P (#550).
     /// </summary>
     [Fact]
-    public void ALinkInAListCaptionAndInAnImageCaptionIsRefusedBeforeTheLayout()
+    public void ALinkInAListCaptionAndInAnImageCaptionIsTaggedUnderPdfUa1()
     {
         using var list = Doc();
         list.Conformance = PdfConformance.PdfUA1;
         list.Add(List(1, LinkCaption()));
         list.Add(new Paragraph("here", Courier10) { Anchor = "target" });
-        var listMessage = Refusal(list);
-        Assert.Contains("List 0 (caption)", listMessage, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", listMessage, StringComparison.Ordinal);
-        list.Conformance = PdfConformance.None;
         var listPdf = Save(list);
-        Assert.Equal("Document(L(Caption(P),LI(Lbl(P),LBody(P))),P)", Tree(listPdf));
+        Assert.Equal("Document(L(Caption(P(Link)),LI(Lbl(P),LBody(P))),P)", Tree(listPdf));
         Assert.Contains("/Subtype /Link", System.Text.Encoding.Latin1.GetString(listPdf), StringComparison.Ordinal);
 
         using var image = Doc();
         image.Conformance = PdfConformance.PdfUA1;
         image.Add(Image(10, 10, LinkCaption(), width: 40));
         image.Add(new Paragraph("here", Courier10) { Anchor = "target" });
-        var imageMessage = Refusal(image);
-        Assert.Contains("Image 0 (caption)", imageMessage, StringComparison.Ordinal);
-        Assert.Contains("Nothing has been laid out", imageMessage, StringComparison.Ordinal);
-        image.Conformance = PdfConformance.None;
         var imagePdf = Save(image);
-        Assert.Equal("Document(Figure,Caption(P),P)", Tree(imagePdf));
+        Assert.Equal("Document(Div(Figure,Caption(P(Link))),P)", Tree(imagePdf));
         Assert.Contains("/Subtype /Link", System.Text.Encoding.Latin1.GetString(imagePdf), StringComparison.Ordinal);
     }
 
@@ -863,7 +855,7 @@ public sealed class CaptionBoundaryTests
         int span, double rowHeight, bool header, double boundary)
     {
         using var fits = Of(Spanning(span, rowHeight, header, boundary, CaptionPlacement.Before));
-        Assert.Contains("SPANTOP", PageTexts(Save(fits))[0]);
+        Assert.Contains("SPANTOP", PageTexts(Save(fits))[0].Select(t => t.TrimEnd(' ')));
         using var over = Of(
             Spanning(span, rowHeight, header, boundary + 0.5, CaptionPlacement.Before));
         Assert.Contains("caption", Refusal(over), StringComparison.Ordinal);
@@ -873,7 +865,7 @@ public sealed class CaptionBoundaryTests
             using var doc = Doc();
             doc.Add(new Paragraph("SPACER", Courier10) { Margins = new EdgeInsets(gap, 0, 0, 0) });
             doc.Add(Spanning(span, rowHeight, header, null, CaptionPlacement.Before));
-            Assert.Equal(reaches, PageTexts(Save(doc))[0].Contains("SPANTOP"));
+            Assert.Equal(reaches, PageTexts(Save(doc))[0].Select(t => t.TrimEnd(' ')).Contains("SPANTOP"));
         }
     }
 

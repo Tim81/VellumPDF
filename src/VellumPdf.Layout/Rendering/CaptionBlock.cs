@@ -44,6 +44,9 @@ internal sealed class CaptionBlock
 
     internal LayoutBox Box => new(X, Y, Width, Height);
 
+    /// <summary>How far the font bounding boxes of the lines reach above and below <see cref="Box"/>.</summary>
+    internal (double Above, double Below) Overhang => _renderer.FontBoxOverhang();
+
     /// <summary>
     /// Lays the caption out in <paramref name="width"/> and answers its height, or null when its
     /// lines do not fit <paramref name="room"/> or the width leaves it none.
@@ -52,7 +55,10 @@ internal sealed class CaptionBlock
     {
         if (!(width > 0) || !(room > 0)) return null;
 
-        var renderer = new ParagraphRenderer(caption.Body) { RunOwner = "A caption run" };
+        // A counted caption is laid out with its number, in every piece and every twin of its
+        // element, because the table is per save and keyed by the caption, not by a renderer.
+        var body = ListLayoutRun.Current?.CaptionNumbers?.BodyOf(caption) ?? caption.Body;
+        var renderer = new ParagraphRenderer(body) { RunOwner = "A caption run" };
         var answer = renderer.Layout(Context(new LayoutBox(x, 0, width, room), atPlaces));
         if (answer.Status != LayoutResult.Outcome.Full) return null;
 
@@ -79,8 +85,8 @@ internal sealed class CaptionBlock
 
     /// <summary>
     /// Draws the caption. A tagged document gets a Caption element holding a P, which is added to
-    /// <paramref name="container"/> when the caption is a child of the captioned element, and
-    /// returned for the caller to register when it is a sibling.
+    /// <paramref name="container"/> and returned. With a null <paramref name="container"/> the
+    /// element is only returned; no caller registers it now, and the untagged path passes null.
     /// </summary>
     internal PdfStructElem? Draw(DrawContext ctx, PdfStructElem? container)
     {

@@ -170,10 +170,13 @@ public static class TiffImageLoader
     /// <exception cref="InvalidDataException">
     /// The bytes are not a TIFF file, or the directory they carry does not describe an image this
     /// loader will read: truncated, a pixel count above the safety limit, a required tag missing,
-    /// a <c>ColorMap</c> it cannot use, or tags that disagree with each other.
+    /// a <c>ColorMap</c> it cannot use, or tags that disagree with each other. Also thrown under
+    /// <see cref="ImageDecodeMode.DecodeToRaster"/> for a Group 3 strip that does not decode.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// The file is a well-formed TIFF using a feature this loader does not read.
+    /// The file is a well-formed TIFF using a feature this loader does not read. Also thrown under
+    /// <see cref="ImageDecodeMode.DecodeToRaster"/> for a Group 3 strip with a two-dimensional row,
+    /// which loads under <see cref="ImageDecodeMode.Passthrough"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="options"/> is <see langword="null"/> and the file reaches a read of it: a
@@ -204,8 +207,11 @@ public static class TiffImageLoader
     /// A Group 4 strip is CCITT too and does <b>not</b> read it: asking that one for a raster is
     /// ignored rather than refused, and you get the passthrough, where
     /// <see cref="CcittImageLoader.Load"/> given the same request raises
-    /// <see cref="NotSupportedException"/>. On every other path the only member read is
-    /// <see cref="ImageLoadOptions.BitDepth"/>.</para>
+    /// <see cref="NotSupportedException"/>.</para>
+    /// <para><see cref="ImageLoadOptions.BitDepth"/> is read for 16-bit greyscale, RGB and RGBA
+    /// images only, which <see cref="ImageBitDepth.ReduceToEight"/> writes at 8 bits. An 8-bit or
+    /// palette image is written at 8 bits, a CCITT strip at 1, and a JPEG strip is passed
+    /// through.</para>
     /// </remarks>
     public static PdfImageXObject Load(byte[] tiff, ImageLoadOptions options)
     {

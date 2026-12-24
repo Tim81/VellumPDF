@@ -21,10 +21,11 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other three are not gated. D4's correction moves toward the
+per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
-disagreement no corpus fixture reaches, so the aggregate oracle does not see it.
+disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
+veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
 
 ---
 
@@ -187,6 +188,39 @@ verdicts).
 
 Checkable: the veraPDF side, yes, with the parity tests. The clause and the 15444-1 box rules were
 read on NEN Connect and are not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D8 — A widget with neither `T` nor `Parent`
+
+- Rule: `UaFormFieldAltRule`
+- Clause: ISO 14289-1:2014, 7.18.1
+- Status: not gated
+
+The clause exempts a hidden annotation, one outside the crop box and a Popup, and asks an
+alternative description of an annotation without `Contents`. veraPDF 1.30.4 asks one of a widget
+only when it takes it for a field widget, and passes a widget with neither `T` nor `Parent`. This
+library follows the clause and reports such a widget when the `AcroForm` field tree lists it and no
+`TU` or `Alt` describes it.
+
+Checkable: the veraPDF side, yes, with `UaFormFieldDescriptionTests`. The clause side rests on the
+held copy of ISO 14289-1.
+
+---
+
+## D9 — Revocation data a signature carries unsigned
+
+- Rule: `SignatureRule` (`ISO19005-2:B.1-revocation`)
+- Clause: ISO 19005-2 Annex B.1
+- Status: not gated · no corpus fixture holds such a signature
+
+The clause requires revocation information in the signature to be a signed attribute. This library
+reports a SignerInfo that holds `adbe-revocationInfoArchival` as an unsigned attribute. The PDF/A-2B
+profile of veraPDF 1.30.4 has no such check and passes the file.
+
+Checkable: the veraPDF side, yes, with
+`Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
+standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
 
 ---
 

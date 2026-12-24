@@ -20,13 +20,26 @@ jobs:
     # noble-only, and GitHub moves `ubuntu-latest` to a new release on its own schedule, which
     # would break all of them at once with no commit to blame (#230).
     runs-on: ubuntu-24.04
+    # One leg per target framework, each on its own runner (#915). A leg installs the oracles, builds
+    # the whole solution, tests its own framework and applies the oracle floors and the coverage gate
+    # to what it ran. A step that gives the same answer for either framework runs in the net10.0 leg.
+    strategy:
+      # A failing leg does not cancel the other, so one run reports both frameworks.
+      fail-fast: false
+      # The steps that run on one leg only are tied to net10.0 by their `if`, so removing net10.0
+      # from this list needs another leg for them.
+      matrix:
+        tfm: [net10.0, net11.0]
     # A hung test (a real one, or a DoesNotHang-named guard whose own assertion turned out not to
     # bound it) would otherwise run to GitHub's 360-minute default and burn the runner quietly
-    # instead of failing loudly. 90 rests on the 23 runs measured in #801: the build job took up
-    # to 60.3 minutes, the Test step up to 49.7, and the poppler install up to 13.2. It is a
-    # stopgap while #801 cuts the job's time; set the limit again there, not here.
-    timeout-minutes: 90
+    # instead of failing loudly. The limit applies to each leg. Two runs of the pull request that
+    # split the job (#915) measured build (net10.0) at 16m48s and 20m47s, and build (net11.0) at
+    # 14m50s and 22m53s. Run times vary: the undivided job took 40.7 to 60.3 minutes over the 23
+    # runs measured in #801. 45 is about twice the slowest leg so far. Set it again from new
+    # measurements when a leg comes near it.
+    timeout-minutes: 45
     env:
+      TEST_TFM: ${{ matrix.tfm }}
       # Every pinned oracle version in one place, referenced by both the install steps and the
       # version-assert step below, so bumping one means editing one line rather than two.
       VERAPDF_TAG: v1.30.4
@@ -35,11 +48,11 @@ jobs:
       POPPLER_VERSION: '24.02.0-1ubuntu9.9'
       FONTS_DEJAVU_VERSION: '2.37-8'
       FONTS_TEXGYRE_VERSION: '20180621-6'
-      # noble's apt pockets keep only the newest revision of each package, so a bare `=version`
-      # pin eventually 404s the moment Ubuntu ships another revision (poppler-utils alone has
-      # already rolled 9.1 through 9.8 off the archive). Point apt at the Ubuntu snapshot service
-      # for the date the versions above were measured, so the exact revision keeps resolving
-      # after the live archive rotates past it — see the "Install poppler and fonts" step.
+      # noble's apt pockets keep only the newest revision of each package, so a live-archive URL
+      # 404s the moment Ubuntu ships another revision (poppler-utils alone has already rolled 9.1
+      # through 9.8 off the archive). The Ubuntu snapshot service for the date the versions above
+      # were measured keeps the exact revisions downloadable; see the "Install poppler and fonts"
+      # step.
       APT_SNAPSHOT: '20260830T000000Z'
       ZXING_VERSION: '3.1.1'
       PILLOW_VERSION: '12.3.0'
@@ -65,6 +78,8 @@ jobs:
       - run: dotnet --version
 
       - name: Clean-room check
+        # One leg: it reads the tree and the commit messages, not a built framework.
+        if: matrix.tfm == 'net10.0'
         shell: pwsh
         run: ./eng/clean-room-check.ps1
 
@@ -72,6 +87,8 @@ jobs:
         run: dotnet restore VellumPdf.slnx
 
       - name: Check for vulnerable packages
+        # One leg: the report lists the packages of both target frameworks.
+        if: matrix.tfm == 'net10.0'
         shell: bash
         run: |
           set -euo pipefail
@@ -88,41 +105,40 @@ jobs:
         run: dotnet build VellumPdf.slnx -c Release --no-restore
 
       - name: Install poppler and fonts (pinned)
-        # A font or poppler update changes fixture rendering and oracle output with no commit to
-        # blame (#230), so pin exact versions rather than taking apt's default. The `=version`
-        # pins alone are not enough: noble's -updates/-security pockets keep only the newest
-        # revision, so the moment Ubuntu ships another one, these exact revisions 404 out of the
-        # live archive and every PR goes red with no code change involved. `-o APT::Snapshot`
-        # adds the dated Ubuntu snapshot alongside whatever apt sources the runner already has
-        # configured (additive, not a replacement — ubuntu-24.04's own sources resolve through
-        # `mirror+file:/etc/apt/apt-mirrors.txt`, not a literal archive.ubuntu.com host, so this
-        # comment does not assume which host actually serves a given fetch). The assertion below
-        # is what makes the outcome observable instead of assumed: `apt-get update` exits 0 even
-        # when the snapshot fetch fails outright, so without it a silently-unpinned install would
-        # pass unnoticed. Verified in a fresh ubuntu:24.04 container against an already-rotated-
-        # off revision — poppler-utils 24.02.0-1ubuntu9.1, absent from today's live archive — a
-        # snapshot dated to when 9.1 was current resolved and installed it correctly. If a real
-        # bump is ever needed instead of just chasing a rotated revision — a new poppler feature,
-        # a font correction — update POPPLER_VERSION / FONTS_*_VERSION together with a new
-        # APT_SNAPSHOT: a UTC day at or after the new revision's publication (stamps are midnight
-        # UTC, so a same-day publication needs the next day's stamp), confirmed with
-        # `curl -sI https://snapshot.ubuntu.com/ubuntu/<stamp>/dists/noble/InRelease` — a future-
-        # dated or mistyped stamp silently serves latest instead of erroring. Mention the change
-        # in CONTRIBUTING.md too.
+        # Installs the exact .deb files from the dated snapshot pool, checked against SHA-256
+        # values taken from that snapshot's Packages indexes, instead of running `apt-get update`
+        # against the snapshot: the update fetched every index (47.7 MB; 11 min 12 s in one logged
+        # run, #801) for five packages (14.1 MB). A font or poppler update changes fixture
+        # rendering and oracle output with no commit to blame (#230), so the versions stay exact,
+        # and the "Assert pinned oracle versions" step below still checks them with dpkg-query.
+        # The hash check is the proof that the bytes came from the pinned revision.
+        # To bump: new POPPLER_VERSION / FONTS_*_VERSION, a new APT_SNAPSHOT dated at or after
+        # their publication, and fresh hashes from that snapshot's Packages indexes (a future or
+        # mistyped stamp silently serves latest). Mention the change in CONTRIBUTING.md too.
+        # These five are the packages the apt install pulled in on the runner image; every other
+        # dependency, and fonts-dejavu-core, was already present. `dpkg -i` cannot fetch a missing
+        # dependency, so an image that drops one fails here by name instead of drifting.
         run: |
           set -euo pipefail
-          sudo apt-get update -o APT::Snapshot="${APT_SNAPSHOT}"
-          # The step comment above explains why this can't be skipped: a failed snapshot fetch
-          # does not fail this command on its own.
-          apt_lists=$(ls /var/lib/apt/lists/)
-          if ! grep -q "^snapshot\.ubuntu\.com_ubuntu_${APT_SNAPSHOT}_" <<< "$apt_lists"; then
-            echo "::error::apt fell back to the live archive; snapshot ${APT_SNAPSHOT} was not used"
-            exit 1
-          fi
-          sudo apt-get install -y -o APT::Snapshot="${APT_SNAPSHOT}" \
-            "poppler-utils=${POPPLER_VERSION}" \
-            "fonts-dejavu-core=${FONTS_DEJAVU_VERSION}" \
-            "fonts-texgyre=${FONTS_TEXGYRE_VERSION}"
+          base="https://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}"
+          dl="${RUNNER_TEMP}/poppler-debs"
+          mkdir -p "$dl"
+          cd "$dl"
+          # SHA-256  pool path (from the snapshot's Packages index for APT_SNAPSHOT 20260830T000000Z)
+          cat > debs.txt << LIST
+          1a34af9cae9fcf9b05b1527c8985b06aad70f4fc546442bdc3d6e5bc70673206 pool/main/p/poppler-data/poppler-data_0.4.12-1_all.deb
+          dc743718ece939f4a868e15012e383aa9bf6501ed6857c895835911053ef250a pool/universe/t/tex-gyre/fonts-texgyre_${FONTS_TEXGYRE_VERSION}_all.deb
+          cf32a345cc4324a80dbc3b90579da469249c5863560bb8430b1d79a4d6d63aed pool/universe/t/tex-gyre/fonts-texgyre-math_${FONTS_TEXGYRE_VERSION}_all.deb
+          841aa0086bbd83cc3f20a69882e65b656e483c05e1393aa32452093723554457 pool/main/p/poppler/libpoppler134_${POPPLER_VERSION}_amd64.deb
+          fb936375b183a9d8ecb5b1fc5665a44110ca130c445946fb575c0b800b1dc0f4 pool/main/p/poppler/poppler-utils_${POPPLER_VERSION}_amd64.deb
+          LIST
+          : > SHA256SUMS
+          while read -r sum path; do
+            curl --fail --silent --show-error --location --retry 3 -O "${base}/${path}"
+            echo "${sum}  $(basename "$path")" >> SHA256SUMS
+          done < debs.txt
+          sha256sum -c SHA256SUMS
+          sudo dpkg -i ./*.deb
 
       - name: Install qpdf (pinned)
         # apt's qpdf on ubuntu-24.04 is 11.9.0, two majors behind upstream; `--check`'s output
@@ -140,7 +156,37 @@ jobs:
           echo "QPDF_HOME=/opt/qpdf-${QPDF_VERSION}" >> "$GITHUB_ENV"
 
       - name: Pull veraPDF Docker image
-        run: docker pull verapdf/cli:${{ env.VERAPDF_TAG }}
+        # Docker Hub has refused this pull on one runner while another got the image, and the job
+        # ended before any test ran. Whether a later try on the same runner succeeds has not been
+        # seen yet. Seven tries, each stopped after 40 s, with pauses that add up to 9 min 45 s:
+        # 865 s at most, inside the step limit of 900 s. One line per failed try: docker's standard
+        # output is dropped, a refusal can carry a whole HTML page, and every byte outside the `tr`
+        # set becomes a space, so no control character or runner command is logged.
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          image="verapdf/cli:${VERAPDF_TAG}"
+          log="${RUNNER_TEMP}/docker-pull.log"
+          tries=0
+          for pause in 15 30 60 120 180 180 0; do
+            tries=$((tries + 1))
+            if timeout 40 docker pull "$image" >/dev/null 2>"$log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "$status" -eq 124 ]; then
+              reason="no answer in 40 seconds"
+            else
+              reason=$(head -c 200 "$log" | LC_ALL=C tr -c '[:alnum:] .,:;/<>"=_()-' ' ')
+            fi
+            echo "docker pull ${image}: try ${tries} of 7 failed: ${reason}"
+            if [ "$pause" -gt 0 ]; then
+              sleep "$pause"
+            fi
+          done
+          echo "::error::docker pull ${image} failed ${tries} times. The reason for each try is in the lines above."
+          exit 1
 
       - name: Install veraPDF shim
         run: |
@@ -148,9 +194,14 @@ jobs:
           # image. The image ENTRYPOINT is /opt/verapdf/verapdf, so arguments pass
           # straight through — the shim must NOT prepend the word "verapdf". Mounting
           # /tmp lets the tests' temp-dir PDF paths resolve identically in-container.
+          #
+          # One long-lived container; the shim runs `docker exec` into it instead of `docker run
+          # --rm` per call, so each call skips container create and teardown (#801). JAVA_OPTS
+          # (C1 only, serial GC) cuts JVM start-up for these short runs.
+          docker run -d --name verapdf -v /tmp:/tmp -w /tmp --entrypoint sleep verapdf/cli:${{ env.VERAPDF_TAG }} infinity
           sudo tee /usr/local/bin/verapdf > /dev/null << 'SHIM'
           #!/bin/sh
-          exec docker run --rm -v /tmp:/tmp -w /tmp verapdf/cli:${{ env.VERAPDF_TAG }} "$@"
+          exec docker exec -w /tmp -e JAVA_OPTS="-XX:TieredStopAtLevel=1 -XX:+UseSerialGC" verapdf /opt/verapdf/verapdf "$@"
           SHIM
           sudo chmod +x /usr/local/bin/verapdf
 
@@ -275,11 +326,11 @@ jobs:
           # runners are ephemeral and would not carry one over on their own (#228 review). The
           # coverage directory gets the same treatment for the same reason: a stale report left
           # over from an earlier run on a reused runner could otherwise be counted alongside this
-          # run's own fourteen (seven test projects, two target frameworks), hiding a report this
-          # run genuinely failed to produce.
+          # leg's own seven (one per test project), hiding a report this leg genuinely failed to
+          # produce. --framework is read by `dotnet test` itself and selects the leg's framework.
           rm -f "${{ runner.temp }}/oracle-invocations".*
           rm -rf "${{ runner.temp }}/coverage"
-          dotnet test VellumPdf.slnx -c Release --no-build --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet
+          dotnet test VellumPdf.slnx -c Release --no-build --framework "$TEST_TFM" --results-directory-layout per-module --results-directory ${{ runner.temp }}/coverage -- --coverlet --coverlet-single-hit
 
       - name: Assert oracle invocation floors
         # #227 made a missing oracle tool fail loudly instead of passing vacuously; it says nothing
@@ -294,10 +345,8 @@ jobs:
         # launch — an identity probe (ExternalTool.CheckIdentity) and a launch that never started
         # are both excluded, so neither can pad a tool's count without the tool having actually
         # validated anything; this step concatenates each target framework's files and sums a count
-        # per tool, per framework. Every test project runs on both net10.0 and net11.0, so a
-        # framework whose runs logged nothing is a framework whose oracles never engaged: the loop
-        # below walks an explicit framework list, and a framework with no log files counts zero
-        # and fails, rather than passing because the other framework's files were found.
+        # per tool. Each leg counts the logs of its own framework against the floors, which are
+        # figures for one framework; a leg whose runs logged nothing fails.
         # python3 is folded into python's count: both ZxingDecodeOracleTests and
         # GifPillowOracleTests fall back from "python" to "python3" and log whichever name
         # actually launched, so each pair is one oracle under two possible names, not two oracles.
@@ -340,7 +389,7 @@ jobs:
           )
 
           failed=0
-          for tfm in net10.0 net11.0; do
+          for tfm in "$TEST_TFM"; do
             files=("$log_prefix.$tfm".*)
             if [ ${#files[@]} -eq 0 ]; then
               echo "::error::No oracle invocation log files found matching $log_prefix.$tfm.*: the $tfm test runs logged nothing"
@@ -374,21 +423,17 @@ jobs:
 
           cov_dir = os.path.join(os.environ["RUNNER_TEMP"], "coverage")
 
-          # Every test project runs once per target framework, and the Test step passes
-          # `--results-directory-layout per-module`, which writes each run's report under
+          # The Test step runs every test project once, on this leg's target framework (#915), and
+          # passes `--results-directory-layout per-module`, which writes each run's report under
           # <cov_dir>/<project>/<tfm>_<arch>/. That layout is what makes a report attributable:
-          # coverlet.MTP
-          # names a report only by the millisecond it was written, so the flat layout gives no way
-          # to say
-          # which project or framework produced a file, and two runs finishing in the same
-          # millisecond would
-          # overwrite each other. The checks below therefore walk the EXPECTED set of (project,
-          # tfm) pairs and
-          # require exactly one report in each directory, rather than discovering whatever happens
-          # to be on
-          # disk, so a run that never wrote its report is a failure by name instead of a smaller
-          # input.
-          TFMS = ("net10.0", "net11.0")
+          # coverlet.MTP names a report only by the millisecond it was written, so the flat layout
+          # gives no way to say which project or framework produced a file, and two runs finishing
+          # in the same millisecond would overwrite each other. The checks below therefore walk the
+          # EXPECTED set of projects and require exactly one report in each directory, rather than
+          # discovering whatever happens to be on disk, so a run that never wrote its report is a
+          # failure by name instead of a smaller input. A report of the other framework is a failure
+          # too: it means the Test step did not select one.
+          TFM = os.environ["TEST_TFM"]
 
           # coverlet.testconfig.json scopes instrumentation to these eight (#200; #229 under
           # the old coverlet.collector runsettings). Cobertura's <package name> is the compiled
@@ -462,7 +507,7 @@ jobs:
           # below
           # give the 2026-11-18 measurement), so these floors carry over unchanged rather than
           # re-baselined
-          # lower. They apply to each target framework's merge and to the merge across both.
+          # lower. They apply to each leg's merge of its reports.
           MIN_VALID_LINES = {
               # Comments give the valid lines measured on 2026-11-18 (Windows, Release, net10.0 and
               # net11.0 alike unless noted); the gate's own output is the current measurement.
@@ -488,13 +533,12 @@ jobs:
           errors = []
           expected_reports = {}
           for project in EXPECTED_BY_PROJECT:
-              for tfm in TFMS:
-                  found = sorted(glob.glob(os.path.join(cov_dir, project, tfm + "_*", "coverage.cobertura.*.xml")))
-                  if len(found) != 1:
-                      errors.append(f"{project} {tfm}: found {len(found)} coverage reports under "
-                                    f"{os.path.join(cov_dir, project, tfm + '_*')}, expected exactly 1.")
-                  else:
-                      expected_reports[(project, tfm)] = found[0]
+              found = sorted(glob.glob(os.path.join(cov_dir, project, TFM + "_*", "coverage.cobertura.*.xml")))
+              if len(found) != 1:
+                  errors.append(f"{project} {TFM}: found {len(found)} coverage reports under "
+                                f"{os.path.join(cov_dir, project, TFM + '_*')}, expected exactly 1.")
+              else:
+                  expected_reports[project] = found[0]
 
           # Anything outside the expected directories is a failure too. It is also what a Test step
           # that
@@ -504,7 +548,7 @@ jobs:
           stray = sorted(set(all_reports) - set(expected_reports.values()))
           for f in stray:
               errors.append(f"Unexpected coverage report {os.path.relpath(f, cov_dir)}: it is not the single "
-                            "report of any expected (test project, target framework) pair.")
+                            f"{TFM} report of any expected test project.")
           if errors:
               for e in errors:
                   print("::error::" + e)
@@ -555,25 +599,9 @@ jobs:
               return lines, packages
 
 
-          # A hand-written source file is one physical file in both target frameworks, so a line
-          # keeps one
-          # key across them. A generated file is not: the System.Text.Json source generator writes
-          # VellumPdf.Cli's CliJsonContext.*.g.cs under obj/Release/<tfm>/, a different path per
-          # framework, and its output differs in size (a 2026-11-18 local run measured
-          # vellum-preflight at
-          # 3092 valid lines under net10.0 and 2640 under net11.0, against 4971 merged; every other
-          # assembly's count was identical in all three). The merge therefore counts those
-          # generated lines
-          # once per framework, so vellum-preflight's merged denominator (4971) is larger than
-          # either
-          # framework's own, and its merged rate falls between the two (84.0% net10.0, 81.3%
-          # net11.0,
-          # 83.0% merged, same run). The combined figure was 91.3% merged against 91.7% for each
-          # framework. The generated code is counted twice, not lost, which is why the
-          # per-framework and
-          # merged valid-line counts are both printed below.
-          per_tfm = {tfm: {} for tfm in TFMS}
-          for (project, tfm), path in sorted(expected_reports.items()):
+          # A line is covered if any of the leg's reports covered it.
+          merged = {}
+          for project, path in sorted(expected_reports.items()):
               lines, packages = read_report(path)
               fc = sum(1 for v in lines.values() if v)
               fv = len(lines)
@@ -588,36 +616,30 @@ jobs:
               # actionable instead of an arithmetic side effect.
               if not expected:
                   if fv != 0:
-                      errors.append(f"{project} {tfm}: expected an empty report, found {fv} valid lines. "
+                      errors.append(f"{project} {TFM}: expected an empty report, found {fv} valid lines. "
                                     "VellumPdf.TestSupport is excluded from instrumentation, so something "
                                     "has changed in coverlet.testconfig.json.")
               else:
                   if fv == 0:
-                      errors.append(f"{project} {tfm}: the report is empty (covered=0, valid=0). Only "
+                      errors.append(f"{project} {TFM}: the report is empty (covered=0, valid=0). Only "
                                     "VellumPdf.TestSupport.Tests may be.")
                   missing = expected - packages
                   if missing:
-                      errors.append(f"{project} {tfm}: no coverage data for {', '.join(sorted(missing))}. "
+                      errors.append(f"{project} {TFM}: no coverage data for {', '.join(sorted(missing))}. "
                                     "The report is missing those packages or was truncated.")
                   unexpected = packages - EXPECTED_ASSEMBLIES
                   if unexpected:
                       display = sorted(a if a else "(unnamed package)" for a in unexpected)
-                      errors.append(f"{project} {tfm}: unexpected assemblies in coverage data: "
+                      errors.append(f"{project} {TFM}: unexpected assemblies in coverage data: "
                                     f"{', '.join(display)}. Add them to EXPECTED_ASSEMBLIES if this is a new "
                                     "shipping package, or fix coverlet.testconfig.json if a test assembly "
                                     "is leaking through the include filter.")
               for key, v in lines.items():
-                  per_tfm[tfm][key] = per_tfm[tfm].get(key, False) or v
+                  merged[key] = merged.get(key, False) or v
           if errors:
               for e in errors:
                   print("::error::" + e)
               sys.exit(1)
-
-          merged = {}
-          for tfm in TFMS:
-              for key, v in per_tfm[tfm].items():
-                  merged[key] = merged.get(key, False) or v
-
 
           def by_assembly(lines):
               out = {}
@@ -628,7 +650,7 @@ jobs:
 
 
           def check(label, lines):
-              """Per-assembly checks on one merge (one target framework's, or both)."""
+              """Per-assembly checks on the leg's merged reports."""
               found = frozenset(asm for asm, _, _ in lines)
               problems = []
               missing = EXPECTED_ASSEMBLIES - found
@@ -656,47 +678,17 @@ jobs:
               return problems
 
 
-          problems = []
-          for tfm in TFMS:
-              problems += check(tfm, per_tfm[tfm])
-          problems += check("merged across target frameworks", merged)
-
-          # Valid lines per assembly, side by side. Merged equals each framework's count when both
-          # build the
-          # same source files; a difference is a file that exists under one framework only, or a
-          # path that
-          # one framework spells differently, and is worth reading rather than rounding away.
-          print("Valid lines per assembly:")
-          stats = {tfm: by_assembly(per_tfm[tfm]) for tfm in TFMS}
-          mstats = by_assembly(merged)
-          for asm in sorted(mstats):
-              cells = "  ".join(f"{tfm}={stats[tfm].get(asm, (0, 0))[1]}" for tfm in TFMS)
-              print(f"  {asm}: {cells}  merged={mstats[asm][1]}")
-
-          # The threshold also applies to each framework on its own, so a drop confined to one
-          # framework is not masked by the merge, which counts a line covered if either framework
-          # covered it. Every figure is printed and every failure collected before the single exit
-          # below, so one run reports both frameworks and the merge instead of stopping at the
-          # first.
-          for tfm in TFMS:
-              tc = sum(1 for v in per_tfm[tfm].values() if v)
-              tpct = tc / len(per_tfm[tfm]) * 100 if per_tfm[tfm] else 0
-              print(f"{tfm}: {tpct:.1f}% over {len(per_tfm[tfm])} unique lines (threshold: {THRESHOLD}%)")
-              if tpct < THRESHOLD:
-                  problems.append(f"{tfm} line coverage {tpct:.1f}% is below the required threshold "
-                                  f"of {THRESHOLD}%.")
+          problems = check(TFM, merged)
 
           total_valid = len(merged)
           total_covered = sum(1 for v in merged.values() if v)
-          combined = total_covered / total_valid if total_valid else 0
-          pct = combined * 100
-          print(f"Combined (merged) line coverage: {pct:.1f}% over {total_valid} unique lines "
-                f"(threshold: {THRESHOLD}%)")
+          pct = total_covered / total_valid * 100 if total_valid else 0
+          print(f"{TFM} line coverage: {pct:.1f}% over {total_valid} unique lines (threshold: {THRESHOLD}%)")
           if total_valid < MIN_TOTAL_LINES:
-              problems.append(f"Merged coverage covers only {total_valid} lines, below the "
-                              f"{MIN_TOTAL_LINES}-line minimum expected across all reports.")
+              problems.append(f"{TFM} coverage covers only {total_valid} lines, below the "
+                              f"{MIN_TOTAL_LINES}-line minimum expected across the leg's reports.")
           if pct < THRESHOLD:
-              problems.append(f"Merged line coverage {pct:.1f}% is below the required threshold "
+              problems.append(f"{TFM} line coverage {pct:.1f}% is below the required threshold "
                               f"of {THRESHOLD}%.")
 
           if problems:
@@ -706,10 +698,9 @@ jobs:
           print("Coverage gate passed.")
           EOF
 
-      - name: Format check
-        run: dotnet format VellumPdf.slnx --verify-no-changes
-
       - name: Pack
+        # One leg: the build above is whole, so this leg packs both target frameworks.
+        if: matrix.tfm == 'net10.0'
         run: dotnet pack VellumPdf.slnx -c Release --no-build -o ${{ runner.temp }}/packages
 
       - name: Check Pkcs per target framework
@@ -717,6 +708,8 @@ jobs:
         # tool rewrote both entries to one version, the net10.0 group would silently take the 11.0
         # package and its System.Formats.Asn1 11 dependency, so this reads the packed Signing nuspec
         # and requires 10.x in the net10.0 group and 11.x in the net11.0 group.
+        # One leg: it reads the package the Pack step wrote.
+        if: matrix.tfm == 'net10.0'
         shell: bash
         run: |
           set -euo pipefail
@@ -762,6 +755,25 @@ jobs:
           if failed:
               sys.exit(1)
           EOF
+
+  # The format check lives in its own job (#801): it needs nothing from the build job but a
+  # restore, and as a step there it was the one running when two runs hit the old 60-minute limit.
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore VellumPdf.slnx
+
+      - name: Format check
+        run: dotnet format VellumPdf.slnx --verify-no-changes
 
   aot-smoke:
     # Deliberately left on the floating ubuntu-latest label: this job carries no apt version

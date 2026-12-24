@@ -77,6 +77,9 @@ internal sealed class CmapTable
     /// </summary>
     public bool OnlyFormat12 { get; }
 
+    /// <summary>Every code point the font maps, with its glyph id; glyph 0 may appear.</summary>
+    public IEnumerable<KeyValuePair<int, ushort>> Entries => _map;
+
     public bool TryGetGlyphId(int codePoint, out ushort glyphId) =>
         _map.TryGetValue(codePoint, out glyphId);
 
@@ -95,6 +98,26 @@ internal sealed class CmapTable
 
     public ushort GetGlyphId(int codePoint) =>
         _map.TryGetValue(codePoint, out var gid) ? gid : (ushort)0;
+
+    /// <summary>
+    /// Whether the font has a format 4 subtable for platform 3 / encoding 1, which is then the
+    /// 16-bit subtable <see cref="Parse"/> selects. Call it on a font <see cref="Parse"/> accepted.
+    /// </summary>
+    internal static bool HasWindowsBmp(SfntFont font)
+    {
+        var r = font.GetTableReader(new Tag("cmap"));
+        var numTabs = r.ReadU16(2);
+        for (var i = 0; i < numTabs; i++)
+        {
+            if (r.ReadU16(4 + i * 8) == 3 && r.ReadU16(4 + i * 8 + 2) == 1
+                && r.ReadU16((int)r.ReadU32(4 + i * 8 + 4)) == 4)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static CmapTable Parse(SfntFont font)
     {

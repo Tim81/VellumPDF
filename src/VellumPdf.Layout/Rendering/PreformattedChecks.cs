@@ -20,7 +20,7 @@ internal static class PreformattedChecks
     /// order, and throws <see cref="InvalidOperationException"/> for the first failure. A document
     /// that holds none costs one pass over the list.
     /// </summary>
-    internal static void Run(IReadOnlyList<IRenderer> renderers, PdfConformance claim, LayoutBox contentArea)
+    internal static void Run(IReadOnlyList<IRenderer> renderers, PdfConformance claim, LayoutBox contentArea, double slack)
     {
         for (var i = 0; i < renderers.Count; i++)
         {
@@ -28,7 +28,7 @@ internal static class PreformattedChecks
                 continue;
 
             var element = renderer.Element;
-            CheckGeometry(i, element, contentArea);
+            CheckGeometry(i, element, contentArea, slack);
             if (claim == PdfConformance.None)
                 continue;
 
@@ -37,11 +37,11 @@ internal static class PreformattedChecks
         }
     }
 
-    private static void CheckGeometry(int index, Preformatted element, LayoutBox contentArea)
+    private static void CheckGeometry(int index, Preformatted element, LayoutBox contentArea, double slack)
     {
         var box = contentArea.Deflate(element.Margins);
         var leading = element.Style.EffectiveLeading;
-        if (box.Width > 0 && box.Height >= leading)
+        if (box.Width > 0 && box.Height + slack >= leading)
             return;
 
         throw new InvalidOperationException(
@@ -109,6 +109,17 @@ internal static class PreformattedChecks
                         $"Preformatted element {index} holds U+{scalar:X4} at index {i} of its text (line {line}), and the document claims {ClaimName(claim)}.") +
                     $" {Clause(claim, "6.2.11.7.2", "7.21.7")} does not allow a ToUnicode value of U+FEFF or U+FFFE." +
                     " Remove the character, or set Document.Conformance to None.");
+            }
+
+            // Ahead of the glyph check, so a private-use character the font lacks is named as one.
+            // The fallback chain's check reads the same range.
+            if (claim == PdfConformance.PdfA2a && FallbackChecks.IsPrivateUse(scalar))
+            {
+                throw new InvalidOperationException(
+                    FormattableString.Invariant(
+                        $"Preformatted element {index} holds U+{scalar:X4} at index {i} of its text (line {line}), and the document claims {ClaimName(claim)}.") +
+                    " ISO 19005-2:2011, 6.2.11.7.3 requires an ActualText entry for a character in the Private Use Area, and a Preformatted block cannot give one." +
+                    " Put the character in a TextRun of a Paragraph with ActualText set, remove it, or set Document.Conformance to PdfA2u or None.");
             }
 
             if (handle.PeekGlyphId(scalar) == 0)

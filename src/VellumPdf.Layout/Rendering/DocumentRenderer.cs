@@ -247,15 +247,17 @@ public sealed partial class DocumentRenderer
     /// <summary>Header band drawn at the top of every page. Optional.</summary>
     /// <remarks>
     /// A band whose <see cref="RunningBand.Template"/> is null makes <see cref="Render"/> throw
-    /// (#531). Pages the kernel document already held when <see cref="Render"/> runs get no band,
-    /// and <c>{page}</c> counts those pages while <c>{pages}</c> does not. The band's height and
+    /// <see cref="ArgumentNullException"/> where the band is drawn (#531). Pages the kernel
+    /// document already held when <see cref="Render"/> runs get no band, and <c>{page}</c> counts
+    /// those pages while <c>{pages}</c> does not. The band's height and
     /// style refusals also come from <see cref="Render"/>; see <see cref="RunningBand.Height"/>,
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
     /// <see cref="TextStyle.FontRef"/>.
     /// </remarks>
-    /// <exception cref="NullReferenceException">
-    /// Raised from <see cref="Render"/>, not from this property, when the band's
-    /// <see cref="RunningBand.Template"/> is <see langword="null"/>.
+    /// <exception cref="ArgumentNullException">
+    /// Raised from <see cref="Render"/>, not from this property, when the band is drawn and its
+    /// <see cref="RunningBand.Template"/> is <see langword="null"/>. <c>ParamName</c> is
+    /// <c>template</c>.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Render"/>, when the band's height leaves the content area no positive
@@ -510,6 +512,7 @@ public sealed partial class DocumentRenderer
         LayoutCalls = 0;
         ContinuationProbes = 0;
         ContinuationProbeFaults = 0;
+        SplitProbes = 0;
         UnreportedChildReports = 0;
         _continuationVerdicts = null;
         _measureSink = null;
@@ -545,14 +548,15 @@ public sealed partial class DocumentRenderer
         // The generated elements are built from the headings and refused here, before any renderer
         // has measured, for the reason the next comment gives. This comes before every walk below,
         // which reads the lines it builds and the destinations it names.
-        GeneratedContents.Prepare(_renderers, contentArea, _pdf.Conformance);
+        GeneratedContents.Prepare(_renderers, contentArea, _pdf.Conformance, HeadingNumbering);
 
         // The check above refuses before any renderer has measured, so the document is still
         // saveable once the caller has fixed what it names: a save that fails after the layout
         // started cannot be retried, one refused before it can. The preformatted elements are
         // checked here for the same reason; the walk below, over the added elements, finds the
         // plan-dependent ones.
-        PreformattedChecks.Run(_renderers, _pdf.Conformance, contentArea);
+        PreformattedChecks.Run(
+            _renderers, _pdf.Conformance, contentArea, new LayoutContext(contentArea) { FitExactHeights = FitExactHeights }.FitSlack);
 
         // Tab stops are checked here, with the content width every top-level paragraph is laid out
         // in, so the refusal leaves the document saveable once the page or margins are changed.
@@ -581,11 +585,13 @@ public sealed partial class DocumentRenderer
         // What the elements alone decide about anchors and label ranges is refused here too, so the
         // document stays saveable: a repeated anchor, and a labelled break with nothing after it.
         // The same walk reads every link to an anchor and every page reference, so a name no
-        // element holds, and a link under a PDF/UA-1 claim, are refused here too.
+        // element holds, and under a PDF/UA-1 claim a link to an anchor where links are not tagged, are
+        // refused here too. A link with nothing to describe it is refused when it is drawn.
         _navigation = NavigationPlan.Build(
             _renderers, _pdf.Conformance, Header, Footer, DrawNestedListLevels, _pdf, _rangeBands?.Sites,
-            HeadingNumbering);
+            HeadingNumbering, CaptionNumbering);
         listRun.Navigation = _navigation;
+        listRun.CaptionNumbers = _navigation.CaptionNumbers;
         if (_navigation.References is { } references)
         {
             references.LabelBound = Math.Max(
@@ -605,6 +611,13 @@ public sealed partial class DocumentRenderer
         // so no prediction is made here. TextStyle.FallbackFonts states which items are read.
         _navigation.ReadDrawnLevels();
         _navigation.RefuseDeepAnchors(_renderers, listRun.AllAsTwin);
+
+        // What the templates alone decide is reported before any layout, after the pre-layout
+        // refusals made above. In strict mode the save stops, so the refusal costs no layout and the
+        // document stays saveable.
+        var tokens = ReportUnknownBandTokens();
+        var gaps = ReportClaimGaps();
+        if ((tokens || gaps) && StopOnPreLayoutError) return;
 
         // From here the renderers measure and cache; see Document.MarkFailedIfLaidOut.
         HasStartedLayout = true;
@@ -649,6 +662,8 @@ public sealed partial class DocumentRenderer
         // A reference a renderer of the caller's held was never resolved against the pagination.
         listRun.References?.RefuseUnresolved();
         ReportBandTruncations();
+        // After the drawing pass, which is what registers the fonts the pages use.
+        ReportRestrictedFonts();
 
         if (_deferredCanvasRefusal is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(_deferredCanvasRefusal).Throw();
@@ -725,7 +740,9 @@ public sealed partial class DocumentRenderer
         ChapterNotes++;
         if (renderer is not HeadingRenderer { Element: { Level: 0 } heading }) return;
 
-        var title = LayoutText.ControlSpacesToSpaces(heading.ResolvedBookmarkTitle);
+        // As the outline entry reads it, without the number: BookmarkTitle, else the text with each
+        // run's ActualText.
+        var title = LayoutText.ControlSpacesToSpaces(heading.BookmarkTitle ?? heading.SpokenText);
         _chapterFirst ??= title;
         _chapterLatest = title;
     }
@@ -1009,8 +1026,14 @@ public sealed partial class DocumentRenderer
     /// </summary>
     internal bool DrawNestedListLevels { get; set; }
 
+    // See Document.FitExactHeights.
+    internal bool FitExactHeights { get; set; }
+
     /// <summary>The numbering of the document's headings; null numbers none.</summary>
     internal HeadingNumbering? HeadingNumbering { get; set; }
+
+    /// <summary>The numbering of the captions; null numbers none.</summary>
+    internal CaptionNumbering? CaptionNumbering { get; set; }
 
     // Parity is the physical position in the kernel document and page 1 is recto; a page label
     // never enters it, because labels may restart. One rule for the recto break, the content
@@ -1509,6 +1532,7 @@ public sealed partial class DocumentRenderer
             HonourLineCounts = lineCounts,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             Session = session,
         });
     }
@@ -1634,11 +1658,17 @@ public sealed partial class DocumentRenderer
     // it from the expression ContentArea evaluates for Y.
     private LayoutBox OfferedArea(LayoutBox contentArea) => OfferedArea(contentArea, Cursor);
 
-    private static LayoutBox OfferedArea(LayoutBox contentArea, double cursor)
+    private LayoutBox OfferedArea(LayoutBox contentArea, double cursor)
     {
         var height = contentArea.Bottom - cursor;
         if (cursor == contentArea.Y && contentArea.Height > height)
             height = contentArea.Height;
+
+        // With the switch on (#847) what came before can end a rounding step below the content
+        // area, and that is offered as zero. Anything further below stays negative, so that what
+        // takes no height moves on, as with the switch off, where the slack is zero.
+        if (height < 0 && height >= -LayoutContext.SlackFor(FitExactHeights))
+            height = 0;
         return new LayoutBox(contentArea.X, cursor, contentArea.Width, height);
     }
 
@@ -1782,6 +1812,12 @@ public sealed partial class DocumentRenderer
     /// </summary>
     internal int ContinuationProbeFaults { get; private set; }
 
+    /// <summary>
+    /// Layouts without drawing that <see cref="SplitWithinTheLimit"/> made in the last
+    /// <see cref="RunLayout"/>, read by tests. Removed in 3.0 (#688).
+    /// </summary>
+    internal int SplitProbes { get; private set; }
+
     // The verdict of a decision that ran probes, kept for the start it was made from: the element
     // the document placed, where on the page it starts, whether it starts at the retry after a
     // Nothing, and the continuations already counted. Both passes and every simulation of the keep
@@ -1884,9 +1920,10 @@ public sealed partial class DocumentRenderer
     // and a cancellation are not ours to absorb. At the retry site (retryFirst) the renderer is
     // first called on the retry's box with the retry's flags, and a Nothing there is a Fault: the
     // real placement refuses the element too, as the loop does for a retry that answers Nothing.
-    private ProbeOutcome ProbeContinuations(IRenderer renderer, ContinuationMode mode, bool keepTogether, bool lineCounts, int continuations, bool retryFirst)
+    private ProbeOutcome ProbeContinuations(IRenderer renderer, ContinuationMode mode, bool keepTogether, bool lineCounts, int continuations, bool retryFirst, bool forSplit = false)
     {
-        ContinuationProbes++;
+        if (forSplit) SplitProbes++;
+        else ContinuationProbes++;
         var probe = new ContinuationSession(mode, probing: true);
         var saved = (_measuring, _measureArea, _measureY, _pageIndex, _placedOnPage, _simulating, _simFirstOnly, _simFirstPage);
         var cursor = Cursor;
@@ -1987,11 +2024,61 @@ public sealed partial class DocumentRenderer
         var session = _session ??= new ContinuationSession();
         session.Reset();
         SpendPendingSpace(totalPages);
-        PlaceLoop(renderer, totalPages, keepTogether, lineCounts, session, 0);
+        PlaceLoop(SplitWithinTheLimit(renderer, keepTogether, lineCounts), totalPages, keepTogether, lineCounts, session, 0);
 
         // After the placement, from the element the caller added: a probe never reaches here, and
         // the pieces of a split are not asked.
         _pendingSpace = renderer is ISpaceAfterSource source ? source.SpaceAfter : 0;
+    }
+
+    // The renderer to place: the one given, or, for a paragraph, heading or list that reaches the
+    // continuation limit with this version's word split and not with 2.3.3's, a copy of it that
+    // splits as 2.3.3 did, so that a text 2.3.3 saved is saved. An element with no more lines than
+    // the limit cannot reach it, because every piece holds a line and at most one call before the
+    // first piece places nothing, so it is not laid out twice. Where the copy is refused too, the
+    // renderer given is placed and raises its own refusal. A renderer of a caller's is not looked
+    // into. A 2.x compatibility device, removed in 3.0 (#688).
+    internal IRenderer SplitWithinTheLimit(IRenderer renderer, bool keepTogether, bool lineCounts)
+    {
+        // Nothing is built, wrapped, measured or bound for an element that cannot reach the limit.
+        // Every line holds a character or a line break, or is an entry's empty line, and
+        // ContinuationBoundOf counts those from the element as it stands, a page reference at the
+        // longest label it is allowed.
+        if (renderer is not (ParagraphRenderer or HeadingRenderer or ListRenderer)
+            || ContinuationBoundOf(renderer) <= ContinuationLimit)
+        {
+            return renderer;
+        }
+
+        var area = _measuring ? _measureArea : ContentArea;
+        var lines = renderer switch
+        {
+            ParagraphRenderer paragraph => paragraph.LinesAt(area.Width, BreakLongWordsAtPlaces),
+            HeadingRenderer heading => heading.LinesAt(area.Width, BreakLongWordsAtPlaces),
+            ListRenderer list => list.LinesAt(new LayoutContext(area)
+            {
+                BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
+                DrawNestedListLevels = DrawNestedListLevels,
+            }),
+            _ => 0L,
+        };
+        if (lines <= ContinuationLimit
+            || ProbeContinuations(renderer, ContinuationMode.Twin, keepTogether, lineCounts, 0, retryFirst: false, forSplit: true) != ProbeOutcome.Limit)
+        {
+            return renderer;
+        }
+
+        IRenderer? copy = renderer switch
+        {
+            ParagraphRenderer paragraph => paragraph.SplitAs233Copy(),
+            HeadingRenderer heading => heading.SplitAs233Copy(),
+            ListRenderer list => list.SplitAs233Copy(),
+            _ => null,
+        };
+        return copy is not null
+            && ProbeContinuations(copy, ContinuationMode.Twin, keepTogether, lineCounts, 0, retryFirst: false, forSplit: true) == ProbeOutcome.Clean
+                ? copy
+                : renderer;
     }
 
     // Places a block against the page the cursor is on. The block counts as placed on that page, so
@@ -2005,7 +2092,8 @@ public sealed partial class DocumentRenderer
         {
             var area = PlaceArea;
             block.SetPage(new LayoutBox(0, 0, _pageSize.Width, _pageSize.Height), area);
-            block.Layout(new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces });
+            block.Layout(
+                new LayoutContext(OfferedArea(area)) { BreakLongWordsAtPlaces = BreakLongWordsAtPlaces, FitExactHeights = FitExactHeights });
         }
 
         _placedOnPage = true;
@@ -2024,7 +2112,7 @@ public sealed partial class DocumentRenderer
         if (space <= 0) return;
 
         if (!_measuring) EnsurePage();
-        if (space <= PlaceArea.Bottom - Cursor) Cursor += space;
+        if (space <= PlaceArea.Bottom - Cursor + LayoutContext.SlackFor(FitExactHeights)) Cursor += space;
         else AdvancePage(totalPages);
     }
 
@@ -2348,7 +2436,7 @@ public sealed partial class DocumentRenderer
         LayoutValidation.ValidateFontSize(style, $"The {kind.ToString().ToLowerInvariant()} band");
 
         if (band.Rule is { } rule)
-            DrawBandRule(ctx, canvas, rule, pageNumber, bandY, bandHeight, ownMarkedContent: true);
+            DrawBandRule(ctx, canvas, rule, pageNumber, bandY, bandHeight, ownArtifact: kind);
 
         var contentWidth = _pageSize.Width - _margins.Horizontal;
         var (drawn, textWidth) = FitToWidth(style, text, contentWidth);
@@ -2429,7 +2517,7 @@ public sealed partial class DocumentRenderer
         // Running-band text is pagination decoration, not part of the logical structure.
         // Wrap as /Artifact when the document is tagged so PDF/UA validators find no
         // untagged real content.
-        if (ctx.Tagged) canvas.BeginArtifactMarkedContent();
+        if (ctx.Tagged) BeginBandArtifact(ctx, canvas, kind);
         canvas.BeginText();
         TextEmitter.SelectedFont? bandFont = null;
         TextEmitter.SelectFont(ctx, canvas, style, drawn, ref bandFont);

@@ -29,9 +29,8 @@ namespace VellumPdf.Kernel.Tests;
 /// in <c>docs/iso</c>. The file is opened with <c>VellumPdf.Reader</c>; the structure tree, the marked
 /// content and the parent tree are then walked and matched by code of the test's own
 /// (<c>ConformanceAuditG3Support</c>), which shares no code with the writer. That code does not read
-/// form XObjects or appearance streams, which no fixture writes. When #745 makes a PDF/UA-1 save refuse a
-/// link, the UA-1 <c>main</c> fixture (it holds three links) will throw in <c>Save</c> and must be built
-/// without links, with the links kept under PDF/A-2a.
+/// form XObjects or appearance streams, which no fixture writes. A PDF/UA-1 save refuses a link no <c>Link</c>
+/// element references (#745); every link of the <c>main</c> fixture is referenced.
 /// veraPDF has no rule for Pagination artifacts, ListNumbering or the parent-child pairs of
 /// ISO/TS 32005, so the tests assert the written keys and operands directly and use the oracles as a
 /// second reading.
@@ -60,11 +59,6 @@ public sealed partial class ConformanceAuditG3Tests
                 data.Add(name, claim);
         return data;
     }
-
-    /// <summary>What veraPDF fails, pinned per fixture. Only the file that holds links fails, and only under
-    /// PDF/UA-1 (#550).</summary>
-    private static string[] ExpectedVeraPdfFailures(string name, PdfConformance claim) =>
-        name == "main" && claim == PdfConformance.PdfUA1 ? ["7.18.1-2", "7.18.5-1", "7.18.5-2"] : [];
 
     private static readonly HashSet<string> StandardTypes =
     [
@@ -256,16 +250,19 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.OfType("TD"), e => Assert.Null(e.Dict.Get(N("A"))));
         Assert.All(structure.OfType("TH"), e => Assert.NotNull(e.Dict.Get(N("A"))));
 
-        // 14.7.4.2 forms: a leaf holds one integer, a grouping element an array of indirect references. No
-        // element holds a marked-content reference, an object reference or both kinds of kid (#604).
+        // 14.7.4.2 forms: an element whose one kid is marked content holds it as an integer. A
+        // marked-content reference is written only for a page other than the element's own, and only
+        // a paragraph or heading that a page end splits has one (#285). Only a Link holds an object
+        // reference, one (#550).
         Assert.All(structure.All, e =>
         {
-            Assert.DoesNotContain(e.Kids, k => k.Kind is "MCR" or "OBJR");
-            if (e.Kids.Any(k => k.Kind == "MCID"))
-            {
-                Assert.Single(e.Kids);
+            var references = e.Kids.Where(k => k.Kind == "MCR").ToList();
+            Assert.All(references, k => Assert.NotEqual(e.Page, k.Page));
+            if (references.Count > 0)
+                Assert.Matches("^(P|H[1-6])$", e.Type);
+            Assert.Equal(e.Type == "Link" ? 1 : 0, e.Kids.Count(k => k.Kind == "OBJR"));
+            if (e.Kids is [{ Kind: "MCID" }])
                 Assert.IsType<PdfInteger>(e.Dict.Get(N("K")));
-            }
         });
     }
 
@@ -282,9 +279,12 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(structure.All, e => Assert.Contains(e.Type, StandardTypes));
         Assert.Null(structure.Root.Get(N("RoleMap")));
         // The types this library writes for these constructs, and not the ones that need more than
-        // this writer has: no Note (a footnote), Code, THead, TBody, Span, Link or H.
+        // this writer has: no Note (a footnote), Code, THead, TBody, Span or H, and Link only under
+        // PDF/UA-1 (#550).
         Assert.DoesNotContain(structure.All, e => e.Type is "Note" or "Code" or "THead" or "TBody" or "TFoot"
-            or "Span" or "Link" or "H" or "Aside" or "Title");
+            or "Span" or "H" or "Aside" or "Title");
+        if (claim != PdfConformance.PdfUA1)
+            Assert.DoesNotContain(structure.All, e => e.Type == "Link");
     }
 
     [Theory]
@@ -313,8 +313,8 @@ public sealed partial class ConformanceAuditG3Tests
         // 14.8.2.3 and 14289-1 7.2: content in a logical order, here the reading order of a single
         // column. The leaves of the tree in pre-order are the sequences of the content stream in the
         // order they are written, and the baselines of the text they show never rise on a page.
-        var treeOrder = structure.All.SelectMany(e => e.Kids.Where(k => k.Kind == "MCID")
-            .Select(k => (Page: e.Page!.Value, k.Mcid))).ToList();
+        var treeOrder = structure.All.SelectMany(e => e.Kids.Where(k => k.Kind is "MCID" or "MCR")
+            .Select(k => (Page: k.Page ?? e.Page!.Value, k.Mcid))).ToList();
         var contentOrder = scan.Sequences.Where(s => !s.Artifact).Select(s => (s.Page, s.Mcid!.Value)).ToList();
         Assert.Equal(contentOrder, treeOrder.Select(x => (x.Page, x.Mcid)).ToList());
 
@@ -340,6 +340,12 @@ public sealed partial class ConformanceAuditG3Tests
             "Table", "Figure", "Formula", "Artifact",
         ],
         ["L"] = ["NonStruct", "Private", "L", "LI", "Caption", "Artifact"],
+        ["Caption"] =
+        [
+            "Part", "Art", "Div", "Sect", "Aside", "BlockQuote", "NonStruct", "Private", "P", "Note", "Code", "Hn",
+            "H", "Sub", "Lbl", "Em", "Strong", "Span", "Quote", "Link", "Reference", "Annot", "Form", "Ruby",
+            "Warichu", "FENote", "Index", "L", "BibEntry", "Table", "Figure", "Formula", "Artifact",
+        ],
         ["LI"] = ["Div", "NonStruct", "Private", "Lbl", "LBody", "Artifact"],
         ["Lbl"] =
         [
@@ -371,6 +377,11 @@ public sealed partial class ConformanceAuditG3Tests
             "NonStruct", "Private", "Note", "Code", "Sub", "Lbl", "Em", "Strong", "Span", "Quote", "Link",
             "Reference", "Annot", "Form", "Ruby", "Warichu", "FENote", "L", "BibEntry", "Table", "Figure",
             "Formula", "Artifact",
+        ],
+        ["Reference"] =
+        [
+            "NonStruct", "Private", "Note", "Lbl", "Em", "Strong", "Span", "Link", "Annot", "FENote", "BibEntry",
+            "Figure", "Artifact",
         ],
         ["Hn"] =
         [
@@ -405,7 +416,7 @@ public sealed partial class ConformanceAuditG3Tests
             }
 
             // Content items stand directly only in an element that lists them.
-            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure"))
+            if (e.Mcids.Any() && Kind(e.Type) is not ("P" or "Hn" or "Lbl" or "TH" or "TD" or "Figure" or "Caption" or "Link"))
                 bad.Add($"{e.Type}>content item");
         }
 
@@ -464,7 +475,7 @@ public sealed partial class ConformanceAuditG3Tests
         using var pdf = new Pdf(G3Fixtures.File("languages", claim));
         var (scan, structure) = Read(pdf);
         var byText = structure.All.Where(e => e.Mcids.Any()).ToDictionary(
-            e => Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single())),
+            e => Text(pdf, scan.Sequences.Single(s => !s.Artifact && s.Page == e.Page && s.Mcid == e.Mcids.Single())).TrimEnd(' '),
             e => e);
 
         // The construct: a paragraph, a heading, a note-block paragraph, a list item and two cells, each
@@ -498,13 +509,26 @@ public sealed partial class ConformanceAuditG3Tests
         Assert.All(withLang, e => Assert.IsType<PdfLiteralString>(e.Dict.Get(N("Lang"))));
     }
 
-    [Fact(Skip = "Gap #749: a language value that is not a language tag is written as given under PDF/A-2a and " +
-        "PDF/UA-1; the save does not report it.")]
+    [Fact]
     public void Iso19005_2_6_7_4_AValueThatIsNotALanguageTagIsReportedUnderALevelAClaim()
     {
-        var doc = G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
-            d.Add(new Paragraph("x", new TextStyle { FontRef = font, FontSize = 11 }) { Language = "not a tag!" }));
-        Assert.ThrowsAny<Exception>(() => Save(doc));
+        LayoutDocument Build(bool strict) => G3Fixtures.Probe(PdfConformance.PdfA2a, (d, font) =>
+        {
+            d.Add(new Paragraph("x", new TextStyle { FontRef = font, FontSize = 11 }) { Language = "not a tag!" });
+            d.StrictDiagnostics = strict;
+        });
+
+        // A default save still saves, writes the value as given, and lists it as a diagnostic that names the
+        // clause; strict mode refuses it. 14.9.2.2 of ISO 32000-1 names RFC 3066, whose grammar has no space.
+        var doc = Build(strict: false);
+        var bytes = Save(doc);
+        var item = Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag);
+        Assert.Equal("ISO 19005-2:2011, 6.7.4", item.Clause);
+        Assert.Equal(VellumPdf.Layout.LayoutElementKind.Paragraph, item.ElementKind);
+        using var pdf = new Pdf(bytes);
+        var (_, structure) = Read(pdf);
+        Assert.Contains("not a tag!", structure.All.Select(LangOf));
+        Assert.Contains(nameof(VellumPdf.Layout.LayoutDiagnosticCode.LanguageNotATag), Assert.Throws<InvalidOperationException>(() => Save(Build(strict: true))).Message);
     }
 
     [Fact(Skip = "Gap #759: Preformatted has no Language member, so its text cannot be declared " +

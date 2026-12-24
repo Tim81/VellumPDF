@@ -986,6 +986,30 @@ public sealed class PdfValidatorOracleTests : IDisposable
         AssertVeraPdfCompliant(pdfPath, "ua1");
     }
 
+    public static TheoryData<string, string> RowSpanShapes()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var shape in TableRowSpanTrCountTests.Shapes)
+        {
+            data.Add(shape, "PdfA2a");
+            data.Add(shape, "PdfUA1");
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The shapes of <see cref="TableRowSpanTrCountTests"/>. ISO 14289-1:2014 clause 7.5 sends table
+    /// headers to ISO 32000-1:2008 Table 349, and veraPDF checks each row's column count (#489).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RowSpanShapes))]
+    public void TaggedTable_rowSpanShapes_veraPdf_reportsCompliant(string shape, string claim)
+    {
+        var pdfPath = Path.Combine(_tempDir, $"rowspan_{Array.IndexOf(TableRowSpanTrCountTests.Shapes, shape)}_{claim}.pdf");
+        File.WriteAllBytes(pdfPath, TableRowSpanTrCountTests.Build(shape, claim));
+        AssertVeraPdfCompliant(pdfPath, claim == "PdfA2a" ? "2a" : "ua1");
+    }
+
     /// <summary>
     /// The case that took the attribute commit out of #486: a header row carrying
     /// <c>RowSpan = 2</c> on a table that paginates, so <c>Draw</c> repeats the header run at the
@@ -1206,9 +1230,9 @@ public sealed class PdfValidatorOracleTests : IDisposable
     {
         // veraPDF validation gets the same 120-second budget OracleTests.cs's own call does, not
         // TryRun's 30-second default: the default is sized for a version-flag probe, not a full
-        // validation run against CI's Docker-shimmed `docker run verapdf/cli`, which this call
-        // used to share and could overrun, killing the process and reporting exit -1 with a
-        // message that never said it timed out (#198 review, round 5).
+        // validation run against CI's Docker shim (`docker exec` into a verapdf/cli container).
+        // This call used to share that default and could overrun it, killing the process and
+        // reporting exit -1 with a message that never said it timed out (#198 review, round 5).
         // "verapdf" is one of the five tools ExternalTool.CheckIdentity knows, so TryRun never
         // returns false here (see its own doc) — an unusable resolution is routed through
         // OracleGate before this line, and this is the caller's own timeout, not a start failure.

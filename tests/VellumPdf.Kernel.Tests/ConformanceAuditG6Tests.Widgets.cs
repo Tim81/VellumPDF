@@ -67,6 +67,7 @@ public sealed partial class ConformanceAuditG6Tests
         doc.AddTextField(first, "onFirst", Box(700), "one");
         doc.AddRadioButtonGroup("spread", [new RadioOption(first, Box(640), "A"), new RadioOption(second, Box(640), "B")], "A");
         doc.AddPushButton(second, "onSecond", Box(700), "Two");
+        FormTagging.ForUa1(doc, ("onFirst", null), ("spread", "A"), ("spread", "B"), ("onSecond", null));
         return Scan.Parse(Save(doc));
     }
 
@@ -173,15 +174,16 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Contains(state, states.Entries.Select(e => e.Key));
         }
 
-        // The two check boxes and the two radio buttons.
-        Assert.Equal(4, withStates);
+        // The two check boxes and the two radio buttons, and under PDF/A the push button (#776).
+        var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        Assert.Equal(pdfA ? 5 : 4, withStates);
     }
 
     // ── ISO 19005-2 6.3.3: the appearance dictionary ────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(ClaimData))]
-    public void Iso19005_2_6_3_3_AnAppearanceDictionaryHoldsOnlyNAndNIsAStreamExceptForCheckBoxesAndRadioButtons(PdfConformance claim)
+    public void Iso19005_2_6_3_3_AnAppearanceDictionaryHoldsOnlyNAndOnlyAButtonHasASubdictionaryAsN(PdfConformance claim)
     {
         var p = Parsed(claim, AllKinds);
 
@@ -195,7 +197,7 @@ public sealed partial class ConformanceAuditG6Tests
         }
 
         // The N entry's type per field kind: a stream for text and choice fields, a subdictionary of streams for
-        // check boxes and radio buttons.
+        // check boxes and radio buttons, and for a push button under PDF/A.
         foreach (var name in new[] { "text", "combo", "list" })
             Assert.NotNull(p.Get(Assert.IsType<Scan.PRef>(p.Dict(p.FieldNamed(name).Dict!["AP"])["N"]).Number).StreamData);
 
@@ -204,30 +206,62 @@ public sealed partial class ConformanceAuditG6Tests
             var states = p.Dict(p.Dict(p.FieldNamed(name).Dict!["AP"])["N"]);
             Assert.All(states.Entries, e => Assert.NotNull(p.Get(((Scan.PRef)e.Value!).Number).StreamData));
         }
+
+        var push = p.Dict(p.FieldNamed("push").Dict!["AP"])["N"];
+        var pdfA = claim is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a;
+        Assert.Equal(pdfA, !IsStream(p, push));
     }
 
-    [Fact]
-    public void Iso19005_2_6_3_3_PinsTodayThePushButtonAppearanceIsOneStream()
+    // The same stream as without a claim, held as the one state of a subdictionary. Both files have
+    // the form font, so only the claim differs.
+    [Theory]
+    [MemberData(nameof(PdfAClaimData))]
+    public void Iso19005_2_6_3_3_TheNormalAppearanceOfAButtonWidgetIsASubdictionary(PdfConformance claim)
     {
-        var p = Parsed(PdfConformance.PdfA2b, Kind.Push);
+        var p = Parsed(claim, Kind.Push);
         var w = p.Widgets().Single().Dict!;
-
-        // The construct: a Btn widget whose normal appearance is a reference to a stream, not a subdictionary.
         Assert.Equal("Btn", w.Name("FT"));
-        var n = Assert.IsType<Scan.PRef>(p.Dict(w["AP"])["N"]);
-        Assert.True(IsStream(p, n));
+
+        var n = p.Dict(w["AP"])["N"];
+        Assert.False(IsStream(p, n));
+        Assert.Equal(["Off"], p.Dict(n).Entries.Select(e => e.Key).ToArray());
+        Assert.Equal("Off", w.Name("AS"));
+
+        var doc = FormDocument(PdfConformance.None, Kind.Push);
+        doc.SetFormFont(TestFormFont.Bytes);
+        var unclaimed = Scan.Parse(Save(doc));
+        Assert.Equal(
+            StreamBytes(NormalAppearances(unclaimed, unclaimed.Widgets().Single().Dict!)[""]),
+            StreamBytes(NormalAppearances(p, w)["Off"]));
     }
 
-    [Fact(Skip = "Gap #776: the normal appearance of a push button is one stream, and ISO 19005-2, 6.3.3 requires an appearance subdictionary for a widget whose FT is Btn (veraPDF 6.3.3-3).")]
-    public void Iso19005_2_6_3_3_TheNormalAppearanceOfAButtonWidgetIsASubdictionary()
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void WithoutAPdfAClaim_ThePushButtonAppearanceStaysOneStream(PdfConformance claim)
     {
-        var p = SaveOrRefusal((d, page) => d.AddPushButton(page, "pb", Box(700), "Go"), PdfConformance.PdfA2b);
-        if (p is null)
-            return;
-
+        var p = Parsed(claim, Kind.Push);
         var w = p.Widgets().Single().Dict!;
-        Assert.Equal("Btn", w.Name("FT"));
-        Assert.False(IsStream(p, p.Dict(w["AP"])["N"]));
+
+        Assert.True(IsStream(p, p.Dict(w["AP"])["N"]));
+        Assert.False(w.Has("AS"));
+    }
+
+    [Theory]
+    [InlineData(72, 600, 72, 620)]
+    [InlineData(72, 600, 272, 600)]
+    public void UnderPdfA_APushButtonWithNoAreaHasTheSubdictionaryToo(double llx, double lly, double urx, double ury)
+    {
+        using var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddPushButton(doc.AddPage(), "push", new PdfRectangle(llx, lly, urx, ury), "Go");
+
+        var p = Scan.Parse(Save(doc));
+        var w = p.Widgets().Single().Dict!;
+
+        var n = p.Dict(w["AP"])["N"];
+        Assert.False(IsStream(p, n));
+        Assert.True(IsStream(p, p.Dict(n)["Off"]));
+        Assert.Equal("Off", w.Name("AS"));
     }
 
     // ── ISO 32000-1 12.5.5, 12.7.3.3: the appearance streams ────────────────────────────────
@@ -281,25 +315,57 @@ public sealed partial class ConformanceAuditG6Tests
             Assert.Equal(double.Parse(da[1], System.Globalization.CultureInfo.InvariantCulture), size);
             Assert.Equal(expectedValue, WinAnsiDecode(Assert.Single(ShownStrings(stream))));
         }
+
+        // A size written as 0 or below stays in the DA, and the stream selects the size of #781:
+        // 12 on this rectangle for both.
+        foreach (var given in new[] { 0.0, -12.0 })
+        {
+            using var doc = NewDocument(claim);
+            var page = doc.AddPage();
+            var options = new FormFieldOptions { FontSize = given };
+            doc.AddTextField(page, "text", Box(700), "Hello", options);
+            doc.AddChoiceField(page, "combo", Box(630), ["x", "y"], "y", true, options);
+            doc.AddChoiceField(page, "list", Box(560), ["x", "y"], "x", false, options);
+            FormTagging.ForUa1(doc, ("text", null), ("combo", null), ("list", null));
+            var sized = Scan.Parse(Save(doc));
+
+            foreach (var name in new[] { "text", "combo", "list" })
+            {
+                var w = sized.FieldNamed(name).Dict!;
+                var da = Encoding.Latin1.GetString(Assert.IsType<Scan.PStr>(w["DA"]).Bytes).Split(' ');
+                var (font, size) = Assert.Single(FontsSelected(NormalAppearances(sized, w).Single().Value));
+                Assert.Equal(given, double.Parse(da[1], System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Equal(da[0].TrimStart('/'), font);
+                Assert.Equal(12, size);
+            }
+        }
     }
 
     [Theory]
     [MemberData(nameof(ClaimData))]
-    public void Iso32000_1_12_7_4_2_3_ButtonAppearancesDrawZapfDingbatsMarksOnlyInTheOnState(PdfConformance claim)
+    public void Iso32000_1_12_7_4_2_3_ButtonAppearancesDrawTheirMarksOnlyInTheOnState(PdfConformance claim)
     {
         var p = Parsed(claim, AllKinds);
 
-        // A check box: the Yes state shows the ZapfDingbats character 4 (a check mark) and the Off state draws nothing.
+        // A check box and a radio button: the on state draws a mark and the Off state nothing. Without a
+        // claim the mark is a ZapfDingbats character, 4 or l; under one it is a path (#671).
         var check = NormalAppearances(p, p.FieldNamed("checkOn").Dict!);
-        Assert.Equal(["q", "BT", "Tf", "g", "Td", "Tj", "ET", "Q"], Operators(check["Yes"]));
-        Assert.Equal("ZaDb", Assert.Single(FontsSelected(check["Yes"])).Font);
-        Assert.Equal("4", Encoding.Latin1.GetString(Assert.Single(ShownStrings(check["Yes"]))));
-        Assert.Empty(Operators(check["Off"]));
-
-        // A radio button: the on state shows the character l (a filled circle), the Off state nothing.
         var kid = p.Get(((Scan.PRef)p.Arr(p.FieldNamed("radio").Dict!["Kids"])[0]!).Number).Dict!;
         var radio = NormalAppearances(p, kid);
-        Assert.Equal("l", Encoding.Latin1.GetString(Assert.Single(ShownStrings(radio["A"]))));
+        if (claim == PdfConformance.None)
+        {
+            Assert.Equal(["q", "BT", "Tf", "g", "Td", "Tj", "ET", "Q"], Operators(check["Yes"]));
+            Assert.Equal("ZaDb", Assert.Single(FontsSelected(check["Yes"])).Font);
+            Assert.Equal("4", Encoding.Latin1.GetString(Assert.Single(ShownStrings(check["Yes"]))));
+            Assert.Equal("l", Encoding.Latin1.GetString(Assert.Single(ShownStrings(radio["A"]))));
+        }
+        else
+        {
+            Assert.Equal(["q", "g", "m", "l", "l", "l", "l", "l", "h", "f", "Q"], Operators(check["Yes"]));
+            Assert.Equal(["q", "g", "m", "c", "c", "c", "c", "f", "Q"], Operators(radio["A"]));
+        }
+
+        Assert.Empty(Operators(check["Off"]));
         Assert.Empty(Operators(radio["Off"]));
 
         // A push button: background, border, then the caption in the default font.
@@ -333,39 +399,6 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_12_7_1_PinsTodayAControlCharacterInTheValueIsDrawnAsTheWinAnsiGlyphOfItsByte()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a\u0080b\u0095c"));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single().Dict!;
-        // V holds U+0080 and U+0095, which are C1 controls; the appearance holds the bytes 0x80 and 0x95, which
-        // WinAnsiEncoding draws as the euro sign and the bullet.
-        Assert.Equal("a\u0080b\u0095c", Decode(Assert.IsType<Scan.PStr>(w["V"])));
-        var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
-        Assert.Equal([(byte)'a', 0x80, (byte)'b', 0x95, (byte)'c'], shown);
-        Assert.Equal("a€b•c", WinAnsiDecode(shown));
-    }
-
-    [Fact]
-    public void Iso32000_1_12_7_1_PinsTodayAC0ControlAndDelInTheValueAreDrawnAsNothingThatReadsAsTheCharacter()
-    {
-        // U+0001 and U+0009 are written as their byte in /V (PDFDocEncoding) and in the appearance; U+001F and U+007F take
-        // the UTF-16BE form in /V and the byte in the appearance. WinAnsiEncoding has no character for a code below
-        // octal 40 and draws the bullet for 0x7F.
-        foreach (var (input, byteShown, decoded) in new[] { ('\u0001', (byte)1, '\uFFFD'), ('\u0009', (byte)9, '\uFFFD'), ('\u001F', (byte)0x1F, '\uFFFD'), ('\u007F', (byte)0x7F, '\u2022') })
-        {
-            var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "a" + input + "b"));
-            Assert.NotNull(p);
-            var w = p.Widgets().Single().Dict!;
-            Assert.Equal("a" + input + "b", Decode(Assert.IsType<Scan.PStr>(w["V"])));
-            var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
-            Assert.Equal([(byte)'a', byteShown, (byte)'b'], shown);
-            Assert.Equal("a" + decoded + "b", WinAnsiDecode(shown));
-        }
-    }
-
-    [Fact(Skip = "Gap #782: a value or caption with a C0 control, DEL or a C1 control is written with the byte WinAnsiEncoding draws as nothing or as another character (a bullet for DEL, the euro sign for U+0080), so the appearance can read as a different character from /V (ISO 32000-1, 12.7.1: the appearance shall be consistent with the current value). The outcome #782 asks for: the save succeeds, /V holds the character, and the appearance draws it as nothing or as a space.")]
     public void Iso32000_1_12_7_1_TheAppearanceOfAControlCharacterValueIsConsistentWithTheValue()
     {
         var failures = new List<string>();
@@ -389,12 +422,13 @@ public sealed partial class ConformanceAuditG6Tests
                             break;
                     }
                 });
-                // The issue refuses nothing: the save has to succeed.
+                // #782 refuses nothing: the save has to succeed.
                 Assert.NotNull(p);
                 var w = p.Widgets().Single().Dict!;
                 var held = kind == "push" ? w["MK"] is Scan.PDict mk ? mk["CA"] : null : w["V"];
                 Assert.Contains(c, Decode(Assert.IsType<Scan.PStr>(held)));
-                // Annex D.2 gives these codes no glyph, or another character's: a fix draws the character as nothing or as a space.
+                // Annex D.2 gives these codes no glyph, or another character's: the character is
+                // drawn as nothing or as a space.
                 var shown = Assert.Single(ShownStrings(NormalAppearances(p, w).Single().Value));
                 if (shown.Any(b => b < 0x20 || b == 0x7F || b is >= 0x80 and <= 0x9F))
                     failures.Add($"U+{(int)c:X4} in a {kind} is drawn with the byte(s) {Convert.ToHexString(shown.Where(b => b < 0x20 || b == 0x7F || b is >= 0x80 and <= 0x9F).ToArray())}");
@@ -460,22 +494,6 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_12_5_5_PinsTodayAWidgetRectangleWithReversedCornersGetsAReversedBBox()
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", new PdfRectangle(272, 720, 72, 700), "v"));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single();
-        var stream = NormalAppearances(p, w.Dict!).Single().Value;
-        Assert.Equal([272, 720, 72, 700], p.Nums(w.Dict!["Rect"]));
-        Assert.Equal([0, 0, -200, -20], p.Nums(stream.Dict!["BBox"]));
-        // The text is positioned at x 2, outside the box that runs from 0 to -200.
-        var tokens = Content(stream);
-        var td = tokens.FindIndex(t => t is Scan.PKeyword { Text: "Td" });
-        Assert.Equal(2, Num(tokens[td - 2]));
-    }
-
-    [Fact(Skip = "Gap #780: a rectangle given with its corners reversed is written with a BBox of negative width and height and the appearance content at positive coordinates, outside it, so the appearance is clipped away (ISO 32000-1, 7.9.5 allows any two opposite corners; 12.7.3.3 sets the BBox from the rectangle's dimensions; 12.5.5 draws the appearance inside the rectangle). The outcome #780 asks for: the save succeeds and every appearance has the BBox [0 0 200 20].")]
     public void Iso32000_1_12_7_3_3_TheAppearanceOfAFieldWithReversedCornersIsDrawnInsideItsBox()
     {
         var doc = NewDocument(PdfConformance.None);
@@ -503,21 +521,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Empty(failures);
     }
 
-    [Theory]
-    [InlineData(0.0)]
-    [InlineData(-12.0)]
-    public void Iso32000_2_9_3_1_PinsTodayAFontSizeAtOrBelowZeroIsWrittenAsGiven(double size)
-    {
-        var p = SaveOrRefusal((d, page) => d.AddTextField(page, "t", Box(700), "v", new FormFieldOptions { FontSize = size }));
-
-        Assert.NotNull(p);
-        var w = p.Widgets().Single().Dict!;
-        var expected = size == 0 ? "0" : "-12";
-        Assert.Equal($"/Helv {expected} Tf 0 g", Encoding.Latin1.GetString(Assert.IsType<Scan.PStr>(w["DA"]).Bytes));
-        Assert.Equal(size, Assert.Single(FontsSelected(NormalAppearances(p, w).Single().Value)).Size);
-    }
-
-    [Fact(Skip = "Gap #781: a form font size of 0 or below is written to the appearance as given. ISO 32000-2, 9.3.1 (Table 103): zero-size text marks no pixel; 9.4.4: a negative size turns the glyphs through 180 degrees, outside the BBox; so the appearance does not show the value (12.7.1). The outcome #781 asks for: the save succeeds and every appearance of every kind draws at a positive size.")]
+    [Fact]
     public void Iso32000_2_9_3_1_AFieldAppearanceShowsTheValueAtAPositiveSize()
     {
         var failures = new List<string>();

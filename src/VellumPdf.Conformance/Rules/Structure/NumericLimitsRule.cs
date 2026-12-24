@@ -16,8 +16,10 @@ namespace VellumPdf.Conformance.Rules.Structure;
 /// Cites ISO 19005-2:2011, 6.1.13 and ISO 32000-1:2008, Annex C. Its behaviour was checked against
 /// veraPDF's PDF/A-2 profile, and ISO 19005-2 was not held when it was written. The 2026-11-21
 /// audit against the clause text (#418) found it both narrower and broader. Narrower:
-/// content-stream operands are not checked, and a signature <c>/Contents</c> string is exempt from
-/// the 32767-byte limit, which no clause grants. Broader: a name's length is measured as the UTF-8
+/// content-stream operands are not checked, and a signature <c>/Contents</c> string was exempt from
+/// the 32767-byte limit, which no clause grants. That exemption is gone (#795): a signature
+/// <c>/Contents</c> is a string like any other, counted by its decoded bytes, so 32768 is reported
+/// and 32767 passes. Broader: a name's length is measured as the UTF-8
 /// length of its Latin-1 decoded text, so every byte of 0x80 or more counts twice and a 69-byte
 /// name made only of such bytes is refused. The scalar limits are checked by walking every indirect
 /// object's value graph; the indirect-object count comes from the cross-reference table; and
@@ -90,28 +92,7 @@ internal sealed class NumericLimitsRule : IConformanceRule
         _ => null,
     };
 
-    private static readonly PdfName _contents = new("Contents");
-    private static readonly PdfName _byteRange = new("ByteRange");
-    private static readonly PdfName _sig = new("Sig");
-    private static readonly PdfName _subFilter = new("SubFilter");
-
-    // Returns true when <paramref name="dict"/> is a PDF signature dictionary. ISO 32000-1 §12.8.1
-    // defines the signature dict as a dictionary with a /ByteRange entry (or /Type /Sig). We use
-    // /ByteRange as the primary predicate because /Type /Sig may be omitted by some producers, while
-    // /SubFilter is present in all PAdES/CMS signature dicts. Any of the three is sufficient.
-    private static bool IsSignatureDictionary(PreflightContext context, PdfDictionary dict)
-    {
-        if (dict.Get(_byteRange) is not null)
-            return true;
-        if (context.Resolve(dict.Get(PdfName.Type)) is PdfName t && t.Value == _sig.Value)
-            return true;
-        if (dict.Get(_subFilter) is not null)
-            return true;
-        return false;
-    }
-
-    private void Walk(PreflightContext context, PdfObject? value, HashSet<string> flagged, int depth,
-        bool isSignatureContents = false)
+    private void Walk(PreflightContext context, PdfObject? value, HashSet<string> flagged, int depth)
     {
         if (depth > MaxDepth)
             return;
@@ -130,13 +111,8 @@ internal sealed class NumericLimitsRule : IConformanceRule
                 Report(context, flagged, "real-precision",
                     $"A non-zero real value ({r.Value}) is closer to zero than the permitted ±1.175×10^-38.");
                 break;
-            // The /Contents entry of a signature dictionary is a DER-encoded CMS blob whose size is
-            // governed by the CMS structure rather than the PDF string limit. veraPDF 1.30.2 accepts
-            // signature /Contents strings that exceed 32767 decoded bytes (the CMS placeholder used by
-            // PAdES B-T/B-LTA signatures reserves 32768 bytes by convention). Skip the length check
-            // for this specific entry only; all other strings are still subject to the limit.
-            case PdfLiteralString s when !isSignatureContents && s.Bytes.Length > MaxStringBytes:
-            case PdfHexString hs when !isSignatureContents && hs.Bytes.Length > MaxStringBytes:
+            case PdfLiteralString s when s.Bytes.Length > MaxStringBytes:
+            case PdfHexString hs when hs.Bytes.Length > MaxStringBytes:
                 Report(context, flagged, "string", $"A string longer than {MaxStringBytes} bytes is not permitted.");
                 break;
             case PdfName n when Encoding.UTF8.GetByteCount(n.Value) > MaxNameBytes:
@@ -147,13 +123,11 @@ internal sealed class NumericLimitsRule : IConformanceRule
                     Walk(context, array[k], flagged, depth + 1);
                 break;
             case PdfDictionary dict:
-                var isSigDict = IsSignatureDictionary(context, dict);
                 foreach (var entry in dict.Entries)
                 {
                     if (Encoding.UTF8.GetByteCount(entry.Key.Value) > MaxNameBytes)
                         Report(context, flagged, "name", $"A name longer than {MaxNameBytes} bytes is not permitted.");
-                    var entryIsSignatureContents = isSigDict && entry.Key.Value == _contents.Value;
-                    Walk(context, entry.Value, flagged, depth + 1, entryIsSignatureContents);
+                    Walk(context, entry.Value, flagged, depth + 1);
                 }
                 break;
         }

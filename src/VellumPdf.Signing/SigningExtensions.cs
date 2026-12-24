@@ -63,7 +63,29 @@ public static class SigningExtensions
     /// <see cref="VellumPdf.Annotations.PdfLinkAnnotation.DestName"/> no
     /// <see cref="PdfDocument.AddNamedDestination"/> call added and for a
     /// <see cref="PdfDocument.AddPageLabelRange"/> range that starts at or after the page count;
-    /// the document stays usable.
+    /// the document stays usable. The same holds, before anything is written, for a structure kid the document
+    /// cannot resolve, as <see cref="PdfDocument.PrepareForSigning"/> describes, which also says which of them can be fixed on the same document.
+    /// The same holds under PDF/UA-1 for a form field's widget that is not tagged and described (ISO 14289-1, 7.18.1
+    /// and 7.18.4); the document stays usable. The same holds under a PDF/A or PDF/UA-1 claim for a form field that shows
+    /// text without <see cref="PdfDocument.SetFormFont"/>, and for a form font that may not be embedded: call that method
+    /// with a font that may, or remove the claim. The same holds for a link that no <c>Link</c> element references under
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5). It is also thrown, after the document is built, when the CMS
+    /// signature or a timestamp token is longer than the reserved <c>/Contents</c> space; under a
+    /// PDF/A-2 claim the reserve cannot be raised past 32767 bytes, and the message says so. Under
+    /// a PDF/A-2 claim it is also thrown, before anything is written, for a value over a limit of
+    /// ISO 19005-2, 6.1.13, as <see cref="PdfDocument.PrepareForSigning"/> describes.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The reserve computed from <paramref name="settings"/> is negative or above 536,870,894 bytes,
+    /// or above 32767 while <see cref="PdfDocument.Conformance"/> is PDF/A-2 (ISO 19005-2, 6.1.13), or
+    /// the signature page is negative or past the last page. <c>ParamName</c> is <c>options</c>;
+    /// see <see cref="PdfSignatureSettings.EstimatedSignatureSizeBytes"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised before anything is written, with <c>ParamName</c> <c>value</c>, for a form field's character that the
+    /// <see cref="PdfDocument.SetFormFont"/> font has no glyph for, or that is outside WinAnsiEncoding when that font is
+    /// set, so pass a font that has it or use a new document; and with <c>ParamName</c> <c>fontData</c>, under PDF/A, for a
+    /// form font whose PostScript name cannot be written, so pass another font or remove the claim.
     /// </exception>
     public static void Sign(this PdfDocument doc, Stream output, PdfSignatureSettings settings)
     {
@@ -79,10 +101,11 @@ public static class SigningExtensions
         // Resolve signing time once so /M (written by the Kernel) and the CMS
         // Pkcs9SigningTime attribute (written by PdfCmsSigner) share the same value.
         var effectiveSettings = ResolveSigningTime(settings);
+        var pdfA2Claim = PdfCmsSigner.IsPdfA2Claim(doc.Conformance);
 
-        var options = ToPlaceholderOptions(effectiveSettings);
+        var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = doc.PrepareForSigning(options);
-        SignCore(unsignedBytes, effectiveSettings, output);
+        SignCore(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance);
     }
 
     /// <summary>
@@ -92,7 +115,7 @@ public static class SigningExtensions
     /// <see cref="Task.Run(Action)"/>, and any PAdES B-T/B-LT/B-LTA network calls (TSA
     /// timestamping, OCSP/CRL fetches) are awaited instead of blocking the calling thread.
     /// </summary>
-    /// <inheritdoc cref="SigningExtensions.Sign(PdfDocument, Stream, PdfSignatureSettings)" path="/exception[@cref='T:System.ArgumentNullException' or @cref='T:System.InvalidOperationException']"/>
+    /// <inheritdoc cref="SigningExtensions.Sign(PdfDocument, Stream, PdfSignatureSettings)" path="/exception[@cref='T:System.ArgumentNullException' or @cref='T:System.InvalidOperationException' or @cref='T:System.ArgumentOutOfRangeException']"/>
     /// <exception cref="ArgumentException">
     /// Thrown when the certificate in <paramref name="settings"/> does not include a private key
     /// and <see cref="PdfSignatureSettings.ExternalPrivateKey"/> is not set, or when the chosen
@@ -102,6 +125,12 @@ public static class SigningExtensions
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// Thrown when encryption has already been configured on the document.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised before anything is written, with <c>ParamName</c> <c>value</c>, for a form field's character that the
+    /// <see cref="PdfDocument.SetFormFont"/> font has no glyph for, or that is outside WinAnsiEncoding when that font is
+    /// set, so pass a font that has it or use a new document; and with <c>ParamName</c> <c>fontData</c>, under PDF/A, for a
+    /// form font whose PostScript name cannot be written, so pass another font or remove the claim.
     /// </exception>
     // RS0026 flags multiple overloads with optional parameters as a future-ambiguity risk;
     // PdfDocument and Layout.Document share no implicit conversion, so overload resolution
@@ -119,10 +148,11 @@ public static class SigningExtensions
         ValidateLevel(settings);
 
         var effectiveSettings = ResolveSigningTime(settings);
+        var pdfA2Claim = PdfCmsSigner.IsPdfA2Claim(doc.Conformance);
 
-        var options = ToPlaceholderOptions(effectiveSettings);
+        var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = await Task.Run(() => doc.PrepareForSigning(options), cancellationToken).ConfigureAwait(false);
-        await SignCoreAsync(unsignedBytes, effectiveSettings, output, cancellationToken).ConfigureAwait(false);
+        await SignCoreAsync(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -154,11 +184,15 @@ public static class SigningExtensions
     /// <exception cref="InvalidOperationException">
     /// The layout runs inside this call, so every <see cref="InvalidOperationException"/> listed on
     /// <see cref="VellumPdf.Layout.Document.Save(System.IO.Stream)"/> applies, including a document
-    /// whose earlier save or signing call stopped after its layout had started.
+    /// whose earlier save or signing call stopped after its layout had started. Under a PDF/A-2
+    /// <see cref="VellumPdf.Layout.Document.Conformance"/> it is also raised for a signature's name, reason, location or
+    /// contact over 32,767 bytes as written (ISO 19005-2, 6.1.13), after the layout, so the document cannot be signed
+    /// again.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The signature page is negative or past the last page, or the reserve computed from
-    /// <paramref name="settings"/> is negative or above 536,870,894 bytes. <c>ParamName</c> is
+    /// <paramref name="settings"/> is negative, above 536,870,894 bytes, or above 32767 while
+    /// <see cref="VellumPdf.Layout.Document.Conformance"/> is PDF/A-2 (ISO 19005-2, 6.1.13). <c>ParamName</c> is
     /// <c>options</c>. Everything but a page past the last page is raised before anything is laid
     /// out. A page past the last page is raised after the layout, so with
     /// <see cref="VellumPdf.Layout.Document.StrictDiagnostics"/> set and an error item reported,
@@ -178,10 +212,11 @@ public static class SigningExtensions
         // Resolve signing time once so /M (written by the Kernel) and the CMS
         // Pkcs9SigningTime attribute (written by PdfCmsSigner) share the same value.
         var effectiveSettings = ResolveSigningTime(settings);
+        var pdfA2Claim = PdfCmsSigner.IsPdfA2Claim(doc.Conformance);
 
-        var options = ToPlaceholderOptions(effectiveSettings);
+        var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = doc.PrepareForSigning(options);
-        SignCore(unsignedBytes, effectiveSettings, output);
+        SignCore(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance);
     }
 
     /// <summary>
@@ -223,10 +258,11 @@ public static class SigningExtensions
         ValidateLevel(settings);
 
         var effectiveSettings = ResolveSigningTime(settings);
+        var pdfA2Claim = PdfCmsSigner.IsPdfA2Claim(doc.Conformance);
 
-        var options = ToPlaceholderOptions(effectiveSettings);
+        var options = ToPlaceholderOptions(effectiveSettings, pdfA2Claim);
         var unsignedBytes = await Task.Run(() => doc.PrepareForSigning(options), cancellationToken).ConfigureAwait(false);
-        await SignCoreAsync(unsignedBytes, effectiveSettings, output, cancellationToken).ConfigureAwait(false);
+        await SignCoreAsync(unsignedBytes, effectiveSettings, output, pdfA2Claim, doc.Conformance, cancellationToken).ConfigureAwait(false);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -371,13 +407,13 @@ public static class SigningExtensions
     /// PDF to <paramref name="output"/>, applying DSS and archive-timestamp post-processing
     /// according to <see cref="PdfSignatureSettings.Level"/>.
     /// </summary>
-    private static void SignCore(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output)
+    private static void SignCore(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, bool pdfA2Claim, PdfConformance claim)
     {
         if (settings.Level >= PadesLevel.B_LT)
         {
             // Buffer into a MemoryStream so post-processing can work on the full byte array.
             using var ms = new MemoryStream();
-            PdfCmsSigner.Sign(unsignedBytes, settings, ms);
+            PdfCmsSigner.Sign(unsignedBytes, settings, ms, pdfA2Claim);
             var signed = ms.ToArray();
 
             // B-LT and B-LTA both require a DSS revision with revocation evidence for the
@@ -387,7 +423,7 @@ public static class SigningExtensions
 
             if (settings.Level == PadesLevel.B_LTA)
             {
-                signed = ArchiveTimestampBuilder.AddArchiveTimestamp(signed, settings.TimestampClient!);
+                signed = ArchiveTimestampBuilder.AddArchiveTimestamp(signed, settings.TimestampClient!, pdfA2Claim: pdfA2Claim, claim: claim);
 
                 // ETSI B-LTA: add a final cumulative DSS so the archive timestamp's own TSA
                 // chain + revocation (and a /VRI for the DocTimeStamp token) are embedded.
@@ -401,7 +437,7 @@ public static class SigningExtensions
         else
         {
             // B-B and B-T: write directly to the caller's stream (no extra buffering).
-            PdfCmsSigner.Sign(unsignedBytes, settings, output);
+            PdfCmsSigner.Sign(unsignedBytes, settings, output, pdfA2Claim);
         }
     }
 
@@ -410,19 +446,19 @@ public static class SigningExtensions
     /// calls made by <see cref="PdfCmsSigner"/>, <see cref="DssBuilder"/>, and
     /// <see cref="ArchiveTimestampBuilder"/> for PAdES B-T/B-LT/B-LTA levels.
     /// </summary>
-    private static async Task SignCoreAsync(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, CancellationToken cancellationToken)
+    private static async Task SignCoreAsync(byte[] unsignedBytes, PdfSignatureSettings settings, Stream output, bool pdfA2Claim, PdfConformance claim, CancellationToken cancellationToken)
     {
         if (settings.Level >= PadesLevel.B_LT)
         {
             using var ms = new MemoryStream();
-            await PdfCmsSigner.SignAsync(unsignedBytes, settings, ms, cancellationToken).ConfigureAwait(false);
+            await PdfCmsSigner.SignAsync(unsignedBytes, settings, ms, cancellationToken, pdfA2Claim).ConfigureAwait(false);
             var signed = ms.ToArray();
 
             signed = await DssBuilder.AddLongTermValidationAsync(signed, settings.RevocationClient!, cancellationToken).ConfigureAwait(false);
 
             if (settings.Level == PadesLevel.B_LTA)
             {
-                signed = await ArchiveTimestampBuilder.AddArchiveTimestampAsync(signed, settings.TimestampClient!, cancellationToken).ConfigureAwait(false);
+                signed = await ArchiveTimestampBuilder.AddArchiveTimestampAsync(signed, settings.TimestampClient!, cancellationToken, pdfA2Claim: pdfA2Claim, claim: claim).ConfigureAwait(false);
 
                 // ETSI B-LTA: add a final cumulative DSS so the archive timestamp's own TSA
                 // chain + revocation (and a /VRI for the DocTimeStamp token) are embedded.
@@ -434,15 +470,15 @@ public static class SigningExtensions
         else
         {
             // B-B and B-T: write directly to the caller's stream (no extra buffering).
-            await PdfCmsSigner.SignAsync(unsignedBytes, settings, output, cancellationToken).ConfigureAwait(false);
+            await PdfCmsSigner.SignAsync(unsignedBytes, settings, output, cancellationToken, pdfA2Claim).ConfigureAwait(false);
         }
     }
 
-    private static SignaturePlaceholderOptions ToPlaceholderOptions(PdfSignatureSettings settings)
+    private static SignaturePlaceholderOptions ToPlaceholderOptions(PdfSignatureSettings settings, bool pdfA2Claim)
         => new()
         {
             SubFilter = settings.SubFilter,
-            EstimatedSignatureSizeBytes = PdfCmsSigner.EffectiveReserve(settings),
+            EstimatedSignatureSizeBytes = PdfCmsSigner.EffectiveReserve(settings, pdfA2Claim),
             SignerName = settings.SignerName,
             Reason = settings.Reason,
             Location = settings.Location,

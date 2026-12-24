@@ -38,8 +38,9 @@ internal static class XmpMetadataWriter
     {
         var sb = new StringBuilder(1024);
 
-        // XMP packet header — the begin attribute contains U+FEFF encoded as UTF-8 (\xEF\xBB\xBF).
-        sb.Append("<?xpacket begin=\"\xEF\xBB\xBF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n");
+        // XMP packet header (ISO 16684-1, 7.3.2): begin holds the single character U+FEFF, which UTF-8
+        // encodes as EF BB BF. The old literal "\xEF\xBB\xBF" was three characters and wrote C3 AF C2 BB C2 BF (#742).
+        sb.Append("<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n");
         sb.Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n");
         sb.Append("<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n");
         sb.Append("  <rdf:Description rdf:about=\"\"\n");
@@ -153,13 +154,15 @@ internal static class XmpMetadataWriter
 
     private static string XmlEscape(string s)
     {
-        // Strip XML 1.0 illegal control characters (U+0000–0008, U+000B, U+000C, U+000E–001F).
-        // Keep \t (U+0009), \n (U+000A), \r (U+000D) which are valid XML.
+        // Strip what XML 1.0 (fifth edition, 2.2, production Char) excludes: the controls U+0000-0008,
+        // U+000B, U+000C and U+000E-001F, and U+FFFE and U+FFFF. Keep \t (U+0009), \n (U+000A) and
+        // \r (U+000D). A lone surrogate is excluded too, but the UTF-8 encoder at the end of the
+        // packet already writes U+FFFD for it, so it is left to that.
         var sb = new System.Text.StringBuilder(s.Length);
         foreach (var c in s)
         {
-            if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
-                continue; // drop XML-illegal control char
+            if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c is '\uFFFE' or '\uFFFF')
+                continue; // drop a character the XML 1.0 Char production excludes
             sb.Append(c);
         }
         // Standard XML entity escaping.

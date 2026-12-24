@@ -23,7 +23,28 @@ public sealed class RangeBandByteIdentityTests
     // each diagnostic and band report. Computed on this branch; the same corpus run through origin/main
     // at c108a11, which has no range band, gave the same whole-file SHA-256, exception and report on
     // every one of its documents when the two builds were run side by side.
-    private const string CorpusDigest = "C28FC5A17D88BC8590D08C6502B740DBF8868720DAC6372466574D205845A9CF";
+    // #598 changed the digest: the corpus holds literal brace tokens, which now add an UnknownBandToken
+    // item. Run through origin/main 0d9daf4b and through this branch, the outcome lines differ only by
+    // those items, except for 19 documents with the strict switch on, which are refused in both and
+    // are now refused for the token, before the layout, instead of for a cut band after it.
+    // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
+    // #303: re-recorded; the corpus's PDF/UA-1 band artifacts now have a property list. With that switched
+    // off, this build gave the digest it replaces.
+    // #587: re-recorded for the Figure BBox. With that switched off, this build gave the digest it
+    // replaces.
+    // #587: a pie chart's box also moved, by the bulge of its curve. Compared with main file by file:
+    // only the Figure /BBox attributes differ.
+    // A strict refusal made once the layout had started now ends with one more sentence
+    // (LayoutDiagnosticsTests.Spent). It is taken off where it ends the message of a strict refusal,
+    // before the line is hashed, so the digest keeps its value and shows that nothing else moved; the
+    // sentence anywhere else stays in the line. The sentence itself is pinned by
+    // LayoutDiagnosticsTests.Strict_aRefusalAfterTheLayoutStartedSaysTheDocumentCannotBeSavedAgain.
+    // A refusal can also name an error the channel dropped, which reads differently as a whole; the
+    // test fails by name if a document of this corpus ever gives one.
+    // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
+    // #285: re-recorded; a paragraph or heading that a page end splits is one element.
+    // #285: re-recorded; a table that a page end splits is one Table.
+    private const string CorpusDigest = "0B5CED4AAEE4BF96CCDCCEE7A0C3A6DE92FEDFD5DE27DDDB2A6B7598D01344CF";
 
     [Fact]
     public void TheCorpus_savesWhatABuildWithoutTheFeatureSaved()
@@ -31,15 +52,29 @@ public sealed class RangeBandByteIdentityTests
         var png = ImageFixtures.Png();
         var lines = new StringBuilder();
         var refused = 0;
+        var spent = 0;
         for (var i = 0; i < RangeBandCorpus.Count; i++)
         {
             var line = RangeBandCorpus.Outcome(i, DejaVuPath, png, b => PlacementLoopSupport.NormalisedSha256(b, foldToUnicodeLineEnds: true));
             if (line.Contains(" EX ", StringComparison.Ordinal)) refused++;
+            Assert.DoesNotContain("This report was dropped past the channel's limit", line, StringComparison.Ordinal);
+            // Only at the end of a strict refusal's message, and never where a band token refused the save
+            // before the layout.
+            var end = line.IndexOf(LayoutDiagnosticsTests.Spent + " | ", StringComparison.Ordinal);
+            if (end >= 0)
+            {
+                Assert.Contains(" EX System.InvalidOperationException: StrictDiagnostics refused the save: ", line[..end], StringComparison.Ordinal);
+                Assert.DoesNotContain("refused the save: UnknownBandToken", line[..end], StringComparison.Ordinal);
+                line = line.Remove(end, LayoutDiagnosticsTests.Spent.Length);
+                spent++;
+            }
+
             lines.Append(line).Append('\n');
         }
 
         // The corpus is not mostly refusals: it saves most of its documents, and refuses some.
         Assert.InRange(refused, 20, RangeBandCorpus.Count / 3);
+        Assert.True(spent > 0, "no strict refusal made after the layout in the corpus");
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(lines.ToString())));
         Assert.True(CorpusDigest == digest, $"computed {digest} over {RangeBandCorpus.Count} documents, {refused} refused");
     }

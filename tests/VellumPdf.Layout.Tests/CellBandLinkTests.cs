@@ -234,12 +234,12 @@ public sealed class CellBandLinkTests
     }
 
     [Fact]
-    public void UnderPdfUa1_aCellLinkIsNotWritten_andIsReportedOncePerTable()
+    public void UnderPdfUa1_aCellLinkIsWrittenOncePerCellAndPage_andNotReported()
     {
         const string Text = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda";
 
-        // The same table without the claim writes one link per drawn line, which is what the claim
-        // leaves unwritten.
+        // The same table without the claim writes one link per drawn line; under the claim the lines
+        // are the quads of one annotation (#550).
         using var plain = new Document { PageSize = new PdfRectangle(0, 0, 300, 400), Margins = new EdgeInsets(10) };
         var plainStyle = new TextStyle { FontRef = plain.UseTrueTypeFont(FontReportSupport.DejaVuBytes), FontSize = 12, LinkUri = Uri };
         var plainTable = new TableElement { DefaultCellStyle = plainStyle }.SetColumnWidths(100);
@@ -253,11 +253,9 @@ public sealed class CellBandLinkTests
         table.AddRow().AddCell(Text);
         doc.Add(table);
 
-        Assert.Empty(Links(Save(doc)));
-        var item = Assert.Single(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.LinkNotWritten);
-        Assert.Equal(LayoutDiagnosticSeverity.Error, item.Severity);
-        Assert.Equal(LayoutElementKind.Table, item.ElementKind);
-        Assert.Equal(expected, item.Count);
+        var link1 = Assert.Single(Links(Save(doc)));
+        Assert.Equal(Uri, link1.Uri);
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Code == LayoutDiagnosticCode.LinkNotWritten);
     }
 
     [Fact]

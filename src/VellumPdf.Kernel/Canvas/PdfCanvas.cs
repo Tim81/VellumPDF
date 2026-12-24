@@ -34,15 +34,29 @@ namespace VellumPdf.Canvas;
 /// <c>Infinity</c>; the call throws instead.</para>
 /// <para>An operand is written rounded to at most five decimal places. When the rounded text has no
 /// decimal point and lies outside the 32-bit range it is written with <c>.0</c>, as a real, the way
-/// <see cref="PdfReal"/> writes it. <b>Do not pass</b> a magnitude above 3.403 × 10^38: it is
-/// written, but it lies outside the real range of ISO 19005-2 6.1.13, so a PDF/A file that holds it
-/// fails validation.</para>
+/// <see cref="PdfReal"/> writes it.</para>
+/// <para><b>Under a PDF/A-2 claim the save refuses a number whose magnitude, as written, exceeds
+/// 3.403 × 10^38.</b> <c>Save</c>, <c>SaveAsync</c> and <c>PrepareForSigning</c> throw
+/// <see cref="InvalidOperationException"/> before writing, because ISO 19005-2, 6.1.13 allows no
+/// larger real and the file would not comply. That covers operands, gradient coordinates and
+/// colours, and opacity. An artifact's <c>BBox</c> beyond that magnitude is refused by the same
+/// calls with <see cref="ArgumentException"/> (<c>ParamName</c> <c>bbox</c>) instead.
+/// <b>Do not pass</b> such a number without a claim.</para>
 /// </remarks>
-public sealed class PdfCanvas
+public sealed partial class PdfCanvas
 {
     private readonly MemoryStream _ops = new();
     private readonly PdfPage _page;
     private readonly Dictionary<string, PdfFontResource> _usedFonts = new();
+    // Written form of each font resource name used here, to the name itself: two names with one form are one key.
+    private readonly Dictionary<string, string> _usedFontForms = new(StringComparer.Ordinal);
+    // The marked-content tag with the most characters, which a PDF/A save judges (ISO 19005-2, 6.1.13).
+    private string? _longestTag;
+    // What a PDF/A save judges in the content written so far (ISO 19005-2, 6.1.13).
+    private ContentLimits _limits;
+    // Where the shown strings over 32,767 bytes are divided when the document claims PDF/A.
+    private List<TextSplit>? _splits;
+    private int _qDepth;
     private int _mcidCounter;
 
     // ExtGState dedup: key encodes the parameters, value is the resource name.
@@ -119,20 +133,55 @@ public sealed class PdfCanvas
     // For the layout channel, which reads the tally by difference.
     internal NotdefGlyphTally? NotdefTally => _notdef;
 
+    // The q depth, and the depth at which the outermost cm still in force was written, or -1.
+    private int _transformDepth = -1;
+
+    // True while a matrix written by Concat applies, so a position in the operands is not one in
+    // default user space. Content set on the page by another route is not seen.
+    internal bool HasTransform => _transformDepth >= 0;
+
     /// <summary>Creates a content stream builder targeting the given page.</summary>
     public PdfCanvas(PdfPage page) => _page = page;
 
     // ── Graphics state ──────────────────────────────────────────────────────
 
     /// <summary>Pushes the current graphics state onto the stack. Emits <c>q</c>.</summary>
-    public PdfCanvas SaveState() { WriteOp("q"u8); return this; }
+    /// <remarks>
+    /// <b>Under a PDF/A-2 claim the save refuses a page whose <c>q</c> operators nest more than 28
+    /// deep</b> with <see cref="InvalidOperationException"/>, because ISO 19005-2, 6.1.13 allows no
+    /// deeper nesting and the file would not comply. <b>Do not</b> nest deeper without a claim.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for <c>q</c> operators nested
+    /// more than 28 deep (ISO 19005-2, 6.1.13).</exception>
+    public PdfCanvas SaveState()
+    {
+        WriteOp("q"u8);
+        if (++_qDepth > _limits.QDepth)
+            _limits = _limits with { QDepth = _qDepth };
+        return this;
+    }
     /// <summary>Pops the graphics state off the stack, restoring the previous state. Emits <c>Q</c>.</summary>
-    public PdfCanvas RestoreState() { WriteOp("Q"u8); return this; }
+    public PdfCanvas RestoreState()
+    {
+        WriteOp("Q"u8);
+        // A Q with no q to match does not lower the depth of the q operators that follow it.
+        if (_qDepth > 0)
+        {
+            if (_transformDepth == _qDepth) _transformDepth = -1;
+            _qDepth--;
+        }
+        return this;
+    }
 
     /// <summary>Concatenates the matrix [a b c d e f] onto the current transformation matrix. Emits <c>cm</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas Concat(double a, double b, double c, double d, double e, double f)
-    { WriteOpAscii($"{N(a)} {N(b)} {N(c)} {N(d)} {N(e)} {N(f)} cm"); return this; }
+    {
+        WriteOpAscii($"{N(a)} {N(b)} {N(c)} {N(d)} {N(e)} {N(f)} cm");
+        if (_transformDepth < 0) _transformDepth = _qDepth;
+        return this;
+    }
 
     /// <summary>Sets the line width for stroking. Emits <c>w</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
@@ -188,9 +237,25 @@ public sealed class PdfCanvas
     /// Use after registering an ICCBased space via
     /// <see cref="Document.PdfDocument.RegisterIccBasedColorSpace"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with
+    /// <see cref="ArgumentNullException"/> (a null has no name to write).
+    /// <para><b>Under a PDF/A-2 claim the save refuses a name longer than 127 bytes</b> with
+    /// <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13 allows
+    /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a name longer than
+    /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFillColorSpace(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
+        JudgeName(resourceName, "cs");
         _ops.Write(" cs"u8);
         _ops.WriteByte((byte)'\n');
         return this;
@@ -200,9 +265,25 @@ public sealed class PdfCanvas
     /// Selects the named colour space as the current stroking colour space.
     /// Emits <c>/resourceName CS</c>.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with
+    /// <see cref="ArgumentNullException"/> (a null has no name to write).
+    /// <para><b>Under a PDF/A-2 claim the save refuses a name longer than 127 bytes</b> with
+    /// <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13 allows
+    /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a name longer than
+    /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetStrokeColorSpace(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
+        JudgeName(resourceName, "CS");
         _ops.Write(" CS"u8);
         _ops.WriteByte((byte)'\n');
         return this;
@@ -363,7 +444,8 @@ public sealed class PdfCanvas
 
     /// <summary>Begins a new subpath at (<paramref name="x"/>, <paramref name="y"/>). Emits <c>m</c>.</summary>
     /// <exception cref="ArgumentException">A number this method would write is <c>NaN</c> or infinite; see the type remarks.</exception>
-    public PdfCanvas MoveTo(double x, double y) { WriteOpAscii($"{N(x)} {N(y)} m"); return this; }
+    public PdfCanvas MoveTo(double x, double y)
+    { WriteOpAscii($"{N(x)} {N(y)} m"); _pathBegun = true; return this; }
     /// <summary>Appends a straight line segment to (<paramref name="x"/>, <paramref name="y"/>). Emits <c>l</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas LineTo(double x, double y) { WriteOpAscii($"{N(x)} {N(y)} l"); return this; }
@@ -439,22 +521,22 @@ public sealed class PdfCanvas
     /// <summary>Appends a rectangle with lower-left corner (<paramref name="x"/>, <paramref name="y"/>), width <paramref name="w"/> and height <paramref name="h"/> as a complete subpath. Emits <c>re</c>.</summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
     public PdfCanvas Rectangle(double x, double y, double w, double h)
-    { WriteOpAscii($"{N(x)} {N(y)} {N(w)} {N(h)} re"); return this; }
+    { WriteOpAscii($"{N(x)} {N(y)} {N(w)} {N(h)} re"); _pathBegun = true; return this; }
 
     /// <summary>Closes the current subpath with a line back to its start point. Emits <c>h</c>.</summary>
     public PdfCanvas ClosePath() { WriteOp("h"u8); return this; }
     /// <summary>Strokes the current path. Emits <c>S</c>.</summary>
-    public PdfCanvas Stroke() { WriteOp("S"u8); return this; }
+    public PdfCanvas Stroke() { WriteOp("S"u8); _pathBegun = false; return this; }
     /// <summary>Fills the current path using the non-zero winding rule. Emits <c>f</c>.</summary>
-    public PdfCanvas Fill() { WriteOp("f"u8); return this; }
+    public PdfCanvas Fill() { WriteOp("f"u8); _pathBegun = false; return this; }
     /// <summary>Fills the current path using the even-odd rule. Emits <c>f*</c>.</summary>
-    public PdfCanvas FillEvenOdd() { WriteOp("f*"u8); return this; }
+    public PdfCanvas FillEvenOdd() { WriteOp("f*"u8); _pathBegun = false; return this; }
     /// <summary>Fills (non-zero winding) then strokes the current path. Emits <c>B</c>.</summary>
-    public PdfCanvas FillAndStroke() { WriteOp("B"u8); return this; }
+    public PdfCanvas FillAndStroke() { WriteOp("B"u8); _pathBegun = false; return this; }
     /// <summary>Closes then strokes the current subpath. Emits <c>s</c>.</summary>
-    public PdfCanvas CloseAndStroke() { WriteOp("s"u8); return this; }
+    public PdfCanvas CloseAndStroke() { WriteOp("s"u8); _pathBegun = false; return this; }
     /// <summary>Ends the current path without filling or stroking (no-op painting). Emits <c>n</c>.</summary>
-    public PdfCanvas EndPath() { WriteOp("n"u8); return this; }
+    public PdfCanvas EndPath() { WriteOp("n"u8); _pathBegun = false; return this; }
 
     // ── Feature 5: Axial and radial shadings ────────────────────────────────
 
@@ -581,18 +663,44 @@ public sealed class PdfCanvas
     public PdfCanvas EndText() { WriteOp("ET"u8); return this; }
 
     /// <summary>Selects the given font resource at the specified size, registering it for inclusion in the page resources. Emits <c>Tf</c>.</summary>
+    /// <remarks>
+    /// <b>A font whose resource name is written as the same bytes as a different font resource name
+    /// already used on this canvas is refused</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
+    /// <c>font</c>), and nothing changes. A character above U+00FF is written as one Latin-1 byte, the closest one or <c>?</c>, so two names
+    /// that differ only there would be one key of the page's font dictionary, and ISO 32000-2, 7.3.7
+    /// allows a key once. Only the font resources this canvas was given are compared.
+    /// <para><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no font to write).</para>
+    /// <para><b>Under a PDF/A-2 claim the save refuses a resource name longer than 127 bytes</b>
+    /// with <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13
+    /// allows no longer name and the file would not comply. The name stays on the page when the page
+    /// is drawn again. <b>Do not pass</b> one without a claim.</para>
+    /// </remarks>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentException">
+    /// The collision above. A name that holds the null character is refused earlier, when the
+    /// <see cref="PdfFontResource"/> is constructed.
+    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a resource name longer than
+    /// 127 bytes or a size beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFont(PdfFontResource font, double size)
     {
-        // Format the size before touching any state or writing the name, so a refused size leaves
-        // neither a half-written operator nor a changed current font behind.
+        ArgumentNullException.ThrowIfNull(font);
+        // Format the size and judge the name before touching any state or writing it, so a refused
+        // call leaves neither a half-written operator nor a changed current font behind.
         var sizeToken = N(size);
+        // A name this canvas already holds has its form claimed.
+        if (font.ResourceName is not { } used || !_usedFonts.ContainsKey(used))
+            Core.NameRules.ClaimForm(_usedFontForms, font.ResourceName, nameof(font), "font resource on this canvas");
         _usedFonts[font.ResourceName] = font;
         _currentFont = font;
         _currentFontResource = font.ResourceName;
         _currentFontSize = size;
         WriteEscapedName(font.ResourceName);
+        JudgeName(font.ResourceName, "Tf");
         _ops.Write(Encoding.ASCII.GetBytes($" {sizeToken} Tf\n"));
+        JudgeToken(sizeToken, "Tf");
         return this;
     }
 
@@ -602,13 +710,31 @@ public sealed class PdfCanvas
     /// before the content stream is consumed.
     /// </summary>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with
+    /// <see cref="ArgumentNullException"/> (a null has no name to write).
+    /// <para><b>Under a PDF/A-2 claim the save refuses a name longer than 127 bytes</b> with
+    /// <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13 allows
+    /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a resource name longer than
+    /// 127 bytes or a size beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas SetFontByName(string resourceName, double size)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         var sizeToken = N(size);
+        Core.NameRules.RefuseNull(resourceName, nameof(resourceName));
         _currentFont = null;
         _currentFontResource = resourceName;
         WriteEscapedName(resourceName);
+        JudgeName(resourceName, "Tf");
         _ops.Write(Encoding.ASCII.GetBytes($" {sizeToken} Tf\n"));
+        JudgeToken(sizeToken, "Tf");
         return this;
     }
 
@@ -629,11 +755,16 @@ public sealed class PdfCanvas
     /// (<c>Tc</c>), word spacing (<c>Tw</c>), or horizontal scaling (<c>Tz</c>) set on the canvas.
     /// Alignment is exact only when the drawn text uses that base font with none of those applied.</para>
     /// </summary>
+    /// <remarks>
+    /// <b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write) when a
+    /// measurable font is set.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown when no measurable font has been set (e.g. only <see cref="SetFontByName"/> was called).
     /// Call <see cref="SetFont"/> first, or use <see cref="ShowGlyphsAligned"/> for embedded fonts.
     /// </exception>
     /// <inheritdoc cref="MoveTo(double, double)" path="/exception"/>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null and a measurable font is set.</exception>
     public PdfCanvas ShowTextAligned(string text, double x, double y, TextAlignment align = TextAlignment.Left)
     {
         if (_currentFont is null)
@@ -641,6 +772,7 @@ public sealed class PdfCanvas
                 "No measurable font is set. Call SetFont before ShowTextAligned, " +
                 "or use ShowGlyphsAligned (supplying the width from EmbeddedFontHandle.MeasureString) " +
                 "for embedded fonts set via SetFontByName.");
+        ArgumentNullException.ThrowIfNull(text);
 
         var w = _currentFont.MeasureString(text, _currentFontSize);
         var xAdjusted = align switch
@@ -692,6 +824,8 @@ public sealed class PdfCanvas
     /// those are. A PDF/A-2 or PDF/UA-1 file must not reference glyph 0 (ISO 19005-2, 6.2.11.8; ISO
     /// 14289-1, 7.21.8). <b>Do not pass</b> glyph 0 for either claim; the save accepts it, and a
     /// validator then reports the file.
+    /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
+    /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
     /// </remarks>
     public PdfCanvas ShowGlyphs(ReadOnlySpan<ushort> glyphIds)
     {
@@ -725,8 +859,12 @@ public sealed class PdfCanvas
     private void WriteGlyphs(ReadOnlySpan<ushort> glyphIds)
     {
         _ops.WriteByte((byte)'<');
-        foreach (var gid in glyphIds)
+        const int GlyphsInString = PdfALimits.MaxStringBytes / 2;
+        for (var i = 0; i < glyphIds.Length; i++)
         {
+            var gid = glyphIds[i];
+            if (i > 0 && i % GlyphsInString == 0)
+                (_splits ??= []).Add(new TextSplit((int)_ops.Position, Hex: true));
             _ops.WriteByte(HexNibble(gid >> 12));
             _ops.WriteByte(HexNibble((gid >> 8) & 0xF));
             _ops.WriteByte(HexNibble((gid >> 4) & 0xF));
@@ -779,9 +917,14 @@ public sealed class PdfCanvas
     /// U+00A0, which is wider than a real narrow space; a Standard-14 font cannot draw a narrower
     /// one. <see cref="Fonts.Standard14Metrics"/> measures them the same way, so the width measured
     /// for a string is the width drawn.
+    /// <para><b>A null <paramref name="text"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no text to write).</para>
+    /// <para>A file with a PDF/A-2 claim holds a shown string over 32,767 bytes as several <c>Tj</c> operators (ISO
+    /// 19005-2, 6.1.13), except in content bytes a caller sets (<see cref="Document.PdfPage.ContentBytes"/>).</para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public PdfCanvas ShowText(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
         var bytes = new byte[text.Length];
         for (var i = 0; i < text.Length; i++)
         {
@@ -816,7 +959,7 @@ public sealed class PdfCanvas
                 _textEncodingWarnings.Add(new TextEncodingWarning(Rune.ReplacementChar));
             }
         }
-        WritePdfString(bytes);
+        WriteShownString(bytes);
         _ops.Write(" Tj\n"u8);
         return this;
     }
@@ -828,30 +971,75 @@ public sealed class PdfCanvas
     /// Returns the MCID so callers can register a structure element.
     /// When tagging is disabled this can still be called harmlessly.
     /// </summary>
+    /// <remarks>
+    /// <b>A tag that holds the null character is refused at this call</b> (ISO 32000-2, 7.3.5), and nothing is
+    /// written. <b>Under a PDF/A claim a tag longer than 127 bytes is refused by the save</b> (ISO 19005-2, 6.1.13),
+    /// not by this call: <see cref="VellumPdf.Document.PdfDocument.Save(System.IO.Stream)"/> throws before it writes anything.
+    /// <para><b>Do not pass</b> a character above U+00FF. It is written as a Latin-1 byte, the closest one or <c>?</c>, today, and version 3.0 will refuse it.</para>
+    /// <para><b>A null <paramref name="tag"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no name to write).</para>
+    /// <para><b>Do not</b> call this while a sequence with an MCID is open: it is written today, against ISO 32000-2,
+    /// 14.7.5.1.1, and version 3.0 will refuse it. <b>Do not</b> call it inside a path either.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> holds the null character (<c>ParamName</c> <c>tag</c>).</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="tag"/> is null.</exception>
     public int BeginMarkedContent(string tag)
     {
+        ArgumentNullException.ThrowIfNull(tag);
+        Core.NameRules.RefuseNull(tag, nameof(tag));
+        _sequences.Reserve();
         var mcid = _mcidCounter++;
         // /<tag> <</MCID mcid>> BDC
-        WriteEscapedName(tag);
+        WriteEscapedName(tag, nameof(tag));
+        // Recorded after the write, so a tag the write refuses is neither measured here nor kept.
+        if (_longestTag is null || tag.Length > _longestTag.Length)
+            _longestTag = tag;
         _ops.Write(Encoding.ASCII.GetBytes($" <</MCID {mcid}>> BDC\n"));
+        _sequences.Push(contentItem: true);
         return mcid;
     }
 
     /// <summary>Closes the current marked-content sequence. Emits <c>EMC</c>.</summary>
-    public PdfCanvas EndMarkedContent() { WriteOp("EMC"u8); return this; }
+    public PdfCanvas EndMarkedContent()
+    {
+        WriteOp("EMC"u8);
+        _sequences.Pop();
+        return this;
+    }
 
     /// <summary>Opens an /Artifact marked-content sequence (no MCID; not part of the
     /// logical structure). Close it with <see cref="EndMarkedContent"/>. Use for purely
     /// decorative content (rules, table borders/fills) so tagged/PDF-UA output has no
     /// untagged "real" content.</summary>
-    public PdfCanvas BeginArtifactMarkedContent() { WriteOp("/Artifact BMC"u8); return this; }
+    public PdfCanvas BeginArtifactMarkedContent()
+    {
+        _sequences.Reserve();
+        WriteOp("/Artifact BMC"u8);
+        _sequences.Push(contentItem: false);
+        return this;
+    }
 
     // ── XObject ─────────────────────────────────────────────────────────────
 
     /// <summary>Paints the named XObject (image or form) from the page resources. Emits <c>Do</c>.</summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="resourceName"/> holds the null character (ISO 32000-2, 7.3.5); nothing is written.
+    /// A character above U+00FF is written as a Latin-1 byte, the closest one or <c>?</c>: <b>do not pass</b> one, version 3.0 will refuse it.
+    /// </exception>
+    /// <remarks><b>A null <paramref name="resourceName"/> is refused</b> with
+    /// <see cref="ArgumentNullException"/> (a null has no name to write).
+    /// <para><b>Under a PDF/A-2 claim the save refuses a name longer than 127 bytes</b> with
+    /// <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13 allows
+    /// no longer name and the file would not comply. <b>Do not pass</b> one without a claim.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="resourceName"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call,
+    /// under a PDF/A-2 claim, for a name longer than
+    /// 127 bytes (ISO 19005-2, 6.1.13).</exception>
     public PdfCanvas DoXObject(string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(resourceName);
         WriteEscapedName(resourceName);
+        JudgeName(resourceName, "Do");
         _ops.Write(" Do\n"u8);
         return this;
     }
@@ -875,7 +1063,8 @@ public sealed class PdfCanvas
     {
         foreach (var (name, font) in _usedFonts)
             _page.RegisterStandard14FontUsage(name, font);
-        _page.SetContent(_ops.ToArray(), _notdef?.Snapshot());
+        _page.SetContent(
+            _ops.ToArray(), _notdef?.Snapshot(), _longestTag, _extremes, _limits with { Splits = _splits?.ToArray() });
     }
 
     // ── Private helpers ─────────────────────────────────────────────────────
@@ -907,20 +1096,28 @@ public sealed class PdfCanvas
     /// Writes a PDF name token (with leading '/') to the content stream,
     /// applying the same #XX escaping as <see cref="VellumPdf.Core.PdfName.WriteTo"/>.
     /// </summary>
-    private void WriteEscapedName(string name)
+    private void WriteEscapedName(string name, string paramName = "resourceName")
     {
-        _ops.WriteByte((byte)'/');
+        // ISO 32000-2, 7.3.5: no name holds the null character. Refused here, before a byte is
+        // written, so a refused call leaves the content stream as it was.
+        Core.NameRules.RefuseNull(name, paramName);
+        WriteEscapedName(_ops, name);
+    }
+
+    private static void WriteEscapedName(MemoryStream target, string name)
+    {
+        target.WriteByte((byte)'/');
         foreach (var b in Encoding.Latin1.GetBytes(name))
         {
             if (b == '#' || b < 0x21 || b > 0x7E || _nameDelimiters.Contains(b))
             {
-                _ops.WriteByte((byte)'#');
-                _ops.WriteByte(HexNibble(b >> 4));
-                _ops.WriteByte(HexNibble(b & 0xF));
+                target.WriteByte((byte)'#');
+                target.WriteByte(HexNibble(b >> 4));
+                target.WriteByte(HexNibble(b & 0xF));
             }
             else
             {
-                _ops.WriteByte(b);
+                target.WriteByte(b);
             }
         }
     }
@@ -935,23 +1132,85 @@ public sealed class PdfCanvas
     {
         _ops.Write(Encoding.ASCII.GetBytes(line));
         _ops.WriteByte((byte)'\n');
+        if (line.Length >= PdfALimits.ShortestOverLimitToken)
+            JudgeLine(line);
     }
 
-    private void WritePdfString(byte[] bytes)
+    // Reads the numbers of a written operator line. Only a token long enough to exceed the largest
+    // real is parsed, so an ordinary line costs one pass over its characters.
+    private void JudgeLine(string line)
     {
-        _ops.WriteByte((byte)'(');
-        foreach (var b in bytes)
+        var start = 0;
+        for (var i = 0; i <= line.Length; i++)
         {
-            switch (b)
-            {
-                case (byte)'(': _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'('); break;
-                case (byte)')': _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)')'); break;
-                case (byte)'\\': _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'\\'); break;
-                case 0x0A: _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'n'); break;
-                case 0x0D: _ops.WriteByte((byte)'\\'); _ops.WriteByte((byte)'r'); break;
-                default: _ops.WriteByte(b); break;
-            }
+            if (i < line.Length && line[i] is not (' ' or '[' or ']'))
+                continue;
+            if (i - start >= PdfALimits.ShortestOverLimitToken)
+                JudgeToken(line.AsSpan(start, i - start), line[(line.LastIndexOf(' ') + 1)..]);
+            start = i + 1;
         }
+    }
+
+    private void JudgeToken(ReadOnlySpan<char> token, string op)
+    {
+        if (_limits.RealOperator is null && token.Length >= PdfALimits.ShortestOverLimitToken
+            && PdfALimits.TokenExceeds(token))
+        {
+            // A token near the end of the double range reads back as infinity, so it is shown as
+            // written and shortened.
+            var value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
+            _limits = _limits with
+            {
+                Real = double.IsFinite(value) ? PdfALimits.Show(value) : NameRules.Quote(token.ToString()),
+                RealOperator = op,
+            };
+        }
+    }
+
+    private void JudgeName(string name, string op)
+    {
+        // A name is written one byte per char (NameRules.WrittenBytes), so its length is its size.
+        if (_limits.Name is null && name.Length > NameRules.MaxPdfABytes)
+        {
+            _limits = _limits with { Name = name, NameOperator = op };
+        }
+    }
+
+    private static void WritePdfString(MemoryStream target, byte[] bytes)
+    {
+        target.WriteByte((byte)'(');
+        foreach (var b in bytes)
+            WriteEscapedByte(target, b);
+        target.WriteByte((byte)')');
+    }
+
+    private static void WriteEscapedByte(MemoryStream target, byte b)
+    {
+        switch (b)
+        {
+            case (byte)'(': target.WriteByte((byte)'\\'); target.WriteByte((byte)'('); break;
+            case (byte)')': target.WriteByte((byte)'\\'); target.WriteByte((byte)')'); break;
+            case (byte)'\\': target.WriteByte((byte)'\\'); target.WriteByte((byte)'\\'); break;
+            case 0x0A: target.WriteByte((byte)'\\'); target.WriteByte((byte)'n'); break;
+            case 0x0D: target.WriteByte((byte)'\\'); target.WriteByte((byte)'r'); break;
+            default: target.WriteByte(b); break;
+        }
+    }
+
+    // WritePdfString for a shown string, noting where one over 32,767 bytes can be divided. A part is an even
+    // number of bytes, so that two-byte codes written through ShowText stay whole.
+    private void WriteShownString(byte[] bytes)
+    {
+        const int Part = PdfALimits.MaxStringBytes - 1;
+        var divide = bytes.Length > PdfALimits.MaxStringBytes;
+        _ops.WriteByte((byte)'(');
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            if (divide && i > 0 && i % Part == 0)
+                (_splits ??= []).Add(new TextSplit((int)_ops.Position, Hex: false));
+            WriteEscapedByte(_ops, bytes[i]);
+        }
+
         _ops.WriteByte((byte)')');
     }
 }

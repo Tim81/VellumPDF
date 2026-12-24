@@ -8,6 +8,177 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A form takes an embedded font (#671).** `PdfDocument.SetFormFont(byte[])` sets the TrueType
+  font that draws text field values, choice field options and push button captions. The program is
+  written whole, once, as a simple TrueType font with WinAnsiEncoding, so a viewer can draw what is
+  typed later; with Liberation Sans that adds about 200 KB. The method refuses a font with CFF
+  outlines, without a Windows Unicode `cmap` subtable, whose `loca` ranges do not fit `glyf` or whose
+  composite glyphs name a missing glyph or form a cycle; the contents of a glyph are not read. The
+  save refuses a shown character the font has no glyph for, under a claim a font whose `fsType`
+  forbids embedding, and under PDF/A a font whose PostScript name cannot be written. With a form
+  font a character outside WinAnsiEncoding is refused before anything is written, and the message
+  for such a character no longer advises an embedded font, which does not lift the refusal. With a
+  form font the button marks are drawn as paths, with or without a claim. A document that does not
+  call it and claims nothing keeps its bytes.
+
+- **A word cut over lines reads as one word (#602).** In a tagged document, a word wider than its
+  line, cut over two or more lines of one page in a paragraph or a table cell, is written inside one
+  `Span` with the whole word as `/ActualText` (ISO 32000-1, 14.9.4). Only the `Span` operators are
+  added; every glyph, show string and position is as before. Text written without spaces, such as
+  Chinese, Japanese or Thai, is one word to the wrap and becomes one `Span`. No `Span` is written
+  for a word that goes on to another page, that holds a private-use or control character, U+FEFF
+  or U+FFFE, that is longer than 16,381 UTF-16 code units with the space after
+  it, that changes link, or that holds a run with `ActualText`; for a linked word under PDF/UA-1
+  with a piece of no width; or in a table cell that holds control characters and is laid out
+  unbroken.
+
+- **Replacement text for a run: `TextRun.ActualText` (#602).** A run that draws a symbol, such as a
+  character from a font's private use area, can name the text a reader extracts or speaks instead.
+  The page draws `Text` as before; the run is written inside a `Span` marked-content sequence with
+  `/ActualText` (ISO 32000-1, 14.9.4), in tagged and untagged files. In a run that has one, a
+  character in the private use area has the entry ISO 19005-2, 6.2.11.7.3 asks for under PDF/A-2a,
+  and a fallback chain accepts it. The heading's bookmark, a band's `{chapter}` and a link's
+  description take the replacement, and a table of contents line and a heading reference with a
+  title write it on the title they print. `ExtractText` of `VellumPdf.Reader` reads neither
+  `/ActualText` nor Type0 fonts (#98). A `BandZone` refuses a run that has one and holds a `{page}`, `{pages}`, `{chapter}` or
+  `{rangepages}` token. The `init` accessor refuses an empty string, a private-use or
+  control character, U+FEFF, U+FFFE, an unpaired surrogate, more than 16,381 UTF-16 code units, and
+  a run that draws no character. A run with a replacement is not kerned with its neighbours.
+  A character in the private use area with no `ActualText` still fails 6.2.11.7.3 under PDF/A-2a.
+
+- **A report of private-use text without `ActualText`: `PrivateUseWithoutActualText` (607, #602).**
+  Under PDF/A-2a, a private-use character that Layout draws in an embedded font with no replacement
+  is now an Error diagnostic that names the character, the string and the element. The file saves as
+  before; `StrictDiagnostics` refuses it. A later major version will refuse the save. Only Layout
+  reports it: text you draw on a `PdfCanvas` is not read. A character the font has no glyph for is
+  listed as `NotdefGlyph` and not here.
+
+- **A structure element can hold marked content, links and form fields together (#604, #569).**
+  `PdfStructElem` had one content slot: an `Mcid` made it a leaf, and a grouping element could hold
+  only other elements. Four members add what ISO 32000-1, 14.7.4 allows. `AddMarkedContent(page, mcid)`
+  adds a marked-content kid, `AddLinkReference(page, link)` an object reference to a link annotation
+  that was registered on `page`, and `AddFormFieldReference(name)` or `AddFormFieldReference(name,
+  exportValue)` one to the widget of a field, or of one radio button. `/K` is an array in the order the
+  kids were added, so `P > [MCID, Link > [MCID, OBJR], MCID]` is one element tree. A marked-content kid
+  on a page other than the element's `/Pg` is written as a marked-content reference dictionary, an
+  object reference always carries its own page, and each annotation that an element references gets a
+  `/StructParent` key that follows the page keys, so `ParentTreeNextKey` is above every key of the
+  number tree. `PdfLinkAnnotation.Contents` writes the `/Contents` that ISO 14289-1, 7.18.5 asks of a
+  link; it takes at most 16,382 characters, the bound of a page-label prefix. A document that uses
+  none of these members keeps its bytes, and so does a widget that no element references: the Kernel
+  tags no widget by itself. A linearized file that holds a referenced link keeps that link in its
+  page's section, so the hint table matches the file.
+  **A bad kid is refused at the call or at save.**
+  - At the call: a null argument (`ArgumentNullException`); a page built with the `PdfPage`
+    constructor, an empty field name or export value, an MCID outside 0 to 1,000,000, a kid added
+    twice, and a lone surrogate or more than 16,382 characters in `Contents` (`ArgumentException` or
+    `ArgumentOutOfRangeException`); a kid added to an element whose `Mcid` is 0 or more, a link
+    reference on an element that is not `Link` and a field reference on one that is not `Form`
+    (`InvalidOperationException`).
+  - At `Save`, `SaveAsync` and `PrepareForSigning`, for a tagged document, with an
+    `InvalidOperationException` raised before anything is written: a page of another document; a link
+    not registered once on its page; a field reference that does not name one widget on a page of the
+    document; an annotation or a (page, MCID) claimed by two elements; an element that holds one of
+    the new kids and is reached by more than one path or is its own ancestor; an `Mcid` set after kids
+    were added; under a PDF/A or PDF/UA claim, a `Form` element that holds a field reference and
+    another kid, or marked content and no field reference (ISO 32000-1, Table 340); and under
+    PDF/UA-1 a referenced link without `Contents`. The message names a structure element type,
+    except the one for a cycle that no element with such a kid is on; not every one names a kid.
+  - On the same document, a link not registered, a field not added and an `Mcid` set after kids can
+    be fixed. For the rest the structure is built again, because no member removes a kid.
+
+  Tagging a widget clears veraPDF's 7.18.4-1 for every field kind. A PDF/UA-1 field on a page also
+  needs a `Description` or its `Form` element an `AltText`, and the save refuses it without one (#777,
+  below). A field that shows text is refused without
+  a form font (#671, below). There is no `AddSignatureFieldReference` yet.
+
+- **A form field takes a description, written as `/TU` (#777).** `FormFieldOptions.Description`
+  writes the alternative field name of ISO 32000-2, Table 226 on the field, under any claim. A radio
+  group has one, on the field that holds the buttons; a push button's caption is not copied into it.
+  A field without a description keeps its bytes. A value that counts as having nothing visible (empty, or only
+  white space, control and format characters), one that holds U+001B or an unpaired surrogate, and one
+  longer than 16,382 characters throw `ArgumentException` from the initializer. A PDF/UA-1 widget
+  also needs a `Form` element that references it, and a field that shows text a form font (#671).
+
+- **A form field that is not tagged and described is refused under PDF/UA-1 (#777).** `Save`,
+  `SaveAsync`, `PrepareForSigning` and `Sign` throw `InvalidOperationException` for a widget on one of the document's pages
+  that no `Form` element references, or that has neither `FormFieldOptions.Description` nor that
+  element's `AltText` (ISO 14289-1, 7.18.1 and 7.18.4). A widget whose rectangle misses the page box or
+  only touches it is exempt. The message names the field and the page and says what to set. Nothing is
+  written. On the same document you can register the element, set its `AltText` or set `Conformance` to
+  `None`; a `Description` is set when the field is added, so it needs a new document.
+  - **Attention:** every form field inside the page box that was saved under this claim before needs a
+    `Form` element and a description now. Those files failed 7.18. Other claims, and no claim, are unchanged.
+  - **Deliberate output change:** under PDF/UA-1, on a page whose box has 0 0 inside it, the invisible
+    signature widget and the document time-stamp widget of PAdES B-LTA sit on the box's lower-left
+    corner. They were at 0 0 and failed 7.18.
+
+- **A `LayoutImage` that loads takes its settings in an object initializer (#812).**
+  `new LayoutImage(bytes) { AltText = "...", FitToPage = true }` loads the image and sets the
+  init-only settings, which the result of `FromBytes`, `FromFile` and `FromStream` cannot take. Nine
+  constructors match the nine factory overloads (bytes, path or stream, with no options,
+  `ImageLoadOptions` or `GifLoadOptions`). The factories now call them, so a constructor and its
+  factory give the same image, the same saved bytes and the same refusals. A Layout-only program no
+  longer has to build a `PdfImageXObject` to configure an image.
+  **Attention, source break:** the new constructors take one `byte[]`, `string` or `Stream`, as the
+  `PdfImageXObject` constructor takes one image, so `new LayoutImage(null)`, `new LayoutImage(null!)`,
+  `new LayoutImage(default)`, `new LayoutImage(default!)` and the target-typed `new(null!)` and
+  `new(default)` no longer compile (CS0121, ambiguous). Each of those calls threw
+  `ArgumentNullException` before; cast the argument, as in `new LayoutImage((PdfImageXObject)null!)`,
+  or name it, as `new LayoutImage(image: null!)` still compiles. A call with a `PdfImageXObject`
+  argument compiles as before, but an argument of a type that converts implicitly to
+  `PdfImageXObject` and to `byte[]`, `string` or `Stream` is ambiguous too. A call bound at run time
+  with a null argument, through `Activator.CreateInstance` or `dynamic`, now throws `AmbiguousMatchException` or
+  `RuntimeBinderException` instead of `ArgumentNullException`, and code that expects `LayoutImage` to
+  have one public constructor finds ten.
+
+- **A document can number the captions of its images, tables and lists (#301).**
+  `Document.CaptionNumbering` takes a `CaptionNumbering` whose `Figures`, `Tables` and `Lists` each
+  hold a `CaptionCounter`, or `null` to number none of that kind. A counter sets `Label`,
+  `LabelSeparator`, `Format` (a `NumberingFormat`), `Start`, `Suffix` and `TextSeparator`, so
+  `Label = "Figuur"` and `Suffix = ":"` draw `Figuur 3: text`. The number is the first run of the
+  caption's own paragraph, so a tagged document still has one `Caption` holding one `P`, and
+  `Caption.Text` stays the caller's text. `Caption.Numbered` set to false leaves one caption out.
+  A placement is counted when its element has a caption, the caption is `Numbered`, the counter
+  of its kind is set, the placement draws its caption, and it is not an image in an `IsArtifact`
+  block. Counts run in the order the elements were added. A table that a `TableRenderer` starts after
+  its first row, with the caption before it, and a list that a `ListRenderer` starts after its
+  first item, draw no caption and take no number.
+  - `CaptionCounter.ChapterLevel` (0 to 5, default `null`) puts the heading number through
+    `ChapterLevel` in front of the count and starts the count again after each numbered heading up
+    to that level: with `ChapterLevel = 0` the third figure of chapter 2 reads `Figuur 2.3: text`.
+    `ChapterSeparator` (default `.`) sits between the chapter part and the count. A level no
+    numbered heading has reached since its parent is written `0`, as a heading number writes it,
+    and a heading with `Numbered = false` changes neither.
+  - `TextRun.CaptionReference(anchor, style, includeLabel = true)` prints the number of the caption
+    of the table, list or image whose `Anchor` is `anchor`, and links to it: `Figuur 2.3`, or `2.3`
+    with `includeLabel` false. It leaves out the counter's `Suffix` and `TextSeparator`, is fixed
+    before the layout, and does not change with the pagination. For a reference in content the
+    document lays out with its own renderers, the save refuses it, before any layout, when the document sets no `CaptionNumbering`, inside a `Heading`, in a style that sets a link,
+    when the anchor is held by anything but a table, list or image (a paragraph in an anchored block
+    is refused; an image in a block that is not an artifact is accepted), and when the element's kind has no
+    counter, or the element has no caption, a caption with `Numbered` false, or a placement that
+    draws no caption. A reference in a renderer of your own is not covered; see `Document.Add(IRenderer)`.
+    A `BandZone` refuses it when it is built.
+  - **Refused before any layout** (`InvalidOperationException`, so the document can be saved
+    again): a `ChapterLevel` on any counter when the document sets no `HeadingNumbering`, whether
+    or not a caption is counted; one counted `Caption` held by two elements or drawn by two
+    placements, a Roman count above 3999, and a counted caption whose first run has no style or a
+    style the number cannot be drawn in. A string in a counter that is null or holds an unpaired
+    surrogate or a control character (`ChapterSeparator` too), a `Format` `NumberingFormat`
+    does not name, a `Start` below 1 and a `ChapterLevel` outside 0 to 5 are refused where they
+    are set.
+  - A document that does not set `CaptionNumbering` saves the bytes it saved before; a test pins
+    that for a population of captioned documents, and for a document that sets it with no counted
+    placement.
+- **A running band reports a brace token it does not replace (#598).** A band's text holds
+  `{total}`, `{Page}` or `{ page }`, and it is drawn as written. A save now lists each such token
+  once per band, kind and token in `Document.Diagnostics` as `LayoutDiagnosticCode.UnknownBandToken`,
+  however many pages draw it and whether or not any does, naming the band and the token. A token is
+  `{`, optional spaces, ASCII letters, digits or `_`, optional spaces and `}`; `{`, `{}` and `{a b}`
+  are not tokens. With `Document.StrictDiagnostics` the save throws `InvalidOperationException`
+  before any layout. A default save still draws the token as written. `{chapter}` and
+  `{rangepages}` are reported in a band that does not set `ChapterToken` or `RangePagesToken`.
 - **A table, a list and an image can hold a `Caption` (#295).** `TableElement.Caption`,
   `ListElement.Caption` and `LayoutImage.Caption` take a `Caption`, which holds runs as a paragraph
   does and has a `Spacing` gap (6 points by default) and an `Alignment`. Each element has a
@@ -16,7 +187,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   forwards to `TableRenderer`, `ListRenderer` or `LayoutImageRenderer` draws it too.
   - **Tagging.** A tagged document holds the caption as `Caption > P`: the first or last child of the
     `Table` (ISO 32000-1, Table 337), the first child of the `L` (Table 336), and, for an image, the
-    sibling that follows the `Figure`, because ISO 32000-1 gives a figure no containment rule. An
+    last child of a `Div` that holds the `Figure` first (ISO 32000-2, Table 372; #811). An
     untagged document draws the same text and writes no structure.
   - **A caption is kept with what it describes.** It is not left alone at the bottom or top of a
     page: a table or list that moves to the next page takes its caption with it, and when a caption
@@ -40,13 +211,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     with the caption; they do not promise which message a refusal gives. A list without a caption keeps
     its layout and its `ListEntryPartDropped` report. The refusal comes from the layout, so the
     document cannot be saved again afterwards.
-  - The pre-layout walk reads a caption's runs as a paragraph's: a link in a caption under PDF/UA-1 is
-    refused before the layout, a page or heading reference in a caption resolves, and a run anchor in a caption
-    can be linked to. A document with no caption saves to the bytes it saved to before.
+  - The pre-layout walk reads a caption's runs as a paragraph's: a page, heading or caption reference
+    in a caption resolves, and a run anchor in a caption can be linked to. A document with no caption saves to the bytes it saved to before.
 - **`Document.HeadingNumbering` numbers headings automatically, and `TextRun.HeadingReference` prints
   a heading's number (#301).** A heading at level `L` gets `L + 1` parts joined by `Separator`
   (`1`, `1.1`, `1.1.1`); a part restarts at `Start` after a shallower heading. Each level has its own
-  `HeadingNumberFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
+  `NumberingFormat` (decimal, upper or lower Roman, upper or lower letters; letters run `Z`,
   `AA`, `AB`, which differs from the repeated letters of a page label from 28 on). The number is
   drawn in front of the text in the heading's own structure element and marked-content sequence, and
   starts the outline title unless `Heading.BookmarkTitle` is set; `{chapter}` keeps the title without
@@ -64,13 +234,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     not `H1` (ISO 14289-1, 7.4.2). Outside PDF/UA-1 a skipped level composes with `0` (`1.0.1`).
   - **Once the number's style is accepted, its text is refused or reported as a run of the same text
     in that style would be, at the same point of the save.** `Separator`, `Suffix` and
-    `TitleSeparator` refuse null and an unpaired surrogate in their `init` accessor, as `BandZone`
-    does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
+    `TitleSeparator` refuse null, an unpaired surrogate and a control character in their `init`
+    accessor, as `BandZone` does for a run. The table in the remarks of `HeadingNumbering` gives the other refusals of
     the number's text, with its exception and whether the save raises it before or after the layout.
   - **`TextRun.HeadingReference(anchor, style, includeTitle)`** prints the number, with the title
     when asked, links to the heading as a page reference does, and, in content the table covers, resolves before any layout. Its
     refusals, which differ in exception and in when the save raises them, are in the same table:
-    a PDF/UA-1 claim, a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
+    a name that starts with `_vellum-`, a document with no `HeadingNumbering`,
     an anchor that is not a heading's own or whose heading has `Numbered = false`, a reference
     inside a heading, a style that sets a link, and what the style's fonts and fallback chain
     refuse for the label or the printed title. The table covers a reference in content
@@ -146,12 +316,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`TextStyle.FallbackFonts` draws each character in the first font that has a glyph for it
   (#601).** The list holds embedded fonts, tried in order after `FontRef`. A character `FontRef`
   covers is drawn by it, and the characters around a symbol it lacks stay in `FontRef`. The pieces
-  follow each other on the line without a repositioning, a word that mixes fonts is one word for the
-  line breaks, and every width is the sum of the pieces' widths, so alignment, justification, column
-  widths and link rectangles follow it. It works in paragraphs, headings, list items and markers,
-  table cells, running bands and page references. Each font writes its own ToUnicode map, so text
-  extraction returns the characters. A style with no list measures and draws as before and saves to
-  the same bytes.
+  follow each other on the line without a repositioning (except after a moved space in a PDF/A-2a
+  file outside running bands, see #588), a word that mixes fonts is one word for the line breaks,
+  and every width is the sum of the pieces' widths, so alignment, justification, column widths and
+  link rectangles follow it. It works in paragraphs, headings, list items and markers, table cells,
+  running bands and page references. Each font writes its own ToUnicode map, so text extraction
+  returns the characters. A style with no list measures and draws as before and saves to the same
+  bytes.
   - **The accessor refuses a null list (`ArgumentNullException`), a null entry and more than 64
     entries (`ArgumentException`)**, with `ParamName` `value`, and keeps a copy.
   - **The save refuses, before any layout, what the elements alone decide**, so the document can be
@@ -160,7 +331,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     enumeration does not name, and under a PDF/A or PDF/UA claim a Standard 14 `FontRef`, a character
     no font of the chain covers (ISO 19005-2, 6.2.11.8; ISO 14289-1, 7.21.8), U+0000, U+FEFF or
     U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1 (6.2.11.7.2; 7.21.7), and a private-use character
-    under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
+    without an `ActualText` under PDF/A-2a (6.2.11.7.3). The styles of a string band and of each run of a zoned band are
     read before the layout too, on the document or on a page-label range, and so are the items of a
     list below its second level, with `DrawNestedListLevels` on. Which lists and which items it
     reads, and what it does past the limits of the walk, is stated once on
@@ -177,8 +348,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line height and a zoned band's text box come from `FontRef`, so a fallback font with a taller
     ascent is placed on the primary's baseline; the list takes embedded fonts only, because the
     library does not embed the Standard 14 fonts and an unembedded font fails ISO 19005-2,
-    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim; the fonts' embedding permissions are not
-    read.
+    6.2.11.4.1 and ISO 14289-1, 7.21.4.1 under a claim.
 - **`TextRun.Anchor` names the line a run is drawn on (#719).** An index entry points at a word,
   not at the paragraph that holds it, and until now a link or a page reference could only name an
   element. The name shares one namespace with the anchors of elements, so `TextStyle.LinkAnchor` and
@@ -265,8 +435,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`Document.DrawNestedListLevels` draws every level of a list (#483).** Off by default, which
   draws two levels as 2.3 does and reports the items below them (see below). With it set, a list
   that the document lays out with the new layout draws every level of `ListItem.Children` to
-  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list (a list
-  split over pages has one `L` per page, as before), in the order the list reads. An ordered list
+  `ListItem.MaxNestingDepth` (100), each as one `LI` of its own under the `L` of the list, which is
+  one `L` also when split over pages (#285), in the order the list reads. An ordered list
   marks each level with its own style and restarts at 1 under each parent. An unordered list
   cycles bullet, white bullet and black small square, so level 4 is a bullet again. The marker of
   level n starts n - 1 indents in and its text n indents in, or at the marker's right edge when
@@ -304,6 +474,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `docs/layout-guide.md` and the Layout README state the depth.
   - The setting is off by default; a 3.0 release makes it the default (#771).
 
+- **`Document.FitExactHeights` keeps content that fills its room exactly on the page (#847).**
+  Heights are doubles, so seven lines with a leading of a seventh of the content height can compute
+  as 6.999999999999999 lines, and the seventh moves to a new page. With the setting on, a height up
+  to 0.000000001 pt over its room fits: in paragraphs, headings, preformatted blocks, list items
+  (also where the marker is drawn as a path), note blocks, anchored blocks, tables of contents,
+  indexes, pie charts, line separators, images and barcodes. The space after an element is tested
+  the same way, so a line separator with no thickness or an anchored block stays on a page that the
+  space fills. Inside an anchored block, a line separator with no thickness is placed after elements
+  that fill the page. Off by default, and a document that leaves it off is laid out as before.
+  Turning it on can change page breaks and page counts. Tables allow 0.001 pt with either value. The
+  setting travels on the new `LayoutContext.FitExactHeights`, which `WithArea` copies; a renderer of
+  yours that builds its own context has to pass it on. 3.0 is planned to fit such content always.
+
+- **A list can be numbered in uppercase letters or Roman numerals, or marked with a disc, circle,
+  square or nothing (#302).** `ListStyle.OrderedUpperAlpha`
+  draws A., B. to Z., then AA., and `ListStyle.OrderedUpperRoman` draws I., II., III. Under
+  `PdfConformance.PdfUA1` their `L` carries `/ListNumbering /UpperAlpha` or `/UpperRoman`.
+  `UnorderedDisc`, `UnorderedCircle` and `UnorderedSquare` mark every level with one shape, drawn as
+  the character where a font of the item has it and as a path where none does, and `UnorderedNone`
+  draws no marker. Under PDF/UA-1 their `L` says `Disc`, `Circle`, `Square` or `None`. In a tagged
+  file a path marker is an artifact, and its item has no `Lbl`. A path marker takes no link from
+  `LinkUri` or `LinkAnchor`, while the item's text keeps it.
+  **Deliberate output change:** the values 4 to 9 cast to `ListStyle` drew bullets and now name
+  these six styles. Such a list can then take a different number of pages, and one near the limit
+  of 50,000 page continuations can be refused.
+
 - **`Document.BreakLongWordsAtPlaces` cuts a web address or a path after a slash or hyphen
   (#594).** Off by default, a word wider than its line is cut at the character that does not fit, as
   2.3 does. With it set, such a word is cut after the last `/`, `\` or `-` that leaves the line no
@@ -332,9 +528,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `InvalidOperationException` from `Save`, `SaveAsync` and the `Sign` methods, not from the
     setter. A value set on the document after a save is never used. Issue #750 tracks making the
     cut the default.
-  - Text extraction returns the pieces as written, with the extractor's line separator between
-    them. Reading a cut address back as one token needs marked content the library does not write
-    yet (#588).
+  - In an untagged document text extraction returns the pieces as written, with the extractor's
+    line separator between them. In a tagged one an address cut over lines of one page is one `Span`
+    with `ActualText` (#602).
 - **A running header or footer holds a left, a centre and a right zone (#365).** A book-style band
   puts a title at the left, a chapter at the centre and a page number at the right on one line.
   `new RunningBand(left, center, right)` takes three `BandZone` values, each one holding styled
@@ -402,8 +598,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/DCTDecode`. CCITT data and JBIG2 in its embedded form have no signature and still go through
   `CcittImageLoader` and `Jbig2ImageLoader`. Each factory also takes `ImageLoadOptions` or
   `GifLoadOptions`, which go to the loader as an explicit call would pass them; what a loader does
-  with each member is that loader's behaviour (#732 tracks the loaders that do not document it
-  yet). Options for a loader that takes none (any
+  with each member is that loader's behaviour. Options for a loader that takes none (any
   `ImageLoadOptions` other than the default for JPEG, BMP and GIF, and any `GifLoadOptions` other
   than the default for every other format) are refused with `ArgumentException`, and a member
   that is not a defined enumeration value is refused with `ArgumentOutOfRangeException`. Empty
@@ -502,8 +697,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     the template is drawn as written. A heading that splits over a page break counts on the page
     it starts on. A page where the next chapter starts partway down shows that next chapter, and
     the blank page a recto break inserts has no band, so it shows no title. The title is the
-    heading's `BookmarkTitle` when set, otherwise its text. A tab, line break, form feed or other
-    control white space in it is drawn as a space.
+    heading's `BookmarkTitle` when set, otherwise its text, with a run's `ActualText` in that run's
+    place. A tab, line break, form feed or other control white space in it is drawn as a space.
   - The save refuses a title with an unpaired surrogate when the band's font is embedded
     (`ArgumentException`), and a template that repeats `{chapter}` until the text passes
     `int.MaxValue` characters (`InvalidOperationException`).
@@ -530,6 +725,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A custom `IRenderer` is offered the content area of the page it lands on, so when `Left` and
     `Right` differ its `Area.X` differs between pages. One that keeps an X from an earlier `Layout`
     call must not reuse it.
+- **A PDF/UA-1 claim now reports a table that is not a regular grid (#900).**
+  `LayoutDiagnosticCode.IrregularTable` (303) names a `Table` element that
+  veraPDF 1.30.4 refuses under its rule 7.2-15, 7.2-42 or 7.2-43: a cell that overlaps another, or
+  rows that fill different numbers of columns. It also names a page break inside the `RowSpan` of a
+  header cell, which leaves the cells below drawn under the wrong column (#877). The message names the row and says what to change, and names the rule where the validator refuses
+  the file. The text of
+  ISO 14289-1 has no rule for this, so the item is a warning with no `Clause`, `StrictDiagnostics`
+  saves the file, and the bytes are unchanged. A `Table` element gets one item, for its first fault. A structure tree you build yourself is not checked.
+- **`LayoutDiagnosticCode.SurplusCell` (302) lists a table cell that is not drawn because it got
+  no column (#487).** The XML documentation of the code states the rule under which a row loses no
+  cell. The item is listed for a cell that holds text or has a background of its own, and names the row and the cell.
+  It has error severity, so `Document.StrictDiagnostics` now refuses a save that used to leave the
+  cell out. Without strict mode the file's bytes are unchanged. A row that no page draws for
+  another reason is not listed.
 - **`LayoutDiagnosticCode.CellWhiteSpaceDropped` (301).** A table cell was wrapped at spaces alone
   and sized from its whole text, and its tabs and line breaks were left out of what is drawn,
   because reading its line breaks, or its other control white space as spaces, would have left a
@@ -567,8 +776,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     U+FFFE. These refusals leave the document saveable once the named setting is changed.
   - With no claim, a character the embedded font lacks is drawn as glyph 0 and listed as
     `NotdefGlyph` (102), as for a paragraph, so `StrictDiagnostics` refuses that save.
-  - In a tagged document each drawn piece is one `P` structure element. Nothing in the character
-    stream separates two lines. Documents without the element save to the same bytes as before.
+  - In a tagged document the block is one `P` structure element, with marked content on each page it
+    is on. Nothing in the character stream separates two lines. Documents without the element save
+    to the same bytes as before.
 
 - **`Preformatted.KeepTogether` and `KeepWithNext`, a code block can stay on one page (#701).** The
   members behave as they do on `Paragraph` and `Heading`. A block that would split below the top of
@@ -622,9 +832,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new ListItem(IEnumerable<TextRun>)` build the element from runs in their own styles, as a
   `Paragraph` does, so one word of a heading can be bold and one run of a list item can be a link.
   `Heading.Runs` and `ListItem.Runs` return the runs.
-  - A tagged document gets one `Hn` structure element and one marked-content sequence per
-    heading, whatever the number of runs. `Heading.Text` is the concatenation of the run texts and
-    is the outline title unless `BookmarkTitle` is set; `Heading.Style` is the first run's style.
+  - A tagged document gets one `Hn` structure element and one marked-content sequence per heading,
+    one for each page when it splits, whatever the number of runs. `Heading.Text` is the
+    concatenation of the run texts and is the outline title unless `BookmarkTitle` is set;
+    `Heading.Style` is the first run's style.
   - A run is a link only through its own style's `LinkUri` or `LinkAnchor`, or as a
     `TextRun.PageReference`. The annotation covers that run and a space
     that opens the next run, as in a `Paragraph`. On a list item, `ListItem.Style` styles the
@@ -652,8 +863,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `TableElement.DefaultCellStyle` do not style a run; when no run holds text the cell takes
     them, as the string cell of the empty string.
   - A run is a link through its own `LinkUri`, over the width its text is drawn at on each line
-    it is on and cut to the cell. A run cell's own `Style.LinkUri` does not link it. Links in a cell
-    are not tagged.
+    it is on and cut to the cell. A run cell's own `Style.LinkUri` does not link it. Links in a cell are
+    tagged under a PDF/UA-1 claim only (see #550).
   - A null sequence and a null run throw `ArgumentNullException`, and a run with a null style
     throws `ArgumentException`, from the constructor. So does a run that holds text and has a
     colour channel that is not finite or lies outside 0 to 1, with `ArgumentOutOfRangeException`
@@ -730,6 +941,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reported with the character unknown. The clause is ISO 19005-2:2011, 6.2.11.8 under a PDF/A
   claim and ISO 14289-1:2014, 7.21.8 under PDF/UA-1; it is null with no claim. The save still
   succeeds. `StrictDiagnostics` refuses it.
+- **`PdfCanvas` writes marked content with a property list (#605).** Three members, each closed with
+  `EndMarkedContent`:
+  - `BeginMarkedContent(tag, lang, actualText)` opens a sequence with an MCID and returns it.
+  - `BeginSpanMarkedContent(lang, actualText)` opens a `Span` sequence with no MCID, for a change
+    of language or replacement text inside other content.
+  - `BeginArtifactMarkedContent(type, subtype, bbox, attached)` writes an artifact's `Type`,
+    `Subtype`, `BBox` and `Attached`, with the new `PdfArtifactType`, `PdfArtifactSubtype` and
+    `PdfPageEdges`. With nothing to say it writes `/Artifact BMC`.
+
+  Printable ASCII is written as it stands, and other `ActualText` as UTF-16BE. `lang` has to be
+  a well-formed language tag of RFC 5646. The new members refuse a call inside a path, and the
+  MCID one refuses a call while another sequence with an MCID is open. Under `PdfA2b`, `PdfA2u`
+  and `PdfA2a` the save refuses a tag over 127 bytes, a `Lang` or `ActualText` string over 32,767
+  bytes and a `BBox` number that is written beyond 3.403 × 10^38 (ISO 19005-2, 6.1.13). The
+  existing members write the same bytes and refuse nothing new. Layout does not call the new members.
+
+  **Attention, source break:** `BeginMarkedContent` and `BeginArtifactMarkedContent` now have two
+  overloads each. A call written for the old ones binds as before, but a method group with no
+  target type, as after `var` or `Delegate d =`, no longer compiles (CS8917), `GetMethod` by name
+  alone throws `AmbiguousMatchException`, and an XML `cref` without a parameter list is ambiguous
+  (CS0419). An extension method of your own under either name is no longer called where the new
+  member accepts its arguments.
 - **`LayoutDiagnosticCode.UnembeddedFont` (#593).** While `Document.Conformance` is not `None`,
   each paragraph, heading, list, table cell or running band that selects a named Standard 14 font
   is reported once per element and font, with the number of font operators it wrote. A list,
@@ -743,6 +976,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   counts a font as used only when a glyph is referenced. The human-readable text of a
   one-dimensional barcode, set in `Barcode1D.TextFont` (Helvetica by default), selects its font
   without the diagnostics channel and is not reported.
+- **Preflight reports revocation data that a signature carries unsigned (#796).** ISO 19005-2,
+  Annex B.1 requires revocation information in the signature to be a signed attribute. The new
+  `ISO19005-2:B.1-revocation` finding (PDF/A-2b, 2u and 2a) fires when a signer of the CMS holds
+  `adbe-revocationInfoArchival` as an unsigned attribute. Other attributes and the CMS `crls` set
+  are not checked, and a DSS dictionary is not read. veraPDF has no such check.
 - **Internal name tree and number tree writers (#241).** `NameTreeWriter` and `NumberTreeWriter`
   in `VellumPdf.Kernel` build the structures ISO 32000-2, 7.9.6 and 7.9.7 define, which the
   catalog's `/Names` and `/PageLabels` entries, and later named destinations and embedded files,
@@ -966,7 +1204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same bytes as before.
   - `TextStyle.LinkAnchor` makes the text in that style a link to the anchor of that name. The link
     is a `/Dest (name)` on the annotation, not a GoTo action. It works in a paragraph, a heading, a
-    list item (the marker too, as `LinkUri` does), a string cell, a run of a cell built from runs
+    list item (the marker too, as `LinkUri` does; #302 gives the exceptions), a string cell, a run of a cell built from runs
     and a running band. A name no element holds, a style that sets both links, and a `Preformatted`
     with the property are refused: the first two from the save before any layout (in a renderer of
     yours, where the link registers, after the layout started), the last from the constructor with
@@ -980,9 +1218,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     forward reference needs no second pass from the caller. Pagination that does not settle is
     refused once the layout has started: when the labels of a pass are those of a pass two or more
     back, or are still changing after five measuring passes.
-  - A page reference or a link to an anchor under a PDF/UA-1 claim is refused before layout, naming
-    the element, or, in a renderer of yours, where it registers: the link would be untagged.
-    PDF/A-2a and PDF/A-2u save it.
+  - A link to an anchor in a running band under a PDF/UA-1 claim is refused before layout, naming
+    the band: the link would be untagged. PDF/A-2a and PDF/A-2u save it.
   - **Attention:** once a document holds a page reference, the drawing pass is compared with the
     last measuring run, which no document did before. A renderer of yours that answers differently
     the later time, or a `Header` or `Footer` replaced while the document renders, then makes the
@@ -994,21 +1231,121 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The XMP packet header writes `begin` as the one character U+FEFF (#742).** The header held the three
+  characters U+00EF U+00BB U+00BF and so wrote the bytes C3 AF C2 BB C2 BF; ISO 16684-1, 7.3.2 gives the
+  header as exactly `<?xpacket begin="` U+FEFF `" id="W5M0MpCehiHzreSzNTczkc9d"?>`, which UTF-8 writes as
+  EF BB BF, and ISO 32000-2, 14.3.2 makes the metadata stream follow ISO 16684-1. `PdfDocument.Save` and
+  `PrepareForSigning` write the packet under every conformance claim and under none, so this is a deliberate
+  output change in every saved document: the packet is 3 bytes shorter. In an unencrypted document that
+  moves every later offset (cross-reference entries, `startxref`, `/Prev`, the offsets in a linearized
+  file) and changes a hash of a whole file. In an AES-encrypted document the padding usually absorbs the 3
+  bytes, so the metadata stream often keeps its length and the offsets stay, but the encrypted bytes and
+  so the file hash still change. Nothing else in the packet changes.
+- **The enumeration `HeadingNumberFormat` is now `NumberingFormat`.** It was renamed from the name
+  2.4.0-preview.1 shipped, because figure, table and list counters will share it. The members and their values are
+  unchanged; a caller of the preview replaces the type name. `HeadingNumbering.Formats` is now an
+  `IReadOnlyList<NumberingFormat>`.
+- **A table of contents line prints the number its heading draws (#809).** With
+  `Document.HeadingNumbering` set, a line starts with the number, its suffix and the title separator,
+  then the title, all in one link: `1.1. Scope ..... 1` with `Suffix = "."`. A heading with `Numbered = false` has no
+  number, so its line has none. The heading that titles the table is numbered like any other; set
+  `Numbered = false` on it. Do not put the number in `BookmarkTitle`: the line prints the
+  `BookmarkTitle` after the number. The outline and `{chapter}` are unchanged. A document without
+  `HeadingNumbering` writes the same bytes as before. A listed heading with an empty or white-space
+  title is still refused; its message no longer says the line would print nothing.
+- **Under PDF/UA-1, a link in a paragraph, heading, list, table, caption or note is now tagged (#550).** Each
+  such link, in an anchored block too, is a `Link` structure element that holds its text and an object
+  reference to its annotation, and the annotation has `/Contents` and `/StructParent` (ISO 14289-1,
+  7.18.1 and 7.18.5; ISO 32000-1, 14.8.4.4.2). The description is the linked text, with a run's
+  `ActualText` in its place, or the URI or anchor name when that text is blank; white space and control characters become single spaces. A link to an
+  anchor, a page reference, and a heading or caption reference in these places are now accepted under
+  the claim, except a heading or caption reference inside a heading, which every document refuses.
+  Under the claim a page, heading or caption reference is a `Reference` element that holds its `Link`
+  (ISO 14289-1, 7.9; #954), one element also where a page end splits the label; a header row that
+  repeats holds one on each page. A link of yours to the same anchor directly before or after it,
+  or with only white space between, is in the same `Link` and `Reference`. A link you write yourself
+  gets no `Reference`, because the library cannot tell whether it cites a place: use
+  `TextRun.PageReference`, `HeadingReference` or `CaptionReference` for a cross-reference. A label that
+  lies wholly outside its table cell gets neither element.
+  **Attention:** a PDF/UA-1 file with links changes. A link is one annotation per page, where it was one
+  per styled piece of each line, and a link over more than one line has `/QuadPoints`. A reader that
+  ignores `/QuadPoints` makes the whole rectangle around those lines clickable. A link that draws
+  nothing with a width gets no annotation. In a table cell the annotation and the `Link` cover what is
+  inside the cell, and a string cell that links, whose link was left out under the claim before, now
+  has one, so such a document that strict mode refused for it now saves. The link of a string cell
+  whose text and `LinkUri` are both blank (empty, or only white space and control characters) is still
+  left out, and each line the cell draws inside itself, with a width, counts in `LinkNotWritten` (701). A cell whose text is empty,
+  or only ordinary spaces, tabs and line breaks, draws no line and reports nothing, and neither does a
+  cell of only spaces, no-break spaces aside, whose `LinkUri` is not blank. Under
+  PDF/UA-1 only, a link of text or of a cell run that covers something on the page, and whose text and
+  `LinkUri` are both blank, is refused with
+  `InvalidOperationException` while it is drawn, and the document cannot be saved again: give it text
+  or a `LinkUri` that is not blank, or remove it. Such a link that lies
+  wholly outside the page is exempt (ISO 14289-1, 7.18.1), and one that only touches its edge counts as outside; it saves as
+  an untagged annotation. A run of only spaces, no-break spaces aside, is no link and is not refused.
+  A `Link` takes the `Language` of its element, or of its cell, except one that holds only a title
+  label or a caption's counter word (#957); veraPDF 7.2-24 asks for a language on a `Link` when the
+  document sets no `Language`. The report of a missing language (604) counts a text that is only a page, heading or caption reference, unless it
+  is a title label whose heading has a well-formed `Language` (#957).
+  Running bands, the table of contents and the index are unchanged; the next entry says what happens to
+  the links this one does not tag. Files under no claim and under PDF/A keep their bytes.
+- **Under PDF/UA-1, a save refuses a link annotation that no `Link` element references (#745).**
+  **Attention:** `Save`, `SaveAsync` and `PrepareForSigning` now throw `InvalidOperationException`,
+  before anything is written, for a link that does not meet ISO 14289-1, 7.18.5, where 2.3.4 wrote the
+  file. This covers a link from `PdfDocument.RegisterLinkAnnotation` that no registered `Link` element
+  references with `AddLinkReference`. A link with `Hidden` set, or
+  whose rectangle misses the page, is exempt (7.18.1) and saves as before; a rectangle that only touches the page
+  counts as missing it, which is the library's reading of the clause. The message
+  names the page and the rectangle and says what to do. A link that has `Contents` can be referenced and
+  the document saved again; `Contents` is set when a link is created, so a link without it needs a new
+  document. A custom renderer's `DrawContext.AddUriLinkAnnotation` is not refused: under this claim
+  it now adds a `Link` element at the root of the structure tree and writes the URI, cleaned, as the
+  annotation's `/Contents`. That element comes before one the renderer registers afterwards. A blank
+  URI leaves no description and is refused.
+- **The words a reference shows are declared in their own language (#957; ISO 14289-1, 7.2).** In a
+  tagged document the label of a `TextRun.HeadingReference` with the title is in the heading's
+  `Language`, or in the document's when the heading has none, and the label of a
+  `TextRun.CaptionReference` that prints the counter's word is in the document's. Where the element
+  that holds the label has another language, the label declares its own, on a `Span` sequence, or
+  under PDF/UA-1 on a `Link` that holds only the label. A label of numbers alone declares nothing,
+  and a value that is not a language tag by RFC 5646 is not declared. A word cut over lines that runs
+  from the label into a link of your own with the same target gets no `ActualText` when their
+  languages differ. **Attention:** a title label changes the file against 2.4.0-preview.1, which has
+  no `CaptionReference`. No stable release has `HeadingReference` or `CaptionReference`. A file in which no heading and no element
+  round such a reference has a `Language` keeps its bytes.
+- **CI retries the veraPDF image pull.** The `build` job pulls the same `verapdf/cli` tag up to
+  seven times, stops a try after 40 seconds, pauses 9 minutes 45 seconds in all, and logs one short
+  line for each failed try. A single refusal from Docker Hub ended a job before any test ran.
+- **CI's `build` job runs as two legs, `net10.0` and `net11.0` (#915).** Each leg runs on its own
+  runner, builds the whole solution, tests its own framework and applies the oracle invocation
+  floors and the coverage gate to that run. The clean-room check, the vulnerable-package scan and
+  the package steps run in the `net10.0` leg. The floors and thresholds are unchanged. The coverage
+  gate no longer merges the two frameworks' reports, so its 29,000-line minimum applies to each
+  leg. Each leg's time limit is 45 minutes, in place of the 90 of #801 below. Two runs measured
+  16m48s and 20m47s for `net10.0`, and 14m50s and 22m53s for `net11.0`.
 - **CI's `build` job limit rises from 60 to 90 minutes (#801).** Twenty-three runs between
   2026-11-30 and 2026-12-02 measured the job at up to 60.3 minutes, the Test step at up to 49.7 and
   the poppler install at up to 13.2, and two of them were cancelled at 60 minutes after every test
   had passed. 90 is a stopgap: #801 is where the job's time is cut and the limit is set again.
+- **CI installs poppler from pinned `.deb` files, runs veraPDF in one container, caps coverage hits
+  and checks format in its own job (#801).** The poppler and font packages download from the dated
+  snapshot by URL and are checked against pinned SHA-256 values, so no `apt-get update` runs. The
+  veraPDF shim does `docker exec` into one long-lived container with a lighter JVM setting. The
+  Test step passes `--coverlet-single-hit`. `dotnet format --verify-no-changes` is a separate
+  `format` job. The 90-minute limit above is unchanged here.
 - **`LinkUri` in the style of a table cell or running band now draws a link (#475).** A string cell
   given the style through `Cell.Style` or `TableElement.DefaultCellStyle` gets one `/Link`
   annotation per line it draws, over the width `TextStyle.MeasureString` gives the line and cut to
   the cell. A running band given the style gets one per page over the text it draws, none over a
   band of only white space. Both were dropped without a word before, so a document that sets the
   style on a cell or band changes: it gains these annotations and nothing else. A cell built from
-  runs is still linked by its runs' styles only. A style set on a cell or band of a PDF/UA-1
-  document keeps its earlier output, no link, and the save now reports `LinkNotWritten` (701) once
-  per table and once per band with the count of links left out; strict mode refuses it. A context
-  built with no page, and a rectangle that would be written with a value that is not finite, write
-  no cell or band link and report nothing. A paragraph link keeps throwing `ArgumentNullException`
+  runs is still linked by its runs' styles only. In a tagged PDF/UA-1 document a string cell's link
+  is tagged (see the #550 entry above). A style set on a band of a PDF/UA-1 document keeps its
+  earlier output, no link, and the save now reports `LinkNotWritten` (701) once per band kind with
+  the count of pages; strict mode refuses it. A context
+  built with no page, and, without a PDF/UA-1 claim, a rectangle that would be written with a value
+  that is not finite, write no cell or band link and report nothing; under the claim a string cell
+  placed there throws `ArgumentException`. A paragraph link keeps throwing `ArgumentNullException`
   for a context with no page.
 
 - **The exception for an image too tall for a page now ends with a reason (#471).** For a
@@ -1087,7 +1424,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot that no longer matches the live milestones, weekly and on demand, never on a pull
   request. The table follows the 2026-11-19 renumbering: v2.4 is hardening and navigable
   documents, v2.5 is accessible documents, extraction and Reader graduation, and the former v2.5
-  to v2.13 are v2.6 to v2.14.
+  to v2.13 are v2.6 to v2.14. The separate Layout track is gone: the open work of the Layout A to G
+  milestones moved to the version milestones, so the table is one 2.x line, now through v2.15
+  (Layout composition), followed by the editing milestones.
 - **The package READMEs link to the docs by absolute URL.** The roadmap block's links to
   `docs/pdf20-conformance.md`, the Reader guide and the Layout guide were `../../docs/...`, which
   rendered with an empty href on the nuget.org page for Reader 2.3.3 (observed in review); they now
@@ -1100,10 +1439,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   milestone, a release or neither. Changed: `docs/architecture.md`, `docs/layout-guide.md`,
   `docs/reader-guide.md`, the Layout and Reader READMEs (capability tables: PDF/A-1 and PDF/A-4
   are v2.6, the ISO/TS extensions v2.7, Reader graduation v2.5, signature verification v2.14,
-  tables of contents, indexes and widow and orphan control v2.4, table header semantics v2.5),
+  widow and orphan control v2.4, table header semantics v2.5),
   and comments in `PdfReadPage.cs`, `PdfReaderDiagnostic.cs` and `PdfImageColorSpace.cs`. The
   Reader README and `docs/architecture.md` now say that image extraction and text extraction from
-  simple fonts shipped in 2.3.2, and `docs/architecture.md` says the Layout track runs A to G.
+  simple fonts shipped in 2.3.2.
   Released CHANGELOG sections are unchanged.
 
 - **Layout places every element through one loop, and a renderer can report where it landed
@@ -1125,6 +1464,456 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A long text that 2.3.3 saved is no longer refused at the continuation limit (#687).** #562 and
+  #590 changed where a word ends, so a paragraph, heading or list near the limit of 50,000 page
+  continuations could take more pages than the limit where it took fewer on 2.3.3. Such an element
+  that you add to the document is now placed with words split as 2.3.3 split them. Any other
+  element keeps this version's split: the second layout is made only for a text of more than 50,000
+  lines that is refused with the first.
+  - Saved again: what 2.3.3 saved and this version refused at the limit.
+  - Saved now that 2.3.x refused: a text that fits within the limit with this version's split, and a text with members 2.3.3 did not have that fits with 2.3.3's split.
+  - Still refused: a text that neither split fits, and a long paragraph or list that a renderer of
+    yours lays out, that starts at a line or item other than 0, or that is a piece a `Layout`
+    returned, where only 2.3.3's split fits.
+    The message is unchanged.
+
+- **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
+  sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part
+  of the element of the sequence round it. Where only that structure element states the language, a
+  `PdfUA1` check reported 7.2-30, 7.2-31, 7.2-32 or 7.2-34 for it (ISO 14289-1, 7.2; ISO
+  32000-1, 14.9.2.3). A file from any producer no longer gets these findings for such a sequence,
+  and `IsCompliant` can turn from `false` to `true` (#602).
+
+- **A table that a page end splits is one `Table` in a tagged file (#285).** It was one `Table` for each
+  page. A row cut between its lines is one `TR`, with one `TH` or `TD` for each cell and one `P` that
+  has content on every page. A repeated header row is still a `TR` of its own on each page (#582).
+  A `Table` over several pages has no `/BBox`, which ISO 32000-1, Table 344 gives to an element on
+  a single page (#587).
+  - **Output change** for tagged files in which a table splits. A row that draws a cell of its own
+    gets an empty `TD`, one for each stretch of columns that no cell and no span covers, so that rows of different
+    widths on different pages do not make the one table irregular under PDF/UA-1.
+  - `IrregularTable` (303) reports such a table once, not once for each page, and no longer reports
+    rows that the empty cells fill. A page end inside a header cell's `RowSpan` is still reported,
+    with a message of its own: the cells there are still drawn under the wrong column (#877). The
+    structure tree keeps them in the column their author gave them, with an empty `TD` in the column
+    the header cell holds, when every cell of the rows the span reaches, and of the rows a data
+    cell's `RowSpan` joins to them, fits the columns free there.
+- **A paragraph, heading, preformatted block or list that splits over pages is one structure element
+  (#285).** A tagged file held one `P`, `Hn` or `L` for each page it was on, so a reader of the
+  structure saw several paragraphs or lists where there is one. A split list is one `L`, and an item
+  that the page end cuts is one `LI` with one `LBody` and one `P`. The element now holds the marked
+  content of every page the text is on, and stands where its first part was drawn. A paragraph of a
+  note block that splits is one `P` of the block's `Div`. A tagged file in which one of these splits
+  has a different structure tree, and so different bytes. Its pages are drawn as before. An
+  untagged file, and a tagged file in which none splits, is unchanged.
+
+- **Under a PDF/A or PDF/UA-1 claim, check boxes, radio buttons and empty fields meet the font
+  rules (#671).** The check mark and the radio dot are drawn as paths, so the form holds no
+  ZapfDingbats and `/DR` has no `ZaDb` entry. A radio group has no `/DA`, as a check box has none:
+  the string is for variable text and has to select a font (ISO 32000-1, 12.7.3.3). A text field
+  with an empty value, a choice field with no options or whose shown option is the empty string,
+  and a push button with an empty caption get an appearance with no font operator.
+  - **Deliberate output change:** every file under a claim that has a text field, check box, radio
+    group, choice field or push button. The ZapfDingbats object is gone, so the objects written
+    after it have other numbers. A file without a claim is written as before.
+
+- **Under a PDF/A or PDF/UA-1 claim, a form field that shows text is refused without a form font
+  (#671).** Its appearance used Helvetica, which is not embedded (ISO 19005-2, 6.2.11.4.1; ISO
+  14289-1, 7.21.4.1), and the save wrote the file under the claim. `Save`, `SaveAsync`,
+  `PrepareForSigning` and `Sign` now throw `InvalidOperationException` before anything is written,
+  and the message says what to do: call `PdfDocument.SetFormFont`, or remove the claim. A space is
+  shown text. A check box, a radio group, an empty text field, a choice field with no options or
+  whose shown option is the empty string and a push button with an empty caption save as before,
+  as does a field on a page of another document.
+
+- **A strict refusal names its reason when warnings filled the diagnostic channel.** With 1,000
+  warnings stored, a later error was counted and dropped, and `StrictDiagnostics` refused the save
+  saying only how many error reports were dropped. The message now gives the first of them as it
+  gives a stored item: code, clause where there is one, element, page and text. `Diagnostics` still
+  stores at most 1,000 items and does not list it.
+
+- **A strict refusal says when the document cannot be saved again.** For an error found once the
+  layout had started, the message now ends by saying so and telling the caller to correct the cause
+  in a new `Document`, or to leave the switch off, which accepts the defect. A refusal made before the
+  layout (an unknown band token or, under a claim, a missing title, a missing language, a `Language`
+  that is not a language tag, or a heading level out of order) leaves the document saveable, and its
+  message is unchanged.
+
+- **Preflight reads the header cells of a table once (#879).** Under PDF/UA-1 the `7.5` rule walked
+  the whole `Table` again for every `TD` in it, so the time grew with the square of the number of
+  cells. The findings are the same.
+- **A refused radio group no longer reserves its name (#830).** `AddRadioButtonGroup` reserved the
+  field name before it checked the export values, so after it refused an `Off` or repeated value, a
+  corrected call with the same name was refused too. The checks now run first. The exceptions are
+  the same ones.
+- **A null form input is refused at the call (#669).** A null `value` of `AddTextField`, a null
+  option of `AddChoiceField`, and a radio button with a null `Page`, `Rect` or `ExportValue` were
+  accepted, and the save then threw and left the document unusable. The call now throws
+  `ArgumentNullException` (`ParamName` `value` or `options`). The document stays usable.
+  **Attention:** an option list that holds a null at the call is refused even if the caller replaced
+  the null before saving, which used to save. The same holds for the options of a radio group, a
+  `default` `RadioOption` included. `Off` and a repeated export value are reported first, and two
+  null export values count as repeated (`ArgumentException`).
+- **A field name with a period is refused (#772).** `AddTextField`, `AddCheckBox`, `AddChoiceField`,
+  `AddRadioButtonGroup` and `AddPushButton` wrote `a.b` to `/T`, though ISO 32000-2, 12.7.4.2 says a
+  partial name shall not contain a period, and a reader takes `a.b` for the child `b` of a field `a`
+  that does not exist. Each now throws `ArgumentException` (`ParamName` `name`) at the call. A name
+  without a period writes the same bytes.
+- **A choice field's value is one of its options (#775).** `AddChoiceField` wrote a `selected`
+  that is not one of `options` to `/V`, and `/V ()` when there were no options, though ISO 32000-2, 12.7.5.4 makes `/V` the
+  item as the `/Opt` array gives it, with null as the default. A `selected` that is not one of
+  `options` now throws `ArgumentException` (`ParamName` `selected`) at the call. A field with no
+  options and no selection writes no `/V`. A `selected` that is an option, or null with options,
+  writes the same bytes.
+- **A text field whose value has a line break is multi-line (#774).** `AddTextField` wrote U+000A,
+  U+000B, U+000C, U+000D or U+0085 to `/V` of a field with the Multiline flag clear, though ISO
+  32000-2, Table 231 restricts the text of such a field to a single line. The save now sets
+  `/Ff` bit 13 for that field. No input is newly refused, `/V` is unchanged, and the
+  `FormFieldOptions` passed in is not modified.
+  **Attention:** such a field is now multi-line for editing. The appearance still draws one line
+  (#715).
+- **A control character in a value or caption is drawn as a space (#782).** The appearance of a
+  text value, selected option or push button caption copied U+0000 to U+001F, U+007F and U+0080
+  to U+009F as bytes, which WinAnsiEncoding draws as nothing or as another character (U+0080 as
+  the euro sign, U+007F as a bullet). Each is now drawn as one space, so CRLF is two. This is a
+  deliberate change to the appearance stream of a value or caption that holds one; `/V` and
+  `/MK /CA` keep the characters. A euro sign passed as U+20AC draws as before.
+- **A field rectangle given by its other two corners shows its appearance (#780).** The `Add*` form
+  methods wrote a `BBox` of negative width or height for such a rectangle, and the value, caption
+  or mark lay outside it. The appearance now takes the absolute width and height; `Rect` is written as given.
+  - **Deliberate output change:** the appearances of a field whose rectangle has a corner pair
+    swapped. This fix changes no byte for a rectangle given as lower left and upper right.
+- **A field font size of zero or below shows the value (#781).** The appearance was drawn at the
+  size as given, so the text did not show. A size written as 0 now draws at a size taken from the
+  rectangle, and a negative size at its magnitude. The default appearance string (`DA`) keeps the
+  size as given. A radio button already chose a size for a size at or below zero and still does.
+  - **Deliberate output change:** the appearance of a text field, choice field, push button or check
+    box with a non-zero area and a size written as 0 or below, and of a radio button with a positive
+    size that is written as 0, with or without an area.
+- **A push button under a PDF/A claim has an appearance subdictionary (#776).** ISO 19005-2, 6.3.3
+  requires one for a widget whose field type is `Btn`. The button's one appearance is now the state
+  `Off` of `/N`, and `/AS` names it.
+  - **Deliberate output change:** push buttons under PDF/A-2b, 2u and 2a. Under no claim and under
+    PDF/UA-1 they are written as before.
+
+- **The running header and footer of a PDF/UA-1 file say which they are (#303).** Each artifact that
+  Layout draws for a band is now `/Artifact <</Type /Pagination /Subtype /Header>> BDC`, or `/Footer`,
+  where it was `/Artifact BMC` (ISO 14289-1, 7.8). That covers string and zoned bands, their rules and
+  logos, and the bands of a page-label range.
+
+  **Attention, output change:** a tagged PDF/UA-1 file that draws a band has other bytes than
+  before, 39 more bytes of content for each of these artifacts. Files under another claim or none,
+  and UA-1 files with no band, keep their content streams. The other artifacts Layout writes
+  (leaders, table borders, note-block boxes and so on) stay bare, and a header that a custom
+  renderer draws is not typed. No public member is added.
+- **The `L` of an ordered list carries `ListNumbering` under PDF/UA-1 (#515).** ISO 14289-1, 7.6
+  requires an explicit `ListNumbering` attribute on the `L` of an ordered list, and a save under
+  `PdfConformance.PdfUA1` wrote none, so a reader took the list for unnumbered. The `L` of a
+  `ListStyle.OrderedDecimal`, `OrderedAlpha` or `OrderedRoman` list now has
+  `/A << /O /List /ListNumbering /Decimal >>` (`/LowerAlpha` and `/LowerRoman` for the other two),
+  once on a list that splits over pages, which is one `L` (#285). `LowerAlpha` stands for the
+  alphabet of the `/Lang` in effect (ISO 32000-1, 14.8.5.5), and `OrderedAlpha` always draws a to
+  z. An unordered list, and a
+  save under any other claim or none, writes the same bytes as before. In the PDF 1.7 files of
+  PDF/A-2a, 2b and 2u the attribute is optional (ISO 32000-1, 14.8.5.5). A file with no claim is
+  PDF 2.0, where ISO 32000-2, 14.8.5.5 takes an ordered list without it in a tagged file as
+  unordered. Writing it in every tagged save is left to 3.0 (#836).
+  New in Kernel: `PdfStructElem.ListNumbering` takes one of the nine names of Table 347 and refuses
+  any other with `ArgumentException`, and refuses an element that is not an `L` with
+  `InvalidOperationException`, both at the call.
+- **A radio group's selected value names a button (#783).** `AddRadioButtonGroup` wrote a
+  `selectedExportValue` that no button has as the parent's `/V` with every `/AS` `/Off`, though ISO
+  32000-2, 12.7.5.2.4 says the value of `/V` shall also be the value of `/AS`. It now throws
+  `ArgumentException` (`ParamName` `selectedExportValue`) at the call, `Off` included, except that a
+  group with a button whose own export value is `Off` is refused with `ParamName` `options`, as before.
+  An export value and null write the same bytes as before, apart from the flag in the next entry.
+- **A radio group with no button on no longer sets NoToggleToOff (#773).** `AddRadioButtonGroup` with
+  a null `selectedExportValue` set NoToggleToOff (bit 15) with every button off, though ISO
+  32000-2, Table 229 says a set NoToggleToOff means exactly one button shall be on at all times. It now
+  clears bit 15 for that group, so a reader may switch the selection off again; every other `/Ff` bit
+  is unchanged, and `/V` and every `/AS` stay `/Off`. A group with a selection keeps its bytes.
+- **The anchor of a table or list a renderer starts past its first row or item is placed (#825).**
+  `new TableRenderer(table, 2)` and `new ListRenderer(list, 2)` draw from that row or item, but
+  reported no destination for the element's `Anchor`, so the save refused it as never placed, and a
+  `TextRun.PageReference`, `TextRun.CaptionReference` (to a caption placed after the rows) or link to it
+  could not be saved. A renderer the document is given, and the pieces the document splits from
+  it, now place the anchor: the first piece reports it at the first row or item it draws, and the
+  overflow pieces after it report nothing. For a start past the first row or item, the document drops
+  the report of a renderer it was not given, such as one inside a custom `IRenderer` of yours,
+  wherever it stands among the document's own renderers of the element, so the destination and the
+  printed page reference stay with the renderer the document was given, as before. A piece you split
+  off such a renderer yourself and add is refused as never placed, as before. At start 0 nothing
+  changed: a renderer inside one of yours still places the destination. Documents with an inner
+  renderer started at 2, in the cases the tests cover (a table of 5 or 60 rows or a list of 5 or 80
+  items, one table row or list item cut across pages, and the 60-row table or 80-item list standing
+  before a placed renderer of the same element), save the bytes the commit before this fix wrote. A
+  negative table start and a start past the last item are still refused. The
+  refusal for an anchor no drawn piece holds no longer says the layout does not draw the element.
+  `TableRenderer`, `ListRenderer`, `TableElement.Anchor` and `ListElement.Anchor` now say which row
+  or item the anchor names.
+
+- **A span over a whole row no longer claims that row in the structure tree (#489).** A row that
+  draws no cell has no `TR`, but `/RowSpan` counted it, and veraPDF could fail the PDF/UA-1 column
+  check on such a table. `/RowSpan` is now the number of `TR` elements the cell covers, and is left
+  out when that is one (ISO 32000-1 and ISO 32000-2, 14.8.5.7).
+  **Deliberate output change:** in every tagged document, with or without a claim, a table with such
+  a span writes a smaller `/RowSpan` or none. veraPDF's PDF/A-2a profile passed the shapes tested
+  before this change and passes them after it.
+  The painted page is the same: the cell keeps its height, and a reader of the structure is told it
+  covers fewer rows.
+
+- **A figure and a table in a tagged file carry their bounding box (#587).** ISO 32000-1, Table 344,
+  requires `BBox` for a figure or table that appears in its entirety on one page, and Layout wrote none.
+  **Deliberate output change:** in a tagged file, with or without a claim, the `Figure` element of a
+  `LayoutImage`, a `PieChart` and a barcode now has a `/A` entry with a Layout `/BBox`. A barcode's box
+  takes in its printed text, down to the foot of the font's bounding box. A stroked pie's box takes
+  in the stroke and the miter tips of its narrow wedges. A figure drawn
+  under a transform from your own `PdfCanvas.Concat` call gets none, and so does a table. A `Table`
+  element that lies on one page takes the box of its cells and of its caption, without borders and
+  backgrounds, and one that continues on another page carries none (#285). The box grows where a cell line's advance width, or the height of the font bounding
+  box of a cell or caption line, reaches past them, fallback fonts included. Ink leaning past an
+  advance width, the width of Symbol or ZapfDingbats text (measured as 0, #470) and the width of a
+  caption line are not counted. The new
+  `PdfStructElem.BoundingBox` sets the box on an element of your own; its setter refuses a number that
+  is not finite and a box with its edges the wrong way round with `ArgumentException`.
+
+- **Two different fonts no longer share a subset tag in a file written as PDF 1.7 (#754).**
+  ISO 32000-1, 9.6.4, says different subsets in one file have different tags, but the tag was a hash of
+  the glyph ids alone, so Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" under a
+  PDF/A-2 claim shared one. Under any `Conformance` claim, which writes `%PDF-1.7`, the first embedded
+  font keeps its tag and a later font whose tag is already in the file gets one derived from the
+  same glyph ids, the SHA-256 of its font program and a counter, until the tag is new. `Save`,
+  `SaveAsync`, a linearized save and `PrepareForSigning` choose the same tags. A CFF program's own
+  font name takes the same tag as `/BaseFont`; the name after the plus sign is whatever each already
+  had. The tag stays six capitals and is the same on every save. A file with no claim is written
+  as `%PDF-2.0`, where ISO 32000-2, 9.9.2, asks for different tags only for subsets of the same
+  font, and keeps its bytes: Liberation Sans with Sans Bold, and all four faces, hash the same as
+  before this change, and so does a PDF/A-2b file with one font. A file under any claim (PDF/A-2 or PDF/UA-1)
+  with two or more fonts that shared a tag changes: the later fonts' tags and the bytes that carry
+  them.
+
+- **A font is now marked Symbolic when a character asked for reaches a glyph outside the Adobe
+  standard Latin set (#753).**
+  ISO 32000-1 and ISO 32000-2, 9.8.2, require the Symbolic flag and a clear Nonsymbolic flag when a
+  font holds any glyph outside the set (clause D.2 of ISO 32000-1, Table D.2 of ISO 32000-2), but
+  `BuildFontDescriptor` wrote `/Flags 32` for every embedded font. The test is on glyphs: a glyph
+  is in the set when a character of the set maps to the same glyph id in the font's cmap, so Source
+  Sans 3 drawing U+03BC with the glyph of U+00B5, or U+2010 with that of U+002D, stays at 32. A
+  subset that shows a character whose glyph no character of the set reaches (Greek omega in DejaVu, a
+  snowman, an emoji, Latin Extended-B) now writes bit 3 and clears bit 6, so `/Flags` is 4 plus the
+  FixedPitch and Italic bits. For example, an unordered list with a second level in
+  DejaVu Sans now writes `/Flags 4`, with or without a claim, because its bullet U+25E6 is outside
+  the set. A character counts once `GetGlyphId` or a measurement that registers
+  has asked for it, drawn or not. A character the font lacks (glyph 0) does not count, nor do the
+  components a composite glyph pulls in, nor the glyphs of a CFF subset that no character asked
+  for, which it blanks. In a program embedded whole (a CID-keyed CFF, one that does not parse, or a font that forbids subsetting)
+  the glyphs its cmap reaches count, and a glyph no cmap entry reaches does not. The set is the 229
+  characters, which is not WinAnsiEncoding, plus U+00A0 and U+00AD, which this library counts as
+  members: ISO 32000-2, D.2, notes 6 and 5, say Windows Code Page 1252 associates codes 240 and 255
+  (octal), the duplicate codes of the space and the hyphen, with the no-break space and the soft
+  hyphen. A subset of set glyphs only keeps its bytes:
+  Latin-only DejaVu and Source Sans 3 fixtures under all five claims, and the soft hyphen and the
+  narrow no-break space stand-in, hash the same as before this change. veraPDF 1.30.4 accepts the changed
+  fixtures under 2b, 2u, 2a and UA-1.
+- **A font that forbids subsetting is embedded whole (#267).** When bit 0x0100 of a font's OS/2
+  `fsType` is set, in a table of version 2 or later, the file now holds every glyph and the font's
+  name has no subset tag. Such a font makes a larger file: a page showing "Hello" in DejaVu Sans with
+  the bit set grew from 74,881 to 387,099 bytes. Its `/Flags` is judged on every glyph its cmap
+  reaches, as for any font embedded whole (#753).
+- **A restricted or bitmap-only font is reported under a PDF/A or PDF/UA claim (#267).**
+  `LayoutDiagnosticCode.FontEmbeddingRestricted` (606) is an error for a font a page uses whose OS/2
+  `fsType` states Restricted License embedding (bits 0 to 3 equal to 2) or bitmap-only embedding (bit
+  0x0200, version 2 or later). The font is still embedded, and `StrictDiagnostics` refuses the save.
+  The new `EmbeddedFontHandle.EmbeddingRestrictions` gives the same facts, to Kernel callers too. A
+  later major version refuses such a font under a claim.
+
+- **A name the library cannot write as a valid PDF name is refused (#740).** A name that holds the
+  null character is refused under every claim (ISO 32000-2, 7.3.5): at the call for a resource name
+  (`RegisterImageXObject`, `RegisterIccBasedColorSpace`, the `PdfCanvas` members that take one, and
+  the `PdfFontResource` constructor), a marked-content tag, a `TableHeaderScope` and the
+  PostScript name of a font handed to `UseTrueTypeFont`. Under `PdfA2b`, `PdfA2u` and `PdfA2a` the
+  save also refuses an image or colour-space resource name, a marked-content tag and a
+  `TableHeaderScope` longer than 127 bytes (ISO 19005-2, 6.1.13), and an embedded font name that is,
+  with the subset tag the file carries, longer than 127 bytes, holds a character above U+00FF, or is
+  written as bytes that are not valid UTF-8 (6.1.8; ISO 32000-1, 9.6.3). A font name whose
+  UTF-8 text holds a character from U+0080 to U+00FF (lead byte C2 or C3) is not refused, though
+  veraPDF 1.30.4 fails 6.1.8-1 on it. A name
+  written as the same bytes as another name in one dictionary is refused at the second use under
+  every claim (ISO 32000-2, 7.3.7): the image and colour-space names of a page, and the
+  `PdfFontResource` names one `PdfCanvas` is given. A character above U+00FF is written as the
+  closest Latin-1 byte or `?`, so two such names can be one key. With no claim every other name
+  keeps its bytes; the member documentation says so and names 3.0. Radio export values have their
+  own entry below.
+
+- **A radio export value that cannot be a name is kept in `/Opt` (#740).** `AddRadioButtonGroup`
+  wrote each export value as the name of a button's on state. A character above U+00FF became
+  another byte or `?`, so two buttons could share one name; U+0000 gave a file `qpdf --check`
+  rejects; and under a PDF/A claim a value over 127 bytes failed ISO 19005-2, 6.1.13. A group that holds U+0000 or a
+  character above U+00FF, or under PDF/A-2b, 2u or 2a a value over 127 bytes, now lists its export
+  values in the field's `/Opt` array and names each on state by the button's position from 0
+  (ISO 32000-2, Table 230). Other groups keep their bytes. **Attention:** the whole group is
+  renumbered, `/V` included. With `"A"` and `"\u6F22"` and `A` selected, `/V /A` becomes `/V /0`.
+  A program that reads `/V` without `/Opt` now gets the position, and `/Opt` holds the export
+  values (ISO 32000-2, 12.7.5.2.3). If
+  the selected value has left the list by the save, such a group is written with no button on.
+
+- **A PDF/A-2 save keeps every string within 32,767 bytes and refuses more than 8,388,607 indirect
+  objects (#666).** ISO 19005-2, 6.1.13 sets both limits, and until now a claimed file could break
+  them. Under `PdfA2b`, `PdfA2u` and `PdfA2a`:
+  - A string that a `PdfCanvas` or Layout shows over the limit is written as several `Tj` operators,
+    which draw the same. Content bytes set directly on a page are not read or divided.
+  - A document information entry, outline title or `AltText` of Latin text that is over the limit
+    only as UTF-16 is written one byte a character.
+  - The save throws `InvalidOperationException` before it writes anything for any other document
+    information entry, language, output intent string, outline title, link URI (as
+    percent-encoded), form field name, value, choice, caption or export value, structure element
+    `AltText` or `Language`, or signature name, reason, location or contact over the limit.
+  - More than 8,388,607 indirect objects are refused too, by the save and `PrepareForSigning`;
+    objects that the signing package adds afterwards are not counted. The document cannot be saved
+    again after this refusal.
+
+  Layout finds a string over the limit after it has laid out the pages, so that `Document` cannot be
+  saved again. Files without a claim, PDF/UA-1 files and claimed files within the limits keep their
+  bytes. **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.** A save that
+  fails while it builds the objects, with or without a claim, now leaves the stream empty, where it
+  held the file header.
+
+- **A PDF/A-2 save refuses a real, a page size, a `q` nesting depth or a resource name over a limit
+  (#666).** ISO 19005-2, 6.1.13 limits them, and a file over a limit does not comply with its claim.
+  Under `PdfA2b`, `PdfA2u` and `PdfA2a` the save now throws `InvalidOperationException`, before it
+  writes anything, for:
+  - a number of magnitude above 3.403 × 10^38 that a `PdfCanvas` writes (operands, gradients,
+    opacity) or that a page, link, outline entry, form field or `PdfStructElem.BoundingBox` holds;
+  - a page width or height under 3 or over 14,400 units (`PdfDocument.AddPage`, `Document.PageSize`);
+  - `q` nested more than 28 deep on a canvas;
+  - a resource name over 127 bytes that a canvas writes in content, or a font name given to
+    `SetFont`, which stays on the page when the page is drawn again.
+
+  Numbers are judged as written. The message names the input, the value, the limit, the claim and
+  what to do. Layout checks `PageSize` before it lays out, so that `Document` can be corrected and
+  saved. With no claim and under PDF/UA-1 nothing changes. Content bytes set directly on a page are
+  not read. The save's earlier refusals
+  of a long name, a long property-list string and an artifact's `BBox` now name the claim and what to
+  do, and the page where the value is on one. Their exception types and `ParamName` are unchanged.
+  **Deliberate change: files that 2.3 wrote are refused under a PDF/A claim.**
+
+- **An outline entry for a page the document does not hold is refused (#737).** An entry whose
+  `DestPage` came from another document, or from `new PdfPage`, saved without error and was written as
+  `/Dest [ null /XYZ 0 0 null ]`, though ISO 32000-1 and -2, 12.3.2.2, make the first element an
+  indirect reference to a page object. `AddOutlineEntry` now throws `ArgumentException` (`ParamName`
+  `entry`) and adds nothing, so the document saves as if the call had never been made. A null `DestPage`
+  is not refused there, and the save still throws `ArgumentNullException`. `DrawContext.AddOutlineEntry`
+  on a context built with a page of another document throws the same exception; it used to save the
+  `/Dest [null` entry.
+
+- **Refused navigation and structure calls say why (#737, #740, #604, #569).** The messages for an
+  outline entry's page, for `AddNamedDestination`, `AddMarkedContent`, `AddLinkReference`,
+  `AddFormFieldReference` and `ListNumbering`, for a field reference that names no widget, for a name
+  with the null character and for two names that are one dictionary key now give the reason and what
+  to pass instead, and cut long names after 40 characters. Exception types and the call that throws
+  are unchanged.
+
+- **A form field or structure element on another document's page no longer damages that document
+  (#851).** A field added with a page of another document put its widget's object number into that
+  page's `/Annots` when the field's document was saved, so a later save of the other document
+  referred to an object it did not hold, or to an unrelated one. A tagged document also wrote its own
+  parent-tree key to the page's `/StructParents` for a structure element on it. Neither document's save now writes to
+  the other's page. The field is still accepted and is on no page of its own document. A structure
+  element with an `Mcid` of 0 or more on a page the document does not hold was written without
+  `/Pg`; `Save`, `SaveAsync` and `PrepareForSigning` of a tagged document now throw
+  `InvalidOperationException` before writing. The message names the element, says whether its page
+  belongs to another document or to none, why that is refused and what to change. That includes
+  content a built-in renderer draws through a `DrawContext` built on such a page, for instance to
+  measure it: pass a scratch document as the context's `document`. An element without
+  an `Mcid` on such a page no longer gets a parent-tree key.
+
+- **A PDF/A-2a or PDF/UA-1 save reports a `Language` that is not a language tag (#749).** ISO
+  32000-1, 14.9.2.2 allows the empty string or a Language-Tag "as defined in RFC 3066", and the
+  PDF 1.7 file of either claim rests on it. A value of `Document.Language`, `Paragraph.Language`,
+  `Heading.Language`, `ListItem.Language` or `Cell.Language` that is not one, such as `not a tag`,
+  `en_US` or `en-`, is listed in `Document.Diagnostics` as the new
+  `LayoutDiagnosticCode.LanguageNotATag` (605), an error that names the value (cut after 40
+  characters), the element and the clause, and `StrictDiagnostics` refuses the save before any
+  layout. One item stands for one element and one value, and its `Count` is the number of places in
+  the element that hold the value. The check is the grammar of RFC 3066, section 2.1 and nothing else: a first subtag of 1 to
+  8 ASCII letters, then subtags of 1 to 8 ASCII letters or digits after a hyphen, in either case,
+  with no registry lookup. It runs only under a claim: a save without one is PDF 2.0, where ISO
+  32000-2, 14.9.2.2 names BCP 47, and nothing is checked. A paragraph of an artifact `AnchoredBlock`,
+  and an item below the second list level while `DrawNestedListLevels` is off, write no `/Lang` and
+  are not reported. The report runs before layout, which is where a list falls back to two levels,
+  so with `DrawNestedListLevels` on it reads every level: a value below the second level of a list
+  the layout then draws as two levels is reported, and strict mode refuses it, though no `/Lang`
+  holds it. The value is read after trimming, and a value that
+  trims to nothing writes no `/Lang` and is not reported. Without strict mode the file is
+  byte-identical to what the same document saved before this change for six documents, pinned by
+  SHA-256. Documents with a list item that is its own child, two items that are each other's child,
+  a chain of 100,000 items and 40 levels of shared children, saved under both claims with nested
+  levels off and on, save what they saved before (or throw the same refusal), pinned the same way:
+  the report reads item languages with its own stack and expands each item once. A grid of valid
+  and malformed values runs under both claims. The Kernel's
+  `PdfDocument.Language` says the same and that 3.0 refuses it.
+
+- **A PDF/UA-1 save reports a missing title and a missing language (#748).** A document that claims
+  PDF/UA-1 with `Info.Title` null or empty has no `dc:title` (ISO 14289-1, 7.1), and one with no
+  catalog `/Lang` (`Language` null, empty or white space) leaves text without a declared language,
+  which 7.2 asks for. The save lists each as an error,
+  `LayoutDiagnosticCode.MissingDocumentTitle` (603) and `MissingDocumentLanguage` (604), with the
+  clause in the message, and `StrictDiagnostics` refuses the save before any layout. A title of only
+  white space is written to `dc:title` as given, so it is not reported as missing. Clause 7.2 reads
+  "Natural language shall be declared as discussed in ISO 32000-1:2008, 14.9.2 and/or as described
+  in ISO 32000-1:2008, 7.9.2", so the language is reported when no catalog `/Lang` is written and
+  the save writes text with no language declared on itself or on an enclosing element. That is text
+  by what the save writes: a paragraph, heading, list item or cell with no `Language`, a list marker
+  written as characters (a path marker of the shape styles, and `UnorderedNone`, write none, #302),
+  the outline entry of every heading, the text of a running
+  band, a preformatted block, a caption, the alternate text of an image or a chart, and a written
+  title or subject, whose `x-default` entries name no language. A document with a title and no
+  `/Lang` is reported even when every paragraph declares one. veraPDF refuses these files by its
+  rule 7.2-34 (content), 7.2-2 (bookmarks), 7.2-22 (a Figure's alternate text) or 7.2-33 (title and subject). Without strict mode the
+  file is byte-identical to what the same document saved before this change for seven documents,
+  pinned by SHA-256. The Kernel's `PdfDocument.Conformance` says the same in its new "Do not"
+  paragraph, and that 3.0 refuses it.
+
+- **A PDF/UA-1 save reports a heading level that breaks ISO 14289-1, 7.4.2 (#767).** A first heading
+  whose tag is not H1, or a heading whose tag is more than one level below the previous heading's
+  tag (every level from 5 up, and every negative level, is H6), is listed in `Document.Diagnostics`
+  as the new `LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa` (702), an error that names the
+  heading's text (cut after 40 characters), its level and the tag, and `StrictDiagnostics` refuses
+  the save before any layout. Without strict mode the file is byte-identical to what the same
+  document saved before this change for five level sequences, pinned by SHA-256. Only a `Heading`
+  added with `Document.Add` is read, in the order added: no other element holds one. With
+  `HeadingNumbering` set, the walk that already refused these two defects still throws first, so
+  nothing is reported twice. PDF/A-2a and an unclaimed document report nothing.
+
+- **A signed PDF/A-2 file no longer carries a signature `/Contents` over 32767 bytes (#795).**
+  ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes and names no exemption for a
+  signature `/Contents`, but a timestamped signature (B-T, B-LT, B-LTA) reserved 32768 bytes on the
+  default size, and so did the B-LTA document timestamp, so a file that claimed 2a, 2b or 2u failed
+  its own claim. Under a PDF/A-2 `Conformance` both reserves are now 32767. An explicit
+  `EstimatedSignatureSizeBytes` above 32767 is refused with `ArgumentOutOfRangeException`
+  (`ParamName` `options`) from `Sign` and `SignAsync`, before anything is written, and a signature
+  that overflows a 32767-byte reserve says the reserve cannot be raised further. Without a PDF/A-2 claim the
+  output is unchanged: B-B, B-T, B-LT and B-LTA over a fixed certificate and test TSA were
+  byte-identical to the previous commit. `NumericLimitsRule` no longer exempts a signature
+  `/Contents`, so `PdfPreflight` reports a 32768-byte one and passes a 32767-byte one.
+
+- **Text strings and XMP text no longer reach the file in a form ISO 32000-2 or XML 1.0 forbids
+  (#738, #670, #668, #778, #741).** `PdfLiteralString.FromUnicode`, which writes the document
+  information, `/Lang`, outline titles, page-label prefixes and `/Alt`, wrote an unpaired surrogate
+  as the bare code unit, so `Info.Title = "a" + U+D800 + "b"` gave the bytes `FE FF 00 61 D8 00 00
+  62`, which a strict UTF-16BE decoder rejects. It now writes U+FFFD, as `FromTextString` does since
+  #625. A text string holding a code that PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B,
+  U+000C, U+000E to U+0017; ISO 32000-2, Table D.3) was written as that one byte; it now takes the
+  UTF-16BE form, so every string written through `FromTextString` changes if it holds such a code,
+  whichever entry it is for. The XMP packet now drops U+FFFE and U+FFFF, which the XML
+  1.0 `Char` production excludes, from every Info string and from `Document.Language`; an
+  `XmlReader` with character checking on rejected the old packet at the character. The form writer
+  already called `FromTextString` on this base (#646), so #668 needed no code change; its
+  byte-order-mark and control-code rows are in the new grid. Strings without those characters keep
+  their bytes: 63 documents covering Info, `/Lang`, outlines, page labels, `/Alt`, form strings,
+  signature strings and output intents hash the same as on 57ac17d5. A page-label prefix with an
+  unpaired surrogate is still refused. Every other public member that reaches these writers now
+  documents what is substituted or dropped and that 3.0 will refuse it.
 - **JPEG and JPEG 2000 data that DCTDecode and JPXDecode cannot carry is refused, and a JP2 colour
   specification is no longer overridden by a device name (#763).** `JpegImageLoader` chose
   `/DeviceRGB` for every component count other than 1 and 4 and accepted every frame type and
@@ -1275,6 +2064,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ihdr` that is not the first box of `jp2h` or not 14 bytes, or an Opacity box of a reserved
   type. Where veraPDF disagrees, `ConformanceCatalog` and `docs/conformance-divergences.md` (row
   D7) say so.
+- **Preflight reads the description of a form field as veraPDF does (#881).** Rule
+  `ISO14289-1:7.18.1-3` reported the widgets of a radio group whose `/TU` is on the field. It also
+  accepted an `/Alt` or `/TU` that is empty (a byte order mark alone included) or is not a string,
+  and reports those now. For a widget without `/T` it reads the `/TU` of the `/Parent`. A widget with neither is still
+  asked for a description, which veraPDF does not do.
 - **A nested unordered list marker is no longer drawn as `?` in a Standard 14 font (#545).** The
   white bullet, U+25E6, is not in WinAnsiEncoding, so a Standard 14 font wrote it as `?` and
   recorded one `TextEncodingWarning` per marker. A marker is now the first of its level's
@@ -1311,6 +2105,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PDF/A-2a or PDF/UA-1 file that draws such a character; no claim and PDF/A-2b write the same bytes
   as before, and so does any text without the character. `Preformatted` keeps refusing U+FEFF and
   U+FFFE under these claims, and now asks the predicate the writer uses.
+
+- **Preflight counts a text that is only a byte order mark as empty (#889).** It accepted such a
+  value for the `/Alt` of a Figure or Formula, the `/Contents`, own `/Alt` or structure `/Alt` of an
+  annotation, the `/Name` of an optional content configuration, and the `/F` and `/UF` of an embedded file. It
+  reports them now, as veraPDF does under PDF/UA-1, and under PDF/A-2b for the configuration name.
+  The library writes such a value for an empty `AltText` on a Figure or Formula.
+
+- **`Preformatted` refuses a private-use character under PDF/A-2a (#785).** The save throws
+  `InvalidOperationException` before any layout, naming the character, its index and its line. The
+  private-use ranges are U+E000 to U+F8FF, U+F0000 to U+FFFFD and U+100000 to U+10FFFD. ISO
+  19005-2:2011, 6.2.11.7.3 asks for an `/ActualText` entry for such a character at Level A, and a
+  `Preformatted` block cannot carry one: use a `TextRun` with `ActualText` in a `Paragraph`. 2.4.0-preview.1 saved such a block. The refusal comes before layout, so the
+  same document saves once `Conformance` is set to `PdfA2u`.
 
 - **Saving a tagged document no longer walks the whole structure tree once per page (#728).** The
   save built each page's parent-tree array with a walk over every element, so the time grew with
@@ -1852,9 +2659,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   language escape sequence (ISO 32000-2, 7.9.2.2.2), so do not pass it. A lone surrogate is
   written as U+FFFD, where it used to be written alone. Strings with only printable ASCII, U+00A1
   to U+00FF except U+00AD, or U+0000 to U+0017, that do not start with a byte order mark, and
-  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream still
-  draws each character as a WinAnsiEncoding byte, so U+0080 is drawn as the euro sign. The XML
-  documentation now says all this and lists the exceptions `Save`, `SaveAsync` and
+  strings with a character above U+00FF that are well formed, keep their bytes. The appearance stream
+  draws WinAnsiEncoding bytes; what it draws for a control character, U+0080 among them, is in the
+  entry for #782. The XML documentation lists the exceptions `Save`, `SaveAsync` and
   `PrepareForSigning` raise for a drawn value outside WinAnsiEncoding.
 
 - **An embedded font's ToUnicode map ends every line with a line feed on every operating system
@@ -1903,6 +2710,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   non-finite centre only when it draws an arc: with a zero radius, a `NaN` or positive-infinite
   radius, or a zero or non-finite sweep, it returns without drawing and without throwing. A negative
   radius, negative infinity included, throws `ArgumentOutOfRangeException` (`radius`).
+
+- **A null name, font or text passed to `PdfCanvas` is refused before anything is written (#843).**
+  `BeginMarkedContent`, `SetFillColorSpace`, `SetStrokeColorSpace`, `SetFontByName` and `DoXObject`
+  threw `ArgumentNullException` after writing the `/` of the name, which corrupted the next operator
+  drawn. `BeginMarkedContent` also used up an MCID, and `SetFontByName` cleared the current font.
+  They now throw it before writing or changing anything, with `ParamName` `tag` or `resourceName`.
+  `SetFont`, `ShowText` and `ShowTextAligned` threw `NullReferenceException` for a null font or text
+  and now throw `ArgumentNullException`. For `ShowTextAligned` that is when a measurable font is
+  set; without one it still throws `InvalidOperationException`. A call without a null argument
+  writes the same bytes.
 
 - **A non-finite number is mostly not checked before the layout.** An inset, indent, colour channel
   or band height of `NaN` or infinity is accepted by the member that holds it, and the layout runs
@@ -2112,6 +2929,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   evidence it cannot carry gives `UnsupportedPdfFeatureException`, and every other failure,
   including the budget running out while it verifies an encrypted file's cross-reference streams,
   gives `InvalidDataException`.
+
+- **The reader parses a broken object stream or object once, however many entries lead to it (#633).**
+  Each request for a member of an object stream that failed to load decoded the container again:
+  1,000 members behind a bad header pair in a 4 MiB Flate body allocated 21 GB from a 12.8 KB file.
+  Cross-reference entries under other numbers that pointed at one object, valid or not, parsed it
+  once each. The reader now keeps the failure of a container, of an object-stream member and of an
+  object, and the object number an object's header names. Container numbers that lead to the same
+  object stream share one decoded body. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged.
+
+  Some repeats remain, as in 2.3.3:
+  - A load in which the reference depth cap or a cycle guard fired is run again on every request. A
+    `/Length` that names a second cross-reference entry for its own object is one such case, and
+    with it 100 members behind a bad header still decode a 4 MiB body 100 times.
+  - A container that is decrypted with RC4 or AES-128 is loaded once for each generation its
+    cross-reference entries give it, because the generation is part of the key.
+  - Members that share or overlap one value that parses are parsed once per member.
+- **With `UseObjectStreams`, an index above 65535 in an object stream is written whole (#887).** The
+  third field of a cross-reference stream entry was two bytes and a larger value was cut to fit, so
+  in a file with more than 65,536 objects in its object stream the index of each later object
+  restarted at 0. `qpdf --check` (12.4.2) reported nothing on such a file, while poppler's
+  `pdfinfo -struct` read none of the `P` elements of a document with 66,000 of them. The field is
+  now 3 bytes when an index needs it, and 4 above 16,777,215. A file with at most 65,536 objects in
+  its object stream keeps the 2-byte field.
+  **Deliberate output change:** the cross-reference stream of a file with more than 65,536 objects
+  in its object stream.
 - **`GifImageLoader` can place the frame on the logical screen, as an option (#498).** The loader
   decodes the first frame at the frame's own size and reads neither the Logical Screen
   Descriptor's size nor the Image Descriptor's left and top position, so a GIF whose frame covers
@@ -2228,6 +3071,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saw found no difference across the 1,379 Conformance tests on net10.0 with the oracles enabled, so
   none of their verdicts changed there; only the new synthetic strings differ. With this, the strings the
   conformance rules inspect go through the same decode as the reader's.
+- **After a first parse failure, the reader refuses an array or dictionary that does not parse
+  without building it (#617).** Such a value was built up to the point of failure and then
+  abandoned by an exception that passed through every nesting level, on every request that was not
+  answered from a kept result. A value nested past 256 levels cost about 75 KB that way. Members at
+  different offsets of one long run of `[`, and separate objects that each hold such a run, each
+  paid that. Once a parse in a document has failed, the reader checks an array or a dictionary
+  before building it wherever it resolves a plain object, an object-stream member, or an object
+  stream's dictionary and header, and throws once. The first failing value costs what it did. For
+  1,000 distinct objects of 300 `[` each, a request allocated 75,151 bytes and now allocates 1,504
+  on average, the first included; for 1,000 object-stream members at different offsets of one run,
+  75,031 and now 1,376. A damaged object-stream header of 300 `[` costs about 3 KB, and about
+  70 KB in a Flate stream, most of it the decoder's 64 KiB read buffer. The body of an object
+  stream, the header pairs read before the fault, and a value whose fault comes after its array or
+  dictionary still cost what they hold. Values, `null` answers, exception types, messages and
+  diagnostics are unchanged. Content-stream operands and the cross-reference parsers are unchanged.
+
+  No parser is set to check a value before building it until a parse in the document has failed.
+  After a failure, a value that does parse is read twice. Each refusal still reaches the caller as
+  an exception, and the time to reach it still grows with how far into the value the fault lies.
+- **Object-stream members written with nothing between them are read as separate values (#846).**
+  ISO 32000-2, 7.5.7 allows it: NOTE 7 says that earlier editions were wrong to require white
+  space. The reader read on from a member's offset, so `1`, `2` and `3` written as `123` gave 123,
+  23 and 3 with no error, and `null` directly before `true` was refused. A member that runs past
+  the next member's offset, or fails, is now read from its own bytes if the whole stream bears the
+  offsets out: they are strictly increasing and inside the stream, and the bytes of every member
+  hold exactly one object. A stream that does not pass reads as before, and one whose members are
+  separated is not checked. Where the offsets split what used to be read as one number or one name,
+  as in `12345` or `/F1` with members at 0 and 2, the first member is now 12 or `/F`.
 - **The content-stream scan behind the PDF/UA font rules now reads a raw end-of-line marker in a
   string as one line feed (#511).** `ContentStreamUsage` decodes the strings of `Tj`, `TJ`, `'` and
   `"` and those in an inline `BDC` property dictionary through the reader's literal-string decode,
@@ -2380,6 +3251,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (8-bit, palette, Group 4, JPEG) still does. The exception type on the refused paths is the only
   change. The XML documentation says 3.0 will refuse a null for every file.
 
+- **A null `options` to `PngImageLoader.Load(byte[], ImageLoadOptions)` raises
+  `ArgumentNullException` on a 16-bit image (#867).** It raised `NullReferenceException`. Any other
+  PNG loads with a null as before.
+
 - **The JPEG-strip size boundary is documented, not changed (#505).** `JpegImageLoader` and
   `TiffImageLoader` pass a JPEG through without checking its frame-header size against the
   100,000,000-pixel limit, and `TiffImageLoader` does not compare it with `ImageWidth` and
@@ -2413,14 +3288,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Open Instellingen . Daarna astro logie en ( vet ).`. **Attention:** a caller that split one word
   across runs and relied on the inserted space now gets the words joined. To keep a space, put it in
   the text of one of the runs.
+- **In a tagged document, the last word of a line has a space after it in the text (#588).** The
+  space at a line end, a line break or the end of an element was missing from the show string, so a
+  reader of the character stream ran the two words together (ISO 32000-1, 14.8.2.5; ISO 32000-2,
+  14.8.2.6.2; ISO 19005-2, 6.7.3.2). Each word of a justified line in an embedded font now has its
+  space in its own string. This covers paragraphs, headings, list items and their text markers,
+  captions, note blocks, contents and index entries, table cells and `Preformatted` lines.
+  **Deliberate output change:** tagged files that hold such text, that is files with `Tagged = true`
+  or a PDF/A-2a or PDF/UA-1 claim. A file whose text is all in artifacts does not change. A stored
+  hash or a byte comparison of a file that changes has to be recorded again. The content streams
+  change, and where an added or moved space is drawn in a fallback font, or in a font that had shown
+  no space before, which a run in a cell or a `Preformatted` block can use, that font's subset,
+  widths and ToUnicode map can change too. `ExtractText` of `VellumPdf.Reader` returns the added
+  space for text in a Standard 14 font, also at the end of a line. Lines, pages and positions are
+  unchanged, and so is an untagged file. Running bands, and an `AnchoredBlock` with `IsArtifact`
+  set, are artifacts and get no space. A word cut over two lines gets no space at the cut, and a
+  `Preformatted` line that the wrap cuts inside a word gets none. A drawn `Preformatted` line that
+  is not cut ends in a space; one that ends in spaces of its own is written as before. An added
+  space stands in the word's own string when the font of the word's last character has a space
+  glyph. Otherwise it is a string of the first font of the style that has one, and where none has
+  one it is not written. Under PDF/A-2a, a word whose space would start the next string has it in
+  its own string too: in a table cell built from runs (other than before a run with `ActualText`),
+  inside a line after a word in a fallback font, and in a `Preformatted` line that the wrap, or the
+  split into strings of 4,096 Unicode scalars, cuts just before the space. The text after it is
+  placed where it was (ISO 19005-2, 6.7.3.2). Other files keep that space where it was. A run of a
+  cell that was one moved space is no longer drawn: its `Tf` and colour go with it, the font
+  resource of a page where no other text uses that font, and any `UnembeddedFont` report that only
+  its `Tf` made. Three limits remain under PDF/A-2a. A word whose last character's font has no space
+  glyph has its space in a string of another font, or none. A no-break space joins two words, so we
+  do not read it as the end of a word. In a table cell, a run with `ActualText` that starts with the
+  space keeps it in its own sequence (#938). Another wide space, such as U+2003, that starts the
+  next string stays there, for example in a table cell (#938).
 - **A table whose every row is a header saves (#488).** The repeatable header is the leading run of
   header rows only when a row that is not a header follows it. A table with no such row has no
   header to repeat, so its rows are laid out and drawn as the body, each once and in order, and it
   splits between rows like any other. On 2.3.3 a table of one, two or three header rows, or of
   thirty, threw `InvalidOperationException` ("An element is too tall to fit on a single page") from
   `Save` on a page of any size, because the header run covered every row and nothing was left to
-  fit. A cell of those rows that holds a line is still tagged `TH` with `/Scope /Column`; only the
-  empty slice cell of a row that #516 cuts is a `TD`. Output for a table
+  fit. A cell of those rows that holds a line is still tagged `TH` with `/Scope /Column`. Output for a table
   with a data row after its header rows, or a header row after a data row, is unchanged. This is a
   deliberate change of behaviour for the input that used to throw, and three outputs change with it.
   `TableRenderer.Layout` returns `Full` or `Partial` for such a table where 2.3.3 returned `Nothing`
@@ -2447,10 +3352,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   header row, a 47-line row (572 pt) on a 580 pt page is cut, as is the same row in a table with
   `Margins` of 10.
   - **Deliberate output change:** every input that threw the too-tall exception because of a row
-    that can be cut now saves. A tagged table gets one `Table` per page and a cell element per cell
-    of each slice, so a cut cell is tagged on each page it spans. A cell that holds a line is a
-    `TD`, or a `TH` in a header row, and a cell with no line on a page is an empty `TD`, also in a
-    header row.
+    that can be cut now saves. A tagged table is one `Table` over its pages, and a cut cell one
+    element (#285). A cell that holds text is a
+    `TD`, or a `TH` in a header row.
   - **Still refused,** with the same exception type and a message that starts with the old text and
     ends with a sentence naming what cannot be cut: repeated header rows that do not fit a page, a
     row that declares a `RowSpan` or lies under one, and a row with a cell that cannot hold one line
@@ -2481,6 +3385,64 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     not cut.
   - The XML documentation of `TableElement`, `Cell.RowSpan`, `Cell.Padding`,
     `Document.Add(TableElement)` and `TableRenderer` states the rule for cutting a row.
+
+- **A long table no longer reads all its rows again on every page (#517).** The time and memory of
+  a save grew with the rows times the pages. The header rows, the row spans and whether a cell holds
+  a page reference or a run anchor are now found once and carried from page to page. The output
+  bytes of a save are unchanged.
+
+  The exception is a change made through a cast to the list behind `Row.Cells` or
+  `TableElement.Rows`, after a renderer has first laid the table out: that renderer need not notice
+  it, in the same save or a later one. `Row.AddCell` is not noticed either on a row that was put in
+  the table through such a cast. `TableElement.Add` adds a row that has a `Background`.
+
+  These still read more than the rows of each page. A renderer of yours that lays a table out under
+  a context built with the `LayoutContext` constructor, or at a width that differs from page to
+  page, measures every row on every page. A table that a renderer changes on every page is read
+  again on every page. A table whose cells give up line breaks in many `Cell.RowSpan` groups can
+  measure every row once per group. A row that two tables hold has its cell count read on every page
+  of the table that took it second.
+
+- **A `TableRenderer` that is saved again draws the table as it is at that save (#894).** A renderer
+  kept from one save to the next could keep the grid and the row heights of the earlier one. After
+  `AddCell`, `AddRow`, `AddHeaderRow`, `Add` or `SetColumnWidths`, or for a table with a reference
+  whose text differs in the next document, the next save could then draw the old layout, or refuse a
+  table that a new renderer saves. The renderer now decides the layout again. A change that a
+  renderer of yours makes between two pages is read from the next page. A row being continued over
+  pages keeps its lines and widths, and after a change the page on which it ends takes no later row,
+  which can cost one page. The exception is a table of header rows alone that gets a data row: the
+  row becomes part of the repeated header, so the table is laid out again, as before. 2.3.3 laid the
+  table out in every call. A cell added to the continued row itself is refused with
+  `InvalidOperationException` when the row has a free column for it, where it threw
+  `IndexOutOfRangeException`, and is otherwise not drawn; with text or a background of its own it is
+  listed as `SurplusCell`. A cell added to a repeated header row can leave the continued row no
+  room, and the save then says why it refuses the table. A cell added to a repeated header
+  row after the first page that gets no column is now listed as `SurplusCell`. A
+  `SetColumnWidths(null)` is refused as before and now leaves the widths in place.
+
+- **A list over many pages no longer visits all its entries again on every page (#890).** Each
+  page of a list handed `Document.BreakLongWordsAtPlaces` to every entry of the list, so the time of
+  a save grew much faster than the list. The entries now get the setting once, when the list builds
+  them. The change is to the time a save takes; output, refusals and diagnostics stay as they were.
+  2.4.0-preview.1 has the slower form.
+
+- **The signature date ends at the minutes of its offset (#743).** `Sign` wrote `/M` as
+  `D:20261120120000+00'00'`, with a closing apostrophe. ISO 32000-1 and ISO 32000-2, 7.9.4 give the
+  form `D:YYYYMMDDHHmmSSOHH'mm` and ISO 32000-2 NOTE 2 recommends only that PDF processors still
+  accept the old closing apostrophe. It now writes `D:20261120120000+00'00` in every file, whatever
+  it claims. `PrepareForSigning` output differs from the old one only in `/M` and the offsets after
+  it. A signed file also differs in the signature `/Contents`, because the bytes it signs changed,
+  and in the `/ByteRange` integers. At `PadesLevel.B_LT` and `B_LTA` the DSS `/VRI` keys, which are
+  hashes of that `/Contents`, and the document time-stamp's `/Contents` and `/ByteRange` differ too.
+- **An update that `Sign` appends keeps the trailer entries and changes the second `/ID` string
+  (#746).** At `PadesLevel.B_LT` and `B_LTA` the DSS and the document time-stamp are incremental
+  updates whose trailers held only `/Size`, `/Root`, `/Prev` and `/ID`, so `/Info` was lost
+  (ISO 32000-1, 7.5.6) and the second `/ID` string stayed equal to the first (ISO 32000-1, 14.4).
+  Each added trailer now holds every entry of the previous trailer except `/Prev` (`/Size` is
+  recomputed), and its second `/ID` string is the first 16 bytes of the SHA-256 of the previous
+  second string and the object bytes the update appended, taken before the cross-reference section
+  and trailer that follow them are written. For the document time-stamp those are the bytes before
+  its `/Contents` and `/ByteRange` are patched in. The first string is kept.
 
 ### Documentation
 
@@ -2554,6 +3516,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Messages that cite a wrong clause (for example the `Table 333` wording in the role-map
     messages) are left as they are and are corrected with their rules, tracked in #418 and #428.
 
+- **The image loaders say what `ImageLoadOptions` does (#732).** `BitDepth` is read by the PNG
+  and TIFF loaders, for 16-bit images, and ignored by the CCITT, JBIG2 and JPEG 2000 loaders.
+  `DecodeMode` is ignored by the PNG loader and by TIFF files other than a Group 3 strip. The
+  `ImageBitDepth.Preserve` summary said that a 1-bit source stays 1-bit, and a 1-bit PNG is
+  written at 8 bits. No behaviour changes.
+
 - **Every file in `docs/` is now either in the site navigation or kept off the site on purpose
   (#220).** `docs/toc.yml` already lists nine of the eleven Markdown files. The other two,
   `vellumpdf-inline-fontdict-quirk.md` and `vellumpdf-showtext-winansi-quirk.md`, are Dutch
@@ -2563,6 +3531,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   note left out of `toc.yml` while `toc.yml` listed it. Its opening now says what the page is,
   and its README maintenance note names `eng/generate-roadmap.py` as the source of the roadmap
   table.
+
+- **`DocumentRenderer.Header` and `Footer` name the exception a null band template raises, and
+  `Heading.Level` says what level 0 does (#672).** `Render` throws `ArgumentNullException`, where
+  the documentation named `NullReferenceException`. A level 0 heading is a top-level bookmark, also
+  after a level -1 heading. No behaviour changes.
+
+- **Documentation corrections about refusals.** `Document.SetHeader` and `SetFooter`
+  accept a null template, and `Save` refuses it. The kernel guide says which CCITT and JBIG2 data
+  `DecodeToRaster` decodes, and that it refuses JPEG 2000. `ImageLoadOptions` and
+  `TiffImageLoader.Load` name the exceptions a Group 3 TIFF strip can raise under it. No behaviour
+  changes.
 
 ## [2.4.0-preview.1] - 2026-12-06
 

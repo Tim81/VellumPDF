@@ -14,6 +14,14 @@ namespace VellumPdf.Signing;
 /// PDF/A-2a, and PDF/UA-1 (gated by the <c>Signed_*_BLTA_veraPdf_reportsCompliant</c> oracle
 /// tests). Note that veraPDF's PDF/A profiles validate the structural coexistence of the LTV
 /// revisions, not the cryptographic validity of the embedded OCSP/CRL evidence.
+/// <para>The revocation evidence of these levels is in the DSS, not in the signature's CMS.
+/// ISO 19005-2, Annex B.1 requires revocation information to be a signed attribute of the
+/// signature; this library reads that as binding what the CMS carries, and takes the DSS as the
+/// other storage B.2 lets a reader use.</para>
+/// <para><strong>Under a PDF/A-2 claim the signature's <c>/Contents</c> string stays within 32767
+/// bytes.</strong> ISO 19005-2, 6.1.13 allows no longer string. On the default size the timestamped
+/// levels reserve 32767 instead of 32768 there, and a signature that does not fit is refused rather than written; see
+/// <see cref="PdfSignatureSettings.EstimatedSignatureSizeBytes"/>.</para>
 /// </remarks>
 public enum PadesLevel
 {

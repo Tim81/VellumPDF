@@ -28,6 +28,12 @@ public sealed class Row
     /// An empty row among rows that have cells is not refused. A table in which no row has a cell
     /// is; see <see cref="TableElement.Rows"/>. No cell is null: <see cref="AddCell(Cell)"/> refuses
     /// a null.
+    /// <para><b>Do not</b> change the list behind this property or <see cref="TableElement.Rows"/>
+    /// through a cast. A change made that way, after a renderer has first laid the table out, need
+    /// not be noticed by that renderer, in the same save or a later one.
+    /// <see cref="AddCell(Cell)"/> is not noticed either on a row that was put in the table through
+    /// such a cast. <see cref="TableElement.Add(Row)"/> adds a row that has a
+    /// <see cref="Background"/>.</para>
     /// </remarks>
     public IReadOnlyList<Cell> Cells => _cells;
 
@@ -37,8 +43,9 @@ public sealed class Row
     /// that is not a header follows it. A header row after a data row is drawn once, where it is.
     /// A table whose rows are all headers has no run to repeat: each row is drawn once, in order,
     /// and the table splits between rows like any other. A tagged table marks a header row's
-    /// cells that hold a line as header cells either way; a cell of a cut row that has no line on
-    /// a page is tagged as an empty data cell there, see <see cref="TableElement"/>.
+    /// cells that hold a line as header cells either way. A cell of a cut row is one cell over its
+    /// pages, and a header cell whose lines start on a later page is a header cell too; see
+    /// <see cref="TableElement"/>.
     /// <para><b>A run with a <see cref="TextRun.Anchor"/> in a row that repeats is refused.</b> The
     /// save throws <see cref="InvalidOperationException"/> naming the run before any layout, because
     /// the row would be drawn on every page and a name has one place. A header row that does not repeat
@@ -76,20 +83,44 @@ public sealed class Row
     /// </exception>
     public ColorRgb? Background { get; init; }
 
+    // The version of the first table that took this row, which AddCell counts up.
+    private TableVersion? _version;
+
+    /// <summary>
+    /// Gives the row the version of a table that takes it. False when another table had the row
+    /// first: its version is not the one this table reads.
+    /// </summary>
+    internal bool Follow(TableVersion version) =>
+        Interlocked.CompareExchange(ref _version, version, null) is not { } first || first == version;
+
     /// <summary>Adds a cell to the row. Returns this row.</summary>
     /// <remarks>
     /// A null <paramref name="cell"/> is refused here. A cell added after the row is in a table is
     /// drawn by that table's next save. In a row that a cell
-    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
-    /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells are placed in order past
+    /// the columns taken from above, and a cell that gets no column is not drawn, though its text is
+    /// still measured.
+    /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
+    /// text or has a background of its own; that code states the rule under which a row loses no
+    /// cell.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="cell"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this method, when a renderer of yours adds a cell to a row
+    /// that was cut between its lines, after that row was laid out, and the row has a free column
+    /// for it: the lines were wrapped without the cell. Without a free column the cell is not drawn,
+    /// and is listed as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds text or has a
+    /// background of its own. A cell added to a repeated header row can also leave the continued row
+    /// no room, and the save then refuses the table.
+    /// <b>Do not</b> change a row from a renderer while the table is being laid out.
     /// </exception>
     public Row AddCell(Cell cell)
     {
         ArgumentNullException.ThrowIfNull(cell);
         _cells.Add(cell);
+        if (_version is { } version) version.Value++;
         return this;
     }
 
@@ -99,9 +130,16 @@ public sealed class Row
     /// ends a line, a tab is a space, and the rest is as <see cref="Cell.Content"/> describes. A
     /// null <paramref name="text"/> is added as an
     /// empty cell. In a row that a cell
-    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells fill the columns left over,
-    /// in order, and a cell past the last column is not drawn, though its text is still measured.
+    /// above covers through <see cref="Cell.RowSpan"/>, the row's cells are placed in order past
+    /// the columns taken from above, and a cell that gets no column is not drawn, though its text is
+    /// still measured.
+    /// The save lists such a cell as <see cref="LayoutDiagnosticCode.SurplusCell"/> when it holds
+    /// text or has a background of its own; that code states the rule under which a row loses no
+    /// cell.
     /// </remarks>
     /// <inheritdoc cref="Paragraph.Add(string, TextStyle)" path="/exception[@cref='T:System.ArgumentException']"/>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save for the reasons given on <see cref="AddCell(Cell)"/>.
+    /// </exception>
     public Row AddCell(string text) => AddCell(new Cell(text));
 }

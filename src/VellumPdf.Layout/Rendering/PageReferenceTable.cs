@@ -38,7 +38,16 @@ internal readonly record struct ElementSite(
 /// <summary>One page reference run and the label the pagination loop last gave it.</summary>
 internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
 {
-    private TextRun? _effective;
+    private IReadOnlyList<TextRun>? _effective;
+
+    /// <summary>
+    /// The label in pieces, for a heading reference whose title holds a run with ActualText; null
+    /// when the label is drawn as one run.
+    /// </summary>
+    internal IReadOnlyList<(string Text, string? ActualText)>? Parts { get; private set; }
+
+    /// <summary><see cref="Core.TextStyle.LabelLanguage"/> of the label.</summary>
+    internal string? TitleLanguage { get; private set; }
 
     internal TextRun Run { get; } = run;
 
@@ -50,13 +59,16 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     internal string Label { get; private set; } = "1";
 
     /// <summary>
-    /// True for a heading reference, whose label the walk fixed before any layout, so no resolve
+    /// True for a heading or caption reference, whose label the walk fixed before any layout, so no resolve
     /// changes it.
     /// </summary>
     internal bool IsFixed { get; private set; }
 
-    internal void SetFixed(string label)
+    internal void SetFixed(
+        string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null, string? titleLanguage = null)
     {
+        Parts = parts;
+        TitleLanguage = titleLanguage;
         IsFixed = true;
         SetLabel(label);
     }
@@ -65,11 +77,20 @@ internal sealed class PageReferenceEntry(TextRun run, ElementSite site)
     internal bool OnDemand { get; init; }
 
     /// <summary>
-    /// The run a renderer lays out in place of the reference: the label, in the reference's linked
-    /// style. Replaced when the label changes, so a wrap made from it is told from one made from
-    /// the next label.
+    /// The runs a renderer lays out in place of the reference: the label, in the reference's linked
+    /// style, in one run unless <see cref="Parts"/> gives more. Replaced when the label changes, so a
+    /// wrap made from it is told from one made from the next label.
     /// </summary>
-    internal TextRun Effective => _effective ??= new TextRun(Label, Run.LinkedStyle);
+    internal IReadOnlyList<TextRun> Effective => _effective ??= Runs();
+
+    // One style instance for all the pieces, as for a label in one run.
+    private IReadOnlyList<TextRun> Runs()
+    {
+        var style = TitleLanguage is null ? Run.LinkedStyle : Run.LinkedStyle.WithLabelLanguage(TitleLanguage);
+        return Parts is null
+            ? [new TextRun(Label, style)]
+            : [.. Parts.Select(p => new TextRun(p.Text, style) { ActualText = p.ActualText })];
+    }
 
     internal void SetLabel(string label)
     {
@@ -143,7 +164,7 @@ internal sealed class PageReferenceTable : IPlanDependent
     private readonly List<string[]> _states = [];
     private Dictionary<Cell, CellView>? _cells;
 
-    /// <summary>The longest label of a heading reference, which a resolve never changes.</summary>
+    /// <summary>The longest label of a heading or caption reference, which a resolve never changes.</summary>
     internal int FixedLabelBound { get; private set; }
 
     /// <summary>Whether any reference is a page reference, whose label the pagination decides.</summary>
@@ -152,15 +173,17 @@ internal sealed class PageReferenceTable : IPlanDependent
         get
         {
             foreach (var entry in _walk)
-                if (!entry.Run.ReferencesHeading) return true;
+                if (!entry.Run.HasFixedLabel) return true;
             return false;
         }
     }
 
-    /// <summary>Gives the heading reference <paramref name="run"/> its label, once, before any layout.</summary>
-    internal void SetFixedLabel(TextRun run, string label)
+    /// <summary>Gives the heading or caption reference <paramref name="run"/> its label, once, before any layout.</summary>
+    internal void SetFixedLabel(
+        TextRun run, string label, IReadOnlyList<(string Text, string? ActualText)>? parts = null,
+        string? titleLanguage = null)
     {
-        EntryFor(run).SetFixed(label);
+        EntryFor(run).SetFixed(label, parts, titleLanguage);
         FixedLabelBound = Math.Max(FixedLabelBound, label.Length);
     }
 
@@ -348,7 +371,7 @@ internal sealed class PageReferenceTable : IPlanDependent
         foreach (var entry in _byRun.Values)
             if (entry.OnDemand)
                 throw new InvalidOperationException(
-                    $"The page reference to the anchor '{entry.Anchor}' was laid out by a renderer the document " +
+                    $"The {(entry.Run.ReferencesCaption ? "caption" : "page")} reference to the anchor '{entry.Anchor}' was laid out by a renderer the document " +
                     "did not find it in, so its label was never resolved against the pagination. " +
                     "Add the element that holds it with Document.Add. The layout has already run, so " +
                     "this document cannot be saved again; create a new Document.");
@@ -379,7 +402,7 @@ internal sealed class PageReferenceTable : IPlanDependent
 
             var entry = EntryFor(run);
             labels.Add(entry.Label);
-            effective.Add(entry.Effective);
+            effective.AddRange(entry.Effective);
         }
 
         _cells ??= new Dictionary<Cell, CellView>(ReferenceEqualityComparer.Instance);
@@ -402,11 +425,11 @@ internal static class PageReferences
     /// The table of the layout in progress. Outside a layout there is none, and a reference has no
     /// label to read: the caller laid out a renderer on its own.
     /// </summary>
-    internal static PageReferenceTable CurrentTable(string anchor)
+    internal static PageReferenceTable CurrentTable(TextRun reference)
     {
         var run = ListLayoutRun.Current
             ?? throw new InvalidOperationException(
-                $"The page reference to the anchor '{anchor}' was laid out outside a save, so there is no " +
+                $"The {(reference.ReferencesCaption ? "caption" : "page")} reference to the anchor '{reference.ReferenceAnchor}' was laid out outside a save, so there is no " +
                 "pagination to take its label from. Add the element that holds it to a Document and save.");
         return run.References ??= new PageReferenceTable();
     }
@@ -447,7 +470,7 @@ internal static class PageReferences
 
         if (first < 0) return runs;
 
-        var table = CurrentTable(runs[first].ReferenceAnchor!);
+        var table = CurrentTable(runs[first]);
         reads ??= new ReferenceReads(table);
         var result = new List<TextRun>(runs.Count);
         for (var i = 0; i < runs.Count; i++)
@@ -460,7 +483,7 @@ internal static class PageReferences
 
             var entry = table.EntryFor(runs[i]);
             reads.Add(runs[i], entry.Label);
-            result.Add(entry.Effective);
+            result.AddRange(entry.Effective);
         }
 
         return result;

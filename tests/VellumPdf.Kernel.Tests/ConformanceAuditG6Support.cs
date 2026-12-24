@@ -65,7 +65,7 @@ internal static class ConformanceAuditG6Support
             Language = "en-US",
         };
         doc.Info.Title = "G6 audit";
-        return doc;
+        return TestFormFont.WhenClaimed(doc);
     }
 
     /// <summary>A rectangle 200 by 20 whose lower edge is <paramref name="y"/>.</summary>
@@ -105,7 +105,23 @@ internal static class ConformanceAuditG6Support
         }
     }
 
-    internal static PdfDocument FormDocument(PdfConformance claim, params Kind[] kinds)
+    /// <summary>A document with the given kinds, tagged as far as PDF/UA-1 asks before a save (#777).</summary>
+    internal static PdfDocument FormDocument(PdfConformance claim, params Kind[] kinds) =>
+        FormTagging.ForUa1(UntaggedFormDocument(claim, kinds), [.. kinds.SelectMany(WidgetNames)]);
+
+    private static IEnumerable<(string Name, string? Export)> WidgetNames(Kind kind) => kind switch
+    {
+        Kind.Text => [("text", null)],
+        Kind.CheckOn => [("checkOn", null)],
+        Kind.CheckOff => [("checkOff", null)],
+        Kind.Radio => [("radio", "A"), ("radio", "B")],
+        Kind.Combo => [("combo", null)],
+        Kind.List => [("list", null)],
+        Kind.Push => [("push", null)],
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    internal static PdfDocument UntaggedFormDocument(PdfConformance claim, params Kind[] kinds)
     {
         var doc = NewDocument(claim);
         var page = doc.AddPage();
@@ -153,7 +169,7 @@ internal static class ConformanceAuditG6Support
         return ms.ToArray();
     }
 
-    private sealed class CannedRevocation : IRevocationClient
+    internal sealed class CannedRevocation : IRevocationClient
     {
         public RevocationData GetRevocationData(X509Certificate2 certificate, X509Certificate2 issuer)
             => new()
@@ -294,8 +310,6 @@ internal static class ConformanceAuditG6Support
             current = p.Dict(parent);
         return current;
     }
-
-    internal static bool UsesZapfDingbats(Kind kind) => kind is Kind.CheckOn or Kind.CheckOff or Kind.Radio;
 
     // ── The veraPDF verdict of each fixture, as the rules veraPDF 1.30.4 gives them ────────
 

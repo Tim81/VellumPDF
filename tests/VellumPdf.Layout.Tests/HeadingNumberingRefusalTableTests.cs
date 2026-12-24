@@ -290,7 +290,7 @@ public sealed class HeadingNumberingRefusalTableTests
         // A renderer of yours is not read before the layout. Pins today's behaviour; not a contract.
         if (s.Host is "custom" or "customtbl") return ForCustomRenderer(id, p, s);
 
-        if (s.Claim == PdfConformance.PdfUA1) return new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses");
+        var claimed = s.Claim != PdfConformance.None;
         switch (p.Anchor)
         {
             case "reserved": return new(Kind.Before, typeof(InvalidOperationException), "starts with \"_vellum-\"");
@@ -301,13 +301,13 @@ public sealed class HeadingNumberingRefusalTableTests
 
         var read = s.Host is not ("list101" or "list3off");
         var late = p.Anchor == "late";
-        if (s.Font == "StdChain" && s.PdfA && read && !(late && s.Host == "list3"))
+        if (s.Font == "StdChain" && claimed && read && !(late && s.Host == "list3"))
             return new(Kind.Before, typeof(InvalidOperationException), "gives a style a fallback chain and sets its FontRef");
         if (late)
             return new(Kind.Before, typeof(InvalidOperationException),
                 "not on a heading's own Anchor", "Numbered set to false", "no element holds an anchor of that name");
         if (p.ForeignChain && read) return new(Kind.Before, typeof(ArgumentException), "that another document embedded");
-        if (p.Snow && s.Font == "ChainLacks" && s.PdfA && read)
+        if (p.Snow && s.Font == "ChainLacks" && claimed && read)
             return new(Kind.Before, typeof(InvalidOperationException), "the label of the heading reference");
         if (p.ForeignFont && LikeParagraph.Contains(s.Host))
             return new(Kind.After, typeof(ArgumentException), "belongs to a different document");
@@ -326,9 +326,9 @@ public sealed class HeadingNumberingRefusalTableTests
     // for, and the same for the Helvetica heading of the title rows.
     private static bool ReportsDiagnostic(string id, Props p, Setting s) =>
         s.Host is "list101" or "list3off"
-        || (s.PdfA && s.Font == "Std14")
+        || (s.Claim != PdfConformance.None && s.Font == "Std14")
         || (p.Snow && s.Font is "Std14" or "Emb" or "ChainLacks")
-        || (p.HelveticaHeading && (s.PdfA || s.Claim == PdfConformance.None))
+        || p.HelveticaHeading
         || (id == "L-title-emsp" && s is { Host: "cell" or "cellhdr", Font: "Std14", Claim: PdfConformance.None });
 
     // What a reference in a renderer of yours does today. Pins today's behaviour; not a contract.
@@ -337,10 +337,10 @@ public sealed class HeadingNumberingRefusalTableTests
         if (s.Font == "StdChain" && s.Claim != PdfConformance.None)
             return new(Kind.After, typeof(InvalidOperationException), "gives a style a fallback chain and sets its FontRef");
         if (p.ForeignChain) return new(Kind.After, typeof(ArgumentException), "gives its style a fallback font");
-        if (s.Claim == PdfConformance.PdfUA1)
-            return new(Kind.After, typeof(InvalidOperationException), "A link in a run of text to the anchor");
         if (id is "A-unknown" or "A-reserved" or "A-reserved-nonum")
-            return new(Kind.After, typeof(InvalidOperationException), "A link in a run of text names the anchor");
+            return new(
+                Kind.After, typeof(InvalidOperationException),
+                s.Host == "customtbl" ? "A link in a table cell names the anchor" : "A link in a run of text names the anchor");
         return new(Kind.After, typeof(InvalidOperationException), "was laid out by a renderer the document did not find it in");
     }
 
@@ -399,9 +399,7 @@ public sealed class HeadingNumberingRefusalTableTests
         rows["L-title-emsp-synthetic"] = new Row(
             "L-title-emsp-synthetic", ["Synthetic"], [.. LikeParagraph, "list3"],
             (s, n) => Label(s, n, Num(), false, "A B", true),
-            s => s.Claim == PdfConformance.PdfUA1
-                ? new(Kind.Before, typeof(InvalidOperationException), "which a PDF/UA-1 claim refuses")
-                : s is { Host: "cell" or "cellhdr" } && s.PdfA
+            s => s is { Host: "cell" or "cellhdr" } && (s.PdfA || s.Claim == PdfConformance.PdfUA1)
                     ? new(Kind.Before, typeof(InvalidOperationException), "the label of the heading reference")
                     : new(Kind.Saved),
             Strict: false);
@@ -555,6 +553,59 @@ public sealed class HeadingNumberingRefusalTableTests
             }
     }
 
+    public static TheoryData<string, char, bool> ControlCases()
+    {
+        var data = new TheoryData<string, char, bool>();
+        foreach (var property in new[] { "Separator", "TitleSeparator", "Suffix" })
+            foreach (var c in new[] { '\u0000', '\u0009', '\u000A', '\u001F', '\u007F', '\u0085', '\u009F' })
+                foreach (var middle in new[] { false, true })
+                    data.Add(property, c, middle);
+        return data;
+    }
+
+    private static string SetText(string property, string value) => property switch
+    {
+        "Separator" => new HeadingNumbering { Separator = value }.Separator,
+        "TitleSeparator" => new HeadingNumbering { TitleSeparator = value }.TitleSeparator,
+        _ => new HeadingNumbering { Suffix = value }.Suffix,
+    };
+
+    [Theory]
+    [MemberData(nameof(ControlCases))]
+    public void TheAccessorsRefuseAControlCharacter(string property, char c, bool middle)
+    {
+        var value = middle ? "ab" + c + "d" : c + "ab";
+        var index = middle ? 2 : 0;
+        var ex = Assert.Throws<ArgumentException>(() => SetText(property, value));
+        Assert.Equal("value", ex.ParamName);
+        Assert.Contains($"U+{(int)c:X4} at index {index}", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("Separator")]
+    [InlineData("TitleSeparator")]
+    [InlineData("Suffix")]
+    public void TheAccessorsKeepWhatIsNotAControlCharacter(string property)
+    {
+        foreach (var value in new[] { " ", "~", " ", "¡", " ", "a😀b", "" })
+            Assert.Equal(value, SetText(property, value));
+    }
+
+    [Theory]
+    [InlineData("Separator")]
+    [InlineData("TitleSeparator")]
+    [InlineData("Suffix")]
+    public void TheSurrogateRefusalKeepsItsMessageAndComesFirst(string property)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => SetText(property, "a\uD800b"));
+        Assert.Equal("The text holds an unpaired surrogate, U+D800 at index 1. (Parameter 'value')", ex.Message);
+        // A control character before the surrogate does not change which refusal is raised.
+        var both = Assert.Throws<ArgumentException>(() => SetText(property, "\t\uD800"));
+        Assert.Equal("The text holds an unpaired surrogate, U+D800 at index 1. (Parameter 'value')", both.Message);
+        var nul = Assert.Throws<ArgumentNullException>(() => SetText(property, null!));
+        Assert.Equal("value", nul.ParamName);
+    }
+
     // ── The run ──────────────────────────────────────────────────────────────
 
     private static (Kind Kind, Exception? First) Outcome(Document doc)
@@ -679,29 +730,27 @@ public sealed class HeadingNumberingRefusalTableTests
     public void WhenAReferenceMeetsTwoRefusals_theFirstInTheTablesOrderIsRaised(string context)
     {
         // The order of the table, as the substring each refusal's message holds.
+        // PDF/UA-1 refuses none of these links: a paragraph, a heading and a table cell tag them (#550).
         string[] order =
         [
-            "which a PDF/UA-1 claim refuses", "starts with \"_vellum-\"", "has no HeadingNumbering", "inside a heading",
+            "starts with \"_vellum-\"", "has no HeadingNumbering", "inside a heading",
             "is given a style that sets", "not on a heading's own Anchor", "Numbered set to false",
             "no element holds an anchor of that name", "the label of the heading reference",
         ];
         var contextDefects = context switch
         {
-            "none" => Array.Empty<int>(),
-            "nonum" => [2],
-            "inheading" => [3],
-            "linkuri" or "linkanchor" => [4],
-            "ua1" => [0],
-            "ua1+inheading" => [0, 3],
-            "ua1+nonum" => [0, 2],
-            _ => [8],
+            "none" or "ua1" => Array.Empty<int>(),
+            "nonum" or "ua1+nonum" => [1],
+            "inheading" or "ua1+inheading" => [2],
+            "linkuri" or "linkanchor" => [3],
+            _ => [7],
         };
         var anchors = new Dictionary<string, (string Name, int Defect)>
         {
-            ["reserved"] = ("_vellum-x", 1),
-            ["unknown"] = ("nope", 7),
-            ["nonheading"] = ("p", 5),
-            ["unnumbered"] = ("u", 6),
+            ["reserved"] = ("_vellum-x", 0),
+            ["unknown"] = ("nope", 6),
+            ["nonheading"] = ("p", 4),
+            ["unnumbered"] = ("u", 5),
             ["ok"] = ("h", -1),
         };
         foreach (var (key, (name, defect)) in anchors)
@@ -709,7 +758,8 @@ public sealed class HeadingNumberingRefusalTableTests
             var claim = context.StartsWith("ua1", StringComparison.Ordinal) ? PdfConformance.PdfUA1
                 : context == "chainlabel" ? PdfConformance.PdfA2b : PdfConformance.None;
             var font = context == "chainlabel" ? "ChainLacks" : claim == PdfConformance.None ? "Std14" : "Emb";
-            var host = context.EndsWith("inheading", StringComparison.Ordinal) ? "heading" : "para";
+            var host = context.EndsWith("inheading", StringComparison.Ordinal) ? "heading"
+                : context.StartsWith("ua1", StringComparison.Ordinal) ? "cell" : "para";
             var setting = new Setting(font, claim, false, host);
             using var doc = NewDoc(setting, context.EndsWith("nonum", StringComparison.Ordinal) ? null
                 : context == "chainlabel" ? Num(separator: "" + Snow) : Num());

@@ -87,8 +87,9 @@ internal sealed class PageLabelTable
         {
             if (prefix.Length > MaxPrefixLength)
                 throw new ArgumentException($"A label prefix has {prefix.Length} characters; the limit is {MaxPrefixLength}.", nameof(prefix));
-            // PdfLiteralString.FromUnicode copies UTF-16 code units without checking them, so an
-            // unpaired surrogate would be written as a code unit no reader can decode.
+            // PdfLiteralString.FromUnicode writes U+FFFD for an unpaired surrogate, so this guard
+            // is no longer what keeps the string well-formed; it stays because 2.3.3 refuses the
+            // prefix here and a valid call must not start to throw or stop throwing.
             for (var i = 0; i < prefix.Length; i++)
             {
                 if (char.IsHighSurrogate(prefix[i]) && i + 1 < prefix.Length && char.IsLowSurrogate(prefix[i + 1]))

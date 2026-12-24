@@ -354,7 +354,13 @@ public sealed class SaveLifecycleTests
         public void Dispose()
         {
             foreach (var f in Directory.GetFiles(Path))
-                File.SetAttributes(f, FileAttributes.Normal);
+            {
+                // Off Windows SetAttributes follows a link, which may lead to a /proc/self/fd entry
+                // whose descriptor is closed by now or belongs to something else.
+                if (OperatingSystem.IsWindows() || new FileInfo(f).LinkTarget is null)
+                    File.SetAttributes(f, FileAttributes.Normal);
+            }
+
             Directory.Delete(Path, recursive: true);
         }
     }
@@ -1167,6 +1173,25 @@ public sealed class SaveLifecycleTests
             }));
         Assert.Equal(0, signed.Length);
 
+        Assert.Equal(1, Pages(Save(doc)));
+    }
+
+    [Fact]
+    public void SignWithAReserveAbove32767UnderAPdfA2Claim_isRefusedBeforeLayout_soTheDocumentStillSavesOnePage()
+    {
+        using var cert = SelfSigned();
+        using var doc = Good();
+        doc.Conformance = PdfConformance.PdfA2b;
+        doc.Add(new Paragraph("Hello", Style()));
+
+        using var signed = new MemoryStream();
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            doc.Sign(signed, new PdfSignatureSettings { Certificate = cert, EstimatedSignatureSizeBytes = 32768 }));
+        Assert.Equal(0, signed.Length);
+
+        // A layout that ran before the refusal would have added the page a second time. The claim is
+        // dropped only so the plain Style() font may be saved.
+        doc.Conformance = PdfConformance.None;
         Assert.Equal(1, Pages(Save(doc)));
     }
 

@@ -11,6 +11,39 @@ namespace VellumPdf.Layout.Tests;
 internal static class PdfTestUtil
 {
     /// <summary>
+    /// <paramref name="content"/> without the space that ends the last word of a line in a tagged
+    /// file (#588): the one at the end of a show string that no later string on the same baseline
+    /// follows. A space between two strings of one line stays. For tests about what stands where;
+    /// WordSpaceTests pins the strings themselves. Content with no MCID is not tagged and is returned
+    /// as written, so a space the text itself ends in stays. In a tagged file a test that reads through
+    /// this cannot see a space the author ended a line with, or one added twice: read the raw strings
+    /// for that.
+    /// </summary>
+    internal static string WithoutLineEndSpaces(string content)
+    {
+        if (!content.Contains("/MCID", StringComparison.Ordinal)) return content;
+
+        var lines = content.Split('\n');
+        var last = -1;
+        string? baseline = null, shownOn = null;
+        for (var i = 0; i <= lines.Length; i++)
+        {
+            var line = i < lines.Length ? lines[i].TrimEnd('\r') : null;
+            if (line is not null && line.EndsWith(" Tm", StringComparison.Ordinal))
+                baseline = line.Split(' ')[5];
+            else if (line is null || line.EndsWith(" Tj", StringComparison.Ordinal))
+            {
+                if (last >= 0 && (line is null || baseline != shownOn))
+                    lines[last] = lines[last].Replace(" ) Tj", ") Tj", StringComparison.Ordinal)
+                        .Replace("0003> Tj", "> Tj", StringComparison.Ordinal);
+                (last, shownOn) = (i, baseline);
+            }
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
     /// Returns the first platform font path that exists, or null if neither is present.
     /// Tries Windows Arial then Linux DejaVuSans (installed by fonts-dejavu-core on CI).
     /// </summary>

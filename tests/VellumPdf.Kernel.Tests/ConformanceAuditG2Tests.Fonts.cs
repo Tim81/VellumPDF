@@ -207,7 +207,7 @@ public sealed partial class ConformanceAuditG2Tests
         // The 32000-1 sentence says "different subsets in the same PDF file"; 32000-2 narrows it to
         // subsets of the same font. A file with no claim is written as PDF 2.0, so 32000-2 governs it:
         // the regular and bold faces of one family share a tag and differ after the plus sign, which
-        // that wording allows. The 32000-1 reading is the skipped test under #754.
+        // that wording allows. The 32000-1 reading is Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags.
         var names = FaceNames(PdfConformance.None, Standard14.Helvetica, Standard14.HelveticaBold);
         Assert.Equal(2, names.Count);
         Assert.Equal(names[0][..6], names[1][..6]);
@@ -288,9 +288,7 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.NotEqual((flags & 4) != 0, (flags & 32) != 0);
     }
 
-    [Fact(Skip = "Gap #753: the Nonsymbolic flag is written for every font, so a subset that shows characters " +
-        "outside the Adobe standard Latin set (here Greek, a snowman and an emoji) is not marked " +
-        "Symbolic, which 9.8.2 requires whenever the font holds such glyphs.")]
+    [Fact]
     public void Iso32000_1_9_8_2_ASubsetWithGlyphsOutsideTheLatinSetIsMarkedSymbolic()
     {
         using var pdf = new Pdf(KernelFixture(Kind.DejaVuBmp, PdfConformance.None));
@@ -1098,16 +1096,30 @@ public sealed partial class ConformanceAuditG2Tests
         return Save(doc);
     }
 
-    [Fact(Skip = "Gap #602: neither the Kernel nor Layout writes /ActualText, so a character in the private " +
-        "use area has none under PDF/A-2a (veraPDF 6.2.11.7.3-1 fails); 6.2.11.7.3 requires one.")]
+    [Fact]
     public void Iso19005_2_6_2_11_7_3_APrivateUseCharacterHasActualTextUnderLevelA()
     {
-        using var pdf = new Pdf(PrivateUse(PdfConformance.PdfA2a));
+        var bytes = PrivateUseReplaced(PdfConformance.PdfA2a);
+        using var pdf = new Pdf(bytes);
 
         // The marked-content sequence that shows the private use character carries /ActualText in its
         // property list, or its MCID is the content of a structure element that carries it.
         var actual = ActualTextOfSequenceShowing(pdf, 0xF000);
-        Assert.False(string.IsNullOrEmpty(actual));
+        Assert.Equal("Lilith", actual);
+        Assert.Empty(VeraPdfFailures("2a", bytes));
+    }
+
+    private static byte[] PrivateUseReplaced(PdfConformance claim)
+    {
+        var doc = LayoutDocument(claim);
+        var style = Style(doc, DejaVu);
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph(
+        [
+            new VellumPdf.Layout.Elements.TextRun("A", style),
+            new VellumPdf.Layout.Elements.TextRun("\uF000", style) { ActualText = "Lilith" },
+            new VellumPdf.Layout.Elements.TextRun("B", style),
+        ]));
+        return Save(doc);
     }
 
     // ── 19005-2 6.2.11.4.1 and 14289-1 7.21.4.1: embedding, Standard 14 and the Liberation program ──
@@ -1268,8 +1280,7 @@ public sealed partial class ConformanceAuditG2Tests
     [Fact]
     public void Iso14289_1_7_21_4_1_AFontWhoseFsTypeRestrictsEmbeddingIsEmbeddedAnywayToday()
     {
-        // The state #267 describes: the permission is parsed (Os2Table.FsType) and not enforced, as
-        // the package READMEs say ("currently parses and ignores", #267).
+        // Nothing refuses the font on a save through the Kernel, which has no diagnostics (#267).
         var font = RestrictedDejaVu();
         Assert.Equal(2, FsType(font) & 0xF);
         var bytes = Save(KernelDocument(PdfConformance.PdfUA1, (font, "Hello")));
@@ -1277,15 +1288,28 @@ public sealed partial class ConformanceAuditG2Tests
         Assert.Single(EmbeddedFonts(pdf));
     }
 
-    [Fact(Skip = "Gap #267: the OS/2 fsType permission is parsed and not enforced (package READMEs: 'enforcing" +
-        " the fsType embedding permission the library currently parses and ignores')." +
-        " A font whose fsType forbids embedding is embedded under PDF/UA-1, which 7.21.4.1 allows " +
-        "only for fonts embeddable without restriction. The test expects InvalidOperationException, " +
-        "as the other save-time refusals use.")]
-    public void Iso14289_1_7_21_4_1_AFontWhoseFsTypeRestrictsEmbeddingIsRefusedUnderAClaim()
+    [Fact]
+    public void Iso14289_1_7_21_4_1_AFontWhoseFsTypeRestrictsEmbeddingIsReportedUnderAClaim()
     {
-        Assert.Throws<InvalidOperationException>(() => Save(KernelDocument(PdfConformance.PdfUA1,
-            (RestrictedDejaVu(), "Hello"))));
+        // The library embeds it and says so: the property on the handle, and a Layout error that
+        // StrictDiagnostics turns into a refusal. A refusal without that switch is for 3.0.
+        using var doc = new VellumPdf.Layout.Document
+        {
+            Conformance = PdfConformance.PdfUA1,
+            Language = "en-US",
+            StrictDiagnostics = true,
+        };
+        doc.Info.Title = "fsType";
+        var font = doc.UseTrueTypeFont(RestrictedDejaVu());
+        Assert.Equal(VellumPdf.Fonts.FontEmbeddingRestrictions.RestrictedLicense, font.EmbeddingRestrictions);
+        doc.Add(new VellumPdf.Layout.Elements.Paragraph(
+            "Hello", new VellumPdf.Layout.Core.TextStyle { FontRef = font, FontSize = 11 }));
+
+        Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+        Assert.Equal(
+            "ISO 14289-1:2014, 7.21.4.1",
+            Assert.Single(doc.Diagnostics, d => d.Code == VellumPdf.Layout.LayoutDiagnosticCode.FontEmbeddingRestricted)
+                .Clause);
     }
 
     // ── The oracles for the Kernel text fixtures ────────────────────────────────────────────
@@ -1371,21 +1395,6 @@ public sealed partial class ConformanceAuditG2Tests
         [Standard14.Helvetica, Standard14.HelveticaBold, Standard14.TimesRoman, Standard14.CourierBold];
 
     [Fact]
-    public void Iso32000_1_9_6_4_FourFacesDrawingTheSameTextShareOneTagUnderAPdfAClaim()
-    {
-        // The state #754 describes, measured in a file written as PDF 1.7, which 32000-1 governs:
-        // Liberation Sans, Sans Bold, Serif and Mono Bold drawing "Hello" share one tag and differ
-        // after the plus sign.
-        var names = FaceNames(PdfConformance.PdfA2b, FourFaces);
-
-        Assert.Equal(4, names.Count);
-        Assert.Single(names.Select(n => n[..6]).Distinct());
-        Assert.Equal(4, names.Distinct().Count());
-    }
-
-    [Fact(Skip = "Gap #754: the subset tag hashes the glyph ids alone, so two different fonts that show the " +
-        "same glyph ids share a tag. ISO 32000-1 9.6.4 says different subsets in one file have " +
-        "different tags; ISO 32000-2 9.9.2 narrows that to subsets of the same font.")]
     public void Iso32000_1_9_6_4_TwoSubsetsOfDifferentFontsHaveDifferentTags()
     {
         // Saved under a PDF/A-2 claim, a PDF 1.7 file, which is the edition whose sentence is read.

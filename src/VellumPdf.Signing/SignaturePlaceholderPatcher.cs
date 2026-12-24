@@ -93,19 +93,33 @@ internal static class SignaturePlaceholderPatcher
     /// <summary>
     /// Hex-encodes <paramref name="payload"/> into the /Contents placeholder at
     /// <paramref name="posLt"/>, zero-padding to <paramref name="hexLen"/> characters.
+    /// <c>pdfA2Claim</c> only changes the refusal's advice, because the reserve cannot be raised past
+    /// 32767 bytes under that claim.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="payload"/> is longer than the reserved space
     /// (<paramref name="hexLen"/> / 2 bytes).
     /// </exception>
-    internal static void PatchContents(byte[] bytes, int posLt, int hexLen, byte[] payload, string sizeLabel)
+    internal static void PatchContents(
+        byte[] bytes, int posLt, int hexLen, byte[] payload, string sizeLabel, bool pdfA2Claim = false)
     {
         var reserveBytes = hexLen / 2;
         if (payload.Length > reserveBytes)
+        {
+            // Under a PDF/A-2 claim the reserve cannot grow past the 6.1.13 string limit, so
+            // "increase the parameter" is advice the caller cannot follow once it is there.
+            var advice = !pdfA2Claim
+                ? "Increase the estimatedTokenSizeBytes parameter."
+                : reserveBytes < PdfSignatureHelper.MaxPdfA2ContentsBytes
+                    ? $"Increase the reserve, to at most {PdfSignatureHelper.MaxPdfA2ContentsBytes} bytes: " +
+                      "ISO 19005-2, 6.1.13 allows no string longer than that under a PDF/A-2 claim."
+                    : $"The reserve cannot be raised under a PDF/A-2 claim: ISO 19005-2, 6.1.13 allows no " +
+                      $"string longer than {PdfSignatureHelper.MaxPdfA2ContentsBytes} bytes, so this signature " +
+                      "cannot be PDF/A-2. Use a shorter certificate chain or a TSA whose token is shorter.";
             throw new InvalidOperationException(
                 $"Computed {sizeLabel} ({payload.Length} bytes) exceeds the reserved /Contents space " +
-                $"({reserveBytes} bytes). " +
-                "Increase the estimatedTokenSizeBytes parameter.");
+                $"({reserveBytes} bytes). {advice}");
+        }
 
         var dst = bytes.AsSpan(posLt + 1, hexLen);
         var hexStr = Convert.ToHexString(payload);

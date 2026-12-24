@@ -93,6 +93,108 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// </exception>
     public TextStyle Style { get; } = Style;
 
+    private const int MaxActualTextLength = 16_381;
+
+    private readonly string? _actualText;
+
+    /// <summary>
+    /// Text that stands for what this run draws, for a reader that extracts or speaks the text:
+    /// written as the <c>/ActualText</c> of the run (ISO 32000-1, 14.9.4). <see langword="null"/>,
+    /// the default, writes none.
+    /// </summary>
+    /// <remarks>
+    /// <b>Refused by this <c>init</c> accessor, with <see cref="ArgumentException"/>:</b> an empty
+    /// string; a private-use character (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to
+    /// U+10FFFD); a control character other than tab, line feed and carriage return; U+FEFF and
+    /// U+FFFE; an unpaired surrogate; more than 16,381 UTF-16 code units; and any value on a run
+    /// whose <see cref="Text"/> draws no character.
+    /// <para>The page shows <see cref="Text"/> and is measured by it. A run with a replacement is
+    /// wrapped as a run with a style instance of its own, so it is not kerned with its
+    /// neighbours. A run that is split over pages writes the replacement on the first and an empty
+    /// one on each later page. A renderer you construct to start after the run's first line writes
+    /// only empty ones, so what it draws of the run adds nothing to the extracted text.</para>
+    /// <para>Under PDF/A-2a a private-use character needs a replacement (ISO 19005-2, 6.2.11.7.3);
+    /// without one the save reports <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>,
+    /// or throws when the style has <see cref="TextStyle.FallbackFonts"/>.
+    /// A heading's bookmark title and a band's <c>{chapter}</c> are read from the replacement,
+    /// unless <see cref="Heading.BookmarkTitle"/> is set. Its table of contents line and a heading
+    /// reference with a title write it as the heading does. <see cref="Heading.Text"/> and
+    /// <see cref="Paragraph.Text"/> keep <see cref="Text"/>.</para>
+    /// <para><b>A link may get several annotations.</b> Where no <c>Link</c> element is written,
+    /// as in a file with no PDF/UA-1 claim, a replaced run is drawn apart from the linked text
+    /// round it and has an annotation of its own. The same holds for the title that
+    /// a heading reference or a contents line prints, when a run of the heading is replaced.</para>
+    /// <para><b>A band zone refuses a replaced run that holds a token.</b> The
+    /// <see cref="BandZone"/> constructor throws <see cref="ArgumentException"/> when such a run's
+    /// text holds <c>{page}</c>, <c>{pages}</c>, <c>{chapter}</c> or <c>{rangepages}</c>, whether
+    /// or not the band replaces that token, because the value would not follow the text printed
+    /// there. Put the token in a run of its own.</para>
+    /// <para><b>Do not pass</b> a description of the text, such as what a symbol means in a longer
+    /// phrase: a reader reads this value in place of the run.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is one of those refused above.</exception>
+    public string? ActualText
+    {
+        get => _actualText;
+        init => _actualText = value is null ? null : CheckActualText(value, Text);
+    }
+
+    private static string CheckActualText(string value, string text)
+    {
+        if (value.Length == 0)
+        {
+            throw Refused(
+                "TextRun.ActualText is empty, which would take the run out of the text a reader extracts. " +
+                "Pass the replacement, or leave ActualText null.");
+        }
+
+        if (value.Length > MaxActualTextLength)
+        {
+            throw Refused(FormattableString.Invariant(
+                $"TextRun.ActualText has {value.Length} UTF-16 code units; at most {MaxActualTextLength} are accepted. ") +
+                "PDF/A-2 limits a string to 32767 bytes (ISO 19005-2, 6.1.13). Shorten it, or split the run.");
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            int scalar = value[i];
+            if (char.IsSurrogate(value[i]))
+            {
+                if (!char.IsHighSurrogate(value[i]) || i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    throw RefusedAt(scalar, i, "an unpaired surrogate, which is not a character");
+                scalar = char.ConvertToUtf32(value[i], value[i + 1]);
+            }
+
+            if (Rendering.FallbackChecks.IsPrivateUse(scalar))
+            {
+                throw RefusedAt(scalar, i,
+                    "a private-use character, which has no meaning a reader knows and so replaces nothing " +
+                    "(ISO 19005-2, 6.2.11.7.3 asks ActualText for such a character)");
+            }
+
+            if (scalar is 0xFEFF or 0xFFFE)
+                throw RefusedAt(scalar, i, "a byte order mark or its reverse, which is not text");
+            if (scalar <= 0xFFFF && char.IsControl((char)scalar) && scalar is not ('\t' or '\n' or '\r'))
+                throw RefusedAt(scalar, i, "a control character other than tab, line feed and carriage return");
+            if (scalar > 0xFFFF) i++;
+        }
+
+        foreach (var c in text)
+        {
+            if (c is not ('\n' or '\r') && !LayoutText.IsWordSeparator(c))
+                return value;
+        }
+
+        throw Refused(
+            "TextRun.ActualText is set on a run whose Text draws no character, so no text on the page can carry it. " +
+            "Give the run its text, or leave ActualText null.");
+    }
+
+    private static ArgumentException RefusedAt(int scalar, int index, string what) => Refused(
+        FormattableString.Invariant($"TextRun.ActualText holds U+{scalar:X4} at index {index}, {what}. Remove it."));
+
+    private static ArgumentException Refused(string message) => new(message, nameof(ActualText));
+
     /// <summary>
     /// A name for the place where this run is drawn, so a link or a page reference can point at a
     /// word inside a paragraph and not only at the element that holds it. <see langword="null"/>,
@@ -201,8 +303,8 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <b>A name no element or run holds is refused.</b> <see cref="Document.Save(System.IO.Stream)"/>
     /// throws <see cref="InvalidOperationException"/> naming the anchor before any layout runs, so
     /// the document can still be saved once the name is fixed. The same save refuses the run for
-    /// the reasons <see cref="TextStyle.LinkAnchor"/> gives (a PDF/UA-1 claim, a style that also
-    /// links elsewhere).
+    /// the reasons <see cref="TextStyle.LinkAnchor"/> gives (a style that also links
+    /// elsewhere).
     /// <para>The label is the page's number, or its range's prefix and numeral once the document
     /// defines a page-label range. A forward reference is resolved by laying the document out until
     /// the labels stop changing, so the caller runs no second pass. The run is always a link to the
@@ -240,6 +342,11 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// its chain. The label is not known before the layout, so under a claim its characters are
     /// checked as it is drawn, and a label the chain cannot draw correctly is refused after the
     /// layout started, which leaves the document unsaveable a second time.</para>
+    /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
     /// </remarks>
     /// <param name="anchor">The anchor to print the page of.</param>
     /// <param name="style">The style of the label.</param>
@@ -274,9 +381,7 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <paramref name="style"/> with the link added; it is a link under PDF/A and without a claim.
     /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
     /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
-    /// the run:</b> any such
-    /// run under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/>, the refusal an internal link
-    /// gets there (the link would be untagged); an anchor that starts with <c>_vellum-</c>, in every
+    /// the run:</b> an anchor that starts with <c>_vellum-</c>, in every
     /// document, as for <see cref="PageReference(string, TextStyle)"/>; a document with no
     /// <see cref="Document.HeadingNumbering"/>; an anchor no element holds; an anchor held by an
     /// element that is not a <see cref="Heading"/>, or by a run inside one; a heading whose
@@ -306,6 +411,19 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
     /// <para>The text of a title is read from <see cref="Heading.Text"/>, so a page reference in the
     /// heading leaves the gap <see cref="Heading.BookmarkTitle"/> describes.</para>
+    /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
+    /// <para>In a tagged document a label with the title is in the heading's
+    /// <see cref="Heading.Language"/>, or in the <see cref="Document.Language"/> when the heading
+    /// has none (ISO 14289-1, 7.2). Where the element that holds the label has another language,
+    /// the label declares its own: on a <c>Span</c> sequence, or under PDF/UA-1 on a <c>Link</c>
+    /// that holds nothing else. Nothing is declared when neither the heading nor the document
+    /// sets a language, when the value is not a language tag by RFC 5646, or for a label without
+    /// the title. <b>Do not</b> rely on this for a link of your own with the same words: the
+    /// library declares no language for it.</para>
     /// </remarks>
     /// <param name="anchor">The <see cref="Heading.Anchor"/> of the heading.</param>
     /// <param name="style">The style of the label.</param>
@@ -348,13 +466,112 @@ public sealed class TextRun(string Text, TextStyle Style)
         };
     }
 
+    /// <summary>
+    /// A run that prints the automatic number of the caption of the table, list or image holding
+    /// <paramref name="anchor"/>, and links to that element.
+    /// </summary>
+    /// <remarks>
+    /// The label is <c>Label LabelSeparator</c> and the count of the element's caption, as in
+    /// <c>Figuur 2.3</c>: the counter's <see cref="CaptionCounter.Label"/> and
+    /// <see cref="CaptionCounter.LabelSeparator"/> (left out when <c>Label</c> is empty or
+    /// <paramref name="includeLabel"/> is <see langword="false"/>), then the count, led by the
+    /// chapter part and <see cref="CaptionCounter.ChapterSeparator"/> when the counter has a
+    /// <see cref="CaptionCounter.ChapterLevel"/>. It does not print <see cref="CaptionCounter.Suffix"/>
+    /// or <see cref="CaptionCounter.TextSeparator"/>. It is fixed before any layout and does not change
+    /// with the pagination. It links to the anchor as <see cref="PageReference(string, TextStyle)"/>
+    /// does, in <paramref name="style"/> with the link added; it is a link under PDF/A and without a
+    /// claim. A caption has no language, so the counter's word is in the document's. In a tagged
+    /// document, where the element that holds the label has another language and the label prints
+    /// that word, the label declares the document's: on a <c>Span</c> sequence, or under PDF/UA-1 on
+    /// a <c>Link</c> that holds nothing else (ISO 14289-1, 7.2). A label of numbers alone declares
+    /// nothing, and neither does a label when <see cref="Document.Language"/> is not set or is not a
+    /// language tag by RFC 5646.
+    /// <para><b>For a reference the save's walk reads, these are refused when the document is saved,
+    /// before any layout, with <see cref="InvalidOperationException"/> naming the element that holds
+    /// the run, except as the next paragraph says:</b> an anchor that starts with
+    /// <c>_vellum-</c>, in every document, as for <see cref="PageReference(string, TextStyle)"/>; a
+    /// document with no <see cref="Document.CaptionNumbering"/>; a run in the runs of any
+    /// <see cref="Heading"/>; a <paramref name="style"/> that sets <see cref="TextStyle.LinkUri"/> or
+    /// <see cref="TextStyle.LinkAnchor"/>; an anchor held by anything but the <c>Anchor</c> of a
+    /// <see cref="Table.TableElement"/>, a <see cref="ListElement"/> or a <see cref="LayoutImage"/>
+    /// (a heading, a paragraph, a run, or a paragraph in an <see cref="AnchoredBlock"/> is refused,
+    /// and an image in the same block is not); an element of a kind whose counter in
+    /// <see cref="CaptionNumbering"/> is <see langword="null"/>; an element with no
+    /// <see cref="Caption"/>; a caption whose <see cref="Caption.Numbered"/> is false; a placement that
+    /// draws no caption and so takes no number (a table with its caption before it that a
+    /// <see cref="Rendering.Table.TableRenderer"/> starts after its first row, a list that a
+    /// <see cref="Rendering.ListRenderer"/> starts after its first item); and an anchor no
+    /// element holds. When one reference meets two of these, the first is raised, in the order the table
+    /// on <see cref="HeadingNumbering"/> gives.</para>
+    /// <para>An element whose numbered caption two elements share is refused with
+    /// <see cref="CaptionNumbering"/>'s own refusal, before the reference is read. An anchor on a <see cref="LayoutImage"/> in an
+    /// <see cref="AnchoredBlock"/> with <see cref="AnchoredBlock.IsArtifact"/> is refused by the block itself, with or without a
+    /// reference, naming the block ("The anchored block at element 0 is an artifact and holds an anchor
+    /// on an image"), not the element that holds the run.</para>
+    /// <para>The table on <see cref="HeadingNumbering"/> covers a reference in content the document
+    /// lays out and draws with its own renderers, and also gives the exception and the point of the save
+    /// for a character of the label that no font of the style's
+    /// <see cref="TextStyle.FallbackFonts"/> chain covers. For a reference in a renderer of yours, or in
+    /// content a renderer skips or does not draw, do not rely on whether the save refuses it, at which
+    /// stage, or with which exception; see <see cref="Document.Add(IRenderer)"/>.</para>
+    /// <para>The run is refused in a running band, as a page reference is, by the constructor of
+    /// <see cref="BandZone"/>, as <see cref="ArgumentException"/> when the zone is built.</para>
+    /// <para>Under PDF/UA-1 the reference is a <c>Reference</c> element that holds its <c>Link</c>
+    /// (ISO 14289-1, 7.9), one element also where a page end splits the label; a header row that
+    /// repeats holds one on each page. A link of yours to the same anchor directly before or after
+    /// it, or with only white space between, is in the same <c>Link</c> and <c>Reference</c>. A
+    /// label that lies wholly outside its table cell gets neither element.</para>
+    /// </remarks>
+    /// <param name="anchor">The <c>Anchor</c> of the table, list or image.</param>
+    /// <param name="style">The style of the label.</param>
+    /// <param name="includeLabel">Whether the counter's label and its separator come before the
+    /// count.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> or
+    /// <paramref name="style"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="anchor"/> is empty, longer than 127
+    /// characters, or holds a character outside <c>A-Z a-z 0-9 . _ - :</c>. It is also raised from
+    /// <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// method, when <paramref name="style"/> names an embedded font another document made, under a
+    /// resource name this document does not define.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
+    /// from this method, before any layout, for the refusals the remarks list except the band
+    /// zone's. After the layout, when <see cref="Document.StrictDiagnostics"/> turns a diagnostic of
+    /// the label into a refusal.
+    /// </exception>
+    public static TextRun CaptionReference(string anchor, TextStyle style, bool includeLabel = true)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(style);
+        VellumPdf.Document.DestinationName.Validate(anchor, nameof(anchor));
+        return new TextRun(string.Empty, style)
+        {
+            ReferenceAnchor = anchor,
+            ReferencesCaption = true,
+            IncludesLabel = includeLabel,
+        };
+    }
+
     /// <summary>True for a run made by <see cref="HeadingReference"/>, whose label is fixed.</summary>
     internal bool ReferencesHeading { get; private init; }
+
+    /// <summary>True for a run made by <see cref="CaptionReference"/>, whose label is fixed.</summary>
+    internal bool ReferencesCaption { get; private init; }
+
+    /// <summary>
+    /// True for a reference whose label the elements decide before any layout, so no pagination
+    /// changes it: a heading reference or a caption reference. The one test that tells these from a
+    /// page reference.
+    /// </summary>
+    internal bool HasFixedLabel => ReferencesHeading || ReferencesCaption;
 
     /// <summary>For a heading reference, whether the heading's text follows the number.</summary>
     internal bool IncludesTitle { get; private init; }
 
-    /// <summary>The anchor a page or heading reference names, or null for any other run.</summary>
+    /// <summary>For a caption reference, whether the counter's label and its separator come first.</summary>
+    internal bool IncludesLabel { get; private init; }
+
+    /// <summary>The anchor a page, heading or caption reference names, or null for any other run.</summary>
     internal string? ReferenceAnchor { get; private init; }
 
     internal bool IsReference => ReferenceAnchor is not null;
@@ -371,5 +588,5 @@ public sealed class TextRun(string Text, TextStyle Style)
     /// The style a reference's label is drawn in: <see cref="Style"/> with the link added. One
     /// instance per reference, so its label never joins a run of another style instance.
     /// </summary>
-    internal TextStyle LinkedStyle => _linkedStyle ??= Style.WithLinkAnchor(ReferenceAnchor!);
+    internal TextStyle LinkedStyle => _linkedStyle ??= Style.WithLinkAnchor(ReferenceAnchor!, isCitation: true);
 }

@@ -21,7 +21,8 @@ internal sealed record HeadingNumber(HeadingRenderer Renderer, int Index, string
 /// </summary>
 /// <remarks>
 /// A table is built for each save and nothing is written into the elements, so a second save
-/// starts from the same state. A table of contents can read <see cref="Entries"/>.
+/// starts from the same state. <see cref="GeneratedContents"/> counts with a table of its own,
+/// because the lines of a table of contents are built before this one is.
 /// </remarks>
 internal sealed class HeadingNumberTable(HeadingNumbering options)
 {
@@ -44,7 +45,23 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
     {
         for (var k = level + 1; k < _counts.Length; k++) _counts[k] = 0;
         _counts[level] = _counts[level] == 0 ? Options.Start : _counts[level] + 1;
+        return Join(level, where);
+    }
 
+    /// <summary>
+    /// The number a heading at <paramref name="level"/>, 0 to 5, would show now, from the counts the
+    /// headings counted so far left: a part for each level up to it, a level no heading has reached
+    /// since its parent as 0. Counts nothing, so a caption can read the chapter it is in without
+    /// moving the headings.
+    /// </summary>
+    /// <remarks>
+    /// It does not throw. Every part above 0 was written, and so checked against 3999 when it is a
+    /// Roman part, by the <see cref="Assign"/> that set it, and a part no heading has reached is 0.
+    /// </remarks>
+    internal string PrefixThrough(int level) => Join(level, "The chapter part of a caption number");
+
+    private string Join(int level, string where)
+    {
         var text = new StringBuilder();
         for (var k = 0; k <= level; k++)
         {
@@ -56,7 +73,7 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
             }
 
             var format = Options.FormatOf(k);
-            if (format is HeadingNumberFormat.UpperRoman or HeadingNumberFormat.LowerRoman && _counts[k] > MaxRoman)
+            if (format is NumberingFormat.UpperRoman or NumberingFormat.LowerRoman && _counts[k] > MaxRoman)
                 throw new InvalidOperationException(
                     $"{where} would get {_counts[k].ToString(CultureInfo.InvariantCulture)} as the part of level " +
                     $"{k.ToString(CultureInfo.InvariantCulture)}, but a Roman numeral is written only up to " +
@@ -67,6 +84,9 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
 
         return text.ToString();
     }
+
+    /// <summary>What a heading draws before its text: the number, the suffix and the title separator.</summary>
+    internal string PrefixOf(string number) => number + Options.Suffix + Options.TitleSeparator;
 
     /// <summary>Records the number of a placement, and the anchor of an unnumbered one as having none.</summary>
     internal void Add(HeadingNumber number, string? anchor)
@@ -83,17 +103,17 @@ internal sealed class HeadingNumberTable(HeadingNumbering options)
     /// <summary>Whether a heading holds the anchor; <paramref name="number"/> is null when it has none.</summary>
     internal bool TryGet(string anchor, out HeadingNumber? number) => _byAnchor.TryGetValue(anchor, out number);
 
-    internal static string Format(long value, HeadingNumberFormat format)
+    internal static string Format(long value, NumberingFormat format)
     {
         switch (format)
         {
-            case HeadingNumberFormat.UpperRoman:
-            case HeadingNumberFormat.LowerRoman:
+            case NumberingFormat.UpperRoman:
+            case NumberingFormat.LowerRoman:
                 var roman = Roman(value);
-                return format == HeadingNumberFormat.LowerRoman ? roman.ToLowerInvariant() : roman;
-            case HeadingNumberFormat.UpperAlpha:
+                return format == NumberingFormat.LowerRoman ? roman.ToLowerInvariant() : roman;
+            case NumberingFormat.UpperAlpha:
                 return Alpha(value, 'A');
-            case HeadingNumberFormat.LowerAlpha:
+            case NumberingFormat.LowerAlpha:
                 return Alpha(value, 'a');
             default:
                 return value.ToString(CultureInfo.InvariantCulture);

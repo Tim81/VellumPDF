@@ -80,8 +80,8 @@ public sealed class CaptionHeadingReferenceTests
     [InlineData("table-before", "Document(H1,H2,Table(Caption(P),TR(TD(P))))")]
     [InlineData("table-after", "Document(H1,H2,Table(TR(TD(P)),Caption(P)))")]
     [InlineData("list", "Document(H1,H2,L(Caption(P),LI(Lbl(P),LBody(P))))")]
-    [InlineData("image", "Document(H1,H2,Figure,Caption(P))")]
-    [InlineData("block-2", "Document(H1,H2,Div(P,Figure,Caption(P)))")]
+    [InlineData("image", "Document(H1,H2,Div(Figure,Caption(P)))")]
+    [InlineData("block-2", "Document(H1,H2,Div(P,Div(Figure,Caption(P))))")]
     public void TheHeadingsAreTaggedAndOutlinedAsWithoutTheCaption(string holder, string tree)
     {
         using var captioned = Build(holder, true);

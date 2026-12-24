@@ -30,9 +30,9 @@ covers the lower layer these types are built on.
 
 ## Capability table
 
-Built from `src/VellumPdf.Layout/PublicAPI.Shipped.txt` and the test suite, not from the roadmap
-prose — a row is only marked Supported where a test or a public member proves it. Two rows are
-marked for reviewer verification rather than guessed: see the note below the table. Also published
+Built from the public API files (`src/VellumPdf.Layout/PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`, so features not yet released are included) and the test suite, not from
+the roadmap prose — a row is only marked Supported where a test or a public member proves it. Also published
 in [the package README](https://github.com/Tim81/VellumPDF/blob/main/src/VellumPdf.Layout/README.md#capabilities);
 a guard test keeps the two copies byte-identical.
 
@@ -41,7 +41,7 @@ a guard test keeps the two copies byte-identical.
 | --- | --- | --- |
 | Paragraph flow: wrapping, alignment (left/center/right/justify), mixed-style inline runs | ✅ Supported | — |
 | Tables: rows, columns, row spanning, borders | ✅ Supported | — |
-| Lists: ordered (decimal/alpha/roman), unordered, nested two levels deep, or up to 100 with `Document.DrawNestedListLevels` | ✅ Supported | — |
+| Lists: ordered (decimal, and letters or Roman numerals in either case), unordered (bullet, disc, circle, square or no marker), nested two levels deep, or up to 100 with `Document.DrawNestedListLevels` | ✅ Supported | — |
 | Preformatted text: spaces and tabs kept, wrap marked | ✅ Supported | — |
 | Note block: a fill, a border and padding around paragraphs, split across pages, tagged Div | ✅ Supported | — |
 | Keep with next, keep together, and a minimum of lines at a page break; a request the pages cannot hold is reported | ✅ Supported | — |
@@ -55,18 +55,19 @@ a guard test keeps the two copies byte-identical.
 | Document metadata, XMP packet, document ID | ✅ Supported | — |
 | CMYK / ICC output intents via `Document.UseCmykOutputIntent`/`SetPdfAOutputIntent` | ✅ Supported | delegates to Kernel; veraPDF-proven |
 | Encryption via `Document.Encrypt` | ✅ Supported | ISO 32000-2 §7.6 (delegates to Kernel) |
+| Captions on tables, lists and images | ✅ Supported | — |
+| Tables of contents and indexes | ✅ Supported | — |
 | Barcode symbols as a Layout element | ❌ Not yet (only an `IRenderer` extension seam exists) | no tracked milestone |
-| Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | Layout C |
+| Form elements with their own labels; build-time accessibility diagnostics | ⏳ Planned | v2.5 (#300, #304) |
 | PDF/A-1 and PDF/A-4 | ⏳ Planned | v2.6 (#218, #222) |
-| PDF/UA-2 element set, captions, lists of figures and tables (#293, #295, #599) | ⏳ Planned | Layout B |
-| Tables of contents and indexes (#294) | ⏳ Planned | v2.4 |
-| Table header semantics (#296) | ⏳ Planned | v2.5 |
-| Footnotes and endnotes | ⏳ Planned | Layout B |
-| Floats and hyphenation | ⏳ Planned | Layout D |
-| Multi-column flow | ⏳ Planned | Layout F |
-| Additional chart types beyond pie | ⏳ Planned | Layout F |
-| SVG import | ⏳ Planned | Layout F (epic) |
-| Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | Layout G (epic) |
+| PDF/UA-2 element set, lists of figures and tables | ⏳ Planned | v2.12 (#293, #599) |
+| Table header semantics | ⏳ Planned | v2.5 (#296) |
+| Footnotes and endnotes | ⏳ Planned | v2.12 (#297) |
+| Floats and hyphenation | ⏳ Planned | v2.11 (#308) |
+| Multi-column flow | ⏳ Planned | v2.15 (#316) |
+| Additional chart types beyond pie | ⏳ Planned | v2.15 (#318) |
+| SVG import | ⏳ Planned | v2.15 (#324, epic) |
+| Unicode bidi, right-to-left, and complex-script shaping | ⏳ Planned | v2.11 (#320; #323, epic) |
 <!-- capability-table:layout:end -->
 
 ---
@@ -88,6 +89,32 @@ Under a PDF/A or PDF/UA claim the save refuses a character no font of the chain 
 document that claims conformance cannot silently write glyph 0. Every font in the list must come
 from the document that saves the page, and a block of `Preformatted` text does not take a list. See
 the remarks of `TextStyle.FallbackFonts` for each refusal and for when it is raised.
+
+---
+
+## Replacement text
+
+A symbol drawn from a font's private use area has a shape and no meaning a reader knows. Give the
+run the text to extract or speak instead:
+
+```csharp
+var symbols = doc.UseTrueTypeFont(File.ReadAllBytes("DejaVuSans.ttf"));
+var style = new TextStyle { FontRef = symbols };
+var glyph = new TextRun("\uF000", style) { ActualText = "Lilith" };
+doc.Add(new Paragraph([glyph, new TextRun(" rises tonight.", style)]));
+```
+
+The page draws the character; a reader that honours `/ActualText` extracts "Lilith". `ExtractText`
+of `VellumPdf.Reader` does not yet: it reads neither `/ActualText` nor Type0 fonts (#98). PDF/A-2a requires the entry for
+every private-use character (ISO 19005-2, 6.2.11.7.3), and a save without it reports
+`PrivateUseWithoutActualText`, and refuses the character in a style with `FallbackFonts` and in a
+`Preformatted` block. In Layout, `TextRun.ActualText` is the one
+place to set it: a table cell given as a string and a `Preformatted` block cannot carry one, so use a cell of runs, or a run in a paragraph. See the
+member's remarks for the values it refuses.
+
+In a tagged document Layout writes such an entry itself for a word too wide for its line, cut over
+lines of one page. A reader that honours it extracts the word whole; the remarks of `Paragraph` say
+which words get none.
 
 ---
 
@@ -129,6 +156,10 @@ nobody holds, and a run anchor in a table row that repeats as a header are refus
 document is saved. A run anchor in a running band is refused earlier, by the `BandZone`
 constructor, because a band can be drawn on many pages and a name has one destination.
 `TextRun.Anchor` lists each refusal and says which of them leaves the document saveable.
+
+Under a PDF/UA-1 claim a page, heading or caption reference is a `Reference` element that holds its
+`Link`. A link of your own with `LinkAnchor` gets no `Reference` of its own, so use a reference run
+for a cross-reference (ISO 14289-1, 7.9).
 
 ---
 

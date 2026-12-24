@@ -31,9 +31,18 @@ internal static class ArchiveTimestampBuilder
     /// TSA client used to obtain the RFC 3161 token. Must not be null.
     /// </param>
     /// <param name="estimatedTokenSizeBytes">
-    /// Reserved byte count for the /Contents hex string. Defaults to 32768 (32 KB),
-    /// which is ample for a single-certificate TSA chain. Raise if the TSA embeds a
-    /// longer chain and the size guard fires.
+    /// Reserved byte count for the /Contents hex string. Defaults to 32768 (32 KB), or 32767 when
+    /// <paramref name="pdfA2Claim"/> is set, which is ample for a single-certificate TSA chain.
+    /// Raise if the TSA embeds a longer chain and the size guard fires, but not past 32767 under a
+    /// PDF/A-2 claim.
+    /// </param>
+    /// <param name="pdfA2Claim">
+    /// Whether the document claims PDF/A-2. ISO 19005-2, 6.1.13 allows no string over 32767 bytes
+    /// and exempts no signature /Contents, so the reserve is capped there.
+    /// </param>
+    /// <param name="claim">
+    /// The document's conformance claim. Under PDF/UA-1 the widget is placed off the page box, as the signature
+    /// widget is (ISO 14289-1, 7.18.1).
     /// </param>
     /// <returns>
     /// A new byte array containing <paramref name="ltvPdf"/> unchanged, followed by
@@ -42,6 +51,10 @@ internal static class ArchiveTimestampBuilder
     /// <exception cref="ArgumentNullException">
     /// <paramref name="ltvPdf"/> or <paramref name="timestampClient"/> is null.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pdfA2Claim"/> is set and <paramref name="estimatedTokenSizeBytes"/> is above
+    /// 32767. Raised before anything is built.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The TSA token is invalid, covers the wrong digest, or is larger than
     /// <paramref name="estimatedTokenSizeBytes"/>.
@@ -49,10 +62,13 @@ internal static class ArchiveTimestampBuilder
     internal static byte[] AddArchiveTimestamp(
         byte[] ltvPdf,
         ITimestampClient timestampClient,
-        int estimatedTokenSizeBytes = 32768)
+        int? estimatedTokenSizeBytes = null,
+        bool pdfA2Claim = false,
+        PdfConformance claim = PdfConformance.None)
     {
         ArgumentNullException.ThrowIfNull(ltvPdf);
         ArgumentNullException.ThrowIfNull(timestampClient);
+        var tokenSize = ResolveReserve(estimatedTokenSizeBytes, pdfA2Claim);
 
         // No password, and no check of reader.Encryption: safe only because this type is internal and
         // its callers pass bytes this library just signed, and SigningExtensions refuses to sign an
@@ -61,12 +77,12 @@ internal static class ArchiveTimestampBuilder
         // reach this with someone else's file, and one with an empty user password would open and get
         // cleartext DSS objects appended to it. Check Encryption before widening the door.
         using var reader = PdfReader.Open(ltvPdf);
-        var withPlaceholders = BuildPlaceholderRevision(reader, estimatedTokenSizeBytes);
+        var withPlaceholders = BuildPlaceholderRevision(reader, tokenSize, claim);
 
         // ── Step 9: locate the /ByteRange placeholder in the NEW revision ─────
         // The existing signature(s)' /ByteRange values are already patched (real digits);
         // only the new DocTimeStamp has the placeholder, so LocateContentsToken finds it.
-        var posLt = SignaturePlaceholderPatcher.LocateContentsToken(withPlaceholders, estimatedTokenSizeBytes, out var hexLen);
+        var posLt = SignaturePlaceholderPatcher.LocateContentsToken(withPlaceholders, tokenSize, out var hexLen);
 
         // ── Step 10: compute and patch /ByteRange ─────────────────────────────
         var (br0, br1, br2, br3) = SignaturePlaceholderPatcher.ComputeAndPatchByteRange(withPlaceholders, posLt, hexLen);
@@ -89,7 +105,7 @@ internal static class ArchiveTimestampBuilder
                 "The RFC 3161 timestamp token does not cover the expected digest.");
 
         // ── Step 12: patch /Contents ──────────────────────────────────────────
-        SignaturePlaceholderPatcher.PatchContents(withPlaceholders, posLt, hexLen, tokenDer, "RFC 3161 timestamp token");
+        SignaturePlaceholderPatcher.PatchContents(withPlaceholders, posLt, hexLen, tokenDer, "RFC 3161 timestamp token", pdfA2Claim);
 
         return withPlaceholders;
     }
@@ -102,15 +118,18 @@ internal static class ArchiveTimestampBuilder
         byte[] ltvPdf,
         ITimestampClient timestampClient,
         CancellationToken cancellationToken,
-        int estimatedTokenSizeBytes = 32768)
+        int? estimatedTokenSizeBytes = null,
+        bool pdfA2Claim = false,
+        PdfConformance claim = PdfConformance.None)
     {
         ArgumentNullException.ThrowIfNull(ltvPdf);
         ArgumentNullException.ThrowIfNull(timestampClient);
+        var tokenSize = ResolveReserve(estimatedTokenSizeBytes, pdfA2Claim);
 
         using var reader = PdfReader.Open(ltvPdf);
-        var withPlaceholders = BuildPlaceholderRevision(reader, estimatedTokenSizeBytes);
+        var withPlaceholders = BuildPlaceholderRevision(reader, tokenSize, claim);
 
-        var posLt = SignaturePlaceholderPatcher.LocateContentsToken(withPlaceholders, estimatedTokenSizeBytes, out var hexLen);
+        var posLt = SignaturePlaceholderPatcher.LocateContentsToken(withPlaceholders, tokenSize, out var hexLen);
         var (br0, br1, br2, br3) = SignaturePlaceholderPatcher.ComputeAndPatchByteRange(withPlaceholders, posLt, hexLen);
 
         var signedContent = SignaturePlaceholderPatcher.BuildSignedContent(withPlaceholders, br0, br1, br2, br3);
@@ -128,9 +147,45 @@ internal static class ArchiveTimestampBuilder
             throw new InvalidOperationException(
                 "The RFC 3161 timestamp token does not cover the expected digest.");
 
-        SignaturePlaceholderPatcher.PatchContents(withPlaceholders, posLt, hexLen, tokenDer, "RFC 3161 timestamp token");
+        SignaturePlaceholderPatcher.PatchContents(withPlaceholders, posLt, hexLen, tokenDer, "RFC 3161 timestamp token", pdfA2Claim);
 
         return withPlaceholders;
+    }
+
+    /// <summary>
+    /// The reserve to write: the caller's size, or 32768 (32767 under a PDF/A-2 claim) when none is
+    /// given. A size above 32767 under that claim is refused here, before any revision is built.
+    /// </summary>
+    private static int ResolveReserve(int? requested, bool pdfA2Claim)
+    {
+        var size = requested ?? (pdfA2Claim ? PdfSignatureHelper.MaxPdfA2ContentsBytes : 32768);
+        if (pdfA2Claim && size > PdfSignatureHelper.MaxPdfA2ContentsBytes)
+            throw new ArgumentOutOfRangeException(
+                nameof(requested),
+                size,
+                $"The archive timestamp reserve {size} is above {PdfSignatureHelper.MaxPdfA2ContentsBytes}, " +
+                "the longest string ISO 19005-2, 6.1.13 allows, so a PDF/A-2 document cannot reserve that " +
+                "much for the /Contents of a document timestamp.");
+        return size;
+    }
+
+    // The page's MediaBox, which this library writes on each page. A box that cannot be read is taken as empty, which
+    // leaves the widget at 0 0.
+    private static PdfRectangle PageBox(PdfDocumentReader reader, PdfDictionary page)
+    {
+        var raw = page.Get(new PdfName("MediaBox"));
+        var box = raw is PdfIndirectReference reference ? reader.Resolve(reference) as PdfArray : raw as PdfArray;
+        if (box is null || box.Count != 4)
+            return new PdfRectangle(0, 0, 0, 0);
+
+        double Number(int index) => box[index] switch
+        {
+            PdfInteger integer => integer.Value,
+            PdfReal real => real.Value,
+            _ => 0,
+        };
+
+        return new PdfRectangle(Number(0), Number(1), Number(2), Number(3));
     }
 
     /// <summary>
@@ -138,7 +193,8 @@ internal static class ArchiveTimestampBuilder
     /// <see cref="AddArchiveTimestampAsync"/>: builds the DocTimeStamp field/widget, clones the
     /// catalog and first page to reference it, and appends the placeholder incremental revision.
     /// </summary>
-    private static byte[] BuildPlaceholderRevision(PdfDocumentReader reader, int estimatedTokenSizeBytes)
+    private static byte[] BuildPlaceholderRevision(
+        PdfDocumentReader reader, int estimatedTokenSizeBytes, PdfConformance claim)
     {
         // ── Step 1: resolve the first page object number and dict ─────────────
 
@@ -200,7 +256,7 @@ internal static class ArchiveTimestampBuilder
             .Set(PdfName.Subtype, new PdfName("Widget"))
             .Set(new PdfName("FT"), new PdfName("Sig"))
             .Set(new PdfName("T"), new PdfLiteralString(System.Text.Encoding.Latin1.GetBytes("DocTimeStamp1")))
-            .Set(new PdfName("Rect"), new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]))
+            .Set(new PdfName("Rect"), PdfDocument.SignatureWidgetRect(claim, PageBox(reader, firstPageDict)))
             .Set(new PdfName("F"), new PdfInteger(132))
             .Set(new PdfName("P"), firstPageRef)
             .Set(new PdfName("V"), new PdfIndirectReference(docTimeStampObjNum));

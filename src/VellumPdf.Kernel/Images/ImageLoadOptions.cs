@@ -9,15 +9,15 @@ namespace VellumPdf.Images;
 public enum ImageBitDepth
 {
     /// <summary>
-    /// Keep the source bit depth as-is. A 16-bit source is emitted as
-    /// <c>BitsPerComponent 16</c> (lossless, larger file). A 1-bit source stays 1-bit.
-    /// This is the default — quality is preferred over size.
+    /// Keep 16-bit PNG and TIFF samples at <c>BitsPerComponent 16</c> (lossless, larger file).
+    /// This is the default. It does not keep every source depth: see
+    /// <see cref="ImageLoadOptions.BitDepth"/>.
     /// </summary>
     Preserve,
 
     /// <summary>
-    /// Downsample the source to 8 bits per component before embedding.
-    /// Reduces file size at the cost of precision for high-bit-depth sources.
+    /// Write 16-bit PNG and TIFF samples at 8 bits per component, which loses precision. Other
+    /// inputs are not changed; see <see cref="ImageLoadOptions.BitDepth"/>.
     /// </summary>
     ReduceToEight,
 }
@@ -29,18 +29,24 @@ public enum ImageBitDepth
 public enum ImageDecodeMode
 {
     /// <summary>
-    /// Embed the source codestream verbatim using the matching PDF-native filter
+    /// Embed the compressed source data with the matching PDF-native filter
     /// (<c>/CCITTFaxDecode</c>, <c>/JBIG2Decode</c>, <c>/JPXDecode</c>); the PDF viewer
-    /// decodes it at render time. This is the default — it is lossless and preserves the
-    /// original compression. Quality is preferred over in-process decoding.
+    /// decodes it at render time. Nothing is re-encoded, but a JBIG2 file is split into page and
+    /// globals streams and a bare JPEG 2000 codestream is wrapped in a JP2 container. This is the
+    /// default and is lossless. Not every loader reads the mode; see
+    /// <see cref="ImageLoadOptions.DecodeMode"/>.
     /// </summary>
     Passthrough,
 
     /// <summary>
     /// Decode the source codestream to raster pixels in-process and re-encode with
     /// <c>/FlateDecode</c>. Useful when the consumer needs a self-contained pixel image
-    /// rather than relying on the viewer's codec support. May not be supported for every
-    /// codec variant; unsupported variants throw <see cref="System.NotSupportedException"/>.
+    /// rather than relying on the viewer's codec support. <see cref="JpxImageLoader"/> refuses it
+    /// with <see cref="System.NotSupportedException"/>. <see cref="CcittImageLoader"/>,
+    /// <see cref="Jbig2ImageLoader"/> and, for a Group 3 strip, <see cref="TiffImageLoader"/> throw
+    /// that for a coding they do not decode, and <see cref="System.IO.InvalidDataException"/> for
+    /// data that does not decode. Not every loader reads the mode; see
+    /// <see cref="ImageLoadOptions.DecodeMode"/>.
     /// </summary>
     DecodeToRaster,
 }
@@ -52,18 +58,29 @@ public enum ImageDecodeMode
 public sealed record ImageLoadOptions
 {
     /// <summary>
-    /// Controls bit-depth handling. Defaults to <see cref="ImageBitDepth.Preserve"/>
-    /// so that 16-bit sources are kept at <c>BitsPerComponent 16</c> by default.
-    /// Set to <see cref="ImageBitDepth.ReduceToEight"/> to force 8-bit output.
+    /// Controls bit-depth handling. The default is <see cref="ImageBitDepth.Preserve"/>.
     /// </summary>
+    /// <remarks>
+    /// <b>Only <see cref="PngImageLoader"/> and <see cref="TiffImageLoader"/> read it, and only for
+    /// 16-bit images</b>: <see cref="ImageBitDepth.ReduceToEight"/> writes those at 8 bits. The CCITT,
+    /// JBIG2 and JPEG 2000 loaders ignore it.
+    /// <para><b>Do not pass</b> a value the enumeration does not name. A Kernel loader reads it as
+    /// <see cref="ImageBitDepth.Preserve"/>, and version 3.0 will refuse it.</para>
+    /// </remarks>
     public ImageBitDepth BitDepth { get; init; } = ImageBitDepth.Preserve;
 
     /// <summary>
-    /// Controls whether a compressed source codestream is passed through verbatim or
-    /// decoded to raster. Defaults to <see cref="ImageDecodeMode.Passthrough"/> (lossless,
-    /// viewer-decoded). Set to <see cref="ImageDecodeMode.DecodeToRaster"/> to decode
-    /// in-process and re-encode as <c>/FlateDecode</c>.
+    /// Controls whether a compressed source codestream is passed through or decoded to a raster.
+    /// The default is <see cref="ImageDecodeMode.Passthrough"/>.
     /// </summary>
+    /// <remarks>
+    /// <b>It is read by <see cref="CcittImageLoader"/>, <see cref="Jbig2ImageLoader"/>,
+    /// <see cref="JpxImageLoader"/> and, for a Group 3 strip, <see cref="TiffImageLoader"/>.</b>
+    /// <see cref="PngImageLoader"/> and the other TIFF files ignore it. What each refuses under
+    /// <see cref="ImageDecodeMode.DecodeToRaster"/> is on its <c>Load</c> method.
+    /// <para><b>Do not pass</b> a value the enumeration does not name. A Kernel loader reads it as
+    /// <see cref="ImageDecodeMode.Passthrough"/>, and version 3.0 will refuse it.</para>
+    /// </remarks>
     public ImageDecodeMode DecodeMode { get; init; } = ImageDecodeMode.Passthrough;
 
     /// <summary>The default options instance (bit depth = Preserve, decode mode = Passthrough).</summary>

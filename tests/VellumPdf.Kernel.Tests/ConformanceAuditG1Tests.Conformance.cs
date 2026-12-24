@@ -7,6 +7,8 @@ using VellumPdf.Document;
 using VellumPdf.IO;
 using VellumPdf.Layout.Core;
 using VellumPdf.Layout.Elements;
+using VellumPdf.Layout.Elements.Table;
+using VellumPdf.TestSupport.Matrix;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG1Support;
 using TextRun = VellumPdf.Layout.Elements.TextRun;
 
@@ -172,43 +174,52 @@ public sealed partial class ConformanceAuditG1Tests
             NameTreeWriter.Write([new KeyValuePair<byte[], PdfObject>(new byte[32_768], PdfNull.Instance)], registry));
     }
 
-    // Not yet true: a URI and a bookmark title of any length are written (#666).
-    [Fact(Skip = "#666: a URI or a bookmark title over 32,767 bytes is written and breaks ISO 19005-2, 6.1.13 (veraPDF 6.1.13-3)")]
-    public void Iso19005_2_6_1_13_AUriOrABookmarkTitleLongerThan32767BytesIsRefusedOrNotWritten()
+    // One document an input: a refusal for one would keep the others from being written.
+    [Theory]
+    [InlineData("uri")]
+    [InlineData("bookmark")]
+    [InlineData("heading")]
+    public void Iso19005_2_6_1_13_AUriOrABookmarkTitleLongerThan32767BytesIsRefusedOrNotWritten(string input)
     {
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         var style = new TextStyle { FontRef = font, FontSize = 11 };
-        // The URI, a BookmarkTitle of 16,400 two-byte characters (32,802 bytes as UTF-16BE), and a
-        // heading with no BookmarkTitle whose text is 4,500 words (17,999 characters, 36,000 bytes with the BOM).
-        doc.Add(new Paragraph([new TextRun("x", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" + new string('a', 40000) })]));
-        doc.Add(new Heading([new TextRun("h", style)]) { BookmarkTitle = new string('\u00E9', 16_400) });
-        doc.Add(new Heading([new TextRun(string.Join(' ', Enumerable.Repeat("\u00E9t\u00E9", 4_500)), style)]));
-
-        // Either the save refuses it, or the file it writes has no string over the limit.
-        byte[] bytes;
-        try
+        switch (input)
         {
-            bytes = Save(doc);
+            case "uri":
+                doc.Add(new Paragraph([new TextRun("x", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" + new string('a', 40000) })]));
+                break;
+            // 16,400 two-byte characters: 32,802 bytes as UTF-16BE.
+            case "bookmark":
+                doc.Add(new Heading([new TextRun("h", style)]) { BookmarkTitle = new string('\u00E9', 16_400) });
+                break;
+            // No BookmarkTitle, and text of 4,500 words: 17,999 characters, 36,000 bytes with the BOM.
+            // Set small so that the heading stays on one page.
+            default:
+                doc.Add(new Heading([new TextRun(string.Join(' ', Enumerable.Repeat("\u00E9t\u00E9", 4_500)), new TextStyle { FontRef = font, FontSize = 4 })]));
+                break;
         }
-        catch (InvalidOperationException)
+
+        // The URI is refused. The titles fit one byte a character and are written.
+        if (input == "uri")
         {
+            Assert.Throws<InvalidOperationException>(() => Save(doc));
             return;
         }
 
-        Assert.DoesNotContain("6.1.13-3", VeraPdfFailures("2b", bytes));
+        Assert.DoesNotContain("6.1.13-3", VeraPdfFailures("2b", Save(doc)));
     }
 
     // ── ISO 19005-2, 6.7.6, and ISO 14289-1, 7.18: tagging and Contents of links (#550) ──────
 
-    [Fact(Skip = "#550: a link is written untagged and without Contents; ISO 19005-2, 6.7.6 (level A, should) and ISO 14289-1, 7.18.5 (shall)")]
+    [Fact(Skip = "#550: under PDF/A-2a a Layout link has no Contents, and Layout has no member that sets it yet; ISO 19005-2, 6.7.6 (level A, should)")]
     public void Iso19005_2_6_7_6_AnnotationsThatShowNoTextCarryContents()
     {
         using var pdf = new Pdf(Navigation(PdfConformance.PdfA2a));
         Assert.All(AnnotationsOf(pdf), l => Assert.NotNull(l.Dict.Get(N("Contents"))));
     }
 
-    [Fact(Skip = "#550: a link is written untagged and without Contents; ISO 14289-1, 7.18.5 and 7.18.1")]
+    [Fact]
     public void Iso14289_1_7_18_5_LinksAreTaggedAsLinkElementsAndCarryContents()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
@@ -224,21 +235,18 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_ALinkUnderUa1FailsExactlyTheRulesOfIssue550()
+    public void Iso14289_1_7_18_5_ALinkInATableCellUnderUa1IsTaggedWithContents()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
-        doc.Add(new Paragraph([new TextRun("link", new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" })]));
+        doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkUri = "https://example.com/" }));
         var bytes = Save(doc);
 
         using var pdf = new Pdf(bytes);
         var link = Assert.Single(AnnotationsOf(pdf));
-        // The construct is present, and shows the gap: no Contents, no StructParent, no Link element.
-        Assert.Null(link.Dict.Get(N("Contents")));
-        Assert.Null(link.Dict.Get(N("StructParent")));
-        // What the oracle says, pinned so that the day #550 is fixed this test fails and is replaced
-        // by the skipped one above.
-        Assert.Equal(["7.18.1-2", "7.18.5-1", "7.18.5-2"], VeraPdfFailures("ua1", bytes).Distinct().Order());
+        Assert.NotNull(link.Dict.Get(N("Contents")));
+        Assert.NotNull(link.Dict.Get(N("StructParent")));
+        Assert.Empty(VeraPdfFailures("ua1", bytes));
     }
 
     // ── ISO 14289-1, 7.18.3 and 7.17 ────────────────────────────────────────────────────────
@@ -305,46 +313,35 @@ public sealed partial class ConformanceAuditG1Tests
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_AKernelLinkByNameUnderUa1FailsTheRulesOfIssue745()
-    {
-        var bytes = KernelLinkByNameUnderUa1();
-
-        // The construct is in the file: a link by name, with no Contents and no StructParent, which the
-        // Kernel gives no way to set. Layout refuses the same link; the Kernel saves it.
-        using var pdf = new Pdf(bytes);
-        var link = Assert.Single(AnnotationsOf(pdf));
-        Assert.Equal("t", DestKey(link.Dict.Get(N("Dest"))!));
-        Assert.Null(link.Dict.Get(N("Contents")));
-        Assert.Null(link.Dict.Get(N("StructParent")));
-        Assert.Equal(["7.18.1-2", "7.18.5-1", "7.18.5-2"], VeraPdfFailures("ua1", bytes).Distinct().Order());
-    }
-
-    [Fact(Skip = "#745: a Kernel link saves under a PDF/UA-1 claim untagged and without Contents; ISO 14289-1, 7.18.1 and 7.18.5")]
     public void Iso14289_1_7_18_5_AKernelLinkUnderUa1IsRefusedOrTaggedWithContents()
     {
-        byte[] bytes;
-        try
-        {
-            bytes = KernelLinkByNameUnderUa1();
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
-
-        Assert.Empty(VeraPdfFailures("ua1", bytes));
+        var failure = Assert.Throws<InvalidOperationException>(() => KernelLinkByNameUnderUa1());
+        Assert.Contains("7.18.5", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("'t'", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Iso14289_1_7_18_5_ALinkToAnAnchorIsRefusedUnderUa1BecauseItWouldBeUntagged()
+    public void Iso14289_1_7_18_5_ALinkToAnAnchorInATableCellUnderUa1IsTaggedWithContents()
     {
         var doc = NewLayoutDocument(PdfConformance.PdfUA1);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
         doc.Add(new Paragraph("target", new TextStyle { FontRef = font, FontSize = 11 }) { Anchor = "target" });
-        doc.Add(new Paragraph([new TextRun("go", new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "target" })]));
+        doc.Add(CellHolding(new TextStyle { FontRef = font, FontSize = 11, LinkAnchor = "target" }));
 
-        var failure = Assert.Throws<InvalidOperationException>(() => Save(doc));
-        Assert.Contains("7.18.5", failure.Message, StringComparison.Ordinal);
+        var bytes = Save(doc);
+
+        using var pdf = new Pdf(bytes);
+        var link = Assert.Single(AnnotationsOf(pdf));
+        Assert.NotNull(link.Dict.Get(N("Contents")));
+        Assert.NotNull(link.Dict.Get(N("StructParent")));
+        Assert.Empty(VeraPdfFailures("ua1", bytes));
+    }
+
+    private static TableElement CellHolding(TextStyle link)
+    {
+        var table = new TableElement();
+        table.AddRow().AddCell(new Cell([new TextRun("link", link)]));
+        return table;
     }
 
     // ── The same fixture with no claim ──────────────────────────────────────────────────────
@@ -361,41 +358,163 @@ public sealed partial class ConformanceAuditG1Tests
 
     // ── Destinations and text strings that name nothing or are not text (#737 and #738) ──
 
-    [Fact(Skip = "#737: an outline entry for a page the document does not hold is written as /Dest [null /XYZ ...]; ISO 32000-1, 12.3.2.2")]
+    [Fact]
     public void Iso32000_1_12_3_2_2_AnOutlineEntryForAPageOfAnotherDocumentIsRefused()
     {
         using var other = new PdfDocument();
         var foreign = other.AddPage();
         using var doc = new PdfDocument { Timestamp = Pinned };
         doc.AddPage();
-        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "x", DestPage = foreign });
 
-        // Either the save refuses it, or the destination's first operand is an indirect reference.
-        byte[] bytes;
-        try
-        {
-            bytes = Save(doc);
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
+        // ISO 32000-1 and -2, 12.3.2.2: the first element of an explicit destination is an indirect
+        // reference to a page object, so a page this document has no object for cannot be a target.
+        var refusal = Assert.Throws<ArgumentException>(
+            () => doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "foreign title", DestPage = foreign }));
+        Assert.Equal("entry", refusal.ParamName);
+        Assert.Contains("foreign title", refusal.Message, StringComparison.Ordinal);
 
+        // Nothing was added, so the document saves as one that never saw the call.
+        using var fresh = new PdfDocument { Timestamp = Pinned };
+        fresh.AddPage();
+        var bytes = Save(doc);
+        Assert.Equal(Save(fresh), bytes);
         using var pdf = new Pdf(bytes);
-        var item = Assert.Single(Flatten(ReadOutline(pdf).Top));
-        Assert.IsType<PdfIndirectReference>(pdf.Array(item.Dict.Get(N("Dest")))[0]);
+        Assert.Null(pdf.Catalog.Get(N("Outlines")));
     }
 
-    [Fact(Skip = "#738: an unpaired surrogate in a bookmark title is written as UTF-16BE; ISO 32000-2, 7.9.2.2.1")]
-    public void Iso32000_2_7_9_2_2_ABookmarkTitleIsWellFormedUtf16()
+    [Fact]
+    public async Task Iso32000_1_12_3_2_2_ARefusedNestedOutlineEntryLeavesTheValidOnesAndEverySavePath()
     {
+        static PdfDocument Valid(out PdfPage first, out PdfPage second)
+        {
+            var d = new PdfDocument { Timestamp = Pinned };
+            first = d.AddPage();
+            second = d.AddPage();
+            d.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a", DestPage = first });
+            d.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "a1", DestPage = second, Level = 1 });
+            return d;
+        }
+
+        using var other = new PdfDocument();
+        var foreign = other.AddPage();
+
+        PdfDocument AfterRefusals()
+        {
+            var d = Valid(out _, out _);
+
+            // A child of a child, and a sibling after valid entries.
+            foreach (var level in new[] { 2, 1, 0 })
+            {
+                var refusal = Assert.Throws<ArgumentException>(() => d.AddOutlineEntry(
+                    new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad" + level, DestPage = foreign, Level = level }));
+                Assert.Equal("entry", refusal.ParamName);
+            }
+
+            return d;
+        }
+
+        byte[] fresh = [];
+        await SaveMatrix.RunKernel(
+            c => Valid(out _, out _), PdfConformance.None, SaveCall.PrepareForSigning, SaveSettings.None,
+            outcome => fresh = outcome.Bytes);
+        await SaveMatrix.RunKernel(
+            c => AfterRefusals(), PdfConformance.None, SaveCall.PrepareForSigning, SaveSettings.None,
+            outcome => Assert.Equal(fresh, outcome.Bytes));
+    }
+
+    [Theory]
+    [InlineData(SaveCall.Save, SaveSettings.None)]
+    [InlineData(SaveCall.Save, SaveSettings.Linearize)]
+    [InlineData(SaveCall.SaveAsync, SaveSettings.None)]
+    [InlineData(SaveCall.SaveAsync, SaveSettings.Linearize)]
+    public async Task Iso32000_1_12_3_2_2_ARefusedOutlineEntryLeavesSaveAndSaveAsyncAndLinearizedUnchanged(
+        SaveCall call, SaveSettings settings)
+    {
+        static PdfDocument Valid()
+        {
+            var d = new PdfDocument { Timestamp = Pinned };
+            var page = d.AddPage();
+            d.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "ok", DestPage = page });
+            return d;
+        }
+
+        using var other = new PdfDocument();
+        var foreign = other.AddPage();
+
+        PdfDocument AfterRefusal()
+        {
+            var d = Valid();
+            Assert.Throws<ArgumentException>(() => d.AddOutlineEntry(
+                new VellumPdf.Annotations.PdfOutlineEntry { Title = "bad", DestPage = foreign, Level = 1 }));
+            return d;
+        }
+
+        // Both calls are compared with the synchronous save of a document that saw no refused call.
+        byte[] fresh = [];
+        await SaveMatrix.RunKernel(
+            c => Valid(), PdfConformance.None, SaveCall.Save, settings, outcome => fresh = outcome.Bytes);
+        await SaveMatrix.RunKernel(
+            c => AfterRefusal(), PdfConformance.None, call, settings, outcome => Assert.Equal(fresh, outcome.Bytes));
+    }
+
+    [Fact]
+    public void Iso32000_1_12_3_2_2_AnOutlineEntryWithNoPageIsStoredAndTheSaveThrowsAsBefore()
+    {
+        using var doc = new PdfDocument { Timestamp = Pinned };
+        doc.AddPage();
+        doc.AddOutlineEntry(new VellumPdf.Annotations.PdfOutlineEntry { Title = "x", DestPage = null! });
+        Assert.Throws<ArgumentNullException>(() => Save(doc));
+    }
+
+    [Theory]
+    [InlineData(0xD800)]
+    [InlineData(0xDC00)]
+    public void Iso32000_2_7_9_2_2_ABookmarkTitleIsWellFormedUtf16(int unpairedSurrogate)
+    {
+        // The string is built here: xunit's theory data cannot carry a lone surrogate.
+        var title = "lone " + (char)unpairedSurrogate + " end";
         var doc = NewLayoutDocument(PdfConformance.PdfA2b);
         var font = doc.UseTrueTypeFont(DejaVuBytes);
-        doc.Add(new Heading([new TextRun("h", new TextStyle { FontRef = font, FontSize = 11 })]) { BookmarkTitle = "lone \uD800 end" });
+        doc.Add(new Heading([new TextRun("h", new TextStyle { FontRef = font, FontSize = 11 })]) { BookmarkTitle = title });
         using var pdf = new Pdf(Save(doc));
 
         var bytes = Assert.IsType<PdfLiteralString>(Assert.Single(Flatten(ReadOutline(pdf).Top)).Dict.Get(N("Title"))).Bytes.ToArray();
         // Strict decoding throws on an unpaired surrogate.
+        var strict = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+        Assert.Equal("lone \uFFFD end", strict.GetString(bytes, 2, bytes.Length - 2));
+    }
+
+    [Theory]
+    [InlineData(0xD800, "FEFF0061FFFD0062")]
+    [InlineData(0xDC00, "FEFF0061FFFD0062")]
+    public void Iso32000_2_7_9_2_2_AnInfoTitleIsWellFormedUtf16(int unpairedSurrogate, string expected)
+    {
+        var title = "a" + (char)unpairedSurrogate + "b";
+        var doc = NewLayoutDocument(PdfConformance.PdfA2b);
+        doc.Info.Title = title;
+        doc.Add(new Paragraph([new TextRun("p", new TextStyle { FontRef = doc.UseTrueTypeFont(DejaVuBytes), FontSize = 11 })]));
+        var p = AuditScanner.Parse(Save(doc));
+
+        var bytes = Assert.IsType<AuditScanner.PStr>(p.Info!["Title"]).Bytes;
+        Assert.Equal(expected, Convert.ToHexString(bytes));
+        var strict = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+        _ = strict.GetString(bytes, 2, bytes.Length - 2);
+    }
+
+    [Theory]
+    [InlineData(0xD800, "FEFF0061FFFD0062")]
+    [InlineData(0xDC00, "FEFF0061FFFD0062")]
+    public void Iso32000_2_7_9_2_2_AnImageAltTextIsWellFormedUtf16(int unpairedSurrogate, string expected)
+    {
+        var alt = "a" + (char)unpairedSurrogate + "b";
+        var doc = NewLayoutDocument(PdfConformance.PdfA2a);
+        doc.Add(new LayoutImage(VellumPdf.Images.BmpImageLoader.Load(TinyBmp())) { Width = 40, AltText = alt });
+        var p = AuditScanner.Parse(Save(doc));
+
+        // The construct: the Figure element holds /Alt.
+        var figure = Assert.Single(p.Objects, o => o.Dict is { } d && d.Has("Alt"));
+        var bytes = Assert.IsType<AuditScanner.PStr>(figure.Dict!["Alt"]).Bytes;
+        Assert.Equal(expected, Convert.ToHexString(bytes));
         var strict = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
         _ = strict.GetString(bytes, 2, bytes.Length - 2);
     }

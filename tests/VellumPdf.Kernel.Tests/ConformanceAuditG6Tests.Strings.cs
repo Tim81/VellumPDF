@@ -159,17 +159,21 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso32000_1_7_9_2_2_PinsTodayAControlCodePDFDocEncodingLeavesUndefinedIsWrittenAsOneByte()
+    public void Iso32000_1_7_9_2_2_AControlCodePDFDocEncodingLeavesUndefinedTakesTheUtf16BeForm()
     {
-        // Table D.3 marks the codes 0x00 to 0x08, 0x0B, 0x0C and 0x0E to 0x17 as undefined; U+0001 is written as byte 01.
+        // Table D.3 marks the codes 0x00 to 0x08, 0x0B, 0x0C and 0x0E to 0x17 as undefined; U+0001 has no byte of its
+        // own, so the string is UTF-16BE. U+0009, U+000A and U+000D are defined and keep the one-byte form (#778).
         var doc = NewDocument(PdfConformance.None);
-        doc.AddCheckBox(doc.AddPage(), "a\u0001b", Box(700));
+        var page = doc.AddPage();
+        doc.AddCheckBox(page, "a\u0001b", Box(700));
+        doc.AddCheckBox(page, "a\tb", Box(660));
         var p = Scan.Parse(Save(doc));
 
-        Assert.Equal("610162", Convert.ToHexString(Assert.IsType<Scan.PStr>(p.RootFields().Single().Dict!["T"]).Bytes));
+        var names = p.RootFields().Select(f => Convert.ToHexString(Assert.IsType<Scan.PStr>(f.Dict!["T"]).Bytes)).ToList();
+        Assert.Equal(["FEFF006100010062", "610962"], names);
     }
 
-    [Fact(Skip = "Gap #778: a text string with one of the control codes PDFDocEncoding leaves undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) is written as one byte (ISO 32000-1, 7.9.2.2: a text string is encoded in PDFDocEncoding or UTF-16BE; Annex D.3 marks those codes undefined).")]
+    [Fact]
     public void Iso32000_1_7_9_2_2_ATextStringHoldsNoCodePDFDocEncodingLeavesUndefined()
     {
         var undefined = new HashSet<byte>(Enumerable.Range(0, 9).Concat([0x0B, 0x0C]).Concat(Enumerable.Range(0x0E, 10)).Concat([0x7F, 0x9F, 0xAD]).Select(i => (byte)i));
@@ -208,7 +212,7 @@ public sealed partial class ConformanceAuditG6Tests
         Assert.Contains(tokens, t => t.Raw == "3000000000.0");
         Assert.DoesNotContain(p.Tokens, t => t.Kind == 'I' && Math.Abs(long.Parse(t.Raw, CultureInfo.InvariantCulture)) > 2147483647L);
 
-        // veraPDF 2b reports no 6.1.13 rule for the file (it does report the font: the #671 row).
+        // veraPDF 2b reports no 6.1.13 rule for the file.
         Assert.DoesNotContain(Failed(PdfConformance.PdfA2b, Save(NewBig())), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
     }
 
@@ -256,26 +260,30 @@ public sealed partial class ConformanceAuditG6Tests
     }
 
     [Fact]
-    public void Iso19005_2_6_1_13_PinsTodayAFontSizeAbove3p403e38AndAValueOver32767BytesAreWritten()
+    public void Iso19005_2_6_1_13_AValueOver32767BytesIsRefused()
     {
-        var size = NewDocument(PdfConformance.PdfA2b);
-        size.AddTextField(size.AddPage(), "t", Box(700), "v", new FormFieldOptions { FontSize = 1e39 });
-        var sizeBytes = Save(size);
         var value = NewDocument(PdfConformance.PdfA2b);
         value.AddTextField(value.AddPage(), "t", Box(700), new string('a', 40000));
-        var valueBytes = Save(value);
+        using var ms = new MemoryStream();
 
-        // The construct: the Tf operand is a 1e39 real, and /V is 40000 bytes.
-        Assert.Contains("/Helv 1000000000000000000000000000000000000000.0 Tf", Encoding.Latin1.GetString(sizeBytes), StringComparison.Ordinal);
-        var v = Assert.IsType<Scan.PStr>(Scan.Parse(valueBytes).Widgets().Single().Dict!["V"]);
-        Assert.Equal(40000, v.Bytes.Length);
+        var refusal = Assert.Throws<InvalidOperationException>(() => value.Save(ms));
 
-        // veraPDF 2b: 6.1.13-2 (a real above 3.403e38) and 6.1.13-3 (a string over 32767 bytes), each with the font rule.
-        Assert.Equal(["6.1.13-2", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, sizeBytes));
-        Assert.Equal(["6.1.13-3", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, valueBytes));
+        Assert.StartsWith("The value of the form field 't' is 40000 bytes as written.", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ms.Length);
     }
 
-    [Fact(Skip = "Gap #666: a form font size above 3.403e38 and a field value over 32767 bytes are written under a PDF/A claim and fail 6.1.13 (veraPDF 6.1.13-2 and 6.1.13-3).")]
+    [Fact]
+    public void Iso19005_2_6_1_13_AFontSizeAbove3p403e38IsRefused()
+    {
+        var doc = NewDocument(PdfConformance.PdfA2b);
+        doc.AddTextField(doc.AddPage(), "t", Box(700), "v", new FormFieldOptions { FontSize = 1e39 });
+        using var ms = new MemoryStream();
+
+        Assert.Throws<InvalidOperationException>(() => doc.Save(ms));
+        Assert.Equal(0, ms.Length);
+    }
+
+    [Fact]
     public void Iso19005_2_6_1_13_AFormFileKeepsEveryRealAndStringWithinTheLimits()
     {
         var failures = new List<string>();
@@ -307,46 +315,23 @@ public sealed partial class ConformanceAuditG6Tests
     // ── ISO 19005-2 6.1.13, ISO 32000-1 7.3.5 (#740): the names a radio group writes ─────────
 
     [Fact]
-    public void Iso19005_2_6_1_13_PinsTodayARadioExportValueOf128BytesAndTwoValuesAbove255CollideAsQuestionMarks()
-    {
-        var longName = NewDocument(PdfConformance.PdfA2b);
-        var page = longName.AddPage();
-        longName.AddRadioButtonGroup("r", [new RadioOption(page, Box(700), new string('E', 128)), new RadioOption(page, Box(660), "B")], "B");
-        var longBytes = Save(longName);
-
-        var cjk = NewDocument(PdfConformance.PdfA2b);
-        var cjkPage = cjk.AddPage();
-        cjk.AddRadioButtonGroup("r", [new RadioOption(cjkPage, Box(700), "漢"), new RadioOption(cjkPage, Box(660), "字")], "字");
-        var cjkFile = Scan.Parse(Save(cjk));
-
-        // The construct: the on-state key of the first button is 128 characters long.
-        var first = Scan.Parse(longBytes);
-        Assert.Equal(128, OnStateKey(first, first.Widgets()[0]).Length);
-        Assert.Equal(["6.1.13-4", "6.2.11.4.1-1"], Failed(PdfConformance.PdfA2b, longBytes));
-
-        // Two different export values are written as the same name /? and V names both buttons' on state.
-        var keys = cjkFile.Widgets().Select(w => OnStateKey(cjkFile, w)).ToList();
-        Assert.Equal(["?", "?"], keys);
-        Assert.Equal("?", Assert.IsType<Scan.PName>(cjkFile.FieldNamed("r").Dict!["V"]).Text);
-    }
-
-    [Fact(Skip = "Gap #740: a radio export value is written as a name without a length or character check: 128 bytes fail 6.1.13-4 under PDF/A, and two characters above U+00FF both become /? so V cannot name one button (ISO 32000-2, 7.3.5: names that differ denote different objects).")]
     public void Iso19005_2_6_1_13_ARadioExportValueIsANameOfAtMost127BytesThatNamesOneButton()
     {
-        var tooLong = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "r", [new RadioOption(page, Box(700), new string('E', 128)), new RadioOption(page, Box(660), "B")], "B"), PdfConformance.PdfA2b);
-        if (tooLong is not null)
+        foreach (var values in new string[][] { [new string('E', 128), "B"], ["\u6F22", "\u5B57"] })
         {
-            var key = OnStateKey(tooLong, tooLong.Widgets()[0]);
-            Assert.True(key.Length <= 127, $"a name of {key.Length} bytes");
-        }
+            var p = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
+                "r", [new RadioOption(page, Box(700), values[0]), new RadioOption(page, Box(660), values[1])], values[1]), PdfConformance.PdfA2b);
+            if (p is null)
+                continue;
 
-        var collide = SaveOrRefusal((d, page) => d.AddRadioButtonGroup(
-            "r", [new RadioOption(page, Box(700), "漢"), new RadioOption(page, Box(660), "字")], "字"), PdfConformance.PdfA2b);
-        if (collide is not null)
-        {
-            var keys = collide.Widgets().Select(w => OnStateKey(collide, w)).ToList();
+            var field = p.FieldNamed("r").Dict!;
+            var kids = p.Arr(field["Kids"]).Select(r => p.Dict(r)).ToList();
+            var keys = kids.Select(k => p.Dict(p.Dict(k["AP"])["N"]).Entries.Select(e => e.Key).Single(n => n != "Off")).ToList();
+            Assert.All(keys, k => Assert.True(k.Length <= 127, $"a name of {k.Length} bytes"));
             Assert.Equal(keys.Count, keys.Distinct().Count());
+            // ISO 32000-2, Table 230: /Opt has one export value for each widget, in the order of /Kids.
+            Assert.Equal(values, p.Arr(field["Opt"]).Select(o => Decode(Assert.IsType<Scan.PStr>(o))));
+            Assert.Single(kids, k => k.Name("AS") == field.Name("V"));
         }
     }
 }

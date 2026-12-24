@@ -9,6 +9,13 @@ namespace VellumPdf.Layout.Elements;
 /// <remarks>
 /// A value this enumeration does not name is stored. <see cref="ListElement.FormatMarker"/> then
 /// emits the bullet.
+/// <para><see cref="UnorderedDisc"/>, <see cref="UnorderedCircle"/> and <see cref="UnorderedSquare"/> mark
+/// every nesting level with their own shape. <see cref="Unordered"/> cycles through three characters down
+/// the levels; see <see cref="ListElement"/>.</para>
+/// <para>A tagged save writes a marker drawn as a path as an artifact, with no <c>Lbl</c> for the item. A
+/// font that maps the character to a blank glyph shows no marker, as with <see cref="Unordered"/>.</para>
+/// <para><b>Do not pass</b> a value this enumeration does not name: it draws a bullet today, and a
+/// later version can give it a meaning, as happened to 4 to 9.</para>
 /// </remarks>
 public enum ListStyle
 {
@@ -32,10 +39,62 @@ public enum ListStyle
 
     /// <summary>Ordered list numbered with lowercase Roman numerals (i., ii., iii.).</summary>
     /// <remarks>
+    /// Above 3999 the m repeats: 4000 is mmmm.
     /// Zero and negative indices are formatted as decimal numbers in the current culture; see
     /// <see cref="ListElement.FormatMarker"/>.
     /// </remarks>
     OrderedRoman,
+
+    /// <summary>Ordered list numbered with uppercase letters (A., B., C.).</summary>
+    /// <remarks>
+    /// The sequence of <see cref="OrderedAlpha"/> in upper case: after Z. comes AA. Zero and negative
+    /// indices give a marker that is only the full stop.
+    /// </remarks>
+    OrderedUpperAlpha,
+
+    /// <summary>Ordered list numbered with uppercase Roman numerals (I., II., III.).</summary>
+    /// <remarks>
+    /// Above 3999 the M repeats: 4000 is MMMM.
+    /// Zero and negative indices are formatted as decimal numbers in the current culture; see
+    /// <see cref="ListElement.FormatMarker"/>.
+    /// </remarks>
+    OrderedUpperRoman,
+
+    /// <summary>Unordered list marked with a solid circle at every level.</summary>
+    /// <remarks>
+    /// The marker is U+2022 where the item's font, or a font of its
+    /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled circle drawn as a path,
+    /// which Symbol and ZapfDingbats get. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// A path marker is not linked, also where the item's style sets a link.
+    /// </remarks>
+    UnorderedDisc,
+
+    /// <summary>Unordered list marked with an open circle at every level.</summary>
+    /// <remarks>
+    /// The marker is U+25E6 where the item's font, or a font of its
+    /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a stroked circle drawn as a path.
+    /// None of the Standard 14 fonts draws U+25E6, so with one of them and no fallback font that holds
+    /// it the marker is a path. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// A path marker is not linked, also where the item's style sets a link.
+    /// </remarks>
+    UnorderedCircle,
+
+    /// <summary>Unordered list marked with a solid square at every level.</summary>
+    /// <remarks>
+    /// The marker is U+25AA where the item's font, or a font of its
+    /// <see cref="TextStyle.FallbackFonts"/>, draws it, and otherwise a filled square drawn as a path.
+    /// None of the Standard 14 fonts draws U+25AA, so with one of them and no fallback font that holds
+    /// it the marker is a path. Poppler's <c>pdftotext</c> did not return a path marker.
+    /// A path marker is not linked, also where the item's style sets a link.
+    /// </remarks>
+    UnorderedSquare,
+
+    /// <summary>List with no marker.</summary>
+    /// <remarks>
+    /// The item text starts where it does in a list with a narrow marker, and each item keeps a line of
+    /// its own style's leading. A tagged save writes no <c>Lbl</c> for the item.
+    /// </remarks>
+    UnorderedNone,
 }
 
 /// <summary>
@@ -50,8 +109,8 @@ public enum ListStyle
 /// <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. Marker formatting of zero and
 /// negative indices is on <see cref="FormatMarker"/>.
 /// <para>The marker of a level is the list's own <see cref="Style"/> in an ordered list, numbered
-/// from 1 under each parent whatever the level, and in an unordered list one of three characters
-/// that repeat down the levels: U+2022 bullet at levels 1, 4, 7 and so on, U+25E6 white bullet at
+/// from 1 under each parent whatever the level, and in an <see cref="ListStyle.Unordered"/> list
+/// one of three characters that repeat down the levels: U+2022 bullet at levels 1, 4, 7 and so on, U+25E6 white bullet at
 /// 2, 5, 8, and U+25AA black small square at 3, 6, 9. Only the first two levels exist with the
 /// setting off. A font that cannot encode the character does not draw it as <c>?</c>: the white
 /// bullet gives way to U+2013 en dash and the small square to the bullet. Twelve of the Standard
@@ -62,15 +121,17 @@ public enum ListStyle
 /// character</b>, which they draw as <c>?</c> with a <see cref="Document.TextEncodingWarnings"/>
 /// entry for each, as before nested markers were chosen by font: they read a byte through their own
 /// encoding and not WinAnsiEncoding, so no other character is one they draw as itself.</para>
+/// <para>The four styles from <see cref="ListStyle.UnorderedDisc"/> to
+/// <see cref="ListStyle.UnorderedNone"/> keep their own marker at every level; see
+/// <see cref="ListStyle"/>.</para>
 /// <para>With the setting on, the marker of level <c>n</c> starts <c>(n - 1)</c> times
 /// <see cref="Indent"/> from the list's left edge, and its text starts at the larger of <c>n</c>
 /// times <see cref="Indent"/> and the marker's right edge. The gutter rules of
 /// <see cref="Indent"/> apply to each level in the same way, with that start as the left edge a
 /// clamped text keeps clear of, and a clamped entry of any level is counted by
 /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. A tagged document gives every item of
-/// every level a <c>LI</c> of its own under the <c>L</c> of the piece of the list on that page,
-/// so a list split over pages has one <c>L</c> per page, and not an <c>L</c> inside the text of
-/// its parent. Everything a list laid out with every level decides (its size, which entries fit a
+/// every level a <c>LI</c> of its own under the <c>L</c> of the list, and not under an <c>L</c>
+/// inside the text of its parent. Everything a list laid out with every level decides (its size, which entries fit a
 /// page, anchors, pagination) sees every level. A list laid out as it was before the fixes below
 /// draws two levels whatever the setting, refuses nothing below them for itself, and reports the
 /// items it leaves out as <see cref="LayoutDiagnosticCode.NestedListLevelsNotDrawn"/>. The refusals
@@ -119,6 +180,32 @@ public enum ListStyle
 /// refused where a list reports <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/> or
 /// <see cref="LayoutDiagnosticCode.ListEntryPartDropped"/>, and a list that reports neither
 /// does not make it refuse.</para>
+/// <para><b>Under <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> the <c>L</c> of an ordered list
+/// carries <c>ListNumbering</c>.</b> ISO 14289-1, 7.6 requires it, and the value follows
+/// <see cref="Style"/>: <c>Decimal</c> for <see cref="ListStyle.OrderedDecimal"/>, <c>LowerAlpha</c> for
+/// <see cref="ListStyle.OrderedAlpha"/>, <c>LowerRoman</c> for <see cref="ListStyle.OrderedRoman"/>,
+/// <c>UpperAlpha</c> for <see cref="ListStyle.OrderedUpperAlpha"/> and <c>UpperRoman</c> for
+/// <see cref="ListStyle.OrderedUpperRoman"/>. ISO 14289-1 asks for the attribute on ordered lists only;
+/// <see cref="ListStyle.UnorderedDisc"/>, <see cref="ListStyle.UnorderedCircle"/>,
+/// <see cref="ListStyle.UnorderedSquare"/> and <see cref="ListStyle.UnorderedNone"/> write <c>Disc</c>,
+/// <c>Circle</c>, <c>Square</c> and <c>None</c>.
+/// A list that a page end splits is one <c>L</c> and carries it once, and an item that it splits is one
+/// <c>LI</c> with one <c>LBody</c>, where each piece is drawn once, after the piece before it, on a page of
+/// the same document; a piece drawn any other way, or back on an earlier page of the split, starts
+/// elements of its own. An
+/// <see cref="ListStyle.Unordered"/> list and a style the enumeration does not name write no attribute, and
+/// neither does any list under another claim or none. ISO 32000-1, 14.8.5.5 makes it optional in the PDF 1.7
+/// files of PDF/A-2a, 2b and 2u. A file with no claim is PDF 2.0, where ISO 32000-2, 14.8.5.5 reads a list
+/// without the attribute as unordered, so a tagged save presents an ordered list as unordered.
+/// The claim in force when the list is drawn decides: <see cref="Document.Save(Stream)"/> draws the list, and a
+/// caller that draws with <see cref="Rendering.ListRenderer"/> on a
+/// <see cref="VellumPdf.Document.PdfDocument"/> sets its <c>Conformance</c> first.
+/// <b>Do not change</b> the claim after drawing.
+/// ISO 32000-1 takes the alphabet of <c>LowerAlpha</c> and <c>UpperAlpha</c> from the <c>Lang</c> in effect,
+/// while the labels of <see cref="ListStyle.OrderedAlpha"/> and <see cref="ListStyle.OrderedUpperAlpha"/> are
+/// always the letters a to z and A to Z.
+/// <b>Do not rely</b> on that attribute to describe the labels of a list in a language whose alphabet is
+/// not a to z.</para>
 /// <para><b>Attention</b>: an item whose text holds only white space is laid out at the leading of
 /// <see cref="TextStyle.Default"/>, as on <see cref="Paragraph"/>, while its marker is laid out in
 /// the item's own style, so the marker's line can be the one that does not fit where the item
@@ -312,7 +399,9 @@ public sealed class ListElement
     /// </summary>
     /// <remarks>
     /// The rule, the refusals and the position are those of <see cref="Paragraph.Anchor"/>. A list
-    /// with no items has no line; its destination is at the top of the box the list would fill.
+    /// with no items has no line; its destination is at the top of the box the list would fill. A
+    /// <see cref="Rendering.ListRenderer"/> built with a start item past the first draws from that
+    /// entry, so the destination is at the first entry it draws.
     /// <para>A <see cref="TextStyle.LinkAnchor"/> or a
     /// <see cref="TextRun.PageReference(string, TextStyle)"/> names an anchor; the refusals and
     /// their limits are on <see cref="TextStyle.LinkAnchor"/>. A reference prints the page this
@@ -335,8 +424,8 @@ public sealed class ListElement
     /// <b>A caption whose text is empty or only white space is refused.</b> This <c>init</c>
     /// accessor throws <see cref="ArgumentException"/>, <c>ParamName</c> <c>Caption</c>, when no
     /// run of the caption holds a character for which <see cref="char.IsWhiteSpace(char)"/> is
-    /// false and no run is a page or heading reference, because the caption would draw nothing and be tagged
-    /// as an empty <c>Caption</c> element. A page or heading reference holds text the save fills in, so a
+    /// false and no run is a page, heading or caption reference, because the caption would draw nothing and be tagged
+    /// as an empty <c>Caption</c> element. A page, heading or caption reference holds text the save fills in, so a
     /// caption that holds one is accepted.
     /// <para><b>Do not pass</b> a caption made only of characters that are not white space and
     /// show nothing, such as U+200B ZERO WIDTH SPACE. It is accepted today and tagged as a
@@ -344,9 +433,8 @@ public sealed class ListElement
     /// <para>The caption is laid out at the content width of the list, inside its margins, and is
     /// drawn above the first item. A list that splits across pages shows it once, with the first
     /// part, and the caption is not left at the bottom of a page without the first item. In a
-    /// tagged document it is the first child of the <c>L</c> element of that part, ahead of the
-    /// <c>LI</c> elements. The <c>L</c> element of each other part is as it was without a
-    /// caption.</para>
+    /// tagged document it is the first child of the list's <c>L</c> element, ahead of the <c>LI</c>
+    /// elements.</para>
     /// <para><b>The save refuses a list whose caption leaves an empty page room for only part of
     /// its first entry, or for none.</b> It throws <see cref="InvalidOperationException"/> as the
     /// remarks of <see cref="Elements.Caption"/> give. Below other content the list moves to the next page. A list without a caption
@@ -355,15 +443,23 @@ public sealed class ListElement
     /// <para>The caption's runs are read before the layout as a paragraph's are.
     /// <see cref="Anchor"/> names the top of the caption, which is the top of the list as
     /// drawn.</para>
+    /// <para><b>A caption that <see cref="Document.CaptionNumbering"/> counts is not given to a
+    /// second element.</b> The save throws <see cref="InvalidOperationException"/> before any
+    /// layout, naming two sites, for one counted <see cref="Elements.Caption"/> that two elements
+    /// hold or that two placements both draw, because it would carry one number in two places. Give
+    /// each element its own caption, or set <see cref="Elements.Caption.Numbered"/> to false.
+    /// <see cref="CaptionNumbering"/> has the rule and the table of refusals.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from this <c>init</c> accessor when no run of the caption holds a character that is
-    /// not white space and none is a page or heading reference.
+    /// not white space and none is a page, heading or caption reference.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Document.Save(System.IO.Stream)"/> and the other save overloads, not
     /// from this property, in the cases the remarks above give. Do not rely on which message a
     /// refusal gives; the remarks of <see cref="Elements.Caption"/> say why.
+    /// With <see cref="Document.CaptionNumbering"/> set, also for the refusals on
+    /// <see cref="CaptionNumbering"/>.
     /// </exception>
     public Caption? Caption
     {
@@ -432,6 +528,9 @@ public sealed class ListElement
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public TextStyle? DefaultStyle { get; init; }
 
@@ -493,10 +592,13 @@ public sealed class ListElement
     /// ordered children as well, restarting the sequence at 1 under each parent.
     /// </summary>
     /// <remarks>
-    /// Zero and negative are not refused. For those, Decimal and Roman give the number in the
-    /// current culture followed by a full stop, so <c>-1</c> gives <c>-1.</c> under <c>en-US</c>
-    /// and a U+2212 minus sign under <c>sv-SE</c>, and Alpha gives the full stop alone. Unordered,
+    /// Zero and negative are not refused. For those, Decimal and both Roman styles give the number in
+    /// the current culture followed by a full stop, so <c>-1</c> gives <c>-1.</c> under <c>en-US</c>
+    /// and a U+2212 minus sign under <c>sv-SE</c>, and both Alpha styles give the full stop alone. Unordered,
     /// and a style <see cref="ListStyle"/> does not name, give the bullet for every index.
+    /// <see cref="ListStyle.UnorderedDisc"/>, <see cref="ListStyle.UnorderedCircle"/> and
+    /// <see cref="ListStyle.UnorderedSquare"/> give U+2022, U+25E6 and U+25AA, also where the list draws the
+    /// shape as a path, and <see cref="ListStyle.UnorderedNone"/> gives the empty string.
     /// <para>Do not pass an index below 1. A later major version will refuse one.</para>
     /// </remarks>
     public string FormatMarker(int index) => Style switch
@@ -505,6 +607,12 @@ public sealed class ListElement
         ListStyle.OrderedDecimal => $"{index}.",
         ListStyle.OrderedAlpha => $"{ToBijectiveAlpha(index)}.",
         ListStyle.OrderedRoman => $"{ToRoman(index)}.",
+        ListStyle.OrderedUpperAlpha => $"{ToBijectiveAlpha(index).ToUpperInvariant()}.",
+        ListStyle.OrderedUpperRoman => $"{ToRoman(index).ToUpperInvariant()}.",
+        ListStyle.UnorderedDisc => "\u2022",
+        ListStyle.UnorderedCircle => "\u25E6",
+        ListStyle.UnorderedSquare => "\u25AA",
+        ListStyle.UnorderedNone => "",
         _ => "•",
     };
 

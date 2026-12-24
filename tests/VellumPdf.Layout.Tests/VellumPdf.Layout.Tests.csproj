@@ -29,6 +29,10 @@
     <Compile Include="..\VellumPdf.Kernel.Tests\TestTimestampClient.cs" Link="TestTimestampClient.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\VellumPdf.TestSupport\SaveMatrix\*.cs" Link="SaveMatrix\%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- In-tree fonts, copied beside the test assembly so embedded-font tests need no system font
        directory. DejaVu Sans has the no-break-space glyphs; the Liberation faces are the bundled
        substitutes. -->

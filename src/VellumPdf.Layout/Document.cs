@@ -63,7 +63,8 @@ public sealed class Document : IDisposable
     /// A save before an element is added throws <see cref="InvalidOperationException"/>, unless a
     /// check the save runs earlier fails first; see <see cref="Save(System.IO.Stream)"/>.
     /// </remarks>
-    public Document() { }
+    public Document() =>
+        _pdf.LimitRetryNote = " This Document cannot be saved again, so build a new one with the corrected value.";
 
     private readonly PdfDocument _pdf = new();
     private readonly List<IRenderer> _content = [];
@@ -100,11 +101,18 @@ public sealed class Document : IDisposable
     /// <remarks>
     /// Empty until a save (or signing prep) has run, and replaced by each one that succeeds. A save
     /// that threw leaves it as it was, with one exception: a refusal by
-    /// <see cref="StrictDiagnostics"/> fills it with the items the refused layout reported, because
-    /// that layout is the document's only one.
+    /// <see cref="StrictDiagnostics"/> fills it with the items reported up to the refusal.
     /// <para>The order is drawing order, except that
-    /// <see cref="LayoutDiagnosticCode.BandTruncated"/> items follow all the others, and
-    /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> items, which the templates alone decide,
+    /// and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>,
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> and
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> items, which the elements and the
+    /// document's own settings alone decide, are reported before the layout starts. Once the pages are
+    /// drawn come the <see cref="LayoutDiagnosticCode.BandTruncated"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> items, then the
+    /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> items, which the save finds when
+    /// it writes the fonts. <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> is last.</para>
     /// <para>The codes, each described on <see cref="LayoutDiagnosticCode"/>:
     /// <see cref="LayoutDiagnosticCode.NullTextRunStyle"/> (a run with a null style that yields no
     /// word), <see cref="LayoutDiagnosticCode.UnencodableCharacter"/> (a character written as
@@ -127,16 +135,33 @@ public sealed class Document : IDisposable
     /// selects a Standard 14 font under a conformance claim),
     /// <see cref="LayoutDiagnosticCode.JpxImageNotAllowedByPdfA"/> (a JP2 image whose colour
     /// specifications, colour method, colour-channel count or colour-channel bit depths PDF/A-2 does not allow),
-    /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a table cell or a
-    /// running band that a PDF/UA-1 claim left unwritten),
+    /// <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (a link in the style of a
+    /// running band, or a blank one in a string table cell, that a PDF/UA-1 claim left unwritten),
+    /// <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> (a first heading below H1,
+    /// or a descent that skips a level, under a PDF/UA-1 claim),
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> and
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> (a PDF/UA-1 document with no
+    /// <c>dc:title</c>, or with no language declared for some text),
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/> (a <c>Language</c> that is not a language
+    /// tag, under PDF/A-2a or PDF/UA-1),
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> (a font a page uses that states
+    /// Restricted License or bitmap-only embedding, under a claim),
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> (a private-use character drawn
+    /// with no replacement text under PDF/A-2a),
     /// <see cref="LayoutDiagnosticCode.ToUnicodeValueSubstituted"/> (a character whose ToUnicode
     /// value the claim forbids, written as another; a warning, which
     /// <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.BandTruncated"/> (mirroring <see cref="BandTruncations"/>),
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> (a brace token in a band's text that the
+    /// band does not replace),
     /// <see cref="LayoutDiagnosticCode.PreformattedLineWrapped"/> (a preformatted line split with a
     /// marker; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.CellWhiteSpaceDropped"/> (a table cell's tab, line break or
     /// other control white space left out of what is drawn; also a warning),
+    /// <see cref="LayoutDiagnosticCode.SurplusCell"/> (a table cell not drawn because it got no
+    /// column),
+    /// <see cref="LayoutDiagnosticCode.IrregularTable"/> (under a PDF/UA-1 claim, a table whose
+    /// cells are not a regular grid; a warning, which <see cref="StrictDiagnostics"/> saves),
     /// <see cref="LayoutDiagnosticCode.KeepWithNextRelaxed"/>,
     /// <see cref="LayoutDiagnosticCode.KeepTogetherRelaxed"/> and
     /// <see cref="LayoutDiagnosticCode.MinLinesRelaxed"/> (a request to keep elements together or
@@ -149,7 +174,12 @@ public sealed class Document : IDisposable
     /// <see cref="LayoutDiagnosticCode.DiagnosticsDropped"/> after them when it dropped any, so the
     /// list can hold 1,001. That item's <see cref="LayoutDiagnostic.Count"/> is the number of
     /// occurrences dropped. A repeat of a stored item adds to its count. No message quotes caller
-    /// text beyond the one code point it names.</para>
+    /// text beyond the one code point it names, the token of a
+    /// <see cref="LayoutDiagnosticCode.UnknownBandToken"/> item, cut after 64 characters, and the
+    /// text of a <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/> item's heading,
+    /// the value of a <see cref="LayoutDiagnosticCode.LanguageNotATag"/> item, the font name of a
+    /// <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> item and the drawn string of a
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/> item, each cut after 40.</para>
     /// <para><b>What is not reported.</b> A <see cref="DrawContext"/> you construct carries no
     /// channel, so a built-in renderer drawn with it reports nothing of its own. A character
     /// written as <c>?</c> on the document's canvas is still listed, because it is read from the
@@ -182,14 +212,21 @@ public sealed class Document : IDisposable
     /// <see cref="SaveAsync(System.IO.Stream, System.Threading.CancellationToken)"/>,
     /// <see cref="SaveAsync(string, System.Threading.CancellationToken)"/>) and signing preparation
     /// through <c>VellumPdf.Signing</c> throw <see cref="InvalidOperationException"/> from the
-    /// call, after the layout and before anything is written. The message names the first error
+    /// call, normally after the layout and before anything is written. The message names the first error
     /// item and how many further stored error items there were; errors dropped past the channel's
-    /// limit are not in that number. A stream is left as it was. An existing file at the path keeps
-    /// its bytes, and a file the save created is removed. The document cannot be saved again, as
-    /// after any failure once the layout has started.
+    /// limit are not in that number. When every error was dropped, because warnings filled the
+    /// channel first, the message names the first error dropped as it names a stored item, says that
+    /// <see cref="Diagnostics"/> does not list it, and gives the number of error reports. A strict refusal
+    /// that leaves the document unsaveable says so at the end of its message. A stream is left as it was. An existing file at the path keeps
+    /// its bytes, and a file the save created is removed. <b>A refusal raised during or after the
+    /// layout leaves the document unsaveable</b>, as any failure once the layout has started does.
+    /// One raised before it, as those of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> and,
+    /// under a claim, <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> are, leaves it
+    /// saveable once the cause is fixed. Which refusal a document with several defects gets is not
+    /// part of the contract; do not rely on it.
     /// <para>A save precondition (a null or unwritable destination, a disposed document, an option
     /// conflict) and a refusal raised while the document is laid out, including a non-finite value
-    /// the canvas refuses, are reported first, exactly as with the switch off. A refusal that only
+    /// the canvas refuses, are reported first, exactly as with the switch off, except that an <see cref="LayoutDiagnosticCode.UnknownBandToken"/> refusal comes before the layout, and so do, under a claim, those of <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>, <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>, <see cref="LayoutDiagnosticCode.LanguageNotATag"/> and <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>. A refusal that only
     /// writing the PDF would raise, such as a signature page past the last page or a null inside a
     /// <see cref="PdfDictionary"/>, is not reached: the strict refusal comes first. So is a
     /// cancellation seen after the layout started: a token cancelled while an element is drawn
@@ -227,7 +264,7 @@ public sealed class Document : IDisposable
 
     /// <summary>Document metadata (title, author, subject, keywords, etc.).</summary>
     /// <remarks>
-    /// Layout validates no field of this dictionary. Each entry is written to <c>/Info</c> as
+    /// Layout validates no field of this dictionary, and under <see cref="PdfConformance.PdfUA1"/> only reads <c>Title</c> (reported as <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/> when null or empty, and, when set, as text with no language for <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>) and <c>Subject</c> (the same, when set). Each entry is written to <c>/Info</c> as
     /// given. The XMP metadata can differ from <c>/Info</c>. The XMP copy drops the C0 control
     /// characters other than tab, line feed and carriage return, replaces an unpaired surrogate
     /// with U+FFFD, can leave out an empty entry, and carries <c>VellumPdf</c> as the producer when
@@ -271,6 +308,10 @@ public sealed class Document : IDisposable
     /// and how many an element needs is itself a function of this size. The content area can also
     /// leave an image a width or height at which the image cannot be drawn; see
     /// <see cref="LayoutImage.Width"/>.
+    /// <para><b>Under a PDF/A-2 claim a width or height, as written, under 3 or over 14,400 units
+    /// is refused</b>, before any layout, because ISO 19005-2, 6.1.13 allows no other page boundary
+    /// and the file would not comply. So is a written coordinate beyond 3.403 × 10^38. The document
+    /// stays saveable: choose another size. <b>Do not pass</b> such a size without a claim.</para>
     /// </exception>
     public PdfRectangle PageSize
     {
@@ -288,12 +329,31 @@ public sealed class Document : IDisposable
     /// <para>A value the enumeration does not name is accepted and stamped as PDF/A-2b.</para>
     /// <para>Do not pass a value the enumeration does not name. A later major version will refuse
     /// it.</para>
-    /// <para>Under PDF/UA-1, a link to an anchor or a page reference is refused (see
-    /// <see cref="TextStyle.LinkAnchor"/> and
-    /// <see cref="TextRun.PageReference(string, TextStyle)"/>), and a
-    /// <see cref="TextStyle.LinkUri"/> in the style of a table cell or running band is left out and
-    /// reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/> (see
-    /// <see cref="TextStyle.LinkUri"/>).</para>
+    /// <para>Under PDF/UA-1 a link in a paragraph, heading, list item, table cell, caption, note
+    /// block or anchored block is tagged. A link to an anchor in a running band is refused (see
+    /// <see cref="TextStyle.LinkAnchor"/>), and a <see cref="TextStyle.LinkUri"/> in the style of a
+    /// running band is left out and reported as <see cref="LayoutDiagnosticCode.LinkNotWritten"/>
+    /// (see <see cref="TextStyle.LinkUri"/>). A custom renderer's link is tagged
+    /// (<see cref="Core.DrawContext.AddUriLinkAnnotation"/>). A tagged link with no text and a blank URI is refused by
+    /// the save while it is drawn, after which the document cannot be saved again, because it has no
+    /// description (ISO 14289-1, 7.18.5); one that lies wholly outside the page is exempt
+    /// (7.18.1) and is not refused, and the library counts one that only touches the edge as outside. Nor is the link of a string table cell
+    /// whose text and URI are both blank: that link is left out, and each line the cell draws inside itself,
+    /// with a width, counts in <see cref="LayoutDiagnosticCode.LinkNotWritten"/>.</para>
+    /// <para>Under PDF/UA-1 the save also reports a missing title and a missing language, each one
+    /// error before any layout, which <see cref="StrictDiagnostics"/> refuses. A title is missing
+    /// when <see cref="Info"/><c>.Title</c> is null or empty, because the writer then leaves out
+    /// <c>dc:title</c> (ISO 14289-1, 7.1); a title of only white space is written and is not
+    /// reported. The language is reported as <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>
+    /// only when <see cref="Language"/> is null, empty or white space <b>and</b> some text the save
+    /// writes has no language declared on itself or on an enclosing element, because clause 7.2 allows
+    /// each piece of text to declare its own; see that code for which text counts.
+    /// <b>Do not claim PDF/UA-1</b> without a title and a language; a later major version refuses it.</para>
+    /// <para>Under PDF/UA-1 a <see cref="Heading"/> that is the first one and is not level 0, or
+    /// whose tag is more than one level below the previous heading's tag (every level from 5 up, and every negative level, is H6), is written as given and
+    /// reported as <see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>, which
+    /// <see cref="StrictDiagnostics"/> refuses. <b>Do not pass</b> such a sequence of levels, such
+    /// as 0, 2; a later major version refuses it. PDF/A-2a reports nothing here.</para>
     /// <para>Combined with <see cref="Encrypt"/>, the save throws
     /// <see cref="InvalidOperationException"/> for every PDF/A level, because ISO 19005-2 §6.1.3
     /// forbids the <c>Encrypt</c> key in a PDF/A file. For PDF/UA-1 it throws only when the
@@ -315,11 +375,16 @@ public sealed class Document : IDisposable
     /// warning that <see cref="StrictDiagnostics"/> saves; text extraction returns the value
     /// written. <b>Do not pass</b> U+FEFF, which is also a byte order mark, to such a
     /// document.</para>
+    /// <para>Under PDF/A-2a a private-use character that Layout draws in an embedded font that has
+    /// a glyph for it, with no <see cref="Elements.TextRun.ActualText"/>, is listed as
+    /// <see cref="LayoutDiagnosticCode.PrivateUseWithoutActualText"/>, an error that
+    /// <see cref="StrictDiagnostics"/> refuses.</para>
     /// <para>A style with <see cref="TextStyle.FallbackFonts"/> is refused rather than reported:
     /// under a claim the save throws for a Standard 14 primary font, a character no font of the
-    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and a
-    /// private-use character under PDF/A-2a. See <see cref="TextStyle.FallbackFonts"/> for when each
-    /// is raised.</para>
+    /// chain covers, U+0000, U+FEFF and U+FFFE under PDF/A-2u, PDF/A-2a and PDF/UA-1, and, under
+    /// PDF/A-2a, a private-use character in a run with no
+    /// <see cref="Elements.TextRun.ActualText"/>. See <see cref="TextStyle.FallbackFonts"/> for
+    /// when each is raised.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when
@@ -330,15 +395,21 @@ public sealed class Document : IDisposable
     /// Raised from the same calls, not from this setter, when <see cref="StrictDiagnostics"/> is
     /// set and the document has a level and writes a Standard 14 font or a glyph 0; the save
     /// reports them as <see cref="LayoutDiagnosticCode.UnembeddedFont"/> and
-    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/>.
+    /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/>. Under
+    /// <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> the same refusal, before any layout,
+    /// covers a missing title (<see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>), text with no
+    /// language declared (<see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>), a heading level
+    /// that breaks ISO 14289-1, 7.4.2 (<see cref="LayoutDiagnosticCode.HeadingLevelNotAllowedByPdfUa"/>)
+    /// and a <c>Language</c> that is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>,
+    /// also under <see cref="VellumPdf.Document.PdfConformance.PdfA2a"/>).
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from the same calls, not from this setter, before any layout, when this is
     /// <see cref="PdfConformance.PdfUA1"/> and <see cref="HeadingNumbering"/> is set and a
-    /// heading's tag skips a level or the first heading's tag is not <c>H1</c>, or, whether or not
-    /// <see cref="HeadingNumbering"/> is set, a
-    /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> is in an element the walk
-    /// before the layout reads, such as a paragraph, a table cell, a list item or a heading; see
+    /// heading's tag skips a level or the first heading's tag is not <c>H1</c>; see
     /// <see cref="Elements.HeadingNumbering"/>.
     /// </exception>
     public PdfConformance Conformance
@@ -364,19 +435,40 @@ public sealed class Document : IDisposable
     }
 
     /// <summary>
-    /// Optional document language tag (BCP 47 / RFC 5646, e.g. <c>"en-US"</c>, <c>"fr"</c>).
+    /// Optional document language tag, such as <c>"en-US"</c> or <c>"fr"</c>. A file with no conformance
+    /// claim is PDF 2.0, where ISO 32000-2, 14.9.2.2 names BCP 47; the PDF 1.7 file of a PDF/A-2 or
+    /// PDF/UA-1 claim takes RFC 3066 (ISO 32000-1, 14.9.2.2).
     /// Forwarded to the underlying <see cref="PdfDocument"/>.
     /// When set, writes <c>/Lang</c> in the catalog and <c>dc:language</c> in XMP.
     /// Required by PDF/A-2a and PDF/UA-1 (set it explicitly — no default is applied).
     /// Leading and trailing whitespace is trimmed when the value is written.
     /// </summary>
     /// <remarks>
-    /// <b>Attention</b>: the string is not validated as BCP 47. After trim, an empty value is
-    /// omitted from <c>/Lang</c> and XMP. A non-empty ill-formed tag such as <c>not a tag</c> is
-    /// written as given. PDF/A-2a and PDF/UA-1 both require a well-formed tag.
-    /// <para>Do not pass a tag that is not well-formed BCP 47. A later major version will refuse
-    /// one.</para>
+    /// <b>Attention</b>: the string is not validated when it is set. After trim, an empty value is
+    /// omitted from <c>/Lang</c> and XMP. A non-empty value that is not a language tag, such as
+    /// <c>not a tag</c>, is written as given. A tag is a first subtag of 1 to 8 ASCII letters (A to Z, either case), then subtags of 1 to 8 ASCII letters or digits (0 to 9), each after a hyphen; no registry is read. PDF/A-2a and PDF/UA-1 both require one, and <b>under either the save reports a value that is not one</b> as <see cref="LayoutDiagnosticCode.LanguageNotATag"/>, which <see cref="StrictDiagnostics"/> refuses. The check runs only under a claim: a save without one is PDF 2.0, which names BCP 47, and nothing is checked.
+    /// <para><b>Under PDF/UA-1 a document without one is reported</b> as
+    /// <see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/> when some text the save writes has no language declared on itself or on an enclosing element, and <see cref="StrictDiagnostics"/> refuses the save. That text includes list markers written as characters, the outline entry of a heading, running band text and a written title or subject; see that code. A null, empty or
+    /// white-space value writes no <c>/Lang</c>, so it counts as not set.</para>
+    /// <para><b>A lone UTF-16 surrogate is written as U+FFFD</b> in <c>/Lang</c>, and U+FFFE, U+FFFF
+    /// and the control codes XML 1.0 does not allow are left out of <c>dc:language</c>; nothing
+    /// refuses them. See <see cref="PdfDocument.Language"/>.</para>
+    /// <para>Do not pass a value that is not a language tag, a lone surrogate, U+FFFE, U+FFFF or
+    /// such a control code. A later major version will refuse them.</para>
+    /// <para><b>Under a PDF/A-2 claim a value over 32,767 bytes as written is refused by the save</b> (ISO 19005-2,
+    /// 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this property, under a PDF/A-2
+    /// claim, for a value over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// property, before any layout, when <see cref="StrictDiagnostics"/> is set and the document claims
+    /// <see cref="PdfConformance.PdfA2a"/> or <see cref="PdfConformance.PdfUA1"/> and the value the
+    /// save writes is not a language tag (<see cref="LayoutDiagnosticCode.LanguageNotATag"/>), or
+    /// claims <see cref="PdfConformance.PdfUA1"/> and the value is null, empty or white space while
+    /// some text has no language of its own (<see cref="LayoutDiagnosticCode.MissingDocumentLanguage"/>).
+    /// </exception>
     public string? Language
     {
         get => _pdf.Language;
@@ -571,8 +663,9 @@ public sealed class Document : IDisposable
     /// runs. A <see cref="Preformatted"/> block is not one of them and cuts at the glyph. The document puts the value on every <see cref="LayoutContext"/> it hands to a
     /// renderer, and a built-in renderer reads it there; <see cref="LayoutContext.BreakLongWordsAtPlaces"/>
     /// says how a renderer of yours passes it on and what a renderer keeps. No hyphen or other glyph
-    /// is added at the cut, so extracted text has the extractor's line separator between the
-    /// pieces, and a link on the word gets one rectangle per piece. A word that fits its line is
+    /// is added at the cut, so in an untagged document extracted text has the extractor's line
+    /// separator between the pieces (<see cref="Elements.Paragraph"/> says what a tagged one
+    /// writes), and a link on the word gets one rectangle per piece. A word that fits its line is
     /// never cut, and a word with no such place that fits is cut at the character. <c>?</c>,
     /// <c>&amp;</c>, <c>=</c>, <c>.</c>, <c>_</c> and <c>#</c> are not places. A <c>-</c> before a
     /// digit, and a solidus before a digit that follows a digit, are used only when no other place
@@ -664,11 +757,32 @@ public sealed class Document : IDisposable
     public bool DrawNestedListLevels { get; set; }
 
     /// <summary>
+    /// When true, content that rounding puts no more than 0.000000001 pt over the room left is
+    /// placed there. Off by default, which can move the last line of a block that fills its room to
+    /// the next page, as 2.3 does.
+    /// </summary>
+    /// <remarks>
+    /// <b>Setting this can change page breaks, and so page counts.</b> A line that stays on its
+    /// page moves what follows it. The setting adds no refusal of its own. A table allows 0.001 pt
+    /// with either value. <b>Do not rely on it where thousands of heights fill a very tall page one
+    /// after another</b>: the room left is worked out one height at a time, each step can round, and
+    /// the total can pass what the setting covers. A list of 2,583 lines that fill a page 14,400 pt
+    /// tall can still take two pages. 3.0 is planned to fit such content always.
+    /// <para>The value is put on every <see cref="LayoutContext"/> the document hands to a
+    /// renderer. <b>Do not rely on a renderer of yours to have it</b> unless it passes the value on:
+    /// a context made with <c>new LayoutContext(area)</c> has it false, so a built-in renderer laid
+    /// out under one does not use it.</para>
+    /// </remarks>
+    public bool FitExactHeights { get; set; }
+
+    /// <summary>
     /// How the document numbers its headings automatically. <see langword="null"/>, the default,
     /// numbers none, and every document saves as it did without the property.
     /// </summary>
     /// <remarks>
-    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between
+    /// <b>This setter refuses nothing.</b> Leaving it <see langword="null"/> while a counter of
+    /// <see cref="CaptionNumbering"/> sets <see cref="CaptionCounter.ChapterLevel"/> is refused by
+    /// the save. It is read by each save, so changing it between
     /// two saves that could not complete, for example after a refused heading, takes effect on the
     /// next. The refusals, the numbers and what they do to the outline and to
     /// <see cref="TextRun.HeadingReference(string, TextStyle, bool)"/> are on
@@ -692,9 +806,34 @@ public sealed class Document : IDisposable
     /// before any layout, or after it under <see cref="StrictDiagnostics"/>. A heading reference in a
     /// renderer of yours can also be refused after the layout; do not rely on it, see
     /// <see cref="Add(IRenderer)"/>. With <see langword="null"/> a heading reference is refused
-    /// before any layout in content the table covers.
+    /// before any layout in content the table covers, and so is a
+    /// <see cref="CaptionCounter.ChapterLevel"/> on any counter of <see cref="CaptionNumbering"/>.
     /// </exception>
     public HeadingNumbering? HeadingNumbering { get; set; }
+
+    /// <summary>
+    /// How the document numbers the captions of its images, tables and lists.
+    /// <see langword="null"/>, the default, numbers none, and every document saves as it did
+    /// without the property.
+    /// </summary>
+    /// <remarks>
+    /// <b>This setter refuses nothing.</b> It is read by each save, so changing it between two
+    /// saves that could not complete takes effect on the next. Which captions are counted, the
+    /// refusals the save makes and the point of the save that raises each are on
+    /// <see cref="Elements.CaptionNumbering"/>, which holds a table of them. Nothing is stored in an
+    /// element: the numbers are worked out afresh on every save. A
+    /// <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> is refused by the save while this
+    /// is <see langword="null"/>; the rows of the table on <see cref="Elements.HeadingNumbering"/> give
+    /// that and the other refusals of a reference.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// setter, for the refusals on <see cref="Elements.CaptionNumbering"/>, and before any layout for
+    /// a <see cref="TextRun.CaptionReference(string, TextStyle, bool)"/> in content the table on
+    /// <see cref="Elements.HeadingNumbering"/> covers while this is <see langword="null"/>. A caption
+    /// in a renderer of yours is not seen; do not rely on it, see <see cref="Add(IRenderer)"/>.
+    /// </exception>
+    public CaptionNumbering? CaptionNumbering { get; set; }
 
     /// <summary>
     /// Optional header band drawn at the top of every page.
@@ -713,7 +852,8 @@ public sealed class Document : IDisposable
     /// this band's height is negative or not a finite number, because it cannot be compared; see
     /// <see cref="PageLabelRange.Header"/>. <b>Do not pass</b> such a height: 3.0 refuses it always.
     /// A band whose <see cref="RunningBand.Template"/> is null is refused when the band is drawn,
-    /// not when it is assigned. The band's height and style carry
+    /// not when it is assigned, with <see cref="ArgumentNullException"/>, and the document cannot be
+    /// saved again. The band's height and style carry
     /// refusals of their own; see <see cref="RunningBand.Height"/>,
     /// <see cref="TextStyle.FontSize"/>, <see cref="TextStyle.Leading"/> and
     /// <see cref="TextStyle.FontRef"/>. The chapter title that <c>{chapter}</c> prints comes from
@@ -723,6 +863,12 @@ public sealed class Document : IDisposable
     /// cannot stand side by side, with <see cref="InvalidOperationException"/> naming the band
     /// before it draws anything; zones that overlap on a page are cut and reported as a string
     /// band's text is. Both are described on <see cref="RunningBand"/>.</para>
+    /// <para><b>In a tagged <see cref="VellumPdf.Document.PdfConformance.PdfUA1"/> document each artifact of
+    /// the band says which band it is</b> (ISO 14289-1, 7.8): its property list holds
+    /// <c>/Type /Pagination</c> and <c>/Subtype /Header</c>, or <c>/Subtype /Footer</c> for a footer. Under
+    /// any other claim, or none, a tagged document marks the band <c>/Artifact</c> with no property list. A header
+    /// or footer that a custom <see cref="IRenderer"/> draws gets neither from this library: mark it with
+    /// <see cref="VellumPdf.Canvas.PdfCanvas.BeginArtifactMarkedContent(VellumPdf.Canvas.PdfArtifactType?, VellumPdf.Canvas.PdfArtifactSubtype?, VellumPdf.Document.PdfRectangle?, VellumPdf.Canvas.PdfPageEdges)"/>.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the
@@ -733,6 +879,10 @@ public sealed class Document : IDisposable
     /// not draw and the chapter title <see cref="RunningBand.ChapterToken"/> prints; see
     /// <see cref="TextStyle.FontRef"/>. It is also raised, before any layout, when a page-label range
     /// sets a band of this kind and this band's height is negative or not a finite number.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, when the
+    /// band's <see cref="RunningBand.Template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, before any
@@ -836,15 +986,22 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetDefaultFont(TextStyle style) { _defaultStyle = style; return this; }
 
     /// <summary>Sets a header band with optional style and alignment. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null <paramref name="template"/> is refused here. The parameter is non-nullable, but
-    /// that is a compiler diagnostic rather than a check, and <c>null!</c> silences it. This method
-    /// builds a <see cref="RunningBand"/>, whose constructor throws, so the failure lands on this call. Pass an empty string for a band that draws no text. A null band
-    /// assigned to <see cref="Header"/> directly is a different case and means no band.
+    /// <b>A null <paramref name="template"/> is not refused by this call.</b> The band stores it, and
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>template</c>) where the band is first
+    /// drawn. The document cannot be saved again.
+    /// <para><b>Do not pass</b> a null template: version 3.0 refuses it here. The parameter is
+    /// non-nullable, but that is a compiler diagnostic rather than a check, and <c>null!</c>
+    /// silences it. Pass an empty string for a band that draws no text. A null band assigned to
+    /// <see cref="Header"/> directly is a different case and means no band.</para>
     /// <para>The band's height and <paramref name="style"/> carry refusals of their own; see
     /// <see cref="RunningBand.Height"/>, <see cref="TextStyle.FontSize"/>,
     /// <see cref="TextStyle.Leading"/> and <see cref="TextStyle.FontRef"/>.
@@ -861,7 +1018,8 @@ public sealed class Document : IDisposable
     /// claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="template"/> is <see langword="null"/>.
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, when <paramref name="template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <inheritdoc cref="Header" path="/exception[@cref='T:System.ArgumentException' or @cref='T:System.InvalidOperationException' or @cref='T:System.IndexOutOfRangeException']"/>
     /// <exception cref="InvalidOperationException">
@@ -871,6 +1029,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetHeader(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -880,10 +1041,14 @@ public sealed class Document : IDisposable
 
     /// <summary>Sets a footer band with optional style and alignment. Returns this document for chaining.</summary>
     /// <remarks>
-    /// A null <paramref name="template"/> is refused here. The parameter is non-nullable, but
-    /// that is a compiler diagnostic rather than a check, and <c>null!</c> silences it. This method
-    /// builds a <see cref="RunningBand"/>, whose constructor throws, so the failure lands on this call. Pass an empty string for a band that draws no text. A null band
-    /// assigned to <see cref="Footer"/> directly is a different case and means no band.
+    /// <b>A null <paramref name="template"/> is not refused by this call.</b> The band stores it, and
+    /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
+    /// <see cref="ArgumentNullException"/> (<c>ParamName</c> <c>template</c>) where the band is first
+    /// drawn. The document cannot be saved again.
+    /// <para><b>Do not pass</b> a null template: version 3.0 refuses it here. The parameter is
+    /// non-nullable, but that is a compiler diagnostic rather than a check, and <c>null!</c>
+    /// silences it. Pass an empty string for a band that draws no text. A null band assigned to
+    /// <see cref="Footer"/> directly is a different case and means no band.</para>
     /// <para>The band's height and <paramref name="style"/> carry refusals of their own; see
     /// <see cref="RunningBand.Height"/>, <see cref="TextStyle.FontSize"/>,
     /// <see cref="TextStyle.Leading"/> and <see cref="TextStyle.FontRef"/>.
@@ -900,7 +1065,8 @@ public sealed class Document : IDisposable
     /// claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="template"/> is <see langword="null"/>.
+    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
+    /// call, when <paramref name="template"/> is <see langword="null"/> and the band is drawn.
     /// </exception>
     /// <inheritdoc cref="Header" path="/exception[@cref='T:System.ArgumentException' or @cref='T:System.InvalidOperationException' or @cref='T:System.IndexOutOfRangeException']"/>
     /// <exception cref="InvalidOperationException">
@@ -910,6 +1076,9 @@ public sealed class Document : IDisposable
     /// or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document SetFooter(string template, TextStyle? style = null, HorizontalAlignment alignment = HorizontalAlignment.Center)
     {
@@ -952,14 +1121,22 @@ public sealed class Document : IDisposable
     /// <see cref="ArgumentException"/> for a value that makes a font metric non-finite, such as a
     /// <c>unitsPerEm</c> of 0. An OpenType font with CFF outlines is accepted.</para>
     /// <para>A variable font (one with an <c>fvar</c> table) is accepted. When its outlines are
-    /// glyf, or CFF that this library can subset, it is drawn as its default instance: the embedded
+    /// glyf, or CFF that this library subsets, it is drawn as its default instance: the embedded
     /// program leaves out its variation tables, so no other instance can be drawn. A CFF font that
-    /// cannot be subset (CID-keyed, or with a <c>CFF </c> table that does not parse) is embedded
-    /// whole and keeps its variation tables. A variable font whose outlines are in a <c>CFF2</c>
+    /// is not subset (CID-keyed, with a <c>CFF </c> table that does not parse, or one that forbids
+    /// subsetting) is embedded whole and keeps its variation tables. A font whose OS/2
+    /// <c>fsType</c> forbids subsetting is embedded whole whatever its outlines. A variable font
+    /// whose outlines are in a <c>CFF2</c>
     /// table has no <c>CFF </c> table: this call accepts it, and
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads throw
     /// <see cref="InvalidOperationException"/> with the message "Font is missing required table
     /// 'CFF '.". <b>Do not pass</b> a CFF2 font and expect it to embed.</para>
+    /// <para><b>Do not pass</b> a font whose OS/2 <c>fsType</c> states Restricted License or
+    /// bitmap-only embedding without a licence that permits the embedding
+    /// (<see cref="Fonts.EmbeddedFontHandle.EmbeddingRestrictions"/>). It is embedded; under a
+    /// claim the save reports <see cref="LayoutDiagnosticCode.FontEmbeddingRestricted"/> when a
+    /// page uses it, which <see cref="StrictDiagnostics"/> refuses, and a later major version
+    /// refuses it under a claim.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="fontData"/> is <see langword="null"/>. <c>ParamName</c> is <c>source</c>.
@@ -980,9 +1157,13 @@ public sealed class Document : IDisposable
     /// tables.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads, not from this
-    /// call, when a value in the font makes a font metric non-finite, such as a
-    /// <c>unitsPerEm</c> of 0. <c>ParamName</c> is <c>value</c>.
+    /// <b>A font whose PostScript name holds the null character is refused by this call</b> (<c>ParamName</c>
+    /// <c>fontData</c>), and the font is not registered, because a name holds no null character
+    /// (ISO 32000-2, 7.3.5). Raised from <see cref="Save(System.IO.Stream)"/> and the other save overloads,
+    /// not from this call, when a value in the font makes a font metric non-finite, such as a
+    /// <c>unitsPerEm</c> of 0. <c>ParamName</c> is <c>value</c>. Under a PDF/A <see cref="Conformance"/> the
+    /// save also refuses a font whose name is too long or is not valid UTF-8; see
+    /// <see cref="Save(System.IO.Stream)"/>.
     /// </exception>
     public EmbeddedFontHandle UseTrueTypeFont(byte[] fontData) =>
         _pdf.UseTrueTypeFont(fontData);
@@ -1002,7 +1183,8 @@ public sealed class Document : IDisposable
     /// Other characters the file system refuses raise <see cref="IOException"/>.
     /// <see cref="Save(System.IO.Stream)"/> and the other save overloads also raise
     /// <see cref="ArgumentException"/>, not this call, for a value in the font that makes a font
-    /// metric non-finite; see <see cref="UseTrueTypeFont"/>.
+    /// metric non-finite; see <see cref="UseTrueTypeFont"/>. This call raises it for a font whose
+    /// PostScript name holds the null character, as <see cref="UseTrueTypeFont"/> does.
     /// </exception>
     /// <exception cref="FileNotFoundException">
     /// <paramref name="path"/> names a file that does not exist.
@@ -1296,7 +1478,8 @@ public sealed class Document : IDisposable
     /// shorter than one line, and, under a <see cref="Conformance"/> other than
     /// <see cref="PdfConformance.None"/>, when the style's font is not embedded or the embedded
     /// font has no glyph for a character of the text. Under PDF/A-2a, PDF/A-2u and PDF/UA-1 a
-    /// U+FEFF or U+FFFE is refused as well. It is also raised when the block needs more than
+    /// U+FEFF or U+FFFE is refused as well, and under PDF/A-2a a private-use character (see
+    /// <see cref="Preformatted"/>). It is also raised when the block needs more than
     /// 50,000 page continuations; see <see cref="Add(IRenderer)"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
@@ -1517,6 +1700,9 @@ public sealed class Document : IDisposable
     /// Helvetica or another Standard 14 font; the save reports them as
     /// <see cref="LayoutDiagnosticCode.NotdefGlyph"/> and
     /// <see cref="LayoutDiagnosticCode.UnembeddedFont"/>.
+    /// It is also raised then, under PDF/A-2a, for a private-use character with no
+    /// <see cref="VellumPdf.Layout.Elements.TextRun.ActualText"/>
+    /// (<see cref="VellumPdf.Layout.LayoutDiagnosticCode.PrivateUseWithoutActualText"/>).
     /// </exception>
     public Document Add(string text, TextStyle? style = null)
         => Add(new Paragraph(text, style ?? _defaultStyle));
@@ -1532,6 +1718,14 @@ public sealed class Document : IDisposable
     /// never gets smaller reaches that limit; <see cref="IRenderer.Layout"/> has the rule. The save
     /// then throws <see cref="InvalidOperationException"/> naming the limit. Split a long element
     /// yourself.
+    /// <para><b>A very long text can be split into words as 2.3.3 split it.</b> A paragraph, heading
+    /// or list that you add to the document, and that would be refused at the limit, is placed with
+    /// a word also ending at U+202F, at U+2007 and at the end of a run, and a space is drawn at each,
+    /// where it then stays within the limit. <b>Do not</b> rely on it: 3.0 splits every text one way
+    /// (#688). Split a long text yourself. A paragraph or list that a renderer of yours lays out, a
+    /// <see cref="ParagraphRenderer"/> with a start line other than 0 and a
+    /// <see cref="ListRenderer"/> with a start item other than 0 always get this version's split, and
+    /// so can be refused where 2.3.3 saved them. So does a piece that a <c>Layout</c> returned.</para>
     /// <para>A <see cref="ListRenderer"/> that a renderer of yours lays out is laid out as it was
     /// before the fixes of #476 and #685, whatever context your renderer passes it, and so is every
     /// list of a document that holds a renderer of yours; see
@@ -1547,8 +1741,12 @@ public sealed class Document : IDisposable
     /// <para>A renderer you wrote yourself has no gap after it either, and an element it holds has
     /// none; the library's public renderers read their element's <c>SpaceAfter</c>. See
     /// <see cref="Paragraph.SpaceAfter"/>.</para>
-    /// <para><b>A page reference, or a heading reference, that a renderer of yours holds can be
-    /// refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
+    /// <para>A <see cref="TableRenderer"/>, <see cref="ListRenderer"/> or
+    /// <see cref="LayoutImageRenderer"/> added here is numbered under
+    /// <see cref="CaptionNumbering"/> as its element is. A caption inside a renderer of yours is not
+    /// seen, so the wrapper draws whatever number its element gets elsewhere.</para>
+    /// <para><b>A page reference, a heading reference or a caption reference that a renderer of yours
+    /// holds can be refused after the layout, and can save.</b> A <see cref="ParagraphRenderer"/>,
     /// <see cref="TableRenderer"/> or <see cref="ListRenderer"/> added here is read as its element
     /// is; a renderer of yours is any other <see cref="IRenderer"/>, including one that wraps those.
     /// The walk that finds the references does not see inside a renderer of yours. Do not rely on
@@ -1571,8 +1769,10 @@ public sealed class Document : IDisposable
     /// above is held by another element too, before any layout, and when a
     /// <see cref="ParagraphRenderer"/> built to continue its paragraph from a later line holds an
     /// anchor, because that piece never draws the first line; see <see cref="Paragraph.Anchor"/>.
-    /// It can also be raised after the layout for a page reference or heading reference that a
-    /// renderer of yours holds; do not rely on it.
+    /// It can also be raised after the layout for a page, heading or caption reference that a
+    /// renderer of yours holds; do not rely on it. With <see cref="CaptionNumbering"/> set, it is
+    /// also raised for a numbered caption that two of the library's renderers added here share;
+    /// see <see cref="Elements.CaptionNumbering"/>.
     /// </exception>
     /// <exception cref="NullReferenceException">
     /// Raised from the save, not from this call, when <paramref name="renderer"/> returns a null
@@ -1626,16 +1826,23 @@ public sealed class Document : IDisposable
     /// <para>The profile is not parsed, and <paramref name="componentCount"/> is not checked
     /// against it: any non-empty bytes are embedded as the profile.</para>
     /// <para>The identifier and <paramref name="info"/> are written as PDF text strings (ISO 32000-2,
-    /// Table 401). A value made only of U+0020 to U+007E, U+00A1 to U+00FF except U+00AD, and
-    /// U+0000 to U+0017 is written one byte per character, unless it begins with U+00FE U+00FF or
-    /// U+00EF U+00BB U+00BF; any other value is written as UTF-16BE with a byte order mark and keeps
-    /// its characters.
+    /// Table 401). A value made only of U+0009, U+000A, U+000D, U+0020 to U+007E, and U+00A1 to
+    /// U+00FF except U+00AD is written one byte per character, unless it begins with U+00FE U+00FF
+    /// or U+00EF U+00BB U+00BF; any other value, one with a control code PDFDocEncoding leaves
+    /// undefined (U+0000 to U+0008, U+000B, U+000C, U+000E to U+0017) included, is written as
+    /// UTF-16BE with a byte order mark and keeps its characters.
     /// Table 401 describes the identifier as a text string identifying the output device or
     /// production condition, and gives the name of a condition in an industry-standard registry as
-    /// a typical value, so a character outside ASCII is unusual there; it is not refused.</para>
-    /// <para>Do not pass bytes that are not an ICC profile, or a count that does not match it. A
-    /// later major version will refuse both.</para>
+    /// a typical value, so a character outside ASCII is unusual there; it is not refused. A lone
+    /// UTF-16 surrogate in either is not a character and is written as U+FFFD.</para>
+    /// <para>Do not pass bytes that are not an ICC profile, a count that does not match it, or a
+    /// lone surrogate. A later major version will refuse all three.</para>
+    /// <para><b>Under a PDF/A-2 claim an identifier or <paramref name="info"/> over 32,767 bytes as written is
+    /// refused by the save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for either string over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="iccProfile"/> is null or empty.
     /// </exception>
@@ -1664,8 +1871,14 @@ public sealed class Document : IDisposable
     /// Same identifier refusal as <see cref="SetPdfAOutputIntent"/>, and the same condition: the
     /// intent is written only when <see cref="Conformance"/> is not
     /// <see cref="PdfConformance.None"/>. The identifier is written as a text string,
-    /// as on <see cref="SetPdfAOutputIntent"/>.
+    /// as on <see cref="SetPdfAOutputIntent"/>: a lone UTF-16 surrogate is written as U+FFFD, and
+    /// version 3.0 will refuse it.
+    /// <para><b>Under a PDF/A-2 claim an identifier over 32,767 bytes as written is refused by the save</b> (ISO
+    /// 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Raised from the save, not from this call, under a PDF/A-2 claim,
+    /// for the identifier over 32,767 bytes as written (ISO 19005-2, 6.1.13). See
+    /// <see cref="Save(System.IO.Stream)"/>.</exception>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="outputConditionIdentifier"/> is <see langword="null"/>.
     /// </exception>
@@ -1747,6 +1960,24 @@ public sealed class Document : IDisposable
         _pdf.EnsureCanSave(destination, pagesKnown: empty, asynchronous: asynchronous);
         ThrowIfLayoutFailed();
         _pdf.ValidateSaveOptions();
+        RefusePageSizeLimit();
+    }
+
+    // Under a PDF/A claim a page side outside ISO 19005-2, 6.1.13 is refused here, before any
+    // layout, so the document stays usable. A size that is not a positive finite number, and margins
+    // that leave no content area, are left to the layout. Header and footer bands are not measured
+    // here, so a page over a limit that they also do not fit is refused for its size.
+    private void RefusePageSizeLimit()
+    {
+        var size = _pdf.DefaultPageSize;
+        if (size is null || !(size.Width > 0 && size.Height > 0)
+            || !double.IsFinite(size.Width) || !double.IsFinite(size.Height)
+            || Margins.Horizontal >= size.Width || Margins.Vertical >= size.Height)
+        {
+            return;
+        }
+
+        _pdf.RefusePageBoundary(size, "PageSize", retry: null);
     }
 
     // ── Saving to a path ─────────────────────────────────────────────────────
@@ -1906,8 +2137,11 @@ public sealed class Document : IDisposable
             MirrorMargins = MirrorMargins,
             BreakLongWordsAtPlaces = BreakLongWordsAtPlaces,
             DrawNestedListLevels = DrawNestedListLevels,
+            FitExactHeights = FitExactHeights,
             HeadingNumbering = HeadingNumbering,
+            CaptionNumbering = CaptionNumbering,
             DocumentPageLabel = PageLabel,
+            StopOnPreLayoutError = StrictDiagnostics,
         };
         foreach (var r in _content) renderer.Add(r);
         return renderer;
@@ -1971,10 +2205,21 @@ public sealed class Document : IDisposable
         }
 
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // Said only where MarkFailedIfLaidOut marks the document: a report made before the layout,
+        // from what the bands, headings, title and languages alone decide, leaves it saveable.
+        var spent = renderer.HasStartedLayout
+            ? " The layout had started, so this document cannot be saved again: in a new Document, correct the cause, or leave StrictDiagnostics off, which accepts the defect."
+            : string.Empty;
+        // No stored item is an error where warnings filled the channel first. The sink kept the
+        // first error it dropped, so that the refusal still says why.
+        var dropped = first is null;
+        first ??= renderer.Sink.FirstDroppedError;
+        // Not reached today: what AddDropped counts follows a report of the same kind, which is stored or
+        // kept. It stays so that a save with an error is never let through, and for the compiler.
         if (first is null)
             throw new InvalidOperationException(string.Create(
                 inv,
-                $"StrictDiagnostics refused the save: {renderer.Sink.ErrorReports} error report(s) were dropped past the channel's limit of {LayoutDiagnosticSink.MaxItems} items."));
+                $"StrictDiagnostics refused the save: {renderer.Sink.ErrorReports} error report(s) were dropped past the channel's limit of {LayoutDiagnosticSink.MaxItems} items.{spent}"));
 
         var text = new System.Text.StringBuilder("StrictDiagnostics refused the save: ");
         text.Append(first.Code);
@@ -1983,8 +2228,14 @@ public sealed class Document : IDisposable
         if (first.ElementIndex is { } index) text.Append(' ').Append(index.ToString(inv));
         if (first.PageNumber is { } page) text.Append(", page ").Append(page.ToString(inv));
         text.Append(": ").Append(first.Message);
+        if (dropped)
+            text.Append(" This report was dropped past the channel's limit of ")
+                .Append(LayoutDiagnosticSink.MaxItems.ToString(inv))
+                .Append(" items, so Diagnostics does not list it. Error reports dropped in all: ")
+                .Append(renderer.Sink.ErrorReports.ToString(inv)).Append('.');
         if (errors > 1)
             text.Append(' ').Append((errors - 1).ToString(inv)).Append(" further error item(s).");
+        text.Append(spent);
         throw new InvalidOperationException(text.ToString());
     }
 
@@ -2094,7 +2345,11 @@ public sealed class Document : IDisposable
     /// <see cref="PageBreak.PageLabel"/> with no element after it, or a <see cref="PageLabelRange"/>
     /// band cannot be drawn in this document (a zoned band whose logos do not fit, a Standard 14
     /// font that draws text under a PDF/A or PDF/UA claim, a URI link under PDF/UA-1), all before
-    /// any layout, so the document stays saveable; and when an anchor's element or line was never
+    /// any layout, so the document stays saveable; for a tagged link with no description on the page under
+    /// PDF/UA-1 (ISO 14289-1, 7.18.5; see <see cref="TextStyle.LinkUri"/>), while it is drawn, so the
+    /// document cannot be saved again; for a custom renderer's link with a blank URI on the page
+    /// under PDF/UA-1 (see <see cref="Core.DrawContext.AddUriLinkAnnotation"/>), after the layout, so the document cannot be saved
+    /// again; and when an anchor's element or line was never
     /// drawn, after the layout, so the document cannot be saved again. It is also raised when
     /// a font registered with <see cref="UseTrueTypeFont"/> lacks a table the save needs, for a
     /// link to an anchor or a page reference that the remarks name, and by every save after one
@@ -2103,12 +2358,18 @@ public sealed class Document : IDisposable
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an item
     /// whose <see cref="LayoutDiagnostic.Severity"/> is
     /// <see cref="LayoutDiagnosticSeverity.Error"/>, or dropped an error report past the channel's
-    /// limit; nothing is written and the document cannot be saved again. A style's
+    /// limit; nothing is written. The document cannot be saved again, except after a
+    /// refusal made before the layout, such as that of <see cref="LayoutDiagnosticCode.UnknownBandToken"/> or, under
+    /// a claim, of <see cref="LayoutDiagnosticCode.MissingDocumentTitle"/>. A style's
     /// <see cref="TextStyle.FallbackFonts"/> raises it for a font no chain can extend, for a
     /// Standard 14 <see cref="TextStyle.FontRef"/> under a PDF/A or PDF/UA claim and, under such a
     /// claim, for a character the chain cannot draw correctly: before any layout for
     /// the text of an element, so the document stays saveable, and as it is drawn for a running
-    /// band or a page reference, after which it cannot be saved again.
+    /// band or a page reference, after which it cannot be saved again. Under a PDF/A-2
+    /// <see cref="Conformance"/> it is also raised for a value over a limit of ISO 19005-2, 6.1.13,
+    /// since the file would not comply: a <see cref="PageSize"/> outside the limits, before any
+    /// layout, and after the layout a value that <see cref="PdfDocument.Save(System.IO.Stream)"/>
+    /// lists, after which the document cannot be saved again.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Many unrelated conditions share this type, so <b>do not</b> switch on the parameter name to
@@ -2127,7 +2388,11 @@ public sealed class Document : IDisposable
     /// font with a value that makes a font metric non-finite, such as a <c>unitsPerEm</c> of 0,
     /// reports <c>value</c>; see <see cref="UseTrueTypeFont"/>. Text that
     /// holds an unpaired surrogate and is measured in an embedded font raises it too, and reports
-    /// <c>s</c>.
+    /// <c>s</c>. Under a PDF/A <see cref="Conformance"/> an embedded font whose name, with its subset tag, is
+    /// longer than 127 bytes, holds a character above U+00FF or is not valid UTF-8 reports <c>handle</c>, and
+    /// a resource name or marked-content tag longer than 127 bytes reports <c>resourceName</c> or <c>tag</c>
+    /// (ISO 19005-2, 6.1.8 and 6.1.13). Those refusals come after the layout, so the document cannot be saved
+    /// again; use a font whose name conforms, or clear <see cref="Conformance"/>, in a new document.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="PageSize"/> has a width or height that is not a positive finite number.
@@ -2249,7 +2514,8 @@ public sealed class Document : IDisposable
     /// The document has already been written, or has no pages, or an element's input cannot be laid
     /// out, or <see cref="Encrypt"/> is combined with a PDF/A <see cref="Conformance"/>, or with
     /// PDF/UA-1 when the settings leave out <see cref="PdfPermissions.Extract"/>, or a registered
-    /// font lacks a table the save needs, or a link to an anchor or a page reference is refused, or
+    /// font lacks a table the save needs, or a link to an anchor or a page reference is refused, or,
+    /// under PDF/UA-1, a link has no description (see <see cref="Save(System.IO.Stream)"/>), or
     /// <see cref="StrictDiagnostics"/> is <see langword="true"/> and the layout reported an error
     /// item. None of these touches the file at the path; see the remarks.
     /// </exception>
@@ -2366,7 +2632,7 @@ public sealed class Document : IDisposable
     /// metric non-finite, such as a <c>unitsPerEm</c> of 0, raises it too; see
     /// <see cref="UseTrueTypeFont"/>. So does text that holds an unpaired surrogate and is measured
     /// in an embedded font, and a non-finite position the save writes outside the content stream;
-    /// see <see cref="Margins"/>.
+    /// see <see cref="Margins"/>. A PDF/A name refusal raises it as <see cref="Save(System.IO.Stream)"/> says.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// A token that is already cancelled when the call starts ends the task with a
@@ -2531,6 +2797,7 @@ public sealed class Document : IDisposable
         // it did before the pre-check existed, and nothing is laid out or marked as failed.
         _pdf.EnsureCanPrepareForSigning(options, pagesKnown: HasNoContent);
         ThrowIfLayoutFailed();
+        RefusePageSizeLimit();
 
         var renderer = CreateRenderer();
         byte[] prepared = [];

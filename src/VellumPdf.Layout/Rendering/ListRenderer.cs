@@ -18,6 +18,10 @@ namespace VellumPdf.Layout.Rendering;
 /// A list draws two levels, and every level when <see cref="Document.DrawNestedListLevels"/> is
 /// on and the document lays the list out with the new layout; see
 /// <see cref="LayoutContext.DrawNestedListLevels"/> and <see cref="ListItem.Children"/>.
+/// <para><b>In a tagged document the pieces of a split list are one <c>L</c></b>, and an item that a
+/// page end cuts is one <c>LI</c> with one <c>LBody</c>. A piece joins them, and a tagged save
+/// refuses what was drawn, by the rules <see cref="ParagraphRenderer"/> states for the pieces of a
+/// paragraph.</para>
 /// </remarks>
 public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPlacementSource, IContinuationTwin, IDeferredRefusal, ISpaceAfterSource
 {
@@ -44,7 +48,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </summary>
     internal ListRenderer Unclamped()
     {
-        _twin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true };
+        _twin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true, _resumed = _resumed, _origin = Origin };
 
         // The entries that fit no page are known once this list has built its entries in this
         // save, which the twin is asked for only after. The entries the clamp would have narrowed
@@ -58,12 +62,45 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // document never called would have, and so that nothing the document placed reaches it.
     // Removed in 3.0 (#688), with the twin.
     private ListRenderer HeldTwin() =>
-        _heldTwin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true };
+        _heldTwin ??= new ListRenderer(_list, _startItem, _partialContentOverrideAtStart) { _unclamped = true, _resumed = _resumed, _origin = Origin };
 
     private bool[]? UnplaceableThisSave() =>
         _built is { } built && built.Save == ListLayoutRun.CurrentSave ? built.Unplaceable : null;
 
     IRenderer IContinuationTwin.Twin() => Unclamped();
+
+    // Whether the words of the entries end where 2.3.3 ended them. Removed in 3.0 (#688).
+    private bool _splitAs233;
+
+    // An upper bound on the continuations of the placement the document is about to make, from the
+    // entries it lays out, wrapped as that layout wraps them. 0 where there is no copy to place
+    // instead: a start item counts entries of this version's split. Removed in 3.0 (#688).
+    internal long LinesAt(LayoutContext context)
+    {
+        // A piece keeps the entries of the layout that made it, so none is built for it here.
+        if (_isPiece || _startItem != 0 || _partialContentOverrideAtStart is not null) return 0;
+
+        var laid = ListLayoutRun.Current is { AllAsTwin: true } && !_unclamped ? Unclamped() : this;
+        var area = context.Area.Deflate(_list.Margins);
+        if (area.IsEmpty) return 0;
+
+        var items = laid.EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces).Items;
+        return laid.UnitBound(area.Width, items) + (_list.Caption is null ? 0 : 2);
+    }
+
+    internal ListRenderer? SplitAs233Copy() =>
+        _isPiece || _startItem != 0 || _partialContentOverrideAtStart is not null
+            ? null
+            : new ListRenderer(_list)
+            {
+                _unclamped = true,
+                _splitAs233 = true,
+                _origin = Origin,
+                // What this list would report: why the document lays every list out as its twin, where
+                // it does, and else the limit.
+                _handoff = ListLayoutRun.Current is { AllAsTwin: true } run ? AllListsFor(run) : TwinPlacement.Limit,
+                _unplaceable = UnplaceableThisSave(),
+            };
 
     Exception? IDeferredRefusal.Refusal => _built?.DeepRefusal;
 
@@ -86,6 +123,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // one it replaces, because the pieces an earlier layout returned still hold it.
     private sealed class Built(
         long save,
+        bool atPlaces,
         List<Entry> items,
         int indentClamped,
         int clampSkipped,
@@ -94,6 +132,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         int levelsNotDrawn = 0,
         Exception? deepRefusal = null)
     {
+        // The value of LayoutContext.BreakLongWordsAtPlaces the entries are bound to.
+        internal bool AtPlaces { get; } = atPlaces;
+
         // The value of LayoutContext.DrawNestedListLevels the entries were built under, which every
         // later layout of this build, and of the pieces that share it, must carry.
         internal bool Nested { get; } = nested;
@@ -145,6 +186,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // True on a piece a split returns. A piece continues the entries of the layout that made it, so
     // it never builds its own.
     private bool _isPiece;
+
+    // The elements this piece shares with the other pieces of its list in a tagged document, and
+    // its place among them. Null until the list is split.
+    private SplitListTags? _tags;
+    private int _pieceNumber;
 
     // Pagination window
     private readonly int _startItem;
@@ -210,6 +256,24 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // twin.
     private bool _fromFirstEntry;
 
+    // A start past the last entry draws nothing, and a negative one is refused when the list has
+    // entries, so neither names a first drawn entry for the anchor. Start 0 is the list's own top,
+    // which is where an empty list's anchor has always been.
+    private bool DrawsAnEntryOrIsTheStart(Built built) =>
+        _startItem == 0 || (_startItem > 0 && _startItem < built.Items.Count);
+
+    // Set on the overflow a split makes, and carried by what is made from it: a renderer the caller
+    // built, and the split pieces and twins made from it, are not resumed, so they report the
+    // list's anchor at the first entry they draw, which is entry _startItem (#825).
+    private bool _resumed;
+
+    // The renderer a caller built that this one is a split, overflow or twin of; null on that one
+    // itself. A start past the first entry places the anchor only when the plan walked that
+    // renderer (#825).
+    private ListRenderer? _origin;
+
+    private ListRenderer Origin => _origin ?? this;
+
     // The twin Unclamped hands out, built once so the measuring and the drawing pass place the same
     // object.
     private ListRenderer? _twin;
@@ -243,6 +307,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     // short of the height Layout tracked, which drops the item's last line. Null until Layout has
     // run on this renderer or the one it was split from.
     private List<double>? _offered;
+    // The value Layout read, which Draw's re-layout of the entries reads again.
+    private bool _fitExact;
 
     // The y each visited item starts at, indexed like _offered. It is where an item's anchor lands.
     private List<double>? _tops;
@@ -271,11 +337,31 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// <see cref="LayoutDiagnosticCode.ListIndentClamped"/>. When the document lays it out as its
     /// twin it reports no skipped clamp or move either, see
     /// <see cref="LayoutDiagnosticCode.ListIndentClampSkipped"/>.
+    /// <para><b>The list's caption is drawn only by a renderer that starts at the first entry.</b>
+    /// With a later start it is not drawn, and under <see cref="Document.CaptionNumbering"/> that
+    /// placement takes no number and advances no count, and a
+    /// <see cref="TextRun.CaptionReference(string, Core.TextStyle, bool)"/> to it is refused by the save.
+    /// Two renderers of one list that both draw its
+    /// caption are refused when it is numbered; see <see cref="Elements.CaptionNumbering"/>.</para>
+    /// <para><b>An anchored list started at an entry from 1 on is placed at the first entry this
+    /// renderer draws,</b> when this renderer is one the document is given, or a piece the document
+    /// splits from one. For such a start the document drops the report of a renderer it was not
+    /// given, such as one inside an <see cref="IRenderer"/> of yours, and of a piece you split off a
+    /// renderer of yours and add, so the destination stays with a renderer it was given, if there
+    /// is one; a piece you split off and add is refused as before. At start 0 nothing changed: a
+    /// renderer inside one of yours still places the destination. An instance you both add and
+    /// wrap is one the document was given, so its report counts wherever it is drawn first.
+    /// <b>A start past the last entry places none,</b> so <see cref="Document.Save(Stream)"/> throws
+    /// <see cref="InvalidOperationException"/> saying the anchor was never placed.</para>
     /// <para>Do not pass a start outside the list's entries, which count each child after its
     /// parent. 3.0 will throw from this constructor.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="list"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from <see cref="Document.Save(Stream)"/>, not from this call, for an anchored list
+    /// whose start is past the last entry.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Raised from <see cref="Layout"/>, when <paramref name="startItem"/> is negative, the
@@ -319,8 +405,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         if (_built is not { } built) return;
 
         // The destination is the top of the unit, so a caption placed before the items is in view.
-        if (_startItem == 0 && _partialContentOverrideAtStart is null && _list.Anchor is { } listAnchor)
-            sink.ReportAnchor(_list, listAnchor, WithCaption(_occupied));
+        if (!_resumed && DrawsAnEntryOrIsTheStart(built) && _list.Anchor is { } listAnchor)
+            sink.ReportAnchor(_list, listAnchor, WithCaption(_occupied), walkedOrigin: _startItem > 0 ? Origin : null);
         _caption?.ReportPlacements(sink);
 
         for (var i = _startItem; i < _endItem; i++)
@@ -347,6 +433,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     internal ListElement Element => _list;
 
+    /// <summary>
+    /// Whether a renderer made with this start item draws the list's caption: only the one that
+    /// starts at the first item does. Read by the caption numbering before any layout, so it
+    /// states what <see cref="Layout"/> does with the caption and must change with it.
+    /// </summary>
+    internal bool DrawsCaptionAtStart => _startItem == 0 && _partialContentOverrideAtStart is null;
+
     private ListRenderer(ListElement list, int startItem, ParagraphRenderer? partialContentOverride)
     {
         _list = list;
@@ -367,8 +460,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// no gutter narrowed and no entry moved. That is a context from the public
     /// <see cref="LayoutContext"/> constructor, one from <see cref="LayoutContext.WithArea"/>, and
     /// the one a renderer of yours passes on or makes when it lays a <see cref="ListRenderer"/> out
-    /// from its own <see cref="IRenderer.Layout"/>. It keeps the verdict of the page-continuation
-    /// limit on the entries it reads, which the rule below names. A list that holds
+    /// from its own <see cref="IRenderer.Layout"/>. Neither fix changes the page-continuation
+    /// limit's verdict on the entries it reads, which the rule below names. A list that holds
     /// an entry no page holds is laid out that way too, so is a list the document would otherwise
     /// take past that limit, and so is every list of a document that holds a renderer of yours, a
     /// font it cannot draw, or an element after a list that can need about as many continuations
@@ -445,6 +538,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// </exception>
     public LayoutResult Layout(LayoutContext context)
     {
+        _fitExact = context.FitExactHeights;
         // Removed in 3.0 (#688), which lays a list out one way under every context. A context the
         // document did not address to this instance gets the twin, which is what the list was
         // before the fixes, and so does every list once the document's scan found a cause
@@ -537,6 +631,9 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         twin._handoff = IsCalledByDocument(context) && context.IsAddressedByDocument(this)
             ? placement
             : TwinPlacement.Held;
+
+        // A piece laid out as its twin still shares its list's elements.
+        (twin._tags, twin._pieceNumber) = (_tags, _pieceNumber);
         return twin.Layout(context);
     }
 
@@ -564,6 +661,18 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         "The list's caption and its first item do not fit the content height of an empty page " +
         "together.";
 
+    // The entries of the save in progress, built on the first call that needs them.
+    private Built EnsureBuilt(double areaWidth, bool nested, bool atPlaces)
+    {
+        if (_built is null || _built.Save != ListLayoutRun.CurrentSave
+            || (_built.Reads is { } reads && !reads.IsCurrent()))
+        {
+            _built = BuildItems(areaWidth, nested, atPlaces);
+        }
+
+        return _built;
+    }
+
     private LayoutResult LayOut(LayoutContext context)
     {
         var area = context.Area.Deflate(_list.Margins);
@@ -586,9 +695,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // of this save, and kept for the rest of it. A layout in another save builds them again
         // and replaces them, so nothing an earlier save placed is drawn. A piece continues the
         // entries of the layout that made it.
-        if (!_isPiece && (_built is null || _built.Save != ListLayoutRun.CurrentSave
-            || (_built.Reads is { } reads && !reads.IsCurrent())))
-            _built = BuildItems(area.Width, context.DrawNestedListLevels);
+        if (!_isPiece) EnsureBuilt(area.Width, context.DrawNestedListLevels, context.BreakLongWordsAtPlaces);
 
         var built = _built!;
         if (built.Nested != context.DrawNestedListLevels)
@@ -599,13 +706,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 + "to one setting. Lay the list out under contexts that carry one value.");
         var items = built.Items;
 
-        // Every entry wraps under the value this layout carries, whatever asks for its line count
-        // before it is laid out. An entry that an earlier layout bound to the other value refuses.
-        foreach (var entry in items)
-        {
-            entry.Marker.Bind(context.BreakLongWordsAtPlaces);
-            entry.Content.Bind(context.BreakLongWordsAtPlaces);
-        }
+        // BuildItems bound every entry to one value, so a layout that carries the other one is
+        // refused at the first entry, whichever entries it goes on to read.
+        if (built.AtPlaces != context.BreakLongWordsAtPlaces && items.Count > 0)
+            items[0].Marker.Bind(context.BreakLongWordsAtPlaces);
         _moveSites = 0;
         _runAnchors = null;
 
@@ -758,8 +862,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 _offered = offered;
                 _tops = tops;
                 _runAnchors = runAnchors;
+                var tags = _tags ?? new SplitListTags();
                 var overflow = new ListRenderer(_list, i)
                 {
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber + 1,
+                    _resumed = true,
+                    _origin = Origin,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -770,6 +879,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 };
                 var split = new ListRenderer(_list, _startItem, _partialContentOverrideAtStart)
                 {
+                    _resumed = _resumed,
+                    _origin = Origin,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -778,10 +889,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _fromFirstEntry = _fromFirstEntry,
                     _unplaceable = _unplaceable,
                     _endItem = i,
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber,
                     _moveSites = moveSites,
                     _occupied = _occupied,
                     _caption = _caption,
                     _offered = offered,
+                    _fitExact = _fitExact,
                     _tops = tops,
                     _runAnchors = runAnchors,
                 };
@@ -812,8 +926,14 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
                 // The overflow for item i carries the content's OverflowRenderer.
                 var contentOverflow = (ParagraphRenderer)contentResult.OverflowRenderer!;
+
+                var tags = _tags ?? new SplitListTags();
                 var overflowList = new ListRenderer(_list, i, contentOverflow)
                 {
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber + 1,
+                    _resumed = true,
+                    _origin = Origin,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -825,6 +945,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
                 var split = new ListRenderer(_list, _startItem, _partialContentOverrideAtStart)
                 {
+                    _resumed = _resumed,
+                    _origin = Origin,
                     _built = built,
                     _isPiece = true,
                     _unclamped = _unclamped,
@@ -833,10 +955,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     _fromFirstEntry = _fromFirstEntry,
                     _unplaceable = _unplaceable,
                     _endItem = i + 1,
+                    _tags = tags,
+                    _pieceNumber = _pieceNumber,
                     _moveSites = moveSites,
                     _occupied = _occupied,
                     _caption = _caption,
                     _offered = offered,
+                    _fitExact = _fitExact,
                     _tops = tops,
                     _runAnchors = runAnchors,
                 };
@@ -1015,8 +1140,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// see the constructor.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A style of an item sets <see cref="TextStyle.LinkAnchor"/>, and the document is PDF/UA-1 or
-    /// the layout in progress holds no element or run with that anchor; see
+    /// A style of an item sets <see cref="TextStyle.LinkAnchor"/>, and the layout in progress holds
+    /// no element or run with that anchor, or, under PDF/UA-1, a tagged link has no description; see
     /// <see cref="ParagraphRenderer.Draw"/>. An item style with
     /// <see cref="TextStyle.FallbackFonts"/> is refused here as it is there.
     /// </exception>
@@ -1085,9 +1210,23 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // Tagged PDF: build L → LI → (Lbl + LBody → P) hierarchy.
         // Each ParagraphRenderer draws tagged content using ParentStructElem so the
         // struct elems nest correctly instead of registering at the document root.
+        // A list that a page end splits is one L, and an item it splits is one LI and one LBody
+        // (#285). A piece drawn out of turn starts elements of its own.
         PdfStructElem? listElem = null;
+        SplitTags? listTags = null;
+        PdfStructElem? continued = null;
         if (ctx.Tagged)
-            listElem = new PdfStructElem("L");
+        {
+            listTags = SplitTags.For(_tags?.List, ctx);
+            continued = listTags?.Continued(ctx, null, _pieceNumber);
+            listElem = continued ?? new PdfStructElem("L");
+
+            // ISO 14289-1, 7.6 requires ListNumbering on the L of an ordered list, and only a
+            // PDF/UA-1 claim makes the omission a breach, so every other save keeps its bytes (#515;
+            // writing it in every tagged save is a 3.0 change).
+            if (continued is null && ctx.Conformance == VellumPdf.Document.PdfConformance.PdfUA1)
+                listElem.ListNumbering = ListNumberingOf(_list.Style);
+        }
 
         // The caption comes first, in the content stream and as the first child of L.
         _caption?.Draw(ctx, listElem);
@@ -1107,15 +1246,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // (otherwise the bullet/number would repeat at the top of every page).
             var isContinuation = i == _startItem && _partialContentOverrideAtStart is not null;
             var content = isContinuation ? _partialContentOverrideAtStart! : baseContent;
+            marker.DescribedBy = baseContent;
 
             // Re-layout to get the occupied heights at the current y position, offering the height
             // Layout offered. Bottom - y is the same height up to a rounding step, and one step is
             // enough to drop a line (#556); the fallback is for a renderer Layout never ran on.
             var offeredHeight = _offered is { } o ? o[i - _startItem] : area.Bottom - y;
             var itemArea = new LayoutBox(area.X, y, area.Width, offeredHeight);
-            var markerResult = isContinuation ? null : marker.Layout(LayoutContext.Addressed(itemArea, marker, childMode, marker.AtPlaces));
+            var markerResult = isContinuation ? null : marker.Layout(LayoutContext.Addressed(itemArea, marker, childMode, marker.AtPlaces, _fitExact));
             var markerH = markerResult?.OccupiedArea?.Height ?? 0;
-            var contentResult = content.Layout(LayoutContext.Addressed(itemArea, content, childMode, content.AtPlaces));
+            var contentResult = content.Layout(LayoutContext.Addressed(itemArea, content, childMode, content.AtPlaces, _fitExact));
 
             // A paragraph that answers Nothing keeps where its last layout that placed lines put
             // them, and Draw reads that. The lines of a layout that did not place anything for
@@ -1138,12 +1278,19 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
             if (ctx.Tagged && listElem is not null)
             {
-                // LI groups the label and body for one list item.
-                var liElem = new PdfStructElem("LI");
-                listElem.AddChild(liElem);
+                // The parts of an item that a page end cuts share its elements, where the list's
+                // own element is shared.
+                var cut = isContinuation || contentResult.Status == LayoutResult.Outcome.Partial;
+                var shared = cut && listTags is not null ? _tags : null;
+                var resumed = isContinuation && continued is not null && shared?.Entry == i;
 
-                // Lbl: the marker (bullet or number) — omitted on a continuation.
-                if (!isContinuation)
+                // LI groups the label and body for one list item.
+                var liElem = resumed ? shared!.Item! : new PdfStructElem("LI");
+                if (!resumed) listElem.AddChild(liElem);
+
+                // Lbl: the marker (bullet or number) — omitted on a continuation, and for a marker
+                // that is not drawn as text.
+                if (!isContinuation && marker.Shape is null)
                 {
                     var lblElem = new PdfStructElem("Lbl");
                     liElem.AddChild(lblElem);
@@ -1152,10 +1299,20 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 }
 
                 // LBody: the item content paragraph
-                var lbodyElem = new PdfStructElem("LBody");
-                liElem.AddChild(lbodyElem);
+                var lbodyElem = resumed ? shared!.Body! : new PdfStructElem("LBody");
+                if (!resumed)
+                {
+                    liElem.AddChild(lbodyElem);
+                    shared?.Cut(i, liElem, lbodyElem);
+                }
+
                 content.StructType = "P";
                 content.ParentStructElem = lbodyElem;
+
+                // The entries are shared by every placement of this renderer, so the holder is set
+                // for this draw only.
+                content.Tags = shared?.Paragraph;
+                content.PieceNumber = shared?.Paragraph.Next ?? 0;
 
                 if (!isContinuation)
                     DrawMarker(marker, ctx);
@@ -1169,6 +1326,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 }
                 content.StructType = "P";
                 content.ParentStructElem = null;
+                content.Tags = null;
             }
             else
             {
@@ -1181,7 +1339,10 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         }
 
         if (listElem is not null)
-            ctx.RegisterStructElemTree(listElem);
+        {
+            if (continued is null) ctx.RegisterStructElemTree(listElem);
+            listTags?.Drew(ctx, null, listElem, _pieceNumber);
+        }
 
         // An entry reaches this count only at the top of a page that cannot hold both its marker
         // and its text, or in the list laid out as it was before entries moved. A twin that a
@@ -1292,8 +1453,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     /// as one string, because the paragraph draws them as one piece and a surrogate pair split
     /// between them is whole there.
     /// </remarks>
-    private static double WidestWord(IReadOnlyList<TextRun> runs)
+    private static double WidestWord(IReadOnlyList<TextRun> runs, bool as233)
     {
+        // With as233, a word also ends at U+202F and U+2007, as the copy of a list that splits as
+        // 2.3.3 did wraps it, so that its gutter is 2.3.3's (#687).
+        //
         // A no-break space is not a separator here, because it is not one to the wrap this bound
         // exists to predict: ParagraphRenderer.NormaliseWhitespace excludes U+00A0, U+202F and
         // U+2007 from the whitespace it collapses (#562), so a run joined by one is a single token
@@ -1323,12 +1487,21 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             inWord = false;
         }
 
+        var replaced = false;
         foreach (var run in runs)
         {
+            // A run with ActualText is a piece of its own in the wrap, so it is one here.
+            if (replaced || run.ActualText is not null)
+            {
+                FlushPiece();
+                pieceStyle = null;
+            }
+
+            replaced = run.ActualText is not null;
             var text = run.Text;
             for (var i = 0; i < text.Length; i++)
             {
-                if (!NoBreakSpaces.IsNoBreakSpace(text[i]) && char.IsWhiteSpace(text[i]))
+                if ((as233 ? text[i] != '\u00A0' : !NoBreakSpaces.IsNoBreakSpace(text[i])) && char.IsWhiteSpace(text[i]))
                 {
                     EndWord();
                     continue;
@@ -1409,7 +1582,11 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // A reference draws its label, whatever the label turns out to be.
             if (!runs[i].HoldsText) continue;
             if (runs[i].Style is not { } style || !ListLayoutRun.CanDraw(run, style)) return false;
-            if (!runs[i].IsReference && !ListLayoutRun.CanDrawText(run, style, runs[i].Text)) return false;
+            if (!runs[i].IsReference
+                && !ListLayoutRun.CanDrawText(run, style, runs[i].Text, replaced: runs[i].ActualText is not null))
+            {
+                return false;
+            }
         }
 
         return true;
@@ -1475,6 +1652,24 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
     [ThreadStatic]
     internal static int BuildCalls;
 
+    // The Table 347 value of a list style, and null for Unordered: one L holds every level, and its
+    // bullet differs by level while Table 347's default None is true of all of them. The styles that
+    // name a value draw it at every level, so one value holds for the whole L. A value ListStyle does
+    // not name draws the bullet, so it is null too.
+    internal static string? ListNumberingOf(ListStyle style) => style switch
+    {
+        ListStyle.OrderedDecimal => "Decimal",
+        ListStyle.OrderedAlpha => "LowerAlpha",
+        ListStyle.OrderedRoman => "LowerRoman",
+        ListStyle.OrderedUpperAlpha => "UpperAlpha",
+        ListStyle.OrderedUpperRoman => "UpperRoman",
+        ListStyle.UnorderedDisc => "Disc",
+        ListStyle.UnorderedCircle => "Circle",
+        ListStyle.UnorderedSquare => "Square",
+        ListStyle.UnorderedNone => "None",
+        _ => null,
+    };
+
     // The most items below the second level one list draws; see ListItemWalk.
     internal const int MaxItemsBelowSecondLevel = ListItemWalk.MaxItemsBelowSecondLevel;
 
@@ -1496,6 +1691,30 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             if (CanEncode(style.FontRef, marker[0])) return marker;
         return row[0];
     }
+
+    // The shape a marker of this list takes in place of text: none for UnorderedNone, and a path for
+    // a shape style whose character the font that would draw it does not have. Null draws the text.
+    internal static ListMarkerShape? MarkerShape(ListStyle list, TextStyle style, string marker) => list switch
+    {
+        ListStyle.UnorderedNone => ListMarkerShape.None,
+        ListStyle.UnorderedDisc when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Disc,
+        ListStyle.UnorderedCircle when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Circle,
+        ListStyle.UnorderedSquare when !DrawsGlyph(style, marker[0]) => ListMarkerShape.Square,
+        _ => null,
+    };
+
+    // With a fallback chain the emitter draws a character in the first font of the chain that
+    // covers it, and in the primary when none does.
+    private static bool DrawsGlyph(TextStyle style, char c) =>
+        CanEncode(style.HasChain ? FontPieces.FirstFont(style, c.ToString()) : style.FontRef, c);
+
+    // The width the gutter rules give a marker. A path takes the advance of the Helvetica bullet.
+    private static double MarkerWidth(TextStyle style, string marker, ListMarkerShape? shape) => shape switch
+    {
+        null => style.MeasureString(marker),
+        ListMarkerShape.None => 0,
+        _ => ParagraphRenderer.ShapeAdvance * style.FontSize,
+    };
 
     // Whether the font draws the character as itself. PdfCanvas.ShowText writes every Standard 14
     // font through WinAnsiEncoding, and the character it cannot write is drawn as '?' and recorded
@@ -1528,7 +1747,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         : level == 2 ? Math.Max(indent * 2, indent + markerWidth)
         : Math.Max(level * indent, MarkerInset(level, indent) + markerWidth);
 
-    private Built BuildItems(double areaWidth, bool nested)
+    private Built BuildItems(double areaWidth, bool nested, bool atPlaces)
     {
         BuildCalls++;
         var result = new List<Entry>();
@@ -1552,7 +1771,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             var itemStyle = item.Style ?? defaultStyle;
             var contentRuns = PageReferences.Effective(item.ContentRuns(itemStyle), ref reads);
             var markerText = _list.FormatMarker(i + 1);
-            var markerWidth = itemStyle.MeasureString(markerText);
+            var markerShape = MarkerShape(_list.Style, itemStyle, markerText);
+            var markerWidth = MarkerWidth(itemStyle, markerText, markerShape);
 
             // The marker paragraph has zero margins and the content paragraph is indented by
             // _list.Indent, so a marker wider than the indent overprints the item text -- at
@@ -1574,7 +1794,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             // widest word still fits keeps the fix from introducing a hard break that today's
             // indent does not have, and where it cannot, today's indent and the overprint it
             // carries are the lesser harm.
-            var widest = WidestWord(contentRuns);
+            var widest = WidestWord(contentRuns, _splitAs233);
             if (areaWidth - gutter < widest)
             {
                 gutter = indent;
@@ -1617,7 +1837,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = EdgeInsets.Zero,
                 Alignment = HorizontalAlignment.Left,
             };
-            var markerRenderer = new ParagraphRenderer(markerPara) { RunOwner = "A list item" };
+            var markerRenderer = new ParagraphRenderer(markerPara) { SplitAs233 = _splitAs233, RunOwner = "A list item", Shape = markerShape };
 
             // Content paragraph: indented by the (possibly widened) gutter from the left edge.
             var contentPara = new Paragraph(contentRuns)
@@ -1625,7 +1845,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                 Margins = new EdgeInsets(0, 0, 0, gutter),
                 Alignment = HorizontalAlignment.Left,
             };
-            var contentRenderer = new ParagraphRenderer(contentPara) { ElementLanguage = item.Language, RunOwner = "A list item" };
+            var contentRenderer = new ParagraphRenderer(contentPara) { SplitAs233 = _splitAs233, ElementLanguage = item.Language, RunOwner = "A list item" };
 
             result.Add(new Entry(markerRenderer, contentRenderer, item, clamped, itemStyle, clampCounted));
 
@@ -1657,7 +1877,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     var childStyle = child.Style ?? itemStyle;
                     var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
                     // Nested unordered items use an open-bullet "◦"; nested ordered items
-                    // route through ListElement.FormatMarker so OrderedAlpha/OrderedRoman
+                    // route through ListElement.FormatMarker so the letter and Roman styles
                     // are honoured (the default was decimal regardless of the scheme).
                     var childMarker = _list.Style == ListStyle.Unordered
                         ? UnorderedMarker(2, childStyle)
@@ -1671,12 +1891,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     // marker does not start at zero: it starts at `indent`, so its right edge is
                     // `indent + markerWidth` and that is what has to clear the content's left
                     // edge. Math.Max(indent * 2, markerWidth) would compare the wrong pair of
-                    // numbers, measuring a width against a position. Reaching this needs a parent
-                    // with 27 or more children, since nested ordered markers restart at 1 per
-                    // parent rather than continuing the top-level sequence.
-                    var childMarkerWidth = childStyle.MeasureString(childMarker);
+                    // numbers, measuring a width against a position. This needs a marker wider than the
+                    // indent: at Helvetica 12pt and the default indent, the upper Roman VIII. of an
+                    // eighth child, since nested ordered markers restart at 1 per parent.
+                    var childShape = MarkerShape(_list.Style, childStyle, childMarker);
+                    var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
                     var childGutter = Math.Max(indent * 2, indent + childMarkerWidth);
-                    var childWidest = WidestWord(childRuns);
+                    var childWidest = WidestWord(childRuns, _splitAs233);
                     if (areaWidth - childGutter < childWidest)
                         childGutter = indent * 2;
 
@@ -1709,8 +1930,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
                     };
 
                     result.Add(new Entry(
-                        new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
-                        new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+                        new ParagraphRenderer(childMarkerPara) { SplitAs233 = _splitAs233, RunOwner = "A list item", Shape = childShape },
+                        new ParagraphRenderer(childContentPara) { SplitAs233 = _splitAs233, ElementLanguage = child.Language, RunOwner = "A list item" },
                         child,
                         childClamped,
                         childStyle,
@@ -1719,8 +1940,16 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
             }
         }
 
+        // Every entry wraps under the value of the layout that built it, whatever asks for its line
+        // count before it is laid out.
+        foreach (var entry in result)
+        {
+            entry.Marker.Bind(atPlaces);
+            entry.Content.Bind(atPlaces);
+        }
+
         return new Built(
-            ListLayoutRun.CurrentSave, result, indentClamped, clampSkipped, reads, nested,
+            ListLayoutRun.CurrentSave, atPlaces, result, indentClamped, clampSkipped, reads, nested,
             every ? 0 : levelsNotDrawn, deepRefusal);
     }
 
@@ -1772,8 +2001,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
 
     // The marker and the text of one item below the first level. The marker starts at the level's
     // inset and the text at its gutter, which is the larger of one indent past the marker's own
-    // start and the marker's right edge, so a wide marker (an ordered list's 27th roman numeral,
-    // say) still clears the text.
+    // start and the marker's right edge, so a marker wider than the indent (the upper Roman VIII.
+    // at Helvetica 12pt and the default indent, say) still clears the text.
     private Entry BuildNestedEntry(
         ListItem child,
         int level,
@@ -1788,7 +2017,7 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         var childRuns = PageReferences.Effective(child.ContentRuns(childStyle), ref reads);
 
         // Nested unordered items use a marker per level; nested ordered items route through
-        // ListElement.FormatMarker so OrderedAlpha/OrderedRoman are honoured, and restart at 1
+        // ListElement.FormatMarker so the letter and Roman styles are honoured, and restart at 1
         // under each parent.
         var childMarker = _list.Style == ListStyle.Unordered
             ? UnorderedMarker(level, childStyle)
@@ -1799,12 +2028,13 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         // differs because the nested marker does not start at zero: its right edge is the inset
         // plus the marker's width and that is what has to clear the content's left edge.
         // Math.Max(indent * 2, markerWidth) would compare the wrong pair of numbers, measuring a
-        // width against a position. At level 2 reaching this needs a parent with 27 or more
-        // children, since nested ordered markers restart at 1 per parent rather than continuing the
-        // top-level sequence.
-        var childMarkerWidth = childStyle.MeasureString(childMarker);
+        // width against a position. This needs a marker wider than the indent: at Helvetica 12pt and
+        // the default indent, the upper Roman VIII. of an eighth child, since nested ordered
+        // markers restart at 1 per parent.
+        var childShape = MarkerShape(_list.Style, childStyle, childMarker);
+        var childMarkerWidth = MarkerWidth(childStyle, childMarker, childShape);
         var childGutter = WidenedGutter(level, indent, childMarkerWidth);
-        var childWidest = WidestWord(childRuns);
+        var childWidest = WidestWord(childRuns, _splitAs233);
         if (areaWidth - childGutter < childWidest)
             childGutter = UnwidenedGutter(level, indent);
 
@@ -1839,8 +2069,8 @@ public sealed class ListRenderer : IRenderer, IPageBreakSource, IKeepSource, IPl
         };
 
         return new Entry(
-            new ParagraphRenderer(childMarkerPara) { RunOwner = "A list item" },
-            new ParagraphRenderer(childContentPara) { ElementLanguage = child.Language, RunOwner = "A list item" },
+            new ParagraphRenderer(childMarkerPara) { SplitAs233 = _splitAs233, RunOwner = "A list item", Shape = childShape },
+            new ParagraphRenderer(childContentPara) { SplitAs233 = _splitAs233, ElementLanguage = child.Language, RunOwner = "A list item" },
             child,
             childClamped,
             childStyle,

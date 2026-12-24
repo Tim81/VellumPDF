@@ -8,7 +8,7 @@ using VellumPdf.Layout.Elements;
 namespace VellumPdf.Layout.Rendering.Table;
 
 /// <summary>A stretch of one drawn line of a cell that is shown in one style.</summary>
-internal readonly record struct CellFragment(string Text, TextStyle Style);
+internal readonly record struct CellFragment(string Text, TextStyle Style, int Segment);
 
 /// <summary>
 /// The lines a run cell wraps into. Each entry of the list is the text of the line, which is what
@@ -23,6 +23,45 @@ internal sealed class CellRunLines : List<string>
 
     /// <summary>The range of the cell's wrapped text each line holds, parallel to the list.</summary>
     internal List<(int Start, int End)>? Ranges { get; set; }
+
+    /// <summary>True when the line ends inside a word, which goes on in the next line.</summary>
+    internal bool CutAfter(int line) =>
+        Ranges is { } ranges && line + 1 < ranges.Count && ranges[line].End == ranges[line + 1].Start;
+
+    /// <summary>
+    /// True when the cell these lines were wrapped from has a run with ActualText or a label with
+    /// a language of its own, so that the draw needs <see cref="ActualTextSpans"/>.
+    /// </summary>
+    internal bool Replaces { get; init; }
+
+    private Dictionary<RunReplacement, ShownLines>? _replacements;
+
+    /// <summary>Where the lines of one wrap show a replaced run.</summary>
+    internal readonly record struct ShownLines(int First, int Last);
+
+    /// <summary>
+    /// For each replacement the first and the last line that show it. Read once for a wrap and kept
+    /// with its lines, not with the cell, which two documents may draw at once.
+    /// </summary>
+    internal ShownLines Shown(RunReplacement replacement)
+    {
+        if (_replacements is null)
+        {
+            _replacements = [];
+            for (var line = 0; line < Fragments.Count; line++)
+            {
+                var fragments = Fragments[line];
+                for (var f = 0; f < fragments.Length; f++)
+                {
+                    if (fragments[f].Style.Replacement is not { } by) continue;
+                    if (!_replacements.TryGetValue(by, out var seen)) seen = new(line, line);
+                    _replacements[by] = fragments[f].Text.Length > 0 ? new(seen.First, line) : seen;
+                }
+            }
+        }
+
+        return _replacements[replacement];
+    }
 
     internal void AddLine(CellFragment[] fragments)
     {
@@ -62,6 +101,9 @@ internal sealed class CellRunText
     // text starts where the text so far ends. Null for a cell with none, so it costs nothing.
     private readonly List<(TextRun Run, int Offset)>? _anchored;
 
+    // True when a run is a label whose language the draw can have to declare.
+    private readonly bool _labelled;
+
     internal CellRunText(IReadOnlyList<TextRun> runs)
     {
         var text = new StringBuilder();
@@ -71,10 +113,18 @@ internal sealed class CellRunText
         {
             if (run.Anchor is not null) (_anchored ??= []).Add((run, text.Length));
             if (run.Text.Length == 0) continue;
-            if (styles.Count == 0 || !ReferenceEquals(styles[^1], run.Style))
+            var style = run.Style;
+            _labelled |= style.LabelLanguage is not null;
+            if (run.ActualText is { } replacement)
+            {
+                style = style.WithReplacement(replacement);
+                Replaces = true;
+            }
+
+            if (styles.Count == 0 || !ReferenceEquals(styles[^1], style))
             {
                 starts.Add(text.Length);
-                styles.Add(run.Style);
+                styles.Add(style);
             }
             text.Append(run.Text);
         }
@@ -101,6 +151,9 @@ internal sealed class CellRunText
     /// style is the cell's, and the styles of its runs are not read.
     /// </summary>
     internal bool HasText => _styles.Length > 0;
+
+    /// <summary>True when a run with text has <see cref="TextRun.ActualText"/>.</summary>
+    internal bool Replaces { get; }
 
     /// <summary>The text of every run, joined.</summary>
     internal string Text { get; }
@@ -147,12 +200,97 @@ internal sealed class CellRunText
         var from = double.NegativeInfinity;
         var below = double.PositiveInfinity;
         var ranges = Wrap(d, HardLines(honourBreaks), maxWidth, ref from, ref below, atPlaces);
-        var lines = new CellRunLines();
+        var lines = new CellRunLines { Replaces = Replaces || _labelled };
         foreach (var (start, end) in ranges)
             lines.AddLine(Fragments(d, start, end, removeControlSpaces: !honourBreaks));
-        if (_anchored is not null) lines.Ranges = ranges;
+        lines.Ranges = ranges;
         return lines;
     }
+
+    /// <summary>
+    /// The link each stretch of runs belongs to, by <see cref="CellFragment.Segment"/>, or null when
+    /// no run links. One link is consecutive linked text with one target, read as in
+    /// <c>ParagraphRenderer.DescribeLinks</c>: white space and text of no width between two parts
+    /// of it stay inside it. Linked text that is only spaces is no link.
+    /// </summary>
+    internal LinkSpan?[]? Links(bool honourBreaks)
+    {
+        LinkSpan?[]? links = null;
+        var open = (Link: (LinkSpan?)null, First: 0, Last: 0);
+        for (var seg = 0; seg < _styles.Length; seg++)
+        {
+            var style = _styles[seg];
+            if (ParagraphRenderer.IsLinked(style))
+            {
+                if (open.Link is null || !open.Link.HasTargetOf(style))
+                {
+                    Close();
+                    open = (new LinkSpan(style.LinkUri, style.LinkAnchor), seg, seg);
+                }
+
+                open.Last = seg;
+            }
+            else if (open.Link is not null && SegmentText(seg) is var text && !string.IsNullOrWhiteSpace(text)
+                && HasWidth(style, text))
+            {
+                Close();
+            }
+        }
+
+        Close();
+        return links;
+
+        void Close()
+        {
+            if (open.Link is not { } link) return;
+            open.Link = null;
+            var end = open.Last + 1 < _starts.Length ? _starts[open.Last + 1] : Text.Length;
+            var text = Text[_starts[open.First]..end];
+            if (!honourBreaks) text = LayoutText.RemoveControlSpaces(text);
+            if (text.All(LayoutText.IsWordSeparator)) return;
+
+            if (Replaces) text = AsRead(open.First, open.Last, honourBreaks);
+            link.Contents = LinkDescription.Of(text, link.Target);
+            // Only linked text counts, as for a paragraph's link.
+            for (var seg = open.First; seg <= open.Last; seg++)
+                if (ParagraphRenderer.IsLinked(_styles[seg]))
+                    link.Read(_styles[seg], SegmentText(seg));
+            links ??= new LinkSpan?[_styles.Length];
+            Array.Fill(links, link, open.First, open.Last - open.First + 1);
+        }
+    }
+
+    // Measured without registering: this is the text as written, which the wrap did not measure, so a
+    // break or a tab in it would otherwise add a glyph to the subset that nothing draws.
+    private static bool HasWidth(TextStyle style, string text)
+    {
+        var before = FontReference.MeasuringWithoutRegistering;
+        FontReference.MeasuringWithoutRegistering = true;
+        try
+        {
+            return style.MeasureString(text) > 0;
+        }
+        finally
+        {
+            FontReference.MeasuringWithoutRegistering = before;
+        }
+    }
+
+    // The text of the runs first..last as a paragraph's link reads it, replacements included.
+    private string AsRead(int first, int last, bool honourBreaks)
+    {
+        var runs = new TextRun[last - first + 1];
+        for (var seg = first; seg <= last; seg++)
+        {
+            var text = SegmentText(seg);
+            runs[seg - first] = new TextRun(honourBreaks ? text : LayoutText.RemoveControlSpaces(text), _styles[seg]);
+        }
+
+        return ParagraphRenderer.AsDescribed(runs);
+    }
+
+    private string SegmentText(int seg) =>
+        Text[_starts[seg]..(seg + 1 < _starts.Length ? _starts[seg + 1] : Text.Length)];
 
     /// <summary>True when a run of the cell holds an anchor.</summary>
     internal bool HasAnchors => _anchored is not null;
@@ -429,7 +567,7 @@ internal sealed class CellRunText
             var stop = Math.Min(end, segEnd);
             var piece = d.Substring(start, stop - start);
             if (removeControlSpaces) piece = LayoutText.RemoveControlSpaces(piece);
-            if (piece.Length > 0) found.Add(new CellFragment(piece, _styles[seg]));
+            if (piece.Length > 0) found.Add(new CellFragment(piece, _styles[seg], seg));
             start = stop;
             seg++;
         }

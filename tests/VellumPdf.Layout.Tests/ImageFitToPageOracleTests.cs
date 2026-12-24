@@ -89,12 +89,11 @@ public sealed class ImageFitToPageOracleTests
         var text = Encoding.Latin1.GetString(pdf);
         if (tagged)
         {
-            // A Figure with its alternate text and no /BBox, which this library writes for no
-            // figure.
+            // A Figure with its alternate text and the box of the fitted image.
             var figure = FigureObjects(text);
             Assert.Contains("/S /Figure", figure, StringComparison.Ordinal);
             Assert.Contains("/Alt", figure, StringComparison.Ordinal);
-            Assert.DoesNotContain("/BBox", figure, StringComparison.Ordinal);
+            Assert.Contains("/BBox [20 30 164 270]", figure, StringComparison.Ordinal);
         }
     }
 
