@@ -1377,10 +1377,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **PDF/UA-1 preflight reads the fonts of annotation appearances (#882).** A form field draws its
   text in an appearance stream, which the font embedding check (7.21.4.1) and the Unicode mapping
   check (7.21.7) did not read, so a file with fields in an unembedded Helvetica or ZapfDingbats was
-  not reported. Both now read the normal appearance of every annotation, hidden ones included, and
-  the mapping check knows that ZapfDingbats has no Unicode values without a `ToUnicode` entry. Such
-  files now fail preflight. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same
-  appearances; the other PDF/A font rules still read page content only.
+  not reported. Both now read the normal appearance of every annotation, hidden ones included, where
+  the appearance stream has `/Font` resources of its own; a form drawn inside an appearance is still
+  not read. Under PDF/A-2, the font embedding check (6.2.11.4.1) reads the same appearances; the
+  other PDF/A font rules still read page content only. A finding for an appearance names the page,
+  and an appearance stream that does not decode is skipped. ZapfDingbats with no `Encoding` and no
+  font descriptor now has no Unicode values without a `ToUnicode` entry, in page content as in an
+  appearance. Files with such a font now fail preflight.
 
 - **`PdfPreflight` reads the language of an element through a nested marked-content sequence.** A
   sequence with no MCID of its own, such as a `Span` with `/ActualText` inside a paragraph, is part

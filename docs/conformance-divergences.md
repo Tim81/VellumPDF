@@ -86,7 +86,7 @@ Checkable: the PDF/UA-1 half, yes. The PDF/A-2 half rests on the viewer.
 
 The clause scopes embedding to fonts "used for rendering", and its NOTE 2 exempts a font referenced
 solely in text rendering mode 3, which is invisible. veraPDF exempts it too. This library exempts
-nothing: `FontEmbeddingRule` enumerates through `PreflightContext.EnumerateUsedFonts()`, and that
+it in annotation appearances and not in page content, where `FontEmbeddingRule` enumerates through `PreflightContext.EnumerateUsedFonts()`, and that
 set is populated in `ContentStreamUsage` on the `Tf` operator alone, with no reference to the
 rendering mode the same pass already tracks.
 

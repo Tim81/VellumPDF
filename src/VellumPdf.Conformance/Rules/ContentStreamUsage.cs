@@ -348,7 +348,7 @@ internal static class ContentStreamUsage
     /// </summary>
     /// <param name="context">The file under validation.</param>
     /// <param name="page">The page whose annotations are read.</param>
-    /// <param name="seen">Object numbers of the streams already read.</param>
+    /// <param name="seen">Object numbers already read.</param>
     public static IEnumerable<(PdfDictionary Fonts, ContentUsage Usage)> AnalyzeAppearances(
         PreflightContext context, PdfDictionary page, HashSet<int> seen)
     {
@@ -357,13 +357,18 @@ internal static class ContentStreamUsage
 
         for (var i = 0; i < annots.Count; i++)
         {
+            if (annots[i] is PdfIndirectReference a && !seen.Add(a.ObjectNumber))
+                continue;
             if (context.Resolve(annots[i]) is not PdfDictionary annot
                 || context.Resolve(annot.Get(_ap)) is not PdfDictionary ap
                 || ap.Get(_n) is not { } normal)
                 continue;
 
             // /N is a stream, or a dictionary of one stream per appearance state.
-            IEnumerable<PdfObject> states = context.ResolveStream(normal) is not null
+            var isStream = context.ResolveStream(normal) is not null;
+            if (!isStream && normal is PdfIndirectReference n && !seen.Add(n.ObjectNumber))
+                continue;
+            IEnumerable<PdfObject> states = isStream
                 ? [normal]
                 : context.Resolve(normal) is PdfDictionary byState ? byState.Entries.Select(e => e.Value) : [];
 
@@ -374,13 +379,33 @@ internal static class ContentStreamUsage
                 if (context.ResolveStream(state) is not { } stream
                     || context.Resolve(stream.Dictionary.Get(_resources)) is not PdfDictionary resources
                     || context.Resolve(resources.Get(_font)) is not PdfDictionary fonts
-                    || context.DecodeStream(stream) is not { Length: > 0 } bytes)
+                    || TryDecode(context, stream) is not { Length: > 0 } bytes)
                     continue;
 
                 yield return (fonts, Scan(bytes, [], []));
             }
         }
     }
+
+    // An appearance that does not decode is skipped, as CollectApNStream does.
+    private static byte[]? TryDecode(PreflightContext context, ParsedStream stream)
+    {
+        try
+        {
+            return context.DecodeStream(stream);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// What tells one font from another: the object number where the resource entry is a reference,
+    /// and the dictionary itself where the font is written directly.
+    /// </summary>
+    public static object FontKey(PdfObject entry, PdfDictionary font)
+        => entry is PdfIndirectReference r ? r.ObjectNumber : font;
 
     private static ContentUsage Scan(
         byte[]? content, Dictionary<string, int> namedPropertiesMcids, HashSet<string> xObjectIsImage)

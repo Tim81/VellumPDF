@@ -43,8 +43,8 @@ namespace VellumPdf.Conformance.Rules.Ua;
 /// Cites ISO 14289-1:2014, 7.21.4.1, and takes its predicate from veraPDF 1.30.2 (clause 7.21.4.1,
 /// testNumber 1). It was written from veraPDF's PDF/UA-1 profile and checked against veraPDF,
 /// before ISO 14289-1 was held. The 2026-11-21 audit against the clause text (#428) found it
-/// narrower: it skips every Type 0 font and never examines the descendant CIDFont, and it sees only
-/// fonts that page content selects with <c>Tf</c>. The visible/invisible probe results: (a)
+/// narrower: it skips every Type 0 font and never examines the descendant CIDFont, and it saw only
+/// fonts that page content selects with <c>Tf</c> (annotation appearances are read since #882). The visible/invisible probe results: (a)
 /// non-embedded Helvetica drawn visibly → veraPDF fires 7.21.4.1-1 (exit 1); (b) non-embedded
 /// Helvetica drawn only with 3 Tr → veraPDF does NOT fire 7.21.4.1-1 (3 Tr exemption); (c) embedded
 /// TrueType drawn visibly → veraPDF does not fire 7.21.4.1-1.
@@ -68,26 +68,28 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        var reportedFonts = new HashSet<int>(); // object numbers already reported
+        var reportedFonts = new HashSet<object>();
         var appearancesRead = new HashSet<int>();
 
+        var pageNumber = 0;
         foreach (var page in context.EnumeratePages())
         {
+            pageNumber++;
             if (context.ResolveInherited(page, PdfName.Resources) is PdfDictionary resources
                 && context.Resolve(resources.Get(PdfName.Font)) is PdfDictionary pageFonts)
-                Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), reportedFonts, needsGlyph: false);
+                Check(context, pageFonts, ContentStreamUsage.Analyze(context, page), reportedFonts, appearancePage: null);
 
             // An appearance stream has its own resources, not the page's. A widget with no value
             // shows an empty string there, which references no glyph.
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
-                Check(context, fonts, usage, reportedFonts, needsGlyph: true);
+                Check(context, fonts, usage, reportedFonts, pageNumber);
         }
     }
 
     // Reports each font of fontResources that the usage of one content stream shows visibly.
     private void Check(
         PreflightContext context, PdfDictionary fontResources, ContentUsage usage,
-        HashSet<int> reportedFonts, bool needsGlyph)
+        HashSet<object> reportedFonts, int? appearancePage)
     {
         var textShows = usage.TextShows;
         if (textShows.Count == 0)
@@ -116,12 +118,12 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
             if (subtype is not ("Type1" or "TrueType" or "MMType1"))
                 continue;
 
-            var objectNumber = entry.Value is PdfIndirectReference iref ? iref.ObjectNumber : -1;
+            var key = ContentStreamUsage.FontKey(entry.Value, font);
 
             // If this font object was already reported, skip — but only AFTER confirming a
             // violation below, so that a font drawn invisibly in one stream and visibly in
             // another is still caught where it is visible.
-            if (objectNumber >= 0 && reportedFonts.Contains(objectNumber))
+            if (reportedFonts.Contains(key))
                 continue;
 
             // Check whether this font has an embedded program.
@@ -136,7 +138,7 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
             {
                 if (show.FontResourceName != resourceName)
                     continue;
-                if (needsGlyph && show.Bytes.Length == 0)
+                if (appearancePage is not null && show.Bytes.Length == 0)
                     continue;
                 // RenderingMode -1 = unknown (parse gap) — treat as NOT a confirmed visible draw.
                 // RenderingMode 3 = invisible text — exempt.
@@ -152,9 +154,8 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
                 continue; // no confirmed visible draw — don't fire (FP-safe)
 
             // Confirmed violation: mark the font reported and emit once.
-            if (objectNumber >= 0)
-                reportedFonts.Add(objectNumber);
-            Report(context, font);
+            reportedFonts.Add(key);
+            Report(context, font, appearancePage);
         }
     }
 
@@ -196,16 +197,20 @@ internal sealed class UaFontEmbeddingRule : IConformanceRule
         };
     }
 
-    private void Report(PreflightContext context, PdfDictionary font)
+    private void Report(PreflightContext context, PdfDictionary font, int? appearancePage)
     {
         var name = (context.Resolve(font.Get(PdfName.BaseFont)) as PdfName)?.Value;
         var which = name is null ? "A font" : $"The font /{name}";
+        var where = appearancePage is null ? "" : $", in the appearance of an annotation on page {appearancePage},";
+        var fix = appearancePage is null
+            ? ""
+            : " Embed the font used by that appearance, or remove the PDF/UA-1 claim.";
         context.Report(
             RuleId,
             Clause,
             PreflightSeverity.Error,
-            $"{which} is a non-embedded simple font drawn with a visible text rendering mode. "
+            $"{which}{where} is a non-embedded simple font drawn with a visible text rendering mode. "
             + "PDF/UA-1 §7.21.4.1 requires a simple font either to embed its font program "
-            + "or to be used only with text rendering mode 3 (invisible text).");
+            + "or to be used only with text rendering mode 3 (invisible text)." + fix);
     }
 }

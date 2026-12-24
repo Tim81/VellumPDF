@@ -19,12 +19,12 @@ namespace VellumPdf.Conformance.Rules.Fonts;
 /// <c>Tf</c>-only scope below is not from the text: it was adopted for parity with veraPDF under
 /// issue #118, and re-deriving it is part of #418 rather than done here. The 2026-11-21 audit found
 /// the rule broader than the clause for a font that <c>Tf</c> selects but no text shows with, and
-/// for a font shown only in rendering mode 3; and narrower for fonts used only in forms, patterns or
+/// for a font shown only in rendering mode 3 by page content; and narrower for fonts used only in forms, patterns or
 /// Type 3 glyph procedures.
 /// <para>
 /// The summary states the clause's obligation, and this rule is stricter than it in one direction. NOTE 2 exempts a
-/// font drawn only in text rendering mode 3, and nothing here implements that, so a font used
-/// invisibly is reported. An attempt on this branch was withdrawn after three reviewers found seven
+/// font drawn only in text rendering mode 3. For page content nothing here implements that, so a
+/// font used invisibly there is reported; in an annotation appearance it is exempt. An attempt on this branch was withdrawn after three reviewers found seven
 /// ways it read absence of evidence as evidence of absence; the correction is specified in #458 and
 /// recorded as row D4 of <c>docs/conformance-divergences.md</c>.
 /// </para>
@@ -59,33 +59,38 @@ internal sealed class FontEmbeddingRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        var seen = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        foreach (var font in context.EnumerateUsedFonts())
+        var checkedFonts = new HashSet<object>();
+        foreach (var (entry, font) in context.EnumerateUsedFontEntries())
         {
-            seen.Add(font);
-            CheckFont(context, font);
+            if (checkedFonts.Add(ContentStreamUsage.FontKey(entry, font)))
+                CheckFont(context, font, appearancePage: null);
         }
 
         // Appearance streams have their own resources. A font is used there when the stream shows
         // at least one glyph with it, in a rendering mode other than 3.
         var appearancesRead = new HashSet<int>();
+        var pageNumber = 0;
         foreach (var page in context.EnumeratePages())
         {
+            pageNumber++;
             foreach (var (fonts, usage) in ContentStreamUsage.AnalyzeAppearances(context, page, appearancesRead))
             {
+                var shown = usage.TextShows
+                    .Where(show => show.Bytes.Length > 0 && show.RenderingMode is >= 0 and not 3)
+                    .Select(show => show.FontResourceName)
+                    .ToHashSet(StringComparer.Ordinal);
                 foreach (var entry in fonts.Entries)
                 {
-                    if (usage.TextShows.Any(show => show.FontResourceName == entry.Key.Value
-                            && show.Bytes.Length > 0 && show.RenderingMode is >= 0 and not 3)
+                    if (shown.Contains(entry.Key.Value)
                         && context.Resolve(entry.Value) is PdfDictionary font
-                        && seen.Add(font))
-                        CheckFont(context, font);
+                        && checkedFonts.Add(ContentStreamUsage.FontKey(entry.Value, font)))
+                        CheckFont(context, font, pageNumber);
                 }
             }
         }
     }
 
-    private void CheckFont(PreflightContext context, PdfDictionary font)
+    private void CheckFont(PreflightContext context, PdfDictionary font, int? appearancePage)
     {
         var subtype = (context.Resolve(font.Get(PdfName.Subtype)) as PdfName)?.Value;
 
@@ -103,7 +108,7 @@ internal sealed class FontEmbeddingRule : IConformanceRule
                 || descendants.Count == 0
                 || context.Resolve(descendants[0]) is not PdfDictionary cidFont)
             {
-                Report(context, font);
+                Report(context, font, appearancePage);
                 return;
             }
             programSubtype = (context.Resolve(cidFont.Get(PdfName.Subtype)) as PdfName)?.Value;
@@ -116,7 +121,7 @@ internal sealed class FontEmbeddingRule : IConformanceRule
         }
 
         if (descriptor is null || !HasEmbeddedProgram(context, descriptor, programSubtype))
-            Report(context, font);
+            Report(context, font, appearancePage);
     }
 
     // The embedded program must be carried in the key appropriate to the font type
@@ -139,7 +144,7 @@ internal sealed class FontEmbeddingRule : IConformanceRule
         };
     }
 
-    private void Report(PreflightContext context, PdfDictionary font)
+    private void Report(PreflightContext context, PdfDictionary font, int? appearancePage)
     {
         var name = (font.Get(PdfName.BaseFont) as PdfName)?.Value;
         var which = name is null ? "A font" : $"The font /{name}";
@@ -147,6 +152,10 @@ internal sealed class FontEmbeddingRule : IConformanceRule
             RuleId,
             Clause,
             PreflightSeverity.Error,
-            $"{which} is not embedded; PDF/A requires every font to embed its font program.");
+            appearancePage is null
+                ? $"{which} is not embedded; PDF/A requires every font to embed its font program."
+                : $"{which}, in the appearance of an annotation on page {appearancePage}, is not embedded; "
+                    + "PDF/A requires every font to embed its font program (ISO 19005-2, 6.2.11.4.1). "
+                    + "Embed the font used by that appearance, or remove the PDF/A claim.");
     }
 }
