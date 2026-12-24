@@ -4,6 +4,7 @@
 using System.Globalization;
 using VellumPdf.Fonts;
 using VellumPdf.Layout.Core;
+using VellumPdf.Layout.Rendering;
 
 namespace VellumPdf.Layout.Elements;
 
@@ -61,8 +62,7 @@ namespace VellumPdf.Layout.Elements;
 /// <see cref="Document.StrictDiagnostics"/> refuses that save.</para>
 /// <para><b>What is ignored.</b> <see cref="Document.SetDefaultFont"/> does not apply, as for lists
 /// and tables. Alignment, justification and hyphenation do not exist on this element. A paragraph
-/// tab stop does not apply: a tab is a number of spaces. No language is written for the
-/// block.</para>
+/// tab stop does not apply: a tab is a number of spaces.</para>
 /// <para>In a tagged document the block is one <c>P</c> structure element, with marked content on
 /// each page it is on. Nothing in the character stream separates two lines, so a reader that follows
 /// the structure order alone sees the lines run together.</para>
@@ -117,6 +117,46 @@ public sealed class Preformatted
     /// <see cref="Preformatted(string, TextStyle)"/>.
     /// </remarks>
     public TextStyle Style { get; }
+
+    /// <summary>
+    /// The language of the block's text, a language tag such as <c>"nl-NL"</c>, or null, the
+    /// default, when it is the document's. In a tagged document it is written as <c>/Lang</c> on
+    /// the block's <c>P</c> structure element, once also when the block is on several pages
+    /// (ISO 32000-1, 14.9.2.3).
+    /// </summary>
+    /// <remarks>
+    /// <b>A value that is not a well-formed language tag is refused.</b> This <c>init</c> accessor
+    /// throws <see cref="ArgumentException"/> with <c>ParamName</c> <c>Language</c>, under every
+    /// <see cref="Document.Conformance"/> and in untagged documents too. The form is that of BCP 47
+    /// (RFC 5646, section 2.1), which <c>ISO 32000-2:2020, 14.9.2.2</c> names. A file with a
+    /// PDF/A-2 or PDF/UA-1 claim is PDF 1.7, and <c>ISO 32000-1:2008, 14.9.2.2</c> names the older
+    /// RFC 3066, whose grammar also takes <c>en-1</c>. This member holds every document to the
+    /// newer form, and each tag it takes is a tag by RFC 3066 too. The value is read after white
+    /// space is trimmed from both ends; no registry is read, so <c>xx</c> passes. <c>en_US</c>,
+    /// <c>en-</c> and <c>en-1</c> are refused.
+    /// <para><b>The older members accept every value.</b> <see cref="Paragraph.Language"/> is one of
+    /// them. Under PDF/A-2a and PDF/UA-1 the save reports a value that is not a tag by RFC 3066 as
+    /// <see cref="LayoutDiagnosticCode.LanguageNotATag"/>. <c>en-1</c> is a tag by that grammar, so
+    /// it is not reported.</para>
+    /// <para><b>What is ignored.</b> Null, an empty string and white space write no <c>/Lang</c>,
+    /// and an untagged document writes none. The value is trimmed where it is written.</para>
+    /// <para><b>Under a PDF/A-2 claim a tag over 32,767 bytes as written is refused by the
+    /// save</b> (ISO 19005-2, 6.1.13). <b>Do not pass</b> one.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Raised from this <c>init</c> accessor for a value that is not a well-formed language tag.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Raised from the save, not from this property, under a PDF/A-2 claim, for a tag over 32,767
+    /// bytes as written in a tagged document.
+    /// </exception>
+    public string? Language
+    {
+        get => _language;
+        init => _language = LanguageTags.Require(value, nameof(Language));
+    }
+
+    private string? _language;
 
     /// <summary>The distance between tab stops, in columns, from 1 to 32. The default is
     /// 8.</summary>

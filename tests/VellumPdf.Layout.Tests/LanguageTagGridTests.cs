@@ -184,6 +184,7 @@ public sealed class LanguageTagGridTests
 
     // Every member of Layout that holds a Language: a paragraph, a heading, a list item and a child item,
     // a table cell, a note block's paragraph and an anchored block's paragraph.
+    // Preformatted.Language is not one of them: it refuses a bad value where it is set (#759).
     private static IEnumerable<(LayoutElementKind Kind, int Index, Action<Document, TextStyle> Add)> ElementHosts(string language)
     {
         yield return (LayoutElementKind.Paragraph, 0, (d, s) => d.Add(new Paragraph("p", s) { Language = language }));

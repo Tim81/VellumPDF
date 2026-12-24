@@ -193,7 +193,7 @@ public sealed partial class DocumentRenderer
         TableRenderer t => TableHoldsUndeclaredText(t.Element) ? "the text" : null,
         NoteBlockRenderer n => n.Element.Paragraphs.Any(p => HasText(p.Text, p.Runs) && !Declares(p.Language)) ? "the text" : null,
         AnchoredBlockRenderer a => AnchoredBlockHoldsUndeclaredText(a.Element) ? "the text" : null,
-        PreformattedRenderer pre => Has(pre.Element.Text) ? "the text" : null,
+        PreformattedRenderer pre => Has(pre.Element.Text) && !Declares(pre.Element.Language) ? "the text" : null,
         // The Figure's alternate text is written whether or not AltText is set ("Figure" when not).
         LayoutImageRenderer => "the alternate text",
         PieChartRenderer => "the alternate text",
@@ -348,7 +348,8 @@ public sealed partial class DocumentRenderer
 
     // Every Language the save writes for the element and what it holds, in document order. A running
     // band has none, an artifact block writes no structure element, and a list level the layout does
-    // not draw writes nothing.
+    // not draw writes nothing. Preformatted.Language is written and not read here: its init accessor
+    // refuses every value that this check would report.
     private IEnumerable<string?> LanguagesOf(IRenderer renderer)
     {
         switch (renderer)

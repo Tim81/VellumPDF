@@ -216,14 +216,14 @@ internal sealed class PreformattedRenderer : IRenderer, IPageBreakSource, IPlace
     {
         if (SplitTags.For(_tags, ctx) is not { } tags)
         {
-            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid });
+            ctx.RegisterStructElem(new PdfStructElem(StructType) { Mcid = mcid, Language = _element.Language });
             return;
         }
 
         var element = tags.Continued(ctx, null, _pieceNumber);
         if (element is null)
         {
-            element = new PdfStructElem(StructType);
+            element = new PdfStructElem(StructType) { Language = _element.Language };
             ctx.RegisterStructElem(element);
         }
 
