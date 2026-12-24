@@ -14,6 +14,8 @@ public sealed class PdfPage
 {
     private readonly PdfDictionary _fontResources = new();
     private readonly List<(string ResourceName, PdfFontResource Font)> _pendingStandard14Fonts = [];
+    // Written form of each name the page's font dictionary will hold, to the name itself (#856).
+    private Dictionary<string, string>? _fontKeys;
     private readonly PdfDictionary _xObjectResources = new();
     private readonly PdfDictionary _extGStateResources = new();
     private readonly PdfDictionary _shadingResources = new();
@@ -117,11 +119,25 @@ public sealed class PdfPage
         ContentLimits = contentLimits;
     }
 
+    // A different font name of this page that is written as the same bytes as this one, or null. The same name
+    // twice is one dictionary entry, and the later font replaces the earlier one, which leaves a valid file.
+    internal string? OtherFontNameWrittenAs(string name) =>
+        _fontKeys is not null && _fontKeys.TryGetValue(NameRules.WrittenForm(name), out var held)
+            && !string.Equals(held, name, StringComparison.Ordinal)
+            ? held
+            : null;
+
+    internal void ClaimFontName(string name) =>
+        (_fontKeys ??= new(StringComparer.Ordinal)).TryAdd(NameRules.WrittenForm(name), name);
+
     // Called by PdfCanvas.Finish() — the font dict itself is materialised as a shared
     // indirect object (once per face, document-wide) by PdfDocument.Save() before the
     // page dictionary is built; see RegisterFontRef and PendingStandard14Fonts below.
-    internal void RegisterStandard14FontUsage(string resourceName, PdfFontResource font) =>
+    internal void RegisterStandard14FontUsage(string resourceName, PdfFontResource font)
+    {
+        ClaimFontName(resourceName);
         _pendingStandard14Fonts.Add((resourceName, font));
+    }
 
     // Consumed by PdfDocument.Save() to allocate the shared font objects and wire them
     // in via RegisterFontRef.

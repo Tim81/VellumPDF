@@ -666,7 +666,8 @@ public sealed partial class PdfCanvas
     /// already used on this canvas is refused</b> with <see cref="ArgumentException"/> (<c>ParamName</c>
     /// <c>font</c>), and nothing changes. A character above U+00FF is written as one Latin-1 byte, the closest one or <c>?</c>, so two names
     /// that differ only there would be one key of the page's font dictionary, and ISO 32000-2, 7.3.7
-    /// allows a key once. Only the font resources this canvas was given are compared.
+    /// allows a key once. This call compares the font resources this canvas was given;
+    /// <see cref="Finish"/> compares them with the other font names of the page.
     /// <para><b>A null <paramref name="font"/> is refused</b> with <see cref="ArgumentNullException"/> (a null has no font to write).</para>
     /// <para><b>Under a PDF/A-2 claim the save refuses a resource name longer than 127 bytes</b>
     /// with <see cref="InvalidOperationException"/>, not this call, because ISO 19005-2, 6.1.13
@@ -1048,9 +1049,33 @@ public sealed partial class PdfCanvas
     /// snapshot replaces whatever an earlier canvas finished on the same page stored, as the
     /// content bytes replace the earlier canvas's bytes. Drawing after <c>Finish</c> is not part of
     /// the snapshot until <c>Finish</c> runs again.
+    /// <para><b>A canvas with a font resource name that is written as the same bytes as a different font
+    /// name the page already holds is refused</b> with <see cref="InvalidOperationException"/>, and the
+    /// page is unchanged. The page holds the names of every canvas finished on it, replaced content
+    /// included, and of the embedded fonts registered for it with
+    /// <see cref="Document.PdfDocument.RegisterEmbeddedFontUsage"/>. A character above U+00FF is written
+    /// as one Latin-1 byte, the closest one or <c>?</c>, so two such names would be one key of the page's
+    /// font dictionary, and ISO 32000-2, 7.3.7 allows a key once. The same name twice is accepted: of two
+    /// canvases the font finished last is the one the dictionary holds, and an embedded font of that name
+    /// takes its place.</para>
+    /// <para><b>Do not pass</b> one name for two different fonts of a page. The file is valid and the text
+    /// of both is shown in one of them.</para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The collision above.</exception>
     public void Finish()
     {
+        // Every name is judged before one is added, so a refused call leaves the page as it was.
+        foreach (var used in _usedFonts.Keys)
+        {
+            if (_page.OtherFontNameWrittenAs(used) is { } other)
+            {
+                throw new InvalidOperationException(
+                    $"Finish cannot add this canvas to the page: the font resource name {Core.NameRules.PageFontClash(used, other)} " +
+                    "The page is unchanged and the document can still be saved. To draw this content, use a new PdfCanvas " +
+                    "and a PdfFontResource name that is written differently.");
+            }
+        }
+
         foreach (var (name, font) in _usedFonts)
             _page.RegisterStandard14FontUsage(name, font);
         _page.SetContent(_ops.ToArray(), _notdef?.Snapshot(), _longestTag, _extremes, _limits);

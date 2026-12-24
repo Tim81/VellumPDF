@@ -1640,6 +1640,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keeps its bytes; the member documentation says so and names 3.0. Radio export values have their
   own entry below.
 
+- **Two font names of one page that are written as the same bytes are refused (#856).** `PdfPage`
+  merges the font names of all its canvases and of its embedded fonts, and only the names of one
+  canvas were compared, so a `PdfFontResource` named with a character above U+00FF could leave the
+  page's font dictionary with one key twice (ISO 32000-2, 7.3.7). `PdfCanvas.Finish` now throws
+  `InvalidOperationException` and leaves the page as it was, and `RegisterEmbeddedFontUsage` throws
+  `ArgumentException`. The same name twice is accepted as before.
+
 - **A radio export value that cannot be a name is kept in `/Opt` (#740).** `AddRadioButtonGroup`
   wrote each export value as the name of a button's on state. A character above U+00FF became
   another byte or `?`, so two buttons could share one name; U+0000 gave a file `qpdf --check`
