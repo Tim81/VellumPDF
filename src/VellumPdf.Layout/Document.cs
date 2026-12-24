@@ -787,8 +787,9 @@ public sealed class Document : IDisposable
     /// run's is drawn, and one space is drawn as before. The space written before a tab is the one
     /// in the text, and where there is none it takes the style of the tab's run. The setting applies
     /// to paragraphs, headings, list items, note blocks and captions. Contents and index lines come
-    /// out the same either way, except a contents line whose title ends in a run with
-    /// <see cref="TextRun.ActualText"/>: there the space is a string and a link rectangle of its own.
+    /// out the same either way, except after a run of the title with <see cref="TextRun.ActualText"/>
+    /// whose text does not end in a space: the space after it is then outside that run's string, and
+    /// at the end of the title it is a string and a link rectangle of its own.
     /// <para><b>A run of spaces alone is then drawn text.</b> Where it is drawn, its leading counts
     /// for the line height of the whole paragraph, its size for the baseline, and its font and
     /// colour are used: the font must be one the document can use, or the save throws. Under a PDF/A
@@ -809,12 +810,19 @@ public sealed class Document : IDisposable
     /// a context made with <c>new LayoutContext(area)</c> has it false.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// Raised from the save, not from this setter: when one built-in renderer is laid out under both
-    /// values, by two documents or by a renderer of yours
+    /// Raised from the save, not from this setter: when one paragraph renderer is laid out
+    /// under both values by two documents, or a renderer of yours asks one built-in renderer for both
     /// (<see cref="LayoutContext.KeepSpacesInTheirRun"/> says what a renderer keeps); when a run of
-    /// white space between words has a size or colour that is not finite, or a font the document
-    /// cannot use (<see cref="TextStyle.FontRef"/>); and when a line more makes an element too tall
+    /// white space between words has a size or colour that is not finite; and when a line more makes an element too tall
     /// for its page.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Raised from the save, when a run of white space between words has a font of another document
+    /// under a resource name this document defines no font under.
+    /// </exception>
+    /// <exception cref="IndexOutOfRangeException">
+    /// Raised from the save, when such a run has a <see cref="VellumPdf.Fonts.Standard14"/> value the
+    /// enumeration does not name; see <see cref="TextStyle.FontRef"/>.
     /// </exception>
     public bool KeepSpacesInTheirRun { get; set; }
 

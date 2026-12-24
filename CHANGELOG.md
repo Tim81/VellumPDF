@@ -15,9 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   save fail that succeeded without it.**
 
   It holds for paragraphs, headings, list items, note blocks and captions. Contents lines, index
-  lines and table cells do not change, except that a contents title ending in a run with
-  `ActualText` gets the space as a string and a link rectangle of its own. A run of spaces alone is then drawn text, with its own font,
-  leading and colour, so give it an embedded font under a PDF/A or PDF/UA claim.
+  lines and table cells do not change, except that in a contents title the space after a run with
+  `ActualText` is no longer in that run's string. A run of spaces alone is then drawn text, with its
+  own font, leading and colour, so give it an embedded font under a PDF/A or PDF/UA claim.
   `LayoutContext.KeepSpacesInTheirRun` carries the value to a renderer of yours. 3.0 is planned to
   do this always.
 

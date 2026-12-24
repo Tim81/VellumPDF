@@ -348,39 +348,50 @@ public sealed class RunSpacesTests
     }
 
     // The library writes the space before the leader, in the title's style, so the setting changes
-    // no contents line. A title that ends in a replaced run is the exception: the space is outside
-    // the replacement there, a string and a rectangle of its own over the same area.
+    // no contents line. After a replaced run of the title that does not end in a space the next
+    // space is outside that run's string; the link covers the same area.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ContentsLinesAreTheSameEitherWay(bool replacedEnd)
+    [InlineData("plain", false)]
+    [InlineData("replaced at the end", true)]
+    [InlineData("replaced in the middle", true)]
+    [InlineData("replaced ending in a space, in the middle", false)]
+    [InlineData("replaced ending in a space, at the end", false)]
+    [InlineData("replaced text ending in a space, its value not", false)]
+    [InlineData("replaced value ending in a space, its text not", true)]
+    public void ContentsLinesDifferOnlyAfterAReplacedRun(string title, bool differs)
     {
-        static byte[] SaveWith(bool on, bool replacedEnd)
+        static byte[] SaveWith(bool on, string title)
         {
             using var doc = FontReportSupport.NewDocument(PdfConformance.None);
             doc.KeepSpacesInTheirRun = on;
             doc.Add(new TableOfContents());
-            doc.Add(replacedEnd
-                ? new Heading([new("Several ", Times()), new("wrds", Times()) { ActualText = "words" }])
-                : new Heading("Several words", Times()));
+            var times = Times();
+            doc.Add(title switch
+            {
+                "replaced at the end" => new Heading([new("Several ", times), new("wrds", times) { ActualText = "words" }]),
+                "replaced in the middle" => new Heading([new("x", times) { ActualText = "a" }, new(" rest", times)]),
+                "replaced ending in a space, in the middle" =>
+                    new Heading([new("x ", times) { ActualText = "a " }, new("rest", times)]),
+                "replaced ending in a space, at the end" =>
+                    new Heading([new("Several ", times), new("wrds ", times) { ActualText = "words " }]),
+                "replaced text ending in a space, its value not" =>
+                    new Heading([new("x ", times) { ActualText = "a" }, new("rest", times)]),
+                "replaced value ending in a space, its text not" =>
+                    new Heading([new("x", times) { ActualText = "a " }, new(" rest", times)]),
+                _ => new Heading("Several words", times),
+            });
             return Save(doc);
         }
-
-        var (off, on) = (SaveWith(false, replacedEnd), SaveWith(true, replacedEnd));
 
         static (string?, double, double) Extent(byte[] pdf) =>
             (Links(pdf)[0].Dest, Links(pdf).Min(l => l.X0), Links(pdf).Max(l => l.X1));
 
-        Assert.Equal(Extent(off), Extent(on));
-        if (!replacedEnd)
-        {
-            Assert.Equal(off, on);
-            return;
-        }
+        var (off, on) = (SaveWith(false, title), SaveWith(true, title));
 
-        Assert.Equal(Links(off).Count + 1, Links(on).Count);
+        Assert.Equal(Extent(off), Extent(on));
         Assert.Equal(string.Concat(Shown(off)), string.Concat(Shown(on)));
-        Assert.Equal(Shown(off).Count + 1, Shown(on).Count);
+        if (differs) Assert.NotEqual(off, on);
+        else Assert.Equal(off, on);
     }
 
     [Fact]
@@ -983,6 +994,25 @@ public sealed class RunSpacesTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => Save(doc));
         Assert.Contains("colour", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // A font the document cannot use is met in the save, with the type the font's kind gives.
+    [Theory]
+    [InlineData("foreign", typeof(ArgumentException))]
+    [InlineData("undefined", typeof(IndexOutOfRangeException))]
+    public void ASpaceInAFontTheDocumentCannotUseIsRefusedFromTheSave(string font, Type expected)
+    {
+        var bad = new TextStyle
+        {
+            FontRef = font == "foreign"
+                ? new Document().UseTrueTypeFont(FontReportSupport.DejaVuBytes)
+                : new FontReference((Standard14)99),
+            FontSize = 10,
+        };
+        using var doc = new Document { KeepSpacesInTheirRun = true };
+        doc.Add(new Paragraph([new("a", Times()), new(" ", bad), new("b", Times())]));
+
+        Assert.IsType(expected, Record.Exception(() => Save(doc)));
     }
 
     [Fact]
