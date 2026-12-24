@@ -456,8 +456,8 @@ public sealed class AppearanceFontDictionaryTests
         int[] annots =
         [
             file.Add(
-                "<< /Type /Annot /Subtype /Stamp /Rect [0 0 90 30] /F 4 /AS /A "
-                + $"/AP << /N << /A {first} 0 R /B {second} 0 R >> >> >>"),
+                "<< /Type /Annot /Subtype /Stamp /Rect [0 0 90 30] /F 4 /AS /On "
+                + $"/AP << /N << /On {first} 0 R /Off {second} 0 R >> >> >>"),
         ];
         const string plain = "/ExtGState << /G << /CA 1 >> /H << /CA 1 >> >>";
         var masked =
