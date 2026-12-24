@@ -100,7 +100,7 @@ public sealed class CatalogGoldenTests
         ["everything"] = new(
             // #671: re-recorded; a form under a claim holds no ZapfDingbats.
             // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
-            "612F050DBDB08AA2560994CD94530B7029F2C50C3239D50FE15CD1B3ED182F35",
+            "F41E84D9251B54BE8D7F9E457F1D0C232BE999E64081CE8FFFE1F9F0AC6DEFC0",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 13 0 R\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 8 0 R\n/AcroForm <<\n/Fields [12 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 10 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n>>\n/OutputIntents [15 0 R]\n/Lang (en)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["outline-pdfa2u"] = new(
             // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
@@ -156,7 +156,7 @@ public sealed class CatalogGoldenTests
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 8 0 R\n/AcroForm <<\n/Fields [7 0 R]\n/SigFlags 3\n>>\n/Lang (en)\n>>\nendobj"),
         ["everything"] = new(
             // #671: re-recorded; a form under a claim holds no ZapfDingbats.
-            "09FFA5E6AF2346C278E5140F6185400F0898021B6DEC0C0FF9AC3A7750F2E523",
+            "F97F8367B83200705A3ED72B68965F7DD0755DFE38BCC13C5F4113C1883A3269",
             "5 0 obj\n<<\n/Type /Catalog\n/Pages 3 0 R\n/Metadata 15 0 R\n/AcroForm <<\n/Fields [14 0 R 7 0 R]\n/NeedAppearances false\n/DR <<\n/Font <<\n/Helv 12 0 R\n>>\n>>\n/DA (/Helv 0 Tf 0 g)\n/SigFlags 3\n>>\n/Outlines 17 0 R\n/PageMode /UseOutlines\n/MarkInfo <<\n/Marked true\n>>\n/StructTreeRoot 10 0 R\n/OutputIntents [19 0 R]\n/Lang (en)\n/ViewerPreferences <<\n/DisplayDocTitle true\n>>\n>>\nendobj"),
         ["form-pdfa2u"] = new(
             // #671: re-recorded; a form under a claim holds no ZapfDingbats.

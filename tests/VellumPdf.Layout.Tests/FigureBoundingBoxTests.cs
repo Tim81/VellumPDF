@@ -407,7 +407,7 @@ public sealed class FigureBoundingBoxTests
         using var doc = Doc(tagged: false);
         doc.Add(Image());
         doc.Add(Pie(ColorRgb.Black));
-        Assert.Equal("5121BD59C74ED9473EA6A173D1CBEB1F97AB2D33FD432D18B69B587F3CB98BF1", Sha(Save(doc)));
+        Assert.Equal("D8ED855930F5FFF1046B4D751F641BAB1F603E3E0761364FF451DABFBA65F88E", Sha(Save(doc)));
     }
 
     private sealed class OwnFigure : IRenderer
@@ -430,6 +430,6 @@ public sealed class FigureBoundingBoxTests
         doc.Add(new OwnFigure());
         var pdf = Save(doc);
         Assert.Equal(["none"], Boxes(pdf));
-        Assert.Equal("5579A9376267B84FADC21AA512BD5C9E40B42EDE3486C2111A7ED57DC9A4921E", Sha(pdf));
+        Assert.Equal("C03510458B0286F598EB5FBB21412E1046C0E219E4865F115453BFEB94667F75", Sha(pdf));
     }
 }

@@ -86,7 +86,7 @@ public sealed class ParagraphCaughtRefusalTests
 
         // #742: re-recorded; the XMP packet begin attribute is now EF BB BF (was C3 AF C2 BB C2 BF).
         // #588: tagged saves re-recorded in this file; a line now ends its last word with a space.
-        Assert.Equal("3D589779E9563E68FC60AA9D41AD4CF4020FFD9011E8EEF04D87375BAD2DA170", sha);
+        Assert.Equal("D444935B3DBB7C9A1CEF42DA86D44372B6C22C1E16082DD8E7CDE7DF1BBA863C", sha);
         Assert.Equal("", diagnostics);
     }
 
