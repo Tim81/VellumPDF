@@ -85,6 +85,10 @@ public sealed class UaEmptyTextTests
             case "annotation alt":
                 editor.Link().Set(PdfName.Contents, PdfNull.Instance).Set(key, replacement);
                 break;
+            case "own and element alt":
+                editor.Link().Set(PdfName.Contents, PdfNull.Instance).Set(key, replacement);
+                editor.Element("Link").Set(key, replacement);
+                break;
             default:
                 editor.Link().Set(key, replacement);
                 break;
@@ -104,12 +108,79 @@ public sealed class UaEmptyTextTests
     [InlineData("configuration name 2b", "hex text")]
     public void OtherBytesAreText(string entry, string value) => Edited(entry, value, described: true);
 
-    // veraPDF does not take an annotation's own /Alt for a description, so only a value that
-    // neither takes can be asked of both.
+    // ISO 32000-1, 14.9.3: an annotation is described through /Contents, so an /Alt in its own
+    // dictionary describes nothing, whatever it holds (#911).
     [Theory]
+    [InlineData("text")]
+    [InlineData("indirect text")]
     [InlineData("byte order mark")]
     [InlineData("UTF-8 byte order mark")]
-    public void AnAnnotationsOwnAltThatIsOnlyAMark(string value) => Edited("annotation alt", value, described: false);
+    public void AnAnnotationsOwnAltIsNoDescription(string value) => Edited("annotation alt", value, described: false);
+
+    // The element's /Alt describes the annotation; an /Alt of its own takes nothing away.
+    [Fact]
+    public void AnAnnotationsOwnAltBesideTheElementsAlt() => Edited("own and element alt", "text", described: true);
+
+    // ISO 14289-1, 7.2 asks for the language of text, and an empty /Contents holds none. veraPDF
+    // asks for one all the same, unless the catalog declares a language (#911).
+    [Theory]
+    [InlineData("missing", true)]
+    [InlineData("text", false)]
+    public void AnEmptyContentsAndNoLanguage(string catalogLang, bool veraReports)
+    {
+        var editor = new Editor(Written());
+        editor.Link().Set(PdfName.Contents, editor.Value("empty"));
+        editor.Catalog().Set(new PdfName("Lang"), editor.Value(catalogLang));
+
+        AssertBothAnswer(editor.Append(), ("ISO14289-1:7.2-24", "7.2", 24), described: true, veraReports);
+    }
+
+    // ISO 32000-1, 14.9.2.2: an empty language identifier says that the language is unknown.
+    // veraPDF takes the entry for a language all the same (#911).
+    [Theory]
+    [InlineData("ISO14289-1:7.2-24", 24, "missing", true)]
+    [InlineData("ISO14289-1:7.2-24", 24, "empty", false)]
+    [InlineData("ISO14289-1:7.2-33", 33, "missing", true)]
+    [InlineData("ISO14289-1:7.2-33", 33, "empty", false)]
+    public void AnEmptyCatalogLanguage(string rule, int test, string catalogLang, bool veraReports)
+    {
+        var editor = new Editor(Written());
+        editor.Catalog().Set(new PdfName("Lang"), editor.Value(catalogLang));
+
+        AssertBothAnswer(editor.Append(), (rule, "7.2", test), described: false, veraReports);
+    }
+
+    // ISO 32000-1, 14.9.2.2: the empty string says that the language is unknown. veraPDF takes the
+    // entry for a language.
+    [Theory]
+    [InlineData("catalog", "ISO14289-1:7.2-30", 30)]
+    [InlineData("element", "ISO14289-1:7.2-22", 22)]
+    [InlineData("property list", "ISO14289-1:7.2-30", 30)]
+    public void AnEmptyLanguageIsNone(string place, string rule, int test)
+    {
+        var written = Written(
+            span: place != "element",
+            spanLanguage: place == "property list" ? "" : null,
+            noLanguage: place != "catalog");
+        // The library writes the list, so nothing is appended for it.
+        if (place == "property list")
+        {
+            AssertBothAnswer(written, (rule, "7.2", test), described: false, veraReports: false);
+            return;
+        }
+
+        var editor = new Editor(written);
+        var empty = new PdfLiteralString(Array.Empty<byte>());
+        if (place == "catalog")
+            editor.Catalog().Set(new PdfName("Lang"), empty);
+        if (place == "element")
+        {
+            editor.Element("Figure").Set(new PdfName("Lang"), empty);
+            editor.Element("Formula").Set(new PdfName("Lang"), empty);
+        }
+
+        AssertBothAnswer(editor.Append(), (rule, "7.2", test), described: false, veraReports: false);
+    }
 
     // Two names that are the same lone mark break both tests of 6.9. Preflight does not compare
     // two empty strings, where veraPDF does: the file fails 6.9-1 in both.
@@ -158,7 +229,7 @@ public sealed class UaEmptyTextTests
         _ => ("ISO14289-1:7.18.1-2", "7.18.1", 2),
     };
 
-    private static void AssertBothAnswer(
+    internal static void AssertBothAnswer(
         byte[] bytes, (string Id, string Clause, int Test) rule, bool described, bool? veraReports = null)
     {
         var pdfA = rule.Id.StartsWith("ISO19005-2", StringComparison.Ordinal);
@@ -189,16 +260,30 @@ public sealed class UaEmptyTextTests
     }
 
     // A tagged figure, a formula element and one link, each with a description unless a case says otherwise.
-    private static byte[] Written(string? emptyAltOn = null, string linkContents = "A link", bool tagLink = true)
+    private static byte[] Written(
+        string? emptyAltOn = null,
+        string linkContents = "A link",
+        bool tagLink = true,
+        bool span = false,
+        string? spanLanguage = null,
+        bool noLanguage = false)
     {
-        using var d = new PdfDocument { Conformance = KernelConformance.PdfUA1, Language = "en-US" };
+        using var d = new PdfDocument
+        {
+            Conformance = KernelConformance.PdfUA1,
+            Language = noLanguage ? null : "en-US",
+        };
         d.Info.Title = "Alternative descriptions";
         var page = d.AddPage();
 
         var image = d.RegisterImageXObject(page, BmpImageLoader.Load(OnePixelBmp()), "Im0");
         var canvas = new PdfCanvas(page);
         var mcid = canvas.BeginMarkedContent("Figure");
+        if (span)
+            canvas.BeginSpanMarkedContent(spanLanguage, "picture");
         canvas.SaveState().Concat(40, 0, 0, 40, 100, 600).DoXObject(image).RestoreState();
+        if (span)
+            canvas.EndMarkedContent();
         canvas.EndMarkedContent();
         canvas.Finish();
 
@@ -265,6 +350,8 @@ public sealed class UaEmptyTextTests
         internal PdfDictionary Element(string type) => Change("S", type);
 
         internal PdfDictionary Link() => Change("Subtype", "Link");
+
+        internal PdfDictionary Catalog() => Change("Type", "Catalog");
 
         internal void AddOptionalContent(PdfObject name, PdfObject? second = null)
         {

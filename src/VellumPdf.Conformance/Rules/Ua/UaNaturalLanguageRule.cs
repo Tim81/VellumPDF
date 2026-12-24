@@ -13,61 +13,39 @@ namespace VellumPdf.Conformance.Rules.Ua;
 ///   <item>7.2-22 (PDStructElem): a StructElem with <c>/Alt</c> must have a determinable language.</item>
 ///   <item>7.2-23 (PDStructElem): a StructElem with <c>/E</c> must have a determinable language.</item>
 ///   <item>7.2-24 (PDAnnot): an annotation with a non-empty <c>/Contents</c> must have a
-///         determinable language (via its direct enclosing struct element's <c>/Lang</c> or the
+///         determinable language (from its enclosing struct element, an ancestor of it, or the
 ///         catalog <c>/Lang</c>).</item>
 ///   <item>7.2-25 (PDFormField): a form field with a <c>/TU</c> entry must have a determinable
-///         language (via its associated struct element's <c>/Lang</c> or the catalog <c>/Lang</c>).</item>
+///         language (from its struct element, an ancestor of it, or the catalog <c>/Lang</c>).</item>
 /// </list>
 /// </summary>
 /// <remarks>
-/// <para><strong>gContainsCatalogLang short-circuit (the dominant path).</strong>
-/// UaLangRule (7.2-lang) requires a non-empty catalog <c>/Lang</c>, which ISO 14289-1 §7.2 does not
-/// require when the language is declared another way. A file that passes UaLangRule therefore has a
-/// catalog <c>/Lang</c>, which satisfies ALL five rules unconditionally (<c>gContainsCatalogLang ==
-/// true</c>). These rules can only fire in a document that already fails 7.2-lang, making them
-/// low-FP-risk. When the catalog carries a non-empty <c>/Lang</c>, this rule emits nothing and
-/// returns immediately.</para>
+/// <para>The innermost <c>/Lang</c> entry decides, and only one with text declares a language
+/// (ISO 32000-1, 14.9.2.2 and 14.9.2.3): the element, its ancestors, then the catalog. A null
+/// entry is no entry (7.3.9). veraPDF 1.30.4 takes an empty entry for a language,
+/// so this rule reports more.</para>
 ///
-/// <para><strong>Clause semantics confirmed by veraPDF 1.30.2 probing:</strong></para>
-/// <list type="bullet">
-///   <item>7.2-21/22/23: fires when the StructElem has the attribute (<c>/ActualText</c>/
-///     <c>/Alt</c>/<c>/E</c>) AND neither the element nor any ancestor has <c>/Lang</c>.
-///     An empty <c>/Lang ()</c> value counts as <c>containsLang = true</c> (veraPDF does not
-///     require a non-empty tag, just the key's presence).
-///     A struct element with NO <c>/Alt</c> (etc.) does not trigger 7.2-22 even without
-///     <c>/Lang</c> — the attribute must be present to activate the check.</item>
-///   <item>7.2-24: the annotation's direct enclosing struct element (reached via the annotation's
-///     <c>/StructParent</c> → the StructTreeRoot's <c>/ParentTree</c>) must carry <c>/Lang</c>.
-///     An annotation-dict-level <c>/Lang</c> does NOT satisfy the predicate (confirmed empirically).
-///     Ancestor struct-element <c>/Lang</c> values do NOT satisfy (only the direct struct parent
-///     counts — confirmed empirically). If the annotation has no <c>/StructParent</c> or the
-///     ParentTree lookup fails, the rule fires (FP-safe: null → no determinable language).</item>
-///   <item>7.2-25: the Widget annotation that carries the form field's <c>/TU</c> must have a
-///     <c>/StructParent</c> whose enclosing struct element has <c>/Lang</c>. Field-dict-level
-///     <c>/Lang</c> does NOT satisfy (confirmed empirically). Ancestor struct-element <c>/Lang</c>
-///     does NOT satisfy either. The check uses the same StructParentOf lookup as 7.2-24.</item>
-/// </list>
+/// <para><strong>7.2-24 and 7.2-25</strong> take the element from <c>/StructParent</c> and the
+/// <c>/ParentTree</c>. An element without <c>/Lang</c> inherits from its ancestors (14.9.2.3).
+/// That <c>/Contents</c> and <c>/TU</c> have the language of the element that holds the object is
+/// this library's reading: 14.9.2 names no annotation and no field entry. A <c>/Lang</c> of the
+/// annotation or field dictionary does not count. veraPDF 1.30.4 asks the direct element
+/// and the catalog only.</para>
 ///
-/// <para><strong>Empty ActualText/Alt/E:</strong> an empty string value (<c>()</c>) still
-/// activates the check (the attribute is present). veraPDF 1.30.2 fires 7.2-21 for
-/// <c>/ActualText ()</c> with no lang; consistent behaviour confirmed for <c>/Alt ()</c>
-/// (which is the veraPDF 7.3-1 sense) and <c>/E ()</c>.</para>
+/// <para>A string that begins with a language escape states its own language (14.9.2.1,
+/// 7.9.2.2), and is not reported.</para>
 ///
-/// <para><strong>Scope for 7.2-25:</strong> form fields that are pure non-Widget form fields
-/// (not backed by an annotation) are reachable only through the AcroForm tree, but veraPDF's
-/// <c>containsLang</c> for PDFormField appears to require the struct-element link provided by
-/// the Widget annotation's <c>/StructParent</c>. Without a struct parent binding the rule cannot
-/// be satisfied anyway, so the check is applied consistently: fire unless the widget's struct
-/// element has <c>/Lang</c>.</para>
+/// <para><strong>An empty <c>/Contents</c> needs no language here.</strong> ISO 14289-1, 7.2 asks
+/// for the natural language of text, and an empty string holds none. veraPDF 1.30.4 reports 7.2-24
+/// for it when no language is declared.</para>
 ///
-/// <para><strong>7.2-33 (XMPLangAlt):</strong> not checked here. It needs the lang-alt arrays in
-/// the XMP packet, which <see cref="UaOutlineLangRule"/> reads.</para>
+/// <para>An empty <c>/ActualText</c>, <c>/Alt</c> or <c>/E</c> still starts its check.</para>
 ///
-/// <para>Cites ISO 14289-1:2014 §7.2 and was empirically validated against veraPDF 1.30.2. It was
-/// written from veraPDF's PDF/UA-1 profile and checked against veraPDF, before ISO 14289-1 was
-/// held. The 2026-11-21 audit against the clause text (#428) found it broader: 7.2-24 and 7.2-25
-/// accept only the direct structure parent's <c>/Lang</c>, not a language inherited through the
-/// structure hierarchy (ISO 32000-1 14.9.2.3).</para>
+/// <para><strong>7.2-33 (XMPLangAlt):</strong> not checked here; see
+/// <see cref="UaOutlineLangRule"/>.</para>
+///
+/// <para>Cites ISO 14289-1:2014, 7.2. It was written from veraPDF's PDF/UA-1 profile and checked
+/// against veraPDF, before ISO 14289-1 was held.</para>
 /// </remarks>
 internal sealed class UaNaturalLanguageRule : IConformanceRule
 {
@@ -75,7 +53,6 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
 
     public string Clause => "ISO 14289-1:2014, 7.2";
 
-    private static readonly PdfName _lang = new("Lang");
     private static readonly PdfName _alt = new("Alt");
     private static readonly PdfName _actualText = new("ActualText");
     private static readonly PdfName _e = new("E");
@@ -89,96 +66,71 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
 
     public void Evaluate(PreflightContext context)
     {
-        // ── gContainsCatalogLang short-circuit ────────────────────────────────
-        // If the catalog has a non-empty /Lang, every lang-determination rule
-        // passes unconditionally (gContainsCatalogLang == true in veraPDF terms).
-        // This is the dominant, FP-safe path: a conformant PDF/UA-1 document
-        // always has a catalog /Lang (UaLangRule), so this rule emits nothing.
-        var catalogLangObj = context.Resolve(context.Catalog.Get(_lang));
-        if (IsNonEmptyString(catalogLangObj))
-            return;
-
-        // Catalog has no /Lang (or an empty one) — run per-element checks.
+        var catalog = NaturalLanguage.Of(context, context.Catalog);
         var tree = StructureTree.Analyze(context);
 
-        // ── 7.2-21/22/23: StructElem attribute (/ActualText, /Alt, /E) ────────
-        // Fire when the element carries the attribute AND neither it nor any
-        // ancestor in the structure tree has a /Lang entry (key presence, any
-        // value including empty, counts as containsLang=true per veraPDF probe).
-        CheckStructElems(context, tree);
-
-        // ── 7.2-24: Annotation /Contents ─────────────────────────────────────
-        // Fire when the annotation has a non-empty /Contents AND its direct
-        // enclosing struct element (via /StructParent → /ParentTree) lacks /Lang.
-        CheckAnnotations(context, tree);
-
-        // ── 7.2-25: FormField /TU ─────────────────────────────────────────────
-        // Walk the AcroForm /Fields tree; fire when a field has a /TU entry AND
-        // its Widget annotation's direct enclosing struct element lacks /Lang.
-        CheckFormFields(context, tree);
+        CheckStructElems(context, tree, catalog);
+        CheckAnnotations(context, tree, catalog);
+        CheckFormFields(context, tree, catalog);
     }
 
     // ── 7.2-21/22/23 ─────────────────────────────────────────────────────────
 
-    private void CheckStructElems(PreflightContext context, StructureTree tree)
+    private void CheckStructElems(PreflightContext context, StructureTree tree, LangState catalog)
     {
         foreach (var node in tree.AllNodes)
         {
             var dict = node.Dict;
+            var declared = IsDeclared(context, tree, node, catalog);
 
             // Check each attribute independently; a node may carry more than one.
-            if (dict.Get(_actualText) is not null && !HasLangInChain(context, node))
+            if (dict.Get(_actualText) is not null && !declared
+                && !TextEntry.StartsWithLanguageEscape(context, dict, _actualText))
             {
                 context.Report(
                     "ISO14289-1:7.2-21",
                     Clause,
                     PreflightSeverity.Error,
                     "A structure element with an /ActualText entry has no determinable natural language: "
-                    + "neither the element nor any ancestor carries a /Lang entry, and the document "
-                    + "catalog has no /Lang (ISO 14289-1:2014, 7.2, testNumber 21).");
+                    + "the nearest /Lang of the element, its ancestors or the document "
+                    + "catalog names no language (it is empty or not a text string), or there is "
+                    + "none. Give that entry a language or remove it; where there is none, give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 21).");
             }
 
-            if (dict.Get(_alt) is not null && !HasLangInChain(context, node))
+            if (dict.Get(_alt) is not null && !declared
+                && !TextEntry.StartsWithLanguageEscape(context, dict, _alt))
             {
                 context.Report(
                     "ISO14289-1:7.2-22",
                     Clause,
                     PreflightSeverity.Error,
                     "A structure element with an /Alt entry has no determinable natural language: "
-                    + "neither the element nor any ancestor carries a /Lang entry, and the document "
-                    + "catalog has no /Lang (ISO 14289-1:2014, 7.2, testNumber 22).");
+                    + "the nearest /Lang of the element, its ancestors or the document "
+                    + "catalog names no language (it is empty or not a text string), or there is "
+                    + "none. Give that entry a language or remove it; where there is none, give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 22).");
             }
 
-            if (dict.Get(_e) is not null && !HasLangInChain(context, node))
+            if (dict.Get(_e) is not null && !declared
+                && !TextEntry.StartsWithLanguageEscape(context, dict, _e))
             {
                 context.Report(
                     "ISO14289-1:7.2-23",
                     Clause,
                     PreflightSeverity.Error,
                     "A structure element with an /E (expansion) entry has no determinable natural language: "
-                    + "neither the element nor any ancestor carries a /Lang entry, and the document "
-                    + "catalog has no /Lang (ISO 14289-1:2014, 7.2, testNumber 23).");
+                    + "the nearest /Lang of the element, its ancestors or the document "
+                    + "catalog names no language (it is empty or not a text string), or there is "
+                    + "none. Give that entry a language or remove it; where there is none, give "
+                    + "the element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 23).");
             }
         }
     }
 
-    // Returns true when this node OR any ancestor has a /Lang key (any value,
-    // including empty string — veraPDF treats /Lang () as containsLang=true).
-    private static bool HasLangInChain(PreflightContext context, StructureTreeNode node)
-    {
-        var current = node;
-        while (current is not null)
-        {
-            if (current.Dict.Get(_lang) is not null)
-                return true;
-            current = current.Parent;
-        }
-        return false;
-    }
-
     // ── 7.2-24 ───────────────────────────────────────────────────────────────
 
-    private void CheckAnnotations(PreflightContext context, StructureTree tree)
+    private void CheckAnnotations(PreflightContext context, StructureTree tree, LangState catalog)
     {
         foreach (var page in context.EnumeratePages())
         {
@@ -191,22 +143,18 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     continue;
 
                 // Only fire when the annotation has a non-empty /Contents.
-                if (!HasNonEmptyString(context.Resolve(annot.Get(_contents))))
-                    continue;
-
-                // containsLang satisfied when the direct enclosing struct element
-                // (via /StructParent → /ParentTree) has a /Lang key.
-                // Annotation-dict /Lang does NOT satisfy (empirically confirmed).
-                // Ancestor struct-element /Lang does NOT satisfy (empirically confirmed).
-                // If /StructParent is absent or ParentTree lookup fails → fire (FP-safe: no lang).
-                if (context.Resolve(annot.Get(_structParent)) is PdfInteger spInt)
+                if (!HasNonEmptyString(context.Resolve(annot.Get(_contents)))
+                    || TextEntry.StartsWithLanguageEscape(context, annot, _contents))
                 {
-                    var structElem = tree.StructParentOf(spInt.Value);
-                    if (structElem is not null && structElem.Dict.Get(_lang) is not null)
-                        continue; // direct struct elem has /Lang — satisfied
+                    continue;
                 }
 
-                // No struct parent with /Lang → violation.
+                var parent = context.Resolve(annot.Get(_structParent)) is PdfInteger spInt
+                    ? tree.StructParentOf(spInt.Value)
+                    : null;
+                if (IsDeclared(context, tree, parent, catalog))
+                    continue;
+
                 var subtype = (context.Resolve(annot.Get(PdfName.Subtype)) as PdfName)?.Value;
                 var label = subtype is null ? "An annotation" : $"A /{subtype} annotation";
                 context.Report(
@@ -214,15 +162,17 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                     Clause,
                     PreflightSeverity.Error,
                     $"{label} has a non-empty /Contents entry but no determinable natural language: "
-                    + "its direct enclosing structure element has no /Lang, and the document catalog "
-                    + "has no /Lang (ISO 14289-1:2014, 7.2, testNumber 24).");
+                    + "neither its structure element, an ancestor of it nor the document catalog "
+                    + "declares one, or a nearer /Lang names none (it is empty or not a text string). Give "
+                    + "that entry a language or remove it; where there is none, give the element "
+                    + "or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 24).");
             }
         }
     }
 
     // ── 7.2-25 ───────────────────────────────────────────────────────────────
 
-    private void CheckFormFields(PreflightContext context, StructureTree tree)
+    private void CheckFormFields(PreflightContext context, StructureTree tree, LangState catalog)
     {
         if (context.Resolve(context.Catalog.Get(_acroForm)) is not PdfDictionary acroForm)
             return;
@@ -230,12 +180,13 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
             return;
 
         var visited = new HashSet<int>();
-        WalkFields(context, tree, fields, visited, depth: 0);
+        WalkFields(context, tree, catalog, fields, visited, depth: 0);
     }
 
     private void WalkFields(
         PreflightContext context,
         StructureTree tree,
+        LangState catalog,
         PdfArray fields,
         HashSet<int> visited,
         int depth)
@@ -252,22 +203,15 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                 continue;
 
             // Fire when the field has a /TU entry.
-            if (field.Get(_tu) is not null)
+            if (field.Get(_tu) is not null
+                && !TextEntry.StartsWithLanguageEscape(context, field, _tu))
             {
-                // containsLang satisfied when the Widget annotation's direct enclosing struct
-                // element (via /StructParent → /ParentTree) has a /Lang key.
                 // Field-dict /Lang does NOT satisfy (empirically confirmed).
-                // Ancestor struct-element /Lang does NOT satisfy (empirically confirmed).
-                var hasDeterminableLang = false;
+                var parent = context.Resolve(field.Get(_structParent)) is PdfInteger spInt
+                    ? tree.StructParentOf(spInt.Value)
+                    : null;
 
-                if (context.Resolve(field.Get(_structParent)) is PdfInteger spInt)
-                {
-                    var structElem = tree.StructParentOf(spInt.Value);
-                    if (structElem is not null && structElem.Dict.Get(_lang) is not null)
-                        hasDeterminableLang = true;
-                }
-
-                if (!hasDeterminableLang)
+                if (!IsDeclared(context, tree, parent, catalog))
                 {
                     var ft = (context.Resolve(field.Get(new PdfName("FT"))) as PdfName)?.Value;
                     var fieldLabel = ft is null ? "A form field" : $"A /{ft} form field";
@@ -276,28 +220,35 @@ internal sealed class UaNaturalLanguageRule : IConformanceRule
                         Clause,
                         PreflightSeverity.Error,
                         $"{fieldLabel} has a /TU (tooltip) entry but no determinable natural language: "
-                        + "its enclosing structure element has no /Lang, and the document catalog "
-                        + "has no /Lang (ISO 14289-1:2014, 7.2, testNumber 25).");
+                        + "neither its structure element, an ancestor of it nor the document catalog "
+                        + "declares one, or a nearer /Lang names none (it is empty or not a text string). "
+                        + "Give that entry a language or remove it; where there is none, give the "
+                        + "element or the catalog a /Lang (ISO 14289-1:2014, 7.2, testNumber 25).");
                 }
             }
 
             // Recurse into child fields (/Kids).
             if (context.Resolve(field.Get(PdfName.Kids)) is PdfArray kids)
-                WalkFields(context, tree, kids, visited, depth + 1);
+                WalkFields(context, tree, catalog, kids, visited, depth + 1);
         }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    // Returns true when the PDF object is a non-empty literal or hex string.
-    private static bool IsNonEmptyString(PdfObject? obj) => obj switch
+    // The nearest entry of the element and its ancestors decides; without one, the catalog.
+    private static bool IsDeclared(
+        PreflightContext context, StructureTree tree, StructureTreeNode? node, LangState catalog)
+    {
+        var state = tree.NearestLang(context, node);
+        return (state == LangState.Absent ? catalog : state) == LangState.Given;
+    }
+
+    // Returns true when the PDF object is a non-empty literal or hex string
+    // (used for the /Contents check).
+    private static bool HasNonEmptyString(PdfObject? obj) => obj switch
     {
         PdfLiteralString s => s.Bytes.Length > 0,
         PdfHexString h => h.Bytes.Length > 0,
         _ => false,
     };
-
-    // Returns true when the PDF object is a non-empty literal or hex string
-    // (used for /Contents and /TU checks).
-    private static bool HasNonEmptyString(PdfObject? obj) => IsNonEmptyString(obj);
 }

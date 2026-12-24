@@ -659,19 +659,19 @@ public static class ConformanceCatalog
         "7.18.5-1",            // UaAnnotStructureRule: Link annot must be in Link tag
         "7.18.8-1",            // UaAnnotStructureRule: PrinterMark must not be in structure tree
         // Batch B6 — §7.2 natural-language determination (struct-elem attributes, annot /Contents, form /TU):
-        "7.2-21",              // UaNaturalLanguageRule: StructElem /ActualText → element or ancestor must have /Lang
+        "7.2-21",              // UaNaturalLanguageRule: StructElem /ActualText → a language from element, ancestor or catalog
         // Batch B7 — §7.2 table grid rules (intersection + column/row span consistency):
         "7.2-15",              // UaTableGridRule: no two cells overlap in the table grid (hasIntersection)
         // Batch B8 — §7.2 natural-language determination (outline, XMP lang-alt):
-        "7.2-2",               // UaOutlineLangRule: non-empty /Outlines requires catalog /Lang
-        "7.2-33",              // UaOutlineLangRule: XMP rdf:Alt with x-default requires catalog /Lang
+        "7.2-2",               // UaOutlineLangRule: non-empty /Outlines requires a catalog language or an escape in every title
+        "7.2-33",              // UaOutlineLangRule: XMP rdf:Alt with x-default requires a catalog language
         "7.2-41",              // UaTableGridRule: all columns span same number of rows (numberOfColumnWithWrongRowSpan)
         "7.2-42",              // UaTableGridRule: rows with same number of columns — wider-row branch (wrongColumnSpan != null)
         "7.2-43",              // UaTableGridRule: rows with same number of columns — narrower-row branch (wrongColumnSpan == null)
-        "7.2-22",              // UaNaturalLanguageRule: StructElem /Alt → element or ancestor must have /Lang
-        "7.2-23",              // UaNaturalLanguageRule: StructElem /E → element or ancestor must have /Lang
-        "7.2-24",              // UaNaturalLanguageRule: Annot /Contents → direct struct-elem must have /Lang
-        "7.2-25",              // UaNaturalLanguageRule: FormField /TU → associated struct-elem must have /Lang
+        "7.2-22",              // UaNaturalLanguageRule: StructElem /Alt → a language from element, ancestor or catalog
+        "7.2-23",              // UaNaturalLanguageRule: StructElem /E → a language from element, ancestor or catalog
+        "7.2-24",              // UaNaturalLanguageRule: Annot /Contents → a language from the struct-elem, an ancestor or catalog
+        "7.2-25",              // UaNaturalLanguageRule: FormField /TU → a language from the struct-elem, an ancestor or catalog
         // Batch B10 — §7.4.2 heading nesting, §7.5 connected headers:
         "7.4.2-1",             // UaHeadingNestingRule: Hn heading levels must not skip (hasCorrectNestingLevel)
         // 7.5-1 is Partial, see PdfUaPartial (UaTableHeaderRule)
@@ -925,22 +925,22 @@ public static class ConformanceCatalog
         // 7.18.8-1 moved to PdfUaImplemented (Batch B5 — UaAnnotStructureRule: PrinterMark must
         //   not be in the structure tree).
         // 7.2-21/-22/-23 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: StructElem
-        //   /ActualText, /Alt, /E require element or ancestor /Lang; gContainsCatalogLang
-        //   short-circuit; empty /Lang () counts as containsLang=true per veraPDF probe).
+        //   /ActualText, /Alt, /E require a language from the element, an ancestor or the
+        //   catalog; an empty /Lang is none since #948).
         // 7.2-24 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: Annot /Contents
-        //   requires direct struct-elem /Lang via /StructParent→/ParentTree; gContainsCatalogLang
-        //   short-circuit; annotation-dict /Lang does not satisfy per veraPDF probe).
+        //   takes a /Lang from the struct-elem (via /StructParent→/ParentTree), an ancestor of it or the
+        //   catalog, or an escape in /Contents (#955); annotation-dict /Lang does not count).
         // 7.2-25 moved to PdfUaImplemented (Batch B6 — UaNaturalLanguageRule: FormField /TU
-        //   requires Widget's struct-elem /Lang via /StructParent→/ParentTree; gContainsCatalogLang
-        //   short-circuit; field-dict /Lang does not satisfy per veraPDF probe).
+        //   takes a /Lang from the struct-elem (via /StructParent→/ParentTree), an ancestor of it or the
+        //   catalog, or an escape in /TU (#955); field-dict /Lang does not count).
         // 7.2-15/-41/-42/-43 moved to PdfUaImplemented (Batch B7 — UaTableGridRule: table cell
         //   intersection check and column/row span consistency; skip-occupied-cell placement
         //   algorithm verified against veraPDF 1.30.2 probe series).
         // 7.2-2 moved to PdfUaImplemented (Batch B8 — UaOutlineLangRule: non-empty /Outlines
-        //   requires catalog /Lang; fires only when /Outlines /First is present; gContainsCatalogLang
+        //   requires a catalog language or an escape in every title; fires only when /Outlines /First is present; gContainsCatalogLang
         //   short-circuit; no-outline case confirmed non-firing by veraPDF 1.30.2 probe).
         // 7.2-33 moved to PdfUaImplemented (Batch B8 — UaOutlineLangRule: XMP rdf:Alt with
-        //   x-default requires catalog /Lang; any lang-alt with x-default triggers (not just
+        //   x-default requires a catalog language; any lang-alt with x-default triggers (not just
         //   dc:title); confirmed by veraPDF 1.30.2 probe; XmpReader.HasXDefaultLangAlt helper).
         // 7.4.2-1 moved to PdfUaImplemented (Batch B10 — UaHeadingNestingRule: heading levels must
         //   not skip; tracks previous heading level in document order; fires when n > prevLevel + 1;
@@ -953,7 +953,7 @@ public static class ConformanceCatalog
         // 7.2-30/-31/-32/-34 moved to PdfUaImplemented (Batch C1 — UaMarkedContentLangRule: /Span
         //   7.2-30, 7.2-31, 7.2-32, 7.2-34 are now Partial, see PdfUaPartial.
         //   BDC with /ActualText, /Alt, /E, and text-show operators require determinable language;
-        //   gContainsCatalogLang short-circuit; content-stream BMC/BDC/EMC stack + inline-dict
+        //   content-stream BMC/BDC/EMC stack + inline-dict
         //   property parser added to ContentStreamUsage; veraPDF 1.30.2 probe confirmed).
         // 7.1-1/-2 moved to PdfUaImplemented (Batch C2 — UaArtifactTaggingRule: Artifact BDC inside
         //   7.1-1, 7.1-2 are now Partial, see PdfUaPartial.

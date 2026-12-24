@@ -76,11 +76,21 @@ internal sealed record ReachableContentStream(byte[] Bytes, PdfDictionary? Resou
 /// </summary>
 internal sealed record TextShow(string? FontResourceName, int RenderingMode, byte[] Bytes);
 
+/// <summary>The text entries of a property list.</summary>
+[Flags]
+internal enum TextKeys
+{
+    None = 0,
+    ActualText = 1,
+    Alt = 2,
+    E = 4,
+}
+
 /// <summary>
 /// One marked-content sequence (BMC/BDC … EMC) captured from a page content stream.
-/// Properties come from the inline property dict of a BDC operator; they are null for
-/// BMC sequences and for BDC sequences that reference a named Properties resource rather than
-/// carrying an inline dict.
+/// Properties come from the property list of a BDC operator, inline or named in the page's
+/// Properties resources. A BMC sequence has none. A named list leaves <see cref="Lang"/> and the
+/// three strings null; <see cref="Present"/> and <see cref="Escaped"/> say what it holds.
 /// </summary>
 internal sealed class MarkedContentSequence
 {
@@ -88,10 +98,11 @@ internal sealed class MarkedContentSequence
         string tag,
         int? mcid,
         string? lang,
+        LangState langState,
         string? actualText,
         string? alt,
         string? expansion,
-        string? inheritedLang,
+        MarkedContentSequence? parent,
         bool hasArtifactAncestor,
         int? ancestorMcid)
     {
@@ -101,7 +112,13 @@ internal sealed class MarkedContentSequence
         ActualText = actualText;
         Alt = alt;
         Expansion = expansion;
-        InheritedLang = inheritedLang;
+        // An entry that names no language counts on a Span without an MCID only.
+        var counted = langState == LangState.Unknown && (mcid is not null || tag != "Span")
+            ? LangState.Absent : langState;
+        NearLang = counted != LangState.Absent || mcid is not null
+            ? counted : parent?.NearLang ?? LangState.Absent;
+        GivesLanguage = langState == LangState.Given || (parent?.GivesLanguage ?? false);
+        OuterGiven = mcid is null ? parent?.OuterGiven ?? false : parent?.GivesLanguage ?? false;
         IsArtifact = string.Equals(tag, "Artifact", StringComparison.Ordinal);
         HasArtifactAncestor = hasArtifactAncestor;
         AncestorMcid = ancestorMcid;
@@ -110,11 +127,8 @@ internal sealed class MarkedContentSequence
     /// <summary>The tag name from the BMC/BDC operator (e.g. "Artifact", "P", "Span").</summary>
     public string Tag { get; }
 
-    /// <summary>The /MCID integer from the BDC inline property dict, or null.</summary>
+    /// <summary>The /MCID integer from the property list, inline or named, or null.</summary>
     public int? Mcid { get; }
-
-    /// <summary>The /Lang string from the BDC inline property dict, or null.</summary>
-    public string? Lang { get; }
 
     /// <summary>The /ActualText string from the BDC inline property dict, or null.</summary>
     public string? ActualText { get; }
@@ -125,11 +139,32 @@ internal sealed class MarkedContentSequence
     /// <summary>The /E (expansion) string from the BDC inline property dict, or null.</summary>
     public string? Expansion { get; }
 
+    /// <summary>Which of /ActualText, /Alt and /E are strings.</summary>
+    public TextKeys Present { get; init; }
+
+    /// <summary>Which of those strings begin with a language escape.</summary>
+    public TextKeys Escaped { get; init; }
+
+    /// <summary>The /Lang string from the BDC inline property dict, or null.</summary>
+    public string? Lang { get; }
+
     /// <summary>
-    /// The /Lang inherited from the nearest enclosing BDC ancestor that carries /Lang,
-    /// or null if no ancestor has /Lang. Does not include <see cref="Lang"/> itself.
+    /// The nearest /Lang that counts among this sequence and those round it, up to and including
+    /// the nearest one with an MCID, from the inline or named property list. It overrides the
+    /// structure element's language (ISO 32000-1, 14.9.2.3). A language counts on any tag. An entry
+    /// that names none counts only on a Span without an MCID, the one list 14.9.2.1 gives a
+    /// language to outside the structure hierarchy; elsewhere it is passed over.
     /// </summary>
-    public string? InheritedLang { get; }
+    public LangState NearLang { get; }
+
+    /// <summary>Whether this sequence or one round it has a /Lang with a language.</summary>
+    public bool GivesLanguage { get; }
+
+    /// <summary>
+    /// Whether a sequence round the nearest one with an MCID has a /Lang with a language. The
+    /// structure element's language takes precedence over it (14.9.2.3).
+    /// </summary>
+    public bool OuterGiven { get; }
 
     /// <summary>True when <see cref="Tag"/> is "Artifact".</summary>
     public bool IsArtifact { get; }
@@ -159,8 +194,8 @@ internal sealed class MarkedContentSequence
 internal sealed record TextShowMcContext(
     int ShowIndex,   // zero-based index into ContentUsage.TextShows
     int? Mcid,       // MCID of the nearest BDC round the show that has one, or null
-    string? DirectLang,    // /Lang from the innermost BDC's own property dict, or null
-    string? InheritedLang); // /Lang inherited from any ancestor BDC, or null
+    LangState NearLang,   // MarkedContentSequence.NearLang of the innermost sequence
+    bool OuterGiven);     // MarkedContentSequence.OuterGiven of the innermost sequence
 
 /// <summary>
 /// One "simple content item" as defined by ISO 14289-1 §7.1-3: an operator that creates a
@@ -281,14 +316,15 @@ internal sealed class ContentUsage
     /// in the order they were opened. Includes only sequences from the page content streams
     /// (not Form XObjects, Type 3 CharProcs, or annotation appearance streams).
     /// For BDC sequences with an inline property dict the <see cref="MarkedContentSequence"/>
-    /// carries its MCID, Lang, ActualText, Alt, and E properties; for BMC sequences and BDC
-    /// sequences referencing a named Properties resource these properties are null.
+    /// carries its MCID, Lang, ActualText, Alt, and E properties. BMC sequences have none; a
+    /// sequence with a named Properties resource has the MCID, what its /Lang says, and which text
+    /// entries it holds.
     /// </summary>
     public IReadOnlyList<MarkedContentSequence> MarkedContentSequences { get; }
 
     /// <summary>
-    /// One entry per text-show operator, recording the marked-content context (MCID, direct
-    /// /Lang, inherited /Lang) in effect at the moment of each show. The <see cref="TextShowMcContext.ShowIndex"/>
+    /// One entry per text-show operator, recording the marked-content context (MCID, the /Lang
+    /// that counts nearby and whether one round it gives a language) in effect at the moment of each show. The <see cref="TextShowMcContext.ShowIndex"/>
     /// matches the corresponding index in <see cref="TextShows"/>.
     /// </summary>
     public IReadOnlyList<TextShowMcContext> TextShowContexts { get; }
@@ -367,9 +403,9 @@ internal static class ContentStreamUsage
         // Each entry is the sequence descriptor for the currently-open MC region.
         var mcStack = new Stack<MarkedContentSequence>();
 
-        // Pre-build the named-Properties MCID map for this page (ISO 32000-1 §8.7.3.3).
-        // Resolves /Resources /Properties /Name → /MCID for the named-reference BDC form.
-        var namedPropertiesMcids = BuildNamedPropertiesMcids(context, page);
+        // Pre-build the named-Properties map for this page (ISO 32000-1 §8.7.3.3).
+        // Resolves /Resources /Properties /Name → /MCID and /Lang for the named-reference BDC form.
+        var namedProperties = BuildNamedProperties(context, page);
 
         // Pre-build the XObject subtype map: XObject resource name → true when /Subtype == /Image.
         // Used by the Do-operator content-item check (§7.1-3): only image Do ops create content items.
@@ -400,6 +436,7 @@ internal static class ContentStreamUsage
                 string? pendingBdcTag = null;
                 InlineDictProps? pendingProps = null;
                 int dictDepth = 0;           // nesting depth inside a << ... >> we're collecting
+                var dictArrayDepth = 0;      // nesting depth of the arrays inside it
                 string? currentDictKey = null;
                 InlineDictProps? buildingProps = null; // props being built for current dict
 
@@ -421,6 +458,11 @@ internal static class ContentStreamUsage
                             pendingBdcTag = lastName;
                             buildingProps = new InlineDictProps();
                             currentDictKey = null;
+                            dictArrayDepth = 0;
+                        }
+                        else if (dictDepth == 2 && dictArrayDepth == 0 && currentDictKey is not null)
+                        {
+                            StoreInlineProp(buildingProps!, currentDictKey, null, null);
                         }
                         // Nested dicts inside the property dict: skip them (value is a dict,
                         // we don't need nested dict values for MCID/Lang/ActualText/Alt/E).
@@ -439,6 +481,11 @@ internal static class ContentStreamUsage
                                 buildingProps = null;
                                 currentDictKey = null;
                             }
+                            else if (dictDepth == 1 && dictArrayDepth == 0)
+                            {
+                                // The nested dictionary was a value: a key comes next.
+                                currentDictKey = null;
+                            }
                         }
                         continue;
                     }
@@ -448,38 +495,44 @@ internal static class ContentStreamUsage
                     {
                         if (dictDepth == 1)
                         {
-                            if (token.Kind == TokenKind.Name)
+                            // A key is expected while currentDictKey is null, its value otherwise. A
+                            // name in the place of a value does not become the next key.
+                            if (token.Kind == TokenKind.ArrayBegin)
                             {
-                                var n = DecodeName(token.Raw.Span);
-                                if (currentDictKey is null)
-                                    currentDictKey = n;
-                                else
+                                if (dictArrayDepth++ == 0 && currentDictKey is not null)
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, null);
+                            }
+                            else if (token.Kind == TokenKind.ArrayEnd)
+                            {
+                                if (dictArrayDepth > 0 && --dictArrayDepth == 0)
+                                    currentDictKey = null;
+                            }
+                            else if (dictArrayDepth > 0)
+                            {
+                                // An element of an array value.
+                            }
+                            else if (currentDictKey is null)
+                            {
+                                if (token.Kind == TokenKind.Name)
+                                    currentDictKey = DecodeName(token.Raw.Span);
+                            }
+                            else
+                            {
+                                if (token.Kind == TokenKind.Integer)
                                 {
-                                    // Previous key had a Name value — store it (e.g. /Type /Pagination)
-                                    StoreInlineProp(buildingProps!, currentDictKey, null, null, n);
-                                    currentDictKey = n;
+                                    StoreInlineProp(buildingProps!, currentDictKey, ParseInt(token.Raw.Span), null);
                                 }
-                            }
-                            else if (token.Kind == TokenKind.Integer && currentDictKey is not null)
-                            {
-                                var intVal = ParseInt(token.Raw.Span);
-                                StoreInlineProp(buildingProps!, currentDictKey, intVal, null, null);
-                                currentDictKey = null;
-                            }
-                            else if (token.Kind is TokenKind.LiteralString or TokenKind.HexString
-                                     && currentDictKey is not null)
-                            {
-                                var strVal = DecodeStringToUtf16(token);
-                                StoreInlineProp(buildingProps!, currentDictKey, null, strVal, null);
-                                currentDictKey = null;
-                            }
-                            else if (token.Kind == TokenKind.Keyword && currentDictKey is not null)
-                            {
-                                // Booleans (true/false/null) as dict values — skip (no tracked attrs use them).
-                                currentDictKey = null;
-                            }
-                            else if (token.Kind is TokenKind.Real && currentDictKey is not null)
-                            {
+                                else if (token.Kind is TokenKind.LiteralString or TokenKind.HexString)
+                                {
+                                    var bytes = DecodeStringBytes(token);
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, DecodeStringToUtf16(bytes),
+                                        TextEntry.StartsWithLanguageEscape(bytes));
+                                }
+                                else if (!token.Raw.Span.SequenceEqual("null"u8))
+                                {
+                                    StoreInlineProp(buildingProps!, currentDictKey, null, null);
+                                }
+
                                 currentDictKey = null;
                             }
                         }
@@ -687,8 +740,8 @@ internal static class ContentStreamUsage
                                 if (lastName is not null)
                                 {
                                     var seq = new MarkedContentSequence(
-                                        lastName, null, null, null, null, null,
-                                        FindInheritedLang(mcStack),
+                                        lastName, null, null, LangState.Absent, null, null, null,
+                                        mcStack.TryPeek(out var around) ? around : null,
                                         FindHasArtifactAncestor(mcStack),
                                         FindAncestorMcid(mcStack));
                                     mcStack.Push(seq);
@@ -716,12 +769,12 @@ internal static class ContentStreamUsage
                                         // (For /Tag BDC with a single name, prevName is null and
                                         // lastName is the tag — use lastName as fallback.)
                                         bdcTag = prevName ?? lastName;
-                                        // Resolve the named Properties resource to get its MCID
+                                        // Resolve the named Properties resource to get its MCID and /Lang
                                         // (ISO 32000-1 §8.7.3.3: /Resources /Properties /Name → dict).
                                         if (lastName is not null && prevName is not null
-                                            && namedPropertiesMcids.TryGetValue(lastName, out var namedMcid))
+                                            && namedProperties.TryGetValue(lastName, out var named))
                                         {
-                                            props = new InlineDictProps { Mcid = namedMcid };
+                                            props = named;
                                         }
                                         else
                                         {
@@ -740,12 +793,17 @@ internal static class ContentStreamUsage
                                             bdcTag,
                                             props?.Mcid,
                                             props?.Lang,
+                                            props?.LangState ?? LangState.Absent,
                                             props?.ActualText,
                                             props?.Alt,
                                             props?.E,
-                                            FindInheritedLang(mcStack),
+                                            mcStack.TryPeek(out var outer) ? outer : null,
                                             FindHasArtifactAncestor(mcStack),
-                                            FindAncestorMcid(mcStack));
+                                            FindAncestorMcid(mcStack))
+                                        {
+                                            Present = props?.Present ?? TextKeys.None,
+                                            Escaped = props?.Escaped ?? TextKeys.None,
+                                        };
                                         mcStack.Push(seq);
                                         markedContentSequences.Add(seq);
                                     }
@@ -809,12 +867,10 @@ internal static class ContentStreamUsage
     private static TextShowMcContext BuildMcContext(int showIndex, Stack<MarkedContentSequence> mcStack)
     {
         if (mcStack.Count == 0)
-            return new TextShowMcContext(showIndex, null, null, null);
+            return new TextShowMcContext(showIndex, null, LangState.Absent, false);
         var top = mcStack.Peek();
-        // DirectLang = /Lang on the innermost BDC itself.
-        // InheritedLang = /Lang from any ancestor (stored on each MarkedContentSequence at push time).
         // A sequence with no MCID of its own belongs to the element of the sequence round it.
-        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.Lang, top.InheritedLang);
+        return new TextShowMcContext(showIndex, top.Mcid ?? top.AncestorMcid, top.NearLang, top.OuterGiven);
     }
 
     // Builds a SimpleContentItem from the current MC stack for §7.1-3.
@@ -828,19 +884,6 @@ internal static class ContentStreamUsage
         var effectiveMcid = top.Mcid ?? top.AncestorMcid;
         var isInsideArtifact = top.IsArtifact || top.HasArtifactAncestor;
         return new SimpleContentItem(effectiveMcid, isInsideArtifact);
-    }
-
-    // Returns the first /Lang found in the ancestor chain (not including the element itself).
-    private static string? FindInheritedLang(Stack<MarkedContentSequence> mcStack)
-    {
-        foreach (var ancestor in mcStack)
-        {
-            if (ancestor.Lang is not null)
-                return ancestor.Lang;
-            if (ancestor.InheritedLang is not null)
-                return ancestor.InheritedLang;
-        }
-        return null;
     }
 
     // Returns true when any ancestor BDC/BMC in the stack has tag "Artifact".
@@ -875,24 +918,30 @@ internal static class ContentStreamUsage
     }
 
     // Stores one key-value entry from an inline property dict into the collector.
-    private static void StoreInlineProp(InlineDictProps props, string key, int? intVal, string? strVal, string? nameVal)
+    // Both values are null for a value that is neither an integer nor a string.
+    private static void StoreInlineProp(
+        InlineDictProps props, string key, int? intVal, string? strVal, bool escaped = false)
     {
         switch (key)
         {
             case "MCID" when intVal is not null:
                 props.Mcid = intVal;
                 break;
-            case "Lang" when strVal is not null:
+            case "Lang":
                 props.Lang = strVal;
+                props.LangState = strVal is null ? LangState.Unknown : NaturalLanguage.Of(strVal);
                 break;
             case "ActualText" when strVal is not null:
                 props.ActualText = strVal;
+                props.Mark(TextKeys.ActualText, escaped);
                 break;
             case "Alt" when strVal is not null:
                 props.Alt = strVal;
+                props.Mark(TextKeys.Alt, escaped);
                 break;
             case "E" when strVal is not null:
                 props.E = strVal;
+                props.Mark(TextKeys.E, escaped);
                 break;
         }
     }
@@ -902,30 +951,55 @@ internal static class ContentStreamUsage
     {
         public int? Mcid;
         public string? Lang;
+        public LangState LangState;
         public string? ActualText;
         public string? Alt;
         public string? E;
+        public TextKeys Present;
+        public TextKeys Escaped;
+
+        public void Mark(TextKeys key, bool escaped)
+        {
+            Present |= key;
+            Escaped = escaped ? Escaped | key : Escaped & ~key;
+        }
     }
 
-    // Builds a map of resource name → MCID for every entry in the page's
-    // /Resources /Properties that resolves to a dict carrying /MCID (integer).
-    // Empty when the page has no /Resources/Properties or no MCID entries.
-    private static Dictionary<string, int> BuildNamedPropertiesMcids(
+    private static readonly (PdfName Name, TextKeys Key)[] _textEntries =
+        [(new("ActualText"), TextKeys.ActualText), (new("Alt"), TextKeys.Alt), (new("E"), TextKeys.E)];
+
+    // Builds a map of resource name → property list for every entry in the page's
+    // /Resources /Properties that resolves to a dict with a property a rule reads.
+    private static Dictionary<string, InlineDictProps> BuildNamedProperties(
         PreflightContext context, PdfDictionary page)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        var map = new Dictionary<string, InlineDictProps>(StringComparer.Ordinal);
         if (context.ResolveInherited(page, _resources) is not PdfDictionary resources)
             return map;
         if (context.Resolve(resources.Get(_properties)) is not PdfDictionary properties)
             return map;
         foreach (var entry in properties.Entries)
         {
-            if (context.Resolve(entry.Value) is PdfDictionary propDict
-                && context.Resolve(propDict.Get(_mcidKey)) is PdfInteger mcidInt)
+            if (context.Resolve(entry.Value) is not PdfDictionary propDict)
+                continue;
+            var props = new InlineDictProps
             {
-                map[entry.Key.Value] = (int)mcidInt.Value;
+                Mcid = context.Resolve(propDict.Get(_mcidKey)) is PdfInteger i ? (int?)i.Value : null,
+                LangState = NaturalLanguage.Of(context, propDict),
+            };
+            // The rule asks of each text entry only whether it is there and begins with an escape.
+            foreach (var (name, key) in _textEntries)
+            {
+                if (context.Resolve(propDict.Get(name)) is PdfLiteralString or PdfHexString)
+                    props.Mark(key, TextEntry.StartsWithLanguageEscape(context, propDict, name));
+            }
+
+            if (props.Mcid is not null || props.LangState != LangState.Absent || props.Present != TextKeys.None)
+            {
+                map[entry.Key.Value] = props;
             }
         }
+
         return map;
     }
 
@@ -1339,9 +1413,8 @@ internal static class ContentStreamUsage
     }
 
     // Decodes a string token to a UTF-16 / Latin-1 string for property dict values.
-    private static string DecodeStringToUtf16(Token token)
+    private static string DecodeStringToUtf16(byte[] bytes)
     {
-        var bytes = DecodeStringBytes(token);
         if (bytes.Length == 0) return string.Empty;
         // PDF strings: if starts with BOM (FE FF → UTF-16 BE, FF FE → UTF-16 LE), decode accordingly;
         // otherwise treat as PDFDocEncoding / Latin-1.

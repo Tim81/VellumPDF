@@ -21,11 +21,14 @@ whether it rests on a document nobody here holds.
 
 Two rows are **gated**. Correcting them makes this library disagree with veraPDF on a profile, which
 fails the aggregate oracle and the id diff as they stand today. Those corrections wait for the
-per-rule comparison in #419. The other five are not gated. D4's correction moves toward the
+per-rule comparison in #419. The others are not gated. D4's correction moves toward the
 standard and the tool at once, so nothing holds it back but the care it needs, which is #458. D5 is
 corrected already, and what remains of it is a check the profile does not carry. D7 is a
 disagreement no corpus fixture reaches, so the aggregate oracle does not see it. D8 is a finding
 veraPDF does not give. D9 is a check the profile does not carry, on a file no corpus fixture holds.
+D10 is a disagreement on edited files. The one corpus fixture among them, `pdfua1-lang-empty`, is
+non-compliant to both, so the aggregate oracle does not see it. D12 is a disagreement on files
+without a catalog language.
 
 ---
 
@@ -221,6 +224,51 @@ profile of veraPDF 1.30.4 has no such check and passes the file.
 Checkable: the veraPDF side, yes, with
 `Validate_UnsignedRevocationInfo_IsReportedWhereVeraPdfPassesTheFile`. The clause was read in the
 standard on 2026-12-22 and is not held, so the clause side is a reading, not a quotation.
+
+---
+
+## D10 — Empty strings and the natural language
+
+- Rules: `UaNaturalLanguageRule`, `UaOutlineLangRule`, `UaMarkedContentLangRule`
+- Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 14.9.2.2 and 14.9.2.3
+- Status: not gated
+
+An annotation with an empty `Contents` holds no text, and 7.2 asks for the natural language of
+text. veraPDF 1.30.4 asks for a language of such an annotation when the catalog has no `Lang`
+(7.2-24). This library does not. An empty `ActualText`, `Alt` or `E` still needs a language here,
+on a structure element and in a property list, inline or named in the page's resources.
+
+An empty language identifier says that the language is unknown (14.9.2.2). veraPDF 1.30.4 takes a
+`Lang` that is an empty string for a declared language, in the catalog, on a structure element and
+in a property list; it reports 7.2-29 for an empty `Lang` in the catalog or a property list. This library reports the
+rules that ask for a language: 7.2-2, 21 to 25, 30 to 34 for the catalog; 21 to 25, 30 to 32 and
+34 for a structure element; 30 to 32 and 34 for the list of a `Span` without an MCID, for content
+that no MCID nested in it takes over. It passes over an empty `Lang` in any other place in a list:
+14.9.2.1 gives a language to a `Span` list only, and for a `Span` with an MCID 14.9.2.3 can be read
+both ways.
+
+Checkable: yes, both sides, with `UaEmptyTextTests`, for one rule in each of the three places. The
+clauses are in the held copies.
+
+## D12 — Where a language can come from
+
+- Rules: `UaNaturalLanguageRule`, `UaOutlineLangRule`, `UaMarkedContentLangRule`
+- Clauses: ISO 14289-1:2014, 7.2; ISO 32000-1:2008, 7.9.2.2, 14.9.2.1 and 14.9.2.3
+- Status: not gated
+
+A text string in UTF-16BE can begin with an escape that names its language, in place of any `Lang`
+(7.9.2.2, 14.9.2.1). This library takes such an `ActualText`, `Alt`, `E`, `Contents`, `TU` or
+outline title as declared. veraPDF 1.30.4 reports it when no `Lang` declares a language (7.2-21,
+24 and 25; for 7.2-2, 22, 23 and 30 to 32 that is by its profile, which no test asks). 14.9.2.1
+also names a language tag, which 7.9.2.2 does not define; it is not read.
+
+A structure element without `Lang` inherits from its ancestors (14.9.2.3, a quotation: the element
+"shall inherit its language from any parent element that has one"). That the `Contents` of an
+annotation and the `TU` of a field have the language of the element that holds the object is a
+reading: 14.9.2 names neither entry. This library follows it. veraPDF 1.30.4 asks the direct
+element and the catalog only, and reports 7.2-24 and 25 for a language on an ancestor.
+
+Checkable: yes, both sides, with the `Divergence_D12` tests. The clauses are in the held copies.
 
 ---
 

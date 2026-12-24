@@ -10114,18 +10114,17 @@ public sealed partial class PdfPreflightTests
     }
 
     /// <summary>
-    /// §7.2-22 FP guard: an empty /Lang () on the element counts as containsLang=true in veraPDF
-    /// (any key presence, even empty value, satisfies the predicate).
-    /// Cross-validated: NO_catalog_lang+alt+empty_elemLang → no 7.2-22 fire.
+    /// §7.2-22: an empty /Lang () on the element says that the language is unknown
+    /// (ISO 32000-1, 14.9.2.2), so none is declared. veraPDF takes it for a language (D10).
     /// </summary>
     [Fact]
-    public void UaStructElemAlt_NoCatalogLang_EmptyElemLang_DoesNotFire7222()
+    public void UaStructElemAlt_NoCatalogLang_EmptyElemLang_Fires7222()
     {
         var bytes = BuildUaPdfNoCatalogLang(
             "<< /Type /StructTreeRoot /K [5 0 R] >>",
             "<< /Type /StructElem /S /P /P 4 0 R /Alt (some text) /Lang () >>");
         var result = PdfPreflight.Validate(bytes, PdfConformance.PdfUA1);
-        Assert.DoesNotContain(result.Assertions, a => a.RuleId == "ISO14289-1:7.2-22");
+        Assert.Contains(result.Assertions, a => a.RuleId == "ISO14289-1:7.2-22");
     }
 
     /// <summary>
@@ -11264,7 +11263,7 @@ public sealed partial class PdfPreflightTests
 
     /// <summary>
     /// §7.2-34 FP guard: catalog has no /Lang, text show is inside a nested BDC whose ancestor
-    /// has /Lang (inherited lang). Rule must NOT fire 7.2-34 (InheritedLang is present).
+    /// has /Lang (the inherited language). Rule must NOT fire 7.2-34 (a language round the text is present).
     /// </summary>
     [Fact]
     public void UaMcTextWithInheritedLang_NoCatalogLang_NoFire7234()
