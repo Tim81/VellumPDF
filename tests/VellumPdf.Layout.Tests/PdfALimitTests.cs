@@ -97,6 +97,22 @@ public sealed class PdfALimitTests
             () => doc.Save(new MemoryStream())).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AStringRefusedAfterTheLayoutSaysTheDocumentCannotBeSavedAgain()
+    {
+        using var doc = WithPage(PdfConformance.PdfA2b, 595, 842);
+        doc.Info.Title = new string('a', 32768);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream()));
+
+        Assert.Equal(
+            "The document information Title is 32768 bytes as written. The document claims PDF/A-2b, and ISO 19005-2, " +
+            "6.1.13 allows no string longer than 32767 bytes, so the saved file would not comply. Set a shorter " +
+            "Info.Title, or set Conformance to None. This Document cannot be saved again, so build a new one with the " +
+            "corrected value.",
+            refusal.Message);
+    }
+
     private sealed class LongTag : IRenderer
     {
         public LayoutResult Layout(LayoutContext context) => LayoutResult.Full(context.Area);

@@ -168,8 +168,9 @@ public sealed class StructureKidSharedAncestorTests
         }
     }
 
-    // A shared subtree with no content kid anywhere below it keeps what a save did before this rule: the failure comes from
-    // the build, after the header. The content kid elsewhere in the tree makes the check look at the shared elements.
+    // A shared subtree with no content kid anywhere below it is not this rule's: the save fails after the document is spent.
+    // With a leaf that is in the build, before the header; without one in the write of the objects, after it. The content
+    // kid elsewhere in the tree makes the check look at the shared elements.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -191,7 +192,7 @@ public sealed class StructureKidSharedAncestorTests
         var ex = Assert.Throws<InvalidOperationException>(() => d.Save(destination));
         Assert.DoesNotContain("more than once", ex.Message, StringComparison.Ordinal);
         Assert.Contains(withLeaf ? "duplicate MCID" : "reserved", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.NotEqual(0, destination.Length);
+        Assert.Equal(withLeaf, destination.Length == 0);
     }
 
     // Each element of the chain is the child of the one above it twice, so there are 2^n paths to the bottom.

@@ -933,7 +933,7 @@ public sealed partial class ConformanceAuditG5Tests
     [Fact]
     public void Iso19005_2_6_1_13_StringsOver32767BytesAreNotWrittenUnderAPdfAClaim()
     {
-        // Each source named in the skip reason: an Info text key, the output intent identifier, and the catalog /Lang.
+        // An Info text entry, the output intent identifier and the catalog /Lang.
         // 16383 UTF-16 characters are 32768 bytes with the mark; 32768 Latin-1 characters are 32768 bytes.
         var builds = new Action<PdfDocument>[]
         {

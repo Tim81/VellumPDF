@@ -7,8 +7,10 @@ using VellumPdf.Annotations;
 using VellumPdf.Canvas;
 using VellumPdf.Core;
 using VellumPdf.Document;
+using VellumPdf.Fonts;
 using VellumPdf.Forms;
 using static VellumPdf.Kernel.Tests.ConformanceAuditG6Support;
+using Scan = VellumPdf.Kernel.Tests.AuditScanner;
 
 namespace VellumPdf.Kernel.Tests;
 
@@ -56,6 +58,10 @@ public sealed class PdfAStringLimitTests
             case "field-value": doc.AddTextField(page, "t", Box, text); break;
             case "choice": doc.AddChoiceField(page, "c", Box, ["b", text]); break;
             case "caption": doc.AddPushButton(page, "p", Box, text); break;
+            case "selected": doc.AddChoiceField(page, "c", Box, [text], text); break;
+            case "checkbox-name": doc.AddCheckBox(page, text, Box); break;
+            case "radio-name": doc.AddRadioButtonGroup(text, Buttons(page, "off-state")); break;
+            case "export-value": doc.AddRadioButtonGroup("g", Buttons(page, text)); break;
             case "alt":
                 doc.RegisterStructElem(new PdfStructElem("Figure") { AltText = text, Page = page });
                 break;
@@ -65,6 +71,9 @@ public sealed class PdfAStringLimitTests
             default: throw new ArgumentOutOfRangeException(nameof(input), input, null);
         }
     }
+
+    private static RadioOption[] Buttons(PdfPage page, string second) =>
+        [new(page, Box, "on"), new(page, new PdfRectangle(72, 560, 92, 580), second)];
 
     public static TheoryData<string, string, string, string> Inputs() => new()
     {
@@ -81,7 +90,11 @@ public sealed class PdfAStringLimitTests
         { "uri", "The URI of link 1 on page 1", "Use a shorter URI", Entry },
         { "field-name", "The name of the form field '{quote}'", "Use a shorter name", Entry },
         { "field-value", "The value of the form field 't'", "Use a shorter value", Entry },
-        { "choice", "The choice of the form field 'c'", "Use a shorter choice", Entry },
+        { "choice", "Choice 2 of the form field 'c'", "Use a shorter choice", Entry },
+        { "selected", "The selected value of the form field 'c'", "Use a shorter selected value", Entry },
+        { "checkbox-name", "The name of the form field '{quote}'", "Use a shorter name", Entry },
+        { "radio-name", "The name of the form field '{quote}'", "Use a shorter name", Entry },
+        { "export-value", "The export value of button 2 of the form field 'g'", "Use a shorter export value", Entry },
         { "caption", "The caption of the form field 'p'", "Use a shorter caption", Entry },
         { "alt", "The AltText of the Figure structure element on page 1", "Set a shorter AltText", "" },
         { "element-language", "The Language of the P structure element", "Set a shorter Language", "" },
@@ -97,6 +110,7 @@ public sealed class PdfAStringLimitTests
         string input, string what, string remedy, string retry)
     {
         var over = Sizes(input).Over;
+        var form = input is "language" or "element-language" ? ", in UTF-16" : "";
         var doc = New(PdfConformance.PdfA2b);
         Put(doc, input, over);
         using var ms = new MemoryStream();
@@ -105,7 +119,7 @@ public sealed class PdfAStringLimitTests
 
         Assert.Equal(
             what.Replace("{quote}", NameRules.Quote(A(over)), StringComparison.Ordinal)
-            + $" is {over.ToString(CultureInfo.InvariantCulture)} bytes as written. The document claims PDF/A-2b, and "
+            + $" is {over.ToString(CultureInfo.InvariantCulture)} bytes as written{form}. The document claims PDF/A-2b, and "
             + "ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes, so the saved file would not comply. "
             + $"{remedy}, or set Conformance to None.{retry}",
             refusal.Message);
@@ -134,6 +148,145 @@ public sealed class PdfAStringLimitTests
         Put(doc, input, Sizes(input).Over);
 
         Assert.NotEmpty(Save(doc));
+    }
+
+    private static string Refused(string what, string remedy, string retry = "") =>
+        $"{what} The document claims PDF/A-2b, and ISO 19005-2, 6.1.13 allows no string longer than 32767 bytes, "
+        + $"so the saved file would not comply. {remedy}, or set Conformance to None.{retry}";
+
+    private static string RefusalOf(PdfDocument doc) =>
+        Assert.Throws<InvalidOperationException>(() => doc.Save(new MemoryStream())).Message;
+
+    // 16,383 characters outside Latin-1 are 32,768 bytes as UTF-16BE and have no shorter form.
+    [Fact]
+    public void ATitleOfTwoByteCharactersIsMeasuredAsUtf16()
+    {
+        var doc = New(PdfConformance.PdfA2b);
+        doc.AddPage();
+        doc.Info.Title = new string('\u6F22', 16_383);
+
+        Assert.Equal(
+            Refused("The document information Title is 32768 bytes as written, in UTF-16.", "Set a shorter Info.Title"),
+            RefusalOf(doc));
+    }
+
+    // 5,462 characters, each %C3%A9 in the file.
+    [Fact]
+    public void AUriIsMeasuredAsPercentEncoded()
+    {
+        var doc = New(PdfConformance.PdfA2b);
+        doc.RegisterLinkAnnotation(doc.AddPage(), new PdfLinkAnnotation { Rect = Box, Uri = new string('\u00E9', 5_462) });
+
+        Assert.Equal(
+            Refused("The URI of link 1 on page 1 is 32772 bytes as written, percent-encoded.", "Use a shorter URI", Entry),
+            RefusalOf(doc));
+    }
+
+    [Fact]
+    public void TheMessageNumbersTheOutlineEntry()
+    {
+        var doc = New(PdfConformance.PdfA2b);
+        var page = doc.AddPage();
+        doc.AddOutlineEntry(new PdfOutlineEntry { Title = "short", DestPage = page });
+        doc.AddOutlineEntry(new PdfOutlineEntry { Title = A(Max + 1), DestPage = page });
+
+        Assert.StartsWith(
+            $"The title of outline entry 2, '{NameRules.Quote(A(Max + 1))}', is 32768 bytes as written.",
+            RefusalOf(doc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMessageNumbersTheLinkAndItsPage()
+    {
+        var doc = New(PdfConformance.PdfA2b);
+        doc.AddPage();
+        var second = doc.AddPage();
+        doc.RegisterLinkAnnotation(second, new PdfLinkAnnotation { Rect = Box, Uri = "a" });
+        doc.RegisterLinkAnnotation(second, new PdfLinkAnnotation { Rect = Box, Uri = A(Max + 1) });
+
+        Assert.StartsWith("The URI of link 2 on page 2 is 32768 bytes as written.", RefusalOf(doc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMessageNamesTheMethodThatGaveTheIdentifier()
+    {
+        var doc = New(PdfConformance.PdfA2b);
+        doc.AddPage();
+        doc.UseCmykOutputIntent(A(Max + 1));
+
+        Assert.Equal(
+            Refused(
+                "The output condition identifier is 32768 bytes as written.",
+                "Pass a shorter identifier to UseCmykOutputIntent"),
+            RefusalOf(doc));
+    }
+
+    [Theory]
+    [InlineData(PdfConformance.None)]
+    [InlineData(PdfConformance.PdfUA1)]
+    public void ATitleOverTheLimitKeepsItsUtf16BytesUnderAClaimThatIsNotPdfA(PdfConformance claim)
+    {
+        var doc = New(claim);
+        doc.UseObjectStreams = false;
+        Put(doc, "title", 16_384);
+
+        var p = Scan.Parse(Save(doc));
+
+        var info = Assert.IsType<Scan.PDict>(p.Resolve(p.Trailer["Info"]));
+        byte[] expected = [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(A(16_384))];
+        Assert.Equal(expected, Assert.IsType<Scan.PStr>(info["Title"]).Bytes);
+    }
+
+    // The division has to reach the file, through both writers that take a page's content.
+    [Theory]
+    [InlineData(PdfConformance.PdfA2b, false, new[] { 32_766, 2, 32_766, 2 })]
+    [InlineData(PdfConformance.PdfA2b, true, new[] { 32_766, 2, 32_766, 2 })]
+    [InlineData(PdfConformance.PdfUA1, false, new[] { 32_768, 32_768 })]
+    [InlineData(PdfConformance.None, false, new[] { 32_768, 32_768 })]
+    public void ASavedDocumentHoldsLongShownStringsDividedUnderAPdfAClaim(PdfConformance claim, bool signing, int[] lengths)
+    {
+        var doc = New(claim);
+        var page = doc.AddPage();
+        var font = doc.UseTrueTypeFont(EmbeddedFontFixtures.Load("DejaVuSans.ttf"));
+        var glyphs = new ushort[16_384];
+        Array.Fill(glyphs, font.GetGlyphId('a'));
+        doc.RegisterEmbeddedFontUsage(page, font);
+        var canvas = new PdfCanvas(page);
+        canvas.BeginText().SetFont(new PdfFontResource(Standard14.Helvetica, "H"), 9).ShowText(A(32_768)).EndText();
+        canvas.BeginText().SetFontByName(font.ResourceName, 9).ShowGlyphs(glyphs).EndText();
+        canvas.Finish();
+
+        var bytes = signing ? doc.PrepareForSigning(new()) : Save(doc);
+
+        var p = Scan.Parse(bytes);
+        var leaf = p.ByNumber.Values.Single(o => o.Dict?.Name("Type") == "Page");
+        var tokens = Content(p.Get(Assert.IsType<Scan.PRef>(leaf.Dict!["Contents"]).Number));
+        var shown = tokens.Skip(1).Select((token, i) => (Operator: token, Operand: tokens[i]))
+            .Where(t => t.Operator is Scan.PKeyword { Text: "Tj" })
+            .Select(t => Assert.IsType<Scan.PStr>(t.Operand).Bytes.Length);
+        Assert.Equal(lengths, shown);
+        if (claim == PdfConformance.PdfA2b)
+            Assert.DoesNotContain(Failed(claim, bytes), f => f.StartsWith("6.1.13", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(32_767, 1)]
+    [InlineData(32_768, 2)]
+    [InlineData(65_534, 3)]
+    public void ALiteralStringIsDividedOnlyWhenItIsOverTheLimit(int length, int strings)
+    {
+        var page = New(PdfConformance.PdfA2b).AddPage();
+        var canvas = new PdfCanvas(page);
+        canvas.ShowText(A(length));
+        canvas.Finish();
+
+        var written = Encoding.Latin1.GetString(page.ContentToSave(true))
+            .Split(" Tj\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(strings, written.Length);
+        Assert.Equal(length, written.Sum(s => s.Length - 2));
+        if (strings > 1)
+            Assert.All(written.SkipLast(1), s => Assert.Equal(32_766, s.Length - 2));
     }
 
     [Theory]
@@ -225,10 +378,10 @@ public sealed class PdfAStringLimitTests
         var canvas = new PdfCanvas(page);
         canvas.ShowText(new string('(', Max + 1));
         canvas.Finish();
-        var escaped = string.Concat(Enumerable.Repeat("\\(", Max));
+        var escaped = string.Concat(Enumerable.Repeat("\\(", Max - 1));
 
-        Assert.Equal($"({escaped}) Tj\n(\\() Tj\n", Encoding.Latin1.GetString(page.ContentToSave(true)));
-        Assert.Equal($"({escaped}\\() Tj\n", Encoding.Latin1.GetString(page.ContentToSave(false)));
+        Assert.Equal($"({escaped}) Tj\n(\\(\\() Tj\n", Encoding.Latin1.GetString(page.ContentToSave(true)));
+        Assert.Equal($"({escaped}\\(\\() Tj\n", Encoding.Latin1.GetString(page.ContentToSave(false)));
     }
 
     [Theory]
@@ -300,7 +453,8 @@ public sealed class PdfAStringLimitTests
         Assert.Throws<InvalidOperationException>(() => Write(Build(needed - 1), ms));
         Assert.Equal(0, ms.Length);
         Write(Build(needed), ms);
-        Assert.NotEqual(0, ms.Length);
+        // /Size counts object 0 too.
+        Assert.Equal((long?)needed, Scan.Parse(ms.ToArray()).AllTrailers.Max(t => t.Int("Size")) - 1);
     }
 
     [Fact]
